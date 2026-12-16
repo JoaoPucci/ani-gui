@@ -43,7 +43,7 @@
 		/** The episode the card offers, as the card shows it — or, on the
 		 *  player (`playing`), the episode of the place playback stood at
 		 *  as the picker opened, which the body names where the video
-		 *  holds that episode alone (else `playingRange`). */
+		 *  holds that episode alone (else `unitRange`). */
 		episode: string;
 		/** Whether `episode` is the one playing now, not the one Continue
 		 *  Watching picks up at. */
@@ -95,14 +95,16 @@
 		/** On the player: the show playing, known before the candidates
 		 *  are. */
 		shown?: KitsuAnimeRef | null;
-		/** On the player: the episodes the video playing holds, when it
-		 *  holds more than one ("1–2", $lib/play/playing-unit), as the
-		 *  picker opened: its body and its warning name them. */
-		playingRange?: string | null;
-		/** On the player: the last episode of a video that holds several,
-		 *  as the picker opened, which a pick's count is measured against
-		 *  for its warning wherever playback is in the video. */
-		playingLast?: number | null;
+		/** The episodes the video holds, when it holds more than one
+		 *  ("1–2", $lib/play/playing-unit): on the player the video
+		 *  playing, as the picker opened; on Home and the show page the
+		 *  video the card's episode starts ($lib/history/link-unit). Its
+		 *  body and its warning name them. */
+		unitRange?: string | null;
+		/** The last episode of that video, when it holds several, which
+		 *  a pick's count is measured against for its warning: on the
+		 *  player wherever playback is in the video. */
+		unitLast?: number | null;
 	}
 	let {
 		open,
@@ -128,8 +130,8 @@
 		switchOwn = null,
 		switchRange = null,
 		shown = null,
-		playingRange = null,
-		playingLast = null
+		unitRange = null,
+		unitLast = null
 	}: Props = $props();
 
 	/** Whether the answer is "switch now or keep watching". */
@@ -225,7 +227,7 @@
 							episode,
 							savedTitle,
 							current: shown ?? candidates?.find((c) => c.current)?.ref ?? null,
-							range: playingRange
+							range: unitRange
 						})}
 					</p>
 				{/if}
@@ -237,7 +239,7 @@
 				{/if}
 				{@const countWarned = warnsOfCount({
 					warned: warnings.includes('episode'),
-					last: playingLast,
+					last: unitLast,
 					count: chosen.ref.episode_count ?? null
 				})}
 				{#if warnings.includes('season') || countWarned}
@@ -251,7 +253,7 @@
 									playing,
 									episode,
 									count: String(chosen.ref.episode_count ?? ''),
-									range: playingRange
+									range: unitRange
 								})}
 							</li>
 						{/if}

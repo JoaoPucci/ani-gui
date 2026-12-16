@@ -55,6 +55,15 @@ export interface LinkDeps {
 	/** Where a card's Continue goes, as the backend answers it
 	 *  ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** The last episode of the file that begins at `episode` of the show
+	 *  `kitsuId`, when the surface reads one holding more than it (Home's
+	 *  card, the show page's tiles); null otherwise. Omitted, a surface
+	 *  that names its own (the player) or none. */
+	unitLast?: (kitsuId: string, episode: number) => number | null;
+	/** The audio and copy the surface asks the show `kitsuId`'s steps
+	 *  in, as its own Continue does. Omitted, a surface that names the
+	 *  episode itself (Home's card, the player). */
+	stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a

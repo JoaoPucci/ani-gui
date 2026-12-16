@@ -60,9 +60,11 @@ proptest! {
 
     /// After an episode finished, Continue goes where the steps go,
     /// whatever file a source keeps: the history records the last
-    /// episode of the file watched. Otherwise it never lands inside a
-    /// joined file, and opens part-way only at the start of a file's
-    /// later episode.
+    /// episode of the file watched. From an episode no kept file holds
+    /// (an extra), the steps landing inside a file go past it, or, with
+    /// nothing after it, back to the episode finished, as at a show's
+    /// end. Otherwise it never lands inside a joined file, and opens
+    /// part-way only at the start of a file's later episode.
     #[test]
     fn continue_lands_inside_no_file(asked in show_ask(), joins in joins()) {
         let answer = steps_across(&asked, &joins);
@@ -71,7 +73,16 @@ proptest! {
         let finished = !asked.ask.left_part_way
             && asked.ask.last_watched.is_some_and(|last| last != plain);
         if finished {
-            prop_assert_eq!((episode, answer.resume_at), (plain, None));
+            let last = asked.ask.last_watched.unwrap_or_default();
+            prop_assert_eq!(answer.resume_at, None);
+            match super::super::joined::inside(&joins, plain) {
+                Some(join) if super::super::joined::covering(&joins, last).is_none() => {
+                    let past = f64::from(join.last) + 1.0;
+                    let at_end = asked.ask.cap.is_some_and(|cap| past > f64::from(cap));
+                    prop_assert_eq!(episode, if at_end { last } else { past });
+                }
+                _ => prop_assert_eq!(episode, plain),
+            }
         } else {
             prop_assert!(super::super::joined::inside(&joins, episode).is_none());
             if let Some(at) = answer.resume_at {
@@ -84,7 +95,8 @@ proptest! {
     /// said nothing against, and on never steps back. The file playing
     /// goes as far as its play said, over any other source's file that
     /// holds one of its episodes; a play that said nothing moves on as
-    /// without joins.
+    /// without joins, but from an extra no file holds, past a file it
+    /// would land inside.
     #[test]
     fn the_steps_land_inside_no_file(asked in show_ask(), joins in joins()) {
         if let Some(around) = steps_across(&asked, &joins).steps.around {
@@ -104,9 +116,20 @@ proptest! {
                 prop_assert!(around.next.episode > f64::from(c));
             } else {
                 // A play that said nothing of its file steps on as
-                // without joins, whatever file another source keeps.
+                // without joins, whatever file another source keeps,
+                // when a kept file holds the episode playing: the file
+                // playing may hold it alone. From an episode no kept
+                // file holds (an extra), a step that would land inside
+                // a file goes past it.
                 let plain = steps(&asked.ask).around.expect("an episode plays");
-                prop_assert_eq!(around.next, plain.next);
+                match super::super::joined::inside(&joins, plain.next.episode) {
+                    Some(join) if super::super::joined::covering(&joins, playing).is_none() => {
+                        prop_assert_eq!(around.next.episode, f64::from(join.last) + 1.0);
+                    }
+                    _ => prop_assert_eq!(around.next, plain.next),
+                }
+                prop_assert!(super::super::joined::inside(&joins, around.next.episode).is_none()
+                    || super::super::joined::covering(&joins, playing).is_some());
                 prop_assert!(super::super::joined::inside(&joins, around.previous.episode).is_none());
             }
         }

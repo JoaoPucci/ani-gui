@@ -91,20 +91,25 @@ function single(show: KitsuAnimeRef | null): boolean {
  *  episode the surface offers. On the player (`playing`) that is the
  *  video playing: its episode, or the episodes it holds (`range`), and
  *  none for a single-video work, as the player names none; Home's card
- *  and the show page name the episode they offer whatever the work.
- *  `current` is the show the card shows now, null while it is not
- *  known. */
+ *  and the show page name the episode they offer whatever the work, or
+ *  the episodes of the video it starts (`range`,
+ *  $lib/history/link-unit). `current` is the show the card shows now,
+ *  null while it is not known. */
 export function listBody(o: {
 	playing: boolean;
 	episode: string;
 	savedTitle: string;
 	current: KitsuAnimeRef | null;
-	/** On the player, the episodes the video playing holds when it holds
-	 *  more than one ($lib/play/playing-unit). */
+	/** The episodes of the video named, when it holds more than one: on
+	 *  the player the video playing ($lib/play/playing-unit), elsewhere
+	 *  the video the card's episode starts ($lib/history/link-unit). */
 	range?: string | null;
 }): string {
 	const title = o.savedTitle;
-	if (!o.playing) return m.detail_link_dialog_body({ episode: o.episode, title });
+	if (!o.playing)
+		return o.range
+			? m.detail_link_dialog_body_range({ range: o.range, title })
+			: m.detail_link_dialog_body({ episode: o.episode, title });
 	if (single(o.current)) return m.play_link_dialog_body_single({ title });
 	return o.range
 		? m.play_link_dialog_body_range({ range: o.range, title })

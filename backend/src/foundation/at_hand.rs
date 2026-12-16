@@ -33,6 +33,18 @@ pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
     listed(&pages, usize::from(EPISODES_PAGE_LIMIT))
 }
 
+/// Kitsu's length of `kitsu_id`'s episode `episode`, in minutes, as
+/// the kept pages of its episodes say it. `None` when no page at hand
+/// lists the episode, or it carries no length. Kitsu is not asked.
+pub(crate) fn length_minutes(pool: &SqlitePool, kitsu_id: &str, episode: u32) -> Option<u32> {
+    episodes(pool, kitsu_id)
+        .episodes
+        .iter()
+        .find(|facts| facts.number == episode)?
+        .length_minutes
+        .map(std::num::NonZeroU32::get)
+}
+
 /// How many episodes of `kitsu_id` AniList says have aired, as the
 /// row the show's page keeps says it. `None` when no row is kept,
 /// when it is past its lifetime, when it does not parse, or when

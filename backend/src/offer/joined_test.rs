@@ -92,6 +92,21 @@ fn on_goes_past_the_file_and_back_goes_onto_it() {
 }
 
 #[test]
+fn on_from_an_extra_beside_a_file_goes_past_it_and_from_its_episode_past_the_file_playing() {
+    let kept = [ONE_TWO];
+    // From 1.5, which no file holds: 2 is inside the file, so past it.
+    assert_eq!(next_across(&[], &kept, 1.5, 2.0), 3.0);
+    // From 0.5, before the file: onto its first episode.
+    assert_eq!(next_across(&[], &kept, 0.5, 1.0), 1.0);
+    // From 1, which the file holds: only the file playing is stepped
+    // past. Its play said nothing of it, which may hold 1 alone.
+    assert_eq!(next_across(&[], &kept, 1.0, 2.0), 2.0);
+    assert_eq!(next_across(&kept, &kept, 1.0, 2.0), 3.0);
+    // From an episode past every file, as without joins.
+    assert_eq!(next_across(&[], &kept, 3.5, 4.0), 4.0);
+}
+
+#[test]
 fn a_place_inside_a_joined_file_opens_the_file_where_it_begins() {
     let joins = [ONE_TWO];
     assert_eq!(opened_at(&joins, 2.0), (1.0, Some(1_440)));
@@ -128,4 +143,29 @@ fn the_pages_are_told_a_join_without_where_its_last_episode_begins() {
         serde_json::to_value(Joined::from(&ONE_TWO)).expect("written"),
         serde_json::json!({"first": 1, "last": 2, "secs": 2868})
     );
+}
+
+#[test]
+fn a_file_whose_later_episode_a_source_holds_alone_is_not_stepped_across() {
+    let one_two = Join {
+        first: 1,
+        last: 2,
+        secs: 2_868,
+        split: 1_440,
+    };
+    let five_six = Join {
+        first: 5,
+        last: 6,
+        ..one_two
+    };
+    // 2 is held on its own by a source: the file of 1 and 2 is not one
+    // a step reads, and the file of 5 and 6 still is.
+    assert_eq!(standing(&[one_two, five_six], &[2]), vec![five_six]);
+    // A file's first episode held alone says nothing of its second.
+    assert_eq!(
+        standing(&[one_two, five_six], &[1, 5]),
+        vec![one_two, five_six]
+    );
+    // Nothing held alone: every file.
+    assert_eq!(standing(&[one_two, five_six], &[]), vec![one_two, five_six]);
 }

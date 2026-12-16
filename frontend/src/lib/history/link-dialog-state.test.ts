@@ -203,11 +203,18 @@ describe("the picker's words for a video that holds several episodes", () => {
 		);
 	});
 
-	it("are the card's off the player, whatever a video holds", () => {
+	it("name the video the card's episode starts off the player, as the player names the video playing", () => {
 		expect(
-			listBody({ playing: false, episode: '2', savedTitle: 'X', current: series, range: '1–2' })
+			listBody({ playing: false, episode: '1', savedTitle: 'X', current: series, range: '1–2' })
+		).toBe(m.detail_link_dialog_body_range({ range: '1–2', title: 'X' }));
+		expect(episodeWarning({ playing: false, episode: '1', count: '1', range: '1–2' })).toBe(
+			m.detail_link_warning_episodes({ range: '1–2', count: '1' })
+		);
+		// A card's episode alone is named as before.
+		expect(
+			listBody({ playing: false, episode: '2', savedTitle: 'X', current: series, range: null })
 		).toBe(m.detail_link_dialog_body({ episode: '2', title: 'X' }));
-		expect(episodeWarning({ playing: false, episode: '2', count: '1', range: '1–2' })).toBe(
+		expect(episodeWarning({ playing: false, episode: '2', count: '1', range: null })).toBe(
 			m.detail_link_warning_episode({ episode: '2', count: '1' })
 		);
 	});

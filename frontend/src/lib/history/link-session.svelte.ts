@@ -21,6 +21,7 @@
 import type { ReadOptions } from '$lib/api';
 import { linkAnswered, linkFailed } from './link-answer';
 import { LinkPicker } from './link-picker.svelte';
+import { Openings } from './link-openings';
 import { guessedGroup, type LinkDeps } from './link-offer';
 import { surfaceOfferRead, type OfferSurface, type SurfaceFind } from './picked-offer';
 
@@ -64,6 +65,10 @@ export class LinkSession extends LinkPicker {
 	#deps: LinkSessionDeps;
 	#arrival = 0;
 	#groupAsk = 0;
+	// The openings of the picker, counting arrivals too: one that waited
+	// opens nothing once another opening or an arrival was made, or its
+	// offer was taken away ($lib/history/link-openings).
+	#openings = new Openings();
 	#pageId = '';
 
 	/** How many arrivals the page has had: a link answered after a
@@ -81,6 +86,7 @@ export class LinkSession extends LinkPicker {
 	 *  this, as a later arrival does. */
 	protected supersede(): void {
 		++this.#arrival;
+		this.#openings.next();
 	}
 
 	/** The page `pageId` was opened, from the guessed card's row `row`
@@ -88,6 +94,7 @@ export class LinkSession extends LinkPicker {
 	 *  session's: no when a later arrival overtook it. */
 	async arrive(row: string | null, pageId: string): Promise<boolean> {
 		const arrival = ++this.#arrival;
+		this.#openings.next();
 		const reads = this.beginReads();
 		this.#pageId = pageId;
 		this.offer = null;
@@ -98,7 +105,8 @@ export class LinkSession extends LinkPicker {
 		const found = await this.findOffer(row, pageId, { signal: reads.signal });
 		if (arrival !== this.#arrival) return false;
 		// The episode the offer's card plays on, answered before the offer
-		// shows, so it is never drawn without one.
+		// shows, so it is drawn with one unless the backend could not
+		// answer.
 		await this.episodes.ask(found.offer);
 		if (arrival !== this.#arrival) return false;
 		this.offer = found.offer;
@@ -136,6 +144,18 @@ export class LinkSession extends LinkPicker {
 	async start(episode?: number): Promise<void> {
 		const offer = this.offer;
 		if (!offer) return;
+		// Named none, where the row's Continue goes is asked again in the
+		// audio and copy the surface plays as the picker opens
+		// (OfferEpisode.reasked): with its answer in hand the picker opens
+		// in this turn, as it always did, else once the ask settles, and
+		// only if no later opening or arrival came meanwhile and the offer
+		// is still the session's (a link landing takes it away).
+		const opening = this.#openings.next();
+		if (episode === undefined) {
+			const settling = this.episodes.reasked(offer);
+			if (settling) await settling;
+			if (!this.#openings.stands(opening, offer, this.offer)) return;
+		}
 		this.shownEpisode = episode ?? null;
 		this.open = true;
 		this.group = null;

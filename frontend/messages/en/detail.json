@@ -56,6 +56,7 @@
 	"episodes_source_credit": "Thumbnails and titles via Kitsu.",
 	"error_load_headline": "Couldn't load this title.",
 	"error_play_headline": "Couldn't play episode {episode}",
+	"error_play_headline_range": "Couldn't play episodes {range}",
 	"error_play_headline_single": "Couldn't play this",
 	"error_play_no_results": "This title isn't in the streaming catalogue.",
 	"list_add": "Add to list",
@@ -92,8 +93,10 @@
 	"play_button_external_resolving": "Launching…",
 	"play_button_play": "Play",
 	"play_button_replay": "Replay · Episode {episode}",
+	"play_button_replay_range": "Replay · Episodes {range}",
 	"play_button_resolving": "Resolving…",
 	"play_button_resume": "Continue · Episode {episode}",
+	"play_button_resume_range": "Continue · Episodes {range}",
 	"play_button_watch": "Watch",
 	"play_button_watch_again": "Watch again",
 	"play_button_continue": "Continue",
@@ -123,6 +126,7 @@
 	"link_dialog_eyebrow": "Wrong show",
 	"link_dialog_title": "Which show is it?",
 	"link_dialog_body": "Saved in your history as “{title}”, at episode {episode}.",
+	"link_dialog_body_range": "Saved in your history as “{title}”, at episodes {range}.",
 	"link_search_label": "Search for a show",
 	"link_search_placeholder": "Title, season or year",
 	"link_search_submit": "Search",
@@ -144,6 +148,16 @@
 			}
 		}
 	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Your history is at episodes {range}, but this show lists {count} episode.",
+				"countPlural=*": "Your history is at episodes {range}, but this show lists {count} episodes."
+			}
+		}
+	],
 	"link_confirm_button": "Yes, that’s it",
 	"link_back_button": "Back",
 	"link_cancel_button": "Cancel",
@@ -156,5 +170,6 @@
 	"ep_held_again": "Check again",
 	"ep_held_tooltip": "Can't be played right now. Click to check again.",
 	"ep_held_still": "Episode {episode} still can't be played. Try again later.",
+	"ep_held_still_range": "Episodes {range} still can't be played. Try again later.",
 	"ep_joined_tooltip": "Episodes {range} in one video"
 }

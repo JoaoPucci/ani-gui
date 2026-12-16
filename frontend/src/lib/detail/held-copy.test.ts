@@ -13,4 +13,10 @@ describe('held-copy', () => {
 		expect(stillHeldNotice(true, 7)).toBe(m.detail_ep_held_still({ episode: '7' }));
 		expect(stillHeldNotice(true, 7)).toContain('7');
 	});
+
+	it('names a video of several by its range, the episode alone otherwise', () => {
+		expect(stillHeldNotice(true, 7, 8)).toBe(m.detail_ep_held_still_range({ range: '7–8' }));
+		expect(stillHeldNotice(true, 7, null)).toBe(m.detail_ep_held_still({ episode: '7' }));
+		expect(stillHeldNotice(false, 7, 8)).toBe(m.detail_ep_recheck_still_gated());
+	});
 });

@@ -6,15 +6,20 @@
  */
 
 import { m } from '$lib/paraglide/messages';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 
 /** A held tile's tooltip. */
 export function heldTooltip(sourcesOn: boolean): string {
 	return sourcesOn ? m.detail_ep_held_tooltip() : m.detail_ep_recheck_idle();
 }
 
-/** What a check again that found `episode` still held says. */
-export function stillHeldNotice(sourcesOn: boolean, episode: number): string {
-	return sourcesOn
-		? m.detail_ep_held_still({ episode: String(episode) })
-		: m.detail_ep_recheck_still_gated();
+/** What a check again that found `episode` still held says; `last`
+ *  the last episode of the video it starts, when that holds the
+ *  episodes after it too (null otherwise). */
+export function stillHeldNotice(sourcesOn: boolean, episode: number, last?: number | null): string {
+	if (!sourcesOn) return m.detail_ep_recheck_still_gated();
+	const range = unitRange(playingUnit(episode, last ?? null));
+	return range
+		? m.detail_ep_held_still_range({ range })
+		: m.detail_ep_held_still({ episode: String(episode) });
 }
