@@ -44,6 +44,12 @@
  * approximate snapshot, an equally approximate publication is not an
  * improvement, and only a confirmed one displaces it.
  * Optional: callers with no live view of the cap simply omit it.
+ *
+ * What this settles is the source's count and its provenance. The
+ * episode it names is the next one against that count alone, not
+ * stopped at an airing show's aired count: the resume click
+ * ($lib/history/start-resume) decides the episode against
+ * `resumeCap`, the rule the card and the show page share.
  */
 
 import { pickNextEpisode } from '$lib/play/next-episode';
