@@ -1988,12 +1988,15 @@
 	// that waited under the busy overlay left focus on nothing.
 	let changeButton = $state<HTMLButtonElement | null>(null);
 	/** Whether what Play asks with before it names an episode is in: the
-	 *  source's count, and what has aired of a show still airing. Change
-	 *  waits for the same, so the picker names the episode Play does. */
+	 *  source's answer, and what has aired of a show still airing. Change
+	 *  waits for the same, so the picker names the episode Play's rule
+	 *  gives, from the row the page resumes or else the card's line. */
 	const playKnown = $derived(availabilityResolved && !airingIsPending);
 
-	/** Open the change-show picker, naming the episode Play goes to when
-	 *  the page resumes a row, once Play could name it. */
+	/** Open the change-show picker, once Play could name its episode:
+	 *  naming the one Play opens when the page resumes a row, else asking
+	 *  where the card's line goes as Play would (Play then offers
+	 *  episode 1). */
 	async function startLinkPicker() {
 		if (!playKnown) return;
 		// The row Play goes on from, while it is being read again.
@@ -3171,7 +3174,8 @@
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
 	}
-	/* Until Play could name its episode: the picker would name it. */
+	/* Until the page has what Play reads: the picker names an episode
+	   by it. */
 	.guess-note-change:disabled {
 		color: var(--bone-400);
 		cursor: progress;

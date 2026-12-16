@@ -40,10 +40,12 @@
 		open: boolean;
 		/** The title the history row saved. */
 		savedTitle: string;
-		/** The episode the card offers, as the card shows it — or, on the
-		 *  player (`playing`), the episode of the place playback stood at
-		 *  as the picker opened, which the body names where the video
-		 *  holds that episode alone (else `unitRange`). */
+		/** The episode the surface offers: on Home the card's Continue, on
+		 *  the show page Play's from the row it resumes or else Play's rule
+		 *  from the card's line — or, on the player (`playing`), the
+		 *  episode of the place playback stood at as the picker opened,
+		 *  which the body names where the video holds that episode alone
+		 *  (else `unitRange`). Empty when none could be had. */
 		episode: string;
 		/** Whether `episode` is the one playing now, not the one Continue
 		 *  Watching picks up at. */
