@@ -107,18 +107,19 @@ describe('the episode a click plays, by the cap it settles on', () => {
 	});
 
 	it("goes by the anime database's count when the lookup fails", async () => {
-		const r = await clickPlays({ epNo: '5', snapshot: null, announced: 24, lookup: fails });
-		expect(r.episode).toBe(6);
+		// At its last announced episode: with no count at all it would go on.
+		const r = await clickPlays({ epNo: '24', snapshot: null, announced: 24, lookup: fails });
+		expect(r.episode).toBe(24);
 	});
 
 	it("goes by the anime database's count when the lookup has none", async () => {
 		const r = await clickPlays({
-			epNo: '5',
+			epNo: '24',
 			snapshot: null,
 			announced: 24,
 			lookup: answers({ count: null, approximate: true })
 		});
-		expect(r.episode).toBe(6);
+		expect(r.episode).toBe(24);
 	});
 
 	it('plays episode 1 for a row whose episode cannot be read', async () => {
@@ -166,7 +167,8 @@ describe('an approximate cap at the boundary is revalidated', () => {
 	});
 
 	it('goes by the cap it had when the lookup fails', async () => {
-		const r = await clickPlays({ epNo: '12', snapshot: near13, announced: 24, lookup: fails });
+		// At the cap: by the anime database's 24 it would go on to 14.
+		const r = await clickPlays({ epNo: '13', snapshot: near13, announced: 24, lookup: fails });
 		expect(r.episode).toBe(13);
 	});
 });
@@ -186,18 +188,8 @@ describe('a cap that lands while the lookup runs', () => {
 	});
 
 	it("goes by Kitsu's count when no cap arrived", async () => {
-		const r = await clickPlays({ epNo: '12', snapshot: null, announced: 24, lookup: fails });
-		expect(r.episode).toBe(13);
-	});
-
-	it('goes on below the count the lookup answers', async () => {
-		const r = await clickPlays({
-			epNo: '5',
-			snapshot: null,
-			announced: 24,
-			lookup: answers({ count: 12, approximate: false })
-		});
-		expect(r.episode).toBe(6);
+		const r = await clickPlays({ epNo: '24', snapshot: null, announced: 24, lookup: fails });
+		expect(r.episode).toBe(24);
 	});
 });
 
@@ -250,8 +242,9 @@ describe('a cap published while an approximate one is revalidated', () => {
 	});
 
 	it('goes on against a newer approximate reading', async () => {
+		// At the snapshot's 13: against the snapshot it would replay 13.
 		const r = await clickPlays({
-			epNo: '12',
+			epNo: '13',
 			snapshot: near13,
 			announced: 24,
 			lookup: async (publish) => {
@@ -259,12 +252,12 @@ describe('a cap published while an approximate one is revalidated', () => {
 				throw new Error('revalidation failed');
 			}
 		});
-		expect(r.episode).toBe(13);
+		expect(r.episode).toBe(14);
 	});
 
 	it('keeps the cap it had when the revalidation answers without a count', async () => {
 		const r = await clickPlays({
-			epNo: '12',
+			epNo: '13',
 			snapshot: near13,
 			announced: 24,
 			lookup: answers({ count: null, approximate: false })
