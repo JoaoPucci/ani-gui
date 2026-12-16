@@ -1984,9 +1984,6 @@
 		return current() && !actionBusy;
 	}
 
-	// Change, which focus goes back to when the picker closes: a press
-	// that waited under the busy overlay left focus on nothing.
-	let changeButton = $state<HTMLButtonElement | null>(null);
 	/** Whether what Play asks with before it names an episode is in: the
 	 *  source's answer, and what has aired of a show still airing. Change
 	 *  waits for the same, so the picker names the episode Play's rule
@@ -2009,6 +2006,11 @@
 			void linkSession.start(episode ?? undefined);
 		});
 	}
+
+	// Change, which focus goes back to when the picker closes with
+	// nothing focused as it opened, as can follow a press that waited
+	// under the busy overlay.
+	let changeButton = $state<HTMLButtonElement | null>(null);
 
 	async function onPlay() {
 		if (playUnaired || airingIsPending) return;
@@ -3174,8 +3176,8 @@
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
 	}
-	/* Until the page has what Play reads: the picker names an episode
-	   by it. */
+	/* Until the page has what Play reads, and while a press waits for
+	   the row Play goes on from: the picker names an episode by them. */
 	.guess-note-change:disabled {
 		color: var(--bone-400);
 		cursor: progress;

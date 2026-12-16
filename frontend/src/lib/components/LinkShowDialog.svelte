@@ -40,9 +40,10 @@
 		open: boolean;
 		/** The title the history row saved. */
 		savedTitle: string;
-		/** The episode the surface offers: on Home the card's Continue, on
-		 *  the show page Play's from the row it resumes or else Play's rule
-		 *  from the card's line — or, on the player (`playing`), the
+		/** The episode the picker names for the card's line: on Home the
+		 *  card's Continue's, on the show page the one Play opens from the
+		 *  row it resumes or else Play's rule from the card's line — or, on
+		 *  the player (`playing`), the
 		 *  episode of the place playback stood at as the picker opened,
 		 *  which the body names where the video holds that episode alone
 		 *  (else `unitRange`). Empty when none could be had. */
@@ -50,8 +51,9 @@
 		/** Whether `episode` is the one playing now, not the one Continue
 		 *  Watching picks up at. */
 		playing?: boolean;
-		/** Where focus goes on close when what had it when the picker
-		 *  opened is gone, as a failed resume's overlay is. */
+		/** Where focus goes on close when nothing had it as the picker
+		 *  opened, or what had it is gone, as a failed resume's overlay
+		 *  is. */
 		returnFocus?: () => HTMLElement | null;
 		/** What the show the card shows now is called where the picker
 		 *  opened: "On this page", "Playing now", "On the card". */

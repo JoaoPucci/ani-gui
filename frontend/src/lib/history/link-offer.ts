@@ -10,7 +10,7 @@
  * rows a correction covers (`link_verdict.rs` `group_members`, then the
  * card's own listing, `history_link_plan.rs`). What the renderer brings
  * is what only it holds: Continue Watching's match for each row
- * (`resolveKitsuMatchWithTrust`), the episode its surface offers, and
+ * (`resolveKitsuMatchWithTrust`), the episode its surface names, and
  * its session's facts — whether the session was opened from the line
  * as a guess and that guessed play stands ($lib/history/guess-plays.ts),
  * and whether the line was picked on the player in this run

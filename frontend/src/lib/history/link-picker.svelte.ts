@@ -23,12 +23,13 @@ export class LinkPicker {
 	failed = $state(false);
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
-	/** The episode the surface the picker opened from offers for the
-	 *  card — Home's card's Continue, the show page's Play from the row
-	 *  it resumes, or on the player the
+	/** The episode the surface the picker opened from names for the
+	 *  card's line — Home's card's Continue's; on the show page the one
+	 *  Play opens from the row the page resumes; on the player the
 	 *  episode the moment was in as the picker opened (the later one of a
 	 *  file that holds two, past where it begins), kept while it is open
-	 *  — or null when it named none. */
+	 *  — or null when it named none (the show page resuming no row: the
+	 *  picker then asks where the card's line goes as Play would). */
 	protected shownEpisode = $state<number | null>(null);
 	/** The episode the offer's card plays on, as the backend answers
 	 *  it: asked before the offer shows, and again as the picker opens
