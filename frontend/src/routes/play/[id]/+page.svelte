@@ -1875,7 +1875,8 @@
 			previousOpen: hasPrev,
 			nextOpen,
 			switching: switchBusy,
-			airingPending: airingIsPending
+			airingPending: airingIsPending,
+			delisted: showListed === false
 		})
 	);
 	let upNextDismissed = $state(false);

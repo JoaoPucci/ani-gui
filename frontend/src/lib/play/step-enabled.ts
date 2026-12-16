@@ -10,7 +10,9 @@
  * while an episode switch is on its way, as the switch takes one at a
  * time. Next is also held while what has aired is still being read,
  * since until then the page cannot tell an episode that has aired from
- * one that has not.
+ * one that has not. Neither goes anywhere on a show the provider no
+ * longer lists in the chosen audio: the switch refuses every episode of
+ * it ($lib/play/reload-offer), and the episode tiles are disabled.
  */
 
 /** What the play page knows when it decides. */
@@ -23,6 +25,9 @@ export interface StepFacts {
 	readonly switching: boolean;
 	/** What has aired is still being read. */
 	readonly airingPending: boolean;
+	/** The provider no longer lists the show in the chosen audio. An
+	 *  answer not in yet says nothing. */
+	readonly delisted: boolean;
 }
 
 export interface StepsEnabled {
@@ -32,7 +37,7 @@ export interface StepsEnabled {
 
 export function stepsEnabled(facts: StepFacts): StepsEnabled {
 	return {
-		previous: facts.previousOpen && !facts.switching,
-		next: facts.nextOpen && !facts.switching && !facts.airingPending
+		previous: facts.previousOpen && !facts.switching && !facts.delisted,
+		next: facts.nextOpen && !facts.switching && !facts.airingPending && !facts.delisted
 	};
 }
