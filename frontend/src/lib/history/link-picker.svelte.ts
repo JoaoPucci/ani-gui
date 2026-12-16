@@ -101,7 +101,7 @@ export class LinkPicker {
 		const known = this.namedNone ? null : this.episodes.number(this.shownEpisode);
 		const episode = known instanceof Promise ? await known : known;
 		if (query !== this.#query || this.offer !== offer) return;
-		// Without the episode the card offers, the candidates cannot be
+		// Without the episode the picker names, the candidates cannot be
 		// measured against it: the backend is not answering, and the
 		// picker says so, as it does when the candidates fail.
 		if (episode === null) {
@@ -126,7 +126,7 @@ export class LinkPicker {
 		try {
 			const known = this.namedNone ? null : this.episodes.number(this.shownEpisode);
 			const episode = known instanceof Promise ? await known : known;
-			if (episode === null) throw new Error('the episode the card offers is not answered');
+			if (episode === null) throw new Error('the episode the picker names is not answered');
 			const found = await this.kept((opts) =>
 				searchCandidates(this.#pickerDeps, offer, query, episode, opts)
 			);

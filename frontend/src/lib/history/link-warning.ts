@@ -10,7 +10,7 @@ import { m } from '$lib/paraglide/messages';
 
 /** Whether the picker warns that the pick lists fewer episodes than
  *  the viewer is at: as the backend measured it against the episode the
- *  surface offers (`warned`), or, in a video that holds several
+ *  picker names (`warned`), or, in a video that holds several
  *  episodes, against the last of them (`last`): on the player wherever
  *  playback is in it. `count` is the pick's, null when not known. */
 export function warnsOfCount(o: {
@@ -24,8 +24,8 @@ export function warnsOfCount(o: {
 
 /** The warning that the pick lists fewer episodes (`count`) than the
  *  one the card is at: on the player the one playing, elsewhere the
- *  one the card offers, or the video's episodes when it holds more
- *  than one (`range`). */
+ *  one the picker names, or the video's episodes when it holds more
+ *  than one (`range`), and no episode when it names none. */
 export function episodeWarning(o: {
 	playing: boolean;
 	episode: string;

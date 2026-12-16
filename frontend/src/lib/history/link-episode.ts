@@ -33,7 +33,8 @@ export class OfferEpisode {
 
 	/** Ask where a Continue click on the card of `offer` goes — with
 	 *  the guessed show's count, as the card's own click does before its
-	 *  cap is measured, naming the show and the audio and copy the
+	 *  cap is measured, unless the surface asks with its own (the show
+	 *  page, Play's), naming the show and the audio and copy the
 	 *  surface asks it in, so the files the sources keep are read as the
 	 *  click reads them, and whether the row's episode of that show was
 	 *  left part-way, as the card asks it — settling once that is
@@ -55,7 +56,7 @@ export class OfferEpisode {
 		return this.#steps.settled();
 	}
 
-	/** The episode the card offers: `shown`, the one the surface named,
+	/** The episode the picker names: `shown`, the one the surface named,
 	 *  else the one the backend answered; none while that is not
 	 *  answered. */
 	now(shown: number | null): number | undefined {

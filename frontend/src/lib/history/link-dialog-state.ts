@@ -95,7 +95,8 @@ function single(show: KitsuAnimeRef | null): boolean {
  *  the work, or
  *  the episodes of the video it starts (`range`,
  *  $lib/history/link-unit), and none when `episode` is empty, as it
- *  is while the backend cannot say where the card's Continue goes.
+ *  is while the backend cannot say where the card's line goes (or, on
+ *  the show page, where its Play goes).
  *  `current` is the show the card shows now, null while it is not
  *  known. */
 export function listBody(o: {
@@ -112,7 +113,7 @@ export function listBody(o: {
 	if (!o.playing) {
 		if (o.range) return m.detail_link_dialog_body_range({ range: o.range, title });
 		// No episode to name (the backend could not say where the card's
-		// Continue goes): words that need none.
+		// line, or the show page's Play, goes): words that need none.
 		return o.episode === ''
 			? m.detail_link_dialog_body_no_episode({ title })
 			: m.detail_link_dialog_body({ episode: o.episode, title });
