@@ -44,7 +44,6 @@ export async function openCardLink(
 	episodeNow: () => number,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
-	const episode = episodeNow();
 	if (deps.busy()) return 'held';
 	deps.dismissFailure();
 	// The card's line could not be read: it is not known which line the
@@ -60,7 +59,9 @@ export async function openCardLink(
 	}
 	if (!guessed) return 'settled';
 	if (deps.busy()) return 'overtaken';
-	deps.start(episode);
+	// Read once the check is in: a page that landed meanwhile moved the
+	// card, and the picker names the episode it offers now.
+	deps.start(episodeNow());
 	return 'opened';
 }
 
