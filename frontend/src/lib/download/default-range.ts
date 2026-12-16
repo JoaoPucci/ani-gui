@@ -6,10 +6,13 @@ import { askSteps, type StepsReader } from '$lib/availability/steps-ask';
 export const RANGE_FALLBACK_CAP = 10;
 
 /** The From/To a download's Range mode opens on, from what the dialog
- *  knows of how far a download may go. */
-export function knownRange(maxEpisode: number | null): { start: number; end: number } | null {
-	void maxEpisode;
-	return null;
+ *  knows of how far a download may go, without asking: the whole season
+ *  when the count is known, else 1 to the fallback end. It is what the
+ *  backend answers ({@link rangeOnEnter}), written as the dialog enters
+ *  Range so the inputs never sit on the clicked episode alone while the
+ *  backend is asked, nor after it could not be. */
+export function knownRange(maxEpisode: number | null): { start: number; end: number } {
+	return { start: 1, end: Math.max(1, maxEpisode ?? RANGE_FALLBACK_CAP) };
 }
 
 /**

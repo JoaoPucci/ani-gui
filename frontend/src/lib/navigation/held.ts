@@ -76,7 +76,8 @@ export function pageActions(page: PageHold): PageActions {
 
 /** Act on `known` at once, in this turn. Without it, a click made now
  *  (`click`, from {@link pageActions}) acts on what `later` answers,
- *  only while that click still holds the page. */
+ *  only while that click still holds the page, `waiting` begun until
+ *  then (the control shows it is busy) and ended before it acts. */
 export function actWhenHeld<T>(
 	known: T | undefined,
 	later: () => Promise<T | undefined>,
@@ -84,10 +85,11 @@ export function actWhenHeld<T>(
 	act: (value: T | undefined) => void,
 	waiting?: () => () => void
 ): void {
-	void waiting;
 	if (known !== undefined) return act(known);
 	const holds = click();
+	const end = waiting?.();
 	void later().then((value) => {
+		end?.();
 		if (holds()) act(value);
 	});
 }

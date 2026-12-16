@@ -297,11 +297,13 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.setPlayableCount(entry.id, count, approximate);
 		}
 		const episode = answered?.[0]?.resume.episode;
-		// The backend could not be asked: nothing is played, and the card
-		// is free to be clicked again.
+		// The backend could not be asked: nothing is played, the card is
+		// free to be clicked again, which asks again, and the viewer is
+		// told so, unless they moved on meanwhile.
 		if (episode === undefined) {
 			deps.onProgress(null);
 			deps.onBusy(null);
+			if (stillHere()) deps.onUnanswered?.();
 			return;
 		}
 

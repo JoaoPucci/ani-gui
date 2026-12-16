@@ -1822,10 +1822,16 @@
 			keptMark,
 			detail?.id ?? null,
 			knownRow !== UNKNOWN_ROW,
-			() =>
-				sourcesOn &&
-				!playUnaired &&
-				beyondOffered(labelEpisode(playState), playableEpisodeCount, offered)
+			// A label that names no episode yet marks none.
+			() => {
+				const named = labelEpisode(playState);
+				return (
+					sourcesOn &&
+					!playUnaired &&
+					named !== null &&
+					beyondOffered(named, playableEpisodeCount, offered)
+				);
+			}
 		);
 		keptMark = mark.kept;
 		return mark.held;

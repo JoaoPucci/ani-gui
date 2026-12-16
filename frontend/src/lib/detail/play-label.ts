@@ -110,8 +110,9 @@ export function computePlayLabel(args: {
 	}
 	if (!resumeEntry) return { kind: 'episode_one' };
 	// Where Play goes is the backend's answer; until it is in, the label
-	// that names it is not known.
-	if (defaultEpisode === null) return null;
+	// that names it is not known, and once it could not be asked, the
+	// page says it could not check.
+	if (defaultEpisode === null) return args.unanswered ? { kind: 'unchecked' } : null;
 	const last = parseHistoryEpisode(resumeEntry.ep_no);
 	const kind = !leftPartWay && last !== null && defaultEpisode === last ? 'replay' : 'resume';
 	// The video Play opens, named as one where it holds several.
@@ -123,11 +124,12 @@ export function computePlayLabel(args: {
  * The label the button shows: the one computed, else, while where Play
  * goes is out, the last one it showed — so a history row landing or a
  * kept position changing does not blank the button for the moment the
- * backend takes to answer. Before any is known it reads "Play episode
- * 1", as it does for a show never started.
+ * backend takes to answer. Before any is known it reads a plain "Play",
+ * naming no episode: a show with history may go anywhere, and the
+ * episode is the backend's to say.
  */
 export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
-	let last: PlayLabelState = { kind: 'episode_one' };
+	let last: PlayLabelState = { kind: 'play' };
 	return (state) => {
 		if (state) last = state;
 		return last;
@@ -137,8 +139,9 @@ export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
 /**
  * The episode a label names: its number, or the first for the labels
  * that name none (a film, a show never started), which is the one
- * their play asks for.
+ * their play asks for; none while where Play goes is not known.
  */
-export function labelEpisode(state: PlayLabelState): number {
+export function labelEpisode(state: PlayLabelState): number | null {
+	if (state.kind === 'play' || state.kind === 'unchecked') return null;
 	return state.kind === 'resume' || state.kind === 'replay' ? state.episode : 1;
 }
