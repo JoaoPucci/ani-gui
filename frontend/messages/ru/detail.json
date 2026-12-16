@@ -87,6 +87,7 @@
 	"episodes_source_credit": "Превью и названия — Kitsu.",
 	"error_load_headline": "Не удалось загрузить тайтл",
 	"error_play_headline": "Не удалось воспроизвести эпизод {episode}",
+	"error_play_headline_range": "Не удалось воспроизвести эпизоды {range}",
 	"error_play_headline_single": "Не удалось воспроизвести",
 	"error_play_no_results": "Этого тайтла нет в стриминговом каталоге.",
 	"list_add": "Добавить в список",
@@ -123,8 +124,10 @@
 	"play_button_external_resolving": "Запуск…",
 	"play_button_play": "Смотреть",
 	"play_button_replay": "Пересмотреть · Эпизод {episode}",
+	"play_button_replay_range": "Пересмотреть · Эпизоды {range}",
 	"play_button_resolving": "Получение потока…",
 	"play_button_resume": "Продолжить · Эпизод {episode}",
+	"play_button_resume_range": "Продолжить · Эпизоды {range}",
 	"play_button_watch": "Смотреть",
 	"play_button_watch_again": "Пересмотреть",
 	"play_button_continue": "Продолжить",
@@ -180,5 +183,6 @@
 	"ep_held_again": "Проверить снова",
 	"ep_held_tooltip": "Сейчас недоступен. Нажмите, чтобы проверить снова.",
 	"ep_held_still": "Эпизод {episode} всё ещё недоступен. Попробуйте позже.",
+	"ep_held_still_range": "Эпизоды {range} всё ещё недоступны. Попробуйте позже.",
 	"ep_joined_tooltip": "Эпизоды {range} одним видео"
 }

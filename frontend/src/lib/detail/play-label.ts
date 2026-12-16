@@ -59,8 +59,8 @@ export type PlayLabelState =
 	| { kind: 'watch' }
 	| { kind: 'watch_again' }
 	| { kind: 'episode_one' }
-	| { kind: 'resume'; episode: number }
-	| { kind: 'replay'; episode: number }
+	| { kind: 'resume'; episode: number; range?: string | null }
+	| { kind: 'replay'; episode: number; range?: string | null }
 	| { kind: 'continue' };
 
 /**
@@ -89,6 +89,10 @@ export function computePlayLabel(args: {
 	resumeEntry: { ep_no: string } | null | undefined;
 	defaultEpisode: number | null;
 	leftPartWay?: boolean;
+	/** The last episode of the video `episode` starts, when it holds the
+	 *  episodes after it too ($lib/availability/episode-joins); null
+	 *  when it holds `episode` alone. */
+	unitLast?: (episode: number) => number | null;
 }): PlayLabelState | null {
 	const { isSingleVideo, resumeEntry, defaultEpisode, leftPartWay = false } = args;
 	if (isSingleVideo) {

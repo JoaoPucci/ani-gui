@@ -97,6 +97,7 @@
 	"episodes_source_credit": "Miniaturas e títulos via Kitsu.",
 	"error_load_headline": "Não foi possível carregar este anime.",
 	"error_play_headline": "Não foi possível reproduzir o episódio {episode}",
+	"error_play_headline_range": "Não foi possível reproduzir os episódios {range}",
 	"error_play_headline_single": "Não foi possível reproduzir este vídeo",
 	"error_play_no_results": "Este anime não está no catálogo de streaming.",
 	"list_add": "Adicionar à lista",
@@ -133,8 +134,10 @@
 	"play_button_external_resolving": "Abrindo…",
 	"play_button_play": "Assistir",
 	"play_button_replay": "Rever · Episódio {episode}",
+	"play_button_replay_range": "Rever · Episódios {range}",
 	"play_button_resolving": "Carregando…",
 	"play_button_resume": "Continuar · Episódio {episode}",
+	"play_button_resume_range": "Continuar · Episódios {range}",
 	"play_button_watch": "Assistir",
 	"play_button_watch_again": "Assistir de novo",
 	"play_button_continue": "Continuar",
@@ -210,5 +213,6 @@
 	"ep_held_again": "Verificar de novo",
 	"ep_held_tooltip": "Indisponível no momento. Clique para verificar de novo.",
 	"ep_held_still": "O episódio {episode} continua indisponível. Tente de novo mais tarde.",
+	"ep_held_still_range": "Os episódios {range} continuam indisponíveis. Tente de novo mais tarde.",
 	"ep_joined_tooltip": "Episódios {range} em um só vídeo"
 }

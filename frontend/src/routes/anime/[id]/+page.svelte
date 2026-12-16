@@ -153,6 +153,7 @@
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { computePlayLabel, heldLabel, isSingleVideo, labelEpisode } from '$lib/detail/play-label';
+	import { playFailureHeadline, playLabelText } from '$lib/detail/unit-words';
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import {
 		audioKey,
@@ -475,7 +476,10 @@
 			applyCapGateRefresh(refresh);
 			actionBusy = false;
 			actionProgress = null;
-			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, _episode) });
+			toastStore.push({
+				kind: 'info',
+				message: stillHeldNotice(sourcesOn, _episode, joinStartingAt(_episode, offered)?.last)
+			});
 		},
 		onFailed: (_episode, refresh) => {
 			// An unconfirmed answer still settled whether the show is
@@ -1791,27 +1795,14 @@
 				isSingleVideo: singleVideo,
 				resumeEntry,
 				defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
-				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
+				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
+				// The video Play opens, named as one where it holds several,
+				// as its tile is ($lib/detail/unit-words).
+				unitLast: (episode) => joinStartingAt(episode, offered)?.last ?? null
 			})
 		)
 	);
-	const playLabel = $derived.by(() => {
-		const state = playState;
-		switch (state.kind) {
-			case 'watch':
-				return m.detail_play_button_watch();
-			case 'watch_again':
-				return m.detail_play_button_watch_again();
-			case 'episode_one':
-				return m.detail_play_button_episode_one();
-			case 'resume':
-				return m.detail_play_button_resume({ episode: String(state.episode) });
-			case 'replay':
-				return m.detail_play_button_replay({ episode: String(state.episode) });
-			case 'continue':
-				return m.detail_play_button_continue();
-		}
-	});
+	const playLabel = $derived(playLabelText(playState));
 
 	/** Whether the episode Play names cannot be played right now: drawn
 	 *  on the button as its tile draws it, and checked again on a click.
@@ -2933,9 +2924,11 @@
 
 {#if playFailure}
 	<ErrorOverlay
-		headline={singleVideo
-			? m.detail_error_play_headline_single()
-			: m.detail_error_play_headline({ episode: String(playFailure.episode) })}
+		headline={playFailureHeadline(
+			singleVideo,
+			playFailure.episode,
+			joinStartingAt(playFailure.episode, offered)?.last ?? null
+		)}
 		body={playFailure.message}
 		onDismiss={() => (playFailure = null)}
 	/>
