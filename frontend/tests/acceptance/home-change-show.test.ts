@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
@@ -462,6 +462,8 @@ describe("a guessed card's pill, where the card's Continue goes cannot be asked"
 			);
 			await settle();
 			pill(BC_CARD)!.click();
+			// Read once the page has drawn what the press changed.
+			await tick();
 			expect(pill(BC_CARD)!.getAttribute('aria-busy')).toBe('true');
 			await until(() => dialog()?.open === true, 'the picker');
 			expect(dialog()!.textContent).toContain(
