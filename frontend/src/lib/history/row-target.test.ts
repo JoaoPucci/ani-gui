@@ -87,7 +87,7 @@ describe('rowTarget', () => {
 		expect(target.nextEpisode).toBe(5);
 	});
 
-	it('never goes on past what aired, and reads a floor page only past the page it is on', () => {
+	it('never goes on past what aired, and reads a floor page exactly for a card the aired count stops at the end of its page', () => {
 		fc.assert(
 			fc.property(
 				fc.integer({ min: 1, max: 200 }),
@@ -124,6 +124,25 @@ describe('rowTarget', () => {
 					const t = rowTarget(String(watched), show(count), null, { airing: aired(out) });
 					expect(t.nextEpisode).toBe(watched);
 					expect(t.floorPage).toBe(page + 1);
+				}
+			)
+		);
+	});
+
+	it('reads no next page for a card below the aired count at the end of its page', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 9 }),
+				fc.integer({ min: 1, max: 100 }),
+				fc.integer({ min: 1, max: 50 }),
+				(page, outPast, countPast) => {
+					// Watched the one before a page end, more aired, more still to come.
+					const watched = page * 20 - 1;
+					const out = page * 20 + outPast;
+					const count = out + countPast;
+					const t = rowTarget(String(watched), show(count), null, { airing: aired(out) });
+					expect(t.nextEpisode).toBe(page * 20);
+					expect(t.floorPage).toBeNull();
 				}
 			)
 		);
