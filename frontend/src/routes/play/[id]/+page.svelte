@@ -112,6 +112,7 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
+	import { stepsEnabled } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -1867,6 +1868,16 @@
 	// this guard predates that and still holds for any page that does.
 	const countsStale = $derived(detail !== null && detail.id !== id);
 	const nextOpen = $derived(stepOpen(hasNext, countsStale, upNextCard !== null));
+	// Whether Previous and Next take a press: what their buttons show
+	// ($lib/play/step-enabled).
+	const enabledSteps = $derived(
+		stepsEnabled({
+			previousOpen: hasPrev,
+			nextOpen,
+			switching: switchBusy,
+			airingPending: airingIsPending
+		})
+	);
 	let upNextDismissed = $state(false);
 	let upNextAnnounced = $state(false);
 	$effect(() => {
@@ -4444,7 +4455,7 @@
 							type="button"
 							class="ep-btn"
 							onclick={onPrev}
-							disabled={!hasPrev || switchBusy}
+							disabled={!enabledSteps.previous}
 							aria-label={m.play_episode_nav_previous_aria_label()}
 							title={m.play_episode_nav_previous_aria_label()}
 						>
@@ -4478,7 +4489,7 @@
 							type="button"
 							class="ep-btn"
 							onclick={onNext}
-							disabled={!nextOpen || switchBusy || airingIsPending}
+							disabled={!enabledSteps.next}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={m.play_episode_nav_next_aria_label()}
 						>
