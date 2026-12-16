@@ -177,9 +177,12 @@ fn change(
     } else {
         keep(pool, key, source, &notes);
     }
-    // Only a hole is read by the steps route. Counted once written, so
-    // no response says the new count while the old row is still read.
-    crate::sources::kept_revision::moved_if(notes.not_there_at != was.not_there_at);
+    // A hole and a file's length are what the steps route reads
+    // (`crate::offer::steps_joined`). Counted once written, so no
+    // response says the new count while the old row is still read.
+    crate::sources::kept_revision::moved_if(
+        notes.not_there_at != was.not_there_at || notes.length_secs != was.length_secs,
+    );
 }
 
 /// Note that `scope`'s source has nothing for `episode`, as of `now`,

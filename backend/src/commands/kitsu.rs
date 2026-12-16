@@ -311,7 +311,11 @@ async fn episodes_page_fresh(
     if let Ok(body) = serde_json::to_string(&fetched.episodes) {
         let settled = super::show_settled::held_settled(&state.cache_pool, anime_id);
         let ttl = crate::cache::ttl::show_row_ttl(settled).as_secs();
-        let _ = meta_cache_put(&state.cache_pool, key, &body, ttl);
+        // The steps route reads Kitsu's lengths from the pages kept:
+        // counted once written.
+        if meta_cache_put(&state.cache_pool, key, &body, ttl).is_ok() {
+            crate::sources::kept_revision::moved();
+        }
         warm_signed_image_urls(state, &body);
     }
     Ok(fetched)
