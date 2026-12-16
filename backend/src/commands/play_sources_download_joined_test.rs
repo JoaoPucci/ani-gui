@@ -45,13 +45,27 @@ async fn range_over_a_joined_file(
     holding: &Holding,
     before: impl FnOnce(&std::path::Path),
 ) -> Ranged {
+    range_of(holding, true, "1-2", before).await
+}
+
+/// What the range `episode` did, with the first source keeping 1's
+/// file as holding 2 too, the sites holding what `holding` says, and
+/// `before` run on the show's folder first: in the video sources with
+/// the switch `on`, and the released download with it off.
+#[cfg(unix)]
+async fn range_of(
+    holding: &Holding,
+    on: bool,
+    episode: &str,
+    before: impl FnOnce(&std::path::Path),
+) -> Ranged {
     use crate::api::play_routes::tests::{kitsu, seated};
     use crate::sources::facts::ShowScope;
     use crate::sources::joins::{self, Join};
     use crate::sources::registry::ORDER;
 
     let kitsu = kitsu().await;
-    let seated = seated(&kitsu, true, holding);
+    let seated = seated(&kitsu, on, holding);
     let join = Join {
         first: 1,
         last: 2,
@@ -73,26 +87,26 @@ async fn range_over_a_joined_file(
     let log = dest.path().join("calls.log");
     super::tests::stage_tool(bin.path(), &log);
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
-        "title": "Show 1", "episode": "1-2", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "title": "Show 1", "episode": episode, "mode": "sub", "kitsu_id": "1", "locale": "",
         "download_dir": dest.path().to_string_lossy(),
     }))
     .expect("args");
-    let on = match futures_util::FutureExt::now_or_never(crate::offer::mode::of(&seated.state))
+    let tools = bin.path().display().to_string();
+    let mut progress: Vec<String> = Vec::new();
+    let record = |p: DownloadProgress| progress.push(p.line);
+    let done = match futures_util::FutureExt::now_or_never(crate::offer::mode::of(&seated.state))
         .expect("settled")
     {
-        crate::offer::Mode::Sources(on) => on,
-        crate::offer::Mode::Legacy => panic!("the switch is off"),
+        crate::offer::Mode::Sources(on) => {
+            download_with_tools(&seated.state, on, &args, &tools, record).await
+        }
+        crate::offer::Mode::Legacy => {
+            super::super::download::download_with_tools(&seated.state, &args, &tools, record).await
+        }
     };
-    let mut progress: Vec<String> = Vec::new();
-    download_with_tools(
-        &seated.state,
-        on,
-        &args,
-        &bin.path().display().to_string(),
-        |p| progress.push(p.line),
-    )
-    .await
-    .expect("the range downloads");
+    if on {
+        done.expect("the range downloads");
+    }
     Ranged {
         progress,
         folder,
@@ -441,4 +455,81 @@ proptest::proptest! {
             proptest::prop_assert!(reported.is_err());
         }
     }
+}
+
+/// A range starting at 2, which nothing has apart and the first
+/// source keeps inside its file of 1 and 2: the range downloads that
+/// file, as a range of 1 to 2 does, and reports 2 included in it,
+/// rather than skipping 2 as unavailable.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_range_starting_inside_a_joined_file_nothing_has_apart_downloads_that_file() {
+    let holding = Holding {
+        sites: [vec![1], vec![1]],
+        listing: vec![1],
+    };
+    let ranged = range_of(&holding, true, "2-2", |_| {}).await;
+    let (progress, folder) = (&ranged.progress, &ranged.folder);
+    assert!(folder.join("Show 1 Episode 1.mp4").exists(), "{progress:?}");
+    assert!(!folder.join("Show 1 Episode 2.mp4").exists());
+    assert!(
+        progress.contains(&"status.download.included 2 1".to_string()),
+        "{progress:?}"
+    );
+    assert!(
+        !progress
+            .iter()
+            .any(|l| l.starts_with("status.download.unavailable")),
+        "{progress:?}"
+    );
+}
+
+/// A range starting at 2 that a source serves apart downloads that
+/// file, as a play of 2 would play it: the file of 1 and 2 is not
+/// fetched for it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_range_starting_inside_a_joined_file_takes_the_file_a_source_serves_for_it() {
+    let ranged = range_of(&Holding::everything(), true, "2-2", |_| {}).await;
+    let (progress, folder) = (&ranged.progress, &ranged.folder);
+    assert!(folder.join("Show 1 Episode 2.mp4").exists(), "{progress:?}");
+    assert!(
+        !folder.join("Show 1 Episode 1.mp4").exists(),
+        "{progress:?}"
+    );
+    assert!(
+        !progress
+            .iter()
+            .any(|l| l.starts_with("status.download.included")),
+        "{progress:?}"
+    );
+}
+
+/// With the switch off the released download runs, reading nothing the
+/// sources keep: a range starting at 2 fetches no file of 1 and says
+/// nothing of a file holding 2.
+#[cfg(unix)]
+#[tokio::test]
+async fn with_the_switch_off_a_range_starting_inside_a_joined_file_reads_nothing_of_it() {
+    let holding = Holding {
+        sites: [vec![1], vec![1]],
+        listing: vec![1],
+    };
+    let ranged = range_of(&holding, false, "2-2", |_| {}).await;
+    let (progress, folder) = (&ranged.progress, &ranged.folder);
+    assert!(
+        !folder.join("Show 1 Episode 1.mp4").exists(),
+        "{progress:?}"
+    );
+    assert!(
+        !progress
+            .iter()
+            .any(|l| l.starts_with("status.download.included")),
+        "{progress:?}"
+    );
+    assert!(
+        ranged.asked.is_empty(),
+        "no source asked: {:?}",
+        ranged.asked
+    );
 }
