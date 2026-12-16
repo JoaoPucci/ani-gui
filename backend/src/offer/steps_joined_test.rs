@@ -279,9 +279,9 @@ fn playing_among(episode: f64, extras: &[&str], cap: u32) -> ShowAsk {
 
 #[test]
 fn next_from_an_extra_beside_a_joined_file_goes_past_the_file() {
-    // 1.5 is a file of its own. On from it is 2, which no source holds
-    // on its own: 2 plays only in the file of 1 and 2, opened by the
-    // viewer. Next and auto-play go on to 3.
+    // 1.5 is a file of its own. On from it is 2, inside the file of 1
+    // and 2: 2 plays in that file, opened by the viewer, and Next and
+    // auto-play go on to 3, as Back from 3 goes onto the file.
     let asked = playing_among(1.5, &["1.5"], 12);
     assert_eq!(
         around(&asked, &[ONE_TWO]).next,

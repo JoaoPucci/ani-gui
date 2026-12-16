@@ -94,7 +94,8 @@ async fn continue_opens_the_file_where_two_begins_and_next_goes_as_far_as_the_pl
 
 /// From the extra 1.5, which is a file of its own beside the file of 1
 /// and 2, Next, auto-play and Continue after it go past the file to 3
-/// with the switch on: no source holds 2 on its own. With it off, 2.
+/// with the switch on: a step does not land inside a file a source
+/// keeps. With it off, 2.
 #[tokio::test]
 async fn from_an_extra_beside_the_file_the_steps_go_past_it() {
     let kitsu = kitsu().await;

@@ -95,7 +95,8 @@ proptest! {
     /// said nothing against, and on never steps back. The file playing
     /// goes as far as its play said, over any other source's file that
     /// holds one of its episodes; a play that said nothing moves on as
-    /// without joins.
+    /// without joins, but from an extra no file holds, past a file it
+    /// would land inside.
     #[test]
     fn the_steps_land_inside_no_file(asked in show_ask(), joins in joins()) {
         if let Some(around) = steps_across(&asked, &joins).steps.around {

@@ -119,8 +119,9 @@ pub fn next_past(joins: &[Join], playing: f64, next: f64) -> f64 {
 /// file playing as far as its play said, and `kept`, every file kept:
 /// past everything the file playing covers ([`next_past`]). From an
 /// episode no kept file holds, an extra listed beside them, a step
-/// that would land inside a file goes past it: nothing holds that
-/// episode on its own. From an episode a kept file holds, only the
+/// that would land inside a kept file goes past it, as a step back
+/// goes onto its first episode ([`previous_onto`]), whatever another
+/// source lists apart. From an episode a kept file holds, only the
 /// file playing is stepped past, as it may hold its episode alone.
 #[must_use]
 pub fn next_across(on: &[Join], kept: &[Join], playing: f64, next: f64) -> f64 {

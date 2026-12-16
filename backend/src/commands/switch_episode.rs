@@ -36,7 +36,8 @@
 //! pick plays. Which episode's place is opened is the rule above in
 //! both modes, but for one place: a pick finished at an extra beside a
 //! file, 1.5 beside a file of 1 and 2, goes past the file to 3, as its
-//! Continue does, rather than to 2, which no source holds on its own.
+//! Continue does, rather than to 2, inside the file; with nothing
+//! after the file, it opens the extra again, as its Continue does.
 //! Any other finished episode goes on to the next as without joins,
 //! as Continue does, and a hole or an episode held back changes nothing:
 //! Continue names it, and a switch to it fails as a play of it does.

@@ -14,9 +14,10 @@
 //!   steps on as without joins: its file may hold its episode alone.
 //!   From an episode no kept file holds, an extra beside them (1.5
 //!   beside a file of 1 and 2), a step that would land inside a file
-//!   goes past it, to 3: nothing holds 2 on its own, and 2 plays only
-//!   in the file, opened by the viewer. With nothing after the file
-//!   the step is closed, as at a show's end.
+//!   goes past it, to 3, as Back from 3 goes onto the file: 2 plays in
+//!   the file, opened by the viewer, even where another source lists 2
+//!   apart. With nothing after the file the step is closed, as at a
+//!   show's end.
 //! - **Back** onto an episode inside a joined file goes to the file.
 //! - **Continue**, the last episode finished, goes on as without joins:
 //!   finishing a file that holds several records the last of them, so
