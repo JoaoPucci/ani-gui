@@ -4738,6 +4738,19 @@ async fn a_running_download_holds_the_budget_to_what_its_tool_leaves() {
         );
         let drive = async {
             until_log(&log, "the run", |l| !l.is_empty()).await;
+            // The budget's clock is paused from the host's first request
+            // until the one that waits has been seen to. On the real
+            // clock the host's bucket refills from that first request,
+            // and a runner that let a refill's worth pass before the last
+            // look found a token rightly matured, which the test read as
+            // the hold letting one through. Paused,
+            // the clock moves only to a timer, while the runtime waits:
+            // the requests within what is left take no time, and the one
+            // past it waits on the deadline here, which comes before the
+            // refill does. The tool runs on its own clock meanwhile; its
+            // run's deadline is seconds past where these timers take the
+            // paused one.
+            tokio::time::pause();
             for i in 0..left {
                 tokio::time::timeout(
                     std::time::Duration::from_millis(200),
@@ -4755,6 +4768,7 @@ async fn a_running_download_holds_the_budget_to_what_its_tool_leaves() {
                 .is_err(),
                 "playing={playing}: the next waits"
             );
+            tokio::time::resume();
             std::fs::write(&go, b"").expect("go");
         };
         let (got, ()) = tokio::join!(transfer, drive);
