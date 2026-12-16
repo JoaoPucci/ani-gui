@@ -125,7 +125,9 @@ where
 /// files alone, as the steps route reads them,
 /// [`crate::offer::steps_joined::kept_for`]). The range downloads that
 /// file and reports `episode` included in it, as a range from its
-/// first episode does. None otherwise.
+/// first episode does, when that first episode is before the range's
+/// own and the source serving it keeps its file as holding `episode`
+/// ([`super`]). None otherwise.
 pub(super) fn file_holding(
     state: &Arc<AppState>,
     on: SourcesOn,

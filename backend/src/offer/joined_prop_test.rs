@@ -135,8 +135,8 @@ proptest! {
     }
 
     /// The files a step reads are the files given, in their order, less
-    /// some: none of them has an episode held alone inside it past its
-    /// first, and every file left out has one.
+    /// some: none of them holds an episode held alone past its first,
+    /// and every file left out holds one.
     #[test]
     fn a_file_stands_exactly_when_none_of_its_later_episodes_is_held_alone(
         all in joins(),
@@ -148,9 +148,11 @@ proptest! {
         for join in &stood {
             prop_assert!(rest.any(|other| other == join), "{:?} out of order", join);
         }
-        // A step into an episode held alone lands inside none of them.
+        // No file kept holds an episode held alone past its first.
         for n in &alone {
-            prop_assert!(inside(&stood, f64::from(*n)).is_none(), "{} inside {:?}", n, stood);
+            for join in &stood {
+                prop_assert!(!(join.first < *n && *n <= join.last), "{} inside {:?}", n, join);
+            }
         }
         // A file left out holds an episode held alone past its first.
         for join in all.iter().filter(|join| !stood.contains(join)) {
