@@ -21,6 +21,7 @@
 import type { ReadOptions } from '$lib/api';
 import { linkAnswered, linkFailed } from './link-answer';
 import { LinkPicker } from './link-picker.svelte';
+import { Openings } from './link-openings';
 import { guessedGroup, type LinkDeps } from './link-offer';
 import { surfaceOfferRead, type OfferSurface, type SurfaceFind } from './picked-offer';
 
@@ -64,9 +65,10 @@ export class LinkSession extends LinkPicker {
 	#deps: LinkSessionDeps;
 	#arrival = 0;
 	#groupAsk = 0;
-	// The latest opening of the picker, counting arrivals too: one that
-	// waited opens nothing once another opening or an arrival was made.
-	#opening = 0;
+	// The openings of the picker, counting arrivals too: one that waited
+	// opens nothing once another opening or an arrival was made, or its
+	// offer was taken away ($lib/history/link-openings).
+	#openings = new Openings();
 	#pageId = '';
 
 	/** How many arrivals the page has had: a link answered after a
@@ -84,7 +86,7 @@ export class LinkSession extends LinkPicker {
 	 *  this, as a later arrival does. */
 	protected supersede(): void {
 		++this.#arrival;
-		++this.#opening;
+		this.#openings.next();
 	}
 
 	/** The page `pageId` was opened, from the guessed card's row `row`
@@ -92,7 +94,7 @@ export class LinkSession extends LinkPicker {
 	 *  session's: no when a later arrival overtook it. */
 	async arrive(row: string | null, pageId: string): Promise<boolean> {
 		const arrival = ++this.#arrival;
-		++this.#opening;
+		this.#openings.next();
 		const reads = this.beginReads();
 		this.#pageId = pageId;
 		this.offer = null;
@@ -146,12 +148,13 @@ export class LinkSession extends LinkPicker {
 		// audio and copy the surface plays as the picker opens
 		// (OfferEpisode.reasked): with its answer in hand the picker opens
 		// in this turn, as it always did, else once the ask settles, and
-		// only if no later opening or arrival came meanwhile.
-		const opening = ++this.#opening;
+		// only if no later opening or arrival came meanwhile and the offer
+		// is still the session's (a link landing takes it away).
+		const opening = this.#openings.next();
 		if (episode === undefined) {
 			const settling = this.episodes.reasked(offer);
 			if (settling) await settling;
-			if (opening !== this.#opening) return;
+			if (!this.#openings.stands(opening, offer, this.offer)) return;
 		}
 		this.shownEpisode = episode ?? null;
 		this.open = true;
