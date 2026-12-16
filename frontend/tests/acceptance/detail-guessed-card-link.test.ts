@@ -636,7 +636,7 @@ describe('Change, before the page has what Play reads', () => {
 	}
 
 	for (const on of [true, false]) {
-		it(`waits for the source’s count, with the switch ${on ? 'on' : 'off'}`, async () => {
+		it(`waits for the source’s answer, with the switch ${on ? 'on' : 'off'}`, async () => {
 			switchState(on, 'early-count');
 			let release!: () => void;
 			const held = new Promise<void>((r) => (release = r));
@@ -1005,9 +1005,10 @@ describe('the picker, by keyboard and while it links', () => {
 	});
 
 	it('gives focus back to Change when closed, though focus had left it as the picker opened', async () => {
-		// A press that waits for the row Play goes on from disables Change
-		// under a busy overlay, which drops focus to the page: the picker
-		// opens with nothing focused to go back to.
+		// Focus can be off Change as the picker opens: a press that waits
+		// for the row Play goes on from disables Change under a busy
+		// overlay, which may leave nothing focused once it goes. Focus
+		// still comes back to Change.
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		await until(() => !button(m.detail_link_change())!.disabled, 'Change offered');

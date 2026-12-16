@@ -151,8 +151,8 @@ describe("the picker's words for a single-video work", () => {
 		expect(listBody({ playing: true, episode: '1', savedTitle: 'X', current: movie })).toBe(
 			m.play_link_dialog_body_single({ title: 'X' })
 		);
-		// Home's card and the show page name the episode they offer, a
-		// special's included: the picker says what they say.
+		// Off the player the picker names an episode, a special's
+		// included.
 		expect(listBody({ playing: false, episode: '2', savedTitle: 'X', current: movie })).toBe(
 			m.detail_link_dialog_body({ episode: '2', title: 'X' })
 		);
