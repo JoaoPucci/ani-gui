@@ -125,3 +125,36 @@ describe('rangeSeed', () => {
 		);
 	});
 });
+
+describe('rangeSeed — what the dialog knows without asking', () => {
+	it('writes the range it knows as the dialog enters Range, then the answer', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({
+			inRange: () => true,
+			apply,
+			open,
+			opening: (max) => ({ start: 1, end: max ?? 10 })
+		});
+		seed.ask(12);
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 12 }]]);
+		out[0]({ start: 2, end: 12 });
+		await settle();
+		expect(apply.mock.calls.at(-1)).toEqual([{ start: 2, end: 12 }]);
+	});
+
+	it('keeps the range it knows when the ask fails', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({
+			inRange: () => true,
+			apply,
+			open,
+			opening: (max) => ({ start: 1, end: max ?? 10 })
+		});
+		seed.ask(null);
+		out[0](null);
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 10 }]]);
+	});
+});

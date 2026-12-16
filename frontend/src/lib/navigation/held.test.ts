@@ -200,6 +200,49 @@ describe('actWhenHeld', () => {
 	});
 });
 
+describe('actWhenHeld — busy while it waits', () => {
+	it('waits busy for what lands, ending the wait before it acts, and not at all for what is known', async () => {
+		const log: string[] = [];
+		const waiting = () => {
+			log.push('begin');
+			return () => log.push('end');
+		};
+		actWhenHeld(
+			7,
+			() => Promise.resolve(8),
+			() => () => true,
+			() => log.push('act'),
+			waiting
+		);
+		expect(log).toEqual(['act']);
+		log.length = 0;
+		actWhenHeld<number>(
+			undefined,
+			() => Promise.resolve(9),
+			() => () => true,
+			() => log.push('act'),
+			waiting
+		);
+		expect(log).toEqual(['begin']);
+		await vi.waitFor(() => expect(log).toEqual(['begin', 'end', 'act']));
+	});
+
+	it('ends the wait of a click that no longer holds, which acts on nothing', async () => {
+		const log: string[] = [];
+		actWhenHeld<number>(
+			undefined,
+			() => Promise.resolve(9),
+			() => () => false,
+			() => log.push('act'),
+			() => {
+				log.push('begin');
+				return () => log.push('end');
+			}
+		);
+		await vi.waitFor(() => expect(log).toEqual(['begin', 'end']));
+	});
+});
+
 describe('clickActsOn', () => {
 	const open = () => pageActions({ visit: () => 1, gone: () => false, claim: () => () => true });
 

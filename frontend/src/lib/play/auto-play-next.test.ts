@@ -42,11 +42,47 @@ describe('decideAutoPlayNext', () => {
 		});
 	});
 
-	it('does not advance without an answer for the episode playing', () => {
+	it('does not advance without an answer for the episode playing, and says so', () => {
 		// The backend could not be asked: the player stays where it is
-		// rather than guess at a step.
-		expect(decideAutoPlayNext({ enabled: true, next: null })).toEqual({ advance: false });
-		expect(decideAutoPlayNext({ enabled: true, next: undefined })).toEqual({ advance: false });
+		// rather than guess at a step, and the viewer is told why.
+		expect(decideAutoPlayNext({ enabled: true, next: null })).toEqual({
+			advance: false,
+			unanswered: true
+		});
+		expect(decideAutoPlayNext({ enabled: true, next: undefined })).toEqual({
+			advance: false,
+			unanswered: true
+		});
+	});
+
+	it('says nothing of a missing answer when it would not have advanced anyway', () => {
+		for (const input of [
+			{ enabled: false, next: undefined },
+			{ enabled: true, next: undefined, handedOff: true },
+			{ enabled: true, next: undefined, atEnd: false }
+		]) {
+			expect(decideAutoPlayNext(input), JSON.stringify(input)).toEqual({ advance: false });
+		}
+	});
+
+	it('says it could not ask only when there is no answer, for any input', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.option(fc.record({ episode: fc.integer({ min: 1, max: 99 }), open: fc.boolean() }), {
+					nil: undefined
+				}),
+				(enabled, handedOff, stepOpen, atEnd, step) => {
+					const decision = decideAutoPlayNext({ enabled, handedOff, stepOpen, atEnd, next: step });
+					const unanswered = 'unanswered' in decision && decision.unanswered === true;
+					expect(unanswered).toBe(enabled && !handedOff && atEnd && step === undefined);
+					if (unanswered) expect(decision.advance).toBe(false);
+				}
+			)
+		);
 	});
 
 	it('goes where the step goes, an extra listed beside the one playing included', () => {

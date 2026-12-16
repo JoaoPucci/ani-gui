@@ -238,9 +238,9 @@ describe('computePlayLabel — before the backend answers where Play goes', () =
 });
 
 describe('heldLabel', () => {
-	it('starts as Play episode 1, and keeps the last label while none is known', () => {
+	it('starts as a plain Play, naming no episode, and keeps the last label while none is known', () => {
 		const held = heldLabel();
-		expect(held(null)).toEqual({ kind: 'episode_one' });
+		expect(held(null)).toEqual({ kind: 'play' });
 		expect(held({ kind: 'resume', episode: 6 })).toEqual({ kind: 'resume', episode: 6 });
 		expect(held(null)).toEqual({ kind: 'resume', episode: 6 });
 		expect(held({ kind: 'replay', episode: 12 })).toEqual({ kind: 'replay', episode: 12 });
@@ -257,6 +257,11 @@ describe('labelEpisode', () => {
 		for (const kind of ['watch', 'watch_again', 'episode_one', 'continue'] as const) {
 			expect(labelEpisode({ kind }), kind).toBe(1);
 		}
+	});
+
+	it('is none while where Play goes is not known', () => {
+		expect(labelEpisode({ kind: 'play' })).toBeNull();
+		expect(labelEpisode({ kind: 'unchecked' })).toBeNull();
 	});
 
 	it('names what the computed label names, whatever the history', () => {
@@ -334,6 +339,63 @@ describe('computePlayLabel — a video that holds several episodes', () => {
 				const range = state && 'range' in state ? state.range : undefined;
 				expect(range).toBe(more > 0 ? `${ep}–${ep + more}` : undefined);
 			})
+		);
+	});
+});
+
+describe('computePlayLabel — when the backend could not be asked', () => {
+	it('says it could not check, for a multi-episode show with history', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '5' },
+				defaultEpisode: null,
+				unanswered: true
+			})
+		).toEqual({ kind: 'unchecked' });
+	});
+
+	it('names what is known without asking, and what an answer landed since says', () => {
+		const at = (
+			isSingleVideo: boolean,
+			resumeEntry: { ep_no: string } | null,
+			defaultEpisode: number | null
+		) => computePlayLabel({ isSingleVideo, resumeEntry, defaultEpisode, unanswered: true });
+		expect(at(false, null, null)).toEqual({ kind: 'episode_one' });
+		expect(at(true, null, null)).toEqual({ kind: 'watch' });
+		expect(at(true, { ep_no: '1' }, null)).toEqual({ kind: 'watch_again' });
+		expect(at(false, { ep_no: '5' }, 6)).toEqual({ kind: 'resume', episode: 6 });
+	});
+});
+
+describe('heldLabel — a question that failed', () => {
+	it('drops the label kept for another place once the question for this one failed', () => {
+		const held = heldLabel();
+		held({ kind: 'resume', episode: 6 });
+		expect(held({ kind: 'unchecked' })).toEqual({ kind: 'unchecked' });
+	});
+
+	it('never names episode 1 for a show with history before its answer, whatever was asked', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 500 }),
+				fc.array(fc.boolean(), { maxLength: 6 }),
+				(last, failures) => {
+					const held = heldLabel();
+					for (const unanswered of failures) {
+						const state = held(
+							computePlayLabel({
+								isSingleVideo: false,
+								resumeEntry: { ep_no: String(last) },
+								defaultEpisode: null,
+								unanswered
+							})
+						);
+						expect(['play', 'unchecked']).toContain(state.kind);
+						expect(labelEpisode(state)).toBeNull();
+					}
+				}
+			)
 		);
 	});
 });
