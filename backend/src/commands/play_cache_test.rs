@@ -388,14 +388,23 @@ async fn a_cached_rows_check_never_queues_ahead_of_a_playing_players_segment() {
 }
 
 /// A row's check is not starved by downloads: beside background traffic
-/// asking without pause, its probes are served ahead of it, within the
-/// check's deadline.
+/// asking without pause, its probes are served ahead of it, at the first
+/// tokens that mature.
 #[tokio::test]
 async fn a_cached_rows_check_is_served_beside_background_downloads() {
     let server = MockServer::start().await;
     let cached = row_with_tracks(&server, 1).await;
-    let state = state_with_proxy_origin();
+    let state = std::sync::Arc::new(state_with_proxy_origin());
     let host = crate::proxy::host_budget::host_key(&url::Url::parse(&server.uri()).expect("url"));
+    // The budget's clock is paused from the spend until the probes have
+    // their tokens. On the real clock the check had a deadline of a few
+    // seconds past its two tokens, and a runner slow enough between
+    // them ran it out with the probes served first all the same. Paused,
+    // the clock moves from timer to timer, a step at a time while the
+    // test looks, so when the probes were served is read off the
+    // budget's own clock.
+    tokio::time::pause();
+    let spent = tokio::time::Instant::now();
     for _ in 0..crate::proxy::host_budget::SEGMENT_BURST {
         state.host_budget.admit(&host).await;
     }
@@ -413,16 +422,48 @@ async fn a_cached_rows_check_is_served_beside_background_downloads() {
         state.host_budget.background_waiting(&host)
     })
     .await;
-    // Its two tokens come at a refill and two; room for a slow runner.
-    let live = super::cached_row_is_live_within(
-        &state,
-        &cached,
-        std::time::Duration::from_secs(8),
-        Default::default(),
-    )
+    let checking = {
+        let state = std::sync::Arc::clone(&state);
+        // A deadline far past where the paused clock gets to, so the
+        // probes' requests, which finish on the real clock, never meet
+        // it however slow the runner: the bound that matters is when
+        // the probes were served, asserted below.
+        tokio::spawn(async move {
+            super::cached_row_is_live_within(
+                &state,
+                &cached,
+                std::time::Duration::from_secs(60),
+                Default::default(),
+            )
+            .await
+        })
+    };
+    crate::held::until("the row's probes waiting at the host", || {
+        state.host_budget.probe_waiting(&host)
+    })
     .await;
+    crate::held::until("the row's probes served", || {
+        !state.host_budget.probe_waiting(&host)
+    })
+    .await;
+    let served = spent.elapsed();
+    // What is left of their requests runs on the real clock: paused,
+    // the clock would go on jumping from refill to refill while they
+    // are out.
+    tokio::time::resume();
+    let live = checking.await.expect("the check ends");
     download.abort();
-    assert!(live, "served ahead of the downloads within the deadline");
+    // Its two tokens are the first two to mature, a refill and two
+    // after the spend: a probe that missed either, to the downloads or
+    // to a reserve it should not keep, is served at the third or later.
+    // The downloads stay off them by their reserve here; that they
+    // yield to a waiting probe as well is held in the budget's own
+    // tests.
+    assert!(
+        served < crate::proxy::host_budget::SEGMENT_REFILL * 3,
+        "the probes were served ahead of the downloads: {served:?} after the spend"
+    );
+    assert!(live, "the check found the row live");
 }
 
 mod webvtt_prefix_props {
