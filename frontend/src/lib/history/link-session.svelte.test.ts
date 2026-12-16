@@ -127,6 +127,29 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('4');
 	});
 
+	it('is asked again as the picker opens, in the audio the surface plays then', async () => {
+		// The page's audio can change after its arrival (its settings read
+		// late, or the viewer's choice): the picker names where the row's
+		// Continue goes in the audio as it opens.
+		let mode = 'sub';
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map((a) => ({
+					resume: { episode: a.mode === 'dub' ? 11 : 9 },
+					download: { from: 1, to: 12 }
+				}))
+		);
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('9');
+		mode = 'dub';
+		await s.start();
+		await vi.waitFor(() => expect(s.episode).toBe('11'));
+		expect(steps.mock.calls.at(-1)![0]).toEqual([
+			{ cap: null, last_watched: 3, kitsu_id: GUESS, mode: 'dub' }
+		]);
+	});
+
 	it("is the backend's answer for the row's Continue, asked with the guessed show and its count", async () => {
 		const steps = vi.fn(
 			async (asks: StepsAsk[]): Promise<Steps[]> =>
