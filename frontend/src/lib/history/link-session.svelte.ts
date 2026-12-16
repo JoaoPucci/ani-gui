@@ -64,6 +64,9 @@ export class LinkSession extends LinkPicker {
 	#deps: LinkSessionDeps;
 	#arrival = 0;
 	#groupAsk = 0;
+	// The latest opening of the picker, counting arrivals too: one that
+	// waited opens nothing once another opening or an arrival was made.
+	#opening = 0;
 	#pageId = '';
 
 	/** How many arrivals the page has had: a link answered after a
@@ -81,6 +84,7 @@ export class LinkSession extends LinkPicker {
 	 *  this, as a later arrival does. */
 	protected supersede(): void {
 		++this.#arrival;
+		++this.#opening;
 	}
 
 	/** The page `pageId` was opened, from the guessed card's row `row`
@@ -88,6 +92,7 @@ export class LinkSession extends LinkPicker {
 	 *  session's: no when a later arrival overtook it. */
 	async arrive(row: string | null, pageId: string): Promise<boolean> {
 		const arrival = ++this.#arrival;
+		++this.#opening;
 		const reads = this.beginReads();
 		this.#pageId = pageId;
 		this.offer = null;
@@ -137,15 +142,15 @@ export class LinkSession extends LinkPicker {
 		const offer = this.offer;
 		if (!offer) return;
 		// Named none, where the row's Continue goes is asked again in the
-		// audio and copy the surface plays as the picker opens. An ask
-		// unchanged since the arrival is answered at once and opens the
-		// picker in this turn, as it always did; a changed one, or one
-		// whose answer failed, opens it once answered, so it never names
-		// no episode.
+		// audio and copy the surface plays as the picker opens
+		// (OfferEpisode.reasked): with its answer in hand the picker opens
+		// in this turn, as it always did, else once the ask settles, and
+		// only if no later opening or arrival came meanwhile.
+		const opening = ++this.#opening;
 		if (episode === undefined) {
-			const asked = this.episodes.ask(offer);
-			if (this.episodes.now(null) === undefined) await asked;
-			if (this.offer !== offer) return;
+			const settling = this.episodes.reasked(offer);
+			if (settling) await settling;
+			if (opening !== this.#opening) return;
 		}
 		this.shownEpisode = episode ?? null;
 		this.open = true;

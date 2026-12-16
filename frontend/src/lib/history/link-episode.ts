@@ -55,6 +55,16 @@ export class OfferEpisode {
 		return shown ?? this.#steps.now('offer')?.resume.episode;
 	}
 
+	/** {@link ask} again for `offer`, as the picker opens: nothing to
+	 *  wait for when the answer to the ask as it is now is in hand,
+	 *  else the ask settling. Settled and failed again, {@link now}
+	 *  names none, and the picker says its candidates failed, as on an
+	 *  arrival whose ask failed. */
+	reasked(offer: LinkOffer): Promise<void> | undefined {
+		const asked = this.ask(offer);
+		return this.now(null) === undefined ? asked : undefined;
+	}
+
 	/** The video {@link now} starts for `offer`, its last episode as the
 	 *  surface reads it (`lastOf`, $lib/history/link-unit): its range and
 	 *  last episode when it holds several, none otherwise, with no offer
