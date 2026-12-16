@@ -188,8 +188,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const asFound = deps.since?.() ?? (() => true);
 		deps.onBusy(match.id);
 		deps.onProgress(null);
-		// The show's airing, asked now and read once the cap is settled:
-		// the click decides against the aired count the card knows.
+		// The show's airing, asked now and read once the cap and the row
+		// have settled: the click decides against the aired count the
+		// card knows then.
 		// One that cannot be read is unknown, which gates nothing.
 		const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 		// Home may still be asking which line the card stands for: the

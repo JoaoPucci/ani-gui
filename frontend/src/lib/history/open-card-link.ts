@@ -40,7 +40,9 @@ export type CardLinkOpening = 'held' | 'unread' | 'settled' | 'overtaken' | 'ope
 export async function openCardLink(
 	row: string | null,
 	matchId: string,
-	/** The episode the card offers, as it reads when called. */
+	/** The episode the picker names, as it reads when called: the one
+	 *  the card offers, from its pill; the one a failed play asked for,
+	 *  from that play's overlay. */
 	episodeNow: () => number,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
