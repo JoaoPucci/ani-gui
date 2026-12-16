@@ -149,6 +149,15 @@ describe('createContinueAiring', () => {
 		expect((await airing.settled(current('k1')))()).toMatchObject({ aired: 7 });
 	});
 
+	it("lets a click's reader read a floor a page raised after the schedule landed", async () => {
+		// The click reads when it decides, after its own lookup: a page
+		// that landed meanwhile moved the card, and the click follows it.
+		const { airing } = book(() => Promise.resolve(FIVE_OUT));
+		const read = await airing.settled(current('k1'));
+		airing.notePage('k1', [dated(7, '2026-12-16')]);
+		expect(read()?.aired).toBe(7);
+	});
+
 	it('dates pages by the clock when given none', async () => {
 		const changed: string[] = [];
 		const airing = createContinueAiring({

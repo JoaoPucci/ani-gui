@@ -115,8 +115,9 @@ const offers = (episode: number) =>
 	card()?.querySelector('.resume-ep-num')?.textContent?.trim() === String(episode) ||
 	(card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false);
 
-/** The episode rows the anime database holds for the show: `dated`
- *  of them carry an air date that is over. */
+/** The episode rows the anime database holds for the show, a page of
+ *  them at a time: `dated` of them carry an air date that is over. */
+const PAGE = 20;
 const ORDINALS = [
 	'first',
 	'second',
@@ -132,17 +133,19 @@ const ORDINALS = [
 	'twelfth'
 ];
 
-function episodeRows(dated: number): KitsuEpisode[] {
-	return Array.from({ length: ANNOUNCED }, (_, i) =>
-		episodeAnswer({
+function episodeRows(dated: number, announced: number, page: number): KitsuEpisode[] {
+	const first = (page - 1) * PAGE;
+	return Array.from({ length: Math.max(0, Math.min(PAGE, announced - first)) }, (_, k) => {
+		const i = first + k;
+		return episodeAnswer({
 			id: `ep-${i + 1}`,
 			number: i + 1,
-			canonical_title: `The ${ORDINALS[i]} episode`,
+			canonical_title: `The ${ORDINALS[i] ?? `#${i + 1}`} episode`,
 			relative_number: i + 1,
 			// Weekly from an autumn long past, for the dated ones.
 			airdate: i < dated ? `2020-10-${String(1 + 7 * (i % 4)).padStart(2, '0')}` : null
-		})
-	);
+		});
+	});
 }
 
 /**
@@ -160,10 +163,19 @@ async function mountRow(opts: {
 	airingMs?: number;
 	/** How long the episode pages take to answer. */
 	episodesMs?: number;
+	/** How long the second episode page takes to answer. */
+	secondPageMs?: number;
+	/** The anime database's announced count; 12 when omitted. */
+	announced?: number;
+	/** How long the click's own count lookup takes to answer. */
+	lookupMs?: number;
+	/** Whether to wait for Home to finish reading; a case that clicks
+	 *  while a read is out does not. */
+	settle?: boolean;
 }) {
 	let probeAnswered = false;
 	const show: KitsuAnimeRef = {
-		...kitsuRef(KITSU_ID, SHOW, ANNOUNCED),
+		...kitsuRef(KITSU_ID, SHOW, opts.announced ?? ANNOUNCED),
 		status: opts.status ?? 'current'
 	};
 	server.use(
@@ -171,9 +183,13 @@ async function mountRow(opts: {
 			{ history: [{ ep_no: String(opts.watched), id: 'hianime:frieren-1', title: SHOW }] },
 			[
 				http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
-				http.get(`${API_BASE}/api/kitsu/episodes/${KITSU_ID}`, async () => {
-					if (opts.episodesMs) await new Promise((r) => setTimeout(r, opts.episodesMs));
-					return HttpResponse.json<KitsuEpisode[]>(episodeRows(opts.dated ?? 0));
+				http.get(`${API_BASE}/api/kitsu/episodes/${KITSU_ID}`, async ({ request }) => {
+					const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+					const ms = page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs;
+					if (ms) await new Promise((r) => setTimeout(r, ms));
+					return HttpResponse.json<KitsuEpisode[]>(
+						episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page)
+					);
 				}),
 				http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
 					if (opts.airingMs) await new Promise((r) => setTimeout(r, opts.airingMs));
@@ -184,7 +200,10 @@ async function mountRow(opts: {
 						upcoming: []
 					});
 				}),
-				http.post(`${API_BASE}/api/availability`, () => {
+				http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+					const body = (await request.json()) as { background?: boolean };
+					if (body.background === false && opts.lookupMs)
+						await new Promise((r) => setTimeout(r, opts.lookupMs));
 					probeAnswered = true;
 					return HttpResponse.json<AvailabilityResponse>(
 						availabilityAnswer({ available: true, episode_count: opts.probed })
@@ -207,7 +226,7 @@ async function mountRow(opts: {
 	stopWatching = () => clearInterval(watch);
 	await until(() => card() !== null, 'the Continue card');
 	await until(() => probeAnswered, 'the availability probe to be answered');
-	await fetches.settled('Home to finish reading');
+	if (opts.settle !== false) await fetches.settled('Home to finish reading');
 }
 
 /** The episode the card's click asked the backend to play. */
@@ -271,6 +290,27 @@ describe('a Continue card for a show still airing', () => {
 		// The card's details follow it to the episode it moved to.
 		await until(() => card()?.textContent?.includes('The sixth episode') ?? false, 'its title');
 		expect(await playedEpisode()).toBe('6');
+	});
+
+	it('plays the episode the card moved to while the click was still settling', async () => {
+		// Clicked at Replay of 20, the schedule's count. The page after
+		// it, read for the card the count stopped, lands while the click's
+		// own count lookup is out, dates 22 as aired, and moves the card
+		// to 21. The click plays what the card offers by then.
+		await mountRow({
+			watched: 20,
+			aired: 20,
+			probed: null,
+			announced: 24,
+			dated: 22,
+			secondPageMs: 400,
+			lookupMs: 1200,
+			settle: false
+		});
+		await until(() => offers(20), 'the card to offer episode 20 again');
+		const played = playedEpisode();
+		await until(() => offers(21), 'the card to move on to episode 21');
+		expect(await played).toBe('21');
 	});
 
 	it('offers the episode the anime database dated from its first draw on a later visit', async () => {
