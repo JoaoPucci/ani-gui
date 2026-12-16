@@ -297,10 +297,13 @@ async fn kitsu_episodes_fresh(
 }
 
 /// Whether a page of Kitsu's episodes kept moves the count of what the
-/// steps route reads ([`crate::sources::kept_revision`]).
+/// steps route reads ([`crate::sources::kept_revision`]): only with the
+/// video sources on, the one mode whose steps read Kitsu's lengths.
 pub(crate) async fn page_moves_facts(state: &AppState) -> bool {
-    let _ = state;
-    true
+    matches!(
+        crate::offer::mode::of(state).await,
+        crate::offer::Mode::Sources(_)
+    )
 }
 
 /// Ask Kitsu for a page of episodes and keep its episodes under
