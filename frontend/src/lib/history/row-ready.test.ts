@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeContinueRowReadyHandler } from './row-ready';
-import type { HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
+import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 
 import { episodeAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
 import type { ContinueRowReadyDeps } from './row-ready';
@@ -544,5 +544,153 @@ describe('a held-back thumbnail landing later', () => {
 			12
 		);
 		await vi.waitFor(() => expect(signal).toBe(page.signal));
+	});
+});
+
+describe('makeContinueRowReadyHandler — an airing show', () => {
+	// What the show page's Continue reads for the same show: five
+	// episodes out of twelve announced, the next one scheduled.
+	const FIVE_OUT: AiringStatus = {
+		aired: 5,
+		next_episode: 6,
+		next_airing_at: 1_900_000_000,
+		upcoming: []
+	};
+
+	it('stops at the aired count when no source count is known', async () => {
+		// Watched 5 of the 5 aired: the show page offers Replay of 5,
+		// not episode 6, which has not aired.
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(5), makeKitsuEpisode(6)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => FIVE_OUT });
+		handle('hist-a', makeMatch('k-a', 12), null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(5)]]);
+	});
+
+	it('caps a source count past the aired count as well, as the show page does', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(5), makeKitsuEpisode(6)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => FIVE_OUT });
+		handle('hist-a', makeMatch('k-a', 12), 7);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(5)]]);
+	});
+
+	it('asks about the show the row matched', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const asked: string[] = [];
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(5)]));
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			airingFor: (id) => {
+				asked.push(id);
+				return FIVE_OUT;
+			}
+		});
+		handle('hist-a', makeMatch('k-a', 12), null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(asked).toContain('k-a');
+	});
+
+	it('goes on past an unknown aired count, which gates nothing', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => null });
+		handle('hist-a', makeMatch('k-a', 12), null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(6)]]);
+	});
+
+	it('hands each episode page it read to the aired floor, under the show it is of', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const page = [makeKitsuEpisode(5), makeKitsuEpisode(6)];
+		const noted: [string, KitsuEpisode[]][] = [];
+		const spy = makeSpy([entry], () => Promise.resolve(page));
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			airingFor: () => FIVE_OUT,
+			notePage: (id, eps) => noted.push([id, eps])
+		});
+		handle('hist-a', makeMatch('k-a', 12), null);
+		await vi.waitFor(() => expect(noted).toHaveLength(1));
+		expect(noted).toEqual([['k-a', page]]);
+	});
+});
+
+describe('makeContinueRowReadyHandler — retarget, when what the cap reads changed', () => {
+	it('reads nothing again while the card still offers the same episode', async () => {
+		const entry = makeEntry('hist-a', '3', 'Show A');
+		let airing: AiringStatus | null = null;
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(4)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => airing });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		// Five out: episode 4 is still the one to go on to.
+		airing = { aired: 5, next_episode: 6, next_airing_at: null, upcoming: [] };
+		handle.retarget('hist-a', match, null);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads the episode the card offers now when the cap moved it', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		let airing: AiringStatus | null = null;
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(5), makeKitsuEpisode(6)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => airing });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.calls.setEpisode[0]).toEqual(['hist-a', makeKitsuEpisode(6)]);
+		airing = { aired: 5, next_episode: 6, next_airing_at: null, upcoming: [] };
+		handle.retarget('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(2));
+		expect(spy.calls.setEpisode[1]).toEqual(['hist-a', makeKitsuEpisode(5)]);
+	});
+
+	it('shares a read still out for the same episode', async () => {
+		const entry = makeEntry('hist-a', '3', 'Show A');
+		let release!: (eps: KitsuEpisode[]) => void;
+		const spy = makeSpy(
+			[entry],
+			() =>
+				new Promise<KitsuEpisode[]>((r) => {
+					release = r;
+				})
+		);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => null });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		handle.retarget('hist-a', match, null);
+		release([makeKitsuEpisode(4)]);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads again for a card whose last read failed', async () => {
+		const entry = makeEntry('hist-a', '3', 'Show A');
+		let fail = true;
+		const spy = makeSpy([entry], () =>
+			fail ? Promise.reject(new Error('down')) : Promise.resolve([makeKitsuEpisode(4)])
+		);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => null });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		fail = false;
+		handle.retarget('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(2));
+		expect(spy.calls.setEpisode[1]).toEqual(['hist-a', makeKitsuEpisode(4)]);
+	});
+
+	it('does nothing for a row it never placed', async () => {
+		const entry = makeEntry('hist-a', '3', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(4)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => null });
+		handle.retarget('hist-a', makeMatch('k-a', 12), null);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		expect(spy.calls.setMatch).toEqual([]);
 	});
 });
