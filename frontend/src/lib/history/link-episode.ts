@@ -76,9 +76,9 @@ export class OfferEpisode {
 
 	/** {@link now} as the picker's words draw it: while the answer to
 	 *  the question asked now lapsed and is asked again, the last one
-	 *  ($lib/availability/steps-book `lapsed`), as the page's words keep
-	 *  theirs; none for an answer to a question no longer asked. What an
-	 *  action reads stays {@link now}. */
+	 *  ($lib/availability/steps-book `lapsed`); none once that fails, as
+	 *  when the backend cannot be asked, nor for an answer to a question
+	 *  no longer asked. What an action reads stays {@link now}. */
 	#drawn(shown: number | null): number | undefined {
 		if (shown !== null) return shown;
 		return (this.#steps.now('offer') ?? this.#steps.lapsed('offer'))?.resume.episode;

@@ -148,7 +148,13 @@ export class StepsBook {
 			});
 			if (then.then === 'stop') break;
 			this.#failed = then.then === 'failed';
-			if (then.then === 'failed') break;
+			if (then.then === 'failed') {
+				// A lapsed answer whose question failed again no longer
+				// answers its place ({@link lapsed}).
+				if (this.#answer?.lapsedFrom !== undefined)
+					this.#answer = { ...this.#answer, lapsedFrom: undefined };
+				break;
+			}
 			if (then.then === 'draw')
 				this.#draw({ key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) });
 			// An answer that landed for an older place may answer the one
@@ -208,7 +214,7 @@ export class StepsBook {
 
 	/** The steps for the viewer `id` from the answer drawn for the place
 	 *  the page holds now, once that answer lapsed and while its question
-	 *  is asked again (or failed again): nothing for an answer to
+	 *  is asked again: nothing once that fails, nor for an answer to
 	 *  another place. */
 	lapsed(id: string): Steps | undefined {
 		const answer = this.#answer;
