@@ -446,11 +446,15 @@ describe('play route — the player-error overlay offers Reload only where it ca
 	});
 });
 
-// The switch every step goes through refuses any episode of a show the
-// provider no longer lists in the chosen audio, as the episode tiles
-// show. Previous and Next say so too, rather than staying enabled for a
-// press that goes nowhere, and their keys go by the same answer.
-describe('play route — Previous and Next on a show the provider no longer lists', () => {
+// The switch every step goes through refuses an episode no play can
+// reach: any episode of a show the provider no longer lists in the
+// chosen audio, as the episode tiles show, and one past the playable
+// count. Previous and Next say so too, rather than staying enabled for
+// a press that goes nowhere, and their keys go by the same answer. The
+// keys' half here only checks nothing starts, which the switch's own
+// refusal already ensured: what a refused key used to do on top of that
+// is held in play-handoff-stops.test.ts.
+describe('play route — Previous and Next toward an episode no play can reach', () => {
 	const stepButton = (label: string) =>
 		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 	const press = (key: string) =>
@@ -478,5 +482,31 @@ describe('play route — Previous and Next on a show the provider no longer list
 		// No switch: no play is described here, and a resolve sent anyway
 		// fails the scenario through the acceptance guard.
 		expect(target.querySelector('section.player-frame.player-busy')).toBeNull();
+	});
+
+	it('past the playable count, Previous is disabled when its episode is past it too', async () => {
+		useHandlers({ availability: { available: true, episode_count: 7 } });
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '10', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		// Episode 9 is past the count of 7, as the one on screen is.
+		expect(stepButton(m.play_episode_nav_previous_aria_label())?.disabled).toBe(true);
+		expect(stepButton(m.play_episode_nav_next_aria_label())?.disabled).toBe(true);
+	});
+
+	it('past the playable count, Previous stays enabled when its episode is within it', async () => {
+		useHandlers({ availability: { available: true, episode_count: 7 } });
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '8', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		expect(stepButton(m.play_episode_nav_previous_aria_label())?.disabled).toBe(false);
 	});
 });

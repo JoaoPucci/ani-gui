@@ -747,45 +747,57 @@ describe('play route — an episode handed to another player stays stopped here'
 		});
 	}
 
-	it('the n key, while what has aired is still being read, picks nothing', async () => {
-		let release: () => void = () => {};
-		const aired = new Promise<void>((r) => {
-			release = r;
-		});
-		onTestFinished(() => release());
-		const hls = await mountPlayingHls(() =>
-			server.use(
-				http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-					HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'current' })
-				),
-				http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
-					await aired;
-					return HttpResponse.json<AiringStatus>({
-						aired: 12,
-						next_episode: null,
-						next_airing_at: null,
-						upcoming: []
-					});
-				})
-			)
-		);
-		hls.deliverManifest(LEVELS);
-		await settle();
-		await handToExternal();
-		expect(nextButton()?.disabled, 'Next held while what has aired is read').toBe(true);
-		const opened = FakeEventSource.instances.length;
-		press('n');
-		await settle();
-		expect(FakeEventSource.instances.length, 'no switch started').toBe(opened);
+	// The switch refuses every episode while what has aired is read, so
+	// both steps are held then, not only Next.
+	for (const [key, button] of [
+		['n', nextButton],
+		['p', previousButton]
+	] as const) {
+		it(`the ${key} key, while what has aired is still being read, picks nothing`, async () => {
+			let release: () => void = () => {};
+			const aired = new Promise<void>((r) => {
+				release = r;
+			});
+			onTestFinished(() => release());
+			const hls = await mountPlayingHls(
+				() =>
+					server.use(
+						http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+							HttpResponse.json<KitsuAnimeRef>({
+								...kitsuRef(KITSU_ID, TITLE, 12),
+								status: 'current'
+							})
+						),
+						http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
+							await aired;
+							return HttpResponse.json<AiringStatus>({
+								aired: 12,
+								next_episode: null,
+								next_airing_at: null,
+								upcoming: []
+							});
+						})
+					),
+				'2'
+			);
+			hls.deliverManifest(LEVELS);
+			await settle();
+			await handToExternal();
+			expect(button()?.disabled, 'held while what has aired is read').toBe(true);
+			const opened = FakeEventSource.instances.length;
+			press(key);
+			await settle();
+			expect(FakeEventSource.instances.length, 'no switch started').toBe(opened);
 
-		// A stream attaching now waits for the viewer, as it would with
-		// no key pressed.
-		setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '1', kind: 'hls' });
-		await until(() => hlsInstances().length > 1, 'the next engine');
-		const next = hlsInstances()[hlsInstances().length - 1];
-		next.deliverManifest(LEVELS);
-		await settle();
-		expect(next.startLoadCalls).toBe(0);
-		expect(playerVideo().autoplay).toBe(false);
-	});
+			// A stream attaching now waits for the viewer, as it would with
+			// no key pressed.
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '2', kind: 'hls' });
+			await until(() => hlsInstances().length > 1, 'the next engine');
+			const next = hlsInstances()[hlsInstances().length - 1];
+			next.deliverManifest(LEVELS);
+			await settle();
+			expect(next.startLoadCalls).toBe(0);
+			expect(playerVideo().autoplay).toBe(false);
+		});
+	}
 });
