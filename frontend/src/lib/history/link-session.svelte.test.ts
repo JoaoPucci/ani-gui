@@ -212,16 +212,41 @@ describe('the episode the picker names', () => {
 			if (asks.some((a) => a.mode === 'dub')) await held;
 			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
 		});
-		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		const f = fake({ steps, stepsAs: () => ({ mode }) });
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
 		await s.arrive(CARD.id, GUESS);
 		mode = 'dub';
 		// The first opening names none and waits; the second names 7.
 		const first = s.start();
 		await s.start(7);
 		expect(s.episode).toBe('7');
+		const loads = candidates.mock.calls.length;
 		release();
 		await first;
 		expect(s.episode).toBe('7');
+		// Nor are its candidates read again.
+		expect(candidates.mock.calls.length).toBe(loads);
+	});
+
+	it('opens nothing for an offer a link took away while it waited', async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		mode = 'dub';
+		const opening = s.start();
+		// A link landing on this surface takes the offer away
+		// ($lib/history/link-answer).
+		s.offer = null;
+		release();
+		await opening;
+		expect(s.open).toBe(false);
 	});
 
 	it('opens nothing for an offer a later arrival replaced while it waited', async () => {
