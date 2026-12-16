@@ -26,38 +26,38 @@ function world(check: CardCheck | (() => Promise<CardCheck>), busy = () => false
 describe('openCardLink', () => {
 	it('opens the picker on a card still guessed, naming the episode, the overlay gone first', async () => {
 		const { deps, log } = world(true);
-		expect(await openCardLink('row-1', '42', 3, deps)).toBe('opened');
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('opened');
 		expect(log).toEqual(['dismiss', 'check:row-1:42', 'start:3']);
 	});
 
 	it('does nothing while a remove or Clear history is out', async () => {
 		const { deps, log } = world(true, () => true);
-		expect(await openCardLink('row-1', '42', 3, deps)).toBe('held');
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('held');
 		expect(log).toEqual([]);
 	});
 
 	it('says a check that could not be read, and opens nothing', async () => {
 		const { deps, log } = world('unread');
-		expect(await openCardLink('row-1', '42', 3, deps)).toBe('unread');
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('unread');
 		expect(log).toEqual(['dismiss', 'check:row-1:42', 'check-failed']);
 	});
 
 	it('says a card whose line could not be read could not be checked, and opens nothing', async () => {
 		// Codex review: the card's own row is not the line its pill stands for.
 		const { deps, log } = world(true);
-		expect(await openCardLink(null, '42', 3, deps)).toBe('unread');
+		expect(await openCardLink(null, '42', () => 3, deps)).toBe('unread');
 		expect(log).toEqual(['dismiss', 'check-failed']);
 	});
 
 	it('holds a card whose line could not be read while a remove or Clear history is out', async () => {
 		const { deps, log } = world(true, () => true);
-		expect(await openCardLink(null, '42', 3, deps)).toBe('held');
+		expect(await openCardLink(null, '42', () => 3, deps)).toBe('held');
 		expect(log).toEqual([]);
 	});
 
 	it('opens nothing, and says nothing, for a card settled since the cards were read', async () => {
 		const { deps, log } = world(false);
-		expect(await openCardLink('row-1', '42', 3, deps)).toBe('settled');
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('settled');
 		expect(log).toEqual(['dismiss', 'check:row-1:42']);
 	});
 
@@ -70,7 +70,7 @@ describe('openCardLink', () => {
 			},
 			() => busy
 		);
-		expect(await openCardLink('row-1', '42', 3, deps)).toBe('overtaken');
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
 		expect(log).not.toContain('start:3');
 	});
 });

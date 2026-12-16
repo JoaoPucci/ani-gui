@@ -609,7 +609,7 @@
 		cardLink.leave();
 	});
 	// Its lifecycle is $lib/history/open-card-link.ts.
-	function openCardLink(row: string | null, matchId: string, episode: number) {
+	function openCardLink(row: string | null, matchId: string, episode: () => number) {
 		return runOpenCardLink(row, matchId, episode, {
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
@@ -1865,7 +1865,9 @@
 							const drawn = line;
 							void cardLines
 								.settled()
-								.then(() => openCardLink(cardLines.clickLineOf(entry.id, drawn), id, nextEpisode));
+								.then(() =>
+									openCardLink(cardLines.clickLineOf(entry.id, drawn), id, () => nextEpisode)
+								);
 						}}
 					>
 						<GuessMark size={14} />
@@ -1915,7 +1917,8 @@
 		pickIcon={guessMarkIcon}
 		onPick={() => {
 			const g = resumeFailure?.guess;
-			if (g) void openCardLink(g.row, g.matchId, g.episode);
+			// The episode the failed play asked for.
+			if (g) void openCardLink(g.row, g.matchId, () => g.episode);
 		}}
 	/>
 {/if}

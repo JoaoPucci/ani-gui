@@ -40,9 +40,11 @@ export type CardLinkOpening = 'held' | 'unread' | 'settled' | 'overtaken' | 'ope
 export async function openCardLink(
 	row: string | null,
 	matchId: string,
-	episode: number,
+	/** The episode the card offers, as it reads when called. */
+	episodeNow: () => number,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
+	const episode = episodeNow();
 	if (deps.busy()) return 'held';
 	deps.dismissFailure();
 	// The card's line could not be read: it is not known which line the
