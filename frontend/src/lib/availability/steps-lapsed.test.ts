@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { afterQuestion, lapse, lapsedFor, LAPSED, type Answer } from './steps-lapsed';
+import { afterQuestion, drawnFor, lapse, lapsedFor, LAPSED, type Answer } from './steps-lapsed';
 import { fakeSteps } from '../../test/steps-fake';
 
 const drawn = (key: string): Answer => ({
@@ -40,6 +40,26 @@ describe('a lapsed answer', () => {
 				// Only its own place's failure gives it up.
 				const after = afterQuestion(lapsed, other, whole);
 				expect(lapsedFor(after, key) !== undefined).toBe(whole || other !== key);
+			})
+		);
+	});
+});
+
+describe('drawnFor', () => {
+	it('is the answer for the place held now, and nothing for another, a lapsed one or none', () => {
+		const a = drawn('a');
+		expect(drawnFor(a, 'a')).toBe(a);
+		expect(drawnFor(a, 'b')).toBeUndefined();
+		expect(drawnFor(lapse(a), 'a')).toBeUndefined();
+		expect(drawnFor(null, 'a')).toBeUndefined();
+	});
+
+	it('is the answer exactly when its key is the place held now', () => {
+		const key = fc.constantFrom('a', 'b', LAPSED);
+		fc.assert(
+			fc.property(key, key, (held, wanted) => {
+				const a = drawn(held);
+				expect(drawnFor(a, wanted)).toBe(held === wanted ? a : undefined);
 			})
 		);
 	});

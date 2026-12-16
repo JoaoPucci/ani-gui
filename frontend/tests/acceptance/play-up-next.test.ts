@@ -1663,9 +1663,10 @@ describe('watch route — the steps buttons across a switch', () => {
 describe('watch route — the questions about where the player goes', () => {
 	it('are asked again by themselves once the first has failed for good, and the buttons come back', async () => {
 		// The backend is out of reach for the player's first question and
-		// every wait it is asked again after, then comes back. Nothing on
-		// the page changes and the viewer cannot click a step that is not
-		// drawn: the player asks again by itself.
+		// every wait it is asked again after, then comes back. The steps
+		// name no episode and say they could not check (a press asks
+		// again, play-steps-failed.test.ts); the player also asks again by
+		// itself, and the buttons name where they go once it answers.
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		try {
 			let asked = 0;
@@ -1696,12 +1697,15 @@ describe('watch route — the questions about where the player goes', () => {
 				target.querySelector<HTMLButtonElement>(
 					`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
 				);
-			expect(next()?.disabled).toBe(true);
+			const named = () =>
+				(next()?.textContent ?? '').includes(m.play_episode_nav_next_label({ episode: '9' }));
+			expect(next()?.querySelector('.ep-btn-label')).toBeNull();
+			expect(next()?.title).toBe(m.detail_ep_recheck_failed());
 			down = false;
-			for (let i = 0; i < 60 && next()?.disabled !== false; i++)
-				await vi.advanceTimersByTimeAsync(5_000);
+			for (let i = 0; i < 60 && !named(); i++) await vi.advanceTimersByTimeAsync(5_000);
 			expect(next()?.disabled).toBe(false);
-			expect(next()?.textContent ?? '').toContain(m.play_episode_nav_next_label({ episode: '9' }));
+			expect(named()).toBe(true);
+			expect(next()?.title).toBe(m.play_episode_nav_next_aria_label());
 		} finally {
 			vi.useRealTimers();
 		}

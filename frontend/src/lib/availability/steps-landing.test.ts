@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { asksNow, landed, type Landing, type Place } from './steps-landing';
+import { asksNow, landed, unanswered, type Landing, type Place } from './steps-landing';
 
 const place = (key: string, seq: number): Place => ({ key, seq });
 
@@ -119,6 +119,33 @@ describe('asksNow', () => {
 					expect(asks).toBe(!ended && !out && drawn !== wanted);
 					// An ended book, or one with a question out, never asks.
 					if (ended || out) expect(asks).toBe(false);
+				}
+			)
+		);
+	});
+});
+
+describe('unanswered', () => {
+	it('is the place held now whose question failed, with no answer drawn for it', () => {
+		expect(unanswered('a', undefined, 'a')).toBe(true);
+		expect(unanswered('a', 'b', 'a')).toBe(true);
+	});
+
+	it('is not once it is answered, nor for a failure of another place, nor with none', () => {
+		expect(unanswered('a', 'a', 'a')).toBe(false);
+		expect(unanswered('b', undefined, 'a')).toBe(false);
+		expect(unanswered(null, undefined, 'a')).toBe(false);
+	});
+
+	it('holds for every failed, drawn and held place', () => {
+		const key = fc.constantFrom('a', 'b', 'c');
+		fc.assert(
+			fc.property(
+				fc.option(key, { nil: null }),
+				fc.option(key, { nil: undefined }),
+				key,
+				(failed, drawn, wanted) => {
+					expect(unanswered(failed, drawn, wanted)).toBe(failed === wanted && drawn !== wanted);
 				}
 			)
 		);

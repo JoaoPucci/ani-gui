@@ -22,7 +22,7 @@
  *   once the failure is worded.
  */
 
-import { clickMode, stepsCapOf } from './resume-asks';
+import { clickMode, letGo, stepsCapOf } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCap } from './resume-episode';
@@ -73,6 +73,9 @@ export interface StartResumeDeps {
 		 *  the card's own row, which may not be the line. */
 		lineUnread?: boolean
 	) => void | Promise<void>;
+	/** Says the click could not be acted on: where Continue goes could
+	 *  not be asked. Omitted, nothing is said. */
+	onUnanswered?: () => void;
 	/** Awaits the page's shared settings load (resolveResumeSettings). */
 	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
 	/** The audio the clicked show plays in, given the settings' mode as
@@ -294,13 +297,10 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.setPlayableCount(entry.id, count, approximate);
 		}
 		const episode = answered?.[0]?.resume.episode;
-		// The backend could not be asked: nothing is played, and the card
-		// is free to be clicked again.
-		if (episode === undefined) {
-			deps.onProgress(null);
-			deps.onBusy(null);
-			return;
-		}
+		// The backend could not be asked: nothing is played, the card is
+		// free to be clicked again, which asks again, and the viewer is
+		// told so, unless they moved on meanwhile.
+		if (episode === undefined) return letGo(deps, stillHere);
 
 		const row = guessRow(guess, line);
 		const args: ResumePlayArgs = { match, title, episode, mode, guess };

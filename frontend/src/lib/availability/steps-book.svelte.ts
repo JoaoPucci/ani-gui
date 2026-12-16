@@ -10,10 +10,12 @@
  * for a changed place is out, the last one, so a label does not blink
  * whenever the history row is read again. An action waits for the
  * answer to what the page holds now (`when`), asking for it again when
- * the last one failed, and acts on nothing when that fails too; a
- * question that failed is asked again by itself after a longer pause
- * ($lib/availability/steps-later), so a page drawing nothing for it
- * does not stay that way while the viewer has nothing to act on. One
+ * the last one failed, and gets no answer when that fails too: the page
+ * then says it could not check ($lib/availability/steps-click). Whether
+ * the question for the place held now failed is `failed`, which a page
+ * draws as the same. A question that failed is asked again by itself
+ * after a longer pause ($lib/availability/steps-later), so a page that
+ * says so does not stay that way while the viewer presses nothing. One
  * question is out at a time; places that change meanwhile are asked
  * once it answers, or fails. A failed answer leaves the last one drawn,
  * and an answer for a place older than the one drawn is kept but not
@@ -41,10 +43,10 @@ import {
 	type Asks,
 	type Reader
 } from './steps-kept';
-import { asksNow, landed } from './steps-landing';
+import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
-import { afterQuestion, lapse, lapsedFor, type Answer } from './steps-lapsed';
+import { afterQuestion, drawnFor, lapse, lapsedFor, type Answer } from './steps-lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -57,6 +59,8 @@ export class StepsBook {
 	#asks: Asks = [];
 	#out: Promise<void> | null = null;
 	#failed = false;
+	// The place whose question failed for good, until the page moves.
+	#failedFor = $state<string | null>(null);
 	// Aborted as the page goes: its questions are dropped, and nothing
 	// more is asked or drawn.
 	#ended = new AbortController();
@@ -78,6 +82,8 @@ export class StepsBook {
 		const key = JSON.stringify(entries);
 		if (key === this.#wanted) return;
 		this.#wanted = key;
+		// A place held anew is asked anew: no failure is known for it yet.
+		this.#failedFor = null;
 		const seq = ++this.#seq;
 		this.#asks = entries;
 		// Nobody to ask about is answered at once, asking nobody.
@@ -140,7 +146,10 @@ export class StepsBook {
 			// place leaves it.
 			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null);
 			this.#failed = then.then === 'failed';
-			if (then.then === 'failed') break;
+			if (then.then === 'failed') {
+				this.#failedFor = asked.key;
+				break;
+			}
 			if (then.then === 'draw')
 				this.#draw({ key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) });
 			// An answer that landed for an older place may answer the one
@@ -155,6 +164,9 @@ export class StepsBook {
 	 *  only ever for the answer drawn now. */
 	#draw(answer: Answer): void {
 		this.#answer = answer;
+		// An answer drawn for the place says its earlier failure is over:
+		// a later re-ask of it (a lapse) is not a failure until it fails.
+		this.#failedFor = null;
 		this.#lapse.drawn(answer);
 	}
 
@@ -191,11 +203,20 @@ export class StepsBook {
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 
+	/** Whether the question for the place the page holds now failed
+	 *  for good, past its short waits, with no answer drawn for it: a
+	 *  page then says it could not check rather than draw an answer for
+	 *  another place, or none. It still says so while the question is
+	 *  asked again, and no longer once it is answered or the page holds
+	 *  another place. */
+	failed(): boolean {
+		return unanswered(this.#failedFor, this.#answer?.key, this.#wanted);
+	}
+
 	/** The steps for the viewer `id` as the page holds it now, or
 	 *  nothing while that answer is out or after it failed. */
 	now(id: string): Steps | undefined {
-		if (this.#answer?.key !== this.#wanted) return undefined;
-		return this.#answer.steps[id];
+		return drawnFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
 	/** The steps for the viewer `id` from the answer drawn for the place

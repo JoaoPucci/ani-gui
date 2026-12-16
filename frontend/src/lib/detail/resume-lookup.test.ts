@@ -130,6 +130,54 @@ describe('readResume', () => {
 		}
 	});
 
+	it('says the read is over once it found a row, none, or failed', async () => {
+		for (const lookup of [
+			async () => 'row',
+			async () => null,
+			async () => {
+				throw new Error('history unreadable');
+			}
+		]) {
+			const settled = vi.fn();
+			readResume({
+				kitsuId: '7',
+				reads: beginVisit(),
+				latest: () => true,
+				lookup,
+				detailServed: Promise.resolve(),
+				showing: () => '7',
+				apply: () => {},
+				settled
+			});
+			await flush();
+			expect(settled).toHaveBeenCalledOnce();
+		}
+	});
+
+	it('says nothing for a show the page moved on from, a later lookup, or an ended visit', async () => {
+		for (const [showing, latest, end] of [
+			['8', true, false],
+			['7', false, false],
+			['7', true, true]
+		] as const) {
+			const reads = beginVisit();
+			const settled = vi.fn();
+			readResume({
+				kitsuId: '7',
+				reads,
+				latest: () => latest,
+				lookup: async () => 'row',
+				detailServed: Promise.resolve(),
+				showing: () => showing,
+				apply: () => {},
+				settled
+			});
+			if (end) reads.end();
+			await flush();
+			expect(settled).not.toHaveBeenCalled();
+		}
+	});
+
 	it('drops a failure: resume is a hint', async () => {
 		const apply = vi.fn();
 		readResume({

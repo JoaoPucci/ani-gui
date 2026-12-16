@@ -125,3 +125,55 @@ describe('rangeSeed', () => {
 		);
 	});
 });
+
+describe('rangeSeed — what the dialog knows without asking', () => {
+	// The range the dialog knows is the fallback for an ask that failed,
+	// as the dialog opened before the backend was asked: while the ask is
+	// out the inputs keep the episode Download was asked from, and the
+	// backend's answer, which may differ, is written over nothing else.
+	const known = (max: number | null) => ({ start: 1, end: max ?? 10 });
+
+	it('writes nothing it knows while the ask is out, then the answer', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({ inRange: () => true, apply, open, opening: known });
+		seed.ask(12);
+		expect(apply).not.toHaveBeenCalled();
+		out[0]({ start: 2, end: 12 });
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 2, end: 12 }]]);
+	});
+
+	it('writes the range it knows when the ask fails', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({ inRange: () => true, apply, open, opening: known });
+		seed.ask(null);
+		out[0](null);
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 10 }]]);
+	});
+
+	it('writes nothing over what the viewer typed before the ask failed', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({ inRange: () => true, apply, open, opening: known });
+		seed.ask(12);
+		seed.typed();
+		out[0](null);
+		await settle();
+		expect(apply).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing once the dialog left Range', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		let inRange = true;
+		const seed = rangeSeed({ inRange: () => inRange, apply, open, opening: known });
+		seed.ask(12);
+		inRange = false;
+		out[0](null);
+		await settle();
+		expect(apply).not.toHaveBeenCalled();
+	});
+});

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { clickMode, stepsCapOf } from './resume-asks';
+import { clickMode, letGo, stepsCapOf } from './resume-asks';
 
 const audio = fc.constantFrom<'sub' | 'dub'>('sub', 'dub');
 
@@ -38,5 +38,30 @@ describe('stepsCapOf', () => {
 				expect(stepsCapOf(undefined, 'k1', cap)).toBe(cap);
 			})
 		);
+	});
+});
+
+describe('letGo', () => {
+	const deps = () => ({ onProgress: vi.fn(), onBusy: vi.fn(), onUnanswered: vi.fn() });
+
+	it('frees the card and says so while the viewer is still there', () => {
+		const d = deps();
+		letGo(d, () => true);
+		expect(d.onProgress).toHaveBeenCalledWith(null);
+		expect(d.onBusy).toHaveBeenCalledWith(null);
+		expect(d.onUnanswered).toHaveBeenCalledOnce();
+	});
+
+	it('frees the card and says nothing once the viewer moved on', () => {
+		const d = deps();
+		letGo(d, () => false);
+		expect(d.onBusy).toHaveBeenCalledWith(null);
+		expect(d.onUnanswered).not.toHaveBeenCalled();
+	});
+
+	it('frees the card with nothing to say it through', () => {
+		const onBusy = vi.fn();
+		letGo({ onProgress: vi.fn(), onBusy }, () => true);
+		expect(onBusy).toHaveBeenCalledWith(null);
 	});
 });

@@ -628,6 +628,40 @@ describe("makeStartResume — the episode is the backend's", () => {
 		expect(h.deps.resolvePlay).not.toHaveBeenCalled();
 		expect(h.busyLog.at(-1)).toBeNull();
 	});
+
+	it('says it could not check once the card is free again, when the backend cannot be asked', async () => {
+		const said: (string | null | undefined)[] = [];
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			steps: async () => {
+				throw new Error('sidecar gone');
+			}
+		});
+		h.deps.onUnanswered = () => said.push(h.busyLog.at(-1));
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		// Said once, with the card already free to be clicked again.
+		expect(said).toEqual([null]);
+		expect(h.deps.resolvePlay).not.toHaveBeenCalled();
+	});
+
+	it('says nothing when the viewer moved on while the backend was asked', async () => {
+		const onUnanswered = vi.fn();
+		let here = true;
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			claimNavigation: () => () => here,
+			onUnanswered,
+			steps: async () => {
+				here = false;
+				throw new Error('sidecar gone');
+			}
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(onUnanswered).not.toHaveBeenCalled();
+		expect(h.busyLog.at(-1)).toBeNull();
+	});
 });
 
 describe('makeStartResume — an episode left part-way', () => {

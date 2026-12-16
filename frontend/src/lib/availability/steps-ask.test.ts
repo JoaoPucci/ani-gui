@@ -4,8 +4,13 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
-import { askedAgain, ASKED_AGAIN_AFTER } from './steps-ask';
+import { askedAgain, askSteps, ASKED_AGAIN_AFTER, bounded, STEPS_TIMEOUT_MS } from './steps-ask';
 import { fakeSteps } from '../../test/steps-fake';
+
+const api = vi.hoisted(() => ({
+	availabilitySteps: vi.fn<(a: StepsAsk[], opts?: { signal?: AbortSignal }) => Promise<Steps[]>>()
+}));
+vi.mock('$lib/api', () => api);
 
 const asks: StepsAsk[] = [{ cap: 12, last_watched: 5 }];
 
@@ -130,5 +135,101 @@ describe('askedAgain', () => {
 		const total = ASKED_AGAIN_AFTER.reduce((a, b) => a + b, 0);
 		expect(total).toBeGreaterThanOrEqual(1000);
 		expect(total).toBeLessThanOrEqual(10_000);
+	});
+});
+
+/** A reader that never answers: like a request to a backend that took
+ *  it and never answers, it ends only when its signal is aborted, and
+ *  rejects with the reason. */
+function hanging() {
+	return vi.fn<SignalledReader>(
+		(_a, opts) =>
+			new Promise<Steps[]>((_resolve, reject) => {
+				const signal = opts?.signal;
+				if (signal?.aborted) return reject(signal.reason);
+				signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+			})
+	);
+}
+
+describe('bounded', () => {
+	it('gives up an ask never answered once it has waited its bound', async () => {
+		const read = hanging();
+		const started = Date.now();
+		await expect(bounded(read, 30)(asks)).rejects.toMatchObject({ name: 'TimeoutError' });
+		expect(Date.now() - started).toBeGreaterThanOrEqual(20);
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers with an answer that comes within its bound', async () => {
+		const read = failing(0);
+		const steps = await bounded(read, 1000)(asks);
+		expect(steps[0].resume.episode).toBe(6);
+	});
+
+	it("gives the ask up at once when the page's signal is aborted", async () => {
+		const read = hanging();
+		const left = new AbortController();
+		const asked = bounded(read, 60_000)(asks, { signal: left.signal });
+		left.abort();
+		await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('is asked again on its waits, and fails once they are spent, when the backend never answers', async () => {
+		const read = hanging();
+		await expect(askedAgain(bounded(read, 10), [1, 1, 1])(asks)).rejects.toMatchObject({
+			name: 'TimeoutError'
+		});
+		expect(read).toHaveBeenCalledTimes(4);
+	});
+
+	it('asks nothing more once the page has gone, though its bound was what ended the ask', async () => {
+		const read = hanging();
+		const left = new AbortController();
+		const sleep = vi.fn(async () => {
+			left.abort();
+		});
+		const asked = askedAgain(bounded(read, 10), [5], sleep)(asks, { signal: left.signal });
+		await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('askSteps', () => {
+	it('gives each ask of the steps route up once it has waited the bound', async () => {
+		const bound = new AbortController();
+		const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(bound.signal);
+		try {
+			api.availabilitySteps.mockImplementation(hanging());
+			const left = new AbortController();
+			const asked = askSteps(asks, { signal: left.signal });
+			const settled = asked.catch((e: unknown) => e);
+			await vi.waitFor(() => expect(api.availabilitySteps).toHaveBeenCalledTimes(1));
+			expect(timeout).toHaveBeenCalledWith(STEPS_TIMEOUT_MS);
+			const handed = api.availabilitySteps.mock.calls[0][1]?.signal;
+			expect(handed?.aborted).toBe(false);
+			bound.abort(new DOMException('The bound was spent.', 'TimeoutError'));
+			expect(handed?.aborted).toBe(true);
+			left.abort();
+			expect(await settled).toMatchObject({ name: 'AbortError' });
+		} finally {
+			timeout.mockRestore();
+			api.availabilitySteps.mockReset();
+		}
+	});
+
+	it("waits past the backend's wait for the launch's flags, and a few seconds at most", () => {
+		// The route reads the mode, which waits at most three seconds for
+		// the launch's flags to be decided (backend/src/flags/store.rs
+		// SETTLE_LIMIT): a healthy launch's first ask must not be given up.
+		const LAUNCH_FLAGS_WAIT_MS = 3000;
+		expect(STEPS_TIMEOUT_MS).toBeGreaterThan(LAUNCH_FLAGS_WAIT_MS);
+		expect(STEPS_TIMEOUT_MS).toBeLessThanOrEqual(5000);
+	});
+
+	it('gives a backend that never answers up within half a minute in all', () => {
+		const waits = ASKED_AGAIN_AFTER.reduce((a, b) => a + b, 0);
+		const asks = ASKED_AGAIN_AFTER.length + 1;
+		expect(waits + asks * STEPS_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
 	});
 });

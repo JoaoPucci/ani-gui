@@ -25,6 +25,11 @@ describe('playLabelText', () => {
 		expect(playLabelText({ kind: 'continue' })).toBe(m.detail_play_button_continue());
 	});
 
+	it('reads a plain Play, naming no episode, while where Play goes is not known', () => {
+		expect(playLabelText({ kind: 'play' })).toBe(m.detail_play_button_play());
+		expect(playLabelText({ kind: 'unchecked' })).toBe(m.detail_play_button_play());
+	});
+
 	it('reads in English as the tile does', () => {
 		expect(playLabelText({ kind: 'resume', episode: 1, range: '1–2' })).toBe(
 			'Continue · Episodes 1–2'

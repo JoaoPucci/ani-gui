@@ -46,8 +46,7 @@ export function isSingleVideo(
 }
 
 /**
- * State returned by {@link computePlayLabel}. The five kinds map
- * to:
+ * State returned by {@link computePlayLabel}. The kinds map to:
  *
  *   - `watch` — single-video show, never started → "Watch"
  *   - `watch_again` — single-video show, history exists → "Watch again"
@@ -55,6 +54,11 @@ export function isSingleVideo(
  *   - `resume` — multi-ep show, continuing past last watched → "Continue · Episode N"
  *   - `replay` — multi-ep show, last episode reached → "Replay · Episode N"
  *   - `continue` — single-video show left part-way → "Continue"
+ *   - `play` — multi-ep show whose history row is not read yet, or
+ *     with history where Play goes is not yet answered → "Play"
+ *   - `unchecked` — multi-ep show with history, the backend could not
+ *     be asked where Play goes → "Play", the page saying it could not
+ *     check
  */
 export type PlayLabelState =
 	| { kind: 'watch' }
@@ -62,11 +66,13 @@ export type PlayLabelState =
 	| { kind: 'episode_one' }
 	| { kind: 'resume'; episode: number; range?: string | null }
 	| { kind: 'replay'; episode: number; range?: string | null }
-	| { kind: 'continue' };
+	| { kind: 'continue' }
+	| { kind: 'play' }
+	| { kind: 'unchecked' };
 
 /**
- * Resolve the CTA state from the three inputs the detail page has
- * in scope when the user is about to click play.
+ * Resolve the CTA state from what the detail page has in scope when
+ * the user is about to click play.
  *
  *   - `isSingleVideo` is the boolean from {@link isSingleVideo}.
  *   - `resumeEntry` is the history row for this show, or
@@ -90,6 +96,11 @@ export function computePlayLabel(args: {
 	resumeEntry: { ep_no: string } | null | undefined;
 	defaultEpisode: number | null;
 	leftPartWay?: boolean;
+	/** Whether the backend could not be asked where Play goes. */
+	unanswered?: boolean;
+	/** Whether the show's history row is still being read: no row yet
+	 *  is not yet no history. */
+	historyUnread?: boolean;
 	/** The last episode of the video `episode` starts, when it holds the
 	 *  episodes after it too ($lib/availability/episode-joins); null
 	 *  when it holds `episode` alone. */
@@ -100,10 +111,12 @@ export function computePlayLabel(args: {
 		if (!resumeEntry) return { kind: 'watch' };
 		return leftPartWay ? { kind: 'continue' } : { kind: 'watch_again' };
 	}
-	if (!resumeEntry) return { kind: 'episode_one' };
+	// No row yet is not yet no history: the label waits for the read.
+	if (!resumeEntry) return args.historyUnread ? null : { kind: 'episode_one' };
 	// Where Play goes is the backend's answer; until it is in, the label
-	// that names it is not known.
-	if (defaultEpisode === null) return null;
+	// that names it is not known, and once it could not be asked, the
+	// page says it could not check.
+	if (defaultEpisode === null) return args.unanswered ? { kind: 'unchecked' } : null;
 	const last = parseHistoryEpisode(resumeEntry.ep_no);
 	const kind = !leftPartWay && last !== null && defaultEpisode === last ? 'replay' : 'resume';
 	// The video Play opens, named as one where it holds several.
@@ -115,12 +128,23 @@ export function computePlayLabel(args: {
  * The label the button shows: the one computed, else, while where Play
  * goes is out, the last one it showed — so a history row landing or a
  * kept position changing does not blank the button for the moment the
- * backend takes to answer. Before any is known it reads "Play episode
- * 1", as it does for a show never started.
+ * backend takes to answer. Before any is known it reads a plain "Play",
+ * naming no episode: a show with history may go anywhere, and the
+ * episode is the backend's to say. A could-not-check label is not kept
+ * once a new question is out, nor any label once the page shows
+ * another show (`show`): it reads a plain "Play" again.
  */
-export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
-	let last: PlayLabelState = { kind: 'episode_one' };
-	return (state) => {
+export function heldLabel(): (
+	state: PlayLabelState | null,
+	show?: string | null
+) => PlayLabelState {
+	let last: PlayLabelState = { kind: 'play' };
+	let lastShow: string | null | undefined;
+	return (state, show) => {
+		// A label is held only for the show it was computed for, and
+		// could-not-check was said of a question: a new one is out.
+		if (show !== lastShow || last.kind === 'unchecked') last = { kind: 'play' };
+		lastShow = show;
 		if (state) last = state;
 		return last;
 	};
@@ -129,8 +153,9 @@ export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
 /**
  * The episode a label names: its number, or the first for the labels
  * that name none (a film, a show never started), which is the one
- * their play asks for.
+ * their play asks for; none while where Play goes is not known.
  */
-export function labelEpisode(state: PlayLabelState): number {
+export function labelEpisode(state: PlayLabelState): number | null {
+	if (state.kind === 'play' || state.kind === 'unchecked') return null;
 	return state.kind === 'resume' || state.kind === 'replay' ? state.episode : 1;
 }

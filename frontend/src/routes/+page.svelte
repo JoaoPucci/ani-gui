@@ -59,6 +59,8 @@
 	import { resolve } from '$app/paths';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { createNavigationClaims } from '$lib/navigation/claims';
+	import { actOnAnswer, answerForClick } from '$lib/availability/steps-click';
+	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { beginVisit } from '$lib/navigation/visit';
 	import {
 		allmangaKitsuMapGet,
@@ -225,6 +227,7 @@
 	import { heldCardAria } from '$lib/history/held-card-aria';
 	import {
 		createLookBook,
+		unansweredLook,
 		lookKey,
 		sessionLooks,
 		type CardLookState
@@ -667,7 +670,7 @@
 		cardLink.leave();
 	});
 	// Its lifecycle is $lib/history/open-card-link.ts.
-	function openCardLink(row: string | null, matchId: string, episode: number) {
+	function openCardLink(row: string | null, matchId: string, episode: number | null) {
 		return runOpenCardLink(row, matchId, episode, {
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
@@ -679,6 +682,30 @@
 			checkFailed: () => toastStore.push({ kind: 'error', message: m.home_link_check_failed() }),
 			start: (ep) => void cardLink.start(ep)
 		});
+	}
+	// The pill whose press waits for the card's lines and where its
+	// Continue goes, shown busy meanwhile.
+	const pillWait = new ClickWait<string>();
+	/** A guessed card's pill pressed: once the card's lines and where its
+	 *  Continue goes are read, the picker opens naming that episode, or
+	 *  none when it could not be asked, as the show page's Change does
+	 *  ($lib/availability/steps-click). The line is the one the pill was
+	 *  drawn for (`drawn`): an answer that names another acts on none. */
+	function pressPill(entryId: string, matchId: string, drawn: string) {
+		// Claimed now: a navigation away started while the card is read
+		// opens nothing ($lib/navigation/claims).
+		const here = navigationClaims.claim();
+		const opens = (episode: number | null) =>
+			void openCardLink(cardLines.clickLineOf(entryId, drawn), matchId, episode);
+		const read = () =>
+			Promise.all([cardLines.settled(), cardSteps.when(entryId)]).then(
+				([, steps]) => steps?.resume.episode
+			);
+		void actOnAnswer(
+			answerForClick(undefined, read, here, () => pillWait.begin(entryId)),
+			opens,
+			() => opens(null)
+		);
 	}
 	// Rows found no longer guessed since the cards were read: their pill
 	// goes rather than open nothing ($lib/history/card-relink.ts).
@@ -1388,6 +1415,9 @@
 		// The shared mapper, default phrasing; the other audio's answer
 		// comes from the availability cache for the show and episode
 		// the resume asked for.
+		// Where Continue goes could not be asked: the click says so, and
+		// the card, free again, asks again on the next.
+		onUnanswered: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
 		onFailure: async (title, e, args, isCurrent, lineUnread) => {
 			const message = await describePlayFailureFromCache(e, {
 				kitsuId: args.match.id,
@@ -1932,33 +1962,47 @@
 			     again ($lib/history/continue-held). -->
 			{@const held = match ? cardHeld(showOffers, match.id, nextEpisode) : false}
 			{@const heldChecking = held && heldBusy === entry.id}
-			{@const card = lookBook.look(entry.id, lookKey(entry), {
-				match: drawn,
-				episode: ep,
-				episodeFor: historyEpisodeFor[entry.id],
-				offered,
-				capReached:
-					offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
-				text:
-					drawn === undefined
-						? null
-						: cardText(
-								offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
-								singleVideo,
-								resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
-								target.displayTitle,
-								// A file the card plays that holds the episodes after
-								// its own too is named as one ($lib/play/playing-unit).
-								match && resumable
-									? cardUnitLast(
-											showOffers,
-											match.id,
-											nextEpisode,
-											versionOf(match.id, modeOf(match.id))
-										)
-									: null
-							)
-			})}
+			<!-- Past the waits its question is asked again on, a card the
+			     backend could not say where it goes draws what it knows, the
+			     artwork it already shows kept, names no episode and says so,
+			     never a skeleton; a click asks again
+			     ($lib/history/look-book unansweredLook). -->
+			{@const unanswered =
+				match && resumable && nextEpisode === null && cardSteps.failed() ? match : null}
+			{@const card = unanswered
+				? unansweredLook(
+						unanswered,
+						target.displayTitle,
+						imageProxyUrl,
+						lookBook.kept(entry.id, unanswered.id)
+					)
+				: lookBook.look(entry.id, lookKey(entry), {
+						match: drawn,
+						episode: ep,
+						episodeFor: historyEpisodeFor[entry.id],
+						offered,
+						capReached:
+							offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+						text:
+							drawn === undefined
+								? null
+								: cardText(
+										offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
+										singleVideo,
+										resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
+										target.displayTitle,
+										// A file the card plays that holds the episodes after
+										// its own too is named as one ($lib/play/playing-unit).
+										match && resumable
+											? cardUnitLast(
+													showOffers,
+													match.id,
+													nextEpisode,
+													versionOf(match.id, modeOf(match.id))
+												)
+											: null
+									)
+					})}
 			{@const initials = (card.text?.show ?? target.displayTitle).slice(0, 2).toUpperCase()}
 			<!-- The line the card stands for: a row a card's play wrote on
 			     another listing stands for the line clicked, as the backend answers
@@ -2025,8 +2069,14 @@
 						{@render cardBody(
 							card,
 							target.displayTitle,
-							held ? (heldChecking ? m.home_card_held_checking() : m.home_card_held()) : null,
-							held && !heldChecking ? m.detail_ep_held_again() : null
+							held
+								? heldChecking
+									? m.home_card_held_checking()
+									: m.home_card_held()
+								: unanswered
+									? m.detail_play_unchecked()
+									: null,
+							(held && !heldChecking) || unanswered ? m.detail_ep_held_again() : null
 						)}
 					</button>
 				{:else if match === undefined}
@@ -2053,22 +2103,13 @@
 						type="button"
 						class="resume-link"
 						disabled={resumeBusy !== null || deleteBusy || clearBusy}
+						aria-busy={pillWait.is(entry.id) ? 'true' : undefined}
 						onclick={(e) => {
 							e.preventDefault();
 							e.stopPropagation();
-							const id = guessed.id;
 							// The line the pill was drawn for: an answer that
 							// names another acts on none.
-							const drawn = line;
-							// Claimed now: a navigation away started while the
-							// card is read opens nothing ($lib/navigation/claims).
-							const here = navigationClaims.claim();
-							void Promise.all([cardLines.settled(), cardSteps.when(entry.id)]).then(
-								([, steps]) => {
-									if (steps && here())
-										openCardLink(cardLines.clickLineOf(entry.id, drawn), id, steps.resume.episode);
-								}
-							);
+							pressPill(entry.id, guessed.id, line);
 						}}
 					>
 						<GuessMark size={14} />
@@ -3046,7 +3087,8 @@
 	.resume-card-held .resume-show {
 		color: var(--bone-400);
 	}
-	.resume-card-held[aria-busy='true'] {
+	.resume-card-held[aria-busy='true'],
+	.resume-link[aria-busy='true'] {
 		cursor: progress;
 	}
 	/* Empty, so it needs the line box it is standing in for — both

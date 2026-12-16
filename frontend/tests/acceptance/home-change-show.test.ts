@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
@@ -24,6 +24,7 @@ import { cardLines } from '../../src/test/link-rules-fake';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import type { CardLineRow } from '../../src/lib/api';
 import { m } from '../../src/lib/paraglide/messages';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -36,6 +37,13 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+// The steps reader is the app's own, asked again after waits shortened
+// for the cases where the steps route fails (the same three waits).
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(availabilitySteps, [5, 5, 5]) };
+});
 
 import HomePage from '../../src/routes/+page.svelte';
 import { goto } from '$app/navigation';
@@ -423,6 +431,52 @@ describe("a guessed Continue card's pill", () => {
 			'the 2012 row as the 2012 series'
 		);
 	});
+});
+
+describe("a guessed card's pill, where the card's Continue goes cannot be asked", () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`shows it waits, then opens the picker naming no episode, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// A backend launched for this case: no steps answer kept from
+			// another is taken again.
+			factsSeen(`pill-unanswered-${on}-before`);
+			factsSeen(`pill-unanswered-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			let asked = 0;
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, () => {
+					asked += 1;
+					return errorAnswer(500);
+				})
+			);
+			app = mount(HomePage, { target });
+			await until(
+				() => pill(BC_CARD) !== null && asked >= 4,
+				"the pill, the cards' question failed"
+			);
+			await settle();
+			pill(BC_CARD)!.click();
+			// Read once the page has drawn what the press changed.
+			await tick();
+			expect(pill(BC_CARD)!.getAttribute('aria-busy')).toBe('true');
+			await until(() => dialog()?.open === true, 'the picker');
+			expect(dialog()!.textContent).toContain(
+				m.detail_link_dialog_body_no_episode({ title: BC_TITLE })
+			);
+			expect(pill(BC_CARD)?.getAttribute('aria-busy')).not.toBe('true');
+		});
+	}
 });
 
 describe('a card that stopped being a guess while Home was open', () => {

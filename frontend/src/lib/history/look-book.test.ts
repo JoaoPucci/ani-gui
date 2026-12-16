@@ -8,7 +8,7 @@ import {
 	type LookInputs,
 	type SettledLook
 } from './card-look';
-import { createLookBook, lookKey, type RememberedCard } from './look-book';
+import { createLookBook, lookKey, unansweredLook, type RememberedCard } from './look-book';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 const proxy = (u: string | null) => (u ? `proxy:${u}` : null);
@@ -572,5 +572,96 @@ describe('card look properties', () => {
 				}
 			)
 		);
+	});
+});
+
+describe('unansweredLook', () => {
+	it("draws the show's poster and the row's title, naming no episode", () => {
+		expect(unansweredLook(ref('7'), 'Row Title', proxy)).toEqual({
+			look: {
+				image: { src: 'proxy:https://img/7.jpg', fallback: null },
+				matchId: '7',
+				episode: null
+			},
+			text: { show: 'Row Title', tag: null, title: null, episodeLabel: null, range: null },
+			instant: false,
+			landedOver: null
+		});
+	});
+
+	it('draws the placeholder for a show with no poster', () => {
+		const card = unansweredLook(ref('8', null), 'Row Title', proxy);
+		expect(card.look).toEqual({ image: null, matchId: '8', episode: null });
+	});
+
+	it('keeps the look the card draws, still and fades alike, naming no episode', () => {
+		const kept = {
+			look: {
+				image: { src: 'proxy:https://t/1.jpg', fallback: 'proxy:https://img/7.jpg' },
+				matchId: '7',
+				episode: 4
+			},
+			instant: true,
+			landedOver: null
+		};
+		expect(unansweredLook(ref('7'), 'Row Title', proxy, kept)).toEqual({
+			...kept,
+			text: { show: 'Row Title', tag: null, title: null, episodeLabel: null, range: null }
+		});
+	});
+
+	it('is never a skeleton and never names an episode, whatever the show and title', () => {
+		fc.assert(
+			fc.property(
+				fc.string(),
+				fc.option(fc.webUrl(), { nil: null }),
+				fc.string(),
+				(id, poster, show) => {
+					const card = unansweredLook(ref(id, poster), show, proxy);
+					expect(card.look).not.toBeNull();
+					expect(card.look!.episode).toBeNull();
+					expect(card.look!.matchId).toBe(id);
+					expect(card.text).toEqual({
+						show,
+						tag: null,
+						title: null,
+						episodeLabel: null,
+						range: null
+					});
+				}
+			)
+		);
+	});
+});
+
+describe('LookBook.kept', () => {
+	it('answers the look a card remembered from an earlier visit draws, for its show', () => {
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+		);
+		const book = createLookBook(proxy, remembered);
+		const drawn = book.look('a', 'a|1', inputs());
+		expect(book.kept('a', '1')).toEqual({
+			look: drawn.look,
+			instant: true,
+			landedOver: null
+		});
+	});
+
+	it('answers nothing for another show, or a card it holds no look for', () => {
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+		);
+		const book = createLookBook(proxy, remembered);
+		book.look('a', 'a|1', inputs());
+		book.look('b', 'b|1', inputs());
+		expect(book.kept('a', '2')).toBeNull();
+		expect(book.kept('b', '1')).toBeNull();
 	});
 });

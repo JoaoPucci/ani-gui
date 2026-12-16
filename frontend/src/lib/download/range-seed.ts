@@ -8,8 +8,10 @@
  * Only the latest ask's answer is written, while the dialog is still in
  * Range and the viewer has typed nothing since it was asked: typing,
  * even the value an input already held, is the viewer's choice, and a
- * dialog closed and opened again asks afresh. A failed ask leaves the
- * inputs as they are. Each ask is handed a signal of its own, aborted
+ * dialog closed and opened again asks afresh. An ask that could not be
+ * answered writes the range the dialog knows without asking (`opening`)
+ * on the same terms, the fallback the dialog had before it asked. Each
+ * ask is handed a signal of its own, aborted
  * once its answer can no longer be written: a later ask replaces it,
  * the viewer types, or the dialog leaves Range, closes or goes
  * (`drop`). So a failed one is not asked again for an answer nothing
@@ -28,10 +30,14 @@ export interface RangeSeedDeps {
 	/** The opening range for a count, or null when it cannot be asked
 	 *  or `signal` was aborted before it was answered. */
 	open?: (max: number | null, signal: AbortSignal) => Promise<Range | null>;
+	/** The range the dialog knows for a count without asking, written
+	 *  when the ask could not be answered. Omitted, nothing is. */
+	opening?: (max: number | null) => Range;
 }
 
 export interface RangeSeed {
-	/** Ask for the opening range for `max`, dropping any still out. */
+	/** The dialog enters Range: ask for the opening range for `max`,
+	 *  dropping any still out. */
 	ask(max: number | null): void;
 	/** The viewer typed in the inputs: the ask still out is aborted. */
 	typed(): void;
@@ -43,7 +49,8 @@ export interface RangeSeed {
 export function rangeSeed({
 	inRange,
 	apply,
-	open = (max, signal) => rangeOnEnter(max, undefined, signal)
+	open = (max, signal) => rangeOnEnter(max, undefined, signal),
+	opening
 }: RangeSeedDeps): RangeSeed {
 	// The asks and the typing, counted: an answer is written only while
 	// nothing came after its ask. Not state: nothing draws it.
@@ -60,7 +67,11 @@ export function rangeSeed({
 			out = new AbortController();
 			const mine = latest;
 			void open(max, out.signal).then((range) => {
-				if (mine === latest && range && inRange()) apply(range);
+				if (mine !== latest || !inRange()) return;
+				// An ask that could not be answered falls back to what the
+				// dialog knows.
+				const written = range ?? opening?.(max);
+				if (written) apply(written);
 			});
 		},
 		typed: drop,

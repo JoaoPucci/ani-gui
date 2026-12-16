@@ -39,6 +39,13 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+// The steps reader is the app's own, asked again after waits shortened
+// for the cases where the steps route fails (the same three waits).
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(availabilitySteps, [5, 5, 5]) };
+});
 
 import HomePage from '../../src/routes/+page.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
@@ -742,6 +749,105 @@ describe('the picker with no episode to name', () => {
 				`the words without an episode: ${dialog()}`
 			);
 			expect(dialog()).not.toContain(m.detail_link_dialog_body({ episode: '', title: TITLE }));
+		});
+	}
+});
+
+describe('the line held open for the offer', () => {
+	it('is marked busy until the offer is decided', async () => {
+		// The card's history is held: the offer cannot be decided yet.
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.get(`${API_BASE}/api/history`, async () => {
+				await held;
+				return HttpResponse.json<HistoryEntry[]>(rows);
+			})
+		);
+		const busy = () => target.querySelector('.guess-note')?.getAttribute('aria-busy');
+		await openShowPage(GUESS, { guessed: CARD });
+		expect(busy()).toBe('true');
+		release();
+		await until(hasNote, 'the matched-from line');
+		expect(busy()).toBeNull();
+	});
+});
+
+describe('Change, while the episode the picker names is asked for', () => {
+	// The press waits for the backend's answer before the picker opens:
+	// Change says it is busy meanwhile, and stops once the picker opens.
+	const changeBusy = () => button(m.detail_link_change())?.getAttribute('aria-busy') === 'true';
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean, name: string) {
+		factsSeen(`${name}-${on}-before`);
+		factsSeen(`${name}-${on}`);
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`shows it waits for where Play goes, on a page that resumes a row, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'change-busy-resumes');
+			// The page resumes the newer row, at 8; where Play goes from it is
+			// held until the case releases it.
+			rows = [
+				{ ep_no: '5', id: CARD, title: TITLE },
+				{ ep_no: '8', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (body.asks.some((a) => a.last_watched === 8)) await held;
+					return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			expect(changeBusy()).toBe(true);
+			release();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			expect(target.querySelector('dialog')!.textContent).toContain(
+				m.detail_link_dialog_body({ episode: '9', title: TITLE })
+			);
+			expect(changeBusy()).toBe(false);
+		});
+
+		it(`shows it waits for where the card’s line goes, on a page that resumes none, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'change-busy-line');
+			let failing = true;
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (failing) return new HttpResponse(null, { status: 503 });
+					await held;
+					return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			failing = false;
+			await pressChange();
+			expect(changeBusy()).toBe(true);
+			release();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			expect(target.querySelector('dialog')!.textContent).toContain(
+				m.detail_link_dialog_body({ episode: '6', title: TITLE })
+			);
+			expect(changeBusy()).toBe(false);
 		});
 	}
 });
