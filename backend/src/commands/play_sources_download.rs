@@ -9,9 +9,12 @@
 //! asked for in the copy that one was served in
 //! ([`crate::offer::plan::range_after_first`]). An episode nothing has,
 //! in the copy it is asked for and the range's audio, is skipped and
-//! reported, and the range goes on (`included::range_report`); any
-//! other failure ends it. A range that skipped every episode fails
-//! with the failure its first skipped episode met in the range.
+//! reported, and the range goes on (`included::range_report`), unless
+//! a switched-on source keeps a file holding it after its own first
+//! episode: then that file is downloaded and the episode reported
+//! included in it (`included::file_holding`). Any other failure ends
+//! it. A range that skipped every episode fails with the failure its
+//! first skipped episode met in the range.
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A
