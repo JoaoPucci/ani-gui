@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AiringStatus } from '$lib/api';
-import { createContinueAiring, type ContinueAiringDeps } from './continue-airing.svelte';
+import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
+import {
+	createContinueAiring,
+	rowsOfShow,
+	type ContinueAiringDeps
+} from './continue-airing.svelte';
 
 // Home's copy of what the show page knows about an airing show: the
 // schedule, read once per show, with the anime database's own dated
@@ -22,13 +26,18 @@ function defer<T>() {
 
 function book(read: ContinueAiringDeps['read'], extra: Partial<ContinueAiringDeps> = {}) {
 	const changed: string[] = [];
+	// Each case starts with nothing remembered, and with a hold that
+	// runs out only when the case runs its timer.
+	const timers: (() => void)[] = [];
 	const airing = createContinueAiring({
 		read,
 		onChange: (id) => changed.push(id),
 		now: () => NOW,
+		memory: new Map(),
+		schedule: (fn) => void timers.push(fn),
 		...extra
 	});
-	return { airing, changed };
+	return { airing, changed, timers };
 }
 
 const current = (id: string) => ({ id, status: 'current' });
@@ -70,11 +79,13 @@ describe('createContinueAiring', () => {
 	});
 
 	it('leaves a show whose schedule could not be read unknown, which gates nothing', async () => {
+		// Its cards stop waiting: the change is the hold ending.
 		const { airing, changed } = book(() => Promise.reject(new Error('down')));
 		airing.want(current('k1'));
 		await expect(airing.settled(current('k1'))).resolves.toBeNull();
 		expect(airing.airing('k1')).toBeNull();
-		expect(changed).toEqual([]);
+		expect(airing.held(current('k1'))).toBe(false);
+		expect(changed).toEqual(['k1']);
 	});
 
 	it('raises the aired count to the episodes the anime database dates as out', async () => {
@@ -145,7 +156,8 @@ describe('createContinueAiring', () => {
 		const changed: string[] = [];
 		const airing = createContinueAiring({
 			read: () => Promise.resolve(FIVE_OUT),
-			onChange: (id) => changed.push(id)
+			onChange: (id) => changed.push(id),
+			memory: new Map()
 		});
 		airing.want(current('k1'));
 		await vi.waitFor(() => expect(changed).toEqual(['k1']));
@@ -159,5 +171,138 @@ describe('createContinueAiring', () => {
 		const { airing } = book(read, { signal: page.signal });
 		airing.want(current('k1'));
 		expect(read).toHaveBeenCalledWith('k1', { signal: page.signal });
+	});
+});
+
+describe('a card waiting for its show', () => {
+	// The show page holds its Continue while the schedule is out; Home
+	// holds the card, briefly, so it does not offer one episode and then
+	// another.
+
+	it('waits while the schedule of a show still airing is out', async () => {
+		const schedule = defer<AiringStatus>();
+		const { airing, changed } = book(() => schedule.promise);
+		airing.want(current('k1'));
+		expect(airing.held(current('k1'))).toBe(true);
+		schedule.resolve(FIVE_OUT);
+		await vi.waitFor(() => expect(changed).toEqual(['k1']));
+		expect(airing.held(current('k1'))).toBe(false);
+	});
+
+	it('is drawn without an answer once the hold runs out, and moves when one lands', async () => {
+		const schedule = defer<AiringStatus>();
+		const { airing, changed, timers } = book(() => schedule.promise);
+		airing.want(current('k1'));
+		expect(timers).toHaveLength(1);
+		timers[0]();
+		expect(airing.held(current('k1'))).toBe(false);
+		expect(airing.airing('k1')).toBeNull();
+		expect(changed).toEqual(['k1']);
+		schedule.resolve(FIVE_OUT);
+		await vi.waitFor(() => expect(changed).toEqual(['k1', 'k1']));
+		expect(airing.airing('k1')).toEqual(FIVE_OUT);
+	});
+
+	it('says nothing when the hold runs out after the answer', async () => {
+		const { airing, changed, timers } = book(() => Promise.resolve(FIVE_OUT));
+		airing.want(current('k1'));
+		await vi.waitFor(() => expect(changed).toEqual(['k1']));
+		timers[0]();
+		expect(changed).toEqual(['k1']);
+	});
+
+	it('never waits for a finished show, one with no status, or one never asked about', () => {
+		const { airing, timers } = book(() => new Promise<AiringStatus>(() => {}));
+		airing.want({ id: 'k1', status: 'finished' });
+		airing.want({ id: 'k2', status: null });
+		expect(airing.held({ id: 'k1', status: 'finished' })).toBe(false);
+		expect(airing.held({ id: 'k2', status: null })).toBe(false);
+		expect(airing.held(current('k3'))).toBe(false);
+		expect(timers).toHaveLength(0);
+	});
+
+	it('holds for the card wait unless told otherwise', () => {
+		const asked: number[] = [];
+		const { airing } = book(() => new Promise<AiringStatus>(() => {}), {
+			schedule: (_fn, ms) => void asked.push(ms)
+		});
+		airing.want(current('k1'));
+		expect(asked).toEqual([1000]);
+	});
+});
+
+describe('what an earlier visit learned', () => {
+	it('starts a visit from it, without waiting, and reads again', async () => {
+		const memory = new Map([['k1', FIVE_OUT]]);
+		const read = vi.fn(() => new Promise<AiringStatus>(() => {}));
+		const { airing, timers } = book(read, { memory });
+		airing.want(current('k1'));
+		expect(airing.held(current('k1'))).toBe(false);
+		expect(airing.airing('k1')).toEqual(FIVE_OUT);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(timers).toHaveLength(0);
+	});
+
+	it('says nothing when the read answers as remembered', async () => {
+		const memory = new Map([['k1', FIVE_OUT]]);
+		const { airing, changed } = book(() => Promise.resolve({ ...FIVE_OUT }), { memory });
+		airing.want(current('k1'));
+		await airing.settled(current('k1'));
+		expect(changed).toEqual([]);
+	});
+
+	it('moves the cards when the read answers otherwise, and remembers that', async () => {
+		const memory = new Map([['k1', FIVE_OUT]]);
+		const six = { ...FIVE_OUT, aired: 6, next_episode: 7 };
+		const { airing, changed } = book(() => Promise.resolve(six), { memory });
+		airing.want(current('k1'));
+		await vi.waitFor(() => expect(changed).toEqual(['k1']));
+		expect(airing.airing('k1')?.aired).toBe(6);
+		expect(memory.get('k1')).toEqual(six);
+	});
+
+	it('keeps what it remembered when the read fails', async () => {
+		const memory = new Map([['k1', FIVE_OUT]]);
+		const { airing, changed } = book(() => Promise.reject(new Error('down')), { memory });
+		airing.want(current('k1'));
+		await airing.settled(current('k1'));
+		expect(airing.airing('k1')).toEqual(FIVE_OUT);
+		expect(memory.get('k1')).toEqual(FIVE_OUT);
+		expect(changed).toEqual([]);
+	});
+
+	it('remembers what a visit read, for the next', async () => {
+		const memory = new Map<string, AiringStatus>();
+		const { airing } = book(() => Promise.resolve(FIVE_OUT), { memory });
+		airing.want(current('k1'));
+		await airing.settled(current('k1'));
+		expect(memory.get('k1')).toEqual(FIVE_OUT);
+	});
+
+	it("is the session's when none is given, shared between visits", async () => {
+		const first = createContinueAiring({
+			read: () => Promise.resolve(FIVE_OUT),
+			onChange: () => {},
+			schedule: () => {}
+		});
+		await first.settled(current('k-session'));
+		const second = createContinueAiring({
+			read: () => new Promise<AiringStatus>(() => {}),
+			onChange: () => {},
+			schedule: () => {}
+		});
+		second.want(current('k-session'));
+		expect(second.airing('k-session')).toEqual(FIVE_OUT);
+	});
+});
+
+describe('rowsOfShow', () => {
+	it('finds every row matched to the show, with its match', () => {
+		const a = { id: 'k1' } as KitsuAnimeRef;
+		const b = { id: 'k2' } as KitsuAnimeRef;
+		expect(rowsOfShow({ r1: a, r2: b, r3: null, r4: undefined, r5: a }, 'k1')).toEqual([
+			['r1', a],
+			['r5', a]
+		]);
 	});
 });

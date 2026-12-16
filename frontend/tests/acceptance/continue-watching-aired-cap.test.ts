@@ -62,12 +62,19 @@ type GlobalLike = { EventSource?: typeof FakeEventSource };
 const g = globalThis as unknown as GlobalLike;
 
 const SHOW = 'Frieren';
-const KITSU_ID = '46474';
+/** The show's Kitsu id, another for each case: what Home learned of a
+ *  show's airing lasts the session, and no case may start from what an
+ *  earlier one taught it. */
+let KITSU_ID = '';
+let cases = 0;
 const ANNOUNCED = 12;
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 let fetches: ReturnType<typeof watchPageFetches>;
+/** Every episode the card offered since it mounted. */
+let offered: Set<number>;
+let stopWatching = () => {};
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
@@ -76,11 +83,14 @@ beforeEach(() => {
 	g.EventSource = FakeEventSource;
 	window.localStorage.clear();
 	fetches = watchPageFetches();
+	offered = new Set();
+	KITSU_ID = String(46474 + cases++);
 	target = document.createElement('div');
 	document.body.appendChild(target);
 });
 
 afterEach(() => {
+	stopWatching();
 	if (app) unmount(app);
 	app = null;
 	target.remove();
@@ -97,16 +107,35 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 
 const card = () =>
 	Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes(SHOW)) ?? null;
+/** The episode the card offers: the number on its artwork, or its
+ *  "Episode N" line. */
 const offers = (episode: number) =>
-	card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false;
+	card()?.querySelector('.resume-ep-num')?.textContent?.trim() === String(episode) ||
+	(card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false);
 
 /** The episode rows the anime database holds for the show: `dated`
  *  of them carry an air date that is over. */
+const ORDINALS = [
+	'first',
+	'second',
+	'third',
+	'fourth',
+	'fifth',
+	'sixth',
+	'seventh',
+	'eighth',
+	'ninth',
+	'tenth',
+	'eleventh',
+	'twelfth'
+];
+
 function episodeRows(dated: number): KitsuEpisode[] {
 	return Array.from({ length: ANNOUNCED }, (_, i) =>
 		episodeAnswer({
 			id: `ep-${i + 1}`,
 			number: i + 1,
+			canonical_title: `The ${ORDINALS[i]} episode`,
 			relative_number: i + 1,
 			// Weekly from an autumn long past, for the dated ones.
 			airdate: i < dated ? `2020-10-${String(1 + 7 * (i % 4)).padStart(2, '0')}` : null
@@ -125,6 +154,8 @@ async function mountRow(opts: {
 	probed: number | null;
 	dated?: number;
 	status?: string;
+	/** How long the schedule takes to answer. */
+	airingMs?: number;
 }) {
 	let probeAnswered = false;
 	const show: KitsuAnimeRef = {
@@ -139,14 +170,15 @@ async function mountRow(opts: {
 				http.get(`${API_BASE}/api/kitsu/episodes/${KITSU_ID}`, () =>
 					HttpResponse.json<KitsuEpisode[]>(episodeRows(opts.dated ?? 0))
 				),
-				http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
-					HttpResponse.json<AiringStatus>({
+				http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
+					if (opts.airingMs) await new Promise((r) => setTimeout(r, opts.airingMs));
+					return HttpResponse.json<AiringStatus>({
 						aired: opts.aired,
 						next_episode: opts.aired + 1,
 						next_airing_at: 4_000_000_000,
 						upcoming: []
-					})
-				),
+					});
+				}),
 				http.post(`${API_BASE}/api/availability`, () => {
 					probeAnswered = true;
 					return HttpResponse.json<AvailabilityResponse>(
@@ -157,6 +189,11 @@ async function mountRow(opts: {
 		)
 	);
 	app = mount(HomePage, { target });
+	// Every episode the card offers on its way, read as it draws.
+	const watch = setInterval(() => {
+		for (let n = 1; n <= ANNOUNCED; n++) if (offers(n)) offered.add(n);
+	}, 5);
+	stopWatching = () => clearInterval(watch);
 	await until(() => card() !== null, 'the Continue card');
 	await until(() => probeAnswered, 'the availability probe to be answered');
 	await fetches.settled('Home to finish reading');
@@ -190,12 +227,38 @@ describe('a Continue card for a show still airing', () => {
 		expect(await playedEpisode()).toBe('4');
 	});
 
+	it('never offers the unaired episode while the schedule is on its way', async () => {
+		// The schedule answers after the card is matched: the card waits
+		// for it rather than offer 6 and then 5.
+		await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 300 });
+		await until(() => offers(5), 'the card to offer episode 5 again');
+		await until(() => card()?.textContent?.includes('The fifth episode') ?? false, 'its title');
+		expect([...offered]).toEqual([5]);
+		expect(await playedEpisode()).toBe('5');
+	});
+
+	it('offers the aired episode from its first draw on a later visit, however slow the schedule', async () => {
+		await mountRow({ watched: 5, aired: 5, probed: null });
+		await until(() => offers(5), 'the card to offer episode 5 again');
+		stopWatching();
+		unmount(app!);
+		app = null;
+		// Back to Home: the schedule now takes longer than a card waits.
+		offered = new Set();
+		await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 1500 });
+		await until(() => offers(5), 'the card to offer episode 5 again');
+		await new Promise((r) => setTimeout(r, 1700));
+		expect([...offered]).toEqual([5]);
+	});
+
 	it('goes on past a stale schedule to an episode the anime database dates as out', async () => {
 		// The schedule maps to an entry that stopped at 5; the anime
 		// database dates 7 as aired. The show page goes on to 6, and so
 		// does the card.
 		await mountRow({ watched: 5, aired: 5, probed: null, dated: 7 });
 		await until(() => offers(6), 'the card to offer episode 6');
+		// The card's details follow it to the episode it moved to.
+		await until(() => card()?.textContent?.includes('The sixth episode') ?? false, 'its title');
 		expect(await playedEpisode()).toBe('6');
 	});
 
