@@ -4,15 +4,9 @@
  * then acts must not act once the viewer has moved on or the page has
  * gone, or once the viewer started something else since
  * (`pageActions`). Known at once, it is the click's in its own turn, as
- * before.
+ * before. A click on the show page or Home reads its answer through
+ * $lib/availability/steps-click, which says when it could not be had.
  */
-
-/** `known` at once; else once it lands, while `holds()` still says the
- *  action holds the page, and `null` when it no longer does. */
-export function whileHeld<T>(known: T | Promise<T>, holds: () => boolean): T | Promise<T | null> {
-	if (!(known instanceof Promise)) return known;
-	return known.then((value) => (holds() ? value : null));
-}
 
 /** What a page reads to tell whether a click still holds it. */
 export interface PageHold {
@@ -90,22 +84,6 @@ export function actWhenHeld<T>(
 	const end = waiting?.();
 	void later().then((value) => {
 		end?.();
-		if (holds()) act(value);
-	});
-}
-
-/** A click made now (`actions.click`) that acts on `known`: at once, in
- *  this turn, when it is known; else once it lands, only while the
- *  click still holds the page. The click counts either way, so a click
- *  made before it and still waiting is passed over. */
-export function clickActsOn<T>(
-	actions: PageActions,
-	known: T | Promise<T>,
-	act: (value: T) => void
-): void | Promise<void> {
-	const holds = actions.click();
-	if (!(known instanceof Promise)) return act(known);
-	return known.then((value) => {
 		if (holds()) act(value);
 	});
 }

@@ -3,36 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { actWhenHeld, clickActsOn, pageActions, whileHeld } from './held';
-
-describe('whileHeld', () => {
-	it('hands back what is known at once, in the same turn, held or not', () => {
-		expect(whileHeld(7, () => false)).toBe(7);
-		expect(whileHeld(null, () => true)).toBeNull();
-	});
-
-	it('hands back what lands while the action still holds the page', async () => {
-		await expect(whileHeld(Promise.resolve(7), () => true)).resolves.toBe(7);
-	});
-
-	it('drops what lands once the action no longer holds the page', async () => {
-		let held = true;
-		const landed = whileHeld(Promise.resolve(7), () => held);
-		held = false;
-		await expect(landed).resolves.toBeNull();
-	});
-
-	it('asks whether the action holds the page when the answer lands, not before', async () => {
-		await fc.assert(
-			fc.asyncProperty(fc.integer(), fc.boolean(), fc.boolean(), async (value, before, after) => {
-				let held = before;
-				const landed = whileHeld(Promise.resolve(value), () => held);
-				held = after;
-				expect(await landed).toBe(after ? value : null);
-			})
-		);
-	});
-});
+import { actWhenHeld, pageActions } from './held';
 
 describe('pageActions', () => {
 	function page() {
@@ -240,67 +211,5 @@ describe('actWhenHeld — busy while it waits', () => {
 			}
 		);
 		await vi.waitFor(() => expect(log).toEqual(['begin', 'end']));
-	});
-});
-
-describe('clickActsOn', () => {
-	const open = () => pageActions({ visit: () => 1, gone: () => false, claim: () => () => true });
-
-	it('acts on what is known at once, in the same turn, an answer of nothing included', () => {
-		for (const known of [7, null]) {
-			const act = vi.fn();
-			expect(clickActsOn(open(), known, act)).toBeUndefined();
-			expect(act).toHaveBeenCalledWith(known);
-		}
-	});
-
-	it('counts as a click when it acts at once: a click still waiting is passed over', () => {
-		const actions = open();
-		const waiting = actions.click();
-		clickActsOn(actions, 7, () => {});
-		expect(waiting()).toBe(false);
-	});
-
-	it('acts on what lands while the click holds', async () => {
-		const act = vi.fn();
-		const done = clickActsOn(open(), Promise.resolve<number | null>(null), act);
-		expect(act).not.toHaveBeenCalled();
-		await done;
-		expect(act).toHaveBeenCalledWith(null);
-	});
-
-	it('acts on nothing once a later click or action passed it over before the answer landed', async () => {
-		for (const later of [
-			(a: ReturnType<typeof open>) => a.click(),
-			(a: ReturnType<typeof open>) => a.started()
-		]) {
-			const actions = open();
-			const act = vi.fn();
-			const done = clickActsOn(actions, Promise.resolve(8), act);
-			later(actions);
-			await done;
-			expect(act).not.toHaveBeenCalled();
-		}
-	});
-
-	it('acts on what lands exactly when nothing was clicked or started before it landed', async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.integer(),
-				fc.array(fc.boolean(), { maxLength: 4 }),
-				async (value, since) => {
-					const actions = open();
-					const act = vi.fn();
-					const done = clickActsOn(actions, Promise.resolve(value), act);
-					for (const isClick of since) {
-						if (isClick) actions.click();
-						else actions.started();
-					}
-					await done;
-					if (since.length === 0) expect(act).toHaveBeenCalledWith(value);
-					else expect(act).not.toHaveBeenCalled();
-				}
-			)
-		);
 	});
 });
