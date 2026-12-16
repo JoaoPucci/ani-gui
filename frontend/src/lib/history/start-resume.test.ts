@@ -1059,6 +1059,25 @@ describe('makeStartResume — an airing show', () => {
 		);
 	});
 
+	it('reads the aired count once the row has settled too', async () => {
+		// The row's read is the click's last wait before it decides: a
+		// page landing during it moves the card as well.
+		let answer = FIVE_OUT;
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			airingFor: async () => () => answer,
+			currentNumber: async () => {
+				answer = { ...FIVE_OUT, aired: 7, next_episode: 8 };
+				return { ep_no: '5' };
+			}
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 6 }),
+			expect.any(Function)
+		);
+	});
+
 	it('waits for a schedule still out before it decides', async () => {
 		let land!: (read: () => typeof FIVE_OUT) => void;
 		const h = makeHarness({
