@@ -4,6 +4,7 @@
 // The decision itself is ./card-look; this keeps its first answer, and
 // lets a held-back episode still land on it.
 
+import type { KitsuAnimeRef } from '$lib/api';
 import { createStillLandings } from './still-landing';
 import {
 	decideLook,
@@ -123,3 +124,12 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 }
 
 export type LookBook = ReturnType<typeof createLookBook>;
+
+/** What a matched card draws once the backend could not be asked which
+ *  episode it plays. */
+export function unansweredLook(match: KitsuAnimeRef, show: string, proxy: ProxyUrl): CardLookState {
+	void match;
+	void show;
+	void proxy;
+	return { look: null, text: null, instant: false, landedOver: null };
+}
