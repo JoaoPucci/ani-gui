@@ -174,11 +174,73 @@ describe('the episode the picker names', () => {
 		const opening = s.start();
 		await Promise.resolve();
 		await Promise.resolve();
-		expect(s.open && s.episode === '').toBe(false);
+		expect(s.open).toBe(false);
 		release();
 		await opening;
 		expect(s.open).toBe(true);
 		expect(s.episode).toBe('11');
+	});
+
+	it('waits for the answer asked again after a failed one before it opens', async () => {
+		let fail = true;
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (fail) throw new Error('sidecar gone');
+			await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps }).deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('');
+		fail = false;
+		const opening = s.start();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(s.open).toBe(false);
+		release();
+		await opening;
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('9');
+	});
+
+	it('leaves an opening still waiting to the one made after it', async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		mode = 'dub';
+		// The first opening names none and waits; the second names 7.
+		const first = s.start();
+		await s.start(7);
+		expect(s.episode).toBe('7');
+		release();
+		await first;
+		expect(s.episode).toBe('7');
+	});
+
+	it('opens nothing for an offer a later arrival replaced while it waited', async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		mode = 'dub';
+		const opening = s.start();
+		const arriving = s.arrive(null, '999');
+		release();
+		await opening;
+		await arriving;
+		expect(s.open).toBe(false);
 	});
 
 	it("is the backend's answer for the row's Continue, asked with the guessed show and its count", async () => {
