@@ -59,9 +59,6 @@ export interface ContinueAiringDeps {
 	/** The floors earlier visits' pages proved, by Kitsu id. Omitted,
 	 *  the session's. */
 	floorMemory?: Map<string, number>;
-	/** How long a card waits for its show's first answer before it is
-	 *  drawn without one. */
-	holdMs?: number;
 	/** Runs `fn` after `ms` (`setTimeout`). */
 	schedule?: (fn: () => void, ms: number) => void;
 }
@@ -86,7 +83,6 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	const now = deps.now ?? Date.now;
 	const memory = deps.memory ?? sessionAnswers;
 	const floorMemory = deps.floorMemory ?? sessionFloors;
-	const holdMs = deps.holdMs ?? EPISODE_WAIT_CAP_MS;
 	const schedule = deps.schedule ?? ((fn: () => void, ms: number) => void setTimeout(fn, ms));
 	/** Shows whose cards wait for a first answer. */
 	const holding = new SvelteSet<string>();
@@ -124,7 +120,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 			holding.add(id);
 			schedule(() => {
 				if (holding.delete(id)) changed(id);
-			}, holdMs);
+			}, EPISODE_WAIT_CAP_MS);
 		}
 		const read = deps
 			.read(id, { signal: deps.signal })

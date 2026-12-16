@@ -1,17 +1,16 @@
 import type { KitsuAnimeRef } from '$lib/api';
 
-/** The rows matched to `kitsuId`, each with its match: the cards a
- *  change to the show's airing can move. Given `held` — the history
- *  rows the page still holds, shown or behind another card of the same
- *  show — only those, in that order. */
+/** The rows of `held` — the history rows the page still holds, shown
+ *  or behind another card of the same show — matched to `kitsuId`, in
+ *  that order, each with its match: the cards a change to the show's
+ *  airing can move. */
 export function rowsOfShow(
 	matches: Readonly<Record<string, KitsuAnimeRef | null | undefined>>,
 	kitsuId: string,
-	held?: readonly { id: string }[]
+	held: readonly { id: string }[]
 ): [string, KitsuAnimeRef][] {
-	const ids = held ? held.map((row) => row.id) : Object.keys(matches);
 	const rows: [string, KitsuAnimeRef][] = [];
-	for (const id of ids) {
+	for (const { id } of held) {
 		const match = matches[id];
 		if (match?.id === kitsuId) rows.push([id, match]);
 	}

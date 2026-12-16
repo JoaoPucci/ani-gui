@@ -10,7 +10,9 @@ describe('rowsOfShow', () => {
 	it('finds every row matched to the show, with its match', () => {
 		const a = { id: 'k1' } as KitsuAnimeRef;
 		const b = { id: 'k2' } as KitsuAnimeRef;
-		expect(rowsOfShow({ r1: a, r2: b, r3: null, r4: undefined, r5: a }, 'k1')).toEqual([
+		const matches = { r1: a, r2: b, r3: null, r4: undefined, r5: a };
+		const held = Object.keys(matches).map((id) => ({ id }));
+		expect(rowsOfShow(matches, 'k1', held)).toEqual([
 			['r1', a],
 			['r5', a]
 		]);
@@ -40,7 +42,11 @@ describe('rowsOfShow, for any rows', () => {
 	it("finds the show's rows only, each once, with its own match", () => {
 		fc.assert(
 			fc.property(matches, fc.constantFrom(...shows), (m, show) => {
-				const found = rowsOfShow(m, show);
+				const found = rowsOfShow(
+					m,
+					show,
+					Object.keys(m).map((id) => ({ id }))
+				);
 				expect(found.map(([row]) => row).sort()).toEqual(
 					Object.keys(m)
 						.filter((row) => m[row]?.id === show)
