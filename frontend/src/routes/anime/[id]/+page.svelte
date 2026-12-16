@@ -1758,6 +1758,22 @@
 		return current() && !actionBusy;
 	}
 
+	/** Whether what Play reads before it names an episode is in: the
+	 *  source's count, and what has aired of a show still airing. Change
+	 *  waits for the same, so the picker names the episode Play does. */
+	const playKnown = $derived(availabilityResolved && !airingIsPending);
+
+	/** Open the change-show picker on the episode the page's Play opens,
+	 *  once Play could name it: from the row the page resumes, else the
+	 *  card's line, counted as the page counts the show. */
+	async function onChangeShow() {
+		if (!playKnown) return;
+		// The row Play goes on from, while it is being read again.
+		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
+		if (!playKnown || !linkSession.offer) return;
+		void linkSession.start(defaultEpisode(resumeEntry ?? linkSession.offer.entry));
+	}
+
 	async function onPlay() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
@@ -1928,10 +1944,8 @@
 								<button
 									type="button"
 									class="guess-note-change"
-									onclick={() =>
-										void linkSession.start(
-											defaultEpisode(resumeEntry ?? linkSession.offer?.entry ?? null)
-										)}>{m.detail_link_change()}</button
+									disabled={!playKnown || resumeWaiting}
+									onclick={onChangeShow}>{m.detail_link_change()}</button
 								>
 							{/if}
 						</p>
@@ -2802,10 +2816,15 @@
 		cursor: pointer;
 		transition: color var(--dur-fast) var(--ease-out-soft);
 	}
-	.guess-note-change:hover,
+	.guess-note-change:not(:disabled):hover,
 	.guess-note-change:focus-visible {
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
+	}
+	/* Until Play could name its episode: the picker would name it. */
+	.guess-note-change:disabled {
+		color: var(--bone-400);
+		cursor: progress;
 	}
 
 	/* — Action row. */
