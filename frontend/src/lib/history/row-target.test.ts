@@ -105,4 +105,23 @@ describe('rowTarget', () => {
 			)
 		);
 	});
+
+	it('reads the next page for a card the aired count stops at the end of its page, at it or replaying past it', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 9 }),
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 1, max: 200 }),
+				(page, outSeed, countSeed) => {
+					const watched = page * 20;
+					// Aired up to the card's episode, fewer than the show counts.
+					const out = 1 + (outSeed % watched);
+					const count = out + 1 + (countSeed % 50);
+					const t = rowTarget(String(watched), show(count), null, { airing: aired(out) });
+					expect(t.nextEpisode).toBe(watched);
+					expect(t.floorPage).toBe(page + 1);
+				}
+			)
+		);
+	});
 });

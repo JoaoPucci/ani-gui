@@ -39,3 +39,33 @@ describe('same', () => {
 		expect(same(null, answer(11))).toBe(false);
 	});
 });
+
+describe('same, for any answers', () => {
+	const answers = fc.record({
+		aired: fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+		next_episode: fc.option(fc.integer({ min: 1, max: 31 }), { nil: null }),
+		next_airing_at: fc.option(fc.integer({ min: 0, max: 4e9 }), { nil: null }),
+		upcoming: fc.array(
+			fc.record({
+				episode: fc.integer({ min: 1, max: 40 }),
+				airing_at: fc.integer({ min: 0, max: 4e9 })
+			}),
+			{ maxLength: 3 }
+		)
+	}) as fc.Arbitrary<AiringStatus>;
+
+	it('holds exactly when the two say the same, field for field', () => {
+		fc.assert(
+			fc.property(answers, answers, (a, b) => {
+				expect(same(a, { ...a })).toBe(true);
+				let equal = true;
+				try {
+					expect(b).toStrictEqual(a);
+				} catch {
+					equal = false;
+				}
+				expect(same(a, b)).toBe(equal);
+			})
+		);
+	});
+});
