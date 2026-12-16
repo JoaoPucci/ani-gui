@@ -74,6 +74,10 @@ export interface ContinueAiring {
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const sessionMemory = new Map<string, AiringStatus>();
 
+/** The floors this session's visits to Home proved, by Kitsu id. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const sessionFloors = new Map<string, number>();
+
 /** Whether two answers say the same. */
 const same = (a: AiringStatus | null | undefined, b: AiringStatus) =>
 	JSON.stringify(a) === JSON.stringify(b);
@@ -81,6 +85,7 @@ const same = (a: AiringStatus | null | undefined, b: AiringStatus) =>
 export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	const now = deps.now ?? Date.now;
 	const memory = deps.memory ?? sessionMemory;
+	const floorMemory = deps.floorMemory ?? sessionFloors;
 	const holdMs = deps.holdMs ?? EPISODE_WAIT_CAP_MS;
 	const schedule = deps.schedule ?? ((fn: () => void, ms: number) => void setTimeout(fn, ms));
 	/** Shows whose cards wait for a first answer. */
@@ -99,8 +104,14 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	/** The highest episode each show's pages date as out. */
 	const floors = new SvelteMap<string, number>();
 
+	/** The show's floor: this visit's pages, else an earlier visit's. */
+	const floorOf = (kitsuId: string) => floors.get(kitsuId) ?? floorMemory.get(kitsuId) ?? 0;
 	const airing = (kitsuId: string): AiringStatus | null =>
-		withAiredFloor(schedules.get(kitsuId) ?? null, floors.get(kitsuId) ?? 0);
+		withAiredFloor(schedules.get(kitsuId) ?? null, floorOf(kitsuId));
+	/** An answer whose next airing has not come: one that is due may
+	 *  have been overtaken by an episode, and stands for nothing. */
+	const fresh = (answer: AiringStatus) =>
+		answer.next_airing_at === null || now() < answer.next_airing_at * 1000;
 
 	/** The show's read, started if it was not; null for a show whose
 	 *  status asks for none. */
@@ -112,7 +123,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		// What an earlier visit learned is drawn at once, and read again;
 		// with nothing learned, the show's cards wait, for a while.
 		const remembered = memory.get(id);
-		if (remembered) schedules.set(id, remembered);
+		if (remembered && fresh(remembered)) schedules.set(id, remembered);
 		else {
 			holding.add(id);
 			schedule(() => {
@@ -149,9 +160,10 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		},
 		notePage: (kitsuId, eps) => {
 			const floor = datedAired([eps], now());
-			if (floor <= (floors.get(kitsuId) ?? 0)) return;
+			if (floor <= floorOf(kitsuId)) return;
 			const before = airing(kitsuId)?.aired ?? null;
 			floors.set(kitsuId, floor);
+			floorMemory.set(kitsuId, floor);
 			if ((airing(kitsuId)?.aired ?? null) !== before) changed(kitsuId);
 		}
 	};
@@ -164,10 +176,11 @@ export function rowsOfShow(
 	kitsuId: string,
 	onScreen?: readonly { id: string }[]
 ): [string, KitsuAnimeRef][] {
-	void onScreen;
+	const ids = onScreen ? onScreen.map((row) => row.id) : Object.keys(matches);
 	const rows: [string, KitsuAnimeRef][] = [];
-	for (const [row, match] of Object.entries(matches)) {
-		if (match?.id === kitsuId) rows.push([row, match]);
+	for (const id of ids) {
+		const match = matches[id];
+		if (match?.id === kitsuId) rows.push([id, match]);
 	}
 	return rows;
 }

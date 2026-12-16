@@ -45,7 +45,27 @@ export function rowTarget(
 	const cap = resumeCap(playableCount, match.episode_count ?? null, opts.airing);
 	const nextEpisode = continueEpisode(match.id, epNo, cap, opts.leftPartWay);
 	const kitsuPage = pageOf(nextEpisode);
-	const stopped = cap !== null && cap !== count && nextEpisode === cap;
-	const floorPage = stopped && pageOf(cap + 1) !== kitsuPage ? pageOf(cap + 1) : null;
+	// Stopped by the aired count — at it, or replaying past it.
+	const stopped = cap !== null && cap !== count && nextEpisode >= cap;
+	const after = pageOf(nextEpisode + 1);
+	const floorPage = stopped && after !== kitsuPage ? after : null;
 	return { nextEpisode, kitsuPage, floorPage, target: `${match.id}|${kitsuPage}|${nextEpisode}` };
+}
+
+/**
+ * Reads floor pages (`RowTarget.floorPage`) through `read`, each show's
+ * page once while its read is out or has answered — whichever card or
+ * fire asked — and again after one that failed.
+ */
+export function createFloorReads(
+	read: (kitsuId: string, page: number) => Promise<void>
+): (kitsuId: string, page: number | null) => void {
+	const asked = new Set<string>();
+	return (kitsuId, page) => {
+		if (page === null) return;
+		const key = `${kitsuId}|${page}`;
+		if (asked.has(key)) return;
+		asked.add(key);
+		read(kitsuId, page).catch(() => asked.delete(key));
+	};
 }

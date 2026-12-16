@@ -1,5 +1,5 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
-import { rowTarget } from './row-target';
+import { createFloorReads, rowTarget, type RowTarget } from './row-target';
 
 export interface ContinueRowReadyDeps {
 	/** Snapshot of the current history list, keyed by entry id. The
@@ -130,14 +130,18 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 			airing: deps.airingFor?.(match.id) ?? null,
 			leftPartWay: deps.leftPartWay
 		});
+	// The page after the aired count, read for the floor whatever the
+	// card's episode read does: a fire or a retarget can stop a card
+	// without moving it.
+	const readFloor = createFloorReads((kitsuId, page) =>
+		deps
+			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })
+			.then((eps) => deps.notePage?.(kitsuId, eps))
+	);
 	// Read the card's episode, unless that read is already out.
-	const place = (
-		entryId: string,
-		entry: HistoryEntry,
-		match: KitsuAnimeRef,
-		playableCount: number | null
-	): void => {
-		const { nextEpisode, kitsuPage, floorPage, target } = targetOf(entry, match, playableCount);
+	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
+		const { nextEpisode, kitsuPage, floorPage, target } = t;
+		readFloor(match.id, floorPage);
 		if (inFlight.get(entryId)?.target === target) return;
 		const token = {};
 		inFlight.set(entryId, { target, token });
@@ -177,12 +181,6 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 				shown.delete(entryId);
 				deps.setEpisode(entryId, null, nextEpisode);
 			});
-		if (floorPage !== null) {
-			void deps
-				.fetchKitsuEpisodes(match.id, floorPage, { signal: deps.signal })
-				.then((eps) => deps.notePage?.(match.id, eps))
-				.catch(() => {});
-		}
 	};
 	const handler = (
 		entryId: string,
@@ -200,7 +198,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		// A card waiting for its show's airing reads nothing yet: what it
 		// will offer is not known. `retarget` places it once it is.
 		if (deps.held?.(match)) return;
-		place(entryId, entry, match, playableCount);
+		place(entryId, match, targetOf(entry, match, playableCount));
 	};
 	// Re-asked when what the cap reads changed. Most changes leave the
 	// card on the episode it offers, and its details are already in (or
@@ -213,8 +211,10 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		const current = inFlight.get(entryId)?.target ?? shown.get(entryId);
-		if (targetOf(entry, match, playableCount).target === current) return;
-		place(entryId, entry, match, playableCount);
+		const t = targetOf(entry, match, playableCount);
+		readFloor(match.id, t.floorPage);
+		if (t.target === current) return;
+		place(entryId, match, t);
 	};
 	return Object.assign(handler, { retarget });
 }

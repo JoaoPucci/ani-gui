@@ -373,7 +373,7 @@
 		read: (id, opts) => airingGet(id, opts),
 		signal: pageReads.signal,
 		onChange: (kitsuId) => {
-			for (const [id, m] of rowsOfShow(historyMatches, kitsuId))
+			for (const [id, m] of rowsOfShow(historyMatches, kitsuId, history ?? []))
 				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
 		}
 	});
