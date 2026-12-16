@@ -336,6 +336,11 @@ for (const on of [false, true]) {
 			await expect(card).toBeVisible({ timeout: 30_000 });
 			// The cards' question has failed past its short waits.
 			await expect.poll(steps.refused, { timeout: 30_000 }).toBeGreaterThanOrEqual(4);
+			// The card draws what it knows, never a skeleton: no episode,
+			// and a line saying it could not check.
+			await expect(card).toContainText("Couldn't check right now", { timeout: 30_000 });
+			await expect(card).not.toHaveAttribute('aria-busy', 'true');
+			await expect(card).not.toContainText(/\bEP\b|Episode/);
 			const before = steps.refused();
 			await card.click();
 			await expect(page.getByText(COULD_NOT_CHECK).first()).toBeVisible({ timeout: 30_000 });

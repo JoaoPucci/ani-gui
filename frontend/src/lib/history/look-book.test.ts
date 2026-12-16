@@ -8,7 +8,7 @@ import {
 	type LookInputs,
 	type SettledLook
 } from './card-look';
-import { createLookBook, lookKey, type RememberedCard } from './look-book';
+import { createLookBook, lookKey, unansweredLook, type RememberedCard } from './look-book';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 const proxy = (u: string | null) => (u ? `proxy:${u}` : null);
@@ -569,6 +569,49 @@ describe('card look properties', () => {
 						{ kind: 'match', value: match }
 					]).looks;
 					expect(matchFirst[2].look).toEqual(episodeFirst[2].look);
+				}
+			)
+		);
+	});
+});
+
+describe('unansweredLook', () => {
+	it("draws the show's poster and the row's title, naming no episode", () => {
+		expect(unansweredLook(ref('7'), 'Row Title', proxy)).toEqual({
+			look: {
+				image: { src: 'proxy:https://img/7.jpg', fallback: null },
+				matchId: '7',
+				episode: null
+			},
+			text: { show: 'Row Title', tag: null, title: null, episodeLabel: null, range: null },
+			instant: false,
+			landedOver: null
+		});
+	});
+
+	it('draws the placeholder for a show with no poster', () => {
+		const card = unansweredLook(ref('8', null), 'Row Title', proxy);
+		expect(card.look).toEqual({ image: null, matchId: '8', episode: null });
+	});
+
+	it('is never a skeleton and never names an episode, whatever the show and title', () => {
+		fc.assert(
+			fc.property(
+				fc.string(),
+				fc.option(fc.webUrl(), { nil: null }),
+				fc.string(),
+				(id, poster, show) => {
+					const card = unansweredLook(ref(id, poster), show, proxy);
+					expect(card.look).not.toBeNull();
+					expect(card.look!.episode).toBeNull();
+					expect(card.look!.matchId).toBe(id);
+					expect(card.text).toEqual({
+						show,
+						tag: null,
+						title: null,
+						episodeLabel: null,
+						range: null
+					});
 				}
 			)
 		);

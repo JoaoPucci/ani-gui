@@ -7,8 +7,16 @@
 // go of the card in silence. It says it could not check now, the card
 // takes a click again, and that click plays once the backend answers.
 //
+// The card's own drawing reads the same question for every card, and
+// past its failure the card no longer sits as a skeleton: it draws what
+// it knows, the show's poster and the row's title, names no episode,
+// and says it could not check. A backend that takes the question and
+// never answers is given up once each ask has waited its bound, and
+// reads the same.
+//
 // The steps reader is the app's own, asked again after waits shortened
-// for the test (the same three waits, a few milliseconds each).
+// for the test (the same three waits, a few milliseconds each), each ask
+// bounded by a wait a case may shorten too.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -31,10 +39,14 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+const stepsBound = vi.hoisted(() => ({ ms: 60_000 }));
 vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
 	const { availabilitySteps } = await import('$lib/api');
-	return { ...real, askSteps: real.askedAgain(availabilitySteps, [5, 5, 5]) };
+	type Reader = typeof real.askSteps;
+	const askSteps: Reader = (asks, opts) =>
+		real.askedAgain(real.bounded(availabilitySteps, stepsBound.ms), [5, 5, 5])(asks, opts);
+	return { ...real, askSteps };
 });
 
 import HomePage from '../../src/routes/+page.svelte';
@@ -69,7 +81,7 @@ const SHOW = 'Trigun';
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
-const steps = { failing: true, asked: 0 };
+const steps = { failing: true, hanging: false, asked: 0 };
 
 beforeEach(() => {
 	forgetNavigationListeners();
@@ -80,7 +92,9 @@ beforeEach(() => {
 	FakeEventSource.instances.length = 0;
 	g.EventSource = FakeEventSource;
 	steps.failing = true;
+	steps.hanging = false;
 	steps.asked = 0;
+	stepsBound.ms = 60_000;
 	server.use(
 		...homeHandlers({ history: [{ ep_no: '3', id: 'listing:trigun-1', title: SHOW }] }, [
 			http.post(`${API_BASE}/api/availability/batch`, () =>
@@ -92,6 +106,7 @@ beforeEach(() => {
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 				const body = (await request.json()) as StepsAsks;
 				steps.asked += 1;
+				if (steps.hanging) await new Promise<never>(() => {});
 				if (steps.failing) return errorAnswer(500);
 				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
 			})
@@ -122,6 +137,17 @@ const resumeButton = () =>
 /** The blocking overlay the page raises while a click works. */
 const overlay = () => target.querySelector('[role="status"].backdrop');
 const said = () => toastStore.items.map((t) => t.message);
+/** Whether the card is drawn from what it knows: not loading, its
+ *  artwork and lines settled, the row's title, no episode, and the line
+ *  saying it could not check. */
+function drawnUnanswered(card: HTMLButtonElement): boolean {
+	return (
+		card.getAttribute('aria-busy') !== 'true' &&
+		card.querySelector('[data-look="pending"]') === null &&
+		card.querySelector('.resume-line-skeleton') === null &&
+		(card.textContent ?? '').includes(m.detail_play_unchecked())
+	);
+}
 /** The plays the clicks asked for, by the episode each names. */
 const playsAsked = () =>
 	FakeEventSource.instances.map((s) => new URL(s.url).searchParams.get('episode'));
@@ -159,6 +185,42 @@ for (const on of [false, true]) {
 			await until(() => said().includes(m.detail_ep_recheck_failed()), 'the click to say so');
 			expect(overlay()).toBeNull();
 			expect(playsAsked()).toEqual([]);
+			steps.failing = false;
+			resumeButton()!.click();
+			await until(() => playsAsked().length > 0, 'the play');
+			expect(playsAsked()).toEqual(['4']);
+		});
+
+		it('draws the card from what it knows once its question failed, naming no episode', async () => {
+			switchState(on, 'card-drawn');
+			app = mount(HomePage, { target });
+			await until(
+				() => resumeButton() !== null && steps.asked >= 4,
+				'the card, its question failed'
+			);
+			await until(() => drawnUnanswered(resumeButton()!), 'the card drawn from what it knows');
+			const card = resumeButton()!;
+			expect(card.querySelector('.resume-show')?.textContent).toBe(SHOW);
+			expect(card.textContent).not.toContain(m.home_resume_ep_key());
+			expect(card.textContent).not.toMatch(/\d/);
+			expect(card.textContent).toContain(m.detail_ep_held_again());
+		});
+
+		it('draws the card from what it knows when the backend never answers, and its click says so', async () => {
+			switchState(on, 'card-hung');
+			stepsBound.ms = 50;
+			steps.hanging = true;
+			app = mount(HomePage, { target });
+			await until(
+				() => resumeButton() !== null && drawnUnanswered(resumeButton()!),
+				'the card drawn from what it knows'
+			);
+			expect(steps.asked).toBeGreaterThanOrEqual(4);
+			resumeButton()!.click();
+			await until(() => said().includes(m.detail_ep_recheck_failed()), 'the click to say so');
+			expect(overlay()).toBeNull();
+			expect(playsAsked()).toEqual([]);
+			steps.hanging = false;
 			steps.failing = false;
 			resumeButton()!.click();
 			await until(() => playsAsked().length > 0, 'the play');
