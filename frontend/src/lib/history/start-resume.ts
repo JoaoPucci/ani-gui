@@ -73,6 +73,9 @@ export interface StartResumeDeps {
 		 *  the card's own row, which may not be the line. */
 		lineUnread?: boolean
 	) => void | Promise<void>;
+	/** Says the click could not be acted on: where Continue goes could
+	 *  not be asked. Omitted, nothing is said. */
+	onUnanswered?: () => void;
 	/** Awaits the page's shared settings load (resolveResumeSettings). */
 	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
 	/** The audio the clicked show plays in, given the settings' mode as

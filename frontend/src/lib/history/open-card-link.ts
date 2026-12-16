@@ -30,7 +30,7 @@ export interface OpenCardLinkDeps {
 	/** Say the card could not be checked. */
 	checkFailed: () => void;
 	/** Open the picker, naming `episode`. */
-	start: (episode: number) => void;
+	start: (episode: number | null) => void;
 }
 
 /** What came of the opening; `settled` covers a card matched again
@@ -40,7 +40,7 @@ export type CardLinkOpening = 'held' | 'unread' | 'settled' | 'overtaken' | 'ope
 export async function openCardLink(
 	row: string | null,
 	matchId: string,
-	episode: number,
+	episode: number | null,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
 	if (deps.busy()) return 'held';

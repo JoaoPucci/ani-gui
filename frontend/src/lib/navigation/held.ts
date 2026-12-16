@@ -81,8 +81,10 @@ export function actWhenHeld<T>(
 	known: T | undefined,
 	later: () => Promise<T | undefined>,
 	click: () => () => boolean,
-	act: (value: T | undefined) => void
+	act: (value: T | undefined) => void,
+	waiting?: () => () => void
 ): void {
+	void waiting;
 	if (known !== undefined) return act(known);
 	const holds = click();
 	void later().then((value) => {

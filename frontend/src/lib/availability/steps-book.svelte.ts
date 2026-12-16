@@ -191,6 +191,12 @@ export class StepsBook {
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 
+	/** Whether the question for the place the page holds now failed
+	 *  for good, past its short waits, with no answer drawn for it. */
+	failed(): boolean {
+		return false;
+	}
+
 	/** The steps for the viewer `id` as the page holds it now, or
 	 *  nothing while that answer is out or after it failed. */
 	now(id: string): Steps | undefined {

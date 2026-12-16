@@ -55,6 +55,10 @@ export function isSingleVideo(
  *   - `resume` — multi-ep show, continuing past last watched → "Continue · Episode N"
  *   - `replay` — multi-ep show, last episode reached → "Replay · Episode N"
  *   - `continue` — single-video show left part-way → "Continue"
+ *   - `play` — multi-ep show with history, where Play goes not yet
+ *     answered → "Play"
+ *   - `unchecked` — the same, the backend could not be asked → "Play",
+ *     the page saying it could not check
  */
 export type PlayLabelState =
 	| { kind: 'watch' }
@@ -62,7 +66,9 @@ export type PlayLabelState =
 	| { kind: 'episode_one' }
 	| { kind: 'resume'; episode: number; range?: string | null }
 	| { kind: 'replay'; episode: number; range?: string | null }
-	| { kind: 'continue' };
+	| { kind: 'continue' }
+	| { kind: 'play' }
+	| { kind: 'unchecked' };
 
 /**
  * Resolve the CTA state from the three inputs the detail page has
@@ -90,6 +96,8 @@ export function computePlayLabel(args: {
 	resumeEntry: { ep_no: string } | null | undefined;
 	defaultEpisode: number | null;
 	leftPartWay?: boolean;
+	/** Whether the backend could not be asked where Play goes. */
+	unanswered?: boolean;
 	/** The last episode of the video `episode` starts, when it holds the
 	 *  episodes after it too ($lib/availability/episode-joins); null
 	 *  when it holds `episode` alone. */

@@ -30,6 +30,9 @@ export function playLabelText(state: PlayLabelState): string {
 				: m.detail_play_button_replay({ episode: String(state.episode) });
 		case 'continue':
 			return m.detail_play_button_continue();
+		case 'play':
+		case 'unchecked':
+			return m.detail_play_button_play();
 	}
 }
 
