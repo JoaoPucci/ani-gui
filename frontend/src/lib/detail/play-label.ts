@@ -6,6 +6,7 @@
  */
 
 import { parseHistoryEpisode } from '$lib/play/episode-number';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 
 /**
  * Single-video detection. True for shows whose detail page should
@@ -104,10 +105,10 @@ export function computePlayLabel(args: {
 	// that names it is not known.
 	if (defaultEpisode === null) return null;
 	const last = parseHistoryEpisode(resumeEntry.ep_no);
-	if (!leftPartWay && last !== null && defaultEpisode === last) {
-		return { kind: 'replay', episode: defaultEpisode };
-	}
-	return { kind: 'resume', episode: defaultEpisode };
+	const kind = !leftPartWay && last !== null && defaultEpisode === last ? 'replay' : 'resume';
+	// The video Play opens, named as one where it holds several.
+	const range = unitRange(playingUnit(defaultEpisode, args.unitLast?.(defaultEpisode) ?? null));
+	return range ? { kind, episode: defaultEpisode, range } : { kind, episode: defaultEpisode };
 }
 
 /**

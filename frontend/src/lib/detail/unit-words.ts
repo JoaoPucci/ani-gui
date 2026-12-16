@@ -8,6 +8,7 @@
  */
 
 import { m } from '$lib/paraglide/messages';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 import type { PlayLabelState } from './play-label';
 
 /** The Play button's words for `state`. */
@@ -20,9 +21,13 @@ export function playLabelText(state: PlayLabelState): string {
 		case 'episode_one':
 			return m.detail_play_button_episode_one();
 		case 'resume':
-			return m.detail_play_button_resume({ episode: String(state.episode) });
+			return state.range
+				? m.detail_play_button_resume_range({ range: state.range })
+				: m.detail_play_button_resume({ episode: String(state.episode) });
 		case 'replay':
-			return m.detail_play_button_replay({ episode: String(state.episode) });
+			return state.range
+				? m.detail_play_button_replay_range({ range: state.range })
+				: m.detail_play_button_replay({ episode: String(state.episode) });
 		case 'continue':
 			return m.detail_play_button_continue();
 	}
@@ -31,7 +36,9 @@ export function playLabelText(state: PlayLabelState): string {
 /** The headline of a Play that failed at `episode`: a single-video
  *  work names none. */
 export function playFailureHeadline(single: boolean, episode: number, last: number | null): string {
-	void last;
 	if (single) return m.detail_error_play_headline_single();
-	return m.detail_error_play_headline({ episode: String(episode) });
+	const range = unitRange(playingUnit(episode, last));
+	return range
+		? m.detail_error_play_headline_range({ range })
+		: m.detail_error_play_headline({ episode: String(episode) });
 }
