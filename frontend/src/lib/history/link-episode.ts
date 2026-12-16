@@ -10,7 +10,7 @@
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { StepsBook } from '$lib/availability/steps-book.svelte';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import type { LinkOffer } from './link-offer';
+import type { LinkOffer, SurfaceAsk } from './link-offer';
 import { pickerUnit, type PickerUnit } from './link-unit';
 
 export class OfferEpisode {
@@ -18,12 +18,12 @@ export class OfferEpisode {
 	#steps: StepsBook;
 	// Whether an episode of a show was left part-way, as the card asks.
 	#leftPartWay: ((kitsuId: string, episode: number) => boolean) | undefined;
-	// The audio and copy the surface asks the show's steps in.
-	#stepsAs: ((kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>) | undefined;
+	// What the surface asks the show's steps with.
+	#stepsAs: ((kitsuId: string) => SurfaceAsk) | undefined;
 
 	constructor(
 		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
-		stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>,
+		stepsAs?: (kitsuId: string) => SurfaceAsk,
 		leftPartWay?: (kitsuId: string, episode: number) => boolean
 	) {
 		this.#steps = new StepsBook(ask);
