@@ -134,6 +134,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { clickActsOn, pageActions, whileHeld } from '$lib/navigation/held';
+	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
@@ -1994,19 +1995,24 @@
 	 *  naming the one Play opens when the page resumes a row, else asking
 	 *  where the card's line goes as Play would (Play then offers
 	 *  episode 1). */
-	async function startLinkPicker() {
-		if (!playKnown) return;
-		// The row Play goes on from, while it is being read again.
-		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (!playKnown) return;
-		// The episode Play would open, asked for first when it is not in
-		// yet ($lib/navigation/held); none when the backend cannot say,
-		// and the picker names none, as Play opens nothing. A page that
-		// resumes no row names none: the picker asks where the card's line
-		// goes, as Play asks.
-		const resumes = resumeEntry !== null;
-		return clickActsOn(actions, resumes ? defaultEpisode() : null, (episode) => {
-			void linkSession.start(resumes ? episode : undefined);
+	function startLinkPicker() {
+		// Once the page has what Play reads, the row Play goes on from
+		// read if it is being read again ($lib/detail/change-show).
+		return openChangeShow({
+			playKnown: () => playKnown,
+			refreshing: () => resumeRefresh.refreshing(),
+			rowSettled: resumeRowSettled,
+			open: () => {
+				// The episode Play would open, asked for first when it is not
+				// in yet ($lib/navigation/held); none when the backend cannot
+				// say, and the picker names none, as Play opens nothing. A
+				// page that resumes no row names none: the picker asks where
+				// the card's line goes, as Play asks.
+				const resumes = resumeEntry !== null;
+				void clickActsOn(actions, resumes ? defaultEpisode() : null, (episode) => {
+					void linkSession.start(resumes ? episode : undefined);
+				});
+			}
 		});
 	}
 
