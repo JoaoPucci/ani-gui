@@ -144,3 +144,28 @@ fn the_pages_are_told_a_join_without_where_its_last_episode_begins() {
         serde_json::json!({"first": 1, "last": 2, "secs": 2868})
     );
 }
+
+#[test]
+fn a_file_whose_later_episode_a_source_holds_alone_is_not_stepped_across() {
+    let one_two = Join {
+        first: 1,
+        last: 2,
+        secs: 2_868,
+        split: 1_440,
+    };
+    let five_six = Join {
+        first: 5,
+        last: 6,
+        ..one_two
+    };
+    // 2 is held on its own by a source: the file of 1 and 2 is not one
+    // a step reads, and the file of 5 and 6 still is.
+    assert_eq!(standing(&[one_two, five_six], &[2]), vec![five_six]);
+    // A file's first episode held alone says nothing of its second.
+    assert_eq!(
+        standing(&[one_two, five_six], &[1, 5]),
+        vec![one_two, five_six]
+    );
+    // Nothing held alone: every file.
+    assert_eq!(standing(&[one_two, five_six], &[]), vec![one_two, five_six]);
+}

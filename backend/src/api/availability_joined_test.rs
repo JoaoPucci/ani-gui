@@ -19,6 +19,15 @@ use crate::sources::Audio;
 const STEPS: &str = "/api/availability/steps";
 
 fn seated(kitsu: &wiremock::MockServer, on: bool) -> crate::scratch::Scratch<Arc<AppState>> {
+    seated_off(kitsu, on, &[])
+}
+
+/// [`seated`], with the sources `off` switched off.
+fn seated_off(
+    kitsu: &wiremock::MockServer,
+    on: bool,
+    off: &[crate::sources::SourceId],
+) -> crate::scratch::Scratch<Arc<AppState>> {
     let table = TableProvider::one_show(
         "Show 1",
         ("show-1-7", "Show 1"),
@@ -26,7 +35,7 @@ fn seated(kitsu: &wiremock::MockServer, on: bool) -> crate::scratch::Scratch<Arc
         &[7001, 7002],
         "https://cdn.invalid/show-1/master.m3u8",
     );
-    let (state, _, _) = seated_with(kitsu, on, &[], &[1, 2], table);
+    let (state, _, _) = seated_with(kitsu, on, off, &[1, 2], table);
     joins::record(
         &state.cache_pool,
         &ShowScope::new(ORDER[0], "1", Audio::Sub),
@@ -277,4 +286,135 @@ async fn the_kept_files_and_holes_are_the_numbered_copys_alone() {
         );
         assert!(steps[0].get("recheck_in").is_none(), "{other}");
     }
+}
+
+/// The steps from the extra 1.5 and back from 3, and Continue after
+/// 1.5, beside the file of 1 and 2: Next's episode, Previous's, and
+/// Continue's.
+async fn into_the_file(state: &Arc<AppState>, mode: &str) -> (f64, f64, f64) {
+    let body = json!({ "asks": [
+        { "cap": 3, "extras": ["1.5"], "playing": 1.5, "kitsu_id": "1", "mode": mode },
+        { "cap": 3, "extras": ["1.5"], "playing": 3, "kitsu_id": "1", "mode": mode },
+        { "cap": 3, "extras": ["1.5"], "last_watched": 1.5, "kitsu_id": "1", "mode": mode }
+    ]})
+    .to_string();
+    let steps = answered(&test_router(Arc::clone(state)), STEPS, &body).await["steps"].clone();
+    let at = |v: &Value| v.as_f64().expect("an episode");
+    (
+        at(&steps[0]["around"]["next"]["episode"]),
+        at(&steps[1]["around"]["previous"]["episode"]),
+        at(&steps[2]["resume"]["episode"]),
+    )
+}
+
+/// Kitsu's pages for show 1, as the app keeps them: episodes 1 and 2
+/// at 24 minutes each.
+fn kitsu_lengths_at_hand(state: &AppState) {
+    let page = json!([
+        { "id": "11", "canonical_title": null, "season_number": 1, "number": 1,
+          "relative_number": 1, "length": 24, "synopsis": null, "airdate": null,
+          "thumbnail": null },
+        { "id": "12", "canonical_title": null, "season_number": 1, "number": 2,
+          "relative_number": 2, "length": 24, "synopsis": null, "airdate": null,
+          "thumbnail": null }
+    ]);
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!("{}1:p1", crate::cache::families::KITSU_EPISODES),
+        &page.to_string(),
+        3600,
+    )
+    .expect("seed Kitsu's page");
+}
+
+/// `source`'s file for episode 2, measured at `secs` seconds, in `audio`.
+fn measured_two(state: &AppState, source: crate::sources::SourceId, audio: Audio, secs: f64) {
+    crate::sources::notes::note_length(
+        &state.cache_pool,
+        &crate::sources::notes::Spot {
+            source,
+            kitsu_id: "1".into(),
+            audio,
+            at: "m1".into(),
+            episode: 2,
+        },
+        secs,
+    );
+}
+
+/// A switched-on source known to hold 2 on its own, beside the file of
+/// 1 and 2 another keeps: with the switch on, Next from 1.5, Back from
+/// 3 and Continue after 1.5 go to 2, on its own. It is known so when
+/// that source found its long file at 1 holding 1 alone and said it
+/// has 2 beside it, or when its file at 2 was measured near Kitsu's
+/// length of 2. With the switch off, 2, as ever.
+#[tokio::test]
+async fn a_source_known_to_hold_the_later_episode_alone_steps_onto_it() {
+    let kitsu = kitsu().await;
+    let other = ORDER[1];
+    for on in [true, false] {
+        let noted = seated(&kitsu, on);
+        joins::note_alone(
+            &noted.cache_pool,
+            &ShowScope::new(other, "1", Audio::Sub),
+            1,
+        );
+        assert_eq!(
+            into_the_file(&noted, "sub").await,
+            (2.0, 2.0, 2.0),
+            "alone noted, switch on: {on}"
+        );
+        let measured = seated(&kitsu, on);
+        kitsu_lengths_at_hand(&measured);
+        measured_two(&measured, other, Audio::Sub, 24.0 * 60.0 + 30.0);
+        assert_eq!(
+            into_the_file(&measured, "sub").await,
+            (2.0, 2.0, 2.0),
+            "measured, switch on: {on}"
+        );
+    }
+}
+
+/// Nothing short of those two facts says a source holds 2 alone, and
+/// the steps go past the file, to 3, and back onto it, at 1: a source
+/// that lists 2 and was never measured, as the listing source here
+/// does; a file at 2 measured far from Kitsu's length; one measured
+/// with no Kitsu length at hand to judge it by; one measured in the
+/// other audio; and a source switched off.
+#[tokio::test]
+async fn nothing_short_of_those_facts_holds_the_later_episode_alone() {
+    let kitsu = kitsu().await;
+    let other = ORDER[1];
+    let past = (3.0, 1.0, 3.0);
+    let listed = seated(&kitsu, true);
+    assert_eq!(
+        into_the_file(&listed, "sub").await,
+        past,
+        "listed, never measured"
+    );
+    let far = seated(&kitsu, true);
+    kitsu_lengths_at_hand(&far);
+    measured_two(&far, other, Audio::Sub, 2_868.0);
+    assert_eq!(into_the_file(&far, "sub").await, past, "measured far off");
+    let unjudged = seated(&kitsu, true);
+    measured_two(&unjudged, other, Audio::Sub, 24.0 * 60.0);
+    assert_eq!(
+        into_the_file(&unjudged, "sub").await,
+        past,
+        "no Kitsu length"
+    );
+    let dubbed = seated(&kitsu, true);
+    kitsu_lengths_at_hand(&dubbed);
+    measured_two(&dubbed, other, Audio::Dub, 24.0 * 60.0);
+    joins::note_alone(
+        &dubbed.cache_pool,
+        &ShowScope::new(other, "1", Audio::Dub),
+        1,
+    );
+    assert_eq!(into_the_file(&dubbed, "sub").await, past, "the other audio");
+    let off = seated_off(&kitsu, true, &[other]);
+    kitsu_lengths_at_hand(&off);
+    measured_two(&off, other, Audio::Sub, 24.0 * 60.0);
+    joins::note_alone(&off.cache_pool, &ShowScope::new(other, "1", Audio::Sub), 1);
+    assert_eq!(into_the_file(&off, "sub").await, past, "switched off");
 }

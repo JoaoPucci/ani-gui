@@ -133,4 +133,20 @@ proptest! {
             prop_assert_eq!(opened, e);
         }
     }
+
+    /// A file is read by a step exactly when no later episode of it is
+    /// held alone, and the files read keep their order.
+    #[test]
+    fn a_file_stands_exactly_when_none_of_its_later_episodes_is_held_alone(
+        all in joins(),
+        alone in proptest::collection::vec(0u32..70, 0..6),
+    ) {
+        let stood = standing(&all, &alone);
+        let expected: Vec<Join> = all
+            .iter()
+            .copied()
+            .filter(|join| !alone.iter().any(|n| join.first < *n && *n <= join.last))
+            .collect();
+        prop_assert_eq!(stood, expected);
+    }
 }

@@ -385,3 +385,30 @@ fn continue_after_an_extra_beside_a_joined_file_goes_past_the_file() {
     };
     assert_eq!(resume(&unknown, &[ONE_TWO]), (3.0, None));
 }
+
+#[test]
+fn a_source_known_to_hold_the_files_later_episode_alone_steps_onto_it() {
+    // A switched-on source is known to hold 2 on its own: from the
+    // extra 1.5, Next and auto-play go to 2, Continue after 1.5 goes to
+    // 2, and Back from 3 goes to 2, each on its own. Nobody known to
+    // hold it alone: past the file, 3, and back onto it, 1.
+    let held = crate::offer::joined::standing(&[ONE_TWO], &[2]);
+    let unheld = crate::offer::joined::standing(&[ONE_TWO], &[]);
+    let extra = playing_among(1.5, &["1.5"], 12);
+    assert_eq!(around(&extra, &held).next.episode, 2.0);
+    assert_eq!(around(&extra, &unheld).next.episode, 3.0);
+    assert_eq!(around(&playing(3.0), &held).previous.episode, 2.0);
+    assert_eq!(around(&playing(3.0), &unheld).previous.episode, 1.0);
+    let finished = ShowAsk {
+        ask: Ask {
+            extras: vec!["1.5".into()],
+            ..after(1.5, false).ask
+        },
+        ..ShowAsk::default()
+    };
+    assert_eq!(resume(&finished, &held), (2.0, None));
+    assert_eq!(resume(&finished, &unheld), (3.0, None));
+    // Left part-way at 2: 2 on its own, not the file where 2 begins.
+    assert_eq!(resume(&after(2.0, true), &held), (2.0, None));
+    assert_eq!(resume(&after(2.0, true), &unheld), (1.0, Some(1_440)));
+}

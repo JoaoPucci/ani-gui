@@ -411,3 +411,29 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_switch_into_a_later_episode_a_source_holds_alone_opens_that_episode() {
+    // A switched-on source is known to hold 2 on its own. The pick
+    // finished the extra 1.5: 2, on its own, not past the file.
+    let extra = switch_among(1.0, Some(1.5), Some(24), &[], &[GINTAMA], &[2]);
+    assert_eq!(
+        (extra.episode, extra.opens, extra.holds_to),
+        (Some(2.0), None, None)
+    );
+    // Left part-way at 2: 2 on its own, not the file where 2 begins.
+    let part = switch_among(1.0, Some(2.0), Some(24), &[2.0], &[GINTAMA], &[2]);
+    assert_eq!((part.episode, part.opens), (Some(2.0), None));
+    // The card's 2, no progress of the pick's own: 2 itself.
+    let card = switch_among(2.0, None, Some(24), &[], &[GINTAMA], &[2]);
+    assert_eq!(
+        (card.episode, card.opens, card.holds_to),
+        (None, None, None)
+    );
+    // The card's 1 still opens the file of 1 and 2, which holds 2.
+    let first = switch_among(1.0, None, Some(24), &[], &[GINTAMA], &[2]);
+    assert_eq!((first.opens, first.holds_to), (None, Some(2.0)));
+    // Nobody known to hold 2 alone: as before.
+    let unheld = switch_among(1.0, Some(1.5), Some(24), &[], &[GINTAMA], &[]);
+    assert_eq!((unheld.episode, unheld.opens), (Some(3.0), None));
+}
