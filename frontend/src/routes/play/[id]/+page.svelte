@@ -1875,8 +1875,8 @@
 			previousOpen: hasPrev,
 			nextOpen,
 			switching: switchBusy,
-			previousRefused: showListed === false,
-			nextRefused: airingIsPending || showListed === false
+			previousRefused: switchRefuses(airingIsPending, standingOf(prevEpisodeNum)),
+			nextRefused: switchRefuses(airingIsPending, standingOf(nextEpisodeNum))
 		})
 	);
 	let upNextDismissed = $state(false);
