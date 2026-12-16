@@ -22,6 +22,7 @@ import type { ReadOptions } from '$lib/api';
 import { linkAnswered, linkFailed } from './link-answer';
 import { LinkPicker } from './link-picker.svelte';
 import { Openings } from './link-openings';
+import { shownFrom } from './link-episode';
 import { guessedGroup, type LinkDeps } from './link-offer';
 import { surfaceOfferRead, type OfferSurface, type SurfaceFind } from './picked-offer';
 
@@ -158,8 +159,7 @@ export class LinkSession extends LinkPicker {
 			if (settling) await settling;
 			if (!this.#openings.stands(opening, offer, this.offer)) return;
 		}
-		this.shownEpisode = episode ?? null;
-		this.surfaceFailed = episode === null;
+		this.shownEpisode = shownFrom(episode);
 		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be

@@ -13,6 +13,22 @@ import type { Steps, StepsAsk } from '$lib/availability/steps';
 import type { LinkOffer, SurfaceAsk } from './link-offer';
 import { pickerUnit, type PickerUnit } from './link-unit';
 
+/** What the surface the picker opened from handed it for the card's
+ *  line: the episode it named; `null` when it named none, so the
+ *  picker names the one the backend answers; or {@link UNANSWERED} when
+ *  it could not say (the show page, whose Play's question failed), so
+ *  the picker names none and asks nothing. */
+export type Shown = number | null | typeof UNANSWERED;
+
+/** The surface could not say which episode ({@link Shown}). */
+export const UNANSWERED = 'unanswered';
+
+/** {@link Shown} from what a surface passes as the picker opens: an
+ *  episode, `null` when it could not say, nothing when it names none. */
+export function shownFrom(episode: number | null | undefined): Shown {
+	return episode === null ? UNANSWERED : (episode ?? null);
+}
+
 export class OfferEpisode {
 	// Where the offer's card goes on Continue, as the backend answers it.
 	#steps: StepsBook;
@@ -58,8 +74,9 @@ export class OfferEpisode {
 
 	/** The episode the picker names: `shown`, the one the surface named,
 	 *  else the one the backend answered; none while that is not
-	 *  answered. */
-	now(shown: number | null): number | undefined {
+	 *  answered, or when the surface could not say. */
+	now(shown: Shown): number | undefined {
+		if (shown === UNANSWERED) return undefined;
 		return shown ?? this.#steps.now('offer')?.resume.episode;
 	}
 
@@ -79,8 +96,8 @@ export class OfferEpisode {
 	 *  ($lib/availability/steps-book `lapsed`); none once that fails, as
 	 *  when the backend cannot be asked, nor for an answer to a question
 	 *  no longer asked. What an action reads stays {@link now}. */
-	#drawn(shown: number | null): number | undefined {
-		if (shown !== null) return shown;
+	#drawn(shown: Shown): number | undefined {
+		if (shown !== null) return this.now(shown);
 		return (this.#steps.now('offer') ?? this.#steps.lapsed('offer'))?.resume.episode;
 	}
 
@@ -91,7 +108,7 @@ export class OfferEpisode {
 	 *  episode is drawn. */
 	unit(
 		offer: LinkOffer | null,
-		shown: number | null,
+		shown: Shown,
 		lastOf?: (kitsuId: string, episode: number) => number | null
 	): PickerUnit {
 		const episode = offer ? this.#drawn(shown) : undefined;
@@ -102,7 +119,7 @@ export class OfferEpisode {
 
 	/** {@link now} as the picker names it ({@link #drawn}): empty while
 	 *  no answer is in. */
-	label(shown: number | null): string {
+	label(shown: Shown): string {
 		const episode = this.#drawn(shown);
 		return episode === undefined ? '' : String(episode);
 	}
@@ -114,8 +131,10 @@ export class OfferEpisode {
 
 	/** {@link now}: at once when it is answered — the reads after it
 	 *  start in the same turn, as they always did — else once it is;
-	 *  `null` when the backend could not be asked. */
-	number(shown: number | null): number | null | Promise<number | null> {
+	 *  `null` when the backend could not be asked, or at once when the
+	 *  surface could not say. */
+	number(shown: Shown): number | null | Promise<number | null> {
+		if (shown === UNANSWERED) return null;
 		return (
 			this.now(shown) ?? this.#steps.when('offer').then((steps) => steps?.resume.episode ?? null)
 		);

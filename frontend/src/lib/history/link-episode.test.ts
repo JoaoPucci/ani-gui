@@ -6,7 +6,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import { OfferEpisode } from './link-episode';
+import fc from 'fast-check';
+import { OfferEpisode, shownFrom, UNANSWERED } from './link-episode';
 import type { LinkOffer } from './link-offer';
 import { fakeSteps } from '../../test/steps-fake';
 
@@ -169,5 +170,32 @@ describe('OfferEpisode, once its question changed', () => {
 		expect(episode.unit(offer(28), null, (_id, n) => n + 1)).toEqual(
 			new OfferEpisode(ask).unit(offer(28), null, (_id, n) => n + 1)
 		);
+	});
+});
+
+describe('OfferEpisode, when the surface could not say', () => {
+	it('names none and asks nothing, with an answer in hand or not', async () => {
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask);
+		expect(episode.number(UNANSWERED)).toBeNull();
+		await episode.ask(offer(28));
+		expect(episode.now(null)).toBe(5);
+		const calls = ask.mock.calls.length;
+		expect(episode.now(UNANSWERED)).toBeUndefined();
+		expect(episode.label(UNANSWERED)).toBe('');
+		expect(episode.number(UNANSWERED)).toBeNull();
+		expect(episode.unit(offer(28), UNANSWERED)).toEqual(episode.unit(null, null));
+		expect(ask.mock.calls.length).toBe(calls);
+	});
+});
+
+describe('shownFrom', () => {
+	it('is the episode a surface named, none for none, and unanswered for one that could not say', () => {
+		fc.assert(
+			fc.property(fc.option(fc.integer({ min: 0, max: 5000 }), { nil: undefined }), (named) => {
+				expect(shownFrom(named)).toBe(named ?? null);
+			})
+		);
+		expect(shownFrom(null)).toBe(UNANSWERED);
 	});
 });
