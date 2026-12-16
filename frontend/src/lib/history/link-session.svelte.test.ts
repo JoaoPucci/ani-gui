@@ -130,6 +130,35 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('3');
 	});
 
+	it("is the row's own episode again when it was left part-way, as a Continue click opens it", async () => {
+		const asked: [string, number][] = [];
+		const leftPartWay = (kitsuId: string, episode: number) => {
+			asked.push([kitsuId, episode]);
+			return kitsuId === GUESS && episode === 3;
+		};
+		const s = new LinkSession(fake({ leftPartWay }).deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		expect(s.episode).toBe('3');
+		// Asked of the row's own episode of the show it is guessed as.
+		expect(asked).toContainEqual([GUESS, 3]);
+	});
+
+	it('measures the candidates against the episode left part-way', async () => {
+		const asked: number[] = [];
+		const f = fake({ leftPartWay: (kitsuId, episode) => kitsuId === GUESS && episode === 3 });
+		const candidates = f.deps.candidates;
+		f.deps.candidates = (r, opts) => {
+			asked.push(r.episode);
+			return candidates(r, opts);
+		};
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		await s.search('gintama');
+		expect(asked).toEqual([3, 3]);
+	});
+
 	it('is the one the backend measures the candidates against', async () => {
 		const asked: number[] = [];
 		const f = fake();

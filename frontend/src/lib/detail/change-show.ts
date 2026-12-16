@@ -1,0 +1,31 @@
+/**
+ * When the show page's Change opens the change-show picker: once the
+ * page has what its Play reads before it names an episode (the source's
+ * answer, what has aired of a show still airing), and, when the row
+ * Play goes on from is being read again, once that read has settled.
+ * The picker then names the episode Play's rule gives from the page as
+ * it is after the wait, so `open` reads it only then. Split from the
+ * show page's component so the order is tested on its own.
+ */
+
+export interface ChangeShowDeps {
+	/** Whether the page has what Play reads before it names an episode. */
+	playKnown: () => boolean;
+	/** Whether the row Play goes on from is being read again. */
+	refreshing: () => boolean;
+	/** Waits, busy, for that read; whether the press still holds the
+	 *  page after (no navigation away, no other action owning it). */
+	rowSettled: () => Promise<boolean>;
+	/** Opens the picker, reading the episode as the page has it now. */
+	open: () => void;
+}
+
+/** Open the picker for a press of Change, or nothing when the page is
+ *  not ready for it or the press no longer holds the page. */
+export async function openChangeShow(deps: ChangeShowDeps): Promise<void> {
+	if (!deps.playKnown()) return;
+	if (deps.refreshing() && !(await deps.rowSettled())) return;
+	// What Play reads can be asked for again while the row is read.
+	if (!deps.playKnown()) return;
+	deps.open();
+}

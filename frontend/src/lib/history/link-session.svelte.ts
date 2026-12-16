@@ -127,8 +127,8 @@ export class LinkSession extends LinkPicker {
 	}
 
 	/** Open the picker on the offer's candidates, naming `episode` —
-	 *  the one the surface it opened from offers for the card — when
-	 *  given. */
+	 *  the one the surface it opened from names for the card's line
+	 *  ($lib/history/link-picker.svelte.ts) — when given. */
 	async start(episode?: number): Promise<void> {
 		const offer = this.offer;
 		if (!offer) return;
