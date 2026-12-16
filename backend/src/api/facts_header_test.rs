@@ -3,9 +3,8 @@
 //! writer of it moves the count: a hole noted or dropped, a file kept
 //! as holding two episodes, or its own alone, or forgotten, a file's
 //! length measured or dropped, a page of Kitsu's episodes kept with the
-//! switch on, and the
-//! cache cleared, and a Settings save that changes the list of sources
-//! switched off. A card's check that notes a hole is covered beside
+//! switch on, the cache cleared, and a Settings save that changes the
+//! list of sources switched off. A card's check that notes a hole is covered beside
 //! the other card checks (`availability_by_number_test`).
 //!
 //! The count is the process's, and tests running beside these move it
