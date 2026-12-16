@@ -51,6 +51,9 @@ export interface LinkDeps {
 	link: (card: string, rows: string[], kitsuId: string) => Promise<LinkOutcome>;
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
+	/** Whether `episode` of `kitsuId` was left part-way, its position
+	 *  kept ($lib/play/watch-position), as Continue Watching asks it. */
+	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a
