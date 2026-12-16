@@ -155,6 +155,13 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 const settle = (except?: (f: PageFetch) => boolean) =>
 	fetches.settled('the page to settle', { except });
 
+/** Press Change once it is offered: it waits, disabled, for what the
+ *  page's Play reads (the source's answer, what has aired). */
+async function pressChange() {
+	await until(() => button(m.detail_link_change())?.disabled === false, 'Change offered');
+	button(m.detail_link_change())!.click();
+}
+
 function show(id: string) {
 	return id === RIGHT
 		? { ...kitsuRef(RIGHT, TITLE, 170), start_date: '2017-10-03' }
@@ -337,7 +344,7 @@ describe('the show page a guessed Continue card opened', () => {
 async function linkToTheRightShow() {
 	await openShowPage(GUESS, { guessed: CARD });
 	await until(hasNote, 'the matched-from line');
-	button(m.detail_link_change())!.click();
+	await pressChange();
 	await until(() => target.querySelector('dialog') !== null, 'the picker');
 	const row = () =>
 		Array.from(target.querySelectorAll('dialog li button')).find((b) =>
@@ -447,7 +454,7 @@ describe('the picker', () => {
 		try {
 			await openShowPage(GUESS, { guessed: CARD });
 			await until(hasNote, 'the matched-from line');
-			button(m.detail_link_change())!.click();
+			await pressChange();
 			await until(() => target.querySelector('dialog') !== null, 'the picker');
 			await until(() => showModal.mock.calls.length === 1, 'showModal');
 			expect(target.querySelector('dialog')!.open).toBe(true);
@@ -469,7 +476,7 @@ describe('the episode the picker names', () => {
 		// offer episode 6.
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		const text = target.querySelector('dialog')!.textContent ?? '';
 		expect(text).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
@@ -507,7 +514,7 @@ describe('the episode the picker names, for a row left part-way', () => {
 			savePosition(GUESS, 5, 600, 1400);
 			await openShowPage(GUESS, { guessed: CARD });
 			await until(hasNote, 'the matched-from line');
-			button(m.detail_link_change())!.click();
+			await pressChange();
 			await until(() => target.querySelector('dialog') !== null, 'the picker');
 			const text = target.querySelector('dialog')!.textContent ?? '';
 			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
@@ -542,7 +549,7 @@ describe('the episode the picker names, as the page’s Play opens it', () => {
 		await until(hasNote, 'the matched-from line');
 		// The page's count and the row it resumes are in.
 		await settle();
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		return target.querySelector('dialog')!.textContent ?? '';
 	}
@@ -587,11 +594,12 @@ describe('the episode the picker names, as the page’s Play opens it', () => {
 	}
 });
 
-describe('Change, before the page knows what Play opens', () => {
-	// Play is not offered until the source's count is in, nor while
-	// what has aired of a show still airing is read: Change waits for the
-	// same, so the episode it names is the one Play goes on to name, not
-	// one from Kitsu's count alone.
+describe('Change, before the page has what Play reads', () => {
+	// Play is not offered until the source's answer is in, nor enabled
+	// while what has aired of a show still airing is read: Change waits
+	// for the same, so the picker names the episode Play's rule gives
+	// (here from the card's line, as the page resumes no row), not one
+	// from Kitsu's count alone.
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;
 
@@ -613,17 +621,11 @@ describe('Change, before the page knows what Play opens', () => {
 	async function pressedEarly(held: Promise<void>, release: () => void): Promise<string> {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
-		const change = button(m.detail_link_change())!;
-		expect(change.disabled).toBe(true);
-		change.click();
-		// Long enough for a picker to open (the others here open within
-		// a few ticks); the held answer keeps the page from settling.
-		await new Promise((r) => setTimeout(r, 200));
-		expect(target.querySelector('dialog')).toBeNull();
+		// Not offered: a disabled button takes no press.
+		expect(button(m.detail_link_change())!.disabled).toBe(true);
 		release();
 		await held;
-		await until(() => !button(m.detail_link_change())!.disabled, 'Change offered');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		const dialog = () => target.querySelector('dialog')!.textContent ?? '';
 		await until(
@@ -707,7 +709,7 @@ describe('the picker with no episode to name', () => {
 			);
 			await openShowPage(GUESS, { guessed: CARD });
 			await until(hasNote, 'the matched-from line');
-			button(m.detail_link_change())!.click();
+			await pressChange();
 			await until(() => target.querySelector('dialog') !== null, 'the picker');
 			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
 			await until(
@@ -765,7 +767,7 @@ describe('the picker while its episode is asked again', () => {
 			);
 			await openShowPage(GUESS, { guessed: CARD });
 			await until(hasNote, 'the matched-from line');
-			button(m.detail_link_change())!.click();
+			await pressChange();
 			await until(() => target.querySelector('dialog') !== null, 'the picker');
 			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
 			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
@@ -834,7 +836,7 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 	async function openPicker() {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 	}
 
@@ -956,7 +958,7 @@ describe('the episode the picker names for a row the page does not resume', () =
 	async function pickerBody(): Promise<string> {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		const dialog = () => target.querySelector('dialog')!.textContent ?? '';
 		await until(() => /\d/.test(dialog()), 'the episode named');
@@ -989,6 +991,7 @@ describe('the picker, by keyboard and while it links', () => {
 	it('gives focus back to Change when closed', async () => {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
+		await until(() => !button(m.detail_link_change())!.disabled, 'Change offered');
 		const change = button(m.detail_link_change())!;
 		change.focus();
 		change.click();
@@ -1009,7 +1012,7 @@ describe('the picker, by keyboard and while it links', () => {
 		await until(hasNote, 'the matched-from line');
 		await until(() => !button(m.detail_link_change())!.disabled, 'Change offered');
 		(document.activeElement as HTMLElement | null)?.blur();
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		(document.activeElement ?? document.body).dispatchEvent(
 			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
@@ -1080,7 +1083,7 @@ describe('from Home to a relinked card', () => {
 		// The show page: the line, Change, the right show, Link.
 		await openShowPage(GUESS, Object.fromEntries(href.searchParams));
 		await until(hasNote, 'the matched-from line');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		const right = () =>
 			Array.from(target.querySelectorAll<HTMLButtonElement>('dialog li button')).find((b) =>
 				/^Black Clover\s+2017\b/.test((b.textContent ?? '').trim())
@@ -1163,7 +1166,7 @@ describe('the audio a correction from the show page carries', () => {
 		);
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		const row = () =>
 			Array.from(target.querySelectorAll('dialog li button')).find((b) =>
@@ -1216,7 +1219,7 @@ describe('the change-show picker, opened while the page goes', () => {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		await until(() => asked > 0, 'the question where Continue goes');
-		button(m.detail_link_change())!.click();
+		await pressChange();
 		startNavigation();
 		release();
 		await settle();
