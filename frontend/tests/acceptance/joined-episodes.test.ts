@@ -143,7 +143,8 @@ const g = globalThis as unknown as GlobalLike;
  * Where the backend sends a viewer of show 1, whose first file holds
  * episodes 1 and 2, with the switch on (offer/steps_joined.rs): past
  * the file from it, and from the extra 1.5 beside it, and a place kept
- * inside it opened where 2 begins. Asks about any other show, or with
+ * inside it opened where 2 begins. Past any other file its play said
+ * goes further than its episode, too. Asks about any other show, or with
  * the switch off, are the plain steps, and so are asks naming a copy
  * other than the numbered one, whose files and holes the sources do
  * not keep.
@@ -161,6 +162,18 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 		// is the source's that lists 2 apart, so 2 is no hole.
 		if (ask.covers === 2) out.around = { ...out.around, next: { episode: 3, open: true } };
 		else if (ask.covers == null) out.around = { ...out.around, next: { episode: 2, open: false } };
+	}
+	// Any other file its play said goes past its episode (a video of 5
+	// and 6) is stepped past too, as the backend steps past the file
+	// playing.
+	if (ask.playing != null && ask.playing !== 1 && ask.covers != null && out.around) {
+		if (ask.covers > ask.playing) {
+			const after = ask.covers + 1;
+			out.around = {
+				...out.around,
+				next: { episode: after, open: ask.cap == null || ask.cap >= after }
+			};
+		}
 	}
 	// From the extra 1.5, a file of its own, a step onto 2 would land
 	// inside the file: Next and auto-play go past it, to 3, and so does
