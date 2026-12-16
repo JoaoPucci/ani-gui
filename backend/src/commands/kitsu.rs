@@ -296,6 +296,13 @@ async fn kitsu_episodes_fresh(
         .episodes)
 }
 
+/// Whether a page of Kitsu's episodes kept moves the count of what the
+/// steps route reads ([`crate::sources::kept_revision`]).
+pub(crate) async fn page_moves_facts(state: &AppState) -> bool {
+    let _ = state;
+    true
+}
+
 /// Ask Kitsu for a page of episodes and keep its episodes under
 /// `key`. What is kept is the episodes alone, as it always was.
 async fn episodes_page_fresh(
@@ -312,8 +319,10 @@ async fn episodes_page_fresh(
         let settled = super::show_settled::held_settled(&state.cache_pool, anime_id);
         let ttl = crate::cache::ttl::show_row_ttl(settled).as_secs();
         // The steps route reads Kitsu's lengths from the pages kept:
-        // counted once written.
-        if meta_cache_put(&state.cache_pool, key, &body, ttl).is_ok() {
+        // counted once written ([`page_moves_facts`]).
+        if meta_cache_put(&state.cache_pool, key, &body, ttl).is_ok()
+            && page_moves_facts(state).await
+        {
             crate::sources::kept_revision::moved();
         }
         warm_signed_image_urls(state, &body);
