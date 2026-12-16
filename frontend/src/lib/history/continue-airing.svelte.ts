@@ -17,19 +17,23 @@
  * What a visit learns is kept for the session
  * ($lib/history/airing-answers): the next visit draws from it at once,
  * reads again, and moves the cards only if the answer changed. A failed
- * re-read keeps the earlier answer. An answer whose next airing has come is not
- * drawn — an episode may have aired since — and the cards wait for the
- * new one as for a first.
+ * re-read keeps the earlier answer. An answer whose next airing has
+ * come is not drawn — an episode may have aired since — and the cards
+ * wait for the new one as for a first.
  *
  * The floor comes from the episode pages each surface reads: the show
  * page's for its tiles, Home's for each card's episode and, for a card
- * stopped at the aired count, the page after it. On a show the schedule
+ * the aired count stops — at it, or replaying past it — the page after
+ * the card's episode. On a show the schedule
  * source maps to a stale entry, both go on past the schedule as far as
  * the pages they read date episodes as out — the same pages only when
  * the show page is on the card's. Home keeps the floor for the session
  * too: dated episodes do not un-air. The floor is not waited for — only
- * the pages prove it — so on a first visit such a card can offer the
- * episode after the schedule's count and then move on past it.
+ * the pages prove it — so on a first visit such a card can stop at the
+ * schedule's count (Replay of its last episode) and then move on past
+ * it when its page lands. A later visit starts from the floor while
+ * the remembered schedule's next airing is still ahead; a floor alone,
+ * with no schedule drawn, gates nothing.
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';

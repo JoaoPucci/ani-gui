@@ -61,8 +61,8 @@ export interface ContinueRowReadyHandler {
 	(entryId: string, match: KitsuAnimeRef | null, playableCount: number | null): void;
 	/** Read the card's episode again when the episode it offers moved,
 	 *  when its last read failed, or when it waited for its show's
-	 *  airing; read the page after the aired count when the card is now
-	 *  stopped there. Writes neither match nor count, and leaves alone a
+	 *  airing; read the page after the card's episode when the aired
+	 *  count now stops it, at the count or replaying past it. Writes neither match nor count, and leaves alone a
 	 *  row the handler was never handed or one still waiting. */
 	retarget: (entryId: string, match: KitsuAnimeRef, playableCount: number | null) => void;
 }
@@ -133,9 +133,10 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 			airing: deps.airingFor?.(match.id) ?? null,
 			leftPartWay: deps.leftPartWay
 		});
-	// The page after the aired count, read for the floor whatever the
-	// card's episode read does: a fire or a retarget can stop a card
-	// without moving it.
+	// The page after the card's episode, for a card the aired count
+	// stops, read for the floor whatever the card's episode read does: a
+	// fire or a retarget can stop a card without moving it. A failed read
+	// is tried again the next time the card is re-asked.
 	const readFloor = createFloorReads((kitsuId, page) =>
 		deps
 			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })

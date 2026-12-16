@@ -23,10 +23,11 @@ export interface RowTarget {
 	nextEpisode: number;
 	/** The Kitsu page holding it. */
 	kitsuPage: number;
-	/** Another page to read for the dated floor, or null. A card stopped
-	 *  at the aired count may sit at the end of its page: the next page
-	 *  holds whether the episode after is dated as out — the page the
-	 *  show page reads to show it. */
+	/** Another page to read for the dated floor, or null. A card the
+	 *  aired count stops — at it, or replaying past it — may sit at the
+	 *  end of its page: the next page holds whether the episode after
+	 *  the card's is dated as out — the page the show page reads to show
+	 *  it. */
 	floorPage: number | null;
 	/** The request key the episode and its page make. */
 	target: string;
