@@ -12,8 +12,8 @@
  * switch on the route reads the kept file and still goes on to 7, as
  * with it off, where it reads nothing. A history at the extra 6.5, a
  * file of its own listed beside the file of 6 and 7, goes past that
- * file to 8 with the switch on, since a step does not land inside a
- * file a source keeps, and to 7 with it off.
+ * file to 8 with the switch on, since from an episode no kept file
+ * holds a step does not land inside one, and to 7 with it off.
  *
  * The show page is where this is held, rather than the player's Next:
  * the steps route reads kept files only for an ask naming a Kitsu id,

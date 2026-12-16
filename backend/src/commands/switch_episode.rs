@@ -26,8 +26,9 @@
 //! keeps (the positions stay on this computer), and arrives as facts.
 //!
 //! With the video sources on, a source can keep a file as holding two
-//! of Kitsu's episodes ([`crate::offer::joined`]), and the later of them
-//! is then held by no source on its own. A switch opens the place it
+//! of Kitsu's episodes ([`crate::offer::joined`]), and a place in the
+//! later of them opens in that file, whatever another source lists
+//! apart. A switch opens the place it
 //! names, the pick's own or the card's, as Continue opens a place
 //! there: in that file, at its first episode, where the place's episode
 //! begins (`opens`). It reads the joins as the steps route does for

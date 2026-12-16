@@ -128,7 +128,7 @@ fn opens(episode: f64, at: u32) -> Option<Opens> {
 #[test]
 fn a_pick_left_part_way_inside_a_joined_file_opens_that_file_where_its_episode_begins() {
     // The pick's row is at 2, left part-way: Continue opens the file of
-    // 1 and 2 where 2 begins, since nothing holds 2 on its own.
+    // 1 and 2 where 2 begins, as it opens a place inside a kept file.
     let switched = switch_across(1.0, Some(2.0), Some(24), &[2.0], &[GINTAMA]);
     assert_eq!(switched.episode, Some(2.0));
     assert_eq!(switched.opens, opens(1.0, 1_440));

@@ -29,8 +29,10 @@ export class OfferEpisode {
 	/** Ask where a Continue click on the card of `offer` goes — with
 	 *  the guessed show's count, as the card's own click does before its
 	 *  cap is measured, and naming the show and the audio and copy the
-	 *  surface asks it in, so the files the sources keep are stepped past
-	 *  as the click steps them — settling once that is answered. */
+	 *  surface asks it in, so the files the sources keep are read as the
+	 *  click reads them — settling once that is answered. Whether the row
+	 *  was left part-way is not asked, so a row left part-way is named
+	 *  past its episode, which the click opens again. */
 	ask(offer: LinkOffer | null): Promise<void> {
 		if (offer) {
 			const show = offer.current.id;

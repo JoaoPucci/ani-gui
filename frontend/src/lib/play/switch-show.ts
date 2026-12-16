@@ -20,8 +20,9 @@
  * (`routes/play/[id]/+layout.svelte`).
  *
  * With the video sources on, a source can keep a file as holding two
- * episodes, and the later is held by no source on its own. The backend
- * then names the file the place opens in (`opens`): the play asks for
+ * episodes, and a place in the later opens in that file, whatever
+ * another source lists apart. The backend then names the file the
+ * place opens in (`opens`): the play asks for
  * the file's first episode, with the place's beside it (`place`), as
  * Continue's does. The pick's own place is kept as Continue keeps it,
  * before the stream is asked for ($lib/play/opened-inside), which also
