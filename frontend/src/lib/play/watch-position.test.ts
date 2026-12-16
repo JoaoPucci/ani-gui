@@ -8,6 +8,7 @@ import {
 	clearRowPositions,
 	clearShowPositions,
 	keptEpisodes,
+	leftPartWay,
 	markStarted,
 	movePosition,
 	readKept,
@@ -450,5 +451,24 @@ describe('the episodes of a show with a kept position', () => {
 		for (const ep of keptEpisodes('8063', s)) expect(readPosition('8063', ep, s)).not.toBeNull();
 		expect(keptEpisodes('none', s)).toEqual([]);
 		expect(keptEpisodes('8063', null)).toEqual([]);
+	});
+});
+
+describe('whether an episode was left part-way', () => {
+	it('is whether a position is kept for it, a started mark at zero included', () => {
+		const s = memory();
+		savePosition('42', 3, 612.4, 1400, s);
+		markStarted('42', 4, s);
+		expect(leftPartWay('42', 3, s)).toBe(true);
+		expect(leftPartWay('42', 4, s)).toBe(true);
+		expect(leftPartWay('42', 5, s)).toBe(false);
+		expect(leftPartWay('43', 3, s)).toBe(false);
+	});
+
+	it('is not, once the episode was left in its last minutes', () => {
+		const s = memory();
+		savePosition('42', 3, 612.4, 1400, s);
+		savePosition('42', 3, 1390, 1400, s);
+		expect(leftPartWay('42', 3, s)).toBe(false);
 	});
 });

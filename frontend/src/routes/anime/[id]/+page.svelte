@@ -168,7 +168,7 @@
 	import type { StepsAsk } from '$lib/availability/steps';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
-	import { markStarted, movePosition, readPosition } from '$lib/play/watch-position';
+	import { leftPartWay as keptPartWay, markStarted, movePosition } from '$lib/play/watch-position';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
 	import { settledWithin } from '$lib/detail/resume-join';
@@ -1781,7 +1781,7 @@
 	/** Whether the last watched episode was left part-way, its position
 	 *  kept: Play goes back to it instead of on to the next. */
 	function leftPartWay(last: number | null): boolean {
-		return last !== null && Number.isFinite(last) && readPosition(id, last) !== null;
+		return last !== null && Number.isFinite(last) && keptPartWay(id, last);
 	}
 
 	/** Label for the primary action button. Five-state machine

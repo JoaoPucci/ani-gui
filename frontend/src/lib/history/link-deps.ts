@@ -18,7 +18,7 @@ import {
 	kitsuAnimeDetail
 } from '$lib/api';
 import { askSteps } from '$lib/availability/steps-ask';
-import { readPosition } from '$lib/play/watch-position';
+import { leftPartWay } from '$lib/play/watch-position';
 import type { LinkDeps } from './link-offer';
 import { resolveKitsuMatchWithTrust } from './match';
 import { readOpts } from './read-opts';
@@ -46,7 +46,7 @@ export function appLinkDeps(): LinkDeps {
 		group: historyLinkGroup,
 		steps: askSteps,
 		// As Continue Watching asks it: a position kept for the episode.
-		leftPartWay: (kitsuId, episode) => readPosition(kitsuId, episode) !== null
+		leftPartWay: (kitsuId, episode) => leftPartWay(kitsuId, episode)
 	};
 }
 

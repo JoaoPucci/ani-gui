@@ -147,3 +147,15 @@ export function readKept(
 	const [, seconds, , holds] = kept;
 	return holds ? { seconds, holds } : { seconds };
 }
+
+/** Whether `episode` of `showId` was left part-way: a position is kept
+ *  for it. Continue goes back to such an episode rather than on to the
+ *  next one: a steps question says so (`left_part_way`,
+ *  $lib/availability/steps), and the backend answers it. */
+export function leftPartWay(
+	showId: string,
+	episode: number,
+	storage: PositionStorage | null = defaultStorage()
+): boolean {
+	return readPosition(showId, episode, storage) !== null;
+}
