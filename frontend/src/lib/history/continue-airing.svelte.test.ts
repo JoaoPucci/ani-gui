@@ -75,6 +75,19 @@ describe('createContinueAiring', () => {
 		expect(airing.airing('k1')).toBeNull();
 	});
 
+	it('answers a click on a match that asks for no schedule with what the card reads', async () => {
+		// One show, two matches of it: a fresh one still airing, whose
+		// schedule landed, and a stale one already marked finished. The
+		// card reads the show's answer whichever match it has, and so
+		// does the click.
+		const { airing, changed } = book(() => Promise.resolve(FIVE_OUT));
+		airing.want(current('k1'));
+		await vi.waitFor(() => expect(changed).toEqual(['k1']));
+		const read = await airing.settled({ id: 'k1', status: 'finished' });
+		expect(read()).toEqual(airing.airing('k1'));
+		expect(read()).toEqual(FIVE_OUT);
+	});
+
 	it('leaves a show whose schedule could not be read unknown, which gates nothing', async () => {
 		// Its cards stop waiting: the change is the hold ending.
 		const { airing, changed } = book(() => Promise.reject(new Error('down')));
