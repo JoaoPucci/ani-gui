@@ -28,10 +28,9 @@
 //! With the video sources on, a source can keep a file as holding two
 //! of Kitsu's episodes ([`crate::offer::joined`]), and a place in the
 //! later of them opens in that file, whatever another source lists
-//! apart. A switch opens the place it
-//! names, the pick's own or the card's, as Continue opens a place
-//! there: in that file, at its first episode, where the place's episode
-//! begins (`opens`). It reads the joins as the steps route does for
+//! apart. A switch opens the place it names, the pick's own or the
+//! card's, as Continue opens a place there: in that file, at its first
+//! episode, where the place's episode begins (`opens`). It reads the joins as the steps route does for
 //! Continue ([`crate::offer::steps_joined::kept_for`]): those of the
 //! pick's switched-on sources, for the numbered copy, in the audio the
 //! pick plays. Which episode's place is opened is the rule above in

@@ -2,7 +2,7 @@
  * The episode a link offer's card plays on, as the backend answers it
  * ($lib/availability/steps-book): the one the surface the picker opened
  * from named, else the one a Continue click plays for the row's guessed
- * show. Split from $lib/history/link-picker.svelte.ts for the per-file
+ * show, but for a row left part-way ({@link OfferEpisode.ask}). Split from $lib/history/link-picker.svelte.ts for the per-file
  * complexity bar.
  */
 
