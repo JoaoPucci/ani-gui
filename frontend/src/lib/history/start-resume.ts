@@ -77,10 +77,10 @@ export interface StartResumeDeps {
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
 	/** Asks for the show's airing schedule; once it is in, a reader of
 	 *  the schedule as the card reads it — with the floor its episode
-	 *  pages proved: the click decides against the aired count the card
-	 *  knows at that moment ($lib/history/continue-airing.svelte).
-	 *  Null when nothing is known, which gates nothing. Omitted, nothing
-	 *  is. */
+	 *  pages proved. The click calls it once its count and row have
+	 *  settled, and decides against the aired count the card knows then
+	 *  ($lib/history/continue-airing.svelte). The reader answers null
+	 *  when nothing is known, which gates nothing. Omitted, nothing is. */
 	airingFor?: (match: KitsuAnimeRef) => Promise<() => AiringStatus | null>;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
