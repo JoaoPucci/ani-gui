@@ -437,6 +437,24 @@ describe('movePosition (what it answers)', () => {
 		expect(movePosition('42', 24.5, 12.5, s)).toBe(false);
 		expect(readPosition('42', 12.5, s)).toBe(612);
 	});
+
+	it('answers no when the storage refuses the move, and the point stays where it was', () => {
+		const s = memory();
+		let refuse = false;
+		const flaky: PositionStorage = {
+			getItem: (k) => s.getItem(k),
+			setItem: (k, v) => {
+				if (refuse) throw new Error('quota');
+				s.setItem(k, v);
+			}
+		};
+		savePosition('42', 24.5, 612, 1420, flaky);
+		refuse = true;
+		expect(movePosition('42', 24.5, 12.5, flaky)).toBe(false);
+		refuse = false;
+		expect(readPosition('42', 24.5, flaky)).toBe(612);
+		expect(readPosition('42', 12.5, flaky)).toBeNull();
+	});
 });
 
 describe('the episodes of a show with a kept position', () => {
