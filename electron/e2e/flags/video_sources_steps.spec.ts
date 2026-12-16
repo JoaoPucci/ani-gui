@@ -43,7 +43,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { writeFlagsFile } from '../flags-file';
 import { continueHistory, continueKitsuMatch } from '../fixtures/kitsu';
-import { appWindow, launchPackagedApp, packagedBinary, stopApp } from '../launch';
+import { appWindow, launchPackagedApp, packagedBinary, routerReady, stopApp } from '../launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from '../real-play';
 import { answer } from '../stubs';
 
@@ -76,6 +76,7 @@ async function launch(on: boolean): Promise<{ app: ElectronApplication; page: Pa
 		{ profile, ...(flagsFile ? { flagsFile } : {}) }
 	);
 	const page = await appWindow(app);
+	await routerReady(app, page);
 	await page.waitForFunction(() => Boolean(window.aniGui?.apiBase));
 	expect(await page.evaluate(() => window.aniGui?.flags)).toMatchObject({ [FLAG]: on });
 	return { app, page, profile };
