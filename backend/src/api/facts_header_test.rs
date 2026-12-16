@@ -256,3 +256,20 @@ async fn a_page_of_kitsus_episodes_kept_moves_the_count() {
         "a page kept moves the count"
     );
 }
+
+/// Only the steps route with the switch on reads Kitsu's lengths, so
+/// only then does a page of Kitsu's episodes kept move the count: with
+/// it off, every page the catalogue reads leaves the renderer's steps
+/// answers standing, as before.
+#[tokio::test]
+async fn a_page_of_kitsus_episodes_moves_the_count_only_with_the_switch_on() {
+    let kitsu = kitsu().await;
+    for on in [true, false] {
+        let seated = seated(&kitsu, on, &Holding::everything());
+        assert_eq!(
+            crate::commands::kitsu::page_moves_facts(&seated.state).await,
+            on,
+            "switch on: {on}"
+        );
+    }
+}
