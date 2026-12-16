@@ -32,10 +32,13 @@ export function episodeWarning(o: {
 	count: string;
 	range?: string | null;
 }): string {
-	if (!o.playing)
-		return o.range
-			? m.detail_link_warning_episodes({ range: o.range, count: o.count })
+	if (!o.playing) {
+		if (o.range) return m.detail_link_warning_episodes({ range: o.range, count: o.count });
+		// No episode to name: words that need none.
+		return o.episode === ''
+			? m.detail_link_warning_episode_no_episode({ count: o.count })
 			: m.detail_link_warning_episode({ episode: o.episode, count: o.count });
+	}
 	return o.range
 		? m.play_link_warning_episodes({ range: o.range, count: o.count })
 		: m.play_link_warning_episode({ episode: o.episode, count: o.count });
