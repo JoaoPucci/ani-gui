@@ -18,6 +18,7 @@ vi.mock('$lib/api', async (importOriginal) => ({
 import { historyLinkCandidates, historyLinkGroup, historyLinkVerdict, historyList } from '$lib/api';
 import { appLinkDeps, onHistoryLinked } from './link-deps';
 import { resolveHistoryEntry } from './resolve';
+import { savePosition } from '$lib/play/watch-position';
 
 describe('appLinkDeps', () => {
 	it("hands the session the app's history and the backend's link rules", () => {
@@ -97,6 +98,26 @@ describe("appLinkDeps' match", () => {
 			unread: true
 		} as never);
 		await expect(appLinkDeps().resolve(entry)).resolves.toMatchObject({ match: found });
+	});
+});
+
+// The picker names the episode a Continue click opens, which goes back
+// to the row's own episode when it was left part-way: the session asks
+// that as Continue Watching does, of the positions this machine keeps.
+describe("appLinkDeps' left part-way", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is whether a position is kept for the episode of the show, as Continue Watching reads it', () => {
+		const kept = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (k: string) => kept.get(k) ?? null,
+			setItem: (k: string, v: string) => void kept.set(k, v)
+		});
+		savePosition('13209', 5, 600, 1400);
+		const leftPartWay = appLinkDeps().leftPartWay;
+		expect(leftPartWay?.('13209', 5)).toBe(true);
+		expect(leftPartWay?.('13209', 6)).toBe(false);
+		expect(leftPartWay?.('12625', 5)).toBe(false);
 	});
 });
 

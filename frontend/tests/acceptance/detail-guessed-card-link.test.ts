@@ -49,6 +49,7 @@ import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
+import { savePosition } from '../../src/lib/play/watch-position';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
@@ -469,6 +470,19 @@ describe('the episode the picker names', () => {
 		const text = target.querySelector('dialog')!.textContent ?? '';
 		expect(text).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+	});
+
+	it('is the row’s own episode again when it was left part-way, as the card’s Continue reopens it', async () => {
+		// Episode 5 of the show the row is guessed as was left part-way:
+		// the card's Continue opens 5 again, so the picker names 5.
+		savePosition(GUESS, 5, 600, 1400);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const text = target.querySelector('dialog')!.textContent ?? '';
+		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 	});
 });
 
