@@ -279,11 +279,15 @@ for (const on of [false, true]) {
 			Array.from(dialog.querySelectorAll('button'))
 				.find((b) => (b.textContent ?? '').includes(m.download_mode_range()))!
 				.click();
-			await tick();
 			const input = (label: string) =>
 				dialog.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+			// Range asks again for where it opens, and falls back once that
+			// fails too.
+			await until(
+				() => input(m.download_range_to_aria_label())?.value === '35',
+				'the whole listed range'
+			);
 			expect(input(m.download_range_from_aria_label()).value).toBe('1');
-			expect(input(m.download_range_to_aria_label()).value).toBe('35');
 		});
 	});
 }

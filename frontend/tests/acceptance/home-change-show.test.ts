@@ -24,6 +24,7 @@ import { cardLines } from '../../src/test/link-rules-fake';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import type { CardLineRow } from '../../src/lib/api';
 import { m } from '../../src/lib/paraglide/messages';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -443,6 +444,10 @@ describe("a guessed card's pill, where the card's Continue goes cannot be asked"
 
 	for (const on of [false, true]) {
 		it(`shows it waits, then opens the picker naming no episode, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// A backend launched for this case: no steps answer kept from
+			// another is taken again.
+			factsSeen(`pill-unanswered-${on}-before`);
+			factsSeen(`pill-unanswered-${on}`);
 			if (on) {
 				const w = window as unknown as FlagsBridge;
 				bridge = w.aniGui;
