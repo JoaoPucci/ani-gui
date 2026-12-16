@@ -802,6 +802,26 @@ describe('makeContinueRowReadyHandler — the floor past a page boundary', () =>
 		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(20)]]);
 	});
 
+	it('shows the card when the page after the aired count cannot be read', async () => {
+		const entry = makeEntry('hist-a', '20', 'Show A');
+		const noted: string[] = [];
+		const spy = makeSpy([entry], (_id, page) =>
+			page === 2 ? Promise.reject(new Error('down')) : Promise.resolve([makeKitsuEpisode(20)])
+		);
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			airingFor: () => TWENTY_OUT,
+			notePage: (id) => noted.push(id)
+		});
+		handle('hist-a', makeMatch('k-a', 24), null);
+		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(20)]]);
+		// Only the card's own page was noted.
+		expect(noted).toEqual(['k-a']);
+	});
+
 	it('reads one page when the aired count does not stop the card', async () => {
 		const entry = makeEntry('hist-a', '3', 'Show A');
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(4)]));
