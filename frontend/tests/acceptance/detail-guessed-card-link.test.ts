@@ -62,6 +62,7 @@ import type {
 import { availabilityAnswer } from '../answers';
 import { forgetNavigationListeners, startNavigation } from './navigation';
 import { fakeSteps } from '../../src/test/steps-fake';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 import type { StepsAnswers, StepsAsks } from '../../src/lib/availability/steps';
 
 type EsHandler = (ev: MessageEvent) => void;
@@ -489,7 +490,7 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 	function serveJoined(on: boolean) {
 		if (on) {
 			const w = window as unknown as FlagsBridge;
-			bridge = w.aniGui ?? null;
+			bridge = w.aniGui;
 			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 		}
 		const short = { ...kitsuRef(SHORT, SHORT_TITLE, 6), start_date: '2018-01-01' };
@@ -589,9 +590,13 @@ describe('the episode the picker names for a row the page does not resume', () =
 	function serveRows(on: boolean) {
 		if (on) {
 			const w = window as unknown as FlagsBridge;
-			bridge = w.aniGui ?? null;
+			bridge = w.aniGui;
 			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`unresumed-${on}-before`);
+		factsSeen(`unresumed-${on}`);
 		rows = [
 			{ ep_no: '5.5', id: CARD, title: TITLE },
 			{ ep_no: '2', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }

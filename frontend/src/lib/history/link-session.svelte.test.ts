@@ -127,7 +127,7 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('4');
 	});
 
-	it("is the backend's answer for the row's Continue, asked with the guessed show's count", async () => {
+	it("is the backend's answer for the row's Continue, asked with the guessed show and its count", async () => {
 		const steps = vi.fn(
 			async (asks: StepsAsk[]): Promise<Steps[]> =>
 				asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 10 } }))
@@ -135,7 +135,7 @@ describe('the episode the picker names', () => {
 		const s = new LinkSession(fake({ steps }).deps);
 		await s.arrive(CARD.id, GUESS);
 		expect(s.episode).toBe('9');
-		expect(steps.mock.calls[0][0]).toEqual([{ cap: null, last_watched: 3 }]);
+		expect(steps.mock.calls[0][0]).toEqual([{ cap: null, last_watched: 3, kitsu_id: GUESS }]);
 	});
 
 	it("ends the question about the row's Continue with the session's reads", async () => {

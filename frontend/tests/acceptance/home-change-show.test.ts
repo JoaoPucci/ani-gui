@@ -1662,7 +1662,7 @@ describe('the picker of a card whose episode starts a video of several', () => {
 		backend.rows = backend.rows.map((r) => (r.id === JOJO_CARD ? { ...r, ep_no: '12' } : r));
 		if (on) {
 			const w = window as unknown as FlagsBridge;
-			bridge = w.aniGui ?? null;
+			bridge = w.aniGui;
 			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 		}
 		server.use(
