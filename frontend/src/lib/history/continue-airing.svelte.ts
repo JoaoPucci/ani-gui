@@ -44,6 +44,9 @@ export interface ContinueAiringDeps {
 	/** What earlier visits learned, by Kitsu id: a visit starts from it
 	 *  and reads again. Omitted, the session's. */
 	memory?: Map<string, AiringStatus>;
+	/** The floors earlier visits' pages proved, by Kitsu id. Omitted,
+	 *  the session's. */
+	floorMemory?: Map<string, number>;
 	/** How long a card waits for its show's first answer before it is
 	 *  drawn without one. */
 	holdMs?: number;
@@ -158,8 +161,10 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
  *  change to the show's airing can move. */
 export function rowsOfShow(
 	matches: Readonly<Record<string, KitsuAnimeRef | null | undefined>>,
-	kitsuId: string
+	kitsuId: string,
+	onScreen?: readonly { id: string }[]
 ): [string, KitsuAnimeRef][] {
+	void onScreen;
 	const rows: [string, KitsuAnimeRef][] = [];
 	for (const [row, match] of Object.entries(matches)) {
 		if (match?.id === kitsuId) rows.push([row, match]);
