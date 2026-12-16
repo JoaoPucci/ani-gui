@@ -580,10 +580,11 @@ describe('the episode the picker names for a row the page does not resume', () =
 	// The page resumes another row, one the special's own listing
 	// recorded, so the picker asks where the card's Continue goes itself.
 	// The card's row finished the extra 5.5, which a source lists beside
-	// a file it keeps as holding 6 and 7. The steps route reads that file
-	// only for an ask naming the show and its audio, and the card's own
-	// Continue names them: with the switch on it goes past the file, to
-	// 8, and the picker names 8 too. With the switch off, 6.
+	// a file it keeps, in the sub, as holding 6 and 7. The steps route
+	// reads that file only for an ask naming the show, in the audio it
+	// names (the sub when it names none), and the card's own Continue
+	// names it: with the switch on it goes past the file, to 8, and the
+	// picker names 8 too. With the switch off, 6.
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;
 
@@ -606,7 +607,8 @@ describe('the episode the picker names for a row the page does not resume', () =
 				const body = (await request.json()) as StepsAsks;
 				const steps = fakeSteps(body.asks).map((answer, i) => {
 					const ask = body.asks[i];
-					const past = on && ask.kitsu_id === GUESS && ask.mode != null && ask.last_watched === 5.5;
+					const past =
+						on && ask.kitsu_id === GUESS && ask.mode !== 'dub' && ask.last_watched === 5.5;
 					return past ? { ...answer, resume: { ...answer.resume, episode: 8 } } : answer;
 				});
 				return HttpResponse.json<StepsAnswers>({ steps });

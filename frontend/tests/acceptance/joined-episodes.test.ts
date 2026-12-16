@@ -165,14 +165,14 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 	// From the extra 1.5, a file of its own, a step onto 2 would land
 	// inside the file: Next and auto-play go past it, to 3, and so does
 	// Continue after the extra finished. A show that ends at 2 has
-	// nothing past the file: the backend closes Next and plays the
-	// extra again, which no case here asks.
+	// nothing past the file: Next names 3, closed, and Continue plays
+	// the extra again.
 	const past = ask.cap == null || ask.cap >= 3;
-	if (past && ask.playing === 1.5 && out.around) {
-		out.around = { ...out.around, next: { episode: 3, open: true } };
+	if (ask.playing === 1.5 && out.around) {
+		out.around = { ...out.around, next: { episode: 3, open: past } };
 	}
-	if (past && ask.last_watched === 1.5 && !ask.left_part_way) {
-		return { ...out, resume: { episode: 3 } };
+	if (ask.last_watched === 1.5 && !ask.left_part_way) {
+		return { ...out, resume: { episode: past ? 3 : 1.5 } };
 	}
 	if (ask.last_watched === 2 && ask.left_part_way) {
 		return { ...out, resume: { episode: 1 }, resume_at: SPLIT };
