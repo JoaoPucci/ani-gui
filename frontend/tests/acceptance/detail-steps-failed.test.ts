@@ -1,0 +1,289 @@
+// Acceptance: the show page when the backend cannot say where Play goes.
+//
+// Play, Download and the Play button's words ask the backend's steps
+// route (`POST /api/availability/steps`) where the viewer goes. The
+// route answers on this machine, so it fails only while the backend is
+// out of reach; the page asks again after short waits, and past them
+// the page must still never claim what it does not know, nor leave a
+// click that does nothing. For a show with history:
+//
+// - while the answer is out, Play reads a plain "Play", busy, never
+//   "Play episode 1";
+// - once it failed, Play says it could not check, and a click asks
+//   again and says so again if that fails too; once the backend
+//   answers, the click plays the episode it names;
+// - Download opens its dialog anyway: on the show page the episode only
+//   seeds the dialog, which opens on the whole listed range.
+//
+// The steps reader is the app's own, asked again after waits shortened
+// for the test (the same three waits, a few milliseconds each).
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, tick, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { forgetNavigationListeners } from './navigation';
+import { fakeSteps } from '../../src/test/steps-fake';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(availabilitySteps, [5, 5, 5]) };
+});
+
+import { goto } from '$app/navigation';
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { m } from '../../src/lib/paraglide/messages';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+
+import type {
+	AvailabilityResponse,
+	Config,
+	CreateSessionResponse,
+	HistoryNumber,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import { availabilityAnswer, errorAnswer, sessionAnswer } from '../answers';
+
+const KITSU_ID = '71';
+const TITLE = 'Unchecked Show';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	window.localStorage.clear();
+	vi.mocked(goto).mockClear();
+	forgetNavigationListeners();
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+
+function kitsuEpisodes(count: number): KitsuEpisode[] {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `ep-${i + 1}`,
+		number: i + 1,
+		relative_number: i + 1,
+		canonical_title: `Episode ${i + 1}`,
+		synopsis: null,
+		thumbnail: null,
+		length: 24,
+		airdate: '2019-01-01',
+		season_number: null
+	}));
+}
+
+/** Serves a show of `count` episodes, watched up to `watched`, whose
+ *  steps route fails while `failing` says so, or holds its answer until
+ *  released while `holding` does. Records the plays the page starts.
+ *  The count is the case's own, so no answer kept from another case
+ *  answers its page at once. */
+function serve(count: number, watched: number) {
+	const plays: string[] = [];
+	const state = { failing: true, holding: false, asked: 0 };
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, count), status: 'finished' })
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(count))
+		),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>({
+				id: `row-${count}`,
+				ep_no: String(watched),
+				title: TITLE
+			})
+		),
+		http.get(`${API_BASE}/api/history/row-${count}/number`, () =>
+			HttpResponse.json<HistoryNumber | null>({ ep_no: String(watched) })
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, () =>
+			HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({
+					available: true,
+					episode_count: count,
+					extra_episodes: [],
+					episode_count_approximate: false
+				})
+			)
+		),
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			state.asked += 1;
+			if (state.holding) await held;
+			if (state.failing) return errorAnswer(500);
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		}),
+		http.post(`${API_BASE}/api/play`, async ({ request }) => {
+			const body = (await request.json()) as { episode?: string; prefetch?: boolean };
+			if (!body.prefetch) plays.push(body.episode ?? '');
+			return HttpResponse.json<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: `session-${body.episode}`,
+					media_url: `${API_BASE}/s/session-${body.episode}/master.m3u8`,
+					media_kind: 'hls'
+				})
+			);
+		}),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
+	);
+	return { plays, state, release };
+}
+
+const buttonWith = (words: string) =>
+	Array.from(target.querySelectorAll('button')).find((b) =>
+		(b.textContent ?? '').includes(words)
+	) ?? null;
+/** The Play button: the one that plays, whatever it reads. */
+const playButton = () => target.querySelector<HTMLButtonElement>('button.btn-glass');
+const unchecked = () => (playButton()?.textContent ?? '').includes(m.detail_play_unchecked());
+const said = () => toastStore.items.map((t) => t.message);
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+/** The video sources' rollout switch in the state `on` names, and a
+ *  backend launched in it: no steps answer kept from another case is
+ *  taken again. */
+function switchState(on: boolean, name: string) {
+	factsSeen(`${name}-${on}-before`);
+	factsSeen(`${name}-${on}`);
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
+
+afterEach(() => {
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
+});
+
+for (const on of [false, true]) {
+	describe(`the show page, when where Play goes cannot be asked, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('reads a plain Play, never episode 1, and says it could not check', async () => {
+			switchState(on, 'label');
+			serve(31, 5);
+			app = mount(DetailPage, { target });
+			await until(() => playButton() !== null, 'the Play button');
+			expect(playButton()!.textContent).toContain(m.detail_play_button_play());
+			expect(playButton()!.textContent).not.toContain(m.detail_play_button_episode_one());
+			await until(unchecked, 'Play to say it could not check');
+			expect(playButton()!.textContent).not.toContain(m.detail_play_button_episode_one());
+			expect(playButton()!.textContent).not.toContain(m.detail_play_button_continue());
+		});
+
+		it('says so on a click that fails again, and plays once the backend answers', async () => {
+			switchState(on, 'click');
+			const show = serve(32, 5);
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			playButton()!.click();
+			await until(() => said().includes(m.detail_ep_recheck_failed()), 'the click to say so');
+			expect(show.plays).toEqual([]);
+			show.state.failing = false;
+			playButton()!.click();
+			await until(() => show.plays.length > 0, 'the play');
+			expect(show.plays).toEqual(['6']);
+		});
+
+		it('shows Play busy while the answer is out', async () => {
+			switchState(on, 'busy');
+			const show = serve(33, 5);
+			show.state.holding = true;
+			show.state.failing = false;
+			app = mount(DetailPage, { target });
+			await until(() => playButton() !== null && show.state.asked > 0, 'the Play button');
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			show.release();
+			await until(
+				() => buttonWith(m.detail_play_button_resume({ episode: '6' })) !== null,
+				'Play to name episode 6'
+			);
+			expect(playButton()!.getAttribute('aria-busy')).not.toBe('true');
+		});
+
+		it('opens the download dialog anyway, on the whole listed range', async () => {
+			switchState(on, 'download');
+			const show = serve(34, 5);
+			app = mount(DetailPage, { target });
+			// The page's question and its three asks again, all failed.
+			await until(
+				() => buttonWith(m.detail_download_button()) !== null && show.state.asked >= 4,
+				'the question to fail'
+			);
+			buttonWith(m.detail_download_button())!.click();
+			await until(() => target.querySelector('[role="dialog"]') !== null, 'the download dialog');
+			await tick();
+			expect(target.querySelector('[role="dialog"]')!.textContent).toContain(
+				m.download_eyebrow_value_all({ count: 34 })
+			);
+		});
+
+		it('opens Range on the whole listed range when where it goes cannot be asked', async () => {
+			switchState(on, 'range');
+			const show = serve(35, 5);
+			app = mount(DetailPage, { target });
+			await until(
+				() => buttonWith(m.detail_download_button()) !== null && show.state.asked >= 4,
+				'the question to fail'
+			);
+			buttonWith(m.detail_download_button())!.click();
+			await until(() => target.querySelector('[role="dialog"]') !== null, 'the download dialog');
+			const dialog = target.querySelector('[role="dialog"]')!;
+			Array.from(dialog.querySelectorAll('button'))
+				.find((b) => (b.textContent ?? '').includes(m.download_mode_range()))!
+				.click();
+			await tick();
+			const input = (label: string) =>
+				dialog.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+			expect(input(m.download_range_from_aria_label()).value).toBe('1');
+			expect(input(m.download_range_to_aria_label()).value).toBe('35');
+		});
+	});
+}
