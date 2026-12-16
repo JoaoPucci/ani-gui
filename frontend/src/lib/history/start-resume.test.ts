@@ -1041,6 +1041,24 @@ describe('makeStartResume — an airing show', () => {
 		);
 	});
 
+	it('reads the aired count once its count lookup has settled', async () => {
+		// A page that lands while the lookup is out raises the floor and
+		// moves the card: read before the lookup, the click would replay 5.
+		let answer = FIVE_OUT;
+		const h = makeHarness({
+			fetchInteractiveCount: async () => {
+				answer = { ...FIVE_OUT, aired: 7, next_episode: 8 };
+				return { count: null, approximate: false };
+			},
+			airingFor: async () => () => answer
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 6 }),
+			expect.any(Function)
+		);
+	});
+
 	it('waits for a schedule still out before it decides', async () => {
 		let land!: (read: () => typeof FIVE_OUT) => void;
 		const h = makeHarness({
