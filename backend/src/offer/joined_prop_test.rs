@@ -87,6 +87,38 @@ proptest! {
         prop_assert!(previous < p);
     }
 
+    /// On from an episode no kept file holds (an extra, or one outside
+    /// every file) never lands inside a file: the step without joins, or
+    /// the episode after the file it would land inside. From one a kept
+    /// file holds, only the file playing is stepped past.
+    #[test]
+    fn on_from_outside_every_file_lands_inside_none(
+        given in joins(),
+        whole in 0u32..70,
+        tenths in 0u32..10,
+        playing_file in any::<bool>(),
+    ) {
+        let kept = together(given);
+        let p = f64::from(whole) + f64::from(tenths) / 10.0;
+        let plain = if tenths == 0 { p + 1.0 } else { p.ceil() };
+        let on: Vec<Join> = if playing_file {
+            covering(&kept, p).copied().into_iter().collect()
+        } else {
+            Vec::new()
+        };
+        let next = next_across(&on, &kept, p, plain);
+        prop_assert!(next > p);
+        if covering(&kept, p).is_some() {
+            prop_assert_eq!(next, next_past(&on, p, plain));
+        } else {
+            prop_assert!(inside(&kept, next).is_none());
+            match inside(&kept, plain) {
+                Some(join) => prop_assert_eq!(next, f64::from(join.last) + 1.0),
+                None => prop_assert_eq!(next, plain),
+            }
+        }
+    }
+
     /// A place opens inside no file: at a file's first episode, where
     /// its episode begins, when it was inside one, and as it was
     /// otherwise.
@@ -99,6 +131,33 @@ proptest! {
         prop_assert_eq!(at.is_some(), inside(&kept, e).is_some());
         if at.is_none() {
             prop_assert_eq!(opened, e);
+        }
+    }
+
+    /// The files a step reads are the files given, in their order, less
+    /// some: none of them holds an episode held alone past its first,
+    /// and every file left out holds one.
+    #[test]
+    fn a_file_stands_exactly_when_none_of_its_later_episodes_is_held_alone(
+        all in joins(),
+        alone in proptest::collection::vec(0u32..70, 0..6),
+    ) {
+        let stood = standing(&all, &alone);
+        // A subsequence of the files given.
+        let mut rest = all.iter();
+        for join in &stood {
+            prop_assert!(rest.any(|other| other == join), "{:?} out of order", join);
+        }
+        // No file kept holds an episode held alone past its first.
+        for n in &alone {
+            for join in &stood {
+                prop_assert!(!(join.first < *n && *n <= join.last), "{} inside {:?}", n, join);
+            }
+        }
+        // A file left out holds an episode held alone past its first.
+        for join in all.iter().filter(|join| !stood.contains(join)) {
+            let held = (join.first + 1..=join.last).any(|n| alone.contains(&n));
+            prop_assert!(held, "{:?} left out", join);
         }
     }
 }

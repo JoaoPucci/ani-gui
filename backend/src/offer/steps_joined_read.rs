@@ -1,6 +1,7 @@
 //! What the steps route reads in the video sources' mode: the files
 //! the switched-on sources keep as joined, and the notes that make a
-//! plain hole ([`super`]). Split from the pure steps so each file stays
+//! plain hole ([`super`]), and the step on a hole stops
+//! ([`stopped_at_hole`]). Split from the pure steps so each file stays
 //! inside the complexity ratchet's per-file bar.
 
 use std::sync::Arc;
@@ -8,7 +9,8 @@ use std::sync::Arc;
 use super::super::steps::steps;
 use super::super::Mode;
 use super::{
-    steps_across, stopped_at_hole, together, Join, ShowAnswers, ShowAsk, ShowAsks, ShowSteps,
+    steps_across, together, whole, Join, ShowAnswers, ShowAsk, ShowAsks, ShowSteps,
+    HOLE_RECHECK_SECS,
 };
 use crate::app::AppState;
 use crate::sources::facts::ShowScope;
@@ -62,6 +64,25 @@ pub fn kept_for(
     }))
 }
 
+/// The joined files a step reads for the show `asked` names: the kept
+/// ones ([`kept_for`]) but a file holding a later episode a
+/// switched-on source is known to hold on its own
+/// ([`alone::alone_for`], [`super::super::joined::standing`]).
+#[must_use]
+pub fn stepped(
+    state: &Arc<AppState>,
+    seated: &[super::super::standing::Seated],
+    asked: &ShowAsk,
+) -> Vec<Join> {
+    let kept = kept_for(state, seated, asked);
+    let alone = alone::alone_for(state, seated, asked, &kept);
+    super::super::joined::standing(&kept, &alone)
+}
+
+#[path = "steps_joined_alone.rs"]
+mod alone;
+pub use alone::alone_for;
+
 /// The answer to `asks` in the launch's mode: across the joins kept in
 /// the video sources' mode, and [`steps`]'s alone otherwise, reading
 /// nothing.
@@ -76,7 +97,7 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             .iter()
             .map(|asked| match &seated {
                 Some(seated) => stopped_at_hole(
-                    steps_across(asked, &kept_for(state, seated, asked)),
+                    steps_across(asked, &stepped(state, seated, asked)),
                     |episode| hole(state, seated, asked, episode),
                 ),
                 None => ShowSteps {
@@ -87,4 +108,19 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             })
             .collect(),
     }
+}
+
+/// `answer` with Next and auto-play stopped at a plain hole: the step
+/// on is closed when it is a whole episode `hole` says nobody has, and
+/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
+/// stops; nothing is skipped.
+#[must_use]
+pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
+    if let Some(around) = answer.steps.around.as_mut() {
+        if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
+            around.next.open = false;
+            answer.recheck_in = Some(HOLE_RECHECK_SECS);
+        }
+    }
+    answer
 }

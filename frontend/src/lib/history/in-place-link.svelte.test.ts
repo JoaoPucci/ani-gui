@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { m } from '$lib/paraglide/messages';
 import type { LinkNotice } from './link-session.svelte';
 import {
@@ -75,6 +76,28 @@ function fake(inPlayer = false): Fake {
 }
 
 beforeEach(() => __resetHiddenRowsForTests());
+
+describe('an opening of the picker that waits', () => {
+	it('opens nothing once the surface is left', async () => {
+		const f = fake();
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		f.deps.steps = async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 2 }, download: { from: 1, to: 12 } }));
+		};
+		f.deps.stepsAs = () => ({ mode });
+		const s = new InPlaceLinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS.id);
+		mode = 'dub';
+		const opening = s.start();
+		s.leave();
+		release();
+		await opening;
+		expect(s.open).toBe(false);
+	});
+});
 
 describe('the slip', () => {
 	it('holds its room while the offer is decided, then shows the guess', async () => {

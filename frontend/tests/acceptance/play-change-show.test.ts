@@ -951,8 +951,8 @@ describe('switching to the pick', () => {
 
 	describe('with the video sources on, across a file that holds two episodes', () => {
 		// The pick's sources keep its first file as holding episodes 1 and
-		// 2, 2 beginning 24 minutes in, and nothing holds 2 on its own: the
-		// backend names that file for a place in 2.
+		// 2, 2 beginning 24 minutes in: the backend names that file for a
+		// place in 2.
 		const OPENS = { episode: 1, at: 1440 };
 		/** What the page asked of the switch-episode route. */
 		let asked: SwitchEpisodeRequest[];

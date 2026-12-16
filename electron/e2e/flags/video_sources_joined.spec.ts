@@ -10,7 +10,10 @@
  * naming the show and its audio. Finishing a file that holds 7 records
  * 7, so a history at 6 says the file watched held 6 alone: with the
  * switch on the route reads the kept file and still goes on to 7, as
- * with it off, where it reads nothing.
+ * with it off, where it reads nothing. A history at the extra 6.5, a
+ * file of its own listed beside the file of 6 and 7, goes past that
+ * file to 8 with the switch on, since from an episode no kept file
+ * holds a step does not land inside one, and to 7 with it off.
  *
  * The show page is where this is held, rather than the player's Next:
  * the steps route reads kept files only for an ask naming a Kitsu id,
@@ -87,9 +90,10 @@ function seedJoinedFile(profile: string) {
 }
 
 /** The show's check as the backend answers it in each state: off, the
- *  released answer; on, the sources' offer, which lists the file. */
+ *  released answer; on, the sources' offer, which lists the file. An
+ *  extra 6.5 is listed beside it. */
 function checked(on: boolean) {
-	const released = { available: true, episode_count: 12, extra_episodes: [] };
+	const released = { available: true, episode_count: 12, extra_episodes: ['6.5'] };
 	if (!on) return released;
 	return {
 		...released,
@@ -103,15 +107,15 @@ function checked(on: boolean) {
 }
 
 /** Over real-play.ts's stubs: the show's check in `on`'s shape, and the
- *  history row saying episode 6 was watched to its end. */
-async function routeShow(page: Page, on: boolean) {
+ *  history row saying episode `watched` was watched to its end. */
+async function routeShow(page: Page, on: boolean, watched = '6') {
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		const j = (body: unknown) =>
 			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 		if (p === '/api/availability') return j(checked(on));
 		if (p === `/api/history/by-kitsu/${SHOW_ID}`) {
-			return j({ ...continueHistory[0], ep_no: '6', kitsu_id: SHOW_ID });
+			return j({ ...continueHistory[0], ep_no: watched, kitsu_id: SHOW_ID });
 		}
 		return r.fallback();
 	});
@@ -148,6 +152,32 @@ for (const on of [false, true]) {
 			await expect(page.getByRole('button', { name: `Continue · Episode ${after}` })).toBeVisible({
 				timeout: 30_000
 			});
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	// The extra 6.5 is a file of its own beside the file of 6 and 7. On
+	// from it is 7, inside the file: with the switch on
+	// Continue goes past the file, to 8; with it off, to 7.
+	const pastExtra = on ? 8 : 7;
+
+	test(`${FLAG} ${state}: Continue after the extra 6.5 finished goes to ${pastExtra} beside a file holding 6 and 7`, async () => {
+		test.setTimeout(120_000);
+		const { app, page, profile } = await launch(on);
+		try {
+			seedJoinedFile(profile);
+			await routeRealPlay(page, {
+				profile,
+				settings,
+				stream: { upstreamUrl: 'http://127.0.0.1:9/clip.mp4', mediaKind: 'mp4' },
+				show: { match: show, episode: continueKitsuEpisode6 }
+			});
+			await routeShow(page, on, '6.5');
+			await follow(page, `/anime/${SHOW_ID}`);
+			await expect(
+				page.getByRole('button', { name: `Continue · Episode ${pastExtra}` })
+			).toBeVisible({ timeout: 30_000 });
 		} finally {
 			await stopApp(app);
 		}

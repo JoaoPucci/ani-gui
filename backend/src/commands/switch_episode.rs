@@ -26,15 +26,23 @@
 //! keeps (the positions stay on this computer), and arrives as facts.
 //!
 //! With the video sources on, a source can keep a file as holding two
-//! of Kitsu's episodes ([`crate::offer::joined`]), and the later of them
-//! is then held by no source on its own. A switch opens the place it
-//! names, the pick's own or the card's, as Continue opens a place
-//! there: in that file, at its first episode, where the place's episode
-//! begins (`opens`). It reads the joins as the steps route does for
-//! Continue ([`crate::offer::steps_joined::kept_for`]): those of the
-//! pick's switched-on sources, for the numbered copy, in the audio the
+//! of Kitsu's episodes ([`crate::offer::joined`]), and a place in the
+//! later of them opens in that file, unless a switched-on source is
+//! known to hold that episode on its own
+//! ([`crate::offer::steps_joined::alone_for`]), when it opens on its
+//! own. A switch opens the place it names, the pick's own or the
+//! card's, as Continue opens a place there: in that file, at its first
+//! episode, where the place's episode begins (`opens`). It reads the
+//! joins as the steps route does for Continue
+//! ([`crate::offer::steps_joined::kept_for`]): those of the pick's
+//! switched-on sources, for the numbered copy, in the audio the
 //! pick plays. Which episode's place is opened is the rule above in
-//! both modes. A finished episode goes on to the next as without joins,
+//! both modes, but for one place: a pick finished at an extra beside a
+//! file, 1.5 beside a file of 1 and 2, goes past the file to 3, as its
+//! Continue does, rather than to 2, inside the file (to 2 where a
+//! source is known to hold 2 on its own); with nothing after the file,
+//! it opens the extra again, as its Continue does.
+//! Any other finished episode goes on to the next as without joins,
 //! as Continue does, and a hole or an episode held back changes nothing:
 //! Continue names it, and a switch to it fails as a play of it does.
 //! With the switch off nothing past the history is read.
@@ -121,9 +129,9 @@ pub fn switch_episode(
     (opened > card_episode).then_some(opened)
 }
 
-/// Where a switch from the card's `card_episode` opens the pick, its
-/// own row at `own`, across `joins`, the files the pick's switched-on
-/// sources keep as holding two episodes.
+/// `switch_among` with no episode known to be held on its own: what
+/// the tests of the switch across joins ask.
+#[cfg(test)]
 #[must_use]
 pub fn switch_across(
     card_episode: f64,
@@ -132,18 +140,45 @@ pub fn switch_across(
     part_way: &[f64],
     joins: &[crate::offer::joined::Join],
 ) -> SwitchEpisode {
-    let episode = switch_episode(card_episode, own, cap, part_way);
-    let (first, at) = match (episode, own) {
-        // The pick's own place, opened as Continue opens it.
-        (Some(_), Some(own)) => {
-            let continued = crate::offer::steps_joined::steps_across(
-                &continue_ask(own, cap, part_way.contains(&own)),
-                joins,
-            );
-            (continued.steps.resume.episode, continued.resume_at)
+    switch_among(card_episode, own, cap, part_way, joins, &[])
+}
+
+/// Where a switch from the card's `card_episode` opens the pick, its
+/// own row at `own`, across `joins`, the files the pick's switched-on
+/// sources keep as holding two episodes, with `alone` the later
+/// episodes of those files a switched-on source is known to hold on
+/// its own ([`crate::offer::steps_joined::alone_for`]).
+#[must_use]
+pub fn switch_among(
+    card_episode: f64,
+    own: Option<f64>,
+    cap: Option<u32>,
+    part_way: &[f64],
+    joins: &[crate::offer::joined::Join],
+    alone: &[u32],
+) -> SwitchEpisode {
+    // The files a step reads: none holding a later episode a source is
+    // known to hold alone, which is opened on its own.
+    let stepped = crate::offer::joined::standing(joins, alone);
+    // Continue for the pick's own row, across the joins.
+    let continued = own.map(|own| {
+        let asked = continue_ask(own, cap, part_way.contains(&own));
+        crate::offer::steps_joined::steps_across(&asked, &stepped)
+    });
+    // Where Continue opens an episode on its own, that episode: the
+    // rule's, or past a file from an extra finished beside it. Where it
+    // opens a file at a later episode, the rule's: that later episode.
+    let episode = match continued {
+        Some(continued) if continued.resume_at.is_none() => {
+            Some(continued.steps.resume.episode).filter(|place| *place > card_episode)
         }
+        _ => switch_episode(card_episode, own, cap, part_way),
+    };
+    let (first, at) = match (episode, continued) {
+        // The pick's own place, opened as Continue opens it.
+        (Some(_), Some(continued)) => (continued.steps.resume.episode, continued.resume_at),
         // The card's place, in the file of the pick that holds it.
-        _ => crate::offer::joined::opened_at(joins, card_episode),
+        _ => crate::offer::joined::opened_at(&stepped, card_episode),
     };
     // The video the play asks for is the file that begins at `first`,
     // when a source keeps one as holding the episodes after it too.
@@ -203,16 +238,19 @@ pub async fn plan(state: &Arc<AppState>, args: &SwitchArgs) -> Result<SwitchEpis
                 version: args.version.clone(),
                 ..ShowAsk::default()
             };
-            crate::offer::steps_joined::kept_for(state, &seated, &asked)
+            let kept = crate::offer::steps_joined::kept_for(state, &seated, &asked);
+            let alone = crate::offer::steps_joined::alone_for(state, &seated, &asked, &kept);
+            (kept, alone)
         }
-        Mode::Legacy => Vec::new(),
+        Mode::Legacy => (Vec::new(), Vec::new()),
     };
-    Ok(switch_across(
+    Ok(switch_among(
         args.episode,
         own,
         args.episode_count,
         &args.part_way,
-        &joins,
+        &joins.0,
+        &joins.1,
     ))
 }
 

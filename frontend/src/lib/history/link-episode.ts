@@ -11,34 +11,44 @@ import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { StepsBook } from '$lib/availability/steps-book.svelte';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import type { LinkOffer } from './link-offer';
+import { pickerUnit, type PickerUnit } from './link-unit';
 
 export class OfferEpisode {
 	// Where the offer's card goes on Continue, as the backend answers it.
 	#steps: StepsBook;
 	// Whether an episode of a show was left part-way, as the card asks.
 	#leftPartWay: ((kitsuId: string, episode: number) => boolean) | undefined;
+	// The audio and copy the surface asks the show's steps in.
+	#stepsAs: ((kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>) | undefined;
 
 	constructor(
 		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
+		stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>,
 		leftPartWay?: (kitsuId: string, episode: number) => boolean
 	) {
 		this.#steps = new StepsBook(ask);
+		this.#stepsAs = stepsAs;
 		this.#leftPartWay = leftPartWay;
 	}
 
 	/** Ask where a Continue click on the card of `offer` goes — with
 	 *  the guessed show's count, as the card's own click does before its
-	 *  cap is measured, and whether the row's episode of that show was
+	 *  cap is measured, naming the show and the audio and copy the
+	 *  surface asks it in, so the files the sources keep are read as the
+	 *  click reads them, and whether the row's episode of that show was
 	 *  left part-way, as the card asks it — settling once that is
 	 *  answered. */
 	ask(offer: LinkOffer | null): Promise<void> {
 		if (offer) {
+			const show = offer.current.id;
 			const last = parseHistoryEpisode(offer.entry.ep_no);
 			this.#steps.update({
 				offer: {
 					cap: offer.current.episode_count,
 					last_watched: last,
-					left_part_way: last !== null && (this.#leftPartWay?.(offer.current.id, last) ?? false)
+					left_part_way: last !== null && (this.#leftPartWay?.(show, last) ?? false),
+					kitsu_id: show,
+					...this.#stepsAs?.(show)
 				}
 			});
 		}
@@ -50,6 +60,32 @@ export class OfferEpisode {
 	 *  answered. */
 	now(shown: number | null): number | undefined {
 		return shown ?? this.#steps.now('offer')?.resume.episode;
+	}
+
+	/** {@link ask} again for `offer`, as the picker opens: nothing to
+	 *  wait for when the answer to the ask as it is now is in hand,
+	 *  else the ask settling. Settled and failed again, {@link now}
+	 *  names none: the picker opens naming none and asks once more as
+	 *  it reads its candidates, which say they failed if that fails
+	 *  too, as on an arrival whose ask failed. */
+	reasked(offer: LinkOffer): Promise<void> | undefined {
+		const asked = this.ask(offer);
+		return this.now(null) === undefined ? asked : undefined;
+	}
+
+	/** The video {@link now} starts for `offer`, its last episode as the
+	 *  surface reads it (`lastOf`, $lib/history/link-unit): its range and
+	 *  last episode when it holds several, none otherwise, with no offer
+	 *  or while the episode is not known. */
+	unit(
+		offer: LinkOffer | null,
+		shown: number | null,
+		lastOf?: (kitsuId: string, episode: number) => number | null
+	): PickerUnit {
+		const episode = offer ? this.now(shown) : undefined;
+		const last =
+			offer && episode !== undefined && lastOf ? lastOf(offer.current.id, episode) : null;
+		return pickerUnit(episode, last);
 	}
 
 	/** {@link now} as the picker names it: empty while it is not

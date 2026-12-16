@@ -282,3 +282,58 @@ describe('labelEpisode', () => {
 		);
 	});
 });
+
+describe('computePlayLabel — a video that holds several episodes', () => {
+	// The page's tiles keep 1 and 2 as one video: Play names it as one,
+	// as the tile does.
+	const unitLast = (episode: number) => (episode === 1 ? 2 : null);
+
+	it('names the range where the episode Play opens starts the video', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '2' },
+				defaultEpisode: 1,
+				leftPartWay: true,
+				unitLast
+			})
+		).toEqual({ kind: 'resume', episode: 1, range: '1–2' });
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '1' },
+				defaultEpisode: 1,
+				unitLast
+			})
+		).toEqual({ kind: 'replay', episode: 1, range: '1–2' });
+	});
+
+	it('names the episode alone where the video holds it alone, or nothing is read', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '2' },
+				defaultEpisode: 3,
+				unitLast
+			})
+		).toEqual({ kind: 'resume', episode: 3 });
+		expect(
+			computePlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '2' }, defaultEpisode: 1 })
+		).toEqual({ kind: 'resume', episode: 1 });
+	});
+
+	it('names a range exactly when the video goes past its episode', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 50 }), fc.integer({ min: 0, max: 3 }), (ep, more) => {
+				const state = computePlayLabel({
+					isSingleVideo: false,
+					resumeEntry: { ep_no: String(ep + 10) },
+					defaultEpisode: ep,
+					unitLast: (e) => (e === ep && more > 0 ? ep + more : null)
+				});
+				const range = state && 'range' in state ? state.range : undefined;
+				expect(range).toBe(more > 0 ? `${ep}–${ep + more}` : undefined);
+			})
+		);
+	});
+});

@@ -5800,8 +5800,8 @@
 			switchAt={formatTime(switchStepNow.seconds)}
 			switchEpisode={String(switchFrom.episode)}
 			switchRange={switchStepNow.range}
-			playingRange={pickerRange}
-			playingLast={pickerLast}
+			unitRange={pickerRange}
+			unitLast={pickerLast}
 			switchOwn={switchStepNow.own}
 			shown={detail}
 			onSwitch={async () => {

@@ -4,18 +4,28 @@
 //! A page's ask may name the show and the audio it plays in, and the
 //! player's the last episode its file covers, as its play told it
 //! ([`ShowAsk`]). In the video sources' mode the route reads the files
-//! the show's switched-on sources keep as joined, and answers across
-//! them ([`steps_across`]):
+//! the show's switched-on sources keep as joined, but a file holding a
+//! later episode a switched-on source is known to hold on its own
+//! ([`stepped`]), and answers across them ([`steps_across`]); so the
+//! steps below that land in such a file land on that episode instead:
 //!
 //! - **On, and auto-play**, go past the file playing as far as its play
 //!   said (`covers`), over another source's file that holds its
 //!   episode: one its play found holding the episode alone (`covers`
 //!   the episode itself) steps onto the next. A play that said nothing
 //!   steps on as without joins: its file may hold its episode alone.
+//!   From an episode no kept file holds, an extra beside them (1.5
+//!   beside a file of 1 and 2), a step that would land inside a file
+//!   goes past it, to 3, as Back from 3 goes onto the file: 2 plays in
+//!   the file, opened by the viewer, even where another source lists 2
+//!   apart. With nothing after the file the step is closed, as at a
+//!   show's end.
 //! - **Back** onto an episode inside a joined file goes to the file.
 //! - **Continue**, the last episode finished, goes on as without joins:
 //!   finishing a file that holds several records the last of them, so
-//!   the history is read as saying how far the file watched went. Left part-way, it
+//!   the history is read as saying how far the file watched went. From
+//!   an extra beside a file, it goes past the file as Next does, or
+//!   with nothing after it plays the extra again. Left part-way, it
 //!   opens the same file, from where it was left; a place saved inside
 //!   a joined file opens that file where the episode begins
 //!   ([`ShowSteps::resume_at`]).
@@ -29,7 +39,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::joined::{next_past, opened_at, previous_onto, together, Join};
+use super::joined::{next_across, opened_at, previous_onto, together, Join};
 use super::resume::{extra_numbers, step_allowed, Around, Step};
 use super::steps::{steps, Ask, Steps};
 
@@ -198,10 +208,11 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
 }
 
 /// `around`, the steps without joins from `playing`: on past `on`, the
-/// file playing as far as its play said, and back onto any of `back`,
-/// every file kept besides.
+/// file playing as far as its play said, or, from an episode no file
+/// of `back` holds, past any of them ([`next_across`]); and back onto
+/// any of `back`, every file kept besides.
 fn across(around: Around, playing: f64, ask: &Ask, (on, back): (&[Join], &[Join])) -> Around {
-    let next = next_past(on, playing, around.next.episode);
+    let next = next_across(on, back, playing, around.next.episode);
     let previous = previous_onto(back, around.previous.episode);
     let extras = extra_numbers(&ask.extras);
     Around {
@@ -231,10 +242,26 @@ fn resumed(ask: &Ask, plain: f64, joins: &[Join]) -> (f64, Option<u32>) {
     // file watched, so the next is still to watch, whatever file a
     // source keeps it in.
     let moved_on = !ask.left_part_way && ask.last_watched.is_some_and(|last| last != plain);
-    if moved_on {
-        return (plain, None);
+    match ask.last_watched {
+        Some(last) if moved_on => (past_from_extra(last, plain, ask.cap, joins), None),
+        _ => opened_at(joins, plain),
     }
-    opened_at(joins, plain)
+}
+
+/// Continue's `plain` after `last` finished, across `joins`: from an
+/// episode no file holds (an extra listed beside them), past the file
+/// `plain` lands inside, as Next goes ([`next_across`]); with nothing
+/// after that file under `cap`, `last` again, as a show's last episode
+/// is watched again. Otherwise `plain`.
+fn past_from_extra(last: f64, plain: f64, cap: Option<u32>, joins: &[Join]) -> f64 {
+    let past = next_across(&[], joins, last, plain);
+    if past == plain {
+        plain
+    } else if cap.is_some_and(|cap| past > f64::from(cap)) {
+        last
+    } else {
+        past
+    }
 }
 
 /// `episode` as a whole episode's number, when it is one.
@@ -254,24 +281,9 @@ fn whole(episode: Option<f64>) -> Option<u32> {
 /// route reads only what this machine keeps.
 pub const HOLE_RECHECK_SECS: u32 = 60;
 
-/// `answer` with Next and auto-play stopped at a plain hole: the step
-/// on is closed when it is a whole episode `hole` says nobody has, and
-/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
-/// stops; nothing is skipped.
-#[must_use]
-pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
-    if let Some(around) = answer.steps.around.as_mut() {
-        if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
-            around.next.open = false;
-            answer.recheck_in = Some(HOLE_RECHECK_SECS);
-        }
-    }
-    answer
-}
-
 #[path = "steps_joined_read.rs"]
 mod read;
-pub use read::{answers, kept_for};
+pub use read::{alone_for, answers, kept_for, stepped, stopped_at_hole};
 
 #[cfg(test)]
 #[path = "steps_joined_test.rs"]

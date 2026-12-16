@@ -15,6 +15,7 @@ import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
 import { OfferEpisode } from './link-episode';
+import type { PickerUnit } from './link-unit';
 
 export class LinkPicker {
 	offer = $state<LinkOffer | null>(null);
@@ -29,8 +30,9 @@ export class LinkPicker {
 	 *  — or null when it named none. */
 	protected shownEpisode = $state<number | null>(null);
 	/** The episode the offer's card plays on, as the backend answers
-	 *  it: asked before the offer shows, so it is never drawn without
-	 *  one. */
+	 *  it: asked before the offer shows, and again as the picker opens
+	 *  naming none, so it is drawn with one unless the backend could not
+	 *  answer. */
 	protected readonly episodes: OfferEpisode;
 
 	#pickerDeps: LinkDeps;
@@ -40,7 +42,7 @@ export class LinkPicker {
 
 	constructor(deps: LinkDeps) {
 		this.#pickerDeps = deps;
-		this.episodes = new OfferEpisode(deps.steps, deps.leftPartWay);
+		this.episodes = new OfferEpisode(deps.steps, deps.stepsAs, deps.leftPartWay);
 	}
 
 	/** What the chosen show would be worth a second look for, as the
@@ -56,6 +58,13 @@ export class LinkPicker {
 	 *  answered it. None while that is not answered. */
 	get episode(): string {
 		return this.offer ? this.episodes.label(this.shownEpisode) : '';
+	}
+
+	/** The video the card's episode starts, as the surface reads it
+	 *  ($lib/history/link-unit): its range and last episode when it holds
+	 *  several, none otherwise or while the episode is not known. */
+	get unit(): PickerUnit {
+		return this.episodes.unit(this.offer, this.shownEpisode, this.#pickerDeps.unitLast);
 	}
 
 	/** Begin the reads of an arrival, cancelling those of the one before. */

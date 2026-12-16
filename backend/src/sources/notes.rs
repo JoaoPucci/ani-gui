@@ -112,7 +112,7 @@ mod spot;
 
 #[path = "notes_anywhere.rs"]
 mod anywhere;
-pub use anywhere::not_there_anywhere;
+pub use anywhere::{anywhere, not_there_anywhere};
 pub use spot::{note_bad, note_length, note_not_there_spot, note_subtitles, read, Spot};
 
 /// The key of a note row: the episode within `at`, where a source
@@ -177,9 +177,10 @@ fn change(
     } else {
         keep(pool, key, source, &notes);
     }
-    // Only a hole is read by the steps route. Counted once written, so
-    // no response says the new count while the old row is still read.
-    crate::sources::kept_revision::moved_if(notes.not_there_at != was.not_there_at);
+    // A hole and a file's length are what the steps route reads
+    // (`crate::offer::steps_joined`). Counted once written, so no
+    // response says the new count while the old row is still read.
+    crate::sources::kept_revision::moved_if(anywhere::steps_read_moved(&was, &notes));
 }
 
 /// Note that `scope`'s source has nothing for `episode`, as of `now`,

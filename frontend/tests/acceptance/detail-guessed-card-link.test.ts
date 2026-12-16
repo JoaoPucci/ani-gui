@@ -50,7 +50,6 @@ import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
 import { savePosition } from '../../src/lib/play/watch-position';
-import { factsSeen } from '../../src/lib/availability/steps-facts';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
@@ -64,6 +63,7 @@ import type {
 import { availabilityAnswer } from '../answers';
 import { forgetNavigationListeners, startNavigation } from './navigation';
 import { fakeSteps } from '../../src/test/steps-fake';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 import type { StepsAnswers, StepsAsks } from '../../src/lib/availability/steps';
 
 type EsHandler = (ev: MessageEvent) => void;
@@ -516,6 +516,217 @@ describe('the episode the picker names, for a row left part-way', () => {
 	}
 });
 
+describe('the picker of a page whose Continue starts a video of several', () => {
+	// The row saved 5, and the page's Continue offers 6. With the video
+	// sources on, the show's sources keep 6 and 7 as one video, which
+	// the page draws as one tile: the picker names that video, and
+	// measures a pick's count against its last episode. A show listing
+	// six episodes has 6, which the backend measured against, but not 7.
+	const SHORT = '13300';
+	const SHORT_TITLE = 'Black Clover Shorts';
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveJoined(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		const short = { ...kitsuRef(SHORT, SHORT_TITLE, 6), start_date: '2018-01-01' };
+		server.use(
+			http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+				const { query } = (await request.json()) as { query: string };
+				if (query === TITLE)
+					return HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), show(RIGHT), short]);
+				return HttpResponse.json<KitsuAnimeRef[]>([]);
+			}),
+			http.get(`${API_BASE}/api/kitsu/anime/${SHORT}`, () =>
+				HttpResponse.json<KitsuAnimeRef>(short)
+			),
+			http.post(`${API_BASE}/api/availability`, () => {
+				const plain = availabilityAnswer({
+					available: true,
+					episode_count: 26,
+					extra_episodes: [],
+					episode_count_approximate: false
+				});
+				if (!on) return HttpResponse.json<AvailabilityResponse>(plain);
+				return HttpResponse.json<AvailabilityResponse>({
+					...plain,
+					known_upto: 26,
+					also_playable: [],
+					withheld: [],
+					joined: [{ first: 6, last: 7, secs: 2880 }],
+					pending: false,
+					revision: 'r1'
+				} as AvailabilityResponse);
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function openPicker() {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+	}
+
+	async function pickTheShorts() {
+		const row = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('dialog li button')).find((b) =>
+				(b.textContent ?? '').includes(SHORT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the shorts among the candidates');
+		row()!.click();
+		await until(() => button(m.detail_link_confirm_button()) !== null, 'the answer');
+	}
+
+	it('with the switch on, names the video as one and warns of a pick short of its last episode', async () => {
+		serveJoined(true);
+		await openPicker();
+		const dialog = () => target.querySelector('dialog')!;
+		await until(
+			() =>
+				(dialog().textContent ?? '').includes(
+					m.detail_link_dialog_body_range({ range: '6–7', title: TITLE })
+				),
+			`the picker naming the video as one: ${dialog().textContent}`
+		);
+		await pickTheShorts();
+		expect(dialog().textContent).toContain(
+			m.detail_link_warning_episodes({ range: '6–7', count: '6' })
+		);
+	});
+
+	// The special's own listing, played to episode 5 and recorded as
+	// the page's show: the page's Play continues it, at 6.
+	const PLAYED_SPECIAL: HistoryEntry = {
+		ep_no: '5',
+		id: 'listing:black-clover-special-1',
+		title: GUESS_TITLE,
+		kitsu_id: GUESS
+	};
+
+	it('with the switch on, its Play names the video as one, as its tile does', async () => {
+		serveJoined(true);
+		rows = [...rows, PLAYED_SPECIAL];
+		await openShowPage(GUESS);
+		await until(
+			() => button(m.detail_play_button_resume_range({ range: '6–7' })) !== null,
+			'Play naming episodes 6–7'
+		);
+	});
+
+	it('with the switch off, its Play names episode 6', async () => {
+		serveJoined(false);
+		rows = [...rows, PLAYED_SPECIAL];
+		await openShowPage(GUESS);
+		await until(
+			() => button(m.detail_play_button_resume({ episode: '6' })) !== null,
+			'Play naming episode 6'
+		);
+	});
+
+	it('with the switch off, names episode 6 and gives no warning of a show that lists it', async () => {
+		serveJoined(false);
+		await openPicker();
+		const dialog = () => target.querySelector('dialog')!;
+		expect(dialog().textContent).toContain(
+			m.detail_link_dialog_body({ episode: '6', title: TITLE })
+		);
+		await pickTheShorts();
+		expect(dialog().querySelector('.ls-warnings')).toBeNull();
+	});
+});
+
+describe('the episode the picker names for a row the page does not resume', () => {
+	// The page resumes another row, one the special's own listing
+	// recorded, so the picker asks where the card's Continue goes itself.
+	// The card's row finished the extra 6.5, which a source lists beside
+	// a file it keeps, in the sub, as holding 6 and 7: on from 6.5 is 7,
+	// inside that file. The steps route reads the file only for an ask
+	// naming the show, in the audio it names (the sub when it names
+	// none), for the numbered copy, and the card's own Continue names
+	// it: with the switch on it goes past the file, to 8, and the picker
+	// names 8 too. With the switch off, or in the dub, 7.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveRows(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`unresumed-${on}-before`);
+		factsSeen(`unresumed-${on}`);
+		rows = [
+			{ ep_no: '6.5', id: CARD, title: TITLE },
+			{ ep_no: '2', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				const steps = fakeSteps(body.asks).map((answer, i) => {
+					const ask = body.asks[i];
+					const past =
+						on &&
+						ask.kitsu_id === GUESS &&
+						ask.mode !== 'dub' &&
+						(ask.version == null || ask.version === 'standard') &&
+						ask.last_watched === 6.5;
+					return past ? { ...answer, resume: { ...answer.resume, episode: 8 } } : answer;
+				});
+				return HttpResponse.json<StepsAnswers>({ steps });
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function pickerBody(): Promise<string> {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+		await until(() => /\d/.test(dialog()), 'the episode named');
+		return dialog();
+	}
+
+	it('with the switch on, names the episode past the file, as the card’s Continue does', async () => {
+		serveRows(true);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '8', title: TITLE }));
+	});
+
+	it('with the switch on and the page in the dub, names the episode after the extra, the file kept in the sub alone', async () => {
+		// The page's own audio is the dub: the picker asks where the row's
+		// Continue goes in it, and the file kept in the sub is not read.
+		rememberAudio(GUESS, 'dub');
+		serveRows(true);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
+	});
+
+	it('with the switch off, names the episode after the extra', async () => {
+		serveRows(false);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
+	});
+});
+
 describe('the picker, by keyboard and while it links', () => {
 	it('gives focus back to Change when closed', async () => {
 		await openShowPage(GUESS, { guessed: CARD });
@@ -719,13 +930,25 @@ describe('the change-show picker, opened while the page goes', () => {
 		let asked = 0;
 		forgetNavigationListeners();
 		server.use(
+			// The source lists 24 of Kitsu's 26: the page counts 24, the
+			// picker's own question Kitsu's 26.
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: 24,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			),
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 				const body = (await request.json()) as StepsAsks;
 				// Where the page's Continue goes, once the show's count is
-				// in: only that is held. The page's ask names the show; the
-				// picker's own ask, for the card's row, names its episode,
-				// the guessed show's count and whether it was left part-way.
-				if (body.asks.some((a) => a.kitsu_id === GUESS && a.cap !== null && a.cap !== undefined)) {
+				// in: only that is held. Both questions name the show, its
+				// audio and the row's episode; the page's counts the show as
+				// the page does.
+				if (body.asks.some((a) => a.kitsu_id === GUESS && a.cap === 24)) {
 					asked += 1;
 					await held;
 				}

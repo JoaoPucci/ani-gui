@@ -6,6 +6,7 @@
  */
 
 import { parseHistoryEpisode } from '$lib/play/episode-number';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 
 /**
  * Single-video detection. True for shows whose detail page should
@@ -59,8 +60,8 @@ export type PlayLabelState =
 	| { kind: 'watch' }
 	| { kind: 'watch_again' }
 	| { kind: 'episode_one' }
-	| { kind: 'resume'; episode: number }
-	| { kind: 'replay'; episode: number }
+	| { kind: 'resume'; episode: number; range?: string | null }
+	| { kind: 'replay'; episode: number; range?: string | null }
 	| { kind: 'continue' };
 
 /**
@@ -89,6 +90,10 @@ export function computePlayLabel(args: {
 	resumeEntry: { ep_no: string } | null | undefined;
 	defaultEpisode: number | null;
 	leftPartWay?: boolean;
+	/** The last episode of the video `episode` starts, when it holds the
+	 *  episodes after it too ($lib/availability/episode-joins); null
+	 *  when it holds `episode` alone. */
+	unitLast?: (episode: number) => number | null;
 }): PlayLabelState | null {
 	const { isSingleVideo, resumeEntry, defaultEpisode, leftPartWay = false } = args;
 	if (isSingleVideo) {
@@ -100,10 +105,10 @@ export function computePlayLabel(args: {
 	// that names it is not known.
 	if (defaultEpisode === null) return null;
 	const last = parseHistoryEpisode(resumeEntry.ep_no);
-	if (!leftPartWay && last !== null && defaultEpisode === last) {
-		return { kind: 'replay', episode: defaultEpisode };
-	}
-	return { kind: 'resume', episode: defaultEpisode };
+	const kind = !leftPartWay && last !== null && defaultEpisode === last ? 'replay' : 'resume';
+	// The video Play opens, named as one where it holds several.
+	const range = unitRange(playingUnit(defaultEpisode, args.unitLast?.(defaultEpisode) ?? null));
+	return range ? { kind, episode: defaultEpisode, range } : { kind, episode: defaultEpisode };
 }
 
 /**

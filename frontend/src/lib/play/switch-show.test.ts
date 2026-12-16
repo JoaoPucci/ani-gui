@@ -332,7 +332,7 @@ describe('switching to the picked show', () => {
 
 	describe('across a file that holds two episodes', () => {
 		// The pick's sources keep episode 1's file as holding 2 too, 2
-		// beginning 1440 s in, and nothing holds 2 on its own.
+		// beginning 1440 s in, and a place in 2 opens in that file.
 		const OPENS = { episode: 1, at: 1440 };
 
 		it("opens the pick's own place in that file, keeping it as Continue does", async () => {

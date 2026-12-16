@@ -22,10 +22,34 @@ describe('OfferEpisode', () => {
 		const episode = new OfferEpisode(ask);
 		expect(episode.label(null)).toBe('');
 		await episode.ask(offer(28));
-		expect(ask.mock.calls[0][0]).toEqual([{ cap: 28, last_watched: 4, left_part_way: false }]);
+		expect(ask.mock.calls[0][0]).toEqual([
+			{ cap: 28, last_watched: 4, left_part_way: false, kitsu_id: '7' }
+		]);
 		expect(episode.now(null)).toBe(5);
 		expect(episode.label(null)).toBe('5');
 		expect(episode.number(null)).toBe(5);
+	});
+
+	it('names the guessed show, and the audio and copy its surface asks in, as a Continue click does', async () => {
+		// With the video sources on, the steps route reads the files the
+		// sources keep only for an ask naming the show, in the audio it
+		// names, for the numbered copy: the card's Continue names them, so a
+		// row finished at an extra beside a file of several episodes goes
+		// past the file, and so must the picker's episode.
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const stepsAs = vi.fn((id: string) => (id === '7' ? { mode: 'dub', version: 'uncut' } : {}));
+		const episode = new OfferEpisode(ask, stepsAs);
+		await episode.ask(offer(28));
+		expect(ask.mock.calls[0][0]).toEqual([
+			{
+				cap: 28,
+				last_watched: 4,
+				left_part_way: false,
+				kitsu_id: '7',
+				mode: 'dub',
+				version: 'uncut'
+			}
+		]);
 	});
 
 	it('takes the episode the surface named over the answer', async () => {
