@@ -150,6 +150,37 @@ describe('the episode the picker names', () => {
 		]);
 	});
 
+	it('opens only once the episode it names is answered, and asks nothing again for an unchanged ask', async () => {
+		let mode = 'sub';
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map((a) => ({
+				resume: { episode: a.mode === 'dub' ? 11 : 9 },
+				download: { from: 1, to: 12 }
+			}));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		// The same audio as the arrival's: nothing is asked again.
+		await s.start();
+		expect(s.episode).toBe('9');
+		expect(steps).toHaveBeenCalledTimes(1);
+		s.cancel();
+		// Another: the picker is not drawn naming no episode while the
+		// answer is out.
+		mode = 'dub';
+		const opening = s.start();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(s.open && s.episode === '').toBe(false);
+		release();
+		await opening;
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('11');
+	});
+
 	it("is the backend's answer for the row's Continue, asked with the guessed show and its count", async () => {
 		const steps = vi.fn(
 			async (asks: StepsAsk[]): Promise<Steps[]> =>

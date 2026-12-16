@@ -608,7 +608,11 @@ describe('the episode the picker names for a row the page does not resume', () =
 				const steps = fakeSteps(body.asks).map((answer, i) => {
 					const ask = body.asks[i];
 					const past =
-						on && ask.kitsu_id === GUESS && ask.mode !== 'dub' && ask.last_watched === 5.5;
+						on &&
+						ask.kitsu_id === GUESS &&
+						ask.mode !== 'dub' &&
+						(ask.version == null || ask.version === 'standard') &&
+						ask.last_watched === 5.5;
 					return past ? { ...answer, resume: { ...answer.resume, episode: 8 } } : answer;
 				});
 				return HttpResponse.json<StepsAnswers>({ steps });
@@ -635,6 +639,15 @@ describe('the episode the picker names for a row the page does not resume', () =
 		serveRows(true);
 		const body = await pickerBody();
 		expect(body).toContain(m.detail_link_dialog_body({ episode: '8', title: TITLE }));
+	});
+
+	it('with the switch on and the page in the dub, names the episode after the extra, the file kept in the sub alone', async () => {
+		// The page's own audio is the dub: the picker asks where the row's
+		// Continue goes in it, and the file kept in the sub is not read.
+		rememberAudio(GUESS, 'dub');
+		serveRows(true);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 	});
 
 	it('with the switch off, names the episode after the extra', async () => {
