@@ -536,6 +536,71 @@ describe('the episode the picker names', () => {
 	});
 });
 
+describe('Change, before the page knows what Play opens', () => {
+	// Play is not offered until the source's count is in, nor while
+	// what has aired is read: Change waits for the same, so the episode
+	// it names is the one Play goes on to name, not one from Kitsu's
+	// count alone.
+	async function pressedEarly(held: Promise<void>, release: () => void): Promise<string> {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		const change = button(m.detail_link_change())!;
+		expect(change.disabled).toBe(true);
+		change.click();
+		// Long enough for a picker to open (the others here open within
+		// a few ticks); the held answer keeps the page from settling.
+		await new Promise((r) => setTimeout(r, 200));
+		expect(target.querySelector('dialog')).toBeNull();
+		release();
+		await held;
+		await until(() => !button(m.detail_link_change())!.disabled, 'Change offered');
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		return target.querySelector('dialog')!.textContent ?? '';
+	}
+
+	it('waits for the source’s count', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async () => {
+				await held;
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: 5,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				);
+			})
+		);
+		const text = await pressedEarly(held, release);
+		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+	});
+
+	it('waits for what has aired of a show still airing', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+				HttpResponse.json<KitsuAnimeRef>({ ...show(String(params.id)), status: 'current' })
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/:id`, async () => {
+				await held;
+				return HttpResponse.json<AiringStatus>({
+					aired: 5,
+					next_episode: 6,
+					next_airing_at: null,
+					upcoming: []
+				});
+			})
+		);
+		const text = await pressedEarly(held, release);
+		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+	});
+});
+
 describe('the picker, by keyboard and while it links', () => {
 	it('gives focus back to Change when closed', async () => {
 		await openShowPage(GUESS, { guessed: CARD });
