@@ -83,7 +83,6 @@
 		playStream,
 		settingsGet,
 		watchedAtAll,
-		type AiringStatus,
 		type Config,
 		type CreateSessionResponse,
 		type Handoff,
@@ -133,7 +132,7 @@
 	import { createWarmWatch, warmContinueStrip } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
-	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
+	import { createContinueAiring, rowsOfShow } from '$lib/history/continue-airing.svelte';
 	import { resumeCap } from '$lib/detail/episode-caps';
 	import { kitsuEntryGone, resolveKitsuMatchWithTrust } from '$lib/history/match';
 	import { createRowTrust } from '$lib/history/row-trust';
@@ -315,11 +314,6 @@
 	// the provider's truthful count, not Kitsu's sometimes-stale announced
 	// total). Falls back to match?.episode_count when absent.
 	let historyPlayableCounts = $state<Record<string, number>>({});
-	// What is known of each show's airing, keyed by Kitsu id, with the
-	// floor its cards' pages proved: an airing show's card stops at the
-	// aired count, as its show page's Continue does
-	// ($lib/history/continue-airing.svelte). Absent: nothing known.
-	let historyAiring = $state<Record<string, AiringStatus | null>>({});
 
 	// Entry ids whose stored cap came from the search hit rather than
 	// the detail fetch. Such a count can run high, so the resume click
@@ -373,15 +367,17 @@
 	// landing after is not fetched either ($lib/refill/refill).
 	const pageReads = beginVisit();
 	onDestroy(pageReads.end);
-	// A show's airing read once for all its cards; what it changes moves
-	// the cards of that show to the episode they offer now.
+	// What is known of each show's airing, with the floor its cards'
+	// pages proved: an airing show's card stops at the aired count, as
+	// its show page's Continue does, and waits briefly for a first answer
+	// ($lib/history/continue-airing.svelte). Read once for all a show's
+	// cards; what it changes moves them to the episode they offer now.
 	const continueAiring = createContinueAiring({
 		read: (id, opts) => airingGet(id, opts),
 		signal: pageReads.signal,
 		onChange: (kitsuId) => {
-			historyAiring = { ...historyAiring, [kitsuId]: continueAiring.airing(kitsuId) };
-			for (const [id, m] of Object.entries(historyMatches))
-				if (m?.id === kitsuId) rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
+			for (const [id, m] of rowsOfShow(historyMatches, kitsuId))
+				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
 		}
 	});
 	const rowReady = makeContinueRowReadyHandler({
@@ -393,6 +389,7 @@
 			if (m) continueAiring.want(m);
 		},
 		airingFor: (kitsuId) => continueAiring.airing(kitsuId),
+		held: (m) => continueAiring.held(m),
 		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
@@ -1718,7 +1715,11 @@
 		headerActions={continueActions}
 	>
 		{#each dedupedHistory as entry (entry.id)}
-			{@const match = historyMatches[entry.id]}
+			{@const known = historyMatches[entry.id]}
+			<!-- A card of a show still airing waits, briefly, for its first
+			     schedule, drawn as a card still being matched: it offers no
+			     episode it would take back. -->
+			{@const match = known && continueAiring.held(known) ? undefined : known}
 			{@const handoff = rail?.handoffs[entry.id]}
 			{@const ep = historyEpisodes[entry.id]}
 			{@const target = resolveHistoryEntry(entry, match ?? null)}
@@ -1739,7 +1740,7 @@
 				resumeCap(
 					playableCount ?? null,
 					match?.episode_count ?? null,
-					match ? (historyAiring[match.id] ?? null) : null
+					match ? continueAiring.airing(match.id) : null
 				),
 				match ? leftPartWay : undefined
 			)}
