@@ -2000,10 +2000,13 @@
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!playKnown) return;
 		// The episode Play would open, asked for first when it is not in
-		// yet ($lib/navigation/held). A page that resumes no row names
-		// none: the picker asks where the card's line goes, as Play asks.
-		return clickActsOn(actions, resumeEntry ? defaultEpisode() : null, (episode) => {
-			void linkSession.start(episode ?? undefined);
+		// yet ($lib/navigation/held); none when the backend cannot say,
+		// and the picker names none, as Play opens nothing. A page that
+		// resumes no row names none: the picker asks where the card's line
+		// goes, as Play asks.
+		const resumes = resumeEntry !== null;
+		return clickActsOn(actions, resumes ? defaultEpisode() : null, (episode) => {
+			void linkSession.start(resumes ? episode : undefined);
 		});
 	}
 

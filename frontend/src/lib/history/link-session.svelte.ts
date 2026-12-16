@@ -140,8 +140,9 @@ export class LinkSession extends LinkPicker {
 
 	/** Open the picker on the offer's candidates, naming `episode` —
 	 *  the one the surface it opened from names for the card's line
-	 *  ($lib/history/link-picker.svelte.ts) — when given. */
-	async start(episode?: number): Promise<void> {
+	 *  ($lib/history/link-picker.svelte.ts) — when given; `null` when the
+	 *  surface could not name it, and the picker names none. */
+	async start(episode?: number | null): Promise<void> {
 		const offer = this.offer;
 		if (!offer) return;
 		// Named none, where the row's Continue goes is asked again in the
@@ -157,6 +158,7 @@ export class LinkSession extends LinkPicker {
 			if (!this.#openings.stands(opening, offer, this.offer)) return;
 		}
 		this.shownEpisode = episode ?? null;
+		this.namedNone = episode === null;
 		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be

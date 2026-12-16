@@ -31,6 +31,10 @@ export class LinkPicker {
 	 *  — or null when it named none (the show page resuming no row: the
 	 *  picker then asks where the card's line goes as Play would). */
 	protected shownEpisode = $state<number | null>(null);
+	/** The surface could not name the episode it names (the show page,
+	 *  whose Play's question failed): the picker names none, as when its
+	 *  own question fails. */
+	protected namedNone = $state(false);
 	/** The episode the offer's card plays on, as the backend answers
 	 *  it: asked before the offer shows, and again as the picker opens
 	 *  naming none, so it is drawn with one unless the backend could not
@@ -60,14 +64,18 @@ export class LinkPicker {
 	 *  as the backend answered it, the last answer while it is asked
 	 *  again. None while no answer is in. */
 	get episode(): string {
-		return this.offer ? this.episodes.label(this.shownEpisode) : '';
+		return this.offer && !this.namedNone ? this.episodes.label(this.shownEpisode) : '';
 	}
 
 	/** The video the card's episode starts, as the surface reads it
 	 *  ($lib/history/link-unit): its range and last episode when it holds
 	 *  several, none otherwise or while the episode is not known. */
 	get unit(): PickerUnit {
-		return this.episodes.unit(this.offer, this.shownEpisode, this.#pickerDeps.unitLast);
+		return this.episodes.unit(
+			this.namedNone ? null : this.offer,
+			this.shownEpisode,
+			this.#pickerDeps.unitLast
+		);
 	}
 
 	/** Begin the reads of an arrival, cancelling those of the one before. */
@@ -90,7 +98,7 @@ export class LinkPicker {
 		this.failed = false;
 		this.candidates = null;
 		const query = ++this.#query;
-		const known = this.episodes.number(this.shownEpisode);
+		const known = this.namedNone ? null : this.episodes.number(this.shownEpisode);
 		const episode = known instanceof Promise ? await known : known;
 		if (query !== this.#query || this.offer !== offer) return;
 		// Without the episode the card offers, the candidates cannot be
@@ -116,7 +124,7 @@ export class LinkPicker {
 		const asked = ++this.#query;
 		const current = () => asked === this.#query && this.offer === offer;
 		try {
-			const known = this.episodes.number(this.shownEpisode);
+			const known = this.namedNone ? null : this.episodes.number(this.shownEpisode);
 			const episode = known instanceof Promise ? await known : known;
 			if (episode === null) throw new Error('the episode the card offers is not answered');
 			const found = await this.kept((opts) =>
