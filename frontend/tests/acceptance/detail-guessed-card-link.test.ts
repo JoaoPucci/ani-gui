@@ -587,6 +587,46 @@ describe('the episode the picker names, as the page’s Play opens it', () => {
 	}
 });
 
+describe('the picker with no episode to name', () => {
+	// The backend cannot say where the card's line goes: the picker
+	// names no episode, in words that need none.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`says where the history saved the row, with no empty episode, with the switch ${on ? 'on' : 'off'}`, async () => {
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			factsSeen(`no-episode-${on}-before`);
+			factsSeen(`no-episode-${on}`);
+			server.use(
+				http.post(
+					`${API_BASE}/api/availability/steps`,
+					() => new HttpResponse(null, { status: 503 })
+				)
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			button(m.detail_link_change())!.click();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+			await until(
+				() => dialog().includes(m.detail_link_dialog_body_no_episode({ title: TITLE })),
+				`the words without an episode: ${dialog()}`
+			);
+			expect(dialog()).not.toContain(m.detail_link_dialog_body({ episode: '', title: TITLE }));
+		});
+	}
+});
+
 describe('the picker of a page whose Continue starts a video of several', () => {
 	// The row saved 5, and the page's Continue offers 6. With the video
 	// sources on, the show's sources keep 6 and 7 as one video, which

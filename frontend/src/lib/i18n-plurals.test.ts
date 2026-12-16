@@ -57,6 +57,33 @@ const ROWS: Row[] = [
 		}
 	},
 	{
+		message: 'detail_link_warning_episode_no_episode',
+		en: {
+			0: 'Your history is further along, but this show lists 0 episodes.',
+			1: 'Your history is further along, but this show lists 1 episode.',
+			2: 'Your history is further along, but this show lists 2 episodes.'
+		},
+		'pt-BR': {
+			0: 'Seu histórico está mais adiante, mas este anime tem 0 episódios.',
+			1: 'Seu histórico está mais adiante, mas este anime tem 1 episódio.',
+			2: 'Seu histórico está mais adiante, mas este anime tem 2 episódios.'
+		},
+		'es-419': {
+			0: 'Tu historial va más adelante, pero este anime tiene 0 episodios.',
+			1: 'Tu historial va más adelante, pero este anime tiene 1 episodio.',
+			2: 'Tu historial va más adelante, pero este anime tiene 2 episodios.'
+		},
+		ru: {
+			1: 'В истории вы уже дальше, а у этого тайтла эпизодов: 1.',
+			2: 'В истории вы уже дальше, а у этого тайтла эпизодов: 2.',
+			5: 'В истории вы уже дальше, а у этого тайтла эпизодов: 5.',
+			21: 'В истории вы уже дальше, а у этого тайтла эпизодов: 21.',
+			22: 'В истории вы уже дальше, а у этого тайтла эпизодов: 22.',
+			25: 'В истории вы уже дальше, а у этого тайтла эпизодов: 25.',
+			11: 'В истории вы уже дальше, а у этого тайтла эпизодов: 11.'
+		}
+	},
+	{
 		message: 'search_card_eps_suffix',
 		en: { 0: 'eps', 1: 'ep', 2: 'eps' },
 		'pt-BR': { 0: 'eps', 1: 'ep', 2: 'eps' },

@@ -248,3 +248,24 @@ describe("the switch step's line", () => {
 		expect(switchHint({ episode: '2', time: '1:14', to: series, own: 'pending' })).toBe('');
 	});
 });
+
+describe("the picker's words off the player with no episode to name", () => {
+	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
+
+	it('say where the history saved the row, without an episode', () => {
+		// The backend could not say where the card's Continue goes: the
+		// words name no episode rather than "at episode ." with none.
+		expect(listBody({ playing: false, episode: '', savedTitle: 'X', current: series })).toBe(
+			m.detail_link_dialog_body_no_episode({ title: 'X' })
+		);
+		expect(listBody({ playing: false, episode: '', savedTitle: 'X', current: null })).toBe(
+			m.detail_link_dialog_body_no_episode({ title: 'X' })
+		);
+	});
+
+	it('warn of a pick short of the history without naming an episode', () => {
+		expect(episodeWarning({ playing: false, episode: '', count: '13', range: null })).toBe(
+			m.detail_link_warning_episode_no_episode({ count: '13' })
+		);
+	});
+});

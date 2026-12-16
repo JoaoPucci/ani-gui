@@ -8,6 +8,7 @@ import { m } from '$lib/paraglide/messages';
 import { LinkSession, type LinkNotice, type LinkSessionDeps } from './link-session.svelte';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { ruleDeps } from '../../test/link-rules-fake';
+import { listBody } from './link-dialog-state';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
@@ -324,13 +325,18 @@ describe('the episode the picker names', () => {
 		expect(signals[0]?.aborted).toBe(true);
 	});
 
-	it('names no episode when the backend cannot be asked, and reads no candidates', async () => {
+	it('names no episode when the backend cannot be asked, in words that need none, and reads no candidates', async () => {
 		const f = fake({ steps: () => Promise.reject(new Error('sidecar gone')) });
 		const candidates = vi.spyOn(f.deps, 'candidates');
 		const s = new LinkSession(f.deps);
 		await s.arrive(CARD.id, GUESS);
 		expect(s.episode).toBe('');
 		await s.start();
+		// The picker's words, as the show page draws them: no "at episode"
+		// left with nothing after it.
+		expect(
+			listBody({ playing: false, episode: s.episode, savedTitle: CARD.title, current: null })
+		).toBe(m.detail_link_dialog_body_no_episode({ title: CARD.title }));
 		expect(candidates).not.toHaveBeenCalled();
 		expect(s.failed).toBe(true);
 	});
