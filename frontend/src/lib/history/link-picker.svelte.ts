@@ -44,7 +44,9 @@ export class LinkPicker {
 
 	/** The episode the card offers, as the card, the breadcrumb and the
 	 *  player show it: the one the surface named, else the one a
-	 *  Continue click plays for the row's guessed show. */
+	 *  Continue click plays for the row's guessed show — the row's own
+	 *  episode again when it was left part-way, as the card's Continue
+	 *  reopens it. */
 	get episode(): string {
 		return this.offer ? String(this.#episodeNumber(this.offer)) : '';
 	}
@@ -52,7 +54,12 @@ export class LinkPicker {
 	#episodeNumber(offer: LinkOffer): number {
 		return (
 			this.shownEpisode ??
-			continueEpisode(offer.current.id, offer.entry.ep_no, offer.current.episode_count)
+			continueEpisode(
+				offer.current.id,
+				offer.entry.ep_no,
+				offer.current.episode_count,
+				this.#pickerDeps.leftPartWay
+			)
 		);
 	}
 
