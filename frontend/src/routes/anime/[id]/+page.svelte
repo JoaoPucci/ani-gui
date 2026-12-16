@@ -1827,7 +1827,9 @@
 				// as its tile is ($lib/detail/unit-words).
 				unitLast: (episode) => joinStartingAt(episode, offered)?.last ?? null
 			}),
-			id
+			// Keyed to the show the label is computed from, which turns
+			// with `detail` after the route's id has, as the mark is.
+			detail?.id ?? null
 		)
 	);
 	const playLabel = $derived(playLabelText(playState));
@@ -2117,8 +2119,10 @@
 		// range. So where Play goes not being known opens it from the
 		// first episode rather than not at all.
 		// Once the question failed, the dialog opens at once rather than
-		// wait for it again.
-		const target = pageSteps.failed() ? NOT_ANSWERED : playTarget('download', actions.click());
+		// wait for it again. The click counts either way: a click still
+		// waiting is passed over.
+		const holds = actions.click();
+		const target = pageSteps.failed() ? NOT_ANSWERED : playTarget('download', holds);
 		await actOnAnswer(target, openDownload, () => openDownload(1));
 	}
 	/** Download's click, once it knows the episode the dialog opens on. */

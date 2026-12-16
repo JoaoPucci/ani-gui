@@ -131,15 +131,21 @@ export function computePlayLabel(args: {
  * backend takes to answer. Before any is known it reads a plain "Play",
  * naming no episode: a show with history may go anywhere, and the
  * episode is the backend's to say. A could-not-check label is not kept
- * once a new question is out: it reads a plain "Play" again.
+ * once a new question is out, nor any label once the page shows
+ * another show (`show`): it reads a plain "Play" again.
  */
-export function heldLabel(): (state: PlayLabelState | null, show?: string) => PlayLabelState {
+export function heldLabel(): (
+	state: PlayLabelState | null,
+	show?: string | null
+) => PlayLabelState {
 	let last: PlayLabelState = { kind: 'play' };
+	let lastShow: string | null | undefined;
 	return (state, show) => {
-		void show;
-		// Could-not-check was said of a question; a new one is out.
+		// A label is held only for the show it was computed for, and
+		// could-not-check was said of a question: a new one is out.
+		if (show !== lastShow || last.kind === 'unchecked') last = { kind: 'play' };
+		lastShow = show;
 		if (state) last = state;
-		else if (last.kind === 'unchecked') last = { kind: 'play' };
 		return last;
 	};
 }
