@@ -47,5 +47,12 @@ describe("the picker's warning of a pick that lists fewer episodes", () => {
 		expect(episodeWarning({ playing: true, episode: '3', count: '2', range: null })).toBe(
 			'Episode 3 is playing, but this show lists 2 episodes.'
 		);
+		// Home's card and the show page, on a video of several.
+		expect(episodeWarning({ playing: false, episode: '1', count: '1', range: '1–2' })).toBe(
+			'Your history is at episodes 1–2, but this show lists 1 episode.'
+		);
+		expect(episodeWarning({ playing: false, episode: '13', count: '13', range: '13–14' })).toBe(
+			'Your history is at episodes 13–14, but this show lists 13 episodes.'
+		);
 	});
 });

@@ -1648,3 +1648,83 @@ describe("Home draws the backend's answers", () => {
 		expect(dialog()?.open ?? false).toBe(false);
 	});
 });
+
+describe('the picker of a card whose episode starts a video of several', () => {
+	// JoJo's card stands at 12, watched through: it offers 13. With the
+	// video sources on, the guessed show's sources keep 13 and 14 as one
+	// video, and the card names "Episodes 13–14" ($lib/history/card-look).
+	// The picker names the same video, and measures a pick's count
+	// against its last episode: the OVA lists 13, short of 14.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveJoined(on: boolean) {
+		backend.rows = backend.rows.map((r) => (r.id === JOJO_CARD ? { ...r, ep_no: '12' } : r));
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui ?? null;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { kitsu_id } = (await request.json()) as { kitsu_id?: string };
+				const plain = availabilityAnswer({ available: true, episode_count: 26 });
+				if (!on || kitsu_id !== JOJO_GUESS) return HttpResponse.json<AvailabilityResponse>(plain);
+				return HttpResponse.json<AvailabilityResponse>({
+					...plain,
+					known_upto: 26,
+					also_playable: [],
+					withheld: [],
+					joined: [{ first: 13, last: 14, secs: 2880 }],
+					pending: false,
+					revision: 'r1'
+				} as AvailabilityResponse);
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function pickTheOva() {
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(JOJO_RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the OVA among the candidates');
+		row()!.click();
+		await until(() => button(m.detail_link_confirm_button()) !== null, 'the answer');
+	}
+
+	it('with the switch on, names the video as one and warns of a pick short of its last episode', async () => {
+		serveJoined(true);
+		await openHome();
+		await until(
+			() => (cell(JOJO_CARD)?.textContent ?? '').includes('13–14'),
+			'the card naming the video as one'
+		);
+		pill(JOJO_CARD)!.click();
+		await until(() => dialog()?.open === true, 'the picker');
+		expect(dialog()!.textContent).toContain(
+			m.detail_link_dialog_body_range({ range: '13–14', title: JOJO_TITLE })
+		);
+		await pickTheOva();
+		expect(dialog()!.textContent).toContain(
+			m.detail_link_warning_episodes({ range: '13–14', count: '13' })
+		);
+	});
+
+	it('with the switch off, names episode 13 and gives no warning of the OVA, which lists it', async () => {
+		serveJoined(false);
+		await openHome();
+		pill(JOJO_CARD)!.click();
+		await until(() => dialog()?.open === true, 'the picker');
+		expect(dialog()!.textContent).toContain(
+			m.detail_link_dialog_body({ episode: '13', title: JOJO_TITLE })
+		);
+		await pickTheOva();
+		expect(dialog()!.querySelector('.ls-warnings')).toBeNull();
+	});
+});

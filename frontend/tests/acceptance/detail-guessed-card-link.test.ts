@@ -475,6 +475,106 @@ describe('the episode the picker names', () => {
 	});
 });
 
+describe('the picker of a page whose Continue starts a video of several', () => {
+	// The row saved 5, and the page's Continue offers 6. With the video
+	// sources on, the show's sources keep 6 and 7 as one video, which
+	// the page draws as one tile: the picker names that video, and
+	// measures a pick's count against its last episode. A show listing
+	// six episodes has 6, which the backend measured against, but not 7.
+	const SHORT = '13300';
+	const SHORT_TITLE = 'Black Clover Shorts';
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveJoined(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui ?? null;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		const short = { ...kitsuRef(SHORT, SHORT_TITLE, 6), start_date: '2018-01-01' };
+		server.use(
+			http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+				const { query } = (await request.json()) as { query: string };
+				if (query === TITLE)
+					return HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), show(RIGHT), short]);
+				return HttpResponse.json<KitsuAnimeRef[]>([]);
+			}),
+			http.get(`${API_BASE}/api/kitsu/anime/${SHORT}`, () =>
+				HttpResponse.json<KitsuAnimeRef>(short)
+			),
+			http.post(`${API_BASE}/api/availability`, () => {
+				const plain = availabilityAnswer({
+					available: true,
+					episode_count: 26,
+					extra_episodes: [],
+					episode_count_approximate: false
+				});
+				if (!on) return HttpResponse.json<AvailabilityResponse>(plain);
+				return HttpResponse.json<AvailabilityResponse>({
+					...plain,
+					known_upto: 26,
+					also_playable: [],
+					withheld: [],
+					joined: [{ first: 6, last: 7, secs: 2880 }],
+					pending: false,
+					revision: 'r1'
+				} as AvailabilityResponse);
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function openPicker() {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+	}
+
+	async function pickTheShorts() {
+		const row = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('dialog li button')).find((b) =>
+				(b.textContent ?? '').includes(SHORT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the shorts among the candidates');
+		row()!.click();
+		await until(() => button(m.detail_link_confirm_button()) !== null, 'the answer');
+	}
+
+	it('with the switch on, names the video as one and warns of a pick short of its last episode', async () => {
+		serveJoined(true);
+		await openPicker();
+		const dialog = () => target.querySelector('dialog')!;
+		await until(
+			() =>
+				(dialog().textContent ?? '').includes(
+					m.detail_link_dialog_body_range({ range: '6–7', title: TITLE })
+				),
+			`the picker naming the video as one: ${dialog().textContent}`
+		);
+		await pickTheShorts();
+		expect(dialog().textContent).toContain(
+			m.detail_link_warning_episodes({ range: '6–7', count: '6' })
+		);
+	});
+
+	it('with the switch off, names episode 6 and gives no warning of a show that lists it', async () => {
+		serveJoined(false);
+		await openPicker();
+		const dialog = () => target.querySelector('dialog')!;
+		expect(dialog().textContent).toContain(
+			m.detail_link_dialog_body({ episode: '6', title: TITLE })
+		);
+		await pickTheShorts();
+		expect(dialog().querySelector('.ls-warnings')).toBeNull();
+	});
+});
+
 describe('the picker, by keyboard and while it links', () => {
 	it('gives focus back to Change when closed', async () => {
 		await openShowPage(GUESS, { guessed: CARD });

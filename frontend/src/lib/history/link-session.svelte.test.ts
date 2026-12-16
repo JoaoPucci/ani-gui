@@ -96,6 +96,30 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('7');
 	});
 
+	it("names the video the card's episode starts, as the surface reads it for the show", async () => {
+		const asked: [string, number][] = [];
+		const unitLast = (kitsuId: string, episode: number) => {
+			asked.push([kitsuId, episode]);
+			return episode === 7 ? 8 : null;
+		};
+		const s = new LinkSession(fake({ unitLast }).deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start(7);
+		expect(s.unit).toEqual({ range: '7–8', last: 8 });
+		expect(asked.at(-1)).toEqual([GUESS, 7]);
+		// The episode a Continue click plays, when the surface names none.
+		await s.start();
+		expect(s.unit).toEqual({ range: null, last: null });
+		expect(asked.at(-1)).toEqual([GUESS, 4]);
+	});
+
+	it('names no video of several on a surface that reads none', async () => {
+		const s = new LinkSession(fake().deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start(7);
+		expect(s.unit).toEqual({ range: null, last: null });
+	});
+
 	it('is the episode a Continue click plays when the surface names none', async () => {
 		const s = new LinkSession(fake().deps);
 		await s.arrive(CARD.id, GUESS);
