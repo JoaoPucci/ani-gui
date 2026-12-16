@@ -261,6 +261,20 @@ proptest! {
         if own.is_none_or(|o| o.fract() == 0.0) {
             prop_assert_eq!(switched.episode, switch_episode(card, own, cap, &part_way));
         }
+        // An extra finished whose next episode lies inside a file, past
+        // its first: the episode after the file, or with nothing after
+        // it, the extra again; within the count, as Continue reads it.
+        if let Some(o) = own.filter(|o| o.fract() != 0.0 && !part) {
+            let plain = o.ceil();
+            let file = joins
+                .iter()
+                .find(|j| f64::from(j.first) < plain && plain <= f64::from(j.last));
+            if let Some(file) = file.filter(|_| cap.is_none_or(|c| f64::from(c) >= plain)) {
+                let past = f64::from(file.last) + 1.0;
+                let opened = if cap.is_some_and(|c| past > f64::from(c)) { o } else { past };
+                prop_assert_eq!(switched.episode, Some(opened).filter(|e| *e > card));
+            }
+        }
         let place = switched.episode.unwrap_or(card);
         // The video the play asks for goes as far as the file kept as
         // beginning at its episode, and no further than its own episode

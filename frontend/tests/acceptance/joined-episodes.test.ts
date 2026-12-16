@@ -143,9 +143,10 @@ const g = globalThis as unknown as GlobalLike;
  * Where the backend sends a viewer of show 1, whose first file holds
  * episodes 1 and 2, with the switch on (offer/steps_joined.rs): past
  * the file from it, and from the extra 1.5 beside it, and a place kept
- * inside it opened where 2 begins. Asks about any other show, or with the switch off, are the plain
- * steps, and so are asks naming a copy other than the numbered one,
- * whose files and holes the sources do not keep.
+ * inside it opened where 2 begins. Asks about any other show, or with
+ * the switch off, are the plain steps, and so are asks naming a copy
+ * other than the numbered one, whose files and holes the sources do
+ * not keep.
  */
 function joinedStep(ask: StepsAsk, on: boolean): Steps {
 	const plain = fakeStep(ask);
@@ -163,11 +164,14 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 	}
 	// From the extra 1.5, a file of its own, a step onto 2 would land
 	// inside the file: Next and auto-play go past it, to 3, and so does
-	// Continue after the extra finished.
-	if (ask.playing === 1.5 && out.around) {
+	// Continue after the extra finished. A show that ends at 2 has
+	// nothing past the file: the backend closes Next and plays the
+	// extra again, which no case here asks.
+	const past = ask.cap == null || ask.cap >= 3;
+	if (past && ask.playing === 1.5 && out.around) {
 		out.around = { ...out.around, next: { episode: 3, open: true } };
 	}
-	if (ask.last_watched === 1.5 && !ask.left_part_way) {
+	if (past && ask.last_watched === 1.5 && !ask.left_part_way) {
 		return { ...out, resume: { episode: 3 } };
 	}
 	if (ask.last_watched === 2 && ask.left_part_way) {
