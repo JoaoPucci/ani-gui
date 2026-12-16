@@ -1,0 +1,42 @@
+/**
+ * An answer the steps book drew, and what becomes of it once it lapsed
+ * (it said when to ask again, $lib/availability/steps-lapse): held
+ * under no place's key, so no place takes it as its own, while it
+ * still says which place it answered, until that place's question fails
+ * again. Split from $lib/availability/steps-book.svelte.ts so the rule
+ * is tested on its own.
+ */
+
+import type { Steps } from './steps';
+
+/** The key an answer drawn is held under once it lapsed: no place's. */
+export const LAPSED = '\u0000lapsed';
+
+/** An answer drawn: the place it answers, by key and by number, and
+ *  the steps for each viewer. */
+export interface Answer {
+	key: string;
+	seq: number;
+	steps: Record<string, Steps>;
+	/** Once it lapsed, the place it answered. */
+	lapsedFrom?: string;
+}
+
+/** `drawn`, lapsed: held under no place's key, still saying which place
+ *  it answered. */
+export function lapse(drawn: Answer): Answer {
+	return { ...drawn, key: LAPSED, lapsedFrom: drawn.key };
+}
+
+/** The answer, when it is one that lapsed for the place `wanted`. */
+export function lapsedFor(answer: Answer | null, wanted: string): Answer | undefined {
+	return answer?.key === LAPSED && answer.lapsedFrom === wanted ? answer : undefined;
+}
+
+/** The answer drawn once a question for the place `asked` came back,
+ *  whole or not: a lapsed answer for that place whose question came
+ *  back unanswered no longer answers it; any other is left as it is. */
+export function afterQuestion(answer: Answer | null, asked: string, whole: boolean): Answer | null {
+	if (whole || !answer || answer.lapsedFrom !== asked) return answer;
+	return { ...answer, lapsedFrom: undefined };
+}
