@@ -71,24 +71,34 @@ async fn the_request_after_the_burst_waits_a_refill() {
     let token = sign_segment(&secret, id, &seg);
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(seg.as_bytes());
     let uri = format!("/s/{}/seg?u={encoded}&t={token}", id.as_string());
+    // The budget's clock is held still through the burst. On the real
+    // clock a runner slow enough to take a refill over twenty requests
+    // to a local server failed the burst's bound, and the bucket
+    // refilled meanwhile, so the next request could find a token
+    // rightly matured and the last bound passed with nothing having
+    // waited. Held, the burst is served at one instant whatever its
+    // requests cost in real time; a request in it that waited for a
+    // token would wait until the hold gave up, and the burst would
+    // show the time that took.
+    let frozen = crate::held::freeze();
     let start = tokio::time::Instant::now();
     for _ in 0..host_budget::SEGMENT_BURST {
         assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     }
     let burst_done = tokio::time::Instant::now();
-    assert!(
-        burst_done - start < host_budget::SEGMENT_REFILL,
-        "the burst is served without waiting: {:?}",
-        burst_done - start
+    assert_eq!(
+        burst_done - start,
+        Duration::ZERO,
+        "the burst is served without waiting"
     );
-    // The wait is measured from the first take: the bucket refills
-    // through the burst, so the token the next request needs matures
-    // a refill after the burst began, however long the burst took to
-    // serve.
+    frozen.thaw().await;
+    // The bucket was spent at `start`, so the token the next request
+    // needs matures a refill after it, on a clock that runs again from
+    // there: a slow runner only adds to the wait, never takes from it.
     assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     let after = tokio::time::Instant::now();
     assert!(
-        after - start >= host_budget::SEGMENT_REFILL - Duration::from_millis(100),
+        after - start >= host_budget::SEGMENT_REFILL,
         "the request after the burst waited a refill: {:?}",
         after - start
     );
@@ -109,19 +119,22 @@ async fn a_playlist_fetch_spends_the_budget_too() {
         .await;
     let (router, id, _secret) = proxy_on(&format!("{}/master.m3u8", server.uri()));
     let uri = format!("/s/{}/master.m3u8", id.as_string());
+    // Held still through the burst, as in the test above.
+    let frozen = crate::held::freeze();
     let start = tokio::time::Instant::now();
     for _ in 0..host_budget::SEGMENT_BURST {
         assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     }
     let burst_done = tokio::time::Instant::now();
-    assert!(
-        burst_done - start < host_budget::SEGMENT_REFILL,
+    assert_eq!(
+        burst_done - start,
+        Duration::ZERO,
         "the burst is served without waiting"
     );
+    frozen.thaw().await;
     assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     assert!(
-        tokio::time::Instant::now() - start
-            >= host_budget::SEGMENT_REFILL - Duration::from_millis(100),
+        tokio::time::Instant::now() - start >= host_budget::SEGMENT_REFILL,
         "the playlist fetch past the burst waited a refill"
     );
 }
@@ -159,19 +172,22 @@ async fn a_subtitle_track_fetch_spends_the_budget_too() {
     // player's reserve and no further, and the track after that waits
     // a refill.
     let uri = format!("/s/{}/sub/0.vtt", id.as_string());
+    // Held still through the burst, as in the test above.
+    let frozen = crate::held::freeze();
     let start = tokio::time::Instant::now();
     for _ in 0..(host_budget::SEGMENT_BURST - host_budget::BACKGROUND_RESERVE) {
         assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     }
     let burst_done = tokio::time::Instant::now();
-    assert!(
-        burst_done - start < host_budget::SEGMENT_REFILL,
+    assert_eq!(
+        burst_done - start,
+        Duration::ZERO,
         "the burst above the reserve is served without waiting"
     );
+    frozen.thaw().await;
     assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     assert!(
-        tokio::time::Instant::now() - start
-            >= host_budget::SEGMENT_REFILL - Duration::from_millis(100),
+        tokio::time::Instant::now() - start >= host_budget::SEGMENT_REFILL,
         "the track fetch that would take the reserve waited a refill"
     );
 }
@@ -194,19 +210,22 @@ async fn a_media_playlist_fetch_through_the_segment_route_spends_the_budget_too(
     let token = sign_segment(&secret, id, &playlist);
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(playlist.as_bytes());
     let uri = format!("/s/{}/seg?u={encoded}&t={token}", id.as_string());
+    // Held still through the burst, as in the test above.
+    let frozen = crate::held::freeze();
     let start = tokio::time::Instant::now();
     for _ in 0..host_budget::SEGMENT_BURST {
         assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     }
     let burst_done = tokio::time::Instant::now();
-    assert!(
-        burst_done - start < host_budget::SEGMENT_REFILL,
+    assert_eq!(
+        burst_done - start,
+        Duration::ZERO,
         "the burst is served without waiting"
     );
+    frozen.thaw().await;
     assert_eq!(get(router.clone(), &uri).await, StatusCode::OK);
     assert!(
-        tokio::time::Instant::now() - start
-            >= host_budget::SEGMENT_REFILL - Duration::from_millis(100),
+        tokio::time::Instant::now() - start >= host_budget::SEGMENT_REFILL,
         "the media playlist fetch past the burst waited a refill"
     );
 }
@@ -243,14 +262,19 @@ async fn each_proxy_owns_its_budget() {
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(seg.as_bytes()),
         sign_segment(&secret_b, id_b, &seg)
     );
+    // Held still through the second burst, as in the tests above: a
+    // request in it that waited for a token would show as time gone.
+    let frozen = crate::held::freeze();
     let start = tokio::time::Instant::now();
     for _ in 0..host_budget::SEGMENT_BURST {
         assert_eq!(get(second.clone(), &uri_b).await, StatusCode::OK);
     }
-    assert!(
-        tokio::time::Instant::now() - start < host_budget::SEGMENT_REFILL,
+    assert_eq!(
+        tokio::time::Instant::now() - start,
+        Duration::ZERO,
         "the second proxy's burst is its own"
     );
+    frozen.thaw().await;
 }
 
 #[tokio::test]
