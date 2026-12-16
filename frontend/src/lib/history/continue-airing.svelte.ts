@@ -149,8 +149,10 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 			const read = readOf(show);
 			if (!read) return () => null;
 			await read;
-			const answer = airing(show.id);
-			return () => answer;
+			// Read when the click decides, not when the schedule landed: a
+			// page that raised the floor since moved the card, and the
+			// click goes where the card does.
+			return () => airing(show.id);
 		},
 		notePage: (kitsuId, eps) => {
 			const floor = datedAired([eps], now());
