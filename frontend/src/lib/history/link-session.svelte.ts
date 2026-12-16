@@ -145,12 +145,13 @@ export class LinkSession extends LinkPicker {
 	async start(episode?: number | null): Promise<void> {
 		const offer = this.offer;
 		if (!offer) return;
-		// Named none, where the row's Continue goes is asked again in the
-		// audio and copy the surface plays as the picker opens
-		// (OfferEpisode.reasked): with its answer in hand the picker opens
-		// in this turn, as it always did, else once the ask settles, and
-		// only if no later opening or arrival came meanwhile and the offer
-		// is still the session's (a link landing takes it away).
+		// Handed no episode (`undefined`), where the row's Continue goes is
+		// asked again in the audio and copy the surface plays as the
+		// picker opens (OfferEpisode.reasked): with its answer in hand the
+		// picker opens in this turn, as it always did, else once the ask
+		// settles, and only if no later opening or arrival came meanwhile
+		// and the offer is still the session's (a link landing takes it
+		// away).
 		const opening = this.#openings.next();
 		if (episode === undefined) {
 			const settling = this.episodes.reasked(offer);
@@ -158,7 +159,7 @@ export class LinkSession extends LinkPicker {
 			if (!this.#openings.stands(opening, offer, this.offer)) return;
 		}
 		this.shownEpisode = episode ?? null;
-		this.namedNone = episode === null;
+		this.surfaceFailed = episode === null;
 		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be

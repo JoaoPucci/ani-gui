@@ -28,13 +28,15 @@ export class LinkPicker {
 	 *  Play opens from the row the page resumes; on the player the
 	 *  episode the moment was in as the picker opened (the later one of a
 	 *  file that holds two, past where it begins), kept while it is open
-	 *  — or null when it named none (the show page resuming no row: the
-	 *  picker then asks where the card's line goes as Play would). */
+	 *  — or null when it handed none: the show page resuming no row,
+	 *  where the picker asks where the card's line goes as Play would,
+	 *  or a surface that could not say ({@link surfaceFailed}). */
 	protected shownEpisode = $state<number | null>(null);
-	/** The surface could not name the episode it names (the show page,
-	 *  whose Play's question failed): the picker names none, as when its
-	 *  own question fails. */
-	protected namedNone = $state(false);
+	/** The surface could not say which episode (the show page, whose
+	 *  Play's question failed): the picker names none and asks nothing,
+	 *  so its list says it could not load and a typed search fails too,
+	 *  until it is opened again. */
+	protected surfaceFailed = $state(false);
 	/** The episode the offer's card plays on, as the backend answers
 	 *  it: asked before the offer shows, and again as the picker opens
 	 *  naming none, so it is drawn with one unless the backend could not
@@ -64,7 +66,7 @@ export class LinkPicker {
 	 *  as the backend answered it, the last answer while it is asked
 	 *  again. None while no answer is in. */
 	get episode(): string {
-		return this.offer && !this.namedNone ? this.episodes.label(this.shownEpisode) : '';
+		return this.offer && !this.surfaceFailed ? this.episodes.label(this.shownEpisode) : '';
 	}
 
 	/** The video the card's episode starts, as the surface reads it
@@ -72,7 +74,7 @@ export class LinkPicker {
 	 *  several, none otherwise or while the episode is not known. */
 	get unit(): PickerUnit {
 		return this.episodes.unit(
-			this.namedNone ? null : this.offer,
+			this.surfaceFailed ? null : this.offer,
 			this.shownEpisode,
 			this.#pickerDeps.unitLast
 		);
@@ -98,7 +100,7 @@ export class LinkPicker {
 		this.failed = false;
 		this.candidates = null;
 		const query = ++this.#query;
-		const known = this.namedNone ? null : this.episodes.number(this.shownEpisode);
+		const known = this.surfaceFailed ? null : this.episodes.number(this.shownEpisode);
 		const episode = known instanceof Promise ? await known : known;
 		if (query !== this.#query || this.offer !== offer) return;
 		// Without the episode the picker names, the candidates cannot be
@@ -124,7 +126,7 @@ export class LinkPicker {
 		const asked = ++this.#query;
 		const current = () => asked === this.#query && this.offer === offer;
 		try {
-			const known = this.namedNone ? null : this.episodes.number(this.shownEpisode);
+			const known = this.surfaceFailed ? null : this.episodes.number(this.shownEpisode);
 			const episode = known instanceof Promise ? await known : known;
 			if (episode === null) throw new Error('the episode the picker names is not answered');
 			const found = await this.kept((opts) =>
