@@ -9,7 +9,8 @@
  * Sequencing contract (pinned by start-resume.test.ts):
  *   guard busy/title → busy on → settings → episode resolution
  *   (probed cap as-is; otherwise ONE interactive lookup; the last
- *   watched episode again when it was left part-way) → cap
+ *   watched episode again when it was left part-way, stopped at the
+ *   aired count, the schedule asked as busy goes on) → cap
  *   write-back → play resolution → watched + tracker fan-out
  *   (fire-and-forget) → navigate. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
@@ -27,6 +28,7 @@ import { resolveResumeEpisode } from './resume-episode';
 import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
+import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
 import { guessBinds, guessRow } from '$lib/play/play-origin';
 
@@ -186,6 +188,10 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const asFound = deps.since?.() ?? (() => true);
 		deps.onBusy(match.id);
 		deps.onProgress(null);
+		// The show's airing, asked now and read once the cap is settled:
+		// the click decides against the aired count, as the card does.
+		// One that cannot be read is unknown, which gates nothing.
+		const airing = deps.airingFor ? deps.airingFor(match).catch(() => null) : Promise.resolve(null);
 		// Home may still be asking which line the card stands for: the
 		// click's claim and busy state come first, the line once known.
 		// Home waits for one more ask when the last failed. One that still
@@ -242,9 +248,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.movePosition?.(match.id, now.former, now.last);
 		}
 		const last = now.last;
-		// The row as it reads now, against the cap the lookup settled —
-		// the episode `resolved` names when the row has not moved.
-		const next = pickNextEpisode(last, count ?? match.episode_count ?? null);
+		// The row as it reads now, against the cap the lookup settled,
+		// stopped at the aired count (`resumeCap`, the show page's rule).
+		const next = pickNextEpisode(last, resumeCap(count, match.episode_count ?? null, await airing));
 		// The last watched episode was left part-way: going back to it,
 		// not on to the next, is what Continue means.
 		const episode = resumeOr(
