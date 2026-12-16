@@ -112,7 +112,7 @@ mod spot;
 
 #[path = "notes_anywhere.rs"]
 mod anywhere;
-pub use anywhere::not_there_anywhere;
+pub use anywhere::{anywhere, not_there_anywhere};
 pub use spot::{note_bad, note_length, note_not_there_spot, note_subtitles, read, Spot};
 
 /// The key of a note row: the episode within `at`, where a source

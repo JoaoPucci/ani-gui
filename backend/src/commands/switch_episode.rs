@@ -154,11 +154,13 @@ pub fn switch_among(
     joins: &[crate::offer::joined::Join],
     alone: &[u32],
 ) -> SwitchEpisode {
-    let _ = alone;
+    // The files a step reads: none holding a later episode a source is
+    // known to hold alone, which is opened on its own.
+    let stepped = crate::offer::joined::standing(joins, alone);
     // Continue for the pick's own row, across the joins.
     let continued = own.map(|own| {
         let asked = continue_ask(own, cap, part_way.contains(&own));
-        crate::offer::steps_joined::steps_across(&asked, joins)
+        crate::offer::steps_joined::steps_across(&asked, &stepped)
     });
     // Where Continue opens an episode on its own, that episode: the
     // rule's, or past a file from an extra finished beside it. Where it
@@ -173,7 +175,7 @@ pub fn switch_among(
         // The pick's own place, opened as Continue opens it.
         (Some(_), Some(continued)) => (continued.steps.resume.episode, continued.resume_at),
         // The card's place, in the file of the pick that holds it.
-        _ => crate::offer::joined::opened_at(joins, card_episode),
+        _ => crate::offer::joined::opened_at(&stepped, card_episode),
     };
     // The video the play asks for is the file that begins at `first`,
     // when a source keeps one as holding the episodes after it too.

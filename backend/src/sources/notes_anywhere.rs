@@ -14,6 +14,16 @@ pub fn not_there_anywhere(
     episode: u32,
     now: u64,
 ) -> bool {
+    anywhere(pool, scope, episode)
+        .iter()
+        .any(|notes| notes.not_there(now))
+}
+
+/// What `scope`'s source noted of `episode` from every place it
+/// numbers the show from: what a page that knows no place reads. A row
+/// that cannot be read is left out.
+#[must_use]
+pub fn anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Vec<Notes> {
     let prefix = format!(
         "{}{}:{}:",
         crate::cache::families::SOURCE_NOTE,
@@ -30,5 +40,5 @@ pub fn not_there_anywhere(
                 .is_some_and(|within| within.ends_with(&ending))
         })
         .filter_map(|(_, body)| serde_json::from_str::<Notes>(&body).ok())
-        .any(|notes| notes.not_there(now))
+        .collect()
 }
