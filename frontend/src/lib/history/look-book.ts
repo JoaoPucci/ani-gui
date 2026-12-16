@@ -126,10 +126,21 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 export type LookBook = ReturnType<typeof createLookBook>;
 
 /** What a matched card draws once the backend could not be asked which
- *  episode it plays. */
+ *  episode it plays, past the waits a failed question is asked again
+ *  on: what it knows without that answer, never a skeleton. The show's
+ *  poster, else the two-letter placeholder, and the row's title, naming
+ *  no episode. Nothing is pinned or remembered: once the answer lands,
+ *  the card draws through the book as any card does. */
 export function unansweredLook(match: KitsuAnimeRef, show: string, proxy: ProxyUrl): CardLookState {
-	void match;
-	void show;
-	void proxy;
-	return { look: null, text: null, instant: false, landedOver: null };
+	const poster = proxy(posterSource(match));
+	return {
+		look: {
+			image: poster ? { src: poster, fallback: null } : null,
+			matchId: match.id,
+			episode: null
+		},
+		text: { show, tag: null, title: null, episodeLabel: null, range: null },
+		instant: false,
+		landedOver: null
+	};
 }

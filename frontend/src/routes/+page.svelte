@@ -227,6 +227,7 @@
 	import { heldCardAria } from '$lib/history/held-card-aria';
 	import {
 		createLookBook,
+		unansweredLook,
 		lookKey,
 		sessionLooks,
 		type CardLookState
@@ -1961,33 +1962,41 @@
 			     again ($lib/history/continue-held). -->
 			{@const held = match ? cardHeld(showOffers, match.id, nextEpisode) : false}
 			{@const heldChecking = held && heldBusy === entry.id}
-			{@const card = lookBook.look(entry.id, lookKey(entry), {
-				match: drawn,
-				episode: ep,
-				episodeFor: historyEpisodeFor[entry.id],
-				offered,
-				capReached:
-					offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
-				text:
-					drawn === undefined
-						? null
-						: cardText(
-								offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
-								singleVideo,
-								resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
-								target.displayTitle,
-								// A file the card plays that holds the episodes after
-								// its own too is named as one ($lib/play/playing-unit).
-								match && resumable
-									? cardUnitLast(
-											showOffers,
-											match.id,
-											nextEpisode,
-											versionOf(match.id, modeOf(match.id))
-										)
-									: null
-							)
-			})}
+			<!-- Past the waits its question is asked again on, a card the
+			     backend could not say where it goes draws what it knows,
+			     names no episode and says so, never a skeleton; a click asks
+			     again ($lib/history/look-book unansweredLook). -->
+			{@const unanswered =
+				match && resumable && nextEpisode === null && cardSteps.failed() ? match : null}
+			{@const card = unanswered
+				? unansweredLook(unanswered, target.displayTitle, imageProxyUrl)
+				: lookBook.look(entry.id, lookKey(entry), {
+						match: drawn,
+						episode: ep,
+						episodeFor: historyEpisodeFor[entry.id],
+						offered,
+						capReached:
+							offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+						text:
+							drawn === undefined
+								? null
+								: cardText(
+										offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
+										singleVideo,
+										resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
+										target.displayTitle,
+										// A file the card plays that holds the episodes after
+										// its own too is named as one ($lib/play/playing-unit).
+										match && resumable
+											? cardUnitLast(
+													showOffers,
+													match.id,
+													nextEpisode,
+													versionOf(match.id, modeOf(match.id))
+												)
+											: null
+									)
+					})}
 			{@const initials = (card.text?.show ?? target.displayTitle).slice(0, 2).toUpperCase()}
 			<!-- The line the card stands for: a row a card's play wrote on
 			     another listing stands for the line clicked, as the backend answers
@@ -2054,8 +2063,14 @@
 						{@render cardBody(
 							card,
 							target.displayTitle,
-							held ? (heldChecking ? m.home_card_held_checking() : m.home_card_held()) : null,
-							held && !heldChecking ? m.detail_ep_held_again() : null
+							held
+								? heldChecking
+									? m.home_card_held_checking()
+									: m.home_card_held()
+								: unanswered
+									? m.detail_play_unchecked()
+									: null,
+							(held && !heldChecking) || unanswered ? m.detail_ep_held_again() : null
 						)}
 					</button>
 				{:else if match === undefined}
