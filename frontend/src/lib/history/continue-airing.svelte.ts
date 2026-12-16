@@ -8,10 +8,21 @@
  * reached `finished` (`asksAiring`), once per visit; so does Home, once
  * per show however many of its cards name it. A schedule that cannot be
  * read stays unknown, and unknown gates nothing — what the show page
- * does with a failed read. The floor comes from the episode pages the
- * cards read for their own episodes, the show page's from the pages it
- * read for its tiles: on a show the schedule source maps to a stale
- * entry, both go on past the schedule to what the anime database dates.
+ * does with a failed read.
+ *
+ * The show page holds its Continue while the schedule is out. Home
+ * holds a show's cards too, for at most the card wait, so a card does
+ * not offer an episode and then take it back; past the wait it is drawn
+ * without an answer and moves when one lands. What a visit learns is
+ * kept for the session: the next visit draws from it at once, reads
+ * again, and moves the cards only if the answer changed.
+ *
+ * The floor comes from the episode pages each surface reads: the show
+ * page's for its tiles, Home's for each card's episode and, for a card
+ * stopped at the aired count, the page after it. On a show the schedule
+ * source maps to a stale entry, both go on past the schedule as far as
+ * the pages they read date episodes as out — the same pages only when
+ * the show page is on the card's.
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';

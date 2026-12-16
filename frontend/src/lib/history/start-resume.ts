@@ -76,8 +76,9 @@ export interface StartResumeDeps {
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
 	/** The show's airing schedule as the card reads it — with the floor
-	 *  its episode pages proved — once it is in: the click decides against
-	 *  the aired count, as the card does ($lib/history/continue-airing.svelte).
+	 *  its episode pages proved so far — once it is in: the click decides
+	 *  against the aired count the card knows at that moment
+	 *  ($lib/history/continue-airing.svelte).
 	 *  Null when nothing is known, which gates nothing. Omitted, nothing
 	 *  is. */
 	airingFor?: (match: KitsuAnimeRef) => Promise<AiringStatus | null>;
@@ -189,7 +190,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		deps.onBusy(match.id);
 		deps.onProgress(null);
 		// The show's airing, asked now and read once the cap is settled:
-		// the click decides against the aired count, as the card does.
+		// the click decides against the aired count the card knows.
 		// One that cannot be read is unknown, which gates nothing.
 		const airing = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 		// Home may still be asking which line the card stands for: the
