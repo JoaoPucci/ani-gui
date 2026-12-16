@@ -65,11 +65,13 @@ export function wait(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** How long one ask waits for the steps route to answer. The answer is
- *  read on this machine, in far less than this, so an ask still out
- *  this long is a backend that took the question and is not answering
- *  it: the ask fails as one the backend refused does, and is asked
- *  again on the same waits. */
-export const STEPS_TIMEOUT_MS = 3000;
+ *  read on this machine; the longest it waits on is the launch's flags,
+ *  three seconds at most (backend `flags::store::SETTLE_LIMIT`), which
+ *  the route reads the mode behind. So an ask still out this long is a
+ *  backend that took the question and is not answering it: the ask
+ *  fails as one the backend refused does, and is asked again on the
+ *  same waits. */
+export const STEPS_TIMEOUT_MS = 5000;
 
 /** `read`, each ask of it given up once it has waited `ms`, by the
  *  request's own signal as `$lib/api` bounds a question it must not
