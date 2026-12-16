@@ -110,11 +110,20 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 
 const card = () =>
 	Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes(SHOW)) ?? null;
+/** Whether `text` holds `label` with no digit after it: "Episode 2"
+ *  is not in "Episode 21". */
+function holdsLabel(text: string, label: string): boolean {
+	for (let at = text.indexOf(label); at !== -1; at = text.indexOf(label, at + 1)) {
+		if (!/\d/.test(text.charAt(at + label.length))) return true;
+	}
+	return false;
+}
+
 /** The episode the card offers: the number on its artwork, or its
  *  "Episode N" line. */
 const offers = (episode: number) =>
 	card()?.querySelector('.resume-ep-num')?.textContent?.trim() === String(episode) ||
-	(card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false);
+	holdsLabel(card()?.textContent ?? '', m.home_resume_episode_label({ episode }));
 
 /** The episode rows the anime database holds for the show, a page of
  *  them at a time: `dated` of them carry an air date that is over. */
