@@ -139,7 +139,9 @@ where
                 // keeps as holding it after its own: that file, as a
                 // range from its first episode takes it
                 // ([`included::file_holding`]).
-                let file = range.and_then(|_| {
+                // Only a first episode before the range's own: one in
+                // the range was asked for in its turn.
+                let file = range.and_then(|(start, _)| {
                     file_holding(
                         state,
                         on,
@@ -149,15 +151,24 @@ where
                         episode,
                         &error,
                     )
+                    .filter(|first| *first < start)
                 });
                 let fell = match file {
                     // The dock keeps naming the episode asked for, which
-                    // the file holds.
+                    // the file holds. The file served must hold it: the
+                    // source serving its first may hold that alone. A
+                    // play of it that fails leaves the episode reported
+                    // as nothing has it.
                     Some(first) => {
                         let first = first.to_string();
                         let instead = request.wanted(&first, version.clone(), copies);
                         let got = resolving(state, on, &instead, &mut on_progress).await;
-                        got.ok().map(|resolved| (instead, resolved, first))
+                        got.ok()
+                            .filter(|resolved| {
+                                included(holds(state, kitsu, &instead.ask, resolved), episode)
+                                    .is_some()
+                            })
+                            .map(|resolved| (instead, resolved, first))
                     }
                     None => None,
                 };
