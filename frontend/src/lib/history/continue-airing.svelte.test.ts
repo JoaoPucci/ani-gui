@@ -88,6 +88,23 @@ describe('createContinueAiring', () => {
 		expect(read()).toEqual(FIVE_OUT);
 	});
 
+	it('waits, for a match that asks for no schedule, on the read a sibling match started', async () => {
+		// The card is held while that read is out, whichever match it
+		// holds: the click waits for it as a current match's click does.
+		const schedule = defer<AiringStatus>();
+		const { airing } = book(() => schedule.promise);
+		airing.want(current('k1'));
+		let landed = false;
+		const settled = airing.settled({ id: 'k1', status: 'finished' }).then((read) => {
+			landed = true;
+			return read;
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(landed).toBe(false);
+		schedule.resolve(FIVE_OUT);
+		expect((await settled)()).toEqual(FIVE_OUT);
+	});
+
 	it('leaves a show whose schedule could not be read unknown, which gates nothing', async () => {
 		// Its cards stop waiting: the change is the hold ending.
 		const { airing, changed } = book(() => Promise.reject(new Error('down')));
