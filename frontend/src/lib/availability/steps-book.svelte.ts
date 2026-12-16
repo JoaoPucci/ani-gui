@@ -164,6 +164,9 @@ export class StepsBook {
 	 *  only ever for the answer drawn now. */
 	#draw(answer: Answer): void {
 		this.#answer = answer;
+		// An answer drawn for the place says its earlier failure is over:
+		// a later re-ask of it (a lapse) is not a failure until it fails.
+		this.#failedFor = null;
 		this.#lapse.drawn(answer);
 	}
 
