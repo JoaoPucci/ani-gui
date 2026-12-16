@@ -62,7 +62,8 @@ export interface ContinueRowReadyHandler {
 	/** Read the card's episode again when the episode it offers moved,
 	 *  when its last read failed, or when it waited for its show's
 	 *  airing; read the page after the card's episode when the aired
-	 *  count now stops it, at the count or replaying past it. Writes neither match nor count, and leaves alone a
+	 *  count stops it — at the count or replaying past it — at the end
+	 *  of its page. Writes neither match nor count, and leaves alone a
 	 *  row the handler was never handed or one still waiting. */
 	retarget: (entryId: string, match: KitsuAnimeRef, playableCount: number | null) => void;
 }

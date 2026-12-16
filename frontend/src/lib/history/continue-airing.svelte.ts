@@ -23,17 +23,17 @@
  *
  * The floor comes from the episode pages each surface reads: the show
  * page's for its tiles, Home's for each card's episode and, for a card
- * the aired count stops — at it, or replaying past it — the page after
- * the card's episode. On a show the schedule
+ * the aired count stops — at it, or replaying past it — at the end of
+ * its page, the page after the card's episode. On a show the schedule
  * source maps to a stale entry, both go on past the schedule as far as
  * the pages they read date episodes as out — the same pages only when
  * the show page is on the card's. Home keeps the floor for the session
  * too: dated episodes do not un-air. The floor is not waited for — only
- * the pages prove it — so on a first visit such a card can stop at the
- * schedule's count (Replay of its last episode) and then move on past
- * it when its page lands. A later visit starts from the floor while
- * the remembered schedule's next airing is still ahead; a floor alone,
- * with no schedule drawn, gates nothing.
+ * the pages prove it — so on a first visit such a card can stop where
+ * the schedule leaves it (Replay of its last episode, at the schedule's
+ * count or past it) and move on when its page lands. A later visit
+ * starts from the floor while the remembered schedule's next airing is
+ * still ahead; a floor alone, with no schedule drawn, gates nothing.
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
