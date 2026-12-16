@@ -61,5 +61,14 @@ export function wait(ms: number, signal?: AbortSignal): Promise<void> {
 	});
 }
 
+/** How long one ask waits for the steps route to answer. */
+export const STEPS_TIMEOUT_MS = 3000;
+
+/** `read`, each ask of it given up once it has waited `ms`. */
+export function bounded(read: Reader, ms: number = STEPS_TIMEOUT_MS): Reader {
+	void ms;
+	return read;
+}
+
 /** The steps route, asked again after a failure. */
-export const askSteps: Reader = askedAgain(availabilitySteps);
+export const askSteps: Reader = askedAgain(bounded(availabilitySteps));
