@@ -401,12 +401,17 @@ describe('heldLabel — a question that failed', () => {
 				fc.array(fc.tuple(label, fc.constantFrom('a', 'b')), { maxLength: 8 }),
 				(steps) => {
 					const held = heldLabel();
-					let lastFor: { show: string; state: PlayLabelState } | null = null;
+					// The label computed since the page came to the show it
+					// shows now: one from an earlier visit of the same show is
+					// not held.
+					let shown: string | undefined;
+					let since: PlayLabelState | null = null;
 					for (const [state, show] of steps) {
 						const got = held(state, show);
-						if (state) lastFor = { show, state };
-						const expected = lastFor && lastFor.show === show ? lastFor.state : { kind: 'play' };
-						expect(got).toEqual(expected);
+						if (show !== shown) since = null;
+						shown = show;
+						if (state) since = state;
+						expect(got).toEqual(since ?? { kind: 'play' });
 					}
 				}
 			)
