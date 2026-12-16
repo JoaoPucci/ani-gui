@@ -579,12 +579,13 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 describe('the episode the picker names for a row the page does not resume', () => {
 	// The page resumes another row, one the special's own listing
 	// recorded, so the picker asks where the card's Continue goes itself.
-	// The card's row finished the extra 5.5, which a source lists beside
-	// a file it keeps, in the sub, as holding 6 and 7. The steps route
-	// reads that file only for an ask naming the show, in the audio it
-	// names (the sub when it names none), for the numbered copy, and the
-	// card's own Continue names it: with the switch on it goes past the
-	// file, to 8, and the picker names 8 too. With the switch off, 6.
+	// The card's row finished the extra 6.5, which a source lists beside
+	// a file it keeps, in the sub, as holding 6 and 7: on from 6.5 is 7,
+	// inside that file. The steps route reads the file only for an ask
+	// naming the show, in the audio it names (the sub when it names
+	// none), for the numbered copy, and the card's own Continue names
+	// it: with the switch on it goes past the file, to 8, and the picker
+	// names 8 too. With the switch off, or in the dub, 7.
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;
 
@@ -599,7 +600,7 @@ describe('the episode the picker names for a row the page does not resume', () =
 		factsSeen(`unresumed-${on}-before`);
 		factsSeen(`unresumed-${on}`);
 		rows = [
-			{ ep_no: '5.5', id: CARD, title: TITLE },
+			{ ep_no: '6.5', id: CARD, title: TITLE },
 			{ ep_no: '2', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
 		];
 		server.use(
@@ -612,7 +613,7 @@ describe('the episode the picker names for a row the page does not resume', () =
 						ask.kitsu_id === GUESS &&
 						ask.mode !== 'dub' &&
 						(ask.version == null || ask.version === 'standard') &&
-						ask.last_watched === 5.5;
+						ask.last_watched === 6.5;
 					return past ? { ...answer, resume: { ...answer.resume, episode: 8 } } : answer;
 				});
 				return HttpResponse.json<StepsAnswers>({ steps });
@@ -647,13 +648,13 @@ describe('the episode the picker names for a row the page does not resume', () =
 		rememberAudio(GUESS, 'dub');
 		serveRows(true);
 		const body = await pickerBody();
-		expect(body).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
 	});
 
 	it('with the switch off, names the episode after the extra', async () => {
 		serveRows(false);
 		const body = await pickerBody();
-		expect(body).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
 	});
 });
 
