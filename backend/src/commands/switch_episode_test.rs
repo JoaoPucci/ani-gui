@@ -222,6 +222,31 @@ fn a_switch_names_how_far_the_video_it_opens_goes() {
 }
 
 proptest! {
+    /// A pick finished at an extra whose next episode lies inside a
+    /// file, past its first: the switch opens the episode after the
+    /// file, or with nothing after it under the count, the extra again,
+    /// whenever that is past the card.
+    #[test]
+    fn from_an_extra_before_an_episode_inside_a_file_a_switch_opens_past_it(
+        first in 1u32..30,
+        more in 1u32..3,
+        into in 1u32..3,
+        card in 1u32..40,
+        cap in proptest::option::of(1u32..40),
+    ) {
+        let into = into.min(more);
+        let file = Join { first, last: first + more, secs: 1, split: 600 * first };
+        let own = f64::from(first + into) - 0.5;
+        let card = f64::from(card);
+        let cap = cap.filter(|c| *c >= first + into);
+        let switched = switch_across(card, Some(own), cap, &[], &[file]);
+        let past = f64::from(file.last) + 1.0;
+        let opened = if cap.is_some_and(|c| past > f64::from(c)) { own } else { past };
+        prop_assert_eq!(switched.episode, Some(opened).filter(|e| *e > card));
+    }
+}
+
+proptest! {
     /// Files that hold two episodes, as the sources keep them read
     /// together.
     #[test]
