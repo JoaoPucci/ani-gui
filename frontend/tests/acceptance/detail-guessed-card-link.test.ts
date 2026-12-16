@@ -460,9 +460,10 @@ describe('the picker', () => {
 });
 
 describe('the episode the picker names', () => {
-	it('is the one Continue Watching picks up at, as the card and the page show it', async () => {
-		// The row saved episode 5; the card, and the page's Continue,
-		// offer episode 6.
+	it('is the one Continue Watching picks up at, as the card shows it', async () => {
+		// The row saved episode 5; the card offers episode 6. The page
+		// resumes no row (Play offers episode 1), so the picker names what
+		// Play's rule gives from the card's line: 6.
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		button(m.detail_link_change())!.click();
