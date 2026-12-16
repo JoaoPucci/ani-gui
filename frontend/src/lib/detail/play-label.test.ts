@@ -13,7 +13,13 @@
  */
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { isSingleVideo, computePlayLabel, heldLabel, labelEpisode } from './play-label';
+import {
+	isSingleVideo,
+	computePlayLabel,
+	heldLabel,
+	labelEpisode,
+	type PlayLabelState
+} from './play-label';
 
 describe('isSingleVideo', () => {
 	it('returns true for movies regardless of episode_count or status', () => {
@@ -373,6 +379,38 @@ describe('heldLabel — a question that failed', () => {
 		const held = heldLabel();
 		held({ kind: 'resume', episode: 6 });
 		expect(held({ kind: 'unchecked' })).toEqual({ kind: 'unchecked' });
+	});
+
+	it("keeps no label from another show: a show's first frames read a plain Play", () => {
+		const held = heldLabel();
+		held({ kind: 'resume', episode: 6 }, 'a');
+		expect(held(null, 'b')).toEqual({ kind: 'play' });
+		expect(held({ kind: 'resume', episode: 3 }, 'b')).toEqual({ kind: 'resume', episode: 3 });
+		expect(held(null, 'b')).toEqual({ kind: 'resume', episode: 3 });
+	});
+
+	it('holds only a label computed for the show it is asked for', () => {
+		const label = fc.oneof(
+			fc.constant<PlayLabelState | null>(null),
+			fc
+				.integer({ min: 1, max: 50 })
+				.map((episode): PlayLabelState => ({ kind: 'resume', episode }))
+		);
+		fc.assert(
+			fc.property(
+				fc.array(fc.tuple(label, fc.constantFrom('a', 'b')), { maxLength: 8 }),
+				(steps) => {
+					const held = heldLabel();
+					let lastFor: { show: string; state: PlayLabelState } | null = null;
+					for (const [state, show] of steps) {
+						const got = held(state, show);
+						if (state) lastFor = { show, state };
+						const expected = lastFor && lastFor.show === show ? lastFor.state : { kind: 'play' };
+						expect(got).toEqual(expected);
+					}
+				}
+			)
+		);
 	});
 
 	it('reads a plain Play, not that it could not check, while a new question is out', () => {

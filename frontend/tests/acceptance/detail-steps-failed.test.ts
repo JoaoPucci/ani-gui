@@ -312,6 +312,73 @@ for (const on of [false, true]) {
 			expect(show.state.asked).toBe(asked);
 		});
 
+		it('reads a plain Play for the next show, never the label of the one before', async () => {
+			switchState(on, 'show-to-show');
+			const other = '72';
+			let releaseOther!: () => void;
+			const otherHeld = new Promise<void>((r) => (releaseOther = r));
+			serve(41, 5);
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/${other}`, () =>
+					HttpResponse.json<KitsuAnimeRef>({
+						...kitsuRef(other, 'Other Show', 41),
+						status: 'finished'
+					})
+				),
+				http.get(`${API_BASE}/api/history/by-kitsu/:id`, ({ params }) =>
+					HttpResponse.json<HistoryRowByKitsu | null>(
+						params.id === other
+							? { id: 'row-other', ep_no: '2', title: 'Other Show' }
+							: { id: 'row-41', ep_no: '5', title: TITLE }
+					)
+				),
+				http.get(`${API_BASE}/api/history/row-other/number`, () =>
+					HttpResponse.json<HistoryNumber | null>({ ep_no: '2' })
+				),
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (body.asks.some((a) => a.kitsu_id === other)) await otherHeld;
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			app = mount(DetailPage, { target });
+			await until(
+				() => buttonWith(m.detail_play_button_resume({ episode: '6' })) !== null,
+				'Play to name episode 6'
+			);
+			setParams({ id: other });
+			await until(() => (target.textContent ?? '').includes('Other Show'), 'the other show');
+			expect(playButton()!.textContent).not.toContain(
+				m.detail_play_button_resume({ episode: '6' })
+			);
+			expect(playButton()!.textContent).toContain(m.detail_play_button_play());
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			releaseOther();
+			await until(
+				() => buttonWith(m.detail_play_button_resume({ episode: '3' })) !== null,
+				'Play to name episode 3'
+			);
+		});
+
+		it('passes over a Play click still waiting when Download opens at once', async () => {
+			switchState(on, 'download-passes-over');
+			const show = serve(42, 5);
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			show.state.holding = true;
+			show.state.failing = false;
+			playButton()!.click();
+			await tick();
+			buttonWith(m.detail_download_button())!.click();
+			await tick();
+			expect(target.querySelector('[role="dialog"]')).not.toBeNull();
+			show.release();
+			// The answer the Play click waited for lands, and is read.
+			await until(() => playButton()?.getAttribute('aria-busy') !== 'true', 'the answer to land');
+			await new Promise((r) => setTimeout(r, 200));
+			expect(show.plays).toEqual([]);
+		});
+
 		it('shows Play busy while the answer is out', async () => {
 			switchState(on, 'busy');
 			const show = serve(33, 5);
