@@ -5,6 +5,13 @@ import { askSteps, type StepsReader } from '$lib/availability/steps-ask';
  *  contract), and the bound of its inputs. */
 export const RANGE_FALLBACK_CAP = 10;
 
+/** The From/To a download's Range mode opens on, from what the dialog
+ *  knows of how far a download may go. */
+export function knownRange(maxEpisode: number | null): { start: number; end: number } | null {
+	void maxEpisode;
+	return null;
+}
+
 /**
  * The From/To a download's Range mode opens on, as the backend answers
  * it for `maxEpisode`, how far a download may go (`POST

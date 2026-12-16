@@ -28,6 +28,8 @@ export interface RangeSeedDeps {
 	/** The opening range for a count, or null when it cannot be asked
 	 *  or `signal` was aborted before it was answered. */
 	open?: (max: number | null, signal: AbortSignal) => Promise<Range | null>;
+	/** The range the dialog knows for a count without asking. */
+	opening?: (max: number | null) => Range | null;
 }
 
 export interface RangeSeed {
