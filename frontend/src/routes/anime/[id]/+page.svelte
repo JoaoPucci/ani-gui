@@ -1826,7 +1826,8 @@
 				// The video Play opens, named as one where it holds several,
 				// as its tile is ($lib/detail/unit-words).
 				unitLast: (episode) => joinStartingAt(episode, offered)?.last ?? null
-			})
+			}),
+			id
 		)
 	);
 	const playLabel = $derived(playLabelText(playState));

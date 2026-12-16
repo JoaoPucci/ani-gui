@@ -133,9 +133,10 @@ export function computePlayLabel(args: {
  * episode is the backend's to say. A could-not-check label is not kept
  * once a new question is out: it reads a plain "Play" again.
  */
-export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
+export function heldLabel(): (state: PlayLabelState | null, show?: string) => PlayLabelState {
 	let last: PlayLabelState = { kind: 'play' };
-	return (state) => {
+	return (state, show) => {
+		void show;
 		// Could-not-check was said of a question; a new one is out.
 		if (state) last = state;
 		else if (last.kind === 'unchecked') last = { kind: 'play' };
