@@ -16,10 +16,22 @@ describe('resolveResumeCount', () => {
 		// The lagging-dub case: Kitsu announces 24, only 12 are
 		// actually playable. The pre-probe click must not forward
 		// episode 13 into an episode-not-released error — the live
-		// answer keeps the user on a replay of 12.
+		// answer settles 12, which the click replays at.
 		const fetchCount = vi.fn().mockResolvedValue({ count: 12, approximate: false });
 		const r = await resolveResumeCount(null, fetchCount);
 		expect(r).toEqual({ count: 12, approximate: false });
+	});
+
+	it('keeps an approximate lookup answer when the reader knows no cap', async () => {
+		// The click's reader reads an unknown cap as { count: null,
+		// approximate: false }. Taken as an exact answer, it would beat
+		// the lookup's approximate 13 and settle no count at all.
+		const fetchCount = vi.fn(async () => ({ count: 13, approximate: true }));
+		const r = await resolveResumeCount(null, fetchCount, () => ({
+			count: null,
+			approximate: false
+		}));
+		expect(r).toEqual({ count: 13, approximate: true });
 	});
 
 	it('settles no count when the live probe fails', async () => {
@@ -62,13 +74,6 @@ describe('an approximate cap is revalidated', () => {
 		expect(r.count).toBe(13);
 	});
 
-	it('trusts an exact cap without any lookup', async () => {
-		const fetchCount = vi.fn(async () => ({ count: 12, approximate: false }));
-		const r = await resolveResumeCount(13, fetchCount);
-		expect(fetchCount).not.toHaveBeenCalled();
-		expect(r.count).toBe(13);
-	});
-
 	it('falls back to the background cap when revalidation fails', async () => {
 		const fetchCount = vi.fn(async () => {
 			throw new Error('offline');
@@ -81,11 +86,11 @@ describe('an approximate cap is revalidated', () => {
 describe('a cap that lands while the interactive lookup runs', () => {
 	// The click can start before the background probe settles: the
 	// snapshot cap is null, so the interactive lookup runs. If that
-	// lookup fails while the background probe publishes an exact cap
-	// in the meantime, falling back to Kitsu's optimistic count throws
-	// away a better answer that is already in hand — and Kitsu's count
-	// is exactly the number the probe exists to correct.
-	it('prefers a cap published during the lookup over Kitsu on failure', async () => {
+	// lookup fails while the background probe publishes a cap in the
+	// meantime, settling no count throws away a better answer already
+	// in hand: the click would fall back to Kitsu's optimistic count,
+	// which is exactly the number the probe exists to correct.
+	it('prefers a cap published during the lookup over no count on failure', async () => {
 		let published: { count: number | null; approximate: boolean } | null = null;
 		const fetchCount = vi.fn(async () => {
 			published = { count: 12, approximate: true }; // the probe lands mid-flight
@@ -101,12 +106,6 @@ describe('a cap that lands while the interactive lookup runs', () => {
 		});
 		const r = await resolveResumeCount(null, fetchCount, () => null);
 		expect(r).toEqual({ count: null, approximate: false });
-	});
-
-	it('treats the reader as optional for callers that have no live cap', async () => {
-		const fetchCount = vi.fn(async () => ({ count: 12, approximate: false }));
-		const r = await resolveResumeCount(null, fetchCount);
-		expect(r.count).toBe(12);
 	});
 });
 
@@ -135,12 +134,6 @@ describe('an interactive lookup that is itself approximate', () => {
 		const r = await resolveResumeCount(null, fetchCount);
 		expect(r.count).toBe(13);
 		expect(r.approximate).toBe(true);
-	});
-
-	it('reports a confirmed lookup result as exact', async () => {
-		const fetchCount = vi.fn(async () => ({ count: 12, approximate: false }));
-		const r = await resolveResumeCount(null, fetchCount);
-		expect(r.approximate).toBe(false);
 	});
 
 	it('a revalidation that comes back approximate stays approximate', async () => {

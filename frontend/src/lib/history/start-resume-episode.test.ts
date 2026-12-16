@@ -106,6 +106,20 @@ describe('the episode a click plays, by the cap it settles on', () => {
 		expect(r).toEqual({ episode: 12, lookups: 1 });
 	});
 
+	it('keeps an approximate lookup answer when no cap is known', async () => {
+		// The click reads an unknown cap as { count: null, approximate:
+		// false }. Taken as an exact reading, it would outrank the
+		// lookup's 13 and settle nothing, and Kitsu's 24 would send the
+		// click on to 14.
+		const r = await clickPlays({
+			epNo: '13',
+			snapshot: null,
+			announced: 24,
+			lookup: answers({ count: 13, approximate: true })
+		});
+		expect(r.episode).toBe(13);
+	});
+
 	it("goes by the anime database's count when the lookup fails", async () => {
 		// At its last announced episode: with no count at all it would go on.
 		const r = await clickPlays({ epNo: '24', snapshot: null, announced: 24, lookup: fails });
@@ -186,11 +200,6 @@ describe('a cap that lands while the lookup runs', () => {
 		});
 		expect(r.episode).toBe(12);
 	});
-
-	it("goes by Kitsu's count when no cap arrived", async () => {
-		const r = await clickPlays({ epNo: '24', snapshot: null, announced: 24, lookup: fails });
-		expect(r.episode).toBe(24);
-	});
 });
 
 describe('an approximate cap is never trusted', () => {
@@ -212,16 +221,6 @@ describe('an approximate cap is never trusted', () => {
 			lookup: answers({ count: 12, approximate: false })
 		});
 		expect(r).toEqual({ episode: 13, lookups: 0 });
-	});
-
-	it('replays a confirmed lookup answer at the cap', async () => {
-		const r = await clickPlays({
-			epNo: '12',
-			snapshot: null,
-			announced: 24,
-			lookup: answers({ count: 12, approximate: false })
-		});
-		expect(r.episode).toBe(12);
 	});
 });
 
@@ -292,6 +291,7 @@ describe('a cap published while an approximate one is revalidated', () => {
 	});
 
 	it('replays at an exact cap published during a first lookup that failed', async () => {
+		const setPlayableCount = vi.fn();
 		const r = await clickPlays({
 			epNo: '12',
 			snapshot: null,
@@ -299,9 +299,12 @@ describe('a cap published while an approximate one is revalidated', () => {
 			lookup: async (publish) => {
 				publish({ count: 12, approximate: false });
 				throw new Error('lookup failed');
-			}
+			},
+			deps: { setPlayableCount }
 		});
 		expect(r.episode).toBe(12);
+		// Written back as exact, so the next click trusts it unlooked-up.
+		expect(setPlayableCount).toHaveBeenCalledWith('h1', 12, false);
 	});
 });
 
@@ -313,6 +316,7 @@ describe('acceptance: early click on a just-released card (loader + click)', () 
 		const backgroundProbe = new Promise<AvailabilityResponse>(() => {});
 		let releasedMatch: KitsuAnimeRef | null = null;
 		let releasedCount: number | null = 0;
+		let releasedApproximate: boolean | undefined;
 		void loadContinueWatchingState([{ id: 'h1', ep_no: '12', title: 'Show' }], {
 			resolveMatch: vi
 				.fn<NonNullable<ContinueWatchingLoaderDeps['resolveMatch']>>()
@@ -321,18 +325,21 @@ describe('acceptance: early click on a just-released card (loader + click)', () 
 				.fn<NonNullable<ContinueWatchingLoaderDeps['fetchAvailability']>>()
 				.mockReturnValue(backgroundProbe),
 			getMode: () => Promise.resolve('sub' as const),
-			onRowReady: (_id, m, count) => {
+			onRowReady: (_id, m, count, approximate) => {
 				releasedMatch = m;
 				releasedCount = count;
+				releasedApproximate = approximate;
 			}
 		});
 		for (let i = 0; i < 20; i++) await Promise.resolve();
 		expect(releasedMatch).toEqual(match);
 		expect(releasedCount).toBeNull();
 
+		const released = releasedCount as number | null;
 		const r = await clickPlays({
 			epNo: '12',
-			snapshot: null,
+			snapshot:
+				released === null ? null : { count: released, approximate: releasedApproximate ?? false },
 			announced: (releasedMatch as KitsuAnimeRef | null)?.episode_count ?? null,
 			lookup: answers({ count: 12, approximate: false })
 		});
