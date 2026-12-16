@@ -1,25 +1,26 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { stepsEnabled, type StepFacts } from './step-enabled';
+import { stepsEnabled, switchRefuses, type StepFacts } from './step-enabled';
+import type { EpisodeStanding } from './reload-offer';
 
-const open = {
+const open: StepFacts = {
 	previousOpen: true,
 	nextOpen: true,
 	switching: false,
-	airingPending: false,
-	delisted: false
-} as StepFacts;
+	previousRefused: false,
+	nextRefused: false
+};
 
 const facts = fc.record({
 	previousOpen: fc.boolean(),
 	nextOpen: fc.boolean(),
 	switching: fc.boolean(),
-	airingPending: fc.boolean(),
-	delisted: fc.boolean()
+	previousRefused: fc.boolean(),
+	nextRefused: fc.boolean()
 });
 
 describe('stepsEnabled', () => {
-	it('takes both steps with somewhere to go and nothing on its way', () => {
+	it('takes both steps with somewhere to go and nothing in the way', () => {
 		expect(stepsEnabled(open)).toEqual({ previous: true, next: true });
 	});
 
@@ -34,42 +35,60 @@ describe('stepsEnabled', () => {
 		expect(stepsEnabled({ ...open, switching: true })).toEqual({ previous: false, next: false });
 	});
 
-	it('holds Next, and only Next, while what has aired is being read', () => {
-		expect(stepsEnabled({ ...open, airingPending: true })).toEqual({
-			previous: true,
-			next: false
-		});
-	});
-
-	it('takes neither step on a show the provider no longer lists', () => {
-		// The switch refuses every episode of it, as the episode tiles show.
-		expect(stepsEnabled({ ...open, delisted: true } as StepFacts)).toEqual({
+	it('holds a step whose episode the switch would refuse, and that step alone', () => {
+		expect(stepsEnabled({ ...open, previousRefused: true })).toEqual({
 			previous: false,
-			next: false
+			next: true
 		});
+		expect(stepsEnabled({ ...open, nextRefused: true })).toEqual({ previous: true, next: false });
 	});
 
-	it('takes a step only with somewhere to go, no switch on its way, and the show listed', () => {
+	it('takes a step only with somewhere to go, no switch on its way, and its episode not refused', () => {
 		fc.assert(
 			fc.property(facts, (f) => {
 				const steps = stepsEnabled(f);
-				expect(steps.previous).toBe(f.previousOpen && !f.switching && !f.delisted);
-				if (steps.next) {
-					expect(f.nextOpen).toBe(true);
-					expect(f.switching).toBe(false);
-					expect(f.delisted).toBe(false);
-				}
+				expect(steps.previous).toBe(f.previousOpen && !f.switching && !f.previousRefused);
+				expect(steps.next).toBe(f.nextOpen && !f.switching && !f.nextRefused);
+			})
+		);
+	});
+});
+
+const playable: EpisodeStanding = { listed: true, unaired: false, beyondPlayable: false };
+
+const standings = fc.record({
+	listed: fc.constantFrom(true, false, null),
+	unaired: fc.boolean(),
+	beyondPlayable: fc.boolean()
+});
+
+describe('switchRefuses', () => {
+	it('takes an episode that is listed, aired and within the count', () => {
+		expect(switchRefuses(false, playable)).toBe(false);
+	});
+
+	it('takes an episode whose listing is not known yet', () => {
+		expect(switchRefuses(false, { ...playable, listed: null })).toBe(false);
+	});
+
+	it('refuses every episode while what has aired is being read', () => {
+		fc.assert(
+			fc.property(standings, (s) => {
+				expect(switchRefuses(true, s)).toBe(true);
 			})
 		);
 	});
 
-	it('reads what has aired for Next alone', () => {
+	it('refuses an episode no play can reach', () => {
+		expect(switchRefuses(false, { ...playable, listed: false })).toBe(true);
+		expect(switchRefuses(false, { ...playable, unaired: true })).toBe(true);
+		expect(switchRefuses(false, { ...playable, beyondPlayable: true })).toBe(true);
+	});
+
+	it('refuses, with the schedule read, exactly the dead ends', () => {
 		fc.assert(
-			fc.property(facts, (f) => {
-				const read = stepsEnabled({ ...f, airingPending: false });
-				const reading = stepsEnabled({ ...f, airingPending: true });
-				expect(reading.previous).toBe(read.previous);
-				expect(reading.next).toBe(false);
+			fc.property(standings, (s) => {
+				expect(switchRefuses(false, s)).toBe(s.listed === false || s.unaired || s.beyondPlayable);
 			})
 		);
 	});

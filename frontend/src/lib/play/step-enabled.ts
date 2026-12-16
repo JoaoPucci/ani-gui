@@ -8,12 +8,22 @@
  * Previous, and for Next an episode after it within what the page
  * allows (`stepOpen`, $lib/play/up-next-window). Either is held back
  * while an episode switch is on its way, as the switch takes one at a
- * time. Next is also held while what has aired is still being read,
- * since until then the page cannot tell an episode that has aired from
- * one that has not. Neither goes anywhere on a show the provider no
- * longer lists in the chosen audio: the switch refuses every episode of
- * it ($lib/play/reload-offer), and the episode tiles are disabled.
+ * time, and for as long as the switch would refuse the episode it goes
+ * to ({@link switchRefuses}).
  */
+
+import { deadEnd, type EpisodeStanding } from './reload-offer';
+
+/** Whether the episode switch, the one every play path on the player
+ *  goes through, refuses an episode standing as `standing`: while what
+ *  has aired is still being read, since until then the page cannot
+ *  tell an episode that has aired from one that has not; and for an
+ *  episode no play can reach — of a show the provider no longer lists
+ *  in the chosen audio, unaired, or past the playable count
+ *  ($lib/play/reload-offer). */
+export function switchRefuses(airingPending: boolean, standing: EpisodeStanding): boolean {
+	return airingPending || deadEnd(standing) !== null;
+}
 
 /** What the play page knows when it decides. */
 export interface StepFacts {
@@ -23,11 +33,10 @@ export interface StepFacts {
 	readonly nextOpen: boolean;
 	/** An episode switch is on its way. */
 	readonly switching: boolean;
-	/** What has aired is still being read. */
-	readonly airingPending: boolean;
-	/** The provider no longer lists the show in the chosen audio. An
-	 *  answer not in yet says nothing. */
-	readonly delisted: boolean;
+	/** The switch would refuse the episode Previous goes to. */
+	readonly previousRefused: boolean;
+	/** The switch would refuse the episode Next goes to. */
+	readonly nextRefused: boolean;
 }
 
 export interface StepsEnabled {
@@ -37,7 +46,7 @@ export interface StepsEnabled {
 
 export function stepsEnabled(facts: StepFacts): StepsEnabled {
 	return {
-		previous: facts.previousOpen && !facts.switching && !facts.delisted,
-		next: facts.nextOpen && !facts.switching && !facts.airingPending && !facts.delisted
+		previous: facts.previousOpen && !facts.switching && !facts.previousRefused,
+		next: facts.nextOpen && !facts.switching && !facts.nextRefused
 	};
 }

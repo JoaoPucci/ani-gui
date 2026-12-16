@@ -112,7 +112,7 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
-	import { stepsEnabled } from '$lib/play/step-enabled';
+	import { stepsEnabled, switchRefuses } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -1875,8 +1875,8 @@
 			previousOpen: hasPrev,
 			nextOpen,
 			switching: switchBusy,
-			airingPending: airingIsPending,
-			delisted: showListed === false
+			previousRefused: showListed === false,
+			nextRefused: airingIsPending || showListed === false
 		})
 	);
 	let upNextDismissed = $state(false);
@@ -2777,7 +2777,7 @@
 		// equally doomed (catalog lag), and so is any episode of a
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
-		if (airingIsPending || deadEnd(standingOf(targetEp)) !== null) return;
+		if (switchRefuses(airingIsPending, standingOf(targetEp))) return;
 		const title = detail.canonical_title;
 		if (!title) return;
 		const mode = audio;
