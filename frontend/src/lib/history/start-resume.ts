@@ -4,13 +4,13 @@
  * cap resolution, play resolution, the watched/tracker fan-out, and
  * error handling — so the home
  * component's handler is a thin state/navigation adapter and the
- * sequencing is unit-testable (AGENTS.md §3).
+ * sequencing is unit-testable (AGENTS.md §2).
  *
  * Sequencing contract (pinned by start-resume.test.ts):
  *   guard busy/title → busy on → settings → episode resolution
- *   (probed cap as-is; otherwise ONE interactive lookup; the last
- *   watched episode again when it was left part-way, stopped at the
- *   aired count, the schedule asked as busy goes on) → cap
+ *   (an exact probed cap as-is; otherwise ONE interactive lookup;
+ *   the last watched episode again when it was left part-way, stopped
+ *   at the aired count, the schedule asked as busy goes on) → cap
  *   write-back → play resolution → watched + tracker fan-out
  *   (fire-and-forget) → navigate. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
@@ -90,13 +90,12 @@ export interface StartResumeDeps {
 	 *  provenance keep the previous behaviour. */
 	isPlayableCountApproximate?: (entryId: string) => boolean;
 	setPlayableCount: (entryId: string, count: number, approximate: boolean) => void;
-	/** Interactive (non-background) availability lookup — the gate
-	 *  must neither pace nor breaker-refuse a user-awaited request. */
-	/** Interactive cap lookup. Returns the count AND whether it came
-	 *  from the search hit rather than the detail fetch — the
-	 *  interactive lane bypasses the gate, but its detail fetch can
-	 *  still fail, and collapsing that to a bare number would let an
-	 *  approximate answer be recorded as confirmed. */
+	/** Interactive (non-background) cap lookup — the gate must neither
+	 *  pace nor breaker-refuse a user-awaited request. Returns the count
+	 *  AND whether it came from the search hit rather than the detail
+	 *  fetch — the interactive lane bypasses the gate, but its detail
+	 *  fetch can still fail, and collapsing that to a bare number would
+	 *  let an approximate answer be recorded as confirmed. */
 	fetchInteractiveCount: (
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub'
@@ -215,9 +214,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.getPlayableCount(entry.id),
 			() => deps.fetchInteractiveCount(match, mode),
 			// Re-read rather than reuse the snapshot above: the
-			// background probe can publish an exact cap while the
-			// interactive lookup is in flight, and that beats falling
-			// back to Kitsu's optimistic count if the lookup fails.
+			// background probe can publish a cap while the interactive
+			// lookup is in flight, and any cap beats falling back to
+			// Kitsu's optimistic count if the lookup fails.
 			() => ({
 				count: deps.getPlayableCount(entry.id),
 				approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false

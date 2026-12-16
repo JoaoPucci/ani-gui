@@ -37,12 +37,14 @@
  * `readCap` exists because the caller's cap is a SNAPSHOT taken when
  * the click fired, and the background probe can land while the
  * interactive lookup is still in flight. If that lookup then fails,
- * falling back to Kitsu would discard an exact cap already in hand —
- * and Kitsu's count is the very number the probe exists to correct.
+ * falling back to Kitsu would discard a cap already in hand — and
+ * Kitsu's count is the very number the probe exists to correct.
  * It reports provenance alongside the count, because "prefer the
- * published cap" is only safe while that cap is exact: against an
- * approximate snapshot, an equally approximate publication is not an
- * improvement, and only a confirmed one displaces it.
+ * published cap" over the lookup's own answer is only safe while that
+ * cap is exact: an approximate publication does not displace an
+ * approximate lookup answer, and only a confirmed one does. With no
+ * lookup answer, the publication replaces the snapshot even when it is
+ * approximate too, being the newer reading.
  * Optional: callers with no live view of the cap simply omit it.
  *
  * What this settles is the source's count and its provenance. The
