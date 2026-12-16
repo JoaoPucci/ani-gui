@@ -544,13 +544,13 @@ describe('the episode the picker names, as the page’s Play opens it', () => {
 		bridge = null;
 	});
 
-	async function pickerText(): Promise<string> {
+	async function pickerText(waitMs?: number): Promise<string> {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		// The page's count and the row it resumes are in.
 		await settle();
 		await pressChange();
-		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		await until(() => target.querySelector('dialog') !== null, 'the picker', waitMs);
 		return target.querySelector('dialog')!.textContent ?? '';
 	}
 
@@ -569,6 +569,31 @@ describe('the episode the picker names, as the page’s Play opens it', () => {
 			expect(button(m.detail_play_button_resume({ episode: '7' }))).not.toBeNull();
 			expect(text).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
 		});
+
+		it(`is none when the page resumes a row and Play’s question fails, not the card’s line’s, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// The page resumes the newer row, at 6, and the backend cannot
+			// say where Play goes from it: Play opens nothing, and the
+			// picker names nothing rather than where the card's line, at
+			// 5, would go.
+			switchState(on, 'newer-row-failed');
+			rows = [
+				{ ep_no: '5', id: CARD, title: TITLE },
+				{ ep_no: '6', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (body.asks.some((a) => a.last_watched === 6))
+						return new HttpResponse(null, { status: 503 });
+					return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			// Play's question is asked again before it is given up on, as
+			// a press of Play waits for it.
+			const text = await pickerText(20_000);
+			expect(text).toContain(m.detail_link_dialog_body_no_episode({ title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		}, 30_000);
 
 		it(`is counted as the page counts the show, not by Kitsu’s count alone, with the switch ${on ? 'on' : 'off'}`, async () => {
 			// Kitsu lists 26 episodes, but the source has 5: the page counts
