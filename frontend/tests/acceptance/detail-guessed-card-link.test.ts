@@ -484,6 +484,56 @@ describe('the episode the picker names', () => {
 		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
 		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 	});
+
+	it('is the one the page’s Play opens when the page resumes a newer row than the card’s line', async () => {
+		// The card's line is at 5 and records no show. A later play of
+		// the guess, on another listing, finished episode 6 and recorded
+		// the guessed show: the page resumes that row, as Continue
+		// Watching shows it, and its Play continues at 7. The picker
+		// names what Play opens.
+		rows = [
+			{ ep_no: '5', id: CARD, title: TITLE },
+			{ ep_no: '6', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await until(
+			() => button(m.detail_play_button_resume({ episode: '7' })) !== null,
+			'Play continuing at 7'
+		);
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const text = target.querySelector('dialog')!.textContent ?? '';
+		expect(text).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
+		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+	});
+
+	it('is counted as the page counts the show, not by Kitsu’s count alone', async () => {
+		// Kitsu lists 26 episodes, but the source has 5: the page counts
+		// 5, as the card does, so the line, finished at 5, goes no further
+		// than 5, as the page's Play would take it.
+		server.use(
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: 5,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			)
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		// The source's count is in.
+		await settle();
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const text = target.querySelector('dialog')!.textContent ?? '';
+		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+	});
 });
 
 describe('the picker, by keyboard and while it links', () => {
