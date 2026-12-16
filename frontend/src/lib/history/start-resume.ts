@@ -191,7 +191,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// The show's airing, asked now and read once the cap is settled:
 		// the click decides against the aired count, as the card does.
 		// One that cannot be read is unknown, which gates nothing.
-		const airing = deps.airingFor ? deps.airingFor(match).catch(() => null) : Promise.resolve(null);
+		const airing = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 		// Home may still be asking which line the card stands for: the
 		// click's claim and busy state come first, the line once known.
 		// Home waits for one more ask when the last failed. One that still
