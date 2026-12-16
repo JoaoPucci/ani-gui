@@ -1777,8 +1777,8 @@
 	}
 
 	// Change, which focus goes back to when the picker closes with
-	// nothing focused as it opened, as after a press that waited under
-	// the busy overlay.
+	// nothing focused as it opened, as can follow a press that waited
+	// under the busy overlay.
 	let changeButton = $state<HTMLButtonElement | null>(null);
 
 	async function onPlay() {
