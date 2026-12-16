@@ -71,7 +71,7 @@ describe('createContinueAiring', () => {
 		airing.want({ id: 'k1', status: 'finished' });
 		airing.want({ id: 'k2', status: null });
 		expect(read).not.toHaveBeenCalled();
-		await expect(airing.settled({ id: 'k1', status: 'finished' })).resolves.toBeNull();
+		expect((await airing.settled({ id: 'k1', status: 'finished' }))()).toBeNull();
 		expect(airing.airing('k1')).toBeNull();
 	});
 
@@ -79,7 +79,7 @@ describe('createContinueAiring', () => {
 		// Its cards stop waiting: the change is the hold ending.
 		const { airing, changed } = book(() => Promise.reject(new Error('down')));
 		airing.want(current('k1'));
-		await expect(airing.settled(current('k1'))).resolves.toBeNull();
+		expect((await airing.settled(current('k1')))()).toBeNull();
 		expect(airing.airing('k1')).toBeNull();
 		expect(airing.held(current('k1'))).toBe(false);
 		expect(changed).toEqual(['k1']);
@@ -130,14 +130,14 @@ describe('createContinueAiring', () => {
 		airing.want(current('k1'));
 		const waited = airing.settled(current('k1'));
 		schedule.resolve(FIVE_OUT);
-		await expect(waited).resolves.toEqual(FIVE_OUT);
+		expect((await waited)()).toEqual(FIVE_OUT);
 		expect(read).toHaveBeenCalledTimes(1);
 	});
 
 	it('lets a click read a show no row asked about yet', async () => {
 		const read = vi.fn(() => Promise.resolve(FIVE_OUT));
 		const { airing } = book(read);
-		await expect(airing.settled(current('k1'))).resolves.toEqual(FIVE_OUT);
+		expect((await airing.settled(current('k1')))()).toEqual(FIVE_OUT);
 		expect(read).toHaveBeenCalledTimes(1);
 	});
 
@@ -146,7 +146,7 @@ describe('createContinueAiring', () => {
 		airing.want(current('k1'));
 		await vi.waitFor(() => expect(changed).toEqual(['k1']));
 		airing.notePage('k1', [dated(7, '2026-12-16')]);
-		await expect(airing.settled(current('k1'))).resolves.toMatchObject({ aired: 7 });
+		expect((await airing.settled(current('k1')))()).toMatchObject({ aired: 7 });
 	});
 
 	it('dates pages by the clock when given none', async () => {

@@ -1021,7 +1021,7 @@ describe('makeStartResume — an airing show', () => {
 			fetchInteractiveCount: noCount,
 			airingFor: async (m) => {
 				asked.push(m.id);
-				return FIVE_OUT;
+				return () => FIVE_OUT;
 			}
 		});
 		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
@@ -1033,7 +1033,7 @@ describe('makeStartResume — an airing show', () => {
 	});
 
 	it('stops a probed count past the aired count as well', async () => {
-		const h = makeHarness({ getPlayableCount: () => 7, airingFor: async () => FIVE_OUT });
+		const h = makeHarness({ getPlayableCount: () => 7, airingFor: async () => () => FIVE_OUT });
 		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 5 }),
@@ -1042,7 +1042,7 @@ describe('makeStartResume — an airing show', () => {
 	});
 
 	it('waits for a schedule still out before it decides', async () => {
-		let land!: (a: typeof FIVE_OUT) => void;
+		let land!: (read: () => typeof FIVE_OUT) => void;
 		const h = makeHarness({
 			fetchInteractiveCount: noCount,
 			airingFor: () =>
@@ -1058,7 +1058,7 @@ describe('makeStartResume — an airing show', () => {
 		);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(h.deps.resolvePlay).not.toHaveBeenCalled();
-		land(FIVE_OUT);
+		land(() => FIVE_OUT);
 		await click;
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 5 }),
@@ -1079,7 +1079,10 @@ describe('makeStartResume — an airing show', () => {
 	});
 
 	it('stops at the aired count for a show with no count anywhere', async () => {
-		const h = makeHarness({ fetchInteractiveCount: noCount, airingFor: async () => FIVE_OUT });
+		const h = makeHarness({
+			fetchInteractiveCount: noCount,
+			airingFor: async () => () => FIVE_OUT
+		});
 		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', null), null, false);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 5 }),
@@ -1088,7 +1091,7 @@ describe('makeStartResume — an airing show', () => {
 	});
 
 	it('goes on when the schedule is unknown, which gates nothing', async () => {
-		const h = makeHarness({ fetchInteractiveCount: noCount, airingFor: async () => null });
+		const h = makeHarness({ fetchInteractiveCount: noCount, airingFor: async () => () => null });
 		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 6 }),
@@ -1100,7 +1103,7 @@ describe('makeStartResume — an airing show', () => {
 		// The card read 4; the row reads 5 once the cap is settled.
 		const h = makeHarness({
 			fetchInteractiveCount: noCount,
-			airingFor: async () => FIVE_OUT,
+			airingFor: async () => () => FIVE_OUT,
 			currentNumber: async () => ({ ep_no: '5' })
 		});
 		await makeStartResume(h.deps)(makeEntry('h1', '4', 'Show'), makeMatch('k1', 12), 12, false);

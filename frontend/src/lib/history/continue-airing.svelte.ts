@@ -70,9 +70,10 @@ export interface ContinueAiring {
 	want: (show: Show) => void;
 	/** The schedule with its floor; null while nothing is known. */
 	airing: (kitsuId: string) => AiringStatus | null;
-	/** {@link airing} once the show's schedule is in, read if no row
-	 *  asked yet — for a click, which must not decide before it. */
-	settled: (show: Show) => Promise<AiringStatus | null>;
+	/** Once the show's schedule is in — read if no row asked yet — a
+	 *  reader of {@link airing}: for a click, which must not decide
+	 *  before it. */
+	settled: (show: Show) => Promise<() => AiringStatus | null>;
 	/** An episode page read for the show: its dated episodes. */
 	notePage: (kitsuId: string, eps: readonly DatedEpisode[]) => void;
 	/** Whether a card of the show waits for its first answer. */
@@ -146,9 +147,10 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		airing,
 		settled: async (show) => {
 			const read = readOf(show);
-			if (!read) return null;
+			if (!read) return () => null;
 			await read;
-			return airing(show.id);
+			const answer = airing(show.id);
+			return () => answer;
 		},
 		notePage: (kitsuId, eps) => {
 			const floor = datedAired([eps], now());

@@ -75,13 +75,13 @@ export interface StartResumeDeps {
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
-	/** The show's airing schedule as the card reads it — with the floor
-	 *  its episode pages proved so far — once it is in: the click decides
-	 *  against the aired count the card knows at that moment
-	 *  ($lib/history/continue-airing.svelte).
+	/** Asks for the show's airing schedule; once it is in, a reader of
+	 *  the schedule as the card reads it — with the floor its episode
+	 *  pages proved: the click decides against the aired count the card
+	 *  knows at that moment ($lib/history/continue-airing.svelte).
 	 *  Null when nothing is known, which gates nothing. Omitted, nothing
 	 *  is. */
-	airingFor?: (match: KitsuAnimeRef) => Promise<AiringStatus | null>;
+	airingFor?: (match: KitsuAnimeRef) => Promise<() => AiringStatus | null>;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —
@@ -191,7 +191,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// The show's airing, asked now and read once the cap is settled:
 		// the click decides against the aired count the card knows.
 		// One that cannot be read is unknown, which gates nothing.
-		const airing = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
+		const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 		// Home may still be asking which line the card stands for: the
 		// click's claim and busy state come first, the line once known.
 		// Home waits for one more ask when the last failed. One that still
@@ -248,7 +248,11 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const last = now.last;
 		// The row as it reads now, against the cap the lookup settled,
 		// stopped at the aired count (`resumeCap`, the show page's rule).
-		const next = pickNextEpisode(last, resumeCap(count, match.episode_count ?? null, await airing));
+		const readAiring = await airingIn;
+		const next = pickNextEpisode(
+			last,
+			resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null)
+		);
 		// The last watched episode was left part-way: going back to it,
 		// not on to the next, is what Continue means.
 		const episode = resumeOr(
