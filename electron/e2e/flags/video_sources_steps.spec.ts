@@ -287,7 +287,7 @@ for (const on of [false, true]) {
 	});
 
 	test(`${FLAG} ${state}: the show page's Play gives a backend that never answers up, and says it could not check`, async () => {
-		test.setTimeout(150_000);
+		test.setTimeout(200_000);
 		const host = await clipServer();
 		const { app, page, profile } = await launch(on);
 		try {
@@ -302,12 +302,12 @@ for (const on of [false, true]) {
 			// Each ask is given up past its bound, and asked again on the
 			// short waits: then a plain Play, and the line saying so.
 			const play = page.getByRole('button', { name: /Couldn't check right now/ });
-			await expect(play).toBeVisible({ timeout: 45_000 });
+			await expect(play).toBeVisible({ timeout: 60_000 });
 			await expect(play).not.toContainText(/Episode/);
 			expect(steps.taken()).toBeGreaterThanOrEqual(4);
 			await play.click();
 			await expect(play).toHaveAttribute('aria-busy', 'true');
-			await expect(page.getByText(COULD_NOT_CHECK).first()).toBeVisible({ timeout: 45_000 });
+			await expect(page.getByText(COULD_NOT_CHECK).first()).toBeVisible({ timeout: 60_000 });
 			await expect(play).not.toHaveAttribute('aria-busy', 'true');
 			expect(page.url()).not.toMatch(/\/play\//);
 			await steps.back();

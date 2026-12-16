@@ -218,8 +218,12 @@ describe('askSteps', () => {
 		}
 	});
 
-	it('waits a few seconds for an answer, as an answer read on this machine takes far less', () => {
-		expect(STEPS_TIMEOUT_MS).toBeGreaterThanOrEqual(1000);
+	it("waits past the backend's wait for the launch's flags, and a few seconds at most", () => {
+		// The route reads the mode, which waits at most three seconds for
+		// the launch's flags to be decided (backend/src/flags/store.rs
+		// SETTLE_LIMIT): a healthy launch's first ask must not be given up.
+		const LAUNCH_FLAGS_WAIT_MS = 3000;
+		expect(STEPS_TIMEOUT_MS).toBeGreaterThan(LAUNCH_FLAGS_WAIT_MS);
 		expect(STEPS_TIMEOUT_MS).toBeLessThanOrEqual(5000);
 	});
 
