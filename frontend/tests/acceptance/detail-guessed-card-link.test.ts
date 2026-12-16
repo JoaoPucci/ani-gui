@@ -471,9 +471,10 @@ describe('the picker', () => {
 });
 
 describe('the episode the picker names', () => {
-	it('is the one Continue Watching picks up at, as the card and the page show it', async () => {
-		// The row saved episode 5; the card, and the page's Continue,
-		// offer episode 6.
+	it('is the one Continue Watching picks up at, as the card shows it', async () => {
+		// The row saved episode 5; the card offers episode 6. The page
+		// resumes no row (Play offers episode 1), so the picker names what
+		// Play's rule gives from the card's line: 6.
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		await pressChange();
@@ -805,9 +806,11 @@ describe('the picker while its episode is asked again', () => {
 });
 
 describe('the picker of a page whose Continue starts a video of several', () => {
-	// The row saved 5, and the page's Continue offers 6. With the video
-	// sources on, the show's sources keep 6 and 7 as one video, which
-	// the page draws as one tile: the picker names that video, and
+	// The row saved 5, and the card's Continue offers 6 (the page
+	// resumes no row, and the picker asks for the line as Play would).
+	// With the video sources on, the show's sources keep 6 and 7 as one
+	// video, which the page draws as one tile: the picker names that
+	// video, and
 	// measures a pick's count against its last episode. A show listing
 	// six episodes has 6, which the backend measured against, but not 7.
 	const SHORT = '13300';
