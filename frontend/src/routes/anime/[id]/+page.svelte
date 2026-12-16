@@ -1574,15 +1574,17 @@
 	 *  (resumeEntry populated from the reverse cache), point at the
 	 *  episode AFTER the one they last watched, capped at the show's
 	 *  known episode_count so we don't propose a non-existent ep.
-	 *  Falls back to episode 1. */
-	function defaultEpisode(): number {
+	 *  Falls back to episode 1. `entry` is the row it continues from:
+	 *  the page's resume row, or for the change-show picker of a page
+	 *  that resumes none, the card's line. */
+	function defaultEpisode(entry: HistoryEntry | null = resumeEntry): number {
 		// Delegated to the shared helper so the home Continue Watching
 		// card and this CTA compute the same answer from the same
 		// inputs: no resume entry → 1, mid-show → last + 1, at cap →
 		// last (Replay branch). The cap clamps to the aired count so a
 		// user watched through the aired episodes gets Replay of the
 		// last aired one instead of Continue into an unaired episode.
-		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
+		const last = entry ? parseHistoryEpisode(entry.ep_no) : null;
 		return pickResumeEpisode(last, airedCap(episodeCap, airing), leftPartWay(last));
 	}
 
@@ -1928,7 +1930,7 @@
 									class="guess-note-change"
 									onclick={() =>
 										void linkSession.start(
-											resumeEntry?.id === linkSession.offer?.entry.id ? defaultEpisode() : undefined
+											defaultEpisode(resumeEntry ?? linkSession.offer?.entry ?? null)
 										)}>{m.detail_link_change()}</button
 								>
 							{/if}
