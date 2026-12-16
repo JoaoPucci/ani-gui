@@ -21,7 +21,8 @@ pub fn not_there_anywhere(
 
 /// What `scope`'s source noted of `episode` from every place it
 /// numbers the show from: what a page that knows no place reads. A row
-/// that cannot be read is left out.
+/// past its lifetime, which a play no longer reads, or one that cannot
+/// be read, is left out.
 #[must_use]
 pub fn anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Vec<Notes> {
     let prefix = format!(
@@ -31,7 +32,7 @@ pub fn anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Vec<N
         scope.audio.mode()
     );
     let (tail, ending) = (format!(":{}", scope.kitsu_id), format!("e{episode}"));
-    crate::cache::meta_cache_entries_prefix(pool, &prefix)
+    crate::cache::meta_cache_list_prefix(pool, &prefix)
         .unwrap_or_default()
         .into_iter()
         .filter(|(key, _)| {

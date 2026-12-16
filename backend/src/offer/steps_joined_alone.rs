@@ -53,27 +53,23 @@ pub fn alone_for(
             let minutes = crate::foundation::kept_length_minutes(pool, kitsu, episode);
             seated.iter().any(|seat| {
                 let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio);
-                joins::held_alone(pool, &scope, episode - 1)
-                    || minutes.is_some_and(|m| measured_alone(pool, &scope, episode, m, now))
+                // A source that noted since, within the hour such a
+                // note answers for, that it has nothing at the episode
+                // holds nothing there, whatever it was found to hold.
+                !notes::not_there_anywhere(pool, &scope, episode, now)
+                    && (joins::held_alone(pool, &scope, episode - 1)
+                        || minutes.is_some_and(|m| measured_alone(pool, &scope, episode, m)))
             })
         })
         .collect()
 }
 
 /// Whether `scope`'s source measured its file at `episode` near
-/// Kitsu's length of `minutes`, and has not said since, as of `now`,
-/// that it has nothing there.
-fn measured_alone(
-    pool: &SqlitePool,
-    scope: &ShowScope<'_>,
-    episode: u32,
-    minutes: u32,
-    now: u64,
-) -> bool {
+/// Kitsu's length of `minutes`.
+fn measured_alone(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, minutes: u32) -> bool {
     notes::anywhere(pool, scope, episode).iter().any(|noted| {
-        !noted.not_there(now)
-            && noted
-                .length()
-                .is_some_and(|secs| !crate::offer::length_check::far(secs, minutes))
+        noted
+            .length()
+            .is_some_and(|secs| !crate::offer::length_check::far(secs, minutes))
     })
 }
