@@ -148,11 +148,10 @@ where
                     )
                 });
                 let fell = match file {
+                    // The dock keeps naming the episode asked for, which
+                    // the file holds.
                     Some(first) => {
                         let first = first.to_string();
-                        on_progress(DownloadProgress {
-                            line: format!("Playing episode {first}"),
-                        });
                         let instead = request.wanted(&first, version.clone(), copies);
                         let got = resolving(state, on, &instead, &mut on_progress).await;
                         got.ok().map(|resolved| (instead, resolved, first))
