@@ -54,13 +54,24 @@ describe('same, for any answers', () => {
 		)
 	}) as fc.Arbitrary<AiringStatus>;
 
+	// Two answers that differ in one field at most: random pairs almost
+	// never agree on all the others, so a `same` that skipped a field
+	// would rarely be caught by them.
+	const fields = ['aired', 'next_episode', 'next_airing_at', 'upcoming'] as const;
+	const pairs = fc
+		.tuple(answers, fc.constantFrom(...fields), answers)
+		.map(([a, field, other]): [AiringStatus, AiringStatus] => [
+			a,
+			{ ...structuredClone(a), [field]: structuredClone(other[field]) }
+		]);
+
 	it('holds exactly when the two say the same, field for field', () => {
 		fc.assert(
-			fc.property(answers, answers, (a, b) => {
-				expect(same(a, { ...a })).toBe(true);
+			fc.property(pairs, ([a, b]) => {
+				expect(same(a, structuredClone(a))).toBe(true);
 				let equal = true;
 				try {
-					expect(b).toStrictEqual(a);
+					expect(b).toEqual(a);
 				} catch {
 					equal = false;
 				}

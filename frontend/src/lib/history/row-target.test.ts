@@ -69,6 +69,8 @@ describe('rowTarget', () => {
 	it('reads no other page when the card stops mid-page, or is not stopped by the aired count', () => {
 		expect(rowTarget('5', show(24), null, { airing: aired(5) }).floorPage).toBeNull();
 		expect(rowTarget('3', show(24), null, { airing: aired(20) }).floorPage).toBeNull();
+		// Below the aired count at the end of a page: nothing it stops.
+		expect(rowTarget('19', show(30), null, { airing: aired(24) }).floorPage).toBeNull();
 		// At the end of the show, not of what aired: nothing after to date.
 		expect(rowTarget('20', show(20), null, { airing: null }).floorPage).toBeNull();
 	});
@@ -97,10 +99,12 @@ describe('rowTarget', () => {
 					if (out > 0) expect(t.nextEpisode).toBeLessThanOrEqual(Math.max(out, watched));
 					expect(t.kitsuPage).toBe(pageOf(t.nextEpisode));
 					expect(t.target).toBe(`k1|${t.kitsuPage}|${t.nextEpisode}`);
-					if (t.floorPage !== null) {
-						expect(t.floorPage).toBe(t.kitsuPage + 1);
-						expect(t.nextEpisode % 20).toBe(0);
-					}
+					if (t.floorPage !== null) expect(t.floorPage).toBe(t.kitsuPage + 1);
+					// A floor page exactly for a card the aired count stops — at
+					// it or replaying past it — at the end of its page.
+					const cap = Math.min(count, out);
+					const stopped = cap !== count && t.nextEpisode >= cap;
+					expect(t.floorPage !== null).toBe(stopped && t.nextEpisode % 20 === 0);
 				}
 			)
 		);
