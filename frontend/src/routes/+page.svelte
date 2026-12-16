@@ -132,7 +132,8 @@
 	import { createWarmWatch, warmContinueStrip } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
-	import { createContinueAiring, rowsOfShow } from '$lib/history/continue-airing.svelte';
+	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
+	import { rowsOfShow } from '$lib/history/show-rows';
 	import { resumeCap } from '$lib/detail/episode-caps';
 	import { kitsuEntryGone, resolveKitsuMatchWithTrust } from '$lib/history/match';
 	import { createRowTrust } from '$lib/history/row-trust';

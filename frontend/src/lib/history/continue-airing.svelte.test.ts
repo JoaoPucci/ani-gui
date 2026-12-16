@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
-import {
-	createContinueAiring,
-	rowsOfShow,
-	type ContinueAiringDeps
-} from './continue-airing.svelte';
+import type { AiringStatus } from '$lib/api';
+import { createContinueAiring, type ContinueAiringDeps } from './continue-airing.svelte';
 
 // Home's copy of what the show page knows about an airing show: the
 // schedule, read once per show, with the anime database's own dated
@@ -299,17 +295,6 @@ describe('what an earlier visit learned', () => {
 	});
 });
 
-describe('rowsOfShow', () => {
-	it('finds every row matched to the show, with its match', () => {
-		const a = { id: 'k1' } as KitsuAnimeRef;
-		const b = { id: 'k2' } as KitsuAnimeRef;
-		expect(rowsOfShow({ r1: a, r2: b, r3: null, r4: undefined, r5: a }, 'k1')).toEqual([
-			['r1', a],
-			['r5', a]
-		]);
-	});
-});
-
 describe('once Home is left', () => {
 	it('tells the page nothing more', async () => {
 		const leave = new AbortController();
@@ -374,15 +359,5 @@ describe('a remembered answer past its next airing', () => {
 		airing.want(current('k1'));
 		expect(airing.held(current('k1'))).toBe(false);
 		expect(airing.airing('k1')).toEqual(ahead);
-	});
-});
-
-describe('rowsOfShow, given the rows on screen', () => {
-	it('finds only those, in their order: a removed row is not moved', () => {
-		const a = { id: 'k1' } as KitsuAnimeRef;
-		expect(rowsOfShow({ r1: a, r2: a, r3: a }, 'k1', [{ id: 'r3' }, { id: 'r1' }])).toEqual([
-			['r3', a],
-			['r1', a]
-		]);
 	});
 });
