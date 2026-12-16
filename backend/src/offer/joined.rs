@@ -153,21 +153,6 @@ pub fn opened_at(joins: &[Join], episode: f64) -> (f64, Option<u32>) {
     })
 }
 
-/// The joins a step reads, of `joins`: every one but a file holding a
-/// later episode `alone` names, one a switched-on source is known to
-/// hold on its own (`crate::offer::steps_joined`'s reading of it).
-/// Stepping into such an episode lands on it, on its own; a file
-/// whose later episodes nobody is known to hold alone is stepped past
-/// and back onto, as the steps here do.
-#[must_use]
-pub fn standing(joins: &[Join], alone: &[u32]) -> Vec<Join> {
-    joins
-        .iter()
-        .filter(|join| !alone.iter().any(|n| join.first < *n && *n <= join.last))
-        .copied()
-        .collect()
-}
-
 /// The joins of every source, read together: each file's first episode
 /// once, the earliest seen kept where two overlap, in the order of
 /// their first episodes.
@@ -186,6 +171,10 @@ pub fn together(joins: impl IntoIterator<Item = Join>) -> Vec<Join> {
     }
     kept
 }
+
+#[path = "joined_standing.rs"]
+mod standing;
+pub use standing::standing;
 
 #[cfg(test)]
 #[path = "joined_test.rs"]

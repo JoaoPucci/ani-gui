@@ -180,9 +180,7 @@ fn change(
     // A hole and a file's length are what the steps route reads
     // (`crate::offer::steps_joined`). Counted once written, so no
     // response says the new count while the old row is still read.
-    crate::sources::kept_revision::moved_if(
-        notes.not_there_at != was.not_there_at || notes.length_secs != was.length_secs,
-    );
+    crate::sources::kept_revision::moved_if(anywhere::steps_read_moved(&was, &notes));
 }
 
 /// Note that `scope`'s source has nothing for `episode`, as of `now`,

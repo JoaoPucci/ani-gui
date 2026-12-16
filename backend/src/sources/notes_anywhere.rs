@@ -19,6 +19,14 @@ pub fn not_there_anywhere(
         .any(|notes| notes.not_there(now))
 }
 
+/// Whether a note row changed from `was` to `now` in what the steps
+/// route reads of it: its hole, or its file's length
+/// (`crate::offer::steps_joined`).
+#[must_use]
+pub fn steps_read_moved(was: &Notes, now: &Notes) -> bool {
+    was.not_there_at != now.not_there_at || was.length_secs != now.length_secs
+}
+
 /// What `scope`'s source noted of `episode` from every place it
 /// numbers the show from: what a page that knows no place reads. A row
 /// past its lifetime, which a play no longer reads, or one that cannot
