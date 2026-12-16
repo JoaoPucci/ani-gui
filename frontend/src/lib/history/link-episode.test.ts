@@ -3,10 +3,11 @@
 // Where that click goes is the backend's rule (offer/steps.rs, its own
 // tests); the fake answers as it does.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import { OfferEpisode } from './link-episode';
+import fc from 'fast-check';
+import { OfferEpisode, shownFrom, UNANSWERED } from './link-episode';
 import type { LinkOffer } from './link-offer';
 import { fakeSteps } from '../../test/steps-fake';
 
@@ -22,7 +23,9 @@ describe('OfferEpisode', () => {
 		const episode = new OfferEpisode(ask);
 		expect(episode.label(null)).toBe('');
 		await episode.ask(offer(28));
-		expect(ask.mock.calls[0][0]).toEqual([{ cap: 28, last_watched: 4, kitsu_id: '7' }]);
+		expect(ask.mock.calls[0][0]).toEqual([
+			{ cap: 28, last_watched: 4, left_part_way: false, kitsu_id: '7' }
+		]);
 		expect(episode.now(null)).toBe(5);
 		expect(episode.label(null)).toBe('5');
 		expect(episode.number(null)).toBe(5);
@@ -39,8 +42,26 @@ describe('OfferEpisode', () => {
 		const episode = new OfferEpisode(ask, stepsAs);
 		await episode.ask(offer(28));
 		expect(ask.mock.calls[0][0]).toEqual([
-			{ cap: 28, last_watched: 4, kitsu_id: '7', mode: 'dub', version: 'uncut' }
+			{
+				cap: 28,
+				last_watched: 4,
+				left_part_way: false,
+				kitsu_id: '7',
+				mode: 'dub',
+				version: 'uncut'
+			}
 		]);
+	});
+
+	it('asks with the count the surface draws with, over the guessed show’s', async () => {
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask, (id) => (id === '7' ? { cap: 4 } : {}));
+		await episode.ask(offer(28));
+		expect(ask.mock.calls[0][0]).toEqual([
+			{ cap: 4, last_watched: 4, left_part_way: false, kitsu_id: '7' }
+		]);
+		// Finished at the surface's last episode: that one again.
+		expect(episode.now(null)).toBe(4);
 	});
 
 	it('takes the episode the surface named over the answer', async () => {
@@ -77,5 +98,123 @@ describe('OfferEpisode', () => {
 		const down = new OfferEpisode(() => Promise.reject(new Error('sidecar gone')));
 		void down.ask(offer(28));
 		await expect(down.number(null)).resolves.toBeNull();
+	});
+});
+
+describe('OfferEpisode, while its answer is asked again', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('words the last answer, as the steps book draws it, while it names none to act on', async () => {
+		// With the video sources on, an answer can say when to ask again
+		// (one that read a hole). While that question is out, the picker's
+		// words keep the episode they named rather than lose it, and what
+		// an action reads (`now`) names none until the new answer is in.
+		vi.useFakeTimers();
+		let asked = 0;
+		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+			asked += 1;
+			if (asked === 1) return Promise.resolve(fakeSteps(a).map((s) => ({ ...s, recheck_in: 30 })));
+			return new Promise<Steps[]>(() => {});
+		});
+		const episode = new OfferEpisode(ask);
+		await episode.ask(offer(28));
+		const lastOf = (_id: string, n: number) => n + 1;
+		expect(episode.label(null)).toBe('5');
+		const unit = episode.unit(offer(28), null, lastOf);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(episode.now(null)).toBeUndefined();
+		expect(episode.label(null)).toBe('5');
+		expect(episode.unit(offer(28), null, lastOf)).toEqual(unit);
+	});
+});
+
+describe('OfferEpisode, once its answer is asked again and that fails', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('words no episode, as when the backend cannot be asked', async () => {
+		vi.useFakeTimers();
+		let asked = 0;
+		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+			asked += 1;
+			if (asked === 1) return Promise.resolve(fakeSteps(a).map((s) => ({ ...s, recheck_in: 30 })));
+			return Promise.reject(new Error('gone'));
+		});
+		const episode = new OfferEpisode(ask);
+		await episode.ask(offer(28));
+		expect(episode.label(null)).toBe('5');
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(episode.label(null)).toBe('');
+	});
+});
+
+describe('OfferEpisode, once its question changed', () => {
+	it('words no answer to the question before, when the new one fails', async () => {
+		// Asked first with the guessed show's count, then, as the picker
+		// opens, with the surface's: an answer to the first is not one to
+		// the second, and the picker names none while the second fails.
+		const surface: { cap?: number } = {};
+		let calls = 0;
+		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+			calls += 1;
+			return calls === 1 ? Promise.resolve(fakeSteps(a)) : Promise.reject(new Error('gone'));
+		});
+		const episode = new OfferEpisode(ask, () => ({ ...surface }));
+		await episode.ask(offer(28));
+		expect(episode.label(null)).toBe('5');
+		surface.cap = 4;
+		await episode.ask(offer(28));
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(episode.label(null)).toBe('');
+		expect(episode.unit(offer(28), null, (_id, n) => n + 1)).toEqual(
+			new OfferEpisode(ask).unit(offer(28), null, (_id, n) => n + 1)
+		);
+	});
+});
+
+describe('OfferEpisode, when the surface could not say', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('names none, with an answer in hand', async () => {
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask);
+		await episode.ask(offer(28));
+		expect(episode.now(null)).toBe(5);
+		expect(episode.now(UNANSWERED)).toBeUndefined();
+		expect(episode.label(UNANSWERED)).toBe('');
+		expect(episode.number(UNANSWERED)).toBeNull();
+		// The answer's video holds 5 and 6: the picker draws none of it.
+		const lastOf = () => 6;
+		expect(episode.unit(offer(28), null, lastOf)).not.toEqual(episode.unit(null, null));
+		expect(episode.unit(offer(28), UNANSWERED, lastOf)).toEqual(episode.unit(null, null));
+	});
+
+	it('asks nothing once the backend could not be asked, where naming none asks again', async () => {
+		vi.useFakeTimers();
+		const ask = vi.fn((): Promise<Steps[]> => Promise.reject(new Error('gone')));
+		const episode = new OfferEpisode(ask);
+		const settled = episode.ask(offer(28));
+		await vi.advanceTimersByTimeAsync(30_000);
+		await settled;
+		const calls = ask.mock.calls.length;
+		expect(episode.number(UNANSWERED)).toBeNull();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(ask).toHaveBeenCalledTimes(calls);
+		const named = episode.number(null);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await named).toBeNull();
+		expect(ask.mock.calls.length).toBeGreaterThan(calls);
+	});
+});
+
+describe('shownFrom', () => {
+	it('is the episode a surface named, none for none, and unanswered for one that could not say', () => {
+		fc.assert(
+			fc.property(fc.option(fc.integer({ min: 0, max: 5000 }), { nil: undefined }), (named) => {
+				expect(shownFrom(named)).toBe(named ?? null);
+			})
+		);
+		expect(shownFrom(null)).toBe(UNANSWERED);
 	});
 });

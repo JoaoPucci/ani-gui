@@ -44,17 +44,7 @@ import {
 import { asksNow, landed } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
-
-/** The key an answer drawn is held under once it lapsed: no place's. */
-const LAPSED = '\u0000lapsed';
-
-/** An answer drawn: the place it answers, by key and by number, and
- *  the steps for each viewer. */
-interface Answer {
-	key: string;
-	seq: number;
-	steps: Record<string, Steps>;
-}
+import { afterQuestion, lapse, lapsedFor, type Answer } from './steps-lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -145,6 +135,10 @@ export class StepsBook {
 				drawn: this.#answer
 			});
 			if (then.then === 'stop') break;
+			// A lapsed answer whose own question failed again no longer
+			// answers its place ({@link lapsed}); a failure for another
+			// place leaves it.
+			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null);
 			this.#failed = then.then === 'failed';
 			if (then.then === 'failed') break;
 			if (then.then === 'draw')
@@ -169,7 +163,7 @@ export class StepsBook {
 	 *  the page holds now: a page that comes back to its place asks again
 	 *  rather than take it as held. */
 	#lapsed(drawn: Answer): void {
-		this.#answer = { ...drawn, key: LAPSED };
+		this.#answer = lapse(drawn);
 		this.#start();
 	}
 
@@ -202,6 +196,14 @@ export class StepsBook {
 	now(id: string): Steps | undefined {
 		if (this.#answer?.key !== this.#wanted) return undefined;
 		return this.#answer.steps[id];
+	}
+
+	/** The steps for the viewer `id` from the answer drawn for the place
+	 *  the page holds now, once that answer lapsed and while its question
+	 *  is asked again: nothing once that fails, nor for an answer to
+	 *  another place. */
+	lapsed(id: string): Steps | undefined {
+		return lapsedFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
 	/** Settles once no question is out, asking once more when the last

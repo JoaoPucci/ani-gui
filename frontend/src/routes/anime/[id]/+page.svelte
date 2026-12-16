@@ -134,6 +134,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { clickActsOn, pageActions, whileHeld } from '$lib/navigation/held';
+	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
@@ -1736,13 +1737,17 @@
 		const version = askedCopy(id, mode, versionChoice);
 		return version ? { version } : {};
 	}
+	/** The count Play asks the show's steps with. On through the
+	 *  episodes held back, as Continue's card asks: Play names the
+	 *  episode the history leads to even while it cannot be played right
+	 *  now, and checks it again on a click. */
+	function stepsCap(): number | null {
+		return airedCap(heldTop(episodeCap, offered), airing);
+	}
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {
-			// On through the episodes held back, as Continue's card asks:
-			// Play names the episode the history leads to even while it
-			// cannot be played right now, and checks it again on a click.
-			cap: airedCap(heldTop(episodeCap, offered), airing),
+			cap: stepsCap(),
 			last_watched: last,
 			left_part_way: leftPartWay(last),
 			// The show and its audio: a file that holds several episodes
@@ -1980,16 +1985,41 @@
 		return current() && !actionBusy;
 	}
 
-	/** Open the change-show picker, naming the episode Play goes to when
-	 *  the offer is for the page's own resume row. */
+	/** Whether what Play asks with before it names an episode is in: the
+	 *  source's answer, and what has aired of a show still airing. Change
+	 *  waits for the same, so the picker names the episode Play's rule
+	 *  gives, from the row the page resumes or else the card's line. */
+	const playKnown = $derived(availabilityResolved && !airingIsPending);
+
+	/** Open the change-show picker, once Play could name its episode:
+	 *  naming the one Play opens when the page resumes a row, else asking
+	 *  where the card's line goes as Play would (Play then offers
+	 *  episode 1). */
 	function startLinkPicker() {
-		// The episode the row's own entry would play, asked for first
-		// when it is not in yet ($lib/navigation/held).
-		const own = resumeEntry?.id === linkSession.offer?.entry.id;
-		return clickActsOn(actions, own ? defaultEpisode() : null, (episode) => {
-			void linkSession.start(episode ?? undefined);
+		// Once the page has what Play reads, the row Play goes on from
+		// read if it is being read again ($lib/detail/change-show).
+		return openChangeShow({
+			playKnown: () => playKnown,
+			refreshing: () => resumeRefresh.refreshing(),
+			rowSettled: resumeRowSettled,
+			open: () => {
+				// The episode Play would open, asked for first when it is not
+				// in yet ($lib/navigation/held); `null` when the backend
+				// cannot say, and the picker names none, as Play opens
+				// nothing. A page that resumes no row hands no episode: the
+				// picker asks where the card's line goes, as Play asks.
+				const resumes = resumeEntry !== null;
+				void clickActsOn(actions, resumes ? defaultEpisode() : null, (episode) => {
+					void linkSession.start(resumes ? episode : undefined);
+				});
+			}
 		});
 	}
+
+	// Change, which focus goes back to when the picker closes with
+	// nothing focused as it opened, as can follow a press that waited
+	// under the busy overlay.
+	let changeButton = $state<HTMLButtonElement | null>(null);
 
 	async function onPlay() {
 		if (playUnaired || airingIsPending) return;
@@ -2088,9 +2118,11 @@
 		// picker names it so too ($lib/history/link-unit).
 		unitLast: (kitsuId, episode) =>
 			kitsuId === id ? (joinStartingAt(episode, offered)?.last ?? null) : null,
-		// The audio and copy the page's Play asks its steps in: a row it
-		// does not resume is asked where its Continue goes as its card asks.
-		stepsAs: (kitsuId) => (kitsuId === id ? { mode: audio, ...copyNamed(audio) } : {})
+		// The count, audio and copy the page's Play asks its steps with: a
+		// line on a page that resumes no row is asked where it goes as
+		// Play would ask it.
+		stepsAs: (kitsuId) =>
+			kitsuId === id ? { cap: stepsCap(), mode: audio, ...copyNamed(audio) } : {}
 	});
 	// Every link answered while the page is on screen, made here or on a
 	// page since left ($lib/history/link-deps.ts), reads the show's
@@ -2197,8 +2229,10 @@
 								>
 								<span class="guess-note-ask">{m.detail_link_not_this()}</span>
 								<button
+									bind:this={changeButton}
 									type="button"
 									class="guess-note-change"
+									disabled={!playKnown || resumeWaiting}
 									onclick={() => void startLinkPicker()}>{m.detail_link_change()}</button
 								>
 							{/if}
@@ -2900,6 +2934,7 @@
 	{#if linkSession.offer}
 		<LinkShowDialog
 			open={linkSession.open}
+			returnFocus={() => changeButton}
 			savedTitle={linkSession.offer.entry.title}
 			episode={linkSession.episode}
 			unitRange={linkSession.unit.range}
@@ -3145,10 +3180,16 @@
 		cursor: pointer;
 		transition: color var(--dur-fast) var(--ease-out-soft);
 	}
-	.guess-note-change:hover,
+	.guess-note-change:not(:disabled):hover,
 	.guess-note-change:focus-visible {
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
+	}
+	/* Until the page has what Play reads, and while a press waits for
+	   the row Play goes on from: the picker names an episode by them. */
+	.guess-note-change:disabled {
+		color: var(--bone-400);
+		cursor: progress;
 	}
 
 	/* — Action row. */

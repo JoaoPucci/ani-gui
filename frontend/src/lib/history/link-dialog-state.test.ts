@@ -151,8 +151,8 @@ describe("the picker's words for a single-video work", () => {
 		expect(listBody({ playing: true, episode: '1', savedTitle: 'X', current: movie })).toBe(
 			m.play_link_dialog_body_single({ title: 'X' })
 		);
-		// Home's card and the show page name the episode they offer, a
-		// special's included: the picker says what they say.
+		// Off the player the picker names an episode, a special's
+		// included.
 		expect(listBody({ playing: false, episode: '2', savedTitle: 'X', current: movie })).toBe(
 			m.detail_link_dialog_body({ episode: '2', title: 'X' })
 		);
@@ -246,5 +246,26 @@ describe("the switch step's line", () => {
 
 	it('says nothing while where the pick stands is being read', () => {
 		expect(switchHint({ episode: '2', time: '1:14', to: series, own: 'pending' })).toBe('');
+	});
+});
+
+describe("the picker's words off the player with no episode to name", () => {
+	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
+
+	it('say where the history saved the row, without an episode', () => {
+		// The backend could not say where the card's Continue goes: the
+		// words name no episode rather than "at episode ." with none.
+		expect(listBody({ playing: false, episode: '', savedTitle: 'X', current: series })).toBe(
+			m.detail_link_dialog_body_no_episode({ title: 'X' })
+		);
+		expect(listBody({ playing: false, episode: '', savedTitle: 'X', current: null })).toBe(
+			m.detail_link_dialog_body_no_episode({ title: 'X' })
+		);
+	});
+
+	it('warn of a pick short of the history without naming an episode', () => {
+		expect(episodeWarning({ playing: false, episode: '', count: '13', range: null })).toBe(
+			m.detail_link_warning_episode_no_episode({ count: '13' })
+		);
 	});
 });

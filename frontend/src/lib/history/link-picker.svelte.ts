@@ -14,7 +14,7 @@
 import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
-import { OfferEpisode } from './link-episode';
+import { OfferEpisode, type Shown } from './link-episode';
 import type { PickerUnit } from './link-unit';
 
 export class LinkPicker {
@@ -23,12 +23,19 @@ export class LinkPicker {
 	failed = $state(false);
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
-	/** The episode the surface the picker opened from offers for the
-	 *  card — what its card or breadcrumb shows, or on the player the
+	/** The episode the surface the picker opened from names for the
+	 *  card's line — Home's card's Continue's; on the show page the one
+	 *  Play opens from the row the page resumes; on the player the
 	 *  episode the moment was in as the picker opened (the later one of a
 	 *  file that holds two, past where it begins), kept while it is open
-	 *  — or null when it named none. */
-	protected shownEpisode = $state<number | null>(null);
+	 *  — or null when it handed none: the show page resuming no row,
+	 *  where the picker asks where the card's line goes as Play would
+	 *  — or `UNANSWERED` ($lib/history/link-episode) when the surface
+	 *  could not say (the show page, whose Play's question failed): the
+	 *  picker names none and asks nothing, so its list says it could
+	 *  not load and a typed search fails too, until it is opened
+	 *  again. */
+	protected shownEpisode = $state<Shown>(null);
 	/** The episode the offer's card plays on, as the backend answers
 	 *  it: asked before the offer shows, and again as the picker opens
 	 *  naming none, so it is drawn with one unless the backend could not
@@ -42,7 +49,7 @@ export class LinkPicker {
 
 	constructor(deps: LinkDeps) {
 		this.#pickerDeps = deps;
-		this.episodes = new OfferEpisode(deps.steps, deps.stepsAs);
+		this.episodes = new OfferEpisode(deps.steps, deps.stepsAs, deps.leftPartWay);
 	}
 
 	/** What the chosen show would be worth a second look for, as the
@@ -51,11 +58,13 @@ export class LinkPicker {
 		return this.offer && this.chosen ? this.chosen.warnings : [];
 	}
 
-	/** The episode the card offers, as the card and the breadcrumb show
-	 *  it, or on the player the one the moment was in as the picker
-	 *  opened: the one the surface named, else the one a
-	 *  Continue click plays for the row's guessed show, as the backend
-	 *  answered it. None while that is not answered. */
+	/** The episode the picker names: the one the surface named (on the
+	 *  player the one the moment was in as the picker opened), else the
+	 *  one a Continue click on the card plays for the row's guessed
+	 *  show, asked as the surface asks it ({@link LinkDeps.stepsAs}) and
+	 *  as the backend answered it, the last answer while it is asked
+	 *  again. None while no answer is in, or when the surface could not
+	 *  say. */
 	get episode(): string {
 		return this.offer ? this.episodes.label(this.shownEpisode) : '';
 	}
@@ -90,7 +99,7 @@ export class LinkPicker {
 		const known = this.episodes.number(this.shownEpisode);
 		const episode = known instanceof Promise ? await known : known;
 		if (query !== this.#query || this.offer !== offer) return;
-		// Without the episode the card offers, the candidates cannot be
+		// Without the episode the picker names, the candidates cannot be
 		// measured against it: the backend is not answering, and the
 		// picker says so, as it does when the candidates fail.
 		if (episode === null) {
@@ -115,7 +124,7 @@ export class LinkPicker {
 		try {
 			const known = this.episodes.number(this.shownEpisode);
 			const episode = known instanceof Promise ? await known : known;
-			if (episode === null) throw new Error('the episode the card offers is not answered');
+			if (episode === null) throw new Error('the episode the picker names is not answered');
 			const found = await this.kept((opts) =>
 				searchCandidates(this.#pickerDeps, offer, query, episode, opts)
 			);

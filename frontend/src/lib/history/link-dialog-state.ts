@@ -88,13 +88,17 @@ function single(show: KitsuAnimeRef | null): boolean {
 }
 
 /** The picker's first line: the title the history saved and the
- *  episode the surface offers. On the player (`playing`) that is the
- *  video playing: its episode, or the episodes it holds (`range`), and
- *  none for a single-video work, as the player names none; Home's card
- *  and the show page name the episode they offer whatever the work, or
+ *  episode the picker names for the card's line. On the player
+ *  (`playing`) that is the video playing: its episode, or the episodes
+ *  it holds (`range`), and none for a single-video work, as the player
+ *  names none; Home's card and the show page name an episode whatever
+ *  the work, or
  *  the episodes of the video it starts (`range`,
- *  $lib/history/link-unit). `current` is the show the card shows now,
- *  null while it is not known. */
+ *  $lib/history/link-unit), and none when `episode` is empty, as it
+ *  is while the backend cannot say where the card's line goes (or, on
+ *  the show page, where its Play goes).
+ *  `current` is the show the card shows now, null while it is not
+ *  known. */
 export function listBody(o: {
 	playing: boolean;
 	episode: string;
@@ -106,10 +110,14 @@ export function listBody(o: {
 	range?: string | null;
 }): string {
 	const title = o.savedTitle;
-	if (!o.playing)
-		return o.range
-			? m.detail_link_dialog_body_range({ range: o.range, title })
+	if (!o.playing) {
+		if (o.range) return m.detail_link_dialog_body_range({ range: o.range, title });
+		// No episode to name (the backend could not say where the card's
+		// line, or the show page's Play, goes): words that need none.
+		return o.episode === ''
+			? m.detail_link_dialog_body_no_episode({ title })
 			: m.detail_link_dialog_body({ episode: o.episode, title });
+	}
 	if (single(o.current)) return m.play_link_dialog_body_single({ title });
 	return o.range
 		? m.play_link_dialog_body_range({ range: o.range, title })

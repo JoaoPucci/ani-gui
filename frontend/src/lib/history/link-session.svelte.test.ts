@@ -8,6 +8,7 @@ import { m } from '$lib/paraglide/messages';
 import { LinkSession, type LinkNotice, type LinkSessionDeps } from './link-session.svelte';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { ruleDeps } from '../../test/link-rules-fake';
+import { listBody } from './link-dialog-state';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
@@ -127,6 +128,35 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('4');
 	});
 
+	it("is the row's own episode again when it was left part-way, as a Continue click opens it", async () => {
+		const asked: [string, number][] = [];
+		const leftPartWay = (kitsuId: string, episode: number) => {
+			asked.push([kitsuId, episode]);
+			return kitsuId === GUESS && episode === 3;
+		};
+		const s = new LinkSession(fake({ leftPartWay }).deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		expect(s.episode).toBe('3');
+		// Asked of the row's own episode of the show it is guessed as.
+		expect(asked).toContainEqual([GUESS, 3]);
+	});
+
+	it('measures the candidates against the episode left part-way', async () => {
+		const asked: number[] = [];
+		const f = fake({ leftPartWay: (kitsuId, episode) => kitsuId === GUESS && episode === 3 });
+		const candidates = f.deps.candidates;
+		f.deps.candidates = (r, opts) => {
+			asked.push(r.episode);
+			return candidates(r, opts);
+		};
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		await s.search('gintama');
+		expect(asked).toEqual([3, 3]);
+	});
+
 	it('is asked again as the picker opens, in the audio the surface plays then', async () => {
 		// The page's audio can change after its arrival (its settings read
 		// late, or the viewer's choice): the picker names where the row's
@@ -146,7 +176,7 @@ describe('the episode the picker names', () => {
 		await s.start();
 		await vi.waitFor(() => expect(s.episode).toBe('11'));
 		expect(steps.mock.calls.at(-1)![0]).toEqual([
-			{ cap: null, last_watched: 3, kitsu_id: GUESS, mode: 'dub' }
+			{ cap: null, last_watched: 3, left_part_way: false, kitsu_id: GUESS, mode: 'dub' }
 		]);
 	});
 
@@ -276,7 +306,9 @@ describe('the episode the picker names', () => {
 		const s = new LinkSession(fake({ steps }).deps);
 		await s.arrive(CARD.id, GUESS);
 		expect(s.episode).toBe('9');
-		expect(steps.mock.calls[0][0]).toEqual([{ cap: null, last_watched: 3, kitsu_id: GUESS }]);
+		expect(steps.mock.calls[0][0]).toEqual([
+			{ cap: null, last_watched: 3, left_part_way: false, kitsu_id: GUESS }
+		]);
 	});
 
 	it("ends the question about the row's Continue with the session's reads", async () => {
@@ -293,15 +325,47 @@ describe('the episode the picker names', () => {
 		expect(signals[0]?.aborted).toBe(true);
 	});
 
-	it('names no episode when the backend cannot be asked, and reads no candidates', async () => {
+	it('names no episode when the backend cannot be asked, in words that need none, and reads no candidates', async () => {
 		const f = fake({ steps: () => Promise.reject(new Error('sidecar gone')) });
 		const candidates = vi.spyOn(f.deps, 'candidates');
 		const s = new LinkSession(f.deps);
 		await s.arrive(CARD.id, GUESS);
 		expect(s.episode).toBe('');
 		await s.start();
+		// The picker's words, as the show page draws them: no "at episode"
+		// left with nothing after it.
+		expect(
+			listBody({ playing: false, episode: s.episode, savedTitle: CARD.title, current: null })
+		).toBe(m.detail_link_dialog_body_no_episode({ title: CARD.title }));
 		expect(candidates).not.toHaveBeenCalled();
 		expect(s.failed).toBe(true);
+	});
+
+	it('names none when the surface could not name it, asking nothing and reading no candidates', async () => {
+		// The show page whose Play's question failed opens the picker with
+		// null: no episode, a list that says it could not load, and a
+		// typed search that fails too.
+		const f = fake();
+		const steps = vi.spyOn(f.deps, 'steps');
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		const askedOnArrival = steps.mock.calls.length;
+		await s.start(null);
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('');
+		expect(s.unit).toEqual({ range: null, last: null });
+		expect(steps.mock.calls.length).toBe(askedOnArrival);
+		expect(candidates).not.toHaveBeenCalled();
+		expect(s.candidates).toEqual([]);
+		expect(s.failed).toBe(true);
+		await s.search('gintama');
+		expect(s.failed).toBe(true);
+		expect(s.candidates).toEqual([]);
+		// Opened again with an episode named, it names that one.
+		await s.start(4);
+		expect(s.episode).toBe('4');
+		expect(s.failed).toBe(false);
 	});
 
 	it('is the one the backend measures the candidates against', async () => {

@@ -10,7 +10,7 @@
  * rows a correction covers (`link_verdict.rs` `group_members`, then the
  * card's own listing, `history_link_plan.rs`). What the renderer brings
  * is what only it holds: Continue Watching's match for each row
- * (`resolveKitsuMatchWithTrust`), the episode its surface offers, and
+ * (`resolveKitsuMatchWithTrust`), the episode its surface names, and
  * its session's facts — whether the session was opened from the line
  * as a guess and that guessed play stands ($lib/history/guess-plays.ts),
  * and whether the line was picked on the player in this run
@@ -55,16 +55,23 @@ export interface LinkDeps {
 	/** Where a card's Continue goes, as the backend answers it
 	 *  ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** Whether `episode` of `kitsuId` was left part-way, its position
+	 *  kept ($lib/play/watch-position), as Continue Watching asks it. */
+	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 	/** The last episode of the file that begins at `episode` of the show
 	 *  `kitsuId`, when the surface reads one holding more than it (Home's
 	 *  card, the show page's tiles); null otherwise. Omitted, a surface
 	 *  that names its own (the player) or none. */
 	unitLast?: (kitsuId: string, episode: number) => number | null;
-	/** The audio and copy the surface asks the show `kitsuId`'s steps
-	 *  in, as its own Continue does. Omitted, a surface that names the
-	 *  episode itself (Home's card, the player). */
-	stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>;
+	/** What the surface asks the show `kitsuId`'s steps with, as its own
+	 *  Play does: its audio and copy, and the count it draws with.
+	 *  Omitted, a surface that names the episode itself (Home's card, the
+	 *  player). */
+	stepsAs?: (kitsuId: string) => SurfaceAsk;
 }
+
+/** What a surface asks a show's steps with ({@link LinkDeps.stepsAs}). */
+export type SurfaceAsk = Pick<StepsAsk, 'cap' | 'mode' | 'version'>;
 
 /** The offer: the card's row, and the show it is guessed as. For a
  *  row the user named a show for, the offer stays as the way to change

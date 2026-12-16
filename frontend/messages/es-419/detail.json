@@ -162,6 +162,7 @@
 	"link_dialog_eyebrow": "Anime equivocado",
 	"link_dialog_title": "¿Qué anime es?",
 	"link_dialog_body": "En tu historial está como «{title}», en el episodio {episode}.",
+	"link_dialog_body_no_episode": "En tu historial está como «{title}».",
 	"link_dialog_body_range": "En tu historial está como «{title}», en los episodios {range}.",
 	"link_search_label": "Buscar un anime",
 	"link_search_placeholder": "Título, temporada o año",
@@ -181,6 +182,16 @@
 			"match": {
 				"countPlural=one": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodio.",
 				"countPlural=*": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodios."
+			}
+		}
+	],
+	"link_warning_episode_no_episode": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Tu historial va más adelante, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Tu historial va más adelante, pero este anime tiene {count} episodios."
 			}
 		}
 	],

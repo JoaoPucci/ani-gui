@@ -22,6 +22,7 @@ import type { ReadOptions } from '$lib/api';
 import { linkAnswered, linkFailed } from './link-answer';
 import { LinkPicker } from './link-picker.svelte';
 import { Openings } from './link-openings';
+import { shownFrom } from './link-episode';
 import { guessedGroup, type LinkDeps } from './link-offer';
 import { surfaceOfferRead, type OfferSurface, type SurfaceFind } from './picked-offer';
 
@@ -139,24 +140,26 @@ export class LinkSession extends LinkPicker {
 	}
 
 	/** Open the picker on the offer's candidates, naming `episode` —
-	 *  the one the surface it opened from offers for the card — when
-	 *  given. */
-	async start(episode?: number): Promise<void> {
+	 *  the one the surface it opened from names for the card's line
+	 *  ($lib/history/link-picker.svelte.ts) — when given; `null` when the
+	 *  surface could not name it, and the picker names none. */
+	async start(episode?: number | null): Promise<void> {
 		const offer = this.offer;
 		if (!offer) return;
-		// Named none, where the row's Continue goes is asked again in the
-		// audio and copy the surface plays as the picker opens
-		// (OfferEpisode.reasked): with its answer in hand the picker opens
-		// in this turn, as it always did, else once the ask settles, and
-		// only if no later opening or arrival came meanwhile and the offer
-		// is still the session's (a link landing takes it away).
+		// Handed no episode (`undefined`), where the row's Continue goes is
+		// asked again in the audio and copy the surface plays as the
+		// picker opens (OfferEpisode.reasked): with its answer in hand the
+		// picker opens in this turn, as it always did, else once the ask
+		// settles, and only if no later opening or arrival came meanwhile
+		// and the offer is still the session's (a link landing takes it
+		// away).
 		const opening = this.#openings.next();
 		if (episode === undefined) {
 			const settling = this.episodes.reasked(offer);
 			if (settling) await settling;
 			if (!this.#openings.stands(opening, offer, this.offer)) return;
 		}
-		this.shownEpisode = episode ?? null;
+		this.shownEpisode = shownFrom(episode);
 		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be

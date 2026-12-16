@@ -562,3 +562,86 @@ describe('StepsBook drawing an answer that says when to ask again', () => {
 		}
 	});
 });
+
+describe('StepsBook.lapsed', () => {
+	it('keeps the answer drawn for the place held now once it lapsed, and none for another place', async () => {
+		vi.useFakeTimers();
+		try {
+			let calls = 0;
+			const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+				calls += 1;
+				if (calls === 1)
+					return Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })));
+				return Promise.reject(new Error('down'));
+			});
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			// Answered and current: nothing lapsed.
+			expect(book.now('a')?.resume.episode).toBe(6);
+			expect(book.lapsed('a')).toBeUndefined();
+			// Lapsed and asked again: the answer for this place stays while
+			// the question is out.
+			let held!: () => void;
+			ask.mockImplementationOnce(
+				() => new Promise<Steps[]>((_, reject) => (held = () => reject(new Error('down'))))
+			);
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(book.now('a')).toBeUndefined();
+			expect(book.lapsed('a')?.resume.episode).toBe(6);
+			// Failed again: it is no longer the answer for this place.
+			held();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.lapsed('a')).toBeUndefined();
+			// Another place: the lapsed answer is not its answer.
+			book.update({ a: watched(7) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.lapsed('a')).toBeUndefined();
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('StepsBook.lapsed, across places', () => {
+	it('is no answer for another place, and a failure for another place leaves it for its own', async () => {
+		vi.useFakeTimers();
+		try {
+			const asks: { asks: StepsAsk[]; settle: (ok: boolean) => void }[] = [];
+			const ask = vi.fn(
+				(a: StepsAsk[]) =>
+					new Promise<Steps[]>((resolve, reject) => {
+						asks.push({
+							asks: a,
+							settle: (ok) =>
+								ok
+									? resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })))
+									: reject(new Error('down'))
+						});
+					})
+			);
+			const book = new StepsBook(ask);
+			// Place A (5) answered, saying to ask again in 30 seconds.
+			book.update({ a: watched(5) });
+			asks[0].settle(true);
+			await vi.advanceTimersByTimeAsync(0);
+			// The page moves to B (8), whose question is out, and A lapses.
+			book.update({ a: watched(8) });
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(book.lapsed('a')).toBeUndefined();
+			// B's question fails: a failure for B, not for A.
+			asks[1].settle(false);
+			await vi.advanceTimersByTimeAsync(0);
+			// Back at A, asked again: A's lapsed answer holds while that is
+			// out.
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(asks.at(-1)?.asks[0].last_watched).toBe(5);
+			expect(book.lapsed('a')?.resume.episode).toBe(6);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
