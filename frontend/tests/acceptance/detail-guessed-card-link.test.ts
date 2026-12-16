@@ -810,8 +810,7 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 	// resumes no row, and the picker asks for the line as Play would).
 	// With the video sources on, the show's sources keep 6 and 7 as one
 	// video, which the page draws as one tile: the picker names that
-	// video, and
-	// measures a pick's count against its last episode. A show listing
+	// video, and measures a pick's count against its last episode. A show listing
 	// six episodes has 6, which the backend measured against, but not 7.
 	const SHORT = '13300';
 	const SHORT_TITLE = 'Black Clover Shorts';
