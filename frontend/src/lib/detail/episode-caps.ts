@@ -72,6 +72,22 @@ export function airedCap(cap: number | null, airing: AiringStatus | null): numbe
 }
 
 /**
+ * The cap a resume decision runs against — which episode Continue goes
+ * on to, and when it turns into Replay of the last one: the source's
+ * playable count, else the anime database's announced count, clamped
+ * to the aired count (`airedCap`). The show page's Play and Home's
+ * Continue card, and that card's click, decide with this one function,
+ * so the two surfaces offer the same episode for the same history row.
+ */
+export function resumeCap(
+	playable: number | null,
+	announced: number | null,
+	airing: AiringStatus | null
+): number | null {
+	return airedCap(playable ?? announced, airing);
+}
+
+/**
  * Filter a prefetch target list down to aired episodes. The detail
  * page's background warm must not spend scraper slots resolving
  * greyed-out future episodes; unknown airing

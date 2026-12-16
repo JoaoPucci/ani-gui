@@ -71,7 +71,7 @@
 		type UpNextView,
 		historySwitchEpisode
 	} from '$lib/api';
-	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
+	import { airingPending, asksAiring, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
 	import { airedCap, beyondPlayable, displayCap } from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -1720,7 +1720,7 @@
 		airingSchedule = null;
 		airingResolved = false;
 		if (!currentId || !status) return;
-		if (status === 'finished') {
+		if (!asksAiring(status)) {
 			airingResolved = true;
 			return;
 		}

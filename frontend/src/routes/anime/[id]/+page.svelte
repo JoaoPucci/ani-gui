@@ -77,7 +77,7 @@
 		runOwnedPlay
 	} from '$lib/play/owned-play';
 	import { progressLabel } from '$lib/play/format';
-	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
+	import { airingPending, asksAiring, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
 	import {
 		capGateAnswerFrom,
@@ -92,7 +92,13 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
+	import {
+		airedCap,
+		beyondPlayable,
+		displayCap,
+		minCap,
+		resumeCap
+	} from '$lib/detail/episode-caps';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -624,7 +630,7 @@
 		airingSchedule = null;
 		airingResolved = false;
 		if (!currentId || !status) return;
-		if (status === 'finished') {
+		if (!asksAiring(status)) {
 			airingResolved = true;
 			return;
 		}
@@ -1581,9 +1587,14 @@
 		// inputs: no resume entry → 1, mid-show → last + 1, at cap →
 		// last (Replay branch). The cap clamps to the aired count so a
 		// user watched through the aired episodes gets Replay of the
-		// last aired one instead of Continue into an unaired episode.
+		// last aired one instead of Continue into an unaired episode —
+		// `resumeCap`, the rule Home's Continue card decides by too.
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
-		return pickResumeEpisode(last, airedCap(episodeCap, airing), leftPartWay(last));
+		return pickResumeEpisode(
+			last,
+			resumeCap(playableEpisodeCount, detail?.episode_count ?? null, airing),
+			leftPartWay(last)
+		);
 	}
 
 	/** Whether the last watched episode was left part-way, its position
@@ -1727,7 +1738,9 @@
 	// tiles and prefetch are gated by epAirState, but pickNextEpisode's
 	// no-history branch returns 1 regardless of the cap — block the
 	// primary CTA too.
-	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
+	const nothingAiredYet = $derived(
+		resumeCap(playableEpisodeCount, detail?.episode_count ?? null, airing) === 0
+	);
 
 	/** The primary button's words: when the show airs, before anything
 	 *  has, and its play label after. The row's placeholder sets them

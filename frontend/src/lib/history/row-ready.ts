@@ -1,4 +1,4 @@
-import type { HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
+import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
 import { continueEpisode } from '$lib/play/next-episode';
 
@@ -42,6 +42,23 @@ export interface ContinueRowReadyDeps {
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** What is known of the show's airing, the floor its pages proved
+	 *  included ($lib/history/continue-airing): the card's episode stops
+	 *  at the aired count, as the show page's Continue does. Null, or
+	 *  omitted, when nothing is known — which gates nothing. */
+	airingFor?: (kitsuId: string) => AiringStatus | null;
+	/** Each episode page read for a card, under the show it is of: the
+	 *  dated episodes on it are a floor under the aired count. */
+	notePage?: (kitsuId: string, eps: KitsuEpisode[]) => void;
+}
+
+/** The row-ready callback, and its re-ask for when what the card's cap
+ *  reads changed (an airing schedule landed, a page raised its floor). */
+export interface ContinueRowReadyHandler {
+	(entryId: string, match: KitsuAnimeRef | null, playableCount: number | null): void;
+	/** Read the card's episode again only when the episode it offers
+	 *  moved; a row the handler never placed is left alone. */
+	retarget: (entryId: string, match: KitsuAnimeRef, playableCount: number | null) => void;
 }
 
 /**
@@ -78,9 +95,7 @@ export interface ContinueRowReadyDeps {
  * lines of imperative logic [...] extract it into a sibling .ts
  * module under $lib and unit-test the module").
  */
-export function makeContinueRowReadyHandler(
-	deps: ContinueRowReadyDeps
-): (entryId: string, match: KitsuAnimeRef | null, playableCount: number | null) => void {
+export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): ContinueRowReadyHandler {
 	// The loader fires twice per probed row — once at match release,
 	// once when the probe refines the cap. Each fire that names a NEW
 	// target starts a fetch, and latest-call-wins: a stale earlier
@@ -103,7 +118,11 @@ export function makeContinueRowReadyHandler(
 	// The target each row's card shows, once its request settled: a
 	// refill applies only to the card still showing its target.
 	const shown = new Map<string, string>();
-	return (entryId, match, playableCount) => {
+	const handler = (
+		entryId: string,
+		match: KitsuAnimeRef | null,
+		playableCount: number | null
+	): void => {
 		deps.setMatch(entryId, match);
 		if (typeof playableCount === 'number') {
 			deps.setPlayableCount(entryId, playableCount);
@@ -158,4 +177,5 @@ export function makeContinueRowReadyHandler(
 				deps.setEpisode(entryId, null, nextEpisode);
 			});
 	};
+	return Object.assign(handler, { retarget: () => {} });
 }

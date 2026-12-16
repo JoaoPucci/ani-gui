@@ -22,7 +22,7 @@
  *   once the failure is worded.
  */
 
-import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeEpisode } from './resume-episode';
 import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
@@ -73,6 +73,12 @@ export interface StartResumeDeps {
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
+	/** The show's airing schedule as the card reads it — with the floor
+	 *  its episode pages proved — once it is in: the click decides against
+	 *  the aired count, as the card does ($lib/history/continue-airing).
+	 *  Null when nothing is known, which gates nothing. Omitted, nothing
+	 *  is. */
+	airingFor?: (match: KitsuAnimeRef) => Promise<AiringStatus | null>;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —
@@ -236,10 +242,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.movePosition?.(match.id, now.former, now.last);
 		}
 		const last = now.last;
-		const next =
-			last === card
-				? resolved.episode
-				: pickNextEpisode(last, count ?? match.episode_count ?? null);
+		// The row as it reads now, against the cap the lookup settled —
+		// the episode `resolved` names when the row has not moved.
+		const next = pickNextEpisode(last, count ?? match.episode_count ?? null);
 		// The last watched episode was left part-way: going back to it,
 		// not on to the next, is what Continue means.
 		const episode = resumeOr(
