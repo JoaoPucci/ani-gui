@@ -28,6 +28,11 @@ export function lapse(drawn: Answer): Answer {
 	return { ...drawn, key: LAPSED, lapsedFrom: drawn.key };
 }
 
+/** The answer, when it is the one for the place `wanted`. */
+export function drawnFor(answer: Answer | null, wanted: string): Answer | undefined {
+	return answer?.key === wanted ? answer : undefined;
+}
+
 /** The answer, when it is one that lapsed for the place `wanted`. */
 export function lapsedFor(answer: Answer | null, wanted: string): Answer | undefined {
 	return answer?.key === LAPSED && answer.lapsedFrom === wanted ? answer : undefined;

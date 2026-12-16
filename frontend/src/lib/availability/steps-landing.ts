@@ -65,3 +65,15 @@ export interface Asking {
 export function asksNow({ ended, out, drawn, wanted }: Asking): boolean {
 	return !ended && !out && drawn !== wanted;
 }
+
+/** Whether the question for the place the page holds now (`wanted`)
+ *  could not be answered: it failed for good for that place
+ *  (`failedFor`, the place whose question did, or null), and the answer
+ *  drawn (`drawn`, its place's key) is for another place, or none. */
+export function unanswered(
+	failedFor: string | null,
+	drawn: string | undefined,
+	wanted: string
+): boolean {
+	return failedFor === wanted && drawn !== wanted;
+}

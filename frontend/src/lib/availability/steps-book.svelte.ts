@@ -43,10 +43,10 @@ import {
 	type Asks,
 	type Reader
 } from './steps-kept';
-import { asksNow, landed } from './steps-landing';
+import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
-import { afterQuestion, lapse, lapsedFor, type Answer } from './steps-lapsed';
+import { afterQuestion, drawnFor, lapse, lapsedFor, type Answer } from './steps-lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -207,14 +207,13 @@ export class StepsBook {
 	 *  asked again, and no longer once it is answered or the page holds
 	 *  another place. */
 	failed(): boolean {
-		return this.#failedFor === this.#wanted && this.#answer?.key !== this.#wanted;
+		return unanswered(this.#failedFor, this.#answer?.key, this.#wanted);
 	}
 
 	/** The steps for the viewer `id` as the page holds it now, or
 	 *  nothing while that answer is out or after it failed. */
 	now(id: string): Steps | undefined {
-		if (this.#answer?.key !== this.#wanted) return undefined;
-		return this.#answer.steps[id];
+		return drawnFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
 	/** The steps for the viewer `id` from the answer drawn for the place

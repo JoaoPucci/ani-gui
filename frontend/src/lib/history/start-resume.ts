@@ -22,7 +22,7 @@
  *   once the failure is worded.
  */
 
-import { clickMode, stepsCapOf } from './resume-asks';
+import { clickMode, letGo, stepsCapOf } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCap } from './resume-episode';
@@ -300,12 +300,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// The backend could not be asked: nothing is played, the card is
 		// free to be clicked again, which asks again, and the viewer is
 		// told so, unless they moved on meanwhile.
-		if (episode === undefined) {
-			deps.onProgress(null);
-			deps.onBusy(null);
-			if (stillHere()) deps.onUnanswered?.();
-			return;
-		}
+		if (episode === undefined) return letGo(deps, stillHere);
 
 		const row = guessRow(guess, line);
 		const args: ResumePlayArgs = { match, title, episode, mode, guess };

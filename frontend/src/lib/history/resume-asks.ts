@@ -1,8 +1,11 @@
 /**
  * Two answers a Continue click asks before it plays
  * ($lib/history/start-resume): the audio it plays in, and the cap its
- * steps are asked with.
+ * steps are asked with; and how it lets go when its steps cannot be
+ * had.
  */
+
+import type { StartResumeDeps } from './start-resume';
 
 /** The audio the click plays in: the one the viewer took for it (the
  *  subtitles, for an episode with no dub), else the show's own through
@@ -25,4 +28,16 @@ export function stepsCapOf(
 	cap: number | null
 ): number | null {
 	return stepsCap ? stepsCap(kitsuId, cap) : cap;
+}
+
+/** A click whose steps could not be asked: nothing is played, the card
+ *  is free to be clicked again, which asks again, and the viewer is told
+ *  so, unless they moved on meanwhile (`stillHere`). */
+export function letGo(
+	deps: Pick<StartResumeDeps, 'onProgress' | 'onBusy' | 'onUnanswered'>,
+	stillHere: () => boolean
+): void {
+	deps.onProgress(null);
+	deps.onBusy(null);
+	if (stillHere()) deps.onUnanswered?.();
 }
