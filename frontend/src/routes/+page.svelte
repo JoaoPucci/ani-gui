@@ -190,7 +190,7 @@
 		snapshotPositions,
 		markStarted,
 		movePosition,
-		readPosition
+		leftPartWay
 	} from '$lib/play/watch-position';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { refreshedRows } from '$lib/history/row-number';
@@ -355,9 +355,6 @@
 	// background probe then carries that value instead of its own
 	// (which may be an approximate breaker fallback).
 	const capAuthority = createCapAuthority();
-	// An episode left part-way keeps its position; the Continue card
-	// goes back to it rather than on to the next one.
-	const leftPartWay = (kitsuId: string, episode: number) => readPosition(kitsuId, episode) !== null;
 	// Home's reads, cancelled when it is left: each holds an API
 	// connection until it answers, and what a cancelled one answers
 	// reaches nothing ($lib/navigation/visit). A Continue card's refill

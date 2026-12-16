@@ -124,3 +124,14 @@ export function readPosition(
 	const key = keyOf(showId, episode);
 	return load(storage).find(([k]) => k === key)?.[1] ?? null;
 }
+
+/** Whether `episode` of `showId` was left part-way: a position is kept
+ *  for it. Continue goes back to such an episode rather than on to the
+ *  next one ($lib/play/next-episode `pickResumeEpisode`). */
+export function leftPartWay(
+	showId: string,
+	episode: number,
+	storage: PositionStorage | null = defaultStorage()
+): boolean {
+	return readPosition(showId, episode, storage) !== null;
+}

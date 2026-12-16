@@ -17,7 +17,7 @@ import {
 	historyList,
 	kitsuAnimeDetail
 } from '$lib/api';
-import { readPosition } from '$lib/play/watch-position';
+import { leftPartWay } from '$lib/play/watch-position';
 import type { LinkDeps } from './link-offer';
 import { resolveKitsuMatchWithTrust } from './match';
 import { readOpts } from './read-opts';
@@ -43,8 +43,8 @@ export function appLinkDeps(): LinkDeps {
 		show: kitsuAnimeDetail,
 		link: (card, rows, kitsuId) => announced(historyLink(card, rows, kitsuId)),
 		group: historyLinkGroup,
-		// As Continue Watching asks it: a position kept for the episode.
-		leftPartWay: (kitsuId, episode) => readPosition(kitsuId, episode) !== null
+		// As Continue Watching asks it.
+		leftPartWay: (kitsuId, episode) => leftPartWay(kitsuId, episode)
 	};
 }
 
