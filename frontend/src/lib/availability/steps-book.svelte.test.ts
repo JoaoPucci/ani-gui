@@ -684,6 +684,37 @@ describe('StepsBook.failed', () => {
 		book.end();
 	});
 
+	it('is no failure once a later answer was drawn, when that answer lapses and is asked again', async () => {
+		// With the video sources on, an answer that read what lapses is
+		// asked again when it does: an earlier failure for the place says
+		// nothing of that question.
+		vi.useFakeTimers();
+		try {
+			let calls = 0;
+			const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+				calls += 1;
+				if (calls === 1) return Promise.reject(new Error('down'));
+				if (calls === 2)
+					return Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })));
+				return new Promise<Steps[]>(() => {});
+			});
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.failed()).toBe(true);
+			await book.when('a');
+			expect(book.failed()).toBe(false);
+			// The answer lapses, and its question is out again.
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(calls).toBe(3);
+			expect(book.lapsed('a')?.resume.episode).toBe(6);
+			expect(book.failed()).toBe(false);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('is no failure while an older place is drawn and the one held now is out', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);
