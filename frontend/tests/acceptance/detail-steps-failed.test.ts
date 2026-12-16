@@ -15,8 +15,12 @@
 // - Download opens its dialog anyway: on the show page the episode only
 //   seeds the dialog, which opens on the whole listed range.
 //
+// A backend that takes the question and never answers is given up once
+// each ask has waited its bound, and the page then reads as above.
+//
 // The steps reader is the app's own, asked again after waits shortened
-// for the test (the same three waits, a few milliseconds each).
+// for the test (the same three waits, a few milliseconds each), each ask
+// bounded by a wait a case may shorten too.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -39,10 +43,14 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+const stepsBound = vi.hoisted(() => ({ ms: 60_000 }));
 vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
 	const { availabilitySteps } = await import('$lib/api');
-	return { ...real, askSteps: real.askedAgain(availabilitySteps, [5, 5, 5]) };
+	type Reader = typeof real.askSteps;
+	const askSteps: Reader = (asks, opts) =>
+		real.askedAgain(real.bounded(availabilitySteps, stepsBound.ms), [5, 5, 5])(asks, opts);
+	return { ...real, askSteps };
 });
 
 import { goto } from '$app/navigation';
@@ -72,6 +80,7 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
+	stepsBound.ms = 60_000;
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
@@ -112,18 +121,16 @@ function kitsuEpisodes(count: number): KitsuEpisode[] {
 	}));
 }
 
-/** Serves a show of `count` episodes, watched up to `watched`, whose
- *  steps route fails while `failing` says so, or holds its answer until
- *  released while `holding` does. Records the plays the page starts.
- *  The count is the case's own, so no answer kept from another case
- *  answers its page at once. */
 /** The show page's backend for a show of `count` episodes, its history
  *  row at `watched` — none when 0 — its steps route failing until the
- *  case says otherwise. `historyHeld` holds the row's read until
- *  `releaseHistory`. */
+ *  case says otherwise, holding its answer until released while
+ *  `holding` says so, and never answering while `hanging` does.
+ *  `historyHeld` holds the row's read until `releaseHistory`. Records
+ *  the plays the page starts. The count is the case's own, so no answer
+ *  kept from another case answers its page at once. */
 function serve(count: number, watched: number, { historyHeld = false } = {}) {
 	const plays: string[] = [];
-	const state = { failing: true, holding: false, asked: 0 };
+	const state = { failing: true, holding: false, hanging: false, asked: 0 };
 	let release!: () => void;
 	const held = new Promise<void>((r) => (release = r));
 	let releaseHistory!: () => void;
@@ -159,6 +166,7 @@ function serve(count: number, watched: number, { historyHeld = false } = {}) {
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
 			state.asked += 1;
+			if (state.hanging) await new Promise<never>(() => {});
 			if (state.holding) await held;
 			if (state.failing) return errorAnswer(500);
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
@@ -432,6 +440,61 @@ for (const on of [false, true]) {
 			// fails too.
 			await until(
 				() => input(m.download_range_to_aria_label())?.value === '35',
+				'the whole listed range'
+			);
+			expect(input(m.download_range_from_aria_label()).value).toBe('1');
+		});
+
+		it('says it could not check when the backend takes the question and never answers', async () => {
+			switchState(on, 'hang-label');
+			stepsBound.ms = 50;
+			const show = serve(43, 5);
+			show.state.hanging = true;
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			// The question and its three asks again, each given up.
+			expect(show.state.asked).toBeGreaterThanOrEqual(4);
+			expect(playButton()!.textContent).not.toContain(m.detail_play_button_episode_one());
+			expect(playButton()!.getAttribute('aria-busy')).not.toBe('true');
+		});
+
+		it('shows a click busy while the backend never answers, then says so, and plays once it answers', async () => {
+			switchState(on, 'hang-click');
+			stepsBound.ms = 50;
+			const show = serve(44, 5);
+			show.state.hanging = true;
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			playButton()!.click();
+			await tick();
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			await until(() => said().includes(m.detail_ep_recheck_failed()), 'the click to say so');
+			expect(playButton()!.getAttribute('aria-busy')).not.toBe('true');
+			expect(show.plays).toEqual([]);
+			show.state.hanging = false;
+			show.state.failing = false;
+			playButton()!.click();
+			await until(() => show.plays.length > 0, 'the play');
+			expect(show.plays).toEqual(['6']);
+		});
+
+		it('opens Range on the whole listed range when the backend never answers where it goes', async () => {
+			switchState(on, 'hang-range');
+			stepsBound.ms = 50;
+			const show = serve(45, 5);
+			show.state.hanging = true;
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			buttonWith(m.detail_download_button())!.click();
+			await until(() => target.querySelector('[role="dialog"]') !== null, 'the download dialog');
+			const dialog = target.querySelector('[role="dialog"]')!;
+			Array.from(dialog.querySelectorAll('button'))
+				.find((b) => (b.textContent ?? '').includes(m.download_mode_range()))!
+				.click();
+			const input = (label: string) =>
+				dialog.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+			await until(
+				() => input(m.download_range_to_aria_label())?.value === '45',
 				'the whole listed range'
 			);
 			expect(input(m.download_range_from_aria_label()).value).toBe('1');

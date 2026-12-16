@@ -20,10 +20,11 @@
  * the released shape in both states: what the player asks the steps
  * route with is the count and extras, which both shapes carry alike.
  *
- * The last two specs take the steps route away, as a backend out of
- * reach would be: the request is refused before it leaves (`abort`),
- * since `answer` sends this route on to the backend whatever a spec
- * says. A page that cannot ask where the viewer goes says so in place,
+ * The last specs take the steps route away, as a backend out of reach
+ * would be: the request is refused before it leaves (`abort`), since
+ * `answer` sends this route on to the backend whatever a spec says, or
+ * it is taken and never answered, as a backend that hangs would leave
+ * it. A page that cannot ask where the viewer goes says so in place,
  * and a click on it says so rather than doing nothing; once the route
  * is back, it goes where the backend says.
  *
@@ -121,6 +122,29 @@ async function stepsDown(page: Page): Promise<{ refused: () => number; back: () 
 	};
 	await page.route(glob, handler);
 	return { refused: () => refused, back: () => page.unroute(glob, handler) };
+}
+
+/** Takes the steps route and never answers it, as a backend that hangs
+ *  would, until the returned function puts the route back. */
+async function stepsHung(page: Page): Promise<{ taken: () => number; back: () => Promise<void> }> {
+	let taken = 0;
+	let release!: () => void;
+	const released = new Promise<void>((r) => (release = r));
+	const glob = '**/api/availability/steps';
+	const handler = async (r: Route) => {
+		taken += 1;
+		await released;
+		// The page gave the request up long before: nothing is left to end.
+		await r.abort('connectionrefused').catch(() => {});
+	};
+	await page.route(glob, handler);
+	return {
+		taken: () => taken,
+		back: async () => {
+			await page.unroute(glob, handler);
+			release();
+		}
+	};
 }
 
 /** What a page says when a click needed where the viewer goes and the
@@ -252,6 +276,40 @@ for (const on of [false, true]) {
 			expect(page.url()).not.toMatch(/\/play\//);
 			// The route is back: the page asks again by itself, and Play
 			// names where it goes.
+			await steps.back();
+			await expect(page.getByRole('button', { name: /Continue · Episode 6/ })).toBeVisible({
+				timeout: 30_000
+			});
+		} finally {
+			host.close();
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: the show page's Play gives a backend that never answers up, and says it could not check`, async () => {
+		test.setTimeout(150_000);
+		const host = await clipServer();
+		const { app, page, profile } = await launch(on);
+		try {
+			await routeRealPlay(page, {
+				profile,
+				settings,
+				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
+			});
+			await routeShow(page, on);
+			const steps = await stepsHung(page);
+			await follow(page, `/anime/${continueKitsuMatch.id}`);
+			// Each ask is given up past its bound, and asked again on the
+			// short waits: then a plain Play, and the line saying so.
+			const play = page.getByRole('button', { name: /Couldn't check right now/ });
+			await expect(play).toBeVisible({ timeout: 45_000 });
+			await expect(play).not.toContainText(/Episode/);
+			expect(steps.taken()).toBeGreaterThanOrEqual(4);
+			await play.click();
+			await expect(play).toHaveAttribute('aria-busy', 'true');
+			await expect(page.getByText(COULD_NOT_CHECK).first()).toBeVisible({ timeout: 45_000 });
+			await expect(play).not.toHaveAttribute('aria-busy', 'true');
+			expect(page.url()).not.toMatch(/\/play\//);
 			await steps.back();
 			await expect(page.getByRole('button', { name: /Continue · Episode 6/ })).toBeVisible({
 				timeout: 30_000
