@@ -123,6 +123,7 @@
 	"link_dialog_eyebrow": "Wrong show",
 	"link_dialog_title": "Which show is it?",
 	"link_dialog_body": "Saved in your history as “{title}”, at episode {episode}.",
+	"link_dialog_body_range": "Saved in your history as “{title}”, at episodes {range}.",
 	"link_search_label": "Search for a show",
 	"link_search_placeholder": "Title, season or year",
 	"link_search_submit": "Search",
@@ -141,6 +142,16 @@
 			"match": {
 				"countPlural=one": "Your history is at episode {episode}, but this show lists {count} episode.",
 				"countPlural=*": "Your history is at episode {episode}, but this show lists {count} episodes."
+			}
+		}
+	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Your history is at episodes {range}, but this show lists {count} episode.",
+				"countPlural=*": "Your history is at episodes {range}, but this show lists {count} episodes."
 			}
 		}
 	],
