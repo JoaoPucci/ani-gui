@@ -34,7 +34,10 @@
 //! Continue ([`crate::offer::steps_joined::kept_for`]): those of the
 //! pick's switched-on sources, for the numbered copy, in the audio the
 //! pick plays. Which episode's place is opened is the rule above in
-//! both modes. A finished episode goes on to the next as without joins,
+//! both modes, but for one place: a pick finished at an extra beside a
+//! file, 1.5 beside a file of 1 and 2, goes past the file to 3, as its
+//! Continue does, rather than to 2, which no source holds on its own.
+//! Any other finished episode goes on to the next as without joins,
 //! as Continue does, and a hole or an episode held back changes nothing:
 //! Continue names it, and a switch to it fails as a play of it does.
 //! With the switch off nothing past the history is read.
@@ -132,16 +135,23 @@ pub fn switch_across(
     part_way: &[f64],
     joins: &[crate::offer::joined::Join],
 ) -> SwitchEpisode {
-    let episode = switch_episode(card_episode, own, cap, part_way);
-    let (first, at) = match (episode, own) {
-        // The pick's own place, opened as Continue opens it.
-        (Some(_), Some(own)) => {
-            let continued = crate::offer::steps_joined::steps_across(
-                &continue_ask(own, cap, part_way.contains(&own)),
-                joins,
-            );
-            (continued.steps.resume.episode, continued.resume_at)
+    // Continue for the pick's own row, across the joins.
+    let continued = own.map(|own| {
+        let asked = continue_ask(own, cap, part_way.contains(&own));
+        crate::offer::steps_joined::steps_across(&asked, joins)
+    });
+    // Where Continue opens an episode on its own, that episode: the
+    // rule's, or past a file from an extra finished beside it. Where it
+    // opens a file at a later episode, the rule's: that later episode.
+    let episode = match continued {
+        Some(continued) if continued.resume_at.is_none() => {
+            Some(continued.steps.resume.episode).filter(|place| *place > card_episode)
         }
+        _ => switch_episode(card_episode, own, cap, part_way),
+    };
+    let (first, at) = match (episode, continued) {
+        // The pick's own place, opened as Continue opens it.
+        (Some(_), Some(continued)) => (continued.steps.resume.episode, continued.resume_at),
         // The card's place, in the file of the pick that holds it.
         _ => crate::offer::joined::opened_at(joins, card_episode),
     };

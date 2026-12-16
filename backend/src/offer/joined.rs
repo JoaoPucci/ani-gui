@@ -21,9 +21,10 @@
 //! What is found is kept by the source that served the file
 //! ([`crate::sources::joins`]), and read back as [`Join`]s, from which
 //! the pages' steps are worked out here: on from a joined file goes to
-//! the first episode after everything it covers, back onto one goes
-//! to its first episode, and a place saved inside one opens the file
-//! where that episode begins. Every function here is pure.
+//! the first episode after everything it covers, and so does a step
+//! from an extra beside one that would land inside it; back onto one
+//! goes to its first episode, and a place saved inside one opens the
+//! file where that episode begins. Every function here is pure.
 
 use serde::Serialize;
 
@@ -112,6 +113,23 @@ pub fn next_past(joins: &[Join], playing: f64, next: f64) -> f64 {
     covering(joins, playing)
         .or_else(|| inside(joins, next))
         .map_or(next, |join| f64::from(join.last) + 1.0)
+}
+
+/// The step on from `playing`, `next` without joins, across `on`, the
+/// file playing as far as its play said, and `kept`, every file kept:
+/// past everything the file playing covers ([`next_past`]). From an
+/// episode no kept file holds, an extra listed beside them, a step
+/// that would land inside a file goes past it: nothing holds that
+/// episode on its own. From an episode a kept file holds, only the
+/// file playing is stepped past, as it may hold its episode alone.
+#[must_use]
+pub fn next_across(on: &[Join], kept: &[Join], playing: f64, next: f64) -> f64 {
+    let files = if covering(kept, playing).is_some() {
+        on
+    } else {
+        kept
+    };
+    next_past(files, playing, next)
 }
 
 /// The step back, `previous` without joins: onto the file that holds
