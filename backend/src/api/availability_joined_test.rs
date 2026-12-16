@@ -418,3 +418,41 @@ async fn nothing_short_of_those_facts_holds_the_later_episode_alone() {
     joins::note_alone(&off.cache_pool, &ShowScope::new(other, "1", Audio::Sub), 1);
     assert_eq!(into_the_file(&off, "sub").await, past, "switched off");
 }
+
+/// A fact that lapsed, or one a later note contradicts, says nothing:
+/// the steps go past the file. The source that found its long file at
+/// 1 holding 1 alone, and said it has 2, has since noted it has
+/// nothing at 2, within the hour such a note answers for. And a length
+/// noted at 2 whose row has outlived its lifetime, which no play reads
+/// any longer, is not read either.
+#[tokio::test]
+async fn a_lapsed_or_contradicted_fact_holds_nothing_alone() {
+    let kitsu = kitsu().await;
+    let other = ORDER[1];
+    let past = (3.0, 1.0, 3.0);
+    let scope = ShowScope::new(other, "1", Audio::Sub);
+    let gone = seated(&kitsu, true);
+    joins::note_alone(&gone.cache_pool, &scope, 1);
+    crate::sources::notes::note_not_there_at(
+        &gone.cache_pool,
+        &scope,
+        "m1",
+        2,
+        crate::sources::facts::now(),
+    );
+    assert_eq!(
+        into_the_file(&gone, "sub").await,
+        past,
+        "alone, then nothing at 2"
+    );
+    let lapsed = seated(&kitsu, true);
+    kitsu_lengths_at_hand(&lapsed);
+    measured_two(&lapsed, other, Audio::Sub, 24.0 * 60.0);
+    let prefix = crate::cache::families::SOURCE_NOTE;
+    for (key, body) in
+        crate::cache::meta_cache_entries_prefix(&lapsed.cache_pool, prefix).expect("the notes")
+    {
+        crate::cache::meta_cache_put(&lapsed.cache_pool, &key, &body, 0).expect("a lapsed row");
+    }
+    assert_eq!(into_the_file(&lapsed, "sub").await, past, "a lapsed length");
+}
