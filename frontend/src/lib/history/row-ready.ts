@@ -59,8 +59,11 @@ export interface ContinueRowReadyDeps {
  *  reads changed (an airing schedule landed, a page raised its floor). */
 export interface ContinueRowReadyHandler {
 	(entryId: string, match: KitsuAnimeRef | null, playableCount: number | null): void;
-	/** Read the card's episode again only when the episode it offers
-	 *  moved; a row the handler never placed is left alone. */
+	/** Read the card's episode again when the episode it offers moved,
+	 *  when its last read failed, or when it waited for its show's
+	 *  airing; read the page after the aired count when the card is now
+	 *  stopped there. Writes neither match nor count, and leaves alone a
+	 *  row the handler was never handed or one still waiting. */
 	retarget: (entryId: string, match: KitsuAnimeRef, playableCount: number | null) => void;
 }
 

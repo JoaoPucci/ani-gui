@@ -7,22 +7,29 @@
  * The show page asks for the schedule of a show whose status has not
  * reached `finished` (`asksAiring`), once per visit; so does Home, once
  * per show however many of its cards name it. A schedule that cannot be
- * read stays unknown, and unknown gates nothing — what the show page
- * does with a failed read.
+ * read, with no earlier answer still standing, stays unknown, and
+ * unknown gates nothing — what the show page does with a failed read.
  *
  * The show page holds its Continue while the schedule is out. Home
  * holds a show's cards too, for at most the card wait, so a card does
- * not offer an episode and then take it back; past the wait it is drawn
- * without an answer and moves when one lands. What a visit learns is
- * kept for the session: the next visit draws from it at once, reads
- * again, and moves the cards only if the answer changed.
+ * not offer the episode after the aired count and then take it back;
+ * past the wait it is drawn without an answer and moves when one lands.
+ * What a visit learns is kept for the session
+ * ($lib/history/airing-answers): the next visit draws from it at once,
+ * reads again, and moves the cards only if the answer changed. A failed
+ * re-read keeps the earlier answer. An answer whose next airing has come is not
+ * drawn — an episode may have aired since — and the cards wait for the
+ * new one as for a first.
  *
  * The floor comes from the episode pages each surface reads: the show
  * page's for its tiles, Home's for each card's episode and, for a card
  * stopped at the aired count, the page after it. On a show the schedule
  * source maps to a stale entry, both go on past the schedule as far as
  * the pages they read date episodes as out — the same pages only when
- * the show page is on the card's.
+ * the show page is on the card's. Home keeps the floor for the session
+ * too: dated episodes do not un-air. The floor is not waited for — only
+ * the pages prove it — so on a first visit such a card can offer the
+ * episode after the schedule's count and then move on past it.
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';

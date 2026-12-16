@@ -45,11 +45,13 @@
  * improvement, and only a confirmed one displaces it.
  * Optional: callers with no live view of the cap simply omit it.
  *
- * What this settles is the source's count and its provenance. The
- * episode it names is the next one against that count alone, not
- * stopped at an airing show's aired count: the resume click
- * ($lib/history/start-resume) decides the episode against
- * `resumeCap`, the rule the card and the show page share.
+ * What this settles is the source's count and its provenance; that is
+ * all the app reads of it. The resume click ($lib/history/start-resume)
+ * decides the episode against `resumeCap`, the rule the card and the
+ * show page share, which also stops at an airing show's aired count.
+ * The `episode` returned is the next one against the count alone: no
+ * caller reads it, and this module's cases use it to state which count
+ * each path settled on.
  */
 
 import { pickNextEpisode } from '$lib/play/next-episode';

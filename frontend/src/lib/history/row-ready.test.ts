@@ -115,7 +115,7 @@ describe('makeContinueRowReadyHandler', () => {
 		// Cache-miss row whose live probe didn't return a count. The
 		// cap falls back to match.episode_count (Kitsu's announced
 		// total) for the episode-fetch decision, mirroring the
-		// template's `playableCount ?? match?.episode_count` cap.
+		// template's cap (`resumeCap`, with no airing known).
 		const entry = makeEntry('hist-a', '5', 'Show A');
 		const match = makeMatch('k-a', 12);
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
