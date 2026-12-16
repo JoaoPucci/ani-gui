@@ -54,6 +54,8 @@ interface Answer {
 	key: string;
 	seq: number;
 	steps: Record<string, Steps>;
+	/** Once it lapsed, the place it answered. */
+	lapsedFrom?: string;
 }
 
 export class StepsBook {
@@ -169,7 +171,7 @@ export class StepsBook {
 	 *  the page holds now: a page that comes back to its place asks again
 	 *  rather than take it as held. */
 	#lapsed(drawn: Answer): void {
-		this.#answer = { ...drawn, key: LAPSED };
+		this.#answer = { ...drawn, key: LAPSED, lapsedFrom: drawn.key };
 		this.#start();
 	}
 
@@ -202,6 +204,16 @@ export class StepsBook {
 	now(id: string): Steps | undefined {
 		if (this.#answer?.key !== this.#wanted) return undefined;
 		return this.#answer.steps[id];
+	}
+
+	/** The steps for the viewer `id` from the answer drawn for the place
+	 *  the page holds now, once that answer lapsed and while its question
+	 *  is asked again (or failed again): nothing for an answer to
+	 *  another place. */
+	lapsed(id: string): Steps | undefined {
+		const answer = this.#answer;
+		if (answer?.key !== LAPSED || answer.lapsedFrom !== this.#wanted) return undefined;
+		return answer.steps[id];
 	}
 
 	/** Settles once no question is out, asking once more when the last

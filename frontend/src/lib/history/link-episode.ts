@@ -20,9 +20,6 @@ export class OfferEpisode {
 	#leftPartWay: ((kitsuId: string, episode: number) => boolean) | undefined;
 	// What the surface asks the show's steps with.
 	#stepsAs: ((kitsuId: string) => SurfaceAsk) | undefined;
-	// The question last asked for the offer: the picker's words draw its
-	// answer as the steps book draws it.
-	#asked: StepsAsk | null = null;
 
 	constructor(
 		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
@@ -45,14 +42,15 @@ export class OfferEpisode {
 		if (offer) {
 			const show = offer.current.id;
 			const last = parseHistoryEpisode(offer.entry.ep_no);
-			this.#asked = {
-				cap: offer.current.episode_count,
-				last_watched: last,
-				left_part_way: last !== null && (this.#leftPartWay?.(show, last) ?? false),
-				kitsu_id: show,
-				...this.#stepsAs?.(show)
-			};
-			this.#steps.update({ offer: this.#asked });
+			this.#steps.update({
+				offer: {
+					cap: offer.current.episode_count,
+					last_watched: last,
+					left_part_way: last !== null && (this.#leftPartWay?.(show, last) ?? false),
+					kitsu_id: show,
+					...this.#stepsAs?.(show)
+				}
+			});
 		}
 		return this.#steps.settled();
 	}
@@ -75,16 +73,14 @@ export class OfferEpisode {
 		return this.now(null) === undefined ? asked : undefined;
 	}
 
-	/** {@link now} as the picker's words draw it: while the answer is
-	 *  asked again (one that said when to ask again lapsed), the last one
-	 *  drawn, as the steps book draws its pages' words; none while no
-	 *  answer is in. What an action reads stays {@link now}. */
+	/** {@link now} as the picker's words draw it: while the answer to
+	 *  the question asked now lapsed and is asked again, the last one
+	 *  ($lib/availability/steps-book `lapsed`), as the page's words keep
+	 *  theirs; none for an answer to a question no longer asked. What an
+	 *  action reads stays {@link now}. */
 	#drawn(shown: number | null): number | undefined {
 		if (shown !== null) return shown;
-		const steps =
-			this.#steps.now('offer') ??
-			(this.#asked ? this.#steps.draw('offer', this.#asked) : undefined);
-		return steps?.resume.episode;
+		return (this.#steps.now('offer') ?? this.#steps.lapsed('offer'))?.resume.episode;
 	}
 
 	/** The video {@link now} starts for `offer`, as the picker's words
