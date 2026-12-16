@@ -1,7 +1,8 @@
 //! Every response the gate lets through says how many times what the steps route reads of
 //! the sources' keeping has changed ([`super::FACTS_HEADER`]), and each
 //! writer of it moves the count: a hole noted or dropped, a file kept
-//! as holding two episodes, or its own alone, or forgotten, and the
+//! as holding two episodes, or its own alone, or forgotten, a file's
+//! length measured or dropped, a page of Kitsu's episodes kept, and the
 //! cache cleared, and a Settings save that changes the list of sources
 //! switched off. A card's check that notes a hole is covered beside
 //! the other card checks (`availability_by_number_test`).
@@ -50,10 +51,25 @@ async fn every_response_says_the_count_and_each_writer_moves_it() {
     let pool = &seated.state.cache_pool;
     let scope = ShowScope::new(ORDER[0], "1", Audio::Sub);
     let at = || async { facts_of(&send(&app, "GET", "/api/app-info", None).await) };
-    let writes: [Write<'_>; 5] = [
+    let spot = notes::Spot {
+        source: ORDER[0],
+        kitsu_id: "1".into(),
+        audio: Audio::Sub,
+        at: String::new(),
+        episode: 2,
+    };
+    let writes: [Write<'_>; 7] = [
         (
             "a hole noted",
             Box::new(|| notes::note_not_there_at(pool, &scope, "", 2, 1)),
+        ),
+        (
+            "a length measured",
+            Box::new(|| notes::note_length(pool, &spot, 1_440.0)),
+        ),
+        (
+            "a file found wrong, its length dropped",
+            Box::new(|| notes::note_bad(pool, &spot, 1)),
         ),
         (
             "a hole dropped",
@@ -208,4 +224,35 @@ async fn the_count_moves_once_a_dropped_row_is_gone() {
             "{what} moves the count after its row is dropped"
         );
     }
+}
+
+/// A page of Kitsu's episodes kept moves the count: the steps route
+/// reads Kitsu's lengths from the pages kept, to judge a file measured
+/// at an episode inside a joined file.
+#[tokio::test]
+async fn a_page_of_kitsus_episodes_kept_moves_the_count() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let kitsu = kitsu().await;
+    Mock::given(method("GET"))
+        .and(path("/anime/1/episodes"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"data":[]}"#))
+        .mount(&kitsu)
+        .await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let before = crate::sources::kept_revision::now();
+    crate::commands::kitsu::kitsu_episodes_with(&seated.state, "1", 1, true)
+        .await
+        .expect("the page read");
+    assert!(
+        crate::cache::meta_cache_get(&seated.state.cache_pool, "kitsu:episodes:1:p1")
+            .expect("the cache reads")
+            .is_some(),
+        "the page is kept"
+    );
+    assert!(
+        crate::sources::kept_revision::now() > before,
+        "a page kept moves the count"
+    );
 }
