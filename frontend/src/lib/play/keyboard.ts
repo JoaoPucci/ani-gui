@@ -20,6 +20,11 @@
  *   f / F             → toggle fullscreen
  *   m / M             → toggle mute
  *
+ * `n` and `p` are taken only when the Next and Previous buttons would
+ * take a click: the page's handlers for both go by one answer
+ * ($lib/play/step-enabled), so a key never does what its button would
+ * turn away.
+ *
  * Suppression rules (return null, let the browser handle the key):
  *
  *   - Focus is in a text-entry field (`INPUT`, `TEXTAREA`,
