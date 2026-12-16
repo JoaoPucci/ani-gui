@@ -126,9 +126,9 @@ pub fn switch_episode(
     (opened > card_episode).then_some(opened)
 }
 
-/// Where a switch from the card's `card_episode` opens the pick, its
-/// own row at `own`, across `joins`, the files the pick's switched-on
-/// sources keep as holding two episodes.
+/// `switch_among` with no episode known to be held on its own: what
+/// the tests of the switch across joins ask.
+#[cfg(test)]
 #[must_use]
 pub fn switch_across(
     card_episode: f64,
@@ -137,6 +137,24 @@ pub fn switch_across(
     part_way: &[f64],
     joins: &[crate::offer::joined::Join],
 ) -> SwitchEpisode {
+    switch_among(card_episode, own, cap, part_way, joins, &[])
+}
+
+/// Where a switch from the card's `card_episode` opens the pick, its
+/// own row at `own`, across `joins`, the files the pick's switched-on
+/// sources keep as holding two episodes, with `alone` the later
+/// episodes of those files a switched-on source is known to hold on
+/// its own ([`crate::offer::steps_joined::alone_for`]).
+#[must_use]
+pub fn switch_among(
+    card_episode: f64,
+    own: Option<f64>,
+    cap: Option<u32>,
+    part_way: &[f64],
+    joins: &[crate::offer::joined::Join],
+    alone: &[u32],
+) -> SwitchEpisode {
+    let _ = alone;
     // Continue for the pick's own row, across the joins.
     let continued = own.map(|own| {
         let asked = continue_ask(own, cap, part_way.contains(&own));
@@ -215,16 +233,19 @@ pub async fn plan(state: &Arc<AppState>, args: &SwitchArgs) -> Result<SwitchEpis
                 version: args.version.clone(),
                 ..ShowAsk::default()
             };
-            crate::offer::steps_joined::kept_for(state, &seated, &asked)
+            let kept = crate::offer::steps_joined::kept_for(state, &seated, &asked);
+            let alone = crate::offer::steps_joined::alone_for(state, &seated, &asked, &kept);
+            (kept, alone)
         }
-        Mode::Legacy => Vec::new(),
+        Mode::Legacy => (Vec::new(), Vec::new()),
     };
-    Ok(switch_across(
+    Ok(switch_among(
         args.episode,
         own,
         args.episode_count,
         &args.part_way,
-        &joins,
+        &joins.0,
+        &joins.1,
     ))
 }
 

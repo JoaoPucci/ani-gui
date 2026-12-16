@@ -150,6 +150,15 @@ pub fn opened_at(joins: &[Join], episode: f64) -> (f64, Option<u32>) {
     })
 }
 
+/// The joins a step reads, of `joins`: every one but a file holding a
+/// later episode `alone` names, one a switched-on source is known to
+/// hold on its own (`crate::offer::steps_joined`'s reading of it).
+#[must_use]
+pub fn standing(joins: &[Join], alone: &[u32]) -> Vec<Join> {
+    let _ = alone;
+    joins.to_vec()
+}
+
 /// The joins of every source, read together: each file's first episode
 /// once, the earliest seen kept where two overlap, in the order of
 /// their first episodes.

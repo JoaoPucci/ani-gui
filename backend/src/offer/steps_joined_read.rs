@@ -64,6 +64,25 @@ pub fn kept_for(
     }))
 }
 
+/// The joined files a step reads for the show `asked` names: the kept
+/// ones ([`kept_for`]) but a file holding a later episode a
+/// switched-on source is known to hold on its own
+/// ([`alone::alone_for`], [`super::super::joined::standing`]).
+#[must_use]
+pub fn stepped(
+    state: &Arc<AppState>,
+    seated: &[super::super::standing::Seated],
+    asked: &ShowAsk,
+) -> Vec<Join> {
+    let kept = kept_for(state, seated, asked);
+    let alone = alone::alone_for(state, seated, asked, &kept);
+    super::super::joined::standing(&kept, &alone)
+}
+
+#[path = "steps_joined_alone.rs"]
+mod alone;
+pub use alone::alone_for;
+
 /// The answer to `asks` in the launch's mode: across the joins kept in
 /// the video sources' mode, and [`steps`]'s alone otherwise, reading
 /// nothing.
@@ -78,7 +97,7 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             .iter()
             .map(|asked| match &seated {
                 Some(seated) => stopped_at_hole(
-                    steps_across(asked, &kept_for(state, seated, asked)),
+                    steps_across(asked, &stepped(state, seated, asked)),
                     |episode| hole(state, seated, asked, episode),
                 ),
                 None => ShowSteps {

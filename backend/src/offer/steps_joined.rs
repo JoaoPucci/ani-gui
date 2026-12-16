@@ -281,7 +281,7 @@ pub const HOLE_RECHECK_SECS: u32 = 60;
 
 #[path = "steps_joined_read.rs"]
 mod read;
-pub use read::{answers, kept_for, stopped_at_hole};
+pub use read::{alone_for, answers, kept_for, stepped, stopped_at_hole};
 
 #[cfg(test)]
 #[path = "steps_joined_test.rs"]
