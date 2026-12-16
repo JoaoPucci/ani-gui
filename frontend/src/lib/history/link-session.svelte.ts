@@ -136,11 +136,18 @@ export class LinkSession extends LinkPicker {
 	async start(episode?: number): Promise<void> {
 		const offer = this.offer;
 		if (!offer) return;
-		this.shownEpisode = episode ?? null;
 		// Named none, where the row's Continue goes is asked again in the
-		// audio and copy the surface plays as the picker opens: unchanged
-		// since the arrival, the answer it had stands.
-		if (episode === undefined) void this.episodes.ask(offer);
+		// audio and copy the surface plays as the picker opens. An ask
+		// unchanged since the arrival is answered at once and opens the
+		// picker in this turn, as it always did; a changed one, or one
+		// whose answer failed, opens it once answered, so it never names
+		// no episode.
+		if (episode === undefined) {
+			const asked = this.episodes.ask(offer);
+			if (this.episodes.now(null) === undefined) await asked;
+			if (this.offer !== offer) return;
+		}
+		this.shownEpisode = episode ?? null;
 		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be
