@@ -174,18 +174,37 @@ describe('OfferEpisode, once its question changed', () => {
 });
 
 describe('OfferEpisode, when the surface could not say', () => {
-	it('names none and asks nothing, with an answer in hand or not', async () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('names none, with an answer in hand', async () => {
 		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
 		const episode = new OfferEpisode(ask);
-		expect(episode.number(UNANSWERED)).toBeNull();
 		await episode.ask(offer(28));
 		expect(episode.now(null)).toBe(5);
-		const calls = ask.mock.calls.length;
 		expect(episode.now(UNANSWERED)).toBeUndefined();
 		expect(episode.label(UNANSWERED)).toBe('');
 		expect(episode.number(UNANSWERED)).toBeNull();
-		expect(episode.unit(offer(28), UNANSWERED)).toEqual(episode.unit(null, null));
-		expect(ask.mock.calls.length).toBe(calls);
+		// The answer's video holds 5 and 6: the picker draws none of it.
+		const lastOf = () => 6;
+		expect(episode.unit(offer(28), null, lastOf)).not.toEqual(episode.unit(null, null));
+		expect(episode.unit(offer(28), UNANSWERED, lastOf)).toEqual(episode.unit(null, null));
+	});
+
+	it('asks nothing once the backend could not be asked, where naming none asks again', async () => {
+		vi.useFakeTimers();
+		const ask = vi.fn((): Promise<Steps[]> => Promise.reject(new Error('gone')));
+		const episode = new OfferEpisode(ask);
+		const settled = episode.ask(offer(28));
+		await vi.advanceTimersByTimeAsync(30_000);
+		await settled;
+		const calls = ask.mock.calls.length;
+		expect(episode.number(UNANSWERED)).toBeNull();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(ask).toHaveBeenCalledTimes(calls);
+		const named = episode.number(null);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await named).toBeNull();
+		expect(ask.mock.calls.length).toBeGreaterThan(calls);
 	});
 });
 

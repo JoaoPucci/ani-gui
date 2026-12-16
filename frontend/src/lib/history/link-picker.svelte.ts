@@ -63,7 +63,8 @@ export class LinkPicker {
 	 *  one a Continue click on the card plays for the row's guessed
 	 *  show, asked as the surface asks it ({@link LinkDeps.stepsAs}) and
 	 *  as the backend answered it, the last answer while it is asked
-	 *  again. None while no answer is in. */
+	 *  again. None while no answer is in, or when the surface could not
+	 *  say. */
 	get episode(): string {
 		return this.offer ? this.episodes.label(this.shownEpisode) : '';
 	}

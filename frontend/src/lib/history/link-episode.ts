@@ -118,7 +118,7 @@ export class OfferEpisode {
 	}
 
 	/** {@link now} as the picker names it ({@link #drawn}): empty while
-	 *  no answer is in. */
+	 *  no answer is in, or when the surface could not say. */
 	label(shown: Shown): string {
 		const episode = this.#drawn(shown);
 		return episode === undefined ? '' : String(episode);
