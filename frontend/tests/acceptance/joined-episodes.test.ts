@@ -142,8 +142,8 @@ const g = globalThis as unknown as GlobalLike;
 /**
  * Where the backend sends a viewer of show 1, whose first file holds
  * episodes 1 and 2, with the switch on (offer/steps_joined.rs): past
- * the file from it, and a place kept inside it opened where 2 begins.
- * Asks about any other show, or with the switch off, are the plain
+ * the file from it, and from the extra 1.5 beside it, and a place kept
+ * inside it opened where 2 begins. Asks about any other show, or with the switch off, are the plain
  * steps, and so are asks naming a copy other than the numbered one,
  * whose files and holes the sources do not keep.
  */
@@ -160,6 +160,15 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 		// is the source's that lists 2 apart, so 2 is no hole.
 		if (ask.covers === 2) out.around = { ...out.around, next: { episode: 3, open: true } };
 		else if (ask.covers == null) out.around = { ...out.around, next: { episode: 2, open: false } };
+	}
+	// From the extra 1.5, a file of its own, a step onto 2 would land
+	// inside the file: Next and auto-play go past it, to 3, and so does
+	// Continue after the extra finished.
+	if (ask.playing === 1.5 && out.around) {
+		out.around = { ...out.around, next: { episode: 3, open: true } };
+	}
+	if (ask.last_watched === 1.5 && !ask.left_part_way) {
+		return { ...out, resume: { episode: 3 } };
 	}
 	if (ask.last_watched === 2 && ask.left_part_way) {
 		return { ...out, resume: { episode: 1 }, resume_at: SPLIT };
@@ -673,6 +682,34 @@ describe('the player across a file that holds two episodes', () => {
 		});
 	}
 
+	it('with the switch on, Next from the extra 1.5 beside the video of 1 and 2 names 3 and plays it', async () => {
+		freshSteps('extra-next-on');
+		await openEpisodeOne(null, { episode: 1.5, on: true, extras: ['1.5'] });
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '3' }));
+		nextButton()!.click();
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+		expect(playsOf(2)).toEqual([]);
+	});
+
+	it('with the switch on, auto-play from the extra 1.5 beside the video of 1 and 2 goes on to 3', async () => {
+		freshSteps('extra-auto-on');
+		const { video } = await openEpisodeOne(null, { episode: 1.5, on: true, extras: ['1.5'] });
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		await playToEnd(video);
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+		expect(playsOf(2)).toEqual([]);
+	});
+
+	it('with the switch off, Next from the extra 1.5 plays episode 2', async () => {
+		freshSteps('extra-next-off');
+		await openEpisodeOne(null, { episode: 1.5, extras: ['1.5'] });
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
+		nextButton()!.click();
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+	});
+
 	it('with the switch on, in a video of 5 and 6, Previous past where 6 begins names 4 and plays it', async () => {
 		freshSteps('unit-previous');
 		const { video } = await openEpisodeOne(6, { episode: 5, split: SPLIT });
@@ -1106,20 +1143,21 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		expect(stream.searchParams.get('place')).toBe('2');
 	});
 
-	/** Home with one row at episode 2, left 5 minutes into it, whose
-	 *  show's sources keep 1 and 2 as one video (with the switch `on`);
-	 *  its Continue card, settled: the number on its artwork and its line. */
-	async function continueCardOf(on: boolean) {
+	/** Home with one row at episode 2, left 5 minutes into it (or at
+	 *  `row`, finished), whose show's sources keep 1 and 2 as one video
+	 *  (with the switch `on`); its Continue card, settled: the number on
+	 *  its artwork and its line. */
+	async function continueCardOf(on: boolean, row = '2') {
 		// The steps answer an earlier case kept is dropped, as a backend
 		// saying the sources changed drops it, so this one asks.
-		factsSeen(`continue-card-${on}-before`);
-		factsSeen(`continue-card-${on}`);
-		savePosition(KITSU_ID, 2, 300, SPLIT);
+		factsSeen(`continue-card-${on}-${row}-before`);
+		factsSeen(`continue-card-${on}-${row}`);
+		if (row === '2') savePosition(KITSU_ID, 2, 300, SPLIT);
 		if (on) launchWithSources();
 		const asked: StepsAsk[] = [];
 		server.use(
 			...homeHandlers(
-				{ history: [{ ep_no: '2', id: 'listing:gintama-1', title: SHOW, kitsu_id: KITSU_ID }] },
+				{ history: [{ ep_no: row, id: 'listing:gintama-1', title: SHOW, kitsu_id: KITSU_ID }] },
 				[
 					stepsRoute(on, asked),
 					http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -1157,6 +1195,16 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 
 	it('with the switch off, its card names episode 2', async () => {
 		const { tag } = await continueCardOf(false);
+		await until(() => tag() === '2', `the card naming episode 2: ${tag()}`);
+	});
+
+	it('with the switch on, its card after the extra 1.5 finished names episode 3, past the video of 1 and 2', async () => {
+		const { tag } = await continueCardOf(true, '1.5');
+		await until(() => tag() === '3', `the card naming episode 3: ${tag()}`);
+	});
+
+	it('with the switch off, its card after the extra 1.5 finished names episode 2', async () => {
+		const { tag } = await continueCardOf(false, '1.5');
 		await until(() => tag() === '2', `the card naming episode 2: ${tag()}`);
 	});
 
