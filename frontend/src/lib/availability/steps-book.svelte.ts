@@ -57,6 +57,8 @@ export class StepsBook {
 	#asks: Asks = [];
 	#out: Promise<void> | null = null;
 	#failed = false;
+	// The place whose question failed for good, until the page moves.
+	#failedFor = $state<string | null>(null);
 	// Aborted as the page goes: its questions are dropped, and nothing
 	// more is asked or drawn.
 	#ended = new AbortController();
@@ -78,6 +80,8 @@ export class StepsBook {
 		const key = JSON.stringify(entries);
 		if (key === this.#wanted) return;
 		this.#wanted = key;
+		// A place held anew is asked anew: no failure is known for it yet.
+		this.#failedFor = null;
 		const seq = ++this.#seq;
 		this.#asks = entries;
 		// Nobody to ask about is answered at once, asking nobody.
@@ -140,7 +144,10 @@ export class StepsBook {
 			// place leaves it.
 			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null);
 			this.#failed = then.then === 'failed';
-			if (then.then === 'failed') break;
+			if (then.then === 'failed') {
+				this.#failedFor = asked.key;
+				break;
+			}
 			if (then.then === 'draw')
 				this.#draw({ key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) });
 			// An answer that landed for an older place may answer the one
@@ -192,9 +199,13 @@ export class StepsBook {
 	}
 
 	/** Whether the question for the place the page holds now failed
-	 *  for good, past its short waits, with no answer drawn for it. */
+	 *  for good, past its short waits, with no answer drawn for it: a
+	 *  page then says it could not check rather than draw an answer for
+	 *  another place, or none. It still says so while the question is
+	 *  asked again, and no longer once it is answered or the page holds
+	 *  another place. */
 	failed(): boolean {
-		return false;
+		return this.#failedFor === this.#wanted && this.#answer?.key !== this.#wanted;
 	}
 
 	/** The steps for the viewer `id` as the page holds it now, or
