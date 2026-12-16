@@ -70,8 +70,9 @@ export interface ContinueAiring {
 	want: (show: Show) => void;
 	/** The schedule with its floor; null while nothing is known. */
 	airing: (kitsuId: string) => AiringStatus | null;
-	/** Once the show's schedule is in — read if no row asked yet, and
-	 *  at once for a status that asks for none — a reader of
+	/** Once the show's schedule is in — read if no row asked yet; for a
+	 *  status that asks for none, once a read another match of the show
+	 *  started is in, else at once — a reader of
 	 *  {@link airing} for the show, read live: for a click, which must
 	 *  not decide before the schedule, and decides against what the card
 	 *  offers when it reads. */
@@ -148,7 +149,10 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		want: (show) => void readOf(show),
 		airing,
 		settled: async (show) => {
-			const read = readOf(show);
+			// A status that asks for none starts no read, but waits for
+			// one another match of the show started: the card is held on
+			// it whichever match it holds.
+			const read = readOf(show) ?? reads.get(show.id);
 			if (read) await read;
 			// Read when the click decides, not when the schedule landed: a
 			// page that raised the floor since moved the card, and the
