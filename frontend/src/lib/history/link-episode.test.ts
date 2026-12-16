@@ -128,6 +128,26 @@ describe('OfferEpisode, while its answer is asked again', () => {
 	});
 });
 
+describe('OfferEpisode, once its answer is asked again and that fails', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('words no episode, as when the backend cannot be asked', async () => {
+		vi.useFakeTimers();
+		let asked = 0;
+		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+			asked += 1;
+			if (asked === 1) return Promise.resolve(fakeSteps(a).map((s) => ({ ...s, recheck_in: 30 })));
+			return Promise.reject(new Error('gone'));
+		});
+		const episode = new OfferEpisode(ask);
+		await episode.ask(offer(28));
+		expect(episode.label(null)).toBe('5');
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(episode.label(null)).toBe('');
+	});
+});
+
 describe('OfferEpisode, once its question changed', () => {
 	it('words no answer to the question before, when the new one fails', async () => {
 		// Asked first with the guessed show's count, then, as the picker

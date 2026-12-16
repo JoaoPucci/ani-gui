@@ -580,10 +580,19 @@ describe('StepsBook.lapsed', () => {
 			// Answered and current: nothing lapsed.
 			expect(book.now('a')?.resume.episode).toBe(6);
 			expect(book.lapsed('a')).toBeUndefined();
-			// Lapsed, asked again, failed: the answer for this place stays.
+			// Lapsed and asked again: the answer for this place stays while
+			// the question is out.
+			let held!: () => void;
+			ask.mockImplementationOnce(
+				() => new Promise<Steps[]>((_, reject) => (held = () => reject(new Error('down'))))
+			);
 			await vi.advanceTimersByTimeAsync(30_000);
 			expect(book.now('a')).toBeUndefined();
 			expect(book.lapsed('a')?.resume.episode).toBe(6);
+			// Failed again: it is no longer the answer for this place.
+			held();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.lapsed('a')).toBeUndefined();
 			// Another place: the lapsed answer is not its answer.
 			book.update({ a: watched(7) });
 			await vi.advanceTimersByTimeAsync(0);
