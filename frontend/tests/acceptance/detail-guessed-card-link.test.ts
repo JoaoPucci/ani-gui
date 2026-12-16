@@ -653,12 +653,9 @@ describe('Change, before the page has what Play reads', () => {
 		await held;
 		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
-		const dialog = () => target.querySelector('dialog')!.textContent ?? '';
-		await until(
-			() => dialog().includes(m.detail_link_dialog_body({ episode: '5', title: TITLE })),
-			`the picker at episode 5: ${dialog()}`
-		);
-		return dialog();
+		// Read as the picker opens: it opens on Play's episode, not on one
+		// it later corrects.
+		return target.querySelector('dialog')!.textContent ?? '';
 	}
 
 	for (const on of [true, false]) {
@@ -680,6 +677,7 @@ describe('Change, before the page has what Play reads', () => {
 				})
 			);
 			const text = await pressedEarly(held, release);
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
 			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 		});
 
@@ -702,6 +700,7 @@ describe('Change, before the page has what Play reads', () => {
 				})
 			);
 			const text = await pressedEarly(held, release);
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
 			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 		});
 	}
