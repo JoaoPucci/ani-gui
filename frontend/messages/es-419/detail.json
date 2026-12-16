@@ -170,7 +170,16 @@
 	"link_confirm_heading": "¿Es {title}?",
 	"link_confirm_body": "A partir de ahora se abre como este anime, desde donde lo dejaste.",
 	"link_warning_season": "El título guardado y este anime indican temporadas distintas.",
-	"link_warning_episode": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodios.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodios."
+			}
+		}
+	],
 	"link_confirm_button": "Sí, es ese",
 	"link_back_button": "Volver",
 	"link_cancel_button": "Cancelar",

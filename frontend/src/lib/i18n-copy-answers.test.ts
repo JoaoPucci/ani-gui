@@ -226,10 +226,13 @@ describe('Russian headings end without a full stop', () => {
 		'home.clear_confirm_title',
 		'play.error_stream_headline',
 		'play.error_play_headline',
+		'play.error_play_headline_range',
 		'play.error_play_headline_single',
 		'play.error_external_headline',
+		'play.error_external_headline_range',
 		'play.error_external_headline_single',
 		'play.error_syncplay_headline',
+		'play.error_syncplay_headline_range',
 		'play.error_syncplay_headline_single',
 		'rows.style_group_label',
 		// The empty-search headline is "prefix «query» suffix".

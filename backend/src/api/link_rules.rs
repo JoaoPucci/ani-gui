@@ -56,5 +56,7 @@ pub(super) async fn post_switch_episode(
     State(state): State<Arc<AppState>>,
     Json(args): Json<SwitchArgs>,
 ) -> Result<Json<SwitchEpisode>, AniError> {
-    Ok(Json(crate::commands::switch_episode::plan(&state, &args)?))
+    Ok(Json(
+        crate::commands::switch_episode::plan(&state, &args).await?,
+    ))
 }

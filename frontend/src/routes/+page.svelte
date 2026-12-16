@@ -193,6 +193,7 @@
 	import { flagOn } from '$lib/flags';
 	import {
 		cardHeld,
+		cardUnitLast,
 		checkHeldAgain,
 		continueCap,
 		continueCaps,
@@ -221,6 +222,7 @@
 		offeredEpisode,
 		visibleImage
 	} from '$lib/history/card-look';
+	import { heldCardAria } from '$lib/history/held-card-aria';
 	import {
 		createLookBook,
 		lookKey,
@@ -1799,7 +1801,7 @@
 		{#if card.look && card.text?.tag != null}
 			<span class="resume-ep-tag" aria-hidden="true">
 				<span class="resume-ep-key">{m.home_resume_ep_key()}</span>
-				<span class="resume-ep-num">{card.text.tag}</span>
+				<span class="resume-ep-num">{card.text.range ?? card.text.tag}</span>
 			</span>
 		{/if}
 	</span>
@@ -1840,6 +1842,10 @@
 				</span>
 			{:else if card.text.title}
 				<span class="resume-title">{card.text.title}</span>
+			{:else if card.text.range !== null}
+				<span class="resume-title resume-title-faint"
+					>{m.home_resume_episodes_label({ range: card.text.range })}</span
+				>
 			{:else if card.text.episodeLabel !== null}
 				<span class="resume-title resume-title-faint"
 					>{m.home_resume_episode_label({ episode: card.text.episodeLabel })}</span
@@ -1939,7 +1945,17 @@
 								offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
 								singleVideo,
 								resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
-								target.displayTitle
+								target.displayTitle,
+								// A file the card plays that holds the episodes after
+								// its own too is named as one ($lib/play/playing-unit).
+								match && resumable
+									? cardUnitLast(
+											showOffers,
+											match.id,
+											nextEpisode,
+											versionOf(match.id, modeOf(match.id))
+										)
+									: null
 							)
 			})}
 			{@const initials = (card.text?.show ?? target.displayTitle).slice(0, 2).toUpperCase()}
@@ -1997,14 +2013,7 @@
 						class:resume-card-held={held}
 						style="--accent: {accent};"
 						aria-busy={card.look === null || heldChecking}
-						aria-label={!held
-							? undefined
-							: card.text && card.text.tag !== null
-								? m.home_card_held_episode_aria({
-										title: card.text.show,
-										episode: String(card.text.tag)
-									})
-								: m.home_card_held_aria({ title: card.text?.show ?? target.displayTitle })}
+						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
 							held && nextEpisode !== null

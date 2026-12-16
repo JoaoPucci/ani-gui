@@ -33,6 +33,7 @@
 		listStatus,
 		switchHint
 	} from '$lib/history/link-dialog-state';
+	import { episodeWarning, warnsOfCount } from '$lib/history/link-warning';
 	import type { SwitchOwn } from '$lib/play/switch-preview.svelte';
 
 	interface Props {
@@ -40,7 +41,9 @@
 		/** The title the history row saved. */
 		savedTitle: string;
 		/** The episode the card offers, as the card shows it — or, on the
-		 *  player (`playing`), the episode playing. */
+		 *  player (`playing`), the episode of the place playback stood at
+		 *  as the picker opened, which the body names where the video
+		 *  holds that episode alone (else `playingRange`). */
 		episode: string;
 		/** Whether `episode` is the one playing now, not the one Continue
 		 *  Watching picks up at. */
@@ -69,17 +72,37 @@
 		onChoose: (candidate: LinkCandidate | null) => void;
 		onConfirm: () => void;
 		onCancel: () => void;
-		/** On the player: where playback stands, as the switch question
-		 *  says it; null anywhere else. */
+		/** On the player: the time into the episode the switch picks up
+		 *  from, where playback stood as the picker opened, as the switch
+		 *  question says it; null anywhere else. */
 		switchAt?: string | null;
+		/** On the player: the episode the switch picks up from, the one
+		 *  the moment was in as the picker opened (the later one a file
+		 *  holds past where it begins), kept while it is open, which the
+		 *  step names unless the pick's own
+		 *  episode is further along or the pick is a single video;
+		 *  `episode` when not given. */
+		switchEpisode?: string | null;
 		/** "Switch to it now": save the pick and switch to it. */
 		onSwitch?: () => void;
 		/** On the player: where the switch opens the pick, as the backend
 		 *  answers it for the pick chosen ($lib/play/switch-preview). */
 		switchOwn?: SwitchOwn;
+		/** On the player: the episodes of the video the switch opens, when
+		 *  it holds several ($lib/play/switch-opening), `switchAt` being
+		 *  the time in it. */
+		switchRange?: string | null;
 		/** On the player: the show playing, known before the candidates
 		 *  are. */
 		shown?: KitsuAnimeRef | null;
+		/** On the player: the episodes the video playing holds, when it
+		 *  holds more than one ("1–2", $lib/play/playing-unit), as the
+		 *  picker opened: its body and its warning name them. */
+		playingRange?: string | null;
+		/** On the player: the last episode of a video that holds several,
+		 *  as the picker opened, which a pick's count is measured against
+		 *  for its warning wherever playback is in the video. */
+		playingLast?: number | null;
 	}
 	let {
 		open,
@@ -100,9 +123,13 @@
 		onConfirm,
 		onCancel,
 		switchAt = null,
+		switchEpisode = null,
 		onSwitch,
 		switchOwn = null,
-		shown = null
+		switchRange = null,
+		shown = null,
+		playingRange = null,
+		playingLast = null
 	}: Props = $props();
 
 	/** Whether the answer is "switch now or keep watching". */
@@ -177,7 +204,13 @@
 						{m.play_link_switch_heading({ title: chosen.ref.canonical_title })}
 					</h2>
 					<p class="ls-body">
-						{switchHint({ episode, time: switchAt ?? '', to: chosen.ref, own: switchOwn })}
+						{switchHint({
+							episode: switchEpisode ?? episode,
+							time: switchAt ?? '',
+							to: chosen.ref,
+							own: switchOwn,
+							range: switchRange
+						})}
 					</p>
 				{:else if chosen}
 					<h2 id="ls-title" class="ls-title">
@@ -191,7 +224,8 @@
 							playing,
 							episode,
 							savedTitle,
-							current: shown ?? candidates?.find((c) => c.current)?.ref ?? null
+							current: shown ?? candidates?.find((c) => c.current)?.ref ?? null,
+							range: playingRange
 						})}
 					</p>
 				{/if}
@@ -201,16 +235,23 @@
 				{#if rowCount !== null && rowCount > 1}
 					<p class="ls-body ls-rows">{m.detail_link_confirm_rows()}</p>
 				{/if}
-				{#if warnings.length > 0}
+				{@const countWarned = warnsOfCount({
+					warned: warnings.includes('episode'),
+					last: playingLast,
+					count: chosen.ref.episode_count ?? null
+				})}
+				{#if warnings.includes('season') || countWarned}
 					<ul class="ls-warnings">
 						{#if warnings.includes('season')}
 							<li>{m.detail_link_warning_season()}</li>
 						{/if}
-						{#if warnings.includes('episode')}
+						{#if countWarned}
 							<li>
-								{(playing ? m.play_link_warning_episode : m.detail_link_warning_episode)({
+								{episodeWarning({
+									playing,
 									episode,
-									count: String(chosen.ref.episode_count ?? '')
+									count: String(chosen.ref.episode_count ?? ''),
+									range: playingRange
 								})}
 							</li>
 						{/if}

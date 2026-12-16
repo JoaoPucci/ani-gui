@@ -11,6 +11,7 @@
 
 import { recoveryResume } from '$lib/play/resume-after-recovery';
 import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play/resume-hold';
+import { resumeHeading } from '$lib/play/resume-heading.svelte';
 import { stallMachine } from '$lib/play/stall-machine';
 import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
@@ -39,6 +40,17 @@ export interface SourceStart {
 	 *  anything: the viewer took the episode to another player, and
 	 *  the hold must not start this one once its seek lands. */
 	endHold(): void;
+	/** Where the stream is on its way to: the point its resume seek
+	 *  goes to — the start, when a point is forgotten on a stream started
+	 *  at it — from the attach until that seek lands; null once it has,
+	 *  or with nowhere to seek ($lib/play/resume-heading.svelte). Before the
+	 *  seek is issued the element reads zero, or its start, wherever the
+	 *  hold stands: a handoff ends the hold with the seek still to come. */
+	heading(): number | null;
+	/** The point the stream resumes at, as the start veil says it: null
+	 *  once the length forgets it, where the stream plays from its start
+	 *  ($lib/play/resume-heading.svelte). */
+	resumesAt(): number | null;
 }
 
 export function armSourceScopedListeners(input: {
@@ -148,7 +160,13 @@ export function armSourceScopedListeners(input: {
 	const stopWaiting = () => {
 		video.removeEventListener('durationchange', onDuration);
 	};
-	const seekTo = (seconds: number) => hold.seekTo(seconds);
+	// Where the stream is on its way to, until its seek lands
+	// ($lib/play/resume-heading.svelte).
+	const heading = resumeHeading(video, startAt);
+	const seekTo = (seconds: number) => {
+		heading.seeking(seconds);
+		hold.seekTo(seconds);
+	};
 	const onDuration = () => {
 		if (Number.isFinite(video.duration)) resumeKept();
 	};
@@ -161,8 +179,12 @@ export function armSourceScopedListeners(input: {
 	// The reveal waits for that seek like any other. Any other stream
 	// is already at its start, and is revealed there at once.
 	const startFromTheTop = () => {
+		heading.forgotten();
 		if (input.startedAtPoint) seekTo(0);
-		else hold.release();
+		else {
+			heading.none();
+			hold.release();
+		}
 	};
 	// Seeks to the kept point unless the known length puts it in the
 	// last 90 seconds, where it is forgotten instead. Decided once.
@@ -196,11 +218,17 @@ export function armSourceScopedListeners(input: {
 		video.removeEventListener('timeupdate', onTime);
 		video.removeEventListener('pause', save);
 		video.removeEventListener('ended', onEnded);
+		heading.stop();
 	});
 	video.addEventListener('playing', markProgress);
 	video.addEventListener('loadedmetadata', onMetadata, { once: true });
 	video.addEventListener('timeupdate', onTime);
 	video.addEventListener('pause', save);
 	video.addEventListener('ended', onEnded);
-	return { startAt, endHold: () => hold.end() };
+	return {
+		startAt,
+		endHold: () => hold.end(),
+		heading: heading.read,
+		resumesAt: heading.resumesAt
+	};
 }

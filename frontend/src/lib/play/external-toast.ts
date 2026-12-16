@@ -43,13 +43,18 @@ export function externalLaunchSuccessToast(args: {
 	episode: number;
 	kind: ExternalPlayerKind;
 	isSingleVideo?: boolean;
+	/** The episodes the video holds, when it holds more than one
+	 *  ($lib/play/playing-unit): named as a range. */
+	range?: string | null;
 }): PushArgs {
 	const player = playerKindLabel(args.kind);
 	return {
 		kind: 'success',
 		message: args.isSingleVideo
 			? m.play_external_sent_toast_single({ player })
-			: m.play_external_sent_toast({ episode: args.episode, player }),
+			: args.range
+				? m.play_external_sent_toast_range({ range: args.range, player })
+				: m.play_external_sent_toast({ episode: args.episode, player }),
 		duration: 4000
 	};
 }

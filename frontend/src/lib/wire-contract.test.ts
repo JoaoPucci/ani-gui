@@ -170,6 +170,7 @@ import {
 	type LinkVerdict,
 	type SwitchEpisode,
 	type SwitchEpisodeRequest,
+	type SwitchOpens,
 	type LinkWarning,
 	type LinkedRow,
 	type PlayArgs,
@@ -991,8 +992,11 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		kept: 'boolean'
 	} satisfies Spec<LinkVerdict>,
 	SwitchEpisode: {
-		episode: 'number|null'
+		episode: 'number|null',
+		opens: '?object',
+		holds_to: '?number'
 	} satisfies Spec<SwitchEpisode>,
+	SwitchOpens: { episode: 'number', at: 'number' } satisfies Spec<SwitchOpens>,
 	HeroPick: { hero: 'string[]', row: 'string[]', walk: 'object' } satisfies Spec<HeroPick>,
 	HeroWalk: {
 		airing_first: 'boolean',
@@ -1340,7 +1344,9 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			card: 'required',
 			episode: 'required',
 			episode_count: 'required',
-			part_way: 'required'
+			part_way: 'required',
+			mode: 'optional',
+			version: 'optional'
 		} satisfies BodySpec<SwitchEpisodeRequest>
 	}
 };

@@ -41,8 +41,8 @@ export class OfferEpisode {
 		return shown ?? this.#steps.now('offer')?.resume.episode;
 	}
 
-	/** {@link now} as the card, the breadcrumb and the player show it:
-	 *  empty while it is not answered. */
+	/** {@link now} as the picker names it: empty while it is not
+	 *  answered. */
 	label(shown: number | null): string {
 		const episode = this.now(shown);
 		return episode === undefined ? '' : String(episode);

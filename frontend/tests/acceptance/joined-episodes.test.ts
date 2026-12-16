@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -33,12 +33,50 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn()
 }));
 
+// An hls.js engine for a play served as HLS, which attaches and loads
+// as told and says nothing back: the start veil's cases read the page's
+// own seeks. A play served as an mp4 never builds one.
+vi.mock('hls.js', () => {
+	class FakeHls {
+		static Events = {
+			ERROR: 'hlsError',
+			FRAG_LOADED: 'hlsFragLoaded',
+			MANIFEST_LOADING: 'hlsManifestLoading',
+			MANIFEST_PARSED: 'hlsManifestParsed'
+		};
+		static isSupported() {
+			return true;
+		}
+		levels: unknown[] = [];
+		startLevel = -1;
+		loadLevel = -1;
+		nextLevel = -1;
+		currentLevel = -1;
+		autoLevelEnabled = true;
+		subtitleTracks: unknown[] = [];
+		allSubtitleTracks: unknown[] = [];
+		subtitleTrack = -1;
+		subtitleDisplay = true;
+		media: HTMLMediaElement | null = null;
+		loadSource() {}
+		attachMedia(media: HTMLMediaElement) {
+			this.media = media;
+		}
+		on() {}
+		startLoad() {}
+		stopLoad() {}
+		destroy() {}
+	}
+	return { default: FakeHls };
+});
+
 import { goto } from '$app/navigation';
 import HomePage from '../../src/routes/+page.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import {
 	__resetApiBaseForTests,
+	type AniErrorPayload,
 	type AiringStatus,
 	type AvailabilityResponse,
 	type Config,
@@ -62,7 +100,14 @@ import {
 	savePosition
 } from '../../src/lib/play/watch-position';
 import { rememberChoice } from '../../src/lib/versions/version-choice';
+import { recoveryResume } from '../../src/lib/play/resume-after-recovery';
 import { rememberServedCopy, servedCopy } from '../../src/lib/versions/served-copy';
+import { get } from 'svelte/store';
+import { breadcrumb } from '../../src/lib/breadcrumb';
+import { externalOpenLabel } from '../../src/lib/play/external-label';
+import { saveStartLook } from '../../src/lib/play/start-look';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+import { episodeNumeral } from '../../src/lib/play/start-veil';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -204,16 +249,22 @@ const playsOf = (episode: number) =>
 	);
 
 describe('the player across a file that holds two episodes', () => {
-	/** Opens episode 1 of show 1, as a play whose answer said its file
-	 *  goes to `covers` (none with the switch off), with auto-play on. */
+	/** Opens episode 1 of show 1 (`episode`, another), as a play whose
+	 *  answer said its file goes to `covers` (none with the switch off),
+	 *  with auto-play on, served as an mp4 (`kind`, as HLS). */
 	async function openEpisodeOne(
 		covers: number | null,
 		{
+			episode = 1,
+			kind = 'mp4' as 'mp4' | 'hls',
 			detail = true,
 			split = null as number | null,
 			on = covers !== null,
 			copy = null as string | null,
-			chose = undefined as string | undefined
+			chose = undefined as string | undefined,
+			started = true,
+			oneCard = false,
+			extras = [] as string[]
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -245,7 +296,22 @@ describe('the player across a file that holds two episodes', () => {
 			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 			http.post(`${API_BASE}/api/availability`, () =>
 				HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({ available: true, episode_count: EPISODES })
+					oneCard
+						? // The sources' offer, listing the file as one card.
+							({
+								...availabilityAnswer({ available: true, episode_count: EPISODES }),
+								known_upto: EPISODES,
+								also_playable: [],
+								withheld: [],
+								joined: [{ first: 1, last: 2, secs: LENGTH }],
+								pending: false,
+								revision: 'r1'
+							} as AvailabilityResponse)
+						: availabilityAnswer({
+								available: true,
+								episode_count: EPISODES,
+								extra_episodes: extras
+							})
 				)
 			),
 			http.post(
@@ -263,7 +329,11 @@ describe('the player across a file that holds two episodes', () => {
 				HttpResponse.json<string | null>('/dl')
 			)
 		);
-		const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
+		const query: Record<string, string> = {
+			session: 'session-1',
+			episode: String(episode),
+			kind
+		};
 		if (covers !== null) query.covers = String(covers);
 		if (split !== null) query.split = String(split);
 		// The copy the session says served, as the page opening the
@@ -283,8 +353,9 @@ describe('the player across a file that holds two episodes', () => {
 		Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
 		video.dispatchEvent(new Event('loadedmetadata'));
 		video.dispatchEvent(new Event('durationchange'));
-		video.dispatchEvent(new Event('playing'));
-		await until(() => asked.some((a) => a.playing === 1), 'where the episode playing goes');
+		// Not started: the start veil stays up.
+		if (started) video.dispatchEvent(new Event('playing'));
+		await until(() => asked.some((a) => a.playing === episode), 'where the episode playing goes');
 		return { video, finished, asked };
 	}
 
@@ -323,6 +394,429 @@ describe('the player across a file that holds two episodes', () => {
 		video.currentTime = SPLIT + 360;
 		video.dispatchEvent(new Event('pause'));
 		expect(readPosition(KITSU_ID, 2)).toBe(360);
+	});
+
+	/** Every place the player names what plays: the top bar and the
+	 *  episode's own title beside it, the episode buttons' current one,
+	 *  the strip's cards marked playing, the window's title and the
+	 *  breadcrumb's last step. */
+	const named = () => ({
+		bar: target.querySelector('.np-ep')?.textContent?.trim(),
+		barTitle: target.querySelector('.np-ep-title')?.textContent?.trim() ?? null,
+		nav: target.querySelector('.ep-current-btn span')?.textContent?.trim(),
+		strip: Array.from(target.querySelectorAll('.ep-card-current')).map((c) =>
+			c.closest('li')?.getAttribute('data-ep-num')
+		),
+		title: document.title,
+		trail: get(breadcrumb).at(-1)?.label
+	});
+	/** The player naming the episode `n` alone: its own title (Kitsu's)
+	 *  follows it in the window's title. */
+	const namingOne = (n: number) => {
+		const episode = String(n);
+		return {
+			bar: m.play_now_playing_episode_label({ episode }),
+			barTitle: `Episode ${episode}`,
+			nav: m.play_episode_nav_current_label({ episode }),
+			strip: [episode],
+			title: `${m.play_head_title_episode_prefix({ episode })} · Episode ${episode} · ${SHOW} · ani-gui`,
+			trail: m.play_head_title_episode_prefix({ episode })
+		};
+	};
+	/** The player naming the video of 1 and 2 as one, whose cards the
+	 *  strip draws apart (`strip`), or as one card. */
+	const namingUnit = (strip: string[] = ['1', '2']) => ({
+		bar: m.play_now_playing_episodes_label({ range: '1–2' }),
+		// No one episode's title: the video is named for both.
+		barTitle: null,
+		nav: m.play_episode_nav_current_label({ episode: '1–2' }),
+		strip,
+		title: `${m.play_head_title_episode_prefix({ episode: '1–2' })} · ${SHOW} · ani-gui`,
+		trail: m.play_head_title_episode_prefix({ episode: '1–2' })
+	});
+	const names = (expected: ReturnType<typeof named>, what: string) =>
+		until(
+			() => JSON.stringify(named()) === JSON.stringify(expected),
+			`${what}: ${JSON.stringify(named())}`
+		);
+	const moveTo = (video: HTMLVideoElement, seconds: number, event: 'timeupdate' | 'seeking') => {
+		video.currentTime = seconds;
+		video.dispatchEvent(new Event(event));
+	};
+	const settle = () => new Promise((r) => setTimeout(r, 20));
+	/** Drops the steps answer an earlier case kept for this player, as a
+	 *  backend saying the sources changed drops it, so this one asks. */
+	const freshSteps = (name: string) => {
+		factsSeen(`${name}-before`);
+		factsSeen(name);
+	};
+	const card = (n: number) =>
+		target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button.ep-card`);
+	/** Plays asked, and navigations, so far. */
+	const asks = () => FakeEventSource.instances.length + vi.mocked(goto).mock.calls.length;
+	const previousButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
+		);
+	const nextButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+		);
+	/** The start veil's card: its numeral, its title and its caption. */
+	const veilCard = () => {
+		const veil = target.querySelector('.start-veil');
+		return {
+			numeral: veil?.querySelector('.numeral')?.textContent?.trim(),
+			title: veil?.querySelector('.card-title')?.textContent?.trim(),
+			caption: veil?.querySelector('.card-caption')?.textContent?.trim()
+		};
+	};
+
+	// The maintainer's call (2026-12-16): with the switch on, a video that
+	// holds two episodes is one unit. It is named "Episodes 1–2" wherever
+	// playback is in it, and nothing in it moves within the video.
+	for (const [where, at] of [
+		['at its start', 0],
+		['before where 2 begins', SPLIT - 30],
+		['past where 2 begins', SPLIT + 30],
+		['after a seek back from past it', 60]
+	] as const) {
+		it(`with the switch on, names the video of 1 and 2 as one, "Episodes 1–2", ${where}`, async () => {
+			freshSteps(`unit-names-${at}`);
+			const { video } = await openEpisodeOne(2, { split: SPLIT });
+			if (at === 60) moveTo(video, SPLIT + 30, 'seeking');
+			moveTo(video, at, 'seeking');
+			moveTo(video, at, 'timeupdate');
+			await names(namingUnit(), 'the video named as one');
+			await settle();
+			expect(named()).toEqual(namingUnit());
+		});
+	}
+
+	it('with the switch on, a video whose split is not known is named as one too', async () => {
+		freshSteps('unit-names-unknown');
+		const { video } = await openEpisodeOne(2);
+		await names(namingUnit(), 'the video named as one');
+		moveTo(video, SPLIT + 600, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(namingUnit());
+	});
+
+	it('with the switch on, a file its play found holding 1 alone is named 1', async () => {
+		freshSteps('unit-names-alone');
+		await openEpisodeOne(1);
+		await names(namingOne(1), 'episode 1 named');
+	});
+
+	it('with the switch off, the file played is named for its own episode throughout', async () => {
+		freshSteps('named-off');
+		// With the switch off a play says nothing of what its file holds.
+		const { video } = await openEpisodeOne(null);
+		await names(namingOne(1), 'episode 1 named');
+		moveTo(video, SPLIT + 600, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(namingOne(1));
+	});
+
+	it('with the switch on, a video the strip draws as one card has that card marked playing', async () => {
+		freshSteps('unit-names-one-card');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, oneCard: true });
+		await names(namingUnit(['1']), 'the video named as one');
+		expect(card(1)!.textContent).toContain(m.play_episode_card_num({ episode: '1–2' }));
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(namingUnit(['1']));
+	});
+
+	it('with the switch on, the start veil of a stream on its way to a place in 2 names the video as one, and resumes at the time in it', async () => {
+		freshSteps('unit-veil');
+		// The card look names the episode; the still look only the time.
+		saveStartLook(window.localStorage, 'card');
+		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		await openEpisodeOne(2, { split: SPLIT, started: false });
+		const expected = {
+			numeral: '01–02',
+			title: m.playstart_episodes({ range: '1–2' }),
+			// The time in the video, unsplit: 29:00, not 5:00 into 2.
+			caption: m.playstart_resuming({ time: '29:00' })
+		};
+		await until(
+			() => JSON.stringify(veilCard()) === JSON.stringify(expected),
+			`the veil naming the video and its time: ${JSON.stringify(veilCard())}`
+		);
+	});
+
+	it('with the switch off, the start veil of a point the length forgets loads the episode from its start, with no time to resume at', async () => {
+		freshSteps('named-veil-forgotten-off');
+		saveStartLook(window.localStorage, 'card');
+		// Kept 30 s before the end, while the length was not known.
+		savePosition(KITSU_ID, 1, LENGTH - 30, Number.NaN);
+		const { video } = await openEpisodeOne(null, { started: false, kind: 'hls' });
+		await until(() => video.currentTime === 0 && veilCard().numeral !== undefined, 'the veil');
+		await settle();
+		expect(veilCard()).toEqual({
+			numeral: episodeNumeral(1),
+			title: 'Episode 1',
+			caption: m.playstart_starting({ n: '1' })
+		});
+	});
+
+	it('with the switch off, the start veil of a point less than a second in loads the episode, with no time that would read 0:00', async () => {
+		freshSteps('veil-first-second');
+		saveStartLook(window.localStorage, 'card');
+		// A point a switch to a picked show carries is kept exactly.
+		recoveryResume.carry(KITSU_ID, 1, 0.4);
+		await openEpisodeOne(null, { started: false });
+		const expected = {
+			numeral: episodeNumeral(1),
+			title: 'Episode 1',
+			caption: m.playstart_starting({ n: '1' })
+		};
+		await until(
+			() => JSON.stringify(veilCard()) === JSON.stringify(expected),
+			`the veil loading the episode: ${JSON.stringify(veilCard())}`
+		);
+	});
+
+	it("with the switch on, the start veil of a point the video's end forgets loads the video from its start, with no time to resume at", async () => {
+		freshSteps('unit-veil-forgotten');
+		saveStartLook(window.localStorage, 'card');
+		// Kept 30 s before the file's end, while its length was not known:
+		// the length, once in, forgets it.
+		savePosition(KITSU_ID, 1, LENGTH - 30, Number.NaN, undefined, null, {
+			last: 2,
+			split: SPLIT
+		});
+		// Served as HLS, the engine starts at the point: forgotten, the
+		// stream is sought back to the start, the veil up until it lands.
+		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false, kind: 'hls' });
+		await until(() => video.currentTime === 0 && veilCard().numeral !== undefined, 'the veil');
+		await settle();
+		expect(veilCard()).toEqual({
+			numeral: '01–02',
+			title: m.playstart_episodes({ range: '1–2' }),
+			caption: m.playstart_starting_range({ range: '1–2' })
+		});
+	});
+
+	for (const [where, at] of [
+		['before where 2 begins', 60],
+		['past where 2 begins', SPLIT + 30]
+	] as const) {
+		it(`with the switch on, a press on the card of 1 or 2 ${where} does nothing: both are the video playing`, async () => {
+			freshSteps(`unit-cards-${at}`);
+			const { video } = await openEpisodeOne(2, { split: SPLIT });
+			await until(() => card(1) !== null && card(2) !== null, 'the cards of 1 and 2');
+			moveTo(video, at, 'timeupdate');
+			await names(namingUnit(), 'the video named as one');
+			const before = asks();
+			card(1)!.click();
+			card(2)!.click();
+			await settle();
+			expect(video.currentTime).toBe(at);
+			expect(asks()).toBe(before);
+			expect(named()).toEqual(namingUnit());
+		});
+	}
+
+	it('with the switch on, an extra a source lists between the episodes of the video playing is not playing, and a press plays it', async () => {
+		freshSteps('unit-cards-extra');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, extras: ['1.5'] });
+		await until(() => card(1.5) !== null, 'the card of the extra 1.5');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await until(
+			() =>
+				!!card(1)?.classList.contains('ep-card-current') &&
+				!!card(2)?.classList.contains('ep-card-current'),
+			'the cards of 1 and 2 marked playing'
+		);
+		expect(card(1.5)!.classList.contains('ep-card-current')).toBe(false);
+		card(1.5)!.click();
+		await until(() => playsOf(1.5).length > 0, 'the extra asked for');
+	});
+
+	it('with the switch on, a press on the card of a video drawn as one does nothing', async () => {
+		freshSteps('unit-cards-one');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, oneCard: true });
+		await until(() => card(1) !== null, 'the card of 1–2');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		const before = asks();
+		card(1)!.click();
+		await settle();
+		expect(video.currentTime).toBe(SPLIT + 30);
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, a press on a card the video does not hold plays that episode', async () => {
+		freshSteps('named-cards-other');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await until(() => card(3) !== null, 'the card of 3');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		card(3)!.click();
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+	});
+
+	for (const [where, at] of [
+		['before where 2 begins', 60],
+		['past where 2 begins', SPLIT + 30]
+	] as const) {
+		it(`with the switch on, Next ${where} names 3 and plays it`, async () => {
+			freshSteps(`unit-next-${at}`);
+			const { video } = await openEpisodeOne(2, { split: SPLIT });
+			moveTo(video, at, 'timeupdate');
+			await until(() => nextButton()?.disabled === false, 'Next open');
+			expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '3' }));
+			nextButton()!.click();
+			await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+			expect(video.currentTime).toBe(at);
+			expect(playsOf(2)).toEqual([]);
+		});
+	}
+
+	it('with the switch on, in a video of 5 and 6, Previous past where 6 begins names 4 and plays it', async () => {
+		freshSteps('unit-previous');
+		const { video } = await openEpisodeOne(6, { episode: 5, split: SPLIT });
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		expect(previousButton()!.textContent).toContain(
+			m.play_episode_nav_prev_label({ episode: '4' })
+		);
+		previousButton()!.click();
+		await until(() => playsOf(4).length > 0, 'episode 4 asked for');
+		expect(video.currentTime).toBe(SPLIT + 30);
+	});
+
+	it('with the switch off, Next plays the next episode', async () => {
+		freshSteps('named-next-off');
+		await openEpisodeOne(null);
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
+		nextButton()!.click();
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+	});
+
+	it("with the switch off, a press on the next episode's card plays it, and on the one playing does nothing", async () => {
+		freshSteps('named-cards-off');
+		const { video } = await openEpisodeOne(null);
+		await until(() => card(1) !== null && card(2) !== null, 'the cards of 1 and 2');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		const before = asks();
+		card(1)!.click();
+		await settle();
+		expect(video.currentTime).toBe(SPLIT + 30);
+		expect(asks()).toBe(before);
+		card(2)!.click();
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+	});
+
+	it('with the switch on, handed to the external player past where 2 begins, the video is still named as one, and so is it in the notice', async () => {
+		freshSteps('unit-handoff');
+		server.use(
+			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
+		);
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		let at = 0;
+		Object.defineProperty(video, 'currentTime', {
+			configurable: true,
+			get: () => at,
+			set: (t: number) => (at = t)
+		});
+		video.load = vi.fn(() => {
+			at = 0;
+		});
+		video.pause = vi.fn();
+		video.play = vi.fn(async () => {});
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await names(namingUnit(), 'the video named as one');
+		target
+			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
+			.click();
+		const item = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
+			);
+		await until(() => item() !== undefined, 'the external player menu item');
+		item()!.click();
+		await until(() => at === 0, 'the stream let go of');
+		const sent = m.play_external_sent_toast_range({ range: '1–2', player: 'mpv' });
+		await until(
+			() => toastStore.items.some((t) => t.message === sent),
+			'the notice naming the video as one'
+		);
+		video.dispatchEvent(new Event('timeupdate'));
+		await settle();
+		expect(named()).toEqual(namingUnit());
+	});
+
+	for (const [state, covers, named] of [
+		['on', 2, { range: '1–2' }],
+		['off', null, { episode: '1' }]
+	] as const) {
+		it(`with the switch ${state}, the download of the video playing names it as the player does`, async () => {
+			freshSteps(`unit-download-${state}`);
+			const { video } = await openEpisodeOne(covers, { split: covers === null ? null : SPLIT });
+			moveTo(video, SPLIT + 30, 'timeupdate');
+			const more = () =>
+				target.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`);
+			const dialog = () =>
+				document.querySelector<HTMLElement>('[role="dialog"][aria-labelledby="dl-confirm-title"]');
+			// The entry refuses while the airing answer is still out: open the
+			// menu until a press opens the dialog.
+			await until(() => {
+				if (dialog() !== null) return true;
+				more()?.click();
+				flushSync();
+				const item = Array.from(
+					target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')
+				).find((b) => (b.textContent ?? '').includes(m.play_controls_menu_download()));
+				if (item && !item.disabled) {
+					item.click();
+					flushSync();
+				}
+				return dialog() !== null;
+			}, 'the download dialog');
+			const [eyebrow, hint] =
+				'range' in named
+					? [m.download_eyebrow_value_this_range(named), m.download_hint_this_range(named)]
+					: [m.download_eyebrow_value_this(named), m.download_hint_this(named)];
+			await until(
+				() => (dialog()?.textContent ?? '').includes(hint),
+				'the dialog naming the video playing'
+			);
+			expect(dialog()!.querySelector('.dl-eyebrow-value')?.textContent?.trim()).toBe(eyebrow);
+		});
+	}
+
+	it('with the switch on, a Reload past where 2 begins that fails names the video as one', async () => {
+		freshSteps('unit-reload-failed');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await names(namingUnit(), 'the video named as one');
+		const before = playsOf(1).length;
+		// The stream fails under playback: the player's own recovery, or a
+		// Reload the viewer presses, asks the video again.
+		Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+		video.dispatchEvent(new Event('error'));
+		const reload = () =>
+			target.querySelector<HTMLButtonElement>('.player-error button.player-error-reload');
+		await until(
+			() => playsOf(1).length > before || reload() !== null,
+			'a recovery or a Reload offered'
+		);
+		if (playsOf(1).length === before) reload()!.click();
+		await until(() => playsOf(1).length > before, 'the video asked again');
+		playsOf(1)
+			.at(-1)!
+			.dispatch(
+				'error',
+				wire<AniErrorPayload>({ kind: 'upstream', status: 503, key: 'error.network.upstream' })
+			);
+		const headline = m.play_error_play_headline_range({ range: '1–2' });
+		await until(
+			() =>
+				Array.from(target.querySelectorAll('.headline')).some((h) => h.textContent === headline),
+			'the failure naming the video as one'
+		);
 	});
 
 	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {
@@ -610,6 +1104,60 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		const { stream } = await continueFromTwo('joined', { kept: null });
 		expect(stream.searchParams.get('episode')).toBe('1');
 		expect(stream.searchParams.get('place')).toBe('2');
+	});
+
+	/** Home with one row at episode 2, left 5 minutes into it, whose
+	 *  show's sources keep 1 and 2 as one video (with the switch `on`);
+	 *  its Continue card, settled: the number on its artwork and its line. */
+	async function continueCardOf(on: boolean) {
+		// The steps answer an earlier case kept is dropped, as a backend
+		// saying the sources changed drops it, so this one asks.
+		factsSeen(`continue-card-${on}-before`);
+		factsSeen(`continue-card-${on}`);
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		if (on) launchWithSources();
+		const asked: StepsAsk[] = [];
+		server.use(
+			...homeHandlers(
+				{ history: [{ ep_no: '2', id: 'listing:gintama-1', title: SHOW, kitsu_id: KITSU_ID }] },
+				[
+					stepsRoute(on, asked),
+					http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+						HttpResponse.json<KitsuAnimeRef>(kitsuRef(KITSU_ID, SHOW, EPISODES))
+					),
+					http.post(`${API_BASE}/api/availability`, () =>
+						HttpResponse.json<AvailabilityResponse>(
+							on
+								? ({
+										...availabilityAnswer({ available: true, episode_count: EPISODES }),
+										known_upto: EPISODES,
+										also_playable: [],
+										withheld: [],
+										joined: [{ first: 1, last: 2, secs: LENGTH }],
+										pending: false,
+										revision: 'r1'
+									} as AvailabilityResponse)
+								: availabilityAnswer({ available: true, episode_count: EPISODES })
+						)
+					)
+				]
+			)
+		);
+		app = mount(HomePage, { target });
+		const tag = () => resumeButton()?.querySelector('.resume-ep-num')?.textContent?.trim();
+		const line = () => resumeButton()?.querySelector('.resume-title')?.textContent?.trim();
+		return { tag, line };
+	}
+
+	it('with the switch on, its card names the video it opens as one', async () => {
+		const { tag, line } = await continueCardOf(true);
+		await until(() => tag() === '1–2', `the card naming the video as one: ${tag()}`);
+		expect(line()).toBe(m.home_resume_episodes_label({ range: '1–2' }));
+	});
+
+	it('with the switch off, its card names episode 2', async () => {
+		const { tag } = await continueCardOf(false);
+		await until(() => tag() === '2', `the card naming episode 2: ${tag()}`);
 	});
 
 	it('with the switch off, goes back to episode 2 where it was left', async () => {

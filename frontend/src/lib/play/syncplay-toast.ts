@@ -20,12 +20,17 @@ import { describePlayFailure, type OtherAudio } from './error-copy';
 export function syncplayLaunchSuccessToast(args: {
 	episode: number;
 	isSingleVideo?: boolean;
+	/** The episodes the video holds, when it holds more than one
+	 *  ($lib/play/playing-unit): named as a range. */
+	range?: string | null;
 }): PushArgs {
 	return {
 		kind: 'success',
 		message: args.isSingleVideo
 			? m.play_syncplay_sent_toast_single()
-			: m.play_syncplay_sent_toast({ episode: args.episode }),
+			: args.range
+				? m.play_syncplay_sent_toast_range({ range: args.range })
+				: m.play_syncplay_sent_toast({ episode: args.episode }),
 		duration: 4000
 	};
 }

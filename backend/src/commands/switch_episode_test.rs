@@ -1,6 +1,7 @@
 //! The episode "Switch to it now" opens on the show picked for a card.
 
 use super::*;
+use crate::offer::joined::{together, Join};
 use proptest::prelude::*;
 
 #[test]
@@ -48,16 +49,246 @@ fn the_answer_and_request_speak_the_renderers_wire() {
     assert_eq!(args.episode_count, None);
     assert!(args.part_way.is_empty());
     assert_eq!(
-        serde_json::to_value(SwitchEpisode { episode: Some(7.0) }).unwrap(),
+        serde_json::to_value(SwitchEpisode {
+            episode: Some(7.0),
+            opens: None,
+            holds_to: None
+        })
+        .unwrap(),
         serde_json::json!({ "episode": 7.0 })
     );
     assert_eq!(
-        serde_json::to_value(SwitchEpisode { episode: None }).unwrap(),
+        serde_json::to_value(SwitchEpisode {
+            episode: None,
+            opens: None,
+            holds_to: None
+        })
+        .unwrap(),
         serde_json::json!({ "episode": null })
+    );
+    assert_eq!(
+        serde_json::to_value(SwitchEpisode {
+            episode: Some(2.0),
+            opens: Some(Opens {
+                episode: 1.0,
+                at: 1_440
+            }),
+            holds_to: Some(2.0)
+        })
+        .unwrap(),
+        serde_json::json!({
+            "episode": 2.0,
+            "opens": { "episode": 1.0, "at": 1440 },
+            "holds_to": 2.0
+        })
     );
 }
 
+#[test]
+fn the_request_names_the_audio_and_the_copy_the_pick_plays() {
+    let args: SwitchArgs = serde_json::from_value(serde_json::json!({
+        "pick": "8063", "card": "listing:jojo-diu-1388", "episode": 2,
+        "mode": "dub", "version": "uncensored"
+    }))
+    .unwrap();
+    assert_eq!(args.mode.as_deref(), Some("dub"));
+    assert_eq!(args.version.as_deref(), Some("uncensored"));
+}
+
+/// Gintama's first file, as a source keeps it: episodes 1 and 2, the
+/// second beginning 24 minutes in.
+const GINTAMA: Join = Join {
+    first: 1,
+    last: 2,
+    secs: 2_868,
+    split: 1_440,
+};
+
+/// Continue's ask for the pick's own row at `own`, as a page asks it.
+fn continue_ask(
+    cap: Option<u32>,
+    own: Option<f64>,
+    part: bool,
+) -> crate::offer::steps_joined::ShowAsk {
+    crate::offer::steps_joined::ShowAsk {
+        ask: crate::offer::steps::Ask {
+            cap,
+            last_watched: own,
+            left_part_way: part,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn opens(episode: f64, at: u32) -> Option<Opens> {
+    Some(Opens { episode, at })
+}
+
+#[test]
+fn a_pick_left_part_way_inside_a_joined_file_opens_that_file_where_its_episode_begins() {
+    // The pick's row is at 2, left part-way: Continue opens the file of
+    // 1 and 2 where 2 begins, since nothing holds 2 on its own.
+    let switched = switch_across(1.0, Some(2.0), Some(24), &[2.0], &[GINTAMA]);
+    assert_eq!(switched.episode, Some(2.0));
+    assert_eq!(switched.opens, opens(1.0, 1_440));
+}
+
+#[test]
+fn a_pick_finished_at_the_last_episode_inside_a_joined_file_replays_that_file_from_it() {
+    // A two-episode show watched to its end: Continue replays 2, in the
+    // file that holds it.
+    let switched = switch_across(1.0, Some(2.0), Some(2), &[], &[GINTAMA]);
+    assert_eq!(switched.episode, Some(2.0));
+    assert_eq!(switched.opens, opens(1.0, 1_440));
+}
+
+#[test]
+fn a_pick_finished_inside_a_joined_file_goes_on_past_it_as_continue_does() {
+    // Finished at 2: on to 3, whatever file held 2.
+    let on = switch_across(1.0, Some(2.0), Some(24), &[], &[GINTAMA]);
+    assert_eq!((on.episode, on.opens), (Some(3.0), None));
+    // With no count known, the same.
+    let unknown = switch_across(1.0, Some(2.0), None, &[], &[GINTAMA]);
+    assert_eq!((unknown.episode, unknown.opens), (Some(3.0), None));
+    // Finished at 1: the file watched held 1 alone, as a finished
+    // joined file records its last episode, so Continue goes to 2 as
+    // it does without joins.
+    let first = switch_across(0.5, Some(1.0), Some(24), &[], &[GINTAMA]);
+    assert_eq!((first.episode, first.opens), (Some(2.0), None));
+}
+
+#[test]
+fn a_pick_left_part_way_at_a_joined_files_first_episode_opens_that_episode() {
+    let switched = switch_across(0.5, Some(1.0), Some(24), &[1.0], &[GINTAMA]);
+    assert_eq!((switched.episode, switched.opens), (Some(1.0), None));
+}
+
+#[test]
+fn the_cards_episode_inside_a_joined_file_of_the_pick_opens_that_file_where_it_begins() {
+    // No progress of the pick's own: the card's episode and point, and
+    // the pick's sources hold 2 only inside the file of 1 and 2.
+    let switched = switch_across(2.0, None, Some(24), &[], &[GINTAMA]);
+    assert_eq!(switched.episode, None);
+    assert_eq!(switched.opens, opens(1.0, 1_440));
+    // Progress behind the card's: the same.
+    let behind = switch_across(2.0, Some(1.0), Some(24), &[1.0], &[GINTAMA]);
+    assert_eq!((behind.episode, behind.opens), (None, opens(1.0, 1_440)));
+    // The card's episode is a file's first, or outside any: as without.
+    for card in [1.0, 3.0, 2.5] {
+        let plain = switch_across(card, None, Some(24), &[], &[GINTAMA]);
+        assert_eq!((plain.episode, plain.opens), (None, None), "card at {card}");
+    }
+}
+
+#[test]
+fn a_switch_names_how_far_the_video_it_opens_goes() {
+    // The card's 2, inside the file of 1 and 2: the file, which holds 2.
+    let inside = switch_across(2.0, None, Some(24), &[], &[GINTAMA]);
+    assert_eq!(
+        (inside.opens, inside.holds_to),
+        (opens(1.0, 1_440), Some(2.0))
+    );
+    // The card's 1, the file's own episode: no place to open past its
+    // start, but the video it plays still holds 2.
+    let first = switch_across(1.0, None, Some(24), &[], &[GINTAMA]);
+    assert_eq!((first.opens, first.holds_to), (None, Some(2.0)));
+    // The pick's own place inside the file, as Continue opens it.
+    let own = switch_across(1.0, Some(2.0), Some(24), &[2.0], &[GINTAMA]);
+    assert_eq!((own.opens, own.holds_to), (opens(1.0, 1_440), Some(2.0)));
+    // An episode no file holds with others, and one Continue goes on to
+    // past the file: a video of its own.
+    for (card, own) in [(3.0, None), (2.5, None), (1.0, Some(2.0))] {
+        let alone = switch_across(card, own, Some(24), &[], &[GINTAMA]);
+        assert_eq!(alone.holds_to, None, "card {card}, own {own:?}");
+    }
+}
+
 proptest! {
+    /// Files that hold two episodes, as the sources keep them read
+    /// together.
+    #[test]
+    fn joins_never_move_the_place_a_switch_opens(
+        card in 1u32..40,
+        own in proptest::option::of(1u32..40),
+        cap in proptest::option::of(1u32..40),
+        part in any::<bool>(),
+        firsts in proptest::collection::vec((1u32..40, 1u32..3), 0..5),
+    ) {
+        let card = f64::from(card);
+        let own = own.map(f64::from);
+        let part_way: Vec<f64> = own.filter(|_| part).into_iter().collect();
+        let joins = together(firsts.iter().map(|(first, more)| Join {
+            first: *first,
+            last: first + more,
+            secs: 1,
+            split: 600 * first,
+        }));
+        let switched = switch_across(card, own, cap, &part_way, &joins);
+        // The episode is master's, joins or none.
+        prop_assert_eq!(switched.episode, switch_episode(card, own, cap, &part_way));
+        let place = switched.episode.unwrap_or(card);
+        // The video the play asks for goes as far as the file kept as
+        // beginning at its episode, and no further than its own episode
+        // where none is.
+        let asked = switched.opens.map_or(place, |file| file.episode);
+        prop_assert_eq!(
+            switched.holds_to,
+            joins
+                .iter()
+                .find(|j| f64::from(j.first) == asked)
+                .map(|j| f64::from(j.last))
+        );
+        match switched.opens {
+            // A file opened holds the place after its first episode,
+            // and opens where the file's own record says it begins.
+            Some(file) => {
+                let join = joins
+                    .iter()
+                    .find(|j| f64::from(j.first) == file.episode)
+                    .expect("a file kept");
+                prop_assert!(file.episode < place && place <= f64::from(join.last));
+                prop_assert_eq!(file.at, join.split);
+                // The pick's own place opens as Continue opens it.
+                if switched.episode.is_some() {
+                    let continued = crate::offer::steps_joined::steps_across(&continue_ask(cap, own, part), &joins);
+                    prop_assert_eq!(continued.steps.resume.episode, file.episode);
+                    prop_assert_eq!(continued.resume_at, Some(file.at));
+                }
+            }
+            // None: the place is inside no file, or Continue moved on
+            // from a finished episode, as the steps route answers.
+            None => {
+                let continues = switched.episode.is_some()
+                    && crate::offer::steps_joined::steps_across(&continue_ask(cap, own, part), &joins)
+                        .resume_at
+                        .is_none();
+                prop_assert!(
+                    continues || crate::offer::joined::inside(&joins, place).is_none(),
+                    "a place inside a file opened as without it"
+                );
+            }
+        }
+    }
+
+    /// With no file kept as joined, the answer is master's, field for
+    /// field.
+    #[test]
+    fn with_no_joined_file_a_switch_answers_as_it_did(
+        card in 1u32..120,
+        own in proptest::option::of(1u32..120),
+        cap in proptest::option::of(0u32..60),
+        part in any::<bool>(),
+    ) {
+        let card = f64::from(card) / 2.0;
+        let own = own.map(|o| f64::from(o) / 2.0);
+        let part_way: Vec<f64> = own.filter(|_| part).into_iter().collect();
+        prop_assert_eq!(
+            switch_across(card, own, cap, &part_way, &[]),
+            SwitchEpisode { episode: switch_episode(card, own, cap, &part_way), opens: None, holds_to: None }
+        );
+    }
+
     /// The rule over fractions and any cap: never behind the card's
     /// episode, never behind the pick's own, and exactly Continue's.
     #[test]

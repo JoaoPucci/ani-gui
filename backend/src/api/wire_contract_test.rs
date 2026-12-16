@@ -93,7 +93,7 @@ use crate::commands::play::PlayArgs;
 use crate::commands::play_native_versions::{VersionInfo, VersionKind};
 use crate::commands::progress::ProgressLine;
 use crate::commands::session::{media_url, CreateSessionResponse};
-use crate::commands::switch_episode::{SwitchArgs, SwitchEpisode};
+use crate::commands::switch_episode::{Opens as SwitchOpens, SwitchArgs, SwitchEpisode};
 use crate::config::Config;
 use crate::error::AniError;
 use crate::history::HistoryEntry;
@@ -323,13 +323,26 @@ fn responses() -> Value {
     );
     put("CardLine", response(&card_line(), &card_line()));
     put("Verdict", response(&verdict(true), &verdict(false)));
+    let opens = SwitchOpens {
+        episode: 1.0,
+        at: 1_440,
+    };
     put(
         "SwitchEpisode",
         response(
-            &SwitchEpisode { episode: Some(7.0) },
-            &SwitchEpisode { episode: None },
+            &SwitchEpisode {
+                episode: Some(7.0),
+                opens: Some(opens),
+                holds_to: Some(2.0),
+            },
+            &SwitchEpisode {
+                episode: None,
+                opens: None,
+                holds_to: None,
+            },
         ),
     );
+    put("SwitchOpens", response(&opens, &opens));
     watch_order::responses(&mut out);
     hero::responses(&mut out);
     onboarding::responses(&mut out);

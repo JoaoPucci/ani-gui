@@ -68,6 +68,7 @@
 		type Config,
 		type DownloadArgs,
 		type KitsuAnimeRef,
+		type SwitchEpisode,
 		type KitsuEpisode,
 		type MediaKind,
 		type SkipInterval,
@@ -172,7 +173,11 @@
 	import { createSourceScope } from '$lib/play/source-scope';
 	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
-	import { switchEpisodeAsk } from '$lib/play/switch-plan';
+	import { switchStep } from '$lib/play/switch-opening';
+	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
+	import { openedInside } from '$lib/play/opened-inside';
+	import { holdsOf, placeAt, type Place, type ServedFile } from '$lib/play/file-place';
+	import { playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -278,7 +283,7 @@
 	import LoadTipHost from '$lib/onboarding/LoadTipHost.svelte';
 	import StartVeil from '$lib/play/StartVeil.svelte';
 	import StartAnnounce from '$lib/play/StartAnnounce.svelte';
-	import { episodeInPages, loadVeil, veilMode } from '$lib/play/start-veil';
+	import { episodeInPages, loadVeil, veilMode, veilResumeAt } from '$lib/play/start-veil';
 	import { loadStartLook } from '$lib/play/start-look';
 	import { browserStorage } from '$lib/hero/prefs';
 	import { HandoffGate } from '$lib/play/handoff-gate';
@@ -324,24 +329,38 @@
 	const fromRow = $derived(openedFromRow(page.url.searchParams));
 	/** Where "Switch to it now" opens `to` from the card's row, as the
 	 *  backend decides it from the history and the pick's kept positions
-	 *  ($lib/play/switch-show). */
-	const switchEpisodeOf = (to: KitsuAnimeRef, episode: number): Promise<number | null> =>
-		switchEpisodeAsk(
+	 *  ($lib/play/switch-show), in the audio and copy the pick plays: the
+	 *  switch's own, or, for the step's preview, the ones the switch takes
+	 *  ($lib/play/pick-switch). */
+	const switchEpisodeOf = (
+		to: KitsuAnimeRef,
+		episode: number,
+		as?: SwitchAudio
+	): Promise<SwitchEpisode> => {
+		const mode = as?.mode ?? storedAudio(to.id) ?? audio;
+		const version = askedCopy(to.id, mode, as ? as.version : storedChoice(to.id));
+		return switchEpisodeAsk(
 			{ ask: historySwitchEpisode, airing: (id) => airingGet(id), kept: keptEpisodes },
 			to,
 			episode,
-			fromRow
+			fromRow,
+			version ? { mode, version } : { mode }
 		);
-	// What the switch step says of the pick chosen, for the episode
-	// playing ($lib/play/switch-preview).
-	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${episodeNum}`;
+	};
+	// What the switch step says of the pick chosen, for the episode it
+	// picks up ($lib/play/switch-preview).
+	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${switchFrom.episode}`;
 	const switchPreview = new SwitchPreview((key) => {
 		const to = playLink.chosen?.ref;
-		return to && switchKey(to) === key ? switchEpisodeOf(to, episodeNum) : Promise.resolve(null);
+		return to && switchKey(to) === key
+			? switchEpisodeOf(to, switchFrom.episode)
+			: Promise.resolve({ episode: null });
 	});
 	$effect(() => {
 		const chosen = playLink.chosen;
-		if (chosen && !chosen.current) switchPreview.ask(switchKey(chosen.ref));
+		// Asked only while the picker shows its step, from the place it
+		// opened at.
+		if (playLink.open && chosen && !chosen.current) switchPreview.ask(switchKey(chosen.ref));
 	});
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
@@ -429,15 +448,22 @@
 		if (detail) untrack(() => settledRecord.retry());
 	});
 	$effect(() => {
-		if (playLink.open) return holdPlayback(untrack(() => videoEl));
+		if (playLink.open) return holdPlayback(ownVideo);
 	});
 	// A fractional extra (a 7.5 recap) stays itself: see
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
 	// How far the file playing goes when its play said it holds the
-	// episodes after this one too ($lib/play/play-url-covers): Next steps past
-	// them, and finishing the file marks the last watched.
+	// episodes after this one too ($lib/play/play-url-covers): the player
+	// plays it as one, named for all it holds ($lib/play/playing-unit),
+	// Next steps past them, and finishing the file marks the last
+	// watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// The video playing, as one unit: its episodes, and their range as
+	// every place the player names what plays says it ("1–2"), or null
+	// for a video of one episode.
+	const unit = $derived(playingUnit(episodeNum, coversTo));
+	const unitLabel = $derived(unitRange(unit));
 	// The copy the session was served in, none or `standard` for the
 	// numbered copy ($lib/play/play-url): the copy the kept files and
 	// holes are read for, whatever was chosen. With the switch off the
@@ -574,7 +600,11 @@
 	// The episode a switch is on its way to, which the veil shows in
 	// fullscreen; and where the attached stream resumes, which it names.
 	let switchTarget = $state<number | null>(null);
-	let startResumeAt = $state<number | null>(null);
+	// Read live: a point the stream's length forgets resumes nowhere.
+	let startResumeAt = $state.raw<() => number | null>(() => null);
+	// Where the attached stream is on its way to, until its resume seek
+	// lands ($lib/play/arm-source-listeners).
+	let startHeading = $state.raw<() => number | null>(() => null);
 	// Watches the page's own video for as long as the page has it, not
 	// the slot the video sits in: a stream can attach while the error
 	// panel stands in for the slot.
@@ -660,6 +690,51 @@
 	const isPaused = $derived(!chromeReadsPlaying(startPhase));
 	const streamLoading = $derived(startPhase === 'starting' || startPhase === 'stalled');
 	let currentTime = $state(0);
+	// What the file on screen holds, as its play said: only a play with
+	// the switch on says where a later episode begins.
+	const servedFile = $derived<ServedFile>({ covers: coversTo, split: coversSplit });
+	// The place the picker opened at, read from where playback stood
+	// then, and the episodes the video playing held, which the picker,
+	// its step and its switch keep while it is open: a moment moving on
+	// while it opens changes none of them, nor does a move of the player
+	// under it (auto-play's step, or a new play of the same episode),
+	// and the picker holds back a stream that starts under it.
+	let pickerPlace = $state<Place | null>(null);
+	let pickerRange = $state<string | null>(null);
+	let pickerLast = $state<number | null>(null);
+	/** Where playback stands in the file on screen, at `playhead`: a
+	 *  stream on its way to its resume point stands at that point until
+	 *  its seek lands, and one a handoff let go of where it was let go
+	 *  of, as a Reload reads it. */
+	const pointAt = (playhead: number) => startHeading() ?? handoff.reloadPoint(playhead);
+	/** Where playback stands now, read from the element itself. */
+	const standsAt = () => pointAt(videoEl?.currentTime ?? currentTime);
+	/** The place a point `seconds` into the file on screen is at: in a
+	 *  file that holds a later episode too, past where that begins, the
+	 *  time into it, which a switch picks up from
+	 *  ($lib/play/file-place). */
+	const placeIn = (seconds: number): Place =>
+		placeAt(episodeNum, seconds, holdsOf(episodeNum, servedFile));
+	// Where the picker's step says the switch picks up, and where it
+	// does: while the picker is open, the place it opened at, whatever
+	// moved under it.
+	const switchFrom = $derived(
+		playLink.open && pickerPlace ? pickerPlace : placeIn(pointAt(currentTime))
+	);
+	// What the step says of the pick chosen: the video the switch opens,
+	// read as the switch reads it ($lib/play/switch-opening).
+	const switchStepNow = $derived(
+		playLink.chosen
+			? switchStep(switchPreview.answerFor(switchKey(playLink.chosen.ref)), switchFrom)
+			: { own: null, range: null, seconds: switchFrom.seconds }
+	);
+	/** Open the picker on the place playback stands at now. */
+	function openLinkPicker() {
+		pickerPlace = placeIn(standsAt());
+		pickerRange = unitLabel;
+		pickerLast = unitLabel === null ? null : unit.last;
+		void playLink.start(pickerPlace.episode);
+	}
 	let duration = $state(0);
 	// The element is in its ended state, as its `ended` event, every
 	// `timeupdate` and the start of every seek report it: the Up next
@@ -2172,8 +2247,18 @@
 	// The episode the start veil shows: a switch's target while it is on
 	// its way, else the one playing.
 	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : episodeNum);
+	// The last episode the video it shows holds, named with it as one.
+	const veilLast = $derived(switchBusy && switchTarget !== null ? null : unit.last);
 	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
 	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), episodeNum));
+	// The episode's own title, where the video is that episode's alone:
+	// one that holds several is named for all of them.
+	const currentEpisodeTitle = $derived(
+		unitLabel === null ? (currentEpisodeMeta?.canonical_title ?? null) : null
+	);
+	// What the player names as playing, where it names it in short (the
+	// episode buttons, the window's title, the breadcrumb).
+	const playingShort = $derived(unitLabel ?? String(episodeNum));
 
 	const totalEpisodePages = $derived.by(() => {
 		// Display bound (stripCap), not the action cap — the pager must
@@ -2587,7 +2672,7 @@
 		// It also says where the stream starts: an hls engine begins
 		// loading at a resume point's fragment, below, so nothing
 		// before that fragment is fetched or shown.
-		const { startAt, endHold } = armSourceScopedListeners({
+		const { startAt, endHold, heading, resumesAt } = armSourceScopedListeners({
 			video: videoEl,
 			showId: id,
 			episode: episodeNum,
@@ -2608,7 +2693,8 @@
 			served: untrack(() => ({ covers: coversTo, split: coversSplit }))
 		});
 		endResumeHold = endHold;
-		startResumeAt = startAt;
+		startResumeAt = resumesAt;
+		startHeading = heading;
 		// Handed off: a resume hold would start the stream itself once
 		// its seek lands. The seek still goes to the point.
 		if (handoff.handedOff) endHold();
@@ -2904,7 +2990,7 @@
 	 *  *during* playback). This one fires when the play *call* itself
 	 *  fails (switchToEpisode catch); the overlay must follow the user
 	 *  even if they've scrolled to the episode strip. */
-	let playFailure = $state<{ episode: number; message: string } | null>(null);
+	let playFailure = $state<{ episode: number; range: string | null; message: string } | null>(null);
 	// A step the viewer took onto an episode with no dub, with the
 	// video sources on: told so, with one click to the subtitles
 	// ($lib/play/no-dub).
@@ -3043,7 +3129,7 @@
 		pageTrail.name(page.url.pathname, [
 			{ label: m.breadcrumb_home(), href: '/' },
 			{ label: title ?? m.breadcrumb_anime(), href: showHref, show: true },
-			{ label: m.play_head_title_episode_prefix({ episode: String(episodeNum) }) }
+			{ label: m.play_head_title_episode_prefix({ episode: playingShort }) }
 		]);
 	});
 
@@ -3278,7 +3364,14 @@
 			// failure says nothing: it is about a visit the viewer left.
 			if (outcome.kind === 'failed') {
 				const shows = failedSwitchShows(outcome.error, asked);
-				if (shows === 'failure') playFailure = { episode: targetEp, message: outcome.message };
+				// A play of the video playing again (a Reload, or the player's
+				// own recovery) names it as the player does, all its episodes.
+				if (shows === 'failure')
+					playFailure = {
+						episode: targetEp,
+						range: targetEp === episodeNum ? unitLabel : null,
+						message: outcome.message
+					};
 				if (shows === 'no-dub') noDubOffer = { episode: targetEp, place };
 				// Nothing replaced the stream on screen: its error still
 				// stands, with its Reload, or with the dead end it is at
@@ -3376,8 +3469,9 @@
 		}
 	}
 
-	/** "Switch to it now": the same episode, from the point playback
-	 *  stands at — or the pick's own episode, when the viewer is further
+	/** "Switch to it now": the same episode, from `at`, the place the
+	 *  picker opened at, or else where playback stands — or the pick's
+	 *  own episode, when the viewer is further
 	 *  along in it, as Continue would play it — on the stream of the show
 	 *  picked for the card
 	 *  ($lib/play/switch-show.ts). The between-episodes loading band
@@ -3385,41 +3479,44 @@
 	 *  the other show (./+layout.svelte); a stream that cannot be had
 	 *  leaves the episode on screen and says so, while the viewer is
 	 *  still on the player. */
-	async function switchToPick() {
-		await runPickSwitch(playLink.linked, {
-			busy: () => switchBusy,
-			setBusy: (busy) => {
-				switchBusy = busy;
-				if (busy) {
-					switchProgress = null;
-					actions.started();
-				}
+	async function switchToPick(at?: Place) {
+		await runPickSwitch(
+			playLink.linked,
+			{
+				busy: () => switchBusy,
+				setBusy: (busy) => {
+					switchBusy = busy;
+					if (busy) {
+						switchProgress = null;
+						actions.started();
+					}
+				},
+				playback: () => ({
+					at: standsAt(),
+					rate: videoEl?.playbackRate ?? playbackRate
+				}),
+				hold: () => holdPlayback(ownVideo),
+				storedAudio,
+				sessionAudio: () => audio,
+				carryAudio: carrySwitchAudio,
+				takeAudio: (showId) => void takeSwitchAudio(showId),
+				choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
+				episode: () => episodeNum,
+				served: () => ({ covers: coversTo, split: coversSplit }),
+				row: () => fromRow,
+				claim: () => {
+					const claimed = navigationClaims.claim();
+					return () => !gone && claimed();
+				},
+				run: (req, here) => switchShow(pickSwitchEffects(req, here), req),
+				failed: (pick) =>
+					toastStore.push({
+						kind: 'error',
+						message: m.play_link_switch_failed({ title: pick.title })
+					})
 			},
-			playback: () => ({
-				at: videoEl?.currentTime ?? currentTime,
-				playing: videoEl ? !videoEl.paused : false,
-				rate: videoEl?.playbackRate ?? playbackRate
-			}),
-			pause: () => videoEl?.pause(),
-			resume: () => void videoEl?.play().catch(() => {}),
-			storedAudio,
-			sessionAudio: () => audio,
-			carryAudio: carrySwitchAudio,
-			takeAudio: (showId) => void takeSwitchAudio(showId),
-			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
-			episode: () => episodeNum,
-			row: () => fromRow,
-			claim: () => {
-				const claimed = navigationClaims.claim();
-				return () => !gone && claimed();
-			},
-			run: (req, here) => switchShow(pickSwitchEffects(req, here), req),
-			failed: (pick) =>
-				toastStore.push({
-					kind: 'error',
-					message: m.play_link_switch_failed({ title: pick.title })
-				})
-		});
+			at
+		);
 	}
 
 	/** The app's effects for a switch to `req.to` ($lib/play/switch-show). */
@@ -3438,7 +3535,18 @@
 					})
 				);
 				return getOrFire(
-					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
+					makeKey(
+						pickId,
+						Number(args.episode),
+						req.mode,
+						req.version,
+						undefined,
+						args.caption,
+						// A play naming the card's row is kept apart from one
+						// fired without it ($lib/play/play-cache).
+						args.card_row,
+						args.place
+					),
 					(emit, signal) => playStream(args, emit, signal),
 					(p) => {
 						switchProgress = progressLabel(p);
@@ -3457,7 +3565,11 @@
 					},
 					{ markWatched, syncTrackers: syncWatchedToTrackers }
 				),
-			carry: (showId, episode, seconds) => recoveryResume.carry(showId, episode, seconds),
+			carry: (showId, episode, seconds, holds) =>
+				recoveryResume.carry(showId, episode, seconds, holds),
+			// The pick's own place inside a file that holds it after an
+			// earlier episode, kept as Continue keeps it.
+			openInside: (showId, own, steps) => openedInside(showId, own, steps),
 			noteSwitch,
 			played: (showId, session, requested) => followPlayed(showId, session, requested),
 			carryRate,
@@ -3662,7 +3774,9 @@
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
-		if (n === episodeNum) return; // already playing
+		// The video playing holds it: its card is the one playing, and a
+		// press does nothing ($lib/play/playing-unit).
+		if (n === episodeNum || n === stripTile || unitHolds(unit, n)) return;
 		comeBackWith();
 		actions.started();
 		void switchToEpisode(n);
@@ -3718,7 +3832,9 @@
 	// the `externalBusy` flag (existing m.play_external_launching()
 	// label) so the user has feedback even before the toast lands.
 	let externalBusy = $state(false);
-	let externalError = $state<{ episode: number; message: string } | null>(null);
+	let externalError = $state<{ episode: number; range: string | null; message: string } | null>(
+		null
+	);
 
 	// Syncplay launch — mirrors the external-player flow: pause the
 	// embedded video, hand the URL to Syncplay's binary (Syncplay
@@ -3734,6 +3850,7 @@
 	// syncplay.pl wouldn't recover those.
 	let syncplayError = $state<{
 		episode: number;
+		range: string | null;
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
@@ -3875,6 +3992,8 @@
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
+		// The episodes the video holds, as the player names them.
+		const range = unitLabel;
 		const cfg = config;
 		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
@@ -3929,14 +4048,15 @@
 					externalLaunchSuccessToast({
 						episode: ep,
 						kind: cfg.external_player_kind,
-						isSingleVideo: singleVideo
+						isSingleVideo: singleVideo,
+						range
 					})
 				);
 			} else if (outcome.kind === 'failed') {
 				// The ErrorOverlay modal, so the user can't miss it — the
 				// player_spawn_failed case (the configured binary isn't on
 				// PATH) was easy to scroll past as an inline notice.
-				externalError = { episode: ep, message: outcome.message };
+				externalError = { episode: ep, range, message: outcome.message };
 			}
 		} finally {
 			externalBusy = false;
@@ -3957,6 +4077,8 @@
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
+		// The episodes the video holds, as the player names them.
+		const range = unitLabel;
 		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
@@ -3995,13 +4117,16 @@
 				async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch))
 			);
 			if (outcome.kind === 'played') {
-				toastStore.push(syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo }));
+				toastStore.push(
+					syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo, range })
+				);
 			} else if (outcome.kind === 'failed') {
 				// Same routing as onOpenExternal. `isSpawnFailure` drives
 				// whether the modal renders the "Get Syncplay" install link —
 				// only when the binary itself was the problem.
 				syncplayError = {
 					episode: ep,
+					range,
 					message: outcome.message,
 					isSpawnFailure: isSyncplaySpawnFailure(outcome.error)
 				};
@@ -4018,6 +4143,9 @@
 	// surfaces in the topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
 	let downloadArgs = $state<DownloadArgs | null>(null);
+	// The video playing as the dialog opened, named as one when it holds
+	// several episodes ($lib/play/playing-unit).
+	let downloadRange = $state<string | null>(null);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -4033,6 +4161,7 @@
 		// total and an All download could range into unaired episodes.
 		if (!detail || airingIsPending) return;
 		const mode = audio;
+		downloadRange = unitLabel;
 		downloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
@@ -4136,7 +4265,7 @@
 		{detail
 			? singleVideo
 				? `${currentEpisodeMeta?.canonical_title ? `${currentEpisodeMeta.canonical_title} · ` : ''}${detail.canonical_title} · ani-gui`
-				: `${m.play_head_title_episode_prefix({ episode: String(episodeNum) })}${currentEpisodeMeta?.canonical_title ? ` · ${currentEpisodeMeta.canonical_title}` : ''} · ${detail.canonical_title} · ani-gui`
+				: `${m.play_head_title_episode_prefix({ episode: playingShort })}${currentEpisodeTitle ? ` · ${currentEpisodeTitle}` : ''} · ${detail.canonical_title} · ani-gui`
 			: m.play_head_title_loading()}
 	</title>
 </svelte:head>
@@ -4241,9 +4370,10 @@
 				still={imageProxyUrl(veilEpisodeMeta?.thumbnail?.original ?? null)}
 				poster={npPoster}
 				episode={veilEpisode}
+				last={veilLast}
 				episodeTitle={veilEpisodeMeta?.canonical_title ?? null}
 				showTitle={detail?.canonical_title ?? null}
-				resumeAt={switchBusy ? null : startResumeAt}
+				resumeAt={switchBusy ? null : veilResumeAt(startResumeAt())}
 				fullscreen={isFullscreen}
 			/>
 
@@ -4867,7 +4997,7 @@
 				switchedTitle={playLink.switchedTitle}
 				busy={playLink.busy}
 				switching={switchBusy}
-				onchange={() => void playLink.start(episodeNum)}
+				onchange={openLinkPicker}
 				onright={() => void playLink.answerYes()}
 				onswitch={() => void switchToPick()}
 				onhide={() => playLink.hide()}
@@ -4940,11 +5070,15 @@
 							{/if}
 						{:else}
 							<span class="np-ep"
-								>{m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
+								>{unitLabel
+									? m.play_now_playing_episodes_label({ range: unitLabel })
+									: m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
 							>
-							{#if currentEpisodeMeta?.canonical_title}
+							<!-- The episode's own title, none for a video named for
+							     several. -->
+							{#if currentEpisodeTitle}
 								<span class="np-em-dash" aria-hidden="true">—</span>
-								{@render episodeTitle(currentEpisodeMeta.canonical_title)}
+								{@render episodeTitle(currentEpisodeTitle)}
 							{/if}
 						{/if}
 						<!-- Struts, as tall as the dash and the episode's title and
@@ -4995,7 +5129,7 @@
 							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
-							<span>{m.play_episode_nav_current_label({ episode: String(episodeNum) })}</span>
+							<span>{m.play_episode_nav_current_label({ episode: playingShort })}</span>
 							<span class="bars" aria-hidden="true">
 								<span></span><span></span><span></span>
 							</span>
@@ -5149,7 +5283,7 @@
 											role="menuitem"
 											onclick={() => {
 												closeMore();
-												void playLink.start(episodeNum);
+												openLinkPicker();
 											}}
 										>
 											<GuessMark class="more-icon" />
@@ -5492,7 +5626,9 @@
 						     card playing while any episode it holds plays. -->
 						{#each withoutJoinedTails(episodes, cardNumber, stripOffered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
-							{@const isCurrent = n === stripTile}
+							<!-- Every card of an episode the video playing holds is the
+							     one playing, where the strip draws them apart. -->
+							{@const isCurrent = n === stripTile || unitHolds(unit, n)}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
@@ -5661,13 +5797,21 @@
 			onChoose={(c) => playLink.choose(c)}
 			onConfirm={() => void playLink.confirm()}
 			onCancel={() => playLink.cancel()}
-			switchAt={formatTime(currentTime)}
-			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
+			switchAt={formatTime(switchStepNow.seconds)}
+			switchEpisode={String(switchFrom.episode)}
+			switchRange={switchStepNow.range}
+			playingRange={pickerRange}
+			playingLast={pickerLast}
+			switchOwn={switchStepNow.own}
 			shown={detail}
 			onSwitch={async () => {
-				// Only a pick that was saved: a failed one leaves its error in
-				// the picker, and an earlier pick's switch is not this one.
-				if (await playLink.confirm()) void switchToPick();
+				// Only a pick that was saved, on the session still on screen: a
+				// failed one leaves its error in the picker, an earlier pick's
+				// switch is not this one, and a session the player moved to
+				// meanwhile is not the one the pick was made on. From the place
+				// the step names: the one the picker opened at.
+				const from = switchFrom;
+				if (await playLink.confirmHere()) void switchToPick(from);
 			}}
 		/>
 	{/if}
@@ -5679,7 +5823,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_play_headline_single()
-			: m.play_error_play_headline({ episode: String(playFailure.episode) })}
+			: playFailure.range
+				? m.play_error_play_headline_range({ range: playFailure.range })
+				: m.play_error_play_headline({ episode: String(playFailure.episode) })}
 		body={playFailure.message}
 		onDismiss={() => (playFailure = null)}
 	/>
@@ -5705,7 +5851,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_external_headline_single()
-			: m.play_error_external_headline({ episode: String(externalError.episode) })}
+			: externalError.range
+				? m.play_error_external_headline_range({ range: externalError.range })
+				: m.play_error_external_headline({ episode: String(externalError.episode) })}
 		body={externalError.message}
 		onDismiss={() => (externalError = null)}
 	/>
@@ -5724,7 +5872,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_syncplay_headline_single()
-			: m.play_error_syncplay_headline({ episode: String(syncplayError.episode) })}
+			: syncplayError.range
+				? m.play_error_syncplay_headline_range({ range: syncplayError.range })
+				: m.play_error_syncplay_headline({ episode: String(syncplayError.episode) })}
 		body={syncplayError.message}
 		actionLabel={syncplayError.isSpawnFailure
 			? m.play_error_syncplay_get_action_label()
@@ -5739,6 +5889,7 @@
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableEpisodeCount, airing)}
+	thisRange={downloadRange}
 	onClose={() => (downloadModalOpen = false)}
 />
 

@@ -515,10 +515,12 @@ export interface CreateSessionResponse {
 	 *  tracker for it. */
 	line_kept?: boolean;
 	/** The last episode the played file holds, when the play can say.
-	 *  Past the one played, Next steps past them and finishing the file
-	 *  marks the last watched; the one played itself, for a file found
-	 *  holding it alone, Next goes on to the next whatever another
-	 *  source's file holds. Only the video sources' mode says it. */
+	 *  Past the one played, the player plays the file as one, naming
+	 *  them all ($lib/play/playing-unit): Next steps past them and
+	 *  finishing the file marks the last watched; the one played itself,
+	 *  for a file found holding it alone, Next goes on to the next
+	 *  whatever another source's file holds. Only the video sources'
+	 *  mode says it. */
 	covers_to?: number;
 	/** Where in the played file its last episode begins, in seconds,
 	 *  when it holds more than the one played. */
@@ -1198,20 +1200,40 @@ export function historyLinkVerdict(
 }
 
 /** What "Switch to it now" asks of the show picked for a card: the
- *  card's row, the episode playing, the pick's count, and its episodes
- *  with a kept position (left part-way). */
+ *  card's row, the episode playing, the pick's count, its episodes
+ *  with a kept position (left part-way), and the audio and copy its
+ *  play names. */
 export interface SwitchEpisodeRequest {
 	pick: string;
 	card: string;
 	episode: number;
 	episode_count: number | null;
 	part_way: number[];
+	/** `dub`, or anything else for the sub. */
+	mode?: string;
+	/** The copy the pick's play names; absent for none named. */
+	version?: string;
+}
+
+/** A file that holds the episode a switch opens after an earlier one:
+ *  the file's first episode, which its play asks for, and where in it
+ *  the episode opened begins, in seconds. */
+export interface SwitchOpens {
+	episode: number;
+	at: number;
 }
 
 /** Where the switch opens the pick: its own episode, further than the
- *  card's, or null for the card's episode and point. */
+ *  card's, or null for the card's episode and point; and, with the
+ *  video sources on, the file that place opens in when a source keeps
+ *  it inside a file of an earlier episode. */
 export interface SwitchEpisode {
 	episode: number | null;
+	opens?: SwitchOpens;
+	/** The last episode of the video the switch's play asks for, when a
+	 *  source keeps it as holding the ones after its own too: the player
+	 *  names it for all of them. Only the video sources' mode says it. */
+	holds_to?: number;
 }
 
 /** Where a switch opens the show picked for a card, as the backend

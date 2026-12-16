@@ -20,7 +20,9 @@
  * player through the same carrier, with `carry`, when it opens the
  * card's episode: there the point is the one the confirmation named,
  * 0:00 included, so it is kept exactly and wins over a position the
- * pick kept. A switch to the pick's own episode carries none.
+ * pick kept. In a pick's file that holds the card's episode after an
+ * earlier one, it is carried as a point in that file, with what the
+ * file holds. A switch to the pick's own episode carries none.
  */
 import { placeAt, startIn, type Holds, type ServedFile } from './file-place';
 import { nextWrite } from './write-order';
@@ -48,11 +50,13 @@ export class RecoveryResume {
 	/** Carry `at` seconds to the next attach of `episode` of `showId`
 	 *  exactly as asked: a switch to a picked show says where it picks
 	 *  up, and 0:00 is a point there, not the want of one, so the pick's
-	 *  own saved position does not take its place. A value that is no
-	 *  number of seconds carries nothing. */
-	carry(showId: string, episode: number, at: number): void {
+	 *  own saved position does not take its place. `holds` says what
+	 *  the file the point is in holds after `episode`, when more: the
+	 *  point is then read as a place, as a capture's is. A value that is
+	 *  no number of seconds carries nothing. */
+	carry(showId: string, episode: number, at: number, holds?: Holds): void {
 		this.pending =
-			Number.isFinite(at) && at >= 0 ? { showId, episode, at, written: nextWrite() } : null;
+			Number.isFinite(at) && at >= 0 ? { showId, episode, at, written: nextWrite(), holds } : null;
 	}
 
 	/** The position the media attach for `episode` of `showId` should

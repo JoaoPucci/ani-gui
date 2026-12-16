@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import {
 	backAfterCheck,
 	cardHeld,
+	cardUnitLast,
 	checkHeldAgain,
 	continueCap,
 	continueCaps,
@@ -107,6 +108,29 @@ describe('cardHeld', () => {
 		expect(cardHeld(book, 'k1', 7)).toBe(false);
 		expect(cardHeld(book, 'k2', 5)).toBe(false);
 		expect(cardHeld(book, 'k1', null)).toBe(false);
+	});
+});
+
+describe('cardUnitLast', () => {
+	const joined: OfferedEpisodes = {
+		alsoPlayable: [],
+		withheld: [],
+		joined: [{ first: 1, last: 2, secs: 2866 }]
+	};
+	const book: ShowOffers = { k1: { offered: joined, extras: [] } };
+
+	it("is the last episode of a file the check lists as beginning at the card's episode", () => {
+		expect(cardUnitLast(book, 'k1', 1, null)).toBe(2);
+		expect(cardUnitLast(book, 'k1', 1, 'standard')).toBe(2);
+	});
+
+	it('is none for another episode, another copy, another show, or no check that said', () => {
+		expect(cardUnitLast(book, 'k1', 2, null)).toBeNull();
+		expect(cardUnitLast(book, 'k1', 3, null)).toBeNull();
+		expect(cardUnitLast(book, 'k1', 1, 'uncensored')).toBeNull();
+		expect(cardUnitLast(book, 'k2', 1, null)).toBeNull();
+		expect(cardUnitLast(book, 'k1', null, null)).toBeNull();
+		expect(cardUnitLast({}, 'k1', 1, null)).toBeNull();
 	});
 });
 

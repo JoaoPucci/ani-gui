@@ -27,7 +27,8 @@
 	import { m } from '$lib/paraglide/messages';
 	import { fade } from '$lib/motion/transitions';
 	import { imageEventAction } from '$lib/images/image-events';
-	import { clock, episodeNumeral, type VeilMode } from '$lib/play/start-veil';
+	import { clock, unitNumeral, type VeilMode } from '$lib/play/start-veil';
+	import { playingUnit, unitRange } from '$lib/play/playing-unit';
 	import type { StartLook } from '$lib/play/start-look';
 
 	interface Props {
@@ -38,6 +39,10 @@
 		/** The show's poster, the backdrop when there is no still. */
 		poster: string | null;
 		episode: number;
+		/** The last episode the video holds, when it holds the ones after
+		 *  `episode` too ($lib/play/playing-unit): the veil names them as
+		 *  one. */
+		last?: number | null;
 		episodeTitle: string | null;
 		showTitle: string | null;
 		/** Where a resume lands, in seconds; null for a start at the top. */
@@ -45,8 +50,18 @@
 		fullscreen: boolean;
 	}
 
-	let { look, mode, still, poster, episode, episodeTitle, showTitle, resumeAt, fullscreen }: Props =
-		$props();
+	let {
+		look,
+		mode,
+		still,
+		poster,
+		episode,
+		last = null,
+		episodeTitle,
+		showTitle,
+		resumeAt,
+		fullscreen
+	}: Props = $props();
 
 	// Sources that failed to load; the backdrop falls through to the next.
 	let failed = $state<string[]>([]);
@@ -64,10 +79,14 @@
 	const backdropIsPoster = $derived(backdrop !== null && backdrop !== still);
 
 	const n = $derived(String(episode));
+	// The episodes a video that holds several is named by.
+	const range = $derived(unitRange(playingUnit(episode, last)));
 	const resumeLine = $derived(
 		resumeAt === null ? null : m.playstart_resuming({ time: clock(resumeAt) })
 	);
-	const caption = $derived(resumeLine ?? m.playstart_starting({ n }));
+	const caption = $derived(
+		resumeLine ?? (range ? m.playstart_starting_range({ range }) : m.playstart_starting({ n }))
+	);
 </script>
 
 {#if mode !== 'off'}
@@ -107,9 +126,11 @@
 			</div>
 		{:else}
 			<div class="card">
-				<span class="numeral">{episodeNumeral(episode)}</span>
+				<span class="numeral" class:range={range !== null}>{unitNumeral(episode, last)}</span>
 				<div class="card-text">
-					<p class="card-title">{episodeTitle ?? m.playstart_episode({ n })}</p>
+					<p class="card-title">
+						{range ? m.playstart_episodes({ range }) : (episodeTitle ?? m.playstart_episode({ n }))}
+					</p>
 					{#if showTitle}<p class="card-show">{showTitle}</p>{/if}
 				</div>
 				<span class="rule"></span>
@@ -326,6 +347,10 @@
 		letter-spacing: -0.03em;
 		color: var(--bone-100);
 		font-optical-sizing: auto;
+	}
+	/* Two numerals and their dash in the room one takes. */
+	.numeral.range {
+		font-size: clamp(2.5rem, min(13cqb, 7.5cqi), 6.25rem);
 	}
 	.card-text {
 		display: grid;

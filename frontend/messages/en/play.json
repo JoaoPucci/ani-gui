@@ -44,6 +44,7 @@
 	"controls_scrubber_aria_label": "Seek",
 	"now_playing_loading": "Loading…",
 	"now_playing_episode_label": "Episode {episode}",
+	"now_playing_episodes_label": "Episodes {range}",
 	"now_playing_single_label": "Now watching",
 	"episode_nav_aria_label": "Episode navigation",
 	"episode_nav_previous_aria_label": "Previous episode",
@@ -62,6 +63,7 @@
 	"external_open_in": "Open in {player}",
 	"external_open_custom": "Open in external player",
 	"external_sent_toast": "Opened episode {episode} in {player}.",
+	"external_sent_toast_range": "Opened episodes {range} in {player}.",
 	"external_sent_toast_single": "Opened in {player}.",
 	"external_player_custom_label": "external player",
 	"external_spawn_failed_named": "Couldn't start {binary}. Check that it's installed, or choose its program file under External player in Settings.",
@@ -101,15 +103,19 @@
 	"episodes_loading_message": "Loading episodes…",
 	"similar_strip_eyebrow": "More like this",
 	"error_play_headline": "Couldn't play episode {episode}",
+	"error_play_headline_range": "Couldn't play episodes {range}",
 	"error_play_headline_single": "Couldn't play this",
 	"error_external_headline": "Couldn't open episode {episode} externally",
+	"error_external_headline_range": "Couldn't open episodes {range} externally",
 	"error_external_headline_single": "Couldn't open this externally",
 	"error_syncplay_headline": "Couldn't start Syncplay for episode {episode}",
+	"error_syncplay_headline_range": "Couldn't start Syncplay for episodes {range}",
 	"error_syncplay_headline_single": "Couldn't start Syncplay",
 	"error_syncplay_get_action_label": "Get Syncplay",
 	"hamburger_syncplay_label": "Watch together",
 	"hamburger_syncplay_busy_label": "Starting…",
 	"syncplay_sent_toast": "Started Syncplay for episode {episode}.",
+	"syncplay_sent_toast_range": "Started Syncplay for episodes {range}.",
 	"syncplay_sent_toast_single": "Started Syncplay.",
 	"syncplay_spawn_failed_named": "Couldn't launch {binary}. Install Syncplay or check the path in Settings.",
 	"syncplay_spawn_failed_unnamed": "Couldn't launch Syncplay because no path to it is set. Install Syncplay or pick its executable in Settings.",
@@ -148,7 +154,27 @@
 	"link_playing_now": "Playing now",
 	"link_change_button": "No",
 	"link_dialog_body": "Saved in your history as “{title}”. Episode {episode} is playing.",
-	"link_warning_episode": "Episode {episode} is playing, but this show lists {count} episodes.",
+	"link_dialog_body_range": "Saved in your history as “{title}”. Episodes {range} are playing.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Episode {episode} is playing, but this show lists {count} episode.",
+				"countPlural=*": "Episode {episode} is playing, but this show lists {count} episodes."
+			}
+		}
+	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Episodes {range} are playing, but this show lists {count} episode.",
+				"countPlural=*": "Episodes {range} are playing, but this show lists {count} episodes."
+			}
+		}
+	],
 	"link_switch_now": "Switch to it now",
 	"link_keep_watching": "Keep watching this",
 	"link_switch_heading": "Switch to {title}?",
@@ -158,6 +184,8 @@
 	"link_dialog_body_single": "Saved in your history as “{title}”. It’s playing now.",
 	"link_switch_hint_single": "It picks up at {time}.",
 	"link_switch_hint_own": "It picks up episode {episode}, where you left it.",
+	"link_switch_hint_range": "It picks up episodes {range} at {time}.",
+	"link_switch_hint_own_range": "It picks up episodes {range}, where you left it.",
 	"dub_caught": "This episode is playing in Japanese. Its English dub was not found.",
 	"dub_caught_look": "Look for the dub",
 	"dub_caught_looking": "Looking…",

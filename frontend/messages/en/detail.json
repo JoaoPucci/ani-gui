@@ -134,7 +134,16 @@
 	"link_confirm_heading": "Is it {title}?",
 	"link_confirm_body": "From now on it opens as this show, from where you left off.",
 	"link_warning_season": "The saved title and this show name different seasons.",
-	"link_warning_episode": "Your history is at episode {episode}, but this show lists {count} episodes.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Your history is at episode {episode}, but this show lists {count} episode.",
+				"countPlural=*": "Your history is at episode {episode}, but this show lists {count} episodes."
+			}
+		}
+	],
 	"link_confirm_button": "Yes, that’s it",
 	"link_back_button": "Back",
 	"link_cancel_button": "Cancel",

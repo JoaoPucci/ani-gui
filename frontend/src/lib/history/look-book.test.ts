@@ -37,7 +37,13 @@ function ep(thumb: string | null, title: string | null = 'An Episode', n = 4): K
 	};
 }
 
-const text: CardText = { show: 'Show 1', tag: 4, title: 'An Episode', episodeLabel: null };
+const text: CardText = {
+	show: 'Show 1',
+	tag: 4,
+	title: 'An Episode',
+	episodeLabel: null,
+	range: null
+};
 
 function inputs(over: Partial<LookInputs> = {}): LookInputs {
 	// The card offers episode 4, the episode ep() describes.
@@ -115,7 +121,13 @@ describe('createLookBook', () => {
 		const book = createLookBook(proxy, remembered);
 		book.look('a', 'a|1', inputs());
 		// Matched, details not in yet: the live text is a stand-in.
-		const standIn: CardText = { show: 'Show 1', tag: 4, title: null, episodeLabel: 4 };
+		const standIn: CardText = {
+			show: 'Show 1',
+			tag: 4,
+			title: null,
+			episodeLabel: 4,
+			range: null
+		};
 		expect(book.look('a', 'a|1', inputs({ match: ref('1'), text: standIn })).text).toEqual(text);
 		// Details for another episode are not this card's either.
 		expect(

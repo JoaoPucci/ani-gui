@@ -30,8 +30,10 @@
 //! budgets and holds the file served to [`length_check`] and the
 //! viewer's subtitles, and [`play`] puts the two together for every
 //! way of starting a video. The play routes branch on the mode to
-//! reach it. The episode switch does not branch yet: it runs the
-//! released way whatever the switch says.
+//! reach it. So does the episode switch
+//! ([`crate::commands::switch_episode`]): in the new mode it opens a
+//! place inside a joined file as Continue does, reading the joins as
+//! [`steps_joined`] does.
 
 pub mod answer;
 pub mod card;

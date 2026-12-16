@@ -5,7 +5,9 @@ import {
 	episodeInPages,
 	episodeNumeral,
 	loadVeil,
+	unitNumeral,
 	veilMode,
+	veilResumeAt,
 	type VeilInput
 } from './start-veil';
 import { episodeAnswer } from '$lib/testing/wire-answers';
@@ -144,6 +146,41 @@ describe('clock', () => {
 				expect(back).toBe(s);
 			})
 		);
+	});
+});
+
+describe('veilResumeAt', () => {
+	it('is the point from a second in, as the clock reads it', () => {
+		expect(veilResumeAt(1)).toBe(1);
+		expect(veilResumeAt(1740.5)).toBe(1740.5);
+	});
+	it('is none for no point, or one less than a second in, which reads 0:00', () => {
+		expect(veilResumeAt(null)).toBeNull();
+		expect(veilResumeAt(0.4)).toBeNull();
+		expect(veilResumeAt(0.999)).toBeNull();
+	});
+	it('never says it resumes at 0:00', () => {
+		fc.assert(
+			fc.property(fc.double({ min: 0, max: 10_000, noNaN: true }), (point) => {
+				const at = veilResumeAt(point);
+				expect(at === null || clock(at) !== '0:00').toBe(true);
+				expect(at === null || at === point).toBe(true);
+			})
+		);
+	});
+});
+
+describe('unitNumeral', () => {
+	it('writes a video of several episodes as its first and last numerals, joined', () => {
+		expect(unitNumeral(1, 2)).toBe('01–02');
+		expect(unitNumeral(9, 10)).toBe('09–10');
+		expect(unitNumeral(12, 13)).toBe('12–13');
+	});
+
+	it("writes a video of one episode as that episode's numeral", () => {
+		expect(unitNumeral(1, null)).toBe('01');
+		expect(unitNumeral(3, 3)).toBe('03');
+		expect(unitNumeral(7.5, null)).toBe('7.5');
 	});
 });
 

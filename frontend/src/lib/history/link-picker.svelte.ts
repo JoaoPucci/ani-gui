@@ -23,8 +23,10 @@ export class LinkPicker {
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
 	/** The episode the surface the picker opened from offers for the
-	 *  card — what its card, breadcrumb or player shows — or null when
-	 *  it named none. */
+	 *  card — what its card or breadcrumb shows, or on the player the
+	 *  episode the moment was in as the picker opened (the later one of a
+	 *  file that holds two, past where it begins), kept while it is open
+	 *  — or null when it named none. */
 	protected shownEpisode = $state<number | null>(null);
 	/** The episode the offer's card plays on, as the backend answers
 	 *  it: asked before the offer shows, so it is never drawn without
@@ -47,8 +49,9 @@ export class LinkPicker {
 		return this.offer && this.chosen ? this.chosen.warnings : [];
 	}
 
-	/** The episode the card offers, as the card, the breadcrumb and the
-	 *  player show it: the one the surface named, else the one a
+	/** The episode the card offers, as the card and the breadcrumb show
+	 *  it, or on the player the one the moment was in as the picker
+	 *  opened: the one the surface named, else the one a
 	 *  Continue click plays for the row's guessed show, as the backend
 	 *  answered it. None while that is not answered. */
 	get episode(): string {

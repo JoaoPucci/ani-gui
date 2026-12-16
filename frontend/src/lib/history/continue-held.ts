@@ -25,6 +25,7 @@ import {
 	heldTop,
 	type OfferedEpisodes
 } from '$lib/availability/episode-offer';
+import { joinsInCopy, joinStartingAt } from '$lib/availability/episode-joins';
 
 /** What a show's check said past its count. */
 export interface ShowOffer {
@@ -86,6 +87,23 @@ export function cardHeld(book: ShowOffers, kitsuId: string, episode: number | nu
 	const offer = book[kitsuId];
 	if (episode === null || !offer) return false;
 	return heldEpisode(episode, offer.offered, offer.extras);
+}
+
+/** The last episode the video a card of `kitsuId` plays at `episode`
+ *  holds, when the show's check lists a file that begins at it and
+ *  holds the ones after it too, in the copy the card plays (`copy`):
+ *  the card names the video as one ($lib/play/playing-unit). Null for
+ *  a video of that episode alone, or with the switch off, where the
+ *  check lists no such files. */
+export function cardUnitLast(
+	book: ShowOffers,
+	kitsuId: string,
+	episode: number | null,
+	copy: string | null | undefined
+): number | null {
+	const offer = book[kitsuId];
+	if (episode === null || !offer) return null;
+	return joinStartingAt(episode, joinsInCopy(offer.offered, copy))?.last ?? null;
 }
 
 /** Whether a fresh check has `episode` back: carried, and neither held

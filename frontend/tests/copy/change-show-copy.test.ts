@@ -48,6 +48,16 @@ const unsaid: Record<string, RegExp[]> = {
 	ru: [/связ/i, /угада/i, /сопостав/i, /продолжить просмотр/i]
 };
 
+/** A message's texts: itself, or each of its variants' (a message
+ *  that says one and many apart). */
+function texts(value: unknown): string[] {
+	if (typeof value === 'string') return [value];
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((variant) =>
+		Object.values((variant as { match?: Record<string, string> }).match ?? {})
+	);
+}
+
 function messages(locale: string): [string, string][] {
 	return Object.entries(flow).flatMap(([file, ours]) => {
 		const bundle = JSON.parse(readFileSync(join(root, locale, file), 'utf8')) as Record<
@@ -55,8 +65,8 @@ function messages(locale: string): [string, string][] {
 			unknown
 		>;
 		return Object.entries(bundle)
-			.filter(([k, v]) => ours(k) && typeof v === 'string')
-			.map(([k, v]) => [`${file}:${k}`, v as string] as [string, string]);
+			.filter(([k]) => ours(k))
+			.flatMap(([k, v]) => texts(v).map((text) => [`${file}:${k}`, text] as [string, string]));
 	});
 }
 
@@ -87,7 +97,7 @@ describe('the show question', () => {
 	}
 
 	it('has every message of it in every locale', () => {
-		const keys = (l: string) => messages(l).map(([k]) => k);
+		const keys = (l: string) => [...new Set(messages(l).map(([k]) => k))];
 		for (const locale of Object.keys(unsaid))
 			expect(keys(locale).sort()).toEqual(keys('en').sort());
 	});

@@ -138,8 +138,9 @@ export class HandoffGate {
 		return this.src.attachWaits(url);
 	}
 
-	/** The point a Reload resumes at: the playhead a stream was let go
-	 *  of at, in place of the unloaded element's zero. */
+	/** The point a Reload resumes at, and where playback stands for
+	 *  the change-show picker and its switch: the playhead a stream was
+	 *  let go of at, in place of the unloaded element's zero. */
 	reloadPoint(current: number): number {
 		return this.src.reloadPoint(current);
 	}

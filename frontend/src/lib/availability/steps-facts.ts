@@ -36,8 +36,9 @@ export function sourcesAsked(win: FlagsWindow = globalThis.window): void {
 	if (flagOn('video_sources', win)) facts += 1;
 }
 
-/** The header every backend response says how many times what the
- *  steps read of the sources' keeping has changed in. */
+/** The header every backend response the gate lets through says how
+ *  many times what the steps read of the sources' keeping has changed
+ *  in. */
 export const FACTS_HEADER = 'x-ani-gui-facts';
 
 /** The count the backend said last, if it said one. */
