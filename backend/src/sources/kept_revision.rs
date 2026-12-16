@@ -2,9 +2,9 @@
 //! has changed in this process: a hole noted or dropped, or a file's
 //! length measured or dropped ([`super::notes`]), a file found holding
 //! two episodes or its own alone, or forgotten ([`super::joins`]), a
-//! page of Kitsu's episodes kept, a Settings save that changes
-//! the list of sources switched off, and the cache cleared, each
-//! counted once it is written. Every API response the gate lets
+//! page of Kitsu's episodes kept with the switch on, a Settings save
+//! that changes the list of sources switched off, and the cache
+//! cleared, each counted once it is written. Every API response the gate lets
 //! through says it ([`crate::api::FACTS_HEADER`]), so the renderer
 //! drops the steps answers it kept against an earlier count, whatever
 //! wrote the change: a play, a card's check, the warm running behind a
