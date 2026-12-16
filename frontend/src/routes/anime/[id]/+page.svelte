@@ -134,7 +134,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';
-	import { actOnAnswer, answerForClick } from '$lib/availability/steps-click';
+	import { actOnAnswer, answerForClick, NOT_ANSWERED } from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
@@ -583,6 +583,9 @@
 	// resumeEntry.ep_no, capped at the show's known episode count so
 	// we don't propose an episode that doesn't exist yet.
 	let resumeEntry = $state<HistoryEntry | null>(null);
+	// Whether the show's resume row has been read: until it is, no row is
+	// not yet no history.
+	let resumeRead = $state(false);
 	// The backend's watch-order answer for the show ($lib/watch-order/loader).
 	let watchOrderData = $state<ShowAnswer | null>(null);
 	// The franchise walk's first hop, when it came with the details:
@@ -620,7 +623,8 @@
 			apply: (h) => {
 				resumeEntry = h;
 				resumeRefresh.row(h);
-			}
+			},
+			settled: () => (resumeRead = true)
 		});
 	}
 
@@ -1395,6 +1399,7 @@
 		showVersions = [];
 		versionChoice = storedChoice(currentId);
 		resumeEntry = null;
+		resumeRead = false;
 		// A show seen earlier this session draws its last answer with
 		// its first frame, and is read again behind it.
 		const remembered = rememberedAnswer(currentId);
@@ -1817,6 +1822,7 @@
 				// Past its short waits, the question could not be asked: Play
 				// says it could not check, naming no episode.
 				unanswered: pageSteps.failed(),
+				historyUnread: !resumeRead,
 				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
 				// The video Play opens, named as one where it holds several,
 				// as its tile is ($lib/detail/unit-words).
@@ -1989,7 +1995,8 @@
 	 *  can still change them, where it changes the count they name. */
 	const playText = $derived(playUnaired ? unairedLabel(airing?.next_airing_at ?? null) : playLabel);
 	/** Where Play goes could not be asked: the button says so. */
-	const playUnchecked = $derived(!playUnaired && playState.kind === 'unchecked');
+	// Any label, a show never started's or a film's too: a click asks.
+	const playUnchecked = $derived(!playUnaired && pageSteps.failed());
 	/** Play waits for where it goes: before its answer, or on a click. */
 	const playBusy = $derived(playState.kind === 'play' || clickWait.is('play'));
 
@@ -2109,7 +2116,10 @@
 		// only seeds it, and it opens on All, or on Range's whole listed
 		// range. So where Play goes not being known opens it from the
 		// first episode rather than not at all.
-		await actOnAnswer(playTarget('download', actions.click()), openDownload, () => openDownload(1));
+		// Once the question failed, the dialog opens at once rather than
+		// wait for it again.
+		const target = pageSteps.failed() ? NOT_ANSWERED : playTarget('download', actions.click());
+		await actOnAnswer(target, openDownload, () => openDownload(1));
 	}
 	/** Download's click, once it knows the episode the dialog opens on. */
 	function openDownload(named: number) {

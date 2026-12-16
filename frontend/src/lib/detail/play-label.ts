@@ -111,7 +111,8 @@ export function computePlayLabel(args: {
 		if (!resumeEntry) return { kind: 'watch' };
 		return leftPartWay ? { kind: 'continue' } : { kind: 'watch_again' };
 	}
-	if (!resumeEntry) return { kind: 'episode_one' };
+	// No row yet is not yet no history: the label waits for the read.
+	if (!resumeEntry) return args.historyUnread ? null : { kind: 'episode_one' };
 	// Where Play goes is the backend's answer; until it is in, the label
 	// that names it is not known, and once it could not be asked, the
 	// page says it could not check.
@@ -134,7 +135,9 @@ export function computePlayLabel(args: {
 export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
 	let last: PlayLabelState = { kind: 'play' };
 	return (state) => {
+		// Could-not-check was said of a question; a new one is out.
 		if (state) last = state;
+		else if (last.kind === 'unchecked') last = { kind: 'play' };
 		return last;
 	};
 }

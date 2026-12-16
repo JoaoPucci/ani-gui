@@ -7,6 +7,5 @@
  * still being read).
  */
 export function stepTakesPress(open: boolean, unanswered: boolean, held: boolean): boolean {
-	void held;
-	return open || unanswered;
+	return open || (unanswered && !held);
 }
