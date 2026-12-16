@@ -128,31 +128,62 @@ where
             });
         }
         let wanted = request.wanted(episode, version.clone(), copies);
-        let resolved = match crate::offer::play::resolve(state, on, &wanted, &mut |id| {
-            on_progress(DownloadProgress {
-                line: super::play_sources::still_downloading(id),
-            });
-        })
-        .await
+        let (wanted, resolved, inside) = match resolving(state, on, &wanted, &mut on_progress).await
         {
-            Ok(resolved) => resolved,
+            Ok(resolved) => (wanted, resolved, None),
             Err(error) => {
-                // An episode nothing has is skipped, said, and the range
-                // goes on ([`included::range_report`]).
-                let kept = error.clone();
-                let line = range_report(range.is_some(), unsure, episode, error)?;
-                first_skip.get_or_insert(kept);
-                on_progress(DownloadProgress { line });
-                continue;
+                // An episode nothing has apart, inside a file a source
+                // keeps as holding it after its own: that file, as a
+                // range from its first episode takes it
+                // ([`included::file_holding`]).
+                let file = range.and_then(|_| {
+                    file_holding(
+                        state,
+                        on,
+                        kitsu,
+                        &args.mode,
+                        version.as_deref(),
+                        episode,
+                        &error,
+                    )
+                });
+                let fell = match file {
+                    Some(first) => {
+                        let first = first.to_string();
+                        on_progress(DownloadProgress {
+                            line: format!("Playing episode {first}"),
+                        });
+                        let instead = request.wanted(&first, version.clone(), copies);
+                        let got = resolving(state, on, &instead, &mut on_progress).await;
+                        got.ok().map(|resolved| (instead, resolved, first))
+                    }
+                    None => None,
+                };
+                if let Some((instead, resolved, first)) = fell {
+                    (instead, resolved, Some((first, error)))
+                } else {
+                    // An episode nothing has is skipped, said, and the
+                    // range goes on ([`included::range_report`]).
+                    let kept = error.clone();
+                    let line = range_report(range.is_some(), unsure, episode, error)?;
+                    first_skip.get_or_insert(kept);
+                    on_progress(DownloadProgress { line });
+                    continue;
+                }
             }
         };
+        // The episode the file downloaded is filed under: its own, or
+        // the first of the file that holds it.
+        let filed_as = inside
+            .as_ref()
+            .map_or(episode.as_str(), |(first, _)| first.as_str());
         if !served_one {
             served_one = true;
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
         let holding = holds(state, kitsu, &wanted.ask, &resolved);
         let filed = resolved.played.served.listed.as_ref();
-        let place = filing.place(filed, &resolved.show.title, episode);
+        let place = filing.place(filed, &resolved.show.title, filed_as);
         drop(visits.visit(&place.dir));
         let stream = resolved.played.served.stream;
         let source = StreamSource {
@@ -184,6 +215,16 @@ where
             },
         };
         reveal.note(&place.dir);
+        // The episode the range asked for, inside the file downloaded:
+        // included in it, or, the file found at the name not known to
+        // hold it, missing from it.
+        if let Some((_, error)) = inside {
+            let line = match included(held, episode) {
+                Some(line) => line,
+                None => range_report(true, unsure, episode, error)?,
+            };
+            on_progress(DownloadProgress { line });
+        }
     }
     // A range that skipped every episode it names has downloaded
     // nothing, and fails with the failure its first skipped episode met.
@@ -199,7 +240,7 @@ where
 mod included;
 #[cfg(test)]
 use included::INCLUDED;
-use included::{holds, included, range_report};
+use included::{file_holding, holds, included, range_report, resolving};
 #[cfg(test)]
 use included::{missing_when_none_has, UNAVAILABLE};
 
