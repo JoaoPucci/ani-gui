@@ -1868,8 +1868,8 @@
 	// this guard predates that and still holds for any page that does.
 	const countsStale = $derived(detail !== null && detail.id !== id);
 	const nextOpen = $derived(stepOpen(hasNext, countsStale, upNextCard !== null));
-	// Whether Previous and Next take a press: what their buttons show
-	// ($lib/play/step-enabled).
+	// Whether Previous and Next take a press: what their buttons show,
+	// and what their keys go by ($lib/play/step-enabled).
 	const enabledSteps = $derived(
 		stepsEnabled({
 			previousOpen: hasPrev,
@@ -3159,13 +3159,15 @@
 		void recoverFromStaleStream('manual reload');
 	}
 
+	// The buttons and the `p` / `n` keys alike: a press the button would
+	// turn away is not a pick.
 	function onPrev() {
-		if (!hasPrev) return;
+		if (!enabledSteps.previous) return;
 		comeBackWith();
 		void switchToEpisode(prevEpisodeNum);
 	}
 	function onNext() {
-		if (!nextOpen) return;
+		if (!enabledSteps.next) return;
 		comeBackWith();
 		void switchToEpisode(nextEpisodeNum);
 	}

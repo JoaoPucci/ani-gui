@@ -1,6 +1,8 @@
 /**
- * Whether the player's Previous and Next take a press: the answer the
- * buttons render as enabled or disabled.
+ * Whether the player's Previous and Next take a press: the one answer
+ * the buttons render as enabled or disabled, and their keys (`p` and
+ * `n`, $lib/play/keyboard) go by. A key never does what its button
+ * would turn away.
  *
  * A step needs somewhere to go: an episode before this one for
  * Previous, and for Next an episode after it within what the page
