@@ -1984,9 +1984,18 @@
 		return current() && !actionBusy;
 	}
 
+	/** Whether what Play asks with before it names an episode is in: the
+	 *  source's count, and what has aired of a show still airing. Change
+	 *  waits for the same, so the picker names the episode Play does. */
+	const playKnown = $derived(availabilityResolved && !airingIsPending);
+
 	/** Open the change-show picker, naming the episode Play goes to when
-	 *  the page resumes a row. */
-	function startLinkPicker() {
+	 *  the page resumes a row, once Play could name it. */
+	async function startLinkPicker() {
+		if (!playKnown) return;
+		// The row Play goes on from, while it is being read again.
+		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
+		if (!playKnown) return;
 		// The episode Play would open, asked for first when it is not in
 		// yet ($lib/navigation/held). A page that resumes no row names
 		// none: the picker asks where the card's line goes, as Play asks.
@@ -2205,6 +2214,7 @@
 								<button
 									type="button"
 									class="guess-note-change"
+									disabled={!playKnown || resumeWaiting}
 									onclick={() => void startLinkPicker()}>{m.detail_link_change()}</button
 								>
 							{/if}
@@ -3151,10 +3161,15 @@
 		cursor: pointer;
 		transition: color var(--dur-fast) var(--ease-out-soft);
 	}
-	.guess-note-change:hover,
+	.guess-note-change:not(:disabled):hover,
 	.guess-note-change:focus-visible {
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
+	}
+	/* Until Play could name its episode: the picker would name it. */
+	.guess-note-change:disabled {
+		color: var(--bone-400);
+		cursor: progress;
 	}
 
 	/* — Action row. */
