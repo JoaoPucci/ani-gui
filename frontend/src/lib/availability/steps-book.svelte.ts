@@ -10,10 +10,12 @@
  * for a changed place is out, the last one, so a label does not blink
  * whenever the history row is read again. An action waits for the
  * answer to what the page holds now (`when`), asking for it again when
- * the last one failed, and acts on nothing when that fails too; a
- * question that failed is asked again by itself after a longer pause
- * ($lib/availability/steps-later), so a page drawing nothing for it
- * does not stay that way while the viewer has nothing to act on. One
+ * the last one failed, and gets no answer when that fails too: the page
+ * then says it could not check ($lib/availability/steps-click). Whether
+ * the question for the place held now failed is `failed`, which a page
+ * draws as the same. A question that failed is asked again by itself
+ * after a longer pause ($lib/availability/steps-later), so a page
+ * drawing it does not stay that way while the viewer acts on nothing. One
  * question is out at a time; places that change meanwhile are asked
  * once it answers, or fails. A failed answer leaves the last one drawn,
  * and an answer for a place older than the one drawn is kept but not

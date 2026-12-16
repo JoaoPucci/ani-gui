@@ -2,11 +2,12 @@
  * A steps question a page's book holds ($lib/availability/steps-book)
  * that failed for good, past the short waits it is asked again after
  * ($lib/availability/steps-ask), is asked again by itself after a
- * longer pause. A page
- * that drew nothing for it has nothing the viewer could act on to ask
- * again: the player's previous and next buttons stay disabled without
- * an answer. The pauses grow, the last repeating, while the question
- * keeps failing, and start again from the first once one is answered.
+ * longer pause. A page that drew no answer for it says it could not
+ * check, and a press asks again, but a viewer who presses nothing would
+ * otherwise wait on it for good: the player's previous and next buttons
+ * name no episode without an answer. The pauses grow, the last
+ * repeating, while the question keeps failing, and start again from the
+ * first once one is answered.
  * Nothing is asked once the page has gone.
  */
 
