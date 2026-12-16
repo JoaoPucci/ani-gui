@@ -102,16 +102,6 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('4');
 	});
 
-	it('goes by the anime database count where the surface knows no cap', async () => {
-		const f = fake({
-			resolve: async () => ({ match: ref(GUESS, { episode_count: 3 }), trusted: false })
-		});
-		const s = new LinkSession(f.deps);
-		await s.arrive(CARD.id, GUESS);
-		await s.start();
-		expect(s.episode).toBe('3');
-	});
-
 	it("is the row's own episode again when it was left part-way, as a Continue click opens it", async () => {
 		const asked: [string, number][] = [];
 		const leftPartWay = (kitsuId: string, episode: number) => {

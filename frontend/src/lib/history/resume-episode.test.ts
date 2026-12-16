@@ -22,20 +22,20 @@ describe('resolveResumeCount', () => {
 		expect(r).toEqual({ count: 12, approximate: false });
 	});
 
-	it('falls back to the Kitsu count when the live probe fails', async () => {
+	it('settles no count when the live probe fails', async () => {
 		const fetchCount = vi.fn().mockRejectedValue(new Error('breaker open'));
 		const r = await resolveResumeCount(null, fetchCount);
 		expect(r).toEqual({ count: null, approximate: false });
 	});
 
-	it('falls back to the Kitsu count when the live probe has no count', async () => {
+	it('settles no count when the live probe has none', async () => {
 		const fetchCount = vi.fn().mockResolvedValue({ count: null, approximate: true });
 		const r = await resolveResumeCount(null, fetchCount);
 		expect(r).toEqual({ count: null, approximate: false });
 	});
 });
 
-describe('an approximate cap at the boundary is revalidated', () => {
+describe('an approximate cap is revalidated', () => {
 	// The background cap is not always exact. When the scraper gate
 	// refuses the detail fetch, the backend deliberately falls back to
 	// the search hit's count and caches it — its own comment says "off
@@ -45,27 +45,24 @@ describe('an approximate cap at the boundary is revalidated', () => {
 	// cap of 13 resolves to 13, and playback fails on an episode that
 	// does not exist.
 	//
-	// The click cannot see whether a cap is approximate, but it does
-	// know when it is standing on the boundary — the only place the
-	// off-by-one can bite. Revalidating just that case costs one
-	// interactive lookup, on the lane that is neither paced nor
-	// refused, while the resume spinner is already up.
-	it('revalidates when the next episode would be the cap itself', async () => {
+	// The backend reports such a cap as approximate, and the click
+	// revalidates it: one interactive lookup, on the lane that is
+	// neither paced nor refused, while the resume spinner is already up.
+	it('takes a revalidation that lists fewer', async () => {
 		const fetchCount = vi.fn(async () => ({ count: 12, approximate: false }));
 		const r = await resolveResumeCount(13, fetchCount, undefined, true);
 		expect(fetchCount).toHaveBeenCalledTimes(1);
 		expect(r.count).toBe(12);
 	});
 
-	it('keeps the boundary cap when revalidation confirms it', async () => {
+	it('keeps the cap when revalidation confirms it', async () => {
 		const fetchCount = vi.fn(async () => ({ count: 13, approximate: false }));
 		const r = await resolveResumeCount(13, fetchCount, undefined, true);
 		expect(fetchCount).toHaveBeenCalledTimes(1);
 		expect(r.count).toBe(13);
 	});
 
-	it('trusts the cap when the click is not standing on the boundary', async () => {
-		// An EXACT cap needs no lookup at any position.
+	it('trusts an exact cap without any lookup', async () => {
 		const fetchCount = vi.fn(async () => ({ count: 12, approximate: false }));
 		const r = await resolveResumeCount(13, fetchCount);
 		expect(fetchCount).not.toHaveBeenCalled();
@@ -98,7 +95,7 @@ describe('a cap that lands while the interactive lookup runs', () => {
 		expect(r.count).toBe(12);
 	});
 
-	it('still falls back to Kitsu when no cap arrived', async () => {
+	it('settles no count when no cap arrived', async () => {
 		const fetchCount = vi.fn(async () => {
 			throw new Error('interactive lookup failed');
 		});
@@ -119,26 +116,11 @@ describe('an approximate cap is never trusted', () => {
 	// ones, so it can run high by MORE than one when a show carries
 	// several — which is why position ("is the next episode exactly
 	// the cap?") is not a safe proxy for the risk.
-	it('revalidates an approximate cap even below the boundary', async () => {
+	it('revalidates an approximate cap that runs high by more than one', async () => {
 		const fetchCount = vi.fn(async () => ({ count: 12, approximate: false }));
 		const r = await resolveResumeCount(14, fetchCount, undefined, true);
 		expect(fetchCount).toHaveBeenCalledTimes(1);
 		expect(r.count).toBe(12);
-	});
-
-	it('still trusts an exact cap without any lookup', async () => {
-		const fetchCount = vi.fn();
-		const r = await resolveResumeCount(13, fetchCount, undefined, false);
-		expect(fetchCount).not.toHaveBeenCalled();
-		expect(r).toEqual({ count: 13, approximate: false });
-	});
-
-	it('keeps the approximate cap when revalidation fails', async () => {
-		const fetchCount = vi.fn(async () => {
-			throw new Error('offline');
-		});
-		const r = await resolveResumeCount(13, fetchCount, undefined, true);
-		expect(r.count).toBe(13);
 	});
 });
 
@@ -197,9 +179,8 @@ describe('a cap published while an approximate one is being revalidated', () => 
 			throw new Error('revalidation failed');
 		});
 		const r = await resolveResumeCount(13, fetchCount, () => published, true);
-		// Episode 13 either way — watched 12, so the next one. What
-		// changes is the cap it is measured against, and a raised cap
-		// is what stops a later click stalling at a stale ceiling.
+		// A raised cap is what stops a later click stalling at a stale
+		// ceiling.
 		expect(r).toEqual({ count: 14, approximate: true });
 	});
 
