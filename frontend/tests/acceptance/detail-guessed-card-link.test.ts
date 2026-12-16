@@ -753,6 +753,26 @@ describe('the picker with no episode to name', () => {
 	}
 });
 
+describe('the line held open for the offer', () => {
+	it('is marked busy until the offer is decided', async () => {
+		// The card's history is held: the offer cannot be decided yet.
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.get(`${API_BASE}/api/history`, async () => {
+				await held;
+				return HttpResponse.json<HistoryEntry[]>(rows);
+			})
+		);
+		const busy = () => target.querySelector('.guess-note')?.getAttribute('aria-busy');
+		await openShowPage(GUESS, { guessed: CARD });
+		expect(busy()).toBe('true');
+		release();
+		await until(hasNote, 'the matched-from line');
+		expect(busy()).toBeNull();
+	});
+});
+
 describe('Change, while the episode the picker names is asked for', () => {
 	// The press waits for the backend's answer before the picker opens:
 	// Change says it is busy meanwhile, and stops once the picker opens.
