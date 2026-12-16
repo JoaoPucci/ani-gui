@@ -117,11 +117,17 @@ function kitsuEpisodes(count: number): KitsuEpisode[] {
  *  released while `holding` does. Records the plays the page starts.
  *  The count is the case's own, so no answer kept from another case
  *  answers its page at once. */
-function serve(count: number, watched: number) {
+/** The show page's backend for a show of `count` episodes, its history
+ *  row at `watched` — none when 0 — its steps route failing until the
+ *  case says otherwise. `historyHeld` holds the row's read until
+ *  `releaseHistory`. */
+function serve(count: number, watched: number, { historyHeld = false } = {}) {
 	const plays: string[] = [];
 	const state = { failing: true, holding: false, asked: 0 };
 	let release!: () => void;
 	const held = new Promise<void>((r) => (release = r));
+	let releaseHistory!: () => void;
+	const historyRead = new Promise<void>((r) => (releaseHistory = r));
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -130,13 +136,12 @@ function serve(count: number, watched: number) {
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
 			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(count))
 		),
-		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
-			HttpResponse.json<HistoryRowByKitsu | null>({
-				id: `row-${count}`,
-				ep_no: String(watched),
-				title: TITLE
-			})
-		),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, async () => {
+			if (historyHeld) await historyRead;
+			return HttpResponse.json<HistoryRowByKitsu | null>(
+				watched === 0 ? null : { id: `row-${count}`, ep_no: String(watched), title: TITLE }
+			);
+		}),
 		http.get(`${API_BASE}/api/history/row-${count}/number`, () =>
 			HttpResponse.json<HistoryNumber | null>({ ep_no: String(watched) })
 		),
@@ -172,7 +177,7 @@ function serve(count: number, watched: number) {
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
 	);
-	return { plays, state, release };
+	return { plays, state, release, releaseHistory };
 }
 
 const buttonWith = (words: string) =>
@@ -230,6 +235,81 @@ for (const on of [false, true]) {
 			playButton()!.click();
 			await until(() => show.plays.length > 0, 'the play');
 			expect(show.plays).toEqual(['6']);
+		});
+
+		it('reads a plain Play, busy, while the history row is read, never episode 1', async () => {
+			switchState(on, 'history-held');
+			const show = serve(36, 5, { historyHeld: true });
+			show.state.failing = false;
+			app = mount(DetailPage, { target });
+			await until(() => playButton() !== null, 'the Play button');
+			expect(playButton()!.textContent).toContain(m.detail_play_button_play());
+			expect(playButton()!.textContent).not.toContain(m.detail_play_button_episode_one());
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			show.releaseHistory();
+			await until(
+				() => buttonWith(m.detail_play_button_resume({ episode: '6' })) !== null,
+				'Play to name episode 6'
+			);
+		});
+
+		it('says it could not check beside Play episode 1, for a show never started', async () => {
+			switchState(on, 'never-started');
+			const show = serve(37, 0);
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			expect(playButton()!.textContent).toContain(m.detail_play_button_episode_one());
+			playButton()!.click();
+			await until(() => said().includes(m.detail_ep_recheck_failed()), 'the click to say so');
+			show.state.failing = false;
+			playButton()!.click();
+			await until(() => show.plays.length > 0, 'the play');
+			expect(show.plays).toEqual(['1']);
+		});
+
+		it('shows Play busy while a click waits for its answer', async () => {
+			switchState(on, 'click-busy');
+			const show = serve(38, 5);
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			show.state.holding = true;
+			show.state.failing = false;
+			playButton()!.click();
+			await tick();
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			show.release();
+			await until(() => show.plays.length > 0, 'the play');
+			expect(show.plays).toEqual(['6']);
+		});
+
+		it('shows Download busy while its click waits for where Play goes', async () => {
+			switchState(on, 'download-busy');
+			const show = serve(39, 5);
+			show.state.holding = true;
+			show.state.failing = false;
+			app = mount(DetailPage, { target });
+			await until(
+				() => buttonWith(m.detail_download_button())?.disabled === false && show.state.asked > 0,
+				'Download offered'
+			);
+			buttonWith(m.detail_download_button())!.click();
+			await tick();
+			expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).toBe('true');
+			show.release();
+			await until(() => target.querySelector('[role="dialog"]') !== null, 'the download dialog');
+			expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).not.toBe('true');
+		});
+
+		it('opens Download at once, asking nothing again, once where Play goes could not be asked', async () => {
+			switchState(on, 'download-at-once');
+			const show = serve(40, 5);
+			app = mount(DetailPage, { target });
+			await until(unchecked, 'Play to say it could not check');
+			const asked = show.state.asked;
+			buttonWith(m.detail_download_button())!.click();
+			await tick();
+			expect(target.querySelector('[role="dialog"]')).not.toBeNull();
+			expect(show.state.asked).toBe(asked);
 		});
 
 		it('shows Play busy while the answer is out', async () => {

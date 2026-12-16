@@ -375,6 +375,63 @@ describe('heldLabel — a question that failed', () => {
 		expect(held({ kind: 'unchecked' })).toEqual({ kind: 'unchecked' });
 	});
 
+	it('reads a plain Play, not that it could not check, while a new question is out', () => {
+		// The place changed (the history read again, the cap moved): its
+		// question is asked, not yet failed.
+		const held = heldLabel();
+		held({ kind: 'unchecked' });
+		expect(held(null)).toEqual({ kind: 'play' });
+	});
+
+	it('reads nothing for a multi-episode show whose history row is still being read', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: null,
+				defaultEpisode: null,
+				historyUnread: true
+			})
+		).toBeNull();
+		// Read, and none: a show never started.
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: null,
+				defaultEpisode: null,
+				historyUnread: false
+			})
+		).toEqual({ kind: 'episode_one' });
+	});
+
+	it('never names episode 1 before the history row is read, nor after for a show with history', () => {
+		// The row may land at any point of the sequence, and every
+		// question may fail or be out.
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 500 }),
+				fc.array(fc.boolean(), { maxLength: 6 }),
+				fc.nat({ max: 6 }),
+				(last, failures, readAt) => {
+					const held = heldLabel();
+					failures.forEach((unanswered, i) => {
+						const read = i >= readAt;
+						const state = held(
+							computePlayLabel({
+								isSingleVideo: false,
+								resumeEntry: read ? { ep_no: String(last) } : null,
+								historyUnread: !read,
+								defaultEpisode: null,
+								unanswered
+							})
+						);
+						expect(['play', 'unchecked']).toContain(state.kind);
+						expect(labelEpisode(state)).toBeNull();
+					});
+				}
+			)
+		);
+	});
+
 	it('never names episode 1 for a show with history before its answer, whatever was asked', () => {
 		fc.assert(
 			fc.property(

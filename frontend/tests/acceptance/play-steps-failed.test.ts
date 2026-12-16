@@ -17,7 +17,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -137,8 +137,9 @@ type Posted = Record<string, unknown>;
 interface Seen {
 	external: Posted[];
 	aniskip: string[];
-	/** Whether the steps route fails, and how often it was asked. */
-	steps: { failing: boolean; asked: number };
+	/** Whether the steps route fails, and how often it was asked; while
+	 *  `held` is set, an answer waits for it. */
+	steps: { failing: boolean; asked: number; held?: Promise<void> };
 }
 
 function useHandlers(extras: string[] = [], autoPlayNext = false): Seen {
@@ -147,6 +148,7 @@ function useHandlers(extras: string[] = [], autoPlayNext = false): Seen {
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
 			seen.steps.asked += 1;
+			if (seen.steps.held) await seen.steps.held;
 			if (seen.steps.failing) return errorAnswer(500);
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
 		}),
@@ -267,6 +269,24 @@ for (const on of [false, true]) {
 			seen.steps.failing = false;
 			next().click();
 			await until(() => stepped(before, '6'), 'the next stream, for episode 6');
+		});
+
+		it('takes a press on Previous, busy while it asks, and steps once the backend answers', async () => {
+			switchState(on, 'previous');
+			const seen = useHandlers();
+			await mountOnFive();
+			await until(() => seen.steps.asked >= 4, 'the question to fail');
+			const prev = () => navButton(m.play_episode_nav_previous_aria_label())!;
+			await until(() => !prev().disabled, 'Previous to take a press');
+			let release!: () => void;
+			seen.steps.held = new Promise<void>((r) => (release = r));
+			seen.steps.failing = false;
+			const before = FakeEventSource.instances.length;
+			prev().click();
+			await tick();
+			expect(prev().getAttribute('aria-busy')).toBe('true');
+			release();
+			await until(() => stepped(before, '4'), 'the previous stream, for episode 4');
 		});
 
 		it('says auto-play could not go on, at the end of an episode whose steps could not be asked', async () => {
