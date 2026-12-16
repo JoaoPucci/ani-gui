@@ -1761,6 +1761,9 @@
 	/** Whether what Play reads before it names an episode is in: the
 	 *  source's count, and what has aired of a show still airing. Change
 	 *  waits for the same, so the picker names the episode Play does. */
+	// Change, which focus goes back to when the picker closes: a press
+	// that waited under the busy overlay left focus on nothing.
+	let changeButton = $state<HTMLButtonElement | null>(null);
 	const playKnown = $derived(availabilityResolved && !airingIsPending);
 
 	/** Open the change-show picker on the episode the page's Play opens,
@@ -1942,6 +1945,7 @@
 								>
 								<span class="guess-note-ask">{m.detail_link_not_this()}</span>
 								<button
+									bind:this={changeButton}
 									type="button"
 									class="guess-note-change"
 									disabled={!playKnown || resumeWaiting}
@@ -2590,6 +2594,7 @@
 	{#if linkSession.offer}
 		<LinkShowDialog
 			open={linkSession.open}
+			returnFocus={() => changeButton}
 			savedTitle={linkSession.offer.entry.title}
 			episode={linkSession.episode}
 			currentLabel={m.detail_link_shown_now()}
