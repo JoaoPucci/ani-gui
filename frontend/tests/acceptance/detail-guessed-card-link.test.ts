@@ -49,6 +49,8 @@ import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
+import { savePosition } from '../../src/lib/play/watch-position';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
@@ -475,6 +477,45 @@ describe('the episode the picker names', () => {
 	});
 });
 
+describe('the episode the picker names, for a row left part-way', () => {
+	// Episode 5 of the show the row is guessed as was left part-way: the
+	// card's Continue opens 5 again, in both switch states, so the
+	// picker names 5.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`part-way-${on}-before`);
+		factsSeen(`part-way-${on}`);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`is the row’s own episode again, as the card’s Continue reopens it, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on);
+			savePosition(GUESS, 5, 600, 1400);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			button(m.detail_link_change())!.click();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const text = target.querySelector('dialog')!.textContent ?? '';
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
 describe('the picker, by keyboard and while it links', () => {
 	it('gives focus back to Change when closed', async () => {
 		await openShowPage(GUESS, { guessed: CARD });
@@ -681,8 +722,10 @@ describe('the change-show picker, opened while the page goes', () => {
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 				const body = (await request.json()) as StepsAsks;
 				// Where the page's Continue goes, once the show's count is
-				// in: only that is held.
-				if (body.asks.some((a) => 'left_part_way' in a && a.cap !== null && a.cap !== undefined)) {
+				// in: only that is held. The page's ask names the show; the
+				// picker's own ask, for the card's row, names its episode,
+				// the guessed show's count and whether it was left part-way.
+				if (body.asks.some((a) => a.kitsu_id === GUESS && a.cap !== null && a.cap !== undefined)) {
 					asked += 1;
 					await held;
 				}
