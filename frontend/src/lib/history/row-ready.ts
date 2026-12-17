@@ -1,5 +1,6 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { cardWaits } from './checked-rows.svelte';
 import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
 
@@ -71,8 +72,10 @@ export interface ContinueRowReadyDeps {
 	 *  episode ($lib/history/continue-airing.svelte `held`): nothing is
 	 *  read for it until `retarget`. Omitted, no card waits. */
 	held?: (match: KitsuAnimeRef) => boolean;
-	/** Whether the row's check has landed ($lib/history/checked-rows.svelte).
-	 *  Not consulted yet: every row counts as checked. */
+	/** Whether the row's check has landed ($lib/history/checked-rows.svelte):
+	 *  until it has, the card asks nothing and reads nothing, as it does
+	 *  waiting for its show's airing, and `retarget` places it once it
+	 *  has. Omitted, every row counts as checked. */
 	checked?: (entryId: string) => boolean;
 }
 
@@ -86,7 +89,8 @@ export interface ContinueRowReadyHandler {
 	 *  airing; read the page after the card's episode when the aired
 	 *  count stops it — at the count or replaying past it — at the end
 	 *  of its page. Writes neither match nor count, and leaves alone a
-	 *  row the handler was never handed or one still waiting. */
+	 *  row the handler was never handed or one still waiting — for its
+	 *  show's airing or its check. */
 	retarget: (entryId: string, match: KitsuAnimeRef, playableCount: number | null) => void;
 }
 
@@ -210,6 +214,9 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 				deps.setEpisode(entryId, null, nextEpisode);
 			});
 	};
+	// Whether the card waits before it asks where it goes: for its show's
+	// airing, or for its check.
+	const waits = cardWaits(deps);
 	const handler = (
 		entryId: string,
 		match: KitsuAnimeRef | null,
@@ -223,9 +230,10 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		placed.add(entryId);
-		// A card waiting for its show's airing reads nothing yet: what it
-		// will offer is not known. `retarget` places it once it is.
-		if (deps.held?.(match)) return;
+		// A card waiting for its show's airing, or for its check, reads
+		// nothing yet: what it will offer is not known. `retarget` places
+		// it once it is.
+		if (waits(entryId, match)) return;
 		targetOf(entryId, entry, match, playableCount, (t) => place(entryId, match, t));
 	};
 	// Re-asked when what the cap reads changed: the backend is asked
@@ -236,7 +244,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	// does one that waited. The match and count are the page's already:
 	// written again, each would be a new value the page acts on.
 	const retarget = (entryId: string, match: KitsuAnimeRef, playableCount: number | null) => {
-		if (!placed.has(entryId) || deps.held?.(match)) return;
+		if (!placed.has(entryId) || waits(entryId, match)) return;
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		targetOf(entryId, entry, match, playableCount, (t) => {

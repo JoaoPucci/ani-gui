@@ -14,7 +14,7 @@
   they land, so a row on screen is never pushed or pulled by another.
 -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
 	import { heroParallaxTransform } from '$lib/motion/parallax';
@@ -194,6 +194,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
+	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
 	import {
@@ -423,6 +424,16 @@
 				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
 		}
 	});
+	// The rows whose check has landed: a card asks where it goes, and
+	// names an episode, only from then on, with the count its check
+	// found ($lib/history/checked-rows.svelte).
+	const checkedRows = new CheckedRows();
+	/** `id`'s check landed: its card asks where it goes, at the count it
+	 *  holds now. */
+	function rowChecked(id: string, m: KitsuAnimeRef) {
+		checkedRows.mark(id);
+		rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
+	}
 	const rowReady = makeContinueRowReadyHandler({
 		historyById,
 		fetchKitsuEpisodes: kitsuEpisodes,
@@ -433,6 +444,7 @@
 		},
 		airingFor: (kitsuId) => continueAiring.airing(kitsuId),
 		held: (m) => continueAiring.held(m),
+		checked: (id) => checkedRows.has(id),
 		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
@@ -729,10 +741,17 @@
 					? (cardSteps.now(entryId)?.resume.episode ?? null)
 					: ((await cardSteps.when(entryId))?.resume.episode ?? episode)
 			);
+		// The card's question is asked once its show's check lands
+		// ($lib/history/checked-rows.svelte), and is in the book once the
+		// page has handed it the asks it reads now.
 		const read = () =>
-			Promise.all([cardLines.settled(), cardSteps.when(entryId)]).then(
-				([, steps]) => steps?.resume.episode
-			);
+			Promise.all([
+				cardLines.settled(),
+				checkedRows
+					.when(entryId)
+					.then(tick)
+					.then(() => cardSteps.when(entryId))
+			]).then(([, steps]) => steps?.resume.episode);
 		void actOnAnswer(
 			answerForClick(undefined, read, here, () => pillWait.begin(entryId)),
 			opens,
@@ -766,7 +785,12 @@
 			void _former;
 			historyPlayableCounts = counts;
 		},
-		publish: (id, match) => publishLoaderCap(id, match, match?.episode_count ?? null, true),
+		// What the row is linked to now is its check: it asks with that
+		// show's count.
+		publish: (id, match) => {
+			checkedRows.mark(id);
+			publishLoaderCap(id, match, match?.episode_count ?? null, true);
+		},
 		writes: () => historyWrites
 	});
 	/** The card that stands for the history row `row`. */
@@ -948,6 +972,9 @@
 						// behind this load — and again once the probe paid
 						// for the listing that can put its numbering right.
 						if (m) void readRowAgain(id);
+					},
+					onRowChecked: (id, m) => {
+						if (fromLoad(id)) rowChecked(id, m);
 					}
 				}).then(async (state) => {
 					// Second chance for the rows the scraper gate refused.
@@ -1344,7 +1371,13 @@
 		void positionsMoved;
 		return continueAsks(
 			dedupedHistory,
-			historyMatches,
+			// A card asks once its check has landed, and its show's airing
+			// is in ($lib/history/checked-rows.svelte).
+			askedMatches(
+				historyMatches,
+				(id) => checkedRows.has(id),
+				(m) => continueAiring.held(m)
+			),
 			historyPlayableCounts,
 			leftPartWay,
 			modeOf,
@@ -1426,6 +1459,8 @@
 	onDestroy(() => navigationClaims.left());
 	function setClickCap(id: string, c: number, approximate: boolean) {
 		capAuthority.recordClickCap(id, c, approximate);
+		// The click's own lookup is the row's check.
+		checkedRows.mark(id);
 		// Record what the lookup actually reported. An interactive
 		// lookup usually reaches the detail fetch and confirms the
 		// cap, but a failed one answers approximate — marking it
@@ -2003,7 +2038,7 @@
 			     never a skeleton; a click asks again
 			     ($lib/history/look-book unansweredLook). -->
 			{@const unanswered =
-				match && resumable && nextEpisode === null && cardSteps.failed() ? match : null}
+				match && resumable && cardAsk && nextEpisode === null && cardSteps.failed() ? match : null}
 			{@const card = unanswered
 				? unansweredLook(
 						unanswered,

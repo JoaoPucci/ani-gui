@@ -72,8 +72,12 @@ export interface ContinueWatchingLoaderDeps {
 		approximate?: boolean
 	) => void;
 	/**
-	 * For a row's check landing, whatever it answered. The loader does
-	 * not call it yet.
+	 * Fired once a row's probe has landed, whatever it answered — a
+	 * count, none, or a failure — after the `onRowReady` its count
+	 * fired, if any. A Continue card waits for it before it asks where
+	 * it goes ($lib/history/checked-rows.svelte). Not fired for a row
+	 * that was not probed: unmatched, turned away by `shouldProbe`, or
+	 * left queued when the load's signal aborted.
 	 */
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
 	/**
@@ -115,8 +119,9 @@ export interface ContinueWatchingLoaderDeps {
  *   4. Probes drain through a bounded worker pool (default 4
  *      concurrent). A probe that lands WITH a count fires a second
  *      onRowReady(match, count) so the cap tightens; a countless or
- *      failed probe adds nothing the card doesn't already have and
- *      stays silent — the card keeps its fallback cap either way.
+ *      failed probe fires no second onRowReady — the card keeps its
+ *      fallback cap. Either way onRowChecked(match) then says the
+ *      row's check has landed.
  *
  * The returned `{matches, playableCounts}` is the cumulative view,
  * useful for callers that don't want to track callbacks (tests, the
@@ -129,7 +134,8 @@ export interface ContinueWatchingLoaderDeps {
  *   - getMode rejects → defaults to `sub`, same fallback the page
  *     uses today.
  *   - probe rejects or returns null/null-count → no second
- *     callback; per-card cap keeps the match.episode_count fallback
+ *     onRowReady, only onRowChecked; per-card cap keeps the
+ *     match.episode_count fallback
  *     through the page's `resumeCap(playableCount,
  *     match.episode_count, airing)`, which still stops an airing show
  *     at its aired count.
@@ -216,6 +222,8 @@ export async function loadContinueWatchingState(
 				finalizeRow(job.entry.id, job.match, count, approximate);
 				unconfirmed.record(job.entry.id, job.match, approximate);
 			}
+			// The page is gone: nobody waits on the row's check.
+			if (!signal.aborted) deps.onRowChecked?.(job.entry.id, job.match);
 			pendingProbes--;
 			maybeFinishLoad();
 		}
