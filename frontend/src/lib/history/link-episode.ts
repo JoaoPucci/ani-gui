@@ -93,12 +93,12 @@ export class OfferEpisode {
 
 	/** {@link now} as the picker's words draw it: while the answer to
 	 *  the question asked now lapsed and is asked again, the last one
-	 *  ($lib/availability/steps-book `lapsed`); none once that fails, as
+	 *  ($lib/availability/steps-book `shown`); none once that fails, as
 	 *  when the backend cannot be asked, nor for an answer to a question
 	 *  no longer asked. What an action reads stays {@link now}. */
 	#drawn(shown: Shown): number | undefined {
 		if (shown !== null) return this.now(shown);
-		return (this.#steps.now('offer') ?? this.#steps.lapsed('offer'))?.resume.episode;
+		return this.#steps.shown('offer')?.resume.episode;
 	}
 
 	/** The video {@link now} starts for `offer`, as the picker's words

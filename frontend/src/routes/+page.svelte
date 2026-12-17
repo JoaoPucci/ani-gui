@@ -190,7 +190,7 @@
 	import { createCardRelink } from '$lib/history/card-relink';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
-	import { continueAsk, continueAsks, drawnMatch } from '$lib/history/continue-ask';
+	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
 	import {
@@ -1305,18 +1305,22 @@
 	// A kept position a row's re-read moved: whether an episode was left
 	// part-way is read from the positions, which are not reactive.
 	let positionsMoved = $state(0);
-	$effect(() => {
+	// The question for each matched card, which the book is handed and
+	// each card draws the answer to: one record, so a card never draws
+	// for a question other than the one asked.
+	const cardAsks = $derived.by(() => {
 		void positionsMoved;
-		cardSteps.update(
-			continueAsks(
-				dedupedHistory,
-				historyMatches,
-				continueCaps(historyPlayableCounts, historyMatches, showOffers),
-				leftPartWay,
-				modeOf,
-				versionOf
-			)
+		return continueAsks(
+			dedupedHistory,
+			historyMatches,
+			continueCaps(historyPlayableCounts, historyMatches, showOffers),
+			leftPartWay,
+			modeOf,
+			versionOf
 		);
+	});
+	$effect(() => {
+		cardSteps.update(cardAsks);
 	});
 	// A click on a card that cannot be played right now: its show is
 	// checked again past what is kept, and the card plays at once when
@@ -1932,22 +1936,9 @@
 			)}
 			<!-- Where the card's click goes, as the backend answers for the card
 			     as it reads now ($lib/availability/steps-book.svelte). -->
-			{@const nextEpisode = match
-				? (cardSteps.draw(
-						entry.id,
-						continueAsk(
-							entry,
-							match.id,
-							continueCap(
-								showOffers,
-								match.id,
-								historyPlayableCounts[entry.id] ?? match.episode_count ?? null
-							),
-							leftPartWay,
-							modeOf,
-							versionOf
-						)
-					)?.resume.episode ?? null)
+			{@const cardAsk = match ? cardAsks[entry.id] : undefined}
+			{@const nextEpisode = cardAsk
+				? (cardSteps.draw(entry.id, cardAsk)?.resume.episode ?? null)
 				: null}
 			{@const offered = nextEpisode}
 			<!-- The episode wait is per offered episode, armed as the card
@@ -2051,13 +2042,16 @@
 					     the next show's page. -->
 					<HandoffCard {handoff} />
 				{:else if resumable && match}
+					<!-- Busy while its artwork or its episode line is a placeholder:
+					     the line waits for the answer to the card's question now,
+					     its artwork kept. -->
 					<button
 						type="button"
 						class="resume-card"
 						class:resume-card-busy={isResuming}
 						class:resume-card-held={held}
 						style="--accent: {accent};"
-						aria-busy={card.look === null || heldChecking}
+						aria-busy={card.look === null || card.text === null || heldChecking}
 						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>

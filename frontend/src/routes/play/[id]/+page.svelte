@@ -230,7 +230,7 @@
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
-	import { stepTakesPress } from '$lib/play/step-press';
+	import { stepTakesPress, stepsWaiting } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -2098,25 +2098,29 @@
 	// answers it for what the page holds ($lib/availability/steps-book):
 	// the episodes either side, among the listed extras and up to the
 	// ceiling, and whether each step is open. The buttons draw the
-	// latest answer; a step taken waits for the one for the episode
-	// playing now.
+	// answer to the question held now; a step taken waits for it.
 	const playerSteps = new StepsBook(askSteps);
 	onDestroy(() => playerSteps.end());
 	// The audio the question names: asked before the settings are read,
 	// it would name the sub for a viewer whose Settings say dub.
 	const stepsMode = $derived(stepsAudio(chosenAudio, switchedAudio, config, configRead));
+	// The player's question as it holds now; none before the audio is
+	// known.
+	const stepsAsk = $derived(
+		stepsMode === null
+			? null
+			: playerStepsAsk(stepsCap, extraEpisodes, episodeNum, {
+					kitsuId: id,
+					mode: stepsMode,
+					covers: coversTo,
+					// A copy other than the numbered one is stepped as without
+					// the files the sources keep.
+					version: servedCopy
+				})
+	);
 	$effect(() => {
-		if (stepsMode === null) return;
-		playerSteps.update({
-			player: playerStepsAsk(stepsCap, extraEpisodes, episodeNum, {
-				kitsuId: id,
-				mode: stepsMode,
-				covers: coversTo,
-				// A copy other than the numbered one is stepped as without
-				// the files the sources keep.
-				version: servedCopy
-			})
-		});
+		if (stepsAsk === null) return;
+		playerSteps.update({ player: stepsAsk });
 	});
 	// With the video sources on, kept as the copy this show was last
 	// served in, in its audio, for Continue and the show page's Play
@@ -2136,7 +2140,16 @@
 	// episode, name none, and say they could not check; a press asks
 	// again.
 	const stepsUnanswered = $derived(playerSteps.failed());
-	const around = $derived(stepsUnanswered ? undefined : playerSteps.of('player')?.around);
+	// Only the answer to the question held now: while another is out
+	// (the source's count landed, another episode, another audio), the
+	// buttons name no episode, rather than offer a step the answer before
+	// gave ($lib/availability/steps-book `draw`).
+	const around = $derived(
+		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.draw('player', stepsAsk)?.around
+	);
+	// Meanwhile they read dimmed, as a shut step does, and a press is
+	// still taken, and waits for that answer ($lib/play/step-press).
+	const stepsOut = $derived(stepsWaiting(stepsAsk !== null, stepsUnanswered, around !== undefined));
 	// The step whose press waits for where it goes, shown busy meanwhile.
 	const stepWait = new ClickWait<'previous' | 'next'>();
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -3763,7 +3776,7 @@
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		if (!stepTakesPress(hasPrev, stepsUnanswered, switchBusy)) return;
+		if (!stepTakesPress(hasPrev, stepsUnanswered || stepsOut, switchBusy)) return;
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -3778,7 +3791,8 @@
 		);
 	}
 	function onNext() {
-		if (!stepTakesPress(nextOpen, stepsUnanswered, switchBusy || airingIsPending)) return;
+		if (!stepTakesPress(nextOpen, stepsUnanswered || stepsOut, switchBusy || airingIsPending))
+			return;
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -4257,11 +4271,12 @@
 						if (isFullscreen) resetIdleTimer();
 					}
 					break;
+				// A single video draws no steps, and its keys take none.
 				case 'next':
-					onNext();
+					if (!singleVideo) onNext();
 					break;
 				case 'prev':
-					onPrev();
+					if (!singleVideo) onPrev();
 					break;
 				case 'fullscreen':
 					toggleFullscreen();
@@ -5125,8 +5140,9 @@
 						<button
 							type="button"
 							class="ep-btn"
+							class:ep-btn-pending={stepsOut}
 							onclick={onPrev}
-							disabled={!(hasPrev || stepsUnanswered) || switchBusy}
+							disabled={!(hasPrev || stepsUnanswered || stepsOut) || switchBusy}
 							aria-label={m.play_episode_nav_previous_aria_label()}
 							title={stepsUnanswered
 								? m.detail_ep_recheck_failed()
@@ -5165,8 +5181,9 @@
 						<button
 							type="button"
 							class="ep-btn"
+							class:ep-btn-pending={stepsOut}
 							onclick={onNext}
-							disabled={!(nextOpen || stepsUnanswered) || switchBusy || airingIsPending}
+							disabled={!(nextOpen || stepsUnanswered || stepsOut) || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={stepsUnanswered
 								? m.detail_ep_recheck_failed()
@@ -6134,13 +6151,24 @@
 			color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft);
 	}
-	.ep-btn:hover:not(:disabled) {
+	.ep-btn:hover:not(:disabled, .ep-btn-pending) {
 		border-color: var(--accent);
 		color: var(--bone-100);
 	}
 	.ep-btn:disabled {
 		opacity: 0.4;
 		cursor: not-allowed;
+	}
+	/* A step waiting for where it goes: its contents and edge dimmed as
+	   a shut one is, so it does not read open and then shut, while still
+	   taking a press. The button itself stays whole, so its focus ring
+	   does too. */
+	.ep-btn-pending {
+		cursor: progress;
+		border-color: color-mix(in oklab, var(--ink-300) 40%, transparent);
+	}
+	.ep-btn-pending > * {
+		opacity: 0.4;
 	}
 
 	/* Filled-accent current-episode pill — communicates "playing

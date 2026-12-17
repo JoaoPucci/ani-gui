@@ -55,7 +55,8 @@ export function isSingleVideo(
  *   - `replay` — multi-ep show, last episode reached → "Replay · Episode N"
  *   - `continue` — single-video show left part-way → "Continue"
  *   - `play` — multi-ep show whose history row is not read yet, or
- *     with history where Play goes is not yet answered → "Play"
+ *     with history where Play goes is not yet answered for what the
+ *     page holds now → "Play"
  *   - `unchecked` — multi-ep show with history, the backend could not
  *     be asked where Play goes → "Play", the page saying it could not
  *     check
@@ -125,30 +126,13 @@ export function computePlayLabel(args: {
 }
 
 /**
- * The label the button shows: the one computed, else, while where Play
- * goes is out, the last one it showed — so a history row landing or a
- * kept position changing does not blank the button for the moment the
- * backend takes to answer. Before any is known it reads a plain "Play",
- * naming no episode: a show with history may go anywhere, and the
- * episode is the backend's to say. A could-not-check label is not kept
- * once a new question is out, nor any label once the page shows
- * another show (`show`): it reads a plain "Play" again.
+ * What the button reads when {@link computePlayLabel} has no label: a
+ * plain "Play", naming no episode, busy. It never shows a label worked
+ * out from an answer to another question while the page's own is out:
+ * a show with history may go anywhere, and the episode is the
+ * backend's to say for what the page holds now.
  */
-export function heldLabel(): (
-	state: PlayLabelState | null,
-	show?: string | null
-) => PlayLabelState {
-	let last: PlayLabelState = { kind: 'play' };
-	let lastShow: string | null | undefined;
-	return (state, show) => {
-		// A label is held only for the show it was computed for, and
-		// could-not-check was said of a question: a new one is out.
-		if (show !== lastShow || last.kind === 'unchecked') last = { kind: 'play' };
-		lastShow = show;
-		if (state) last = state;
-		return last;
-	};
-}
+export const PLAIN_PLAY: PlayLabelState = { kind: 'play' };
 
 /**
  * The episode a label names: its number, or the first for the labels
