@@ -20,6 +20,8 @@ export interface LinkedCheckDeps {
 		signal: AbortSignal,
 		onSent?: () => void
 	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
+	/** `row` is to be checked anew. Not called yet. */
+	forget: (row: string) => void;
 	/** The audio the show is probed in. */
 	mode: (kitsuId: string) => Promise<'sub' | 'dub'>;
 	/** The page's: aborted once it is left. */

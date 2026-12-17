@@ -783,6 +783,7 @@
 			fetch: makeKeptFetchAvailability(checkAvailability, keepOffer),
 			mode: (kitsuId) => settingsPromise.then((c) => audioFor(kitsuId, pickAvailabilityMode(c))),
 			signal: pageReads.signal,
+			forget: (row) => checkedRows.forget(row),
 			publish: (row, m, count, approximate) => publishLoaderCap(row, m, count, approximate),
 			sent: (row) => checkedRows.start(row),
 			checked: (row, m) => (m ? rowChecked(row, m) : checkedRows.mark(row)),
