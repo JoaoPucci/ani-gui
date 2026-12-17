@@ -4527,34 +4527,39 @@
 					</div>
 				{/if}
 
-				<button
-					type="button"
-					class="ep-btn ep-toggle"
-					onclick={toggleAutoPlayNext}
-					aria-pressed={autoPlayNext}
-					aria-label={m.play_auto_play_aria_label()}
-					title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
-				>
-					<!-- The "Auto-play" label disambiguates from a skip/next
-					     control. Filled play+forward-bar when on (accent
-					     background); outlined and faded when off. -->
-					<svg class="ep-btn-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-						{#if autoPlayNext}
-							<path d="M5 4l9 8-9 8V4z" fill="currentColor" />
-							<rect x="16" y="4" width="2.5" height="16" rx="1" fill="currentColor" />
-						{:else}
-							<path
-								d="M5 4l9 8-9 8V4zm12 0v16"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.25"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/>
-						{/if}
-					</svg>
-					<span class="ep-btn-label">{m.play_auto_play_label()}</span>
-				</button>
+				{#if !singleVideo}
+					<!-- Auto-play decides the step at an episode's end, and a
+					     single video takes none: the switch is left out, the
+					     stored setting kept for the next series. -->
+					<button
+						type="button"
+						class="ep-btn ep-toggle"
+						onclick={toggleAutoPlayNext}
+						aria-pressed={autoPlayNext}
+						aria-label={m.play_auto_play_aria_label()}
+						title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
+					>
+						<!-- The "Auto-play" label disambiguates from a skip/next
+						     control. Filled play+forward-bar when on (accent
+						     background); outlined and faded when off. -->
+						<svg class="ep-btn-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							{#if autoPlayNext}
+								<path d="M5 4l9 8-9 8V4z" fill="currentColor" />
+								<rect x="16" y="4" width="2.5" height="16" rx="1" fill="currentColor" />
+							{:else}
+								<path
+									d="M5 4l9 8-9 8V4zm12 0v16"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.25"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							{/if}
+						</svg>
+						<span class="ep-btn-label">{m.play_auto_play_label()}</span>
+					</button>
+				{/if}
 
 				<div class="more-wrap">
 					<button
