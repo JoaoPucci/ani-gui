@@ -153,7 +153,7 @@ export class StepsBook {
 			});
 			if (then.then === 'stop') break;
 			// A lapsed answer whose own question failed again no longer
-			// answers its place ({@link lapsed}), nor, in any place, a
+			// answers its place ({@link shown}), nor, in any place, a
 			// viewer whose same question failed ({@link draw}); a failure
 			// for another place leaves it answering its own.
 			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null, askedBy(entries));
@@ -242,20 +242,15 @@ export class StepsBook {
 		return drawnFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
-	/** The steps for the viewer `id` from the answer drawn for the place
-	 *  the page holds now, once that answer lapsed and while its question
-	 *  is asked again: nothing once that fails, or that viewer's question
-	 *  failed in another place, nor for an answer to another place. */
-	lapsed(id: string): Steps | undefined {
-		return lapsedStepsFor(this.#answer, this.#wanted, id);
-	}
-
 	/** The steps a page draws for the viewer `id` from its own question:
-	 *  {@link now}, else, while that answer lapsed and the same question
-	 *  is asked again, the lapsed one ({@link lapsed}). Nothing for an
-	 *  answer to another question, while the one held now is out. */
+	 *  {@link now}, else, once the answer drawn for the place held now
+	 *  lapsed and while the same question is asked again, the lapsed one:
+	 *  none once that question fails, or that viewer's question failed in
+	 *  another place ($lib/availability/steps-lapsed `lapsedStepsFor`).
+	 *  Nothing for an answer to another question, while the one held now
+	 *  is out. */
 	shown(id: string): Steps | undefined {
-		return this.now(id) ?? this.lapsed(id);
+		return this.now(id) ?? lapsedStepsFor(this.#answer, this.#wanted, id);
 	}
 
 	/** Settles once no question is out, asking once more when the last
