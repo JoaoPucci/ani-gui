@@ -35,9 +35,10 @@ export interface RememberedCard {
 /** The cards' remembered final looks, kept across visits to Home. */
 export const sessionLooks = new Map<string, RememberedCard>();
 
-/** Whether the row is matched to another show than `pin` draws, one
- *  the card does not draw yet (a show still airing waits for its
- *  schedule): the pin no longer describes the card. */
+/** Whether the row is matched to another show than `pin` draws while
+ *  the card draws no match (a show still airing waiting for its
+ *  schedule, say, or a card waiting for where it goes): the pin no
+ *  longer describes the card. */
 function matchedAway(pin: Pin, inputs: LookInputs): boolean {
 	return (
 		inputs.match === undefined && inputs.known !== undefined && inputs.known !== pin.look.matchId
