@@ -716,6 +716,47 @@ describe('StepsBook.lapsed, across places', () => {
 	});
 });
 
+describe("StepsBook.draw, once a lapsed answer's question failed in another place", () => {
+	it('draws it for no viewer whose question failed with that place', async () => {
+		vi.useFakeTimers();
+		try {
+			const asks: { asks: StepsAsk[]; settle: (ok: boolean) => void }[] = [];
+			const ask = vi.fn(
+				(a: StepsAsk[]) =>
+					new Promise<Steps[]>((resolve, reject) => {
+						asks.push({
+							asks: a,
+							settle: (ok) =>
+								ok
+									? resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })))
+									: reject(new Error('down'))
+						});
+					})
+			);
+			const book = new StepsBook(ask);
+			// Place A: x at 5, y at 3, answered, saying to ask again in 30
+			// seconds.
+			book.update({ x: watched(5), y: watched(3) });
+			asks[0].settle(true);
+			await vi.advanceTimersByTimeAsync(0);
+			// y moves: place B, x unchanged, is asked; A lapses meanwhile.
+			book.update({ x: watched(5), y: watched(4) });
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(asks).toHaveLength(2);
+			expect(book.draw('x', watched(5))?.resume.episode).toBe(6);
+			// B fails, past its waits: x's question, asked in it, failed.
+			asks[1].settle(false);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.failed()).toBe(true);
+			expect(book.draw('x', watched(5))).toBeUndefined();
+			expect(book.draw('y', watched(4))).toBeUndefined();
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('StepsBook.failed', () => {
 	it('says the question for the place held now failed, and no longer once it is answered', async () => {
 		const { ask, asks } = gated();
