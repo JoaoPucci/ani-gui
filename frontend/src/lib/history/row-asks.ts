@@ -36,16 +36,19 @@ export interface RowAskDeps {
 	/** Aborted as the page goes. Given, a row's ask that failed is asked
 	 *  again after the longer pauses a page's questions are
 	 *  ($lib/availability/steps-later), until it is answered, a later
-	 *  ask for the row replaces it, the row is dropped, or the page has
-	 *  gone. */
+	 *  ask for the row replaces it, the row is dropped, the row is gone
+	 *  from `historyById` or names another show there, `present` says it
+	 *  is gone, or the page has gone. */
 	signal?: AbortSignal;
 	/** The rows the page holds, by id: a failed ask is asked again for
-	 *  the row as it reads now, and not for one gone from it. Omitted,
-	 *  the row as it was asked. */
+	 *  the row as it reads now, and not for one gone from it or naming
+	 *  another show (`kitsu_id`) than when it was asked. Omitted, the row
+	 *  as it was asked. */
 	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>>;
-	/** Whether the page still shows the row `entryId`, which the page's
-	 *  map of rows does not say for a row removed or cleared. Omitted,
-	 *  every row is shown. */
+	/** Whether the row `entryId` is still in the history the page reads,
+	 *  which its map of rows does not say for a row removed or cleared.
+	 *  A row folded into another card of its show is still in it.
+	 *  Omitted, every row is. */
 	present?: (entryId: string) => boolean;
 }
 

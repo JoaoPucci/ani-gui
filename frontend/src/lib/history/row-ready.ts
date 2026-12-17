@@ -5,12 +5,11 @@ import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
 
 export interface ContinueRowReadyDeps {
-	/** Snapshot of the current history list, keyed by entry id. The
-	 *  handler reads the entry to compute the row's kitsu target; a
-	 *  miss means the row rotated out under us (the page navigated
-	 *  away or history was refreshed), so the episode fetch is
-	 *  skipped — the state write is still safe (it just lands in a
-	 *  map the page no longer renders). */
+	/** The current history list, keyed by entry id. The handler reads
+	 *  the entry to compute the row's kitsu target; a miss means the row
+	 *  is not in the map, so the episode fetch is skipped. Home fills it
+	 *  as its history loads and reads again, and empties it only on the
+	 *  first load: a removed or cleared row stays in it (`present`). */
 	historyById: Map<string, HistoryEntry>;
 	/** IPC wrapper for `/api/kitsu/episodes/<id>?page=N`. Factored out
 	 *  so tests can supply a synchronous stub instead of mocking the
@@ -53,7 +52,8 @@ export interface ContinueRowReadyDeps {
 	 *  the choice at that play stands; else the one chosen ($lib/versions/served-copy
 	 *  `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
-	/** Whether the page still shows the row `entryId` ($lib/history/row-asks). */
+	/** Whether the row `entryId` is still in the history the page reads
+	 *  ($lib/history/row-asks). */
 	present?: (entryId: string) => boolean;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
@@ -122,7 +122,8 @@ export interface ContinueRowReadyHandler {
  *      nothing (a row waiting, unmatched or gone), is dropped. An ask
  *      the backend could not answer fetches nothing, and is asked
  *      again on the longer pauses until answered, replaced or dropped,
- *      while the page shows the row, as the page reads it then. The page read is the one
+ *      for the row as the page reads it then, while it is in the
+ *      history and names the same show. The page read is the one
  *      the answered episode falls on in the matched show's own
  *      numbering ($lib/history/row-target `pageOf`).
  *
