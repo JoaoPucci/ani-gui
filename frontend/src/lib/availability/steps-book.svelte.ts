@@ -205,14 +205,16 @@ export class StepsBook {
 
 	/** The steps drawn for the viewer `id`: the latest answer's, which
 	 *  may be for a place since changed. What the book holds, for its
-	 *  tests: a page draws through {@link now}, {@link shown} or
-	 *  {@link draw}, never this. */
+	 *  tests: a page draws through {@link now} or {@link drawAnswered},
+	 *  never this. */
 	of(id: string): Steps | undefined {
 		return this.#answer?.steps[id];
 	}
 
-	/** The steps a page draws for the viewer `id` whose place reads as
-	 *  `ask` now: those its reader answered for that place before, else
+	/** The steps for the viewer `id` whose place reads as `ask` now,
+	 *  lapsed answer included: no page draws through this, as none names
+	 *  an episode from a lapsed answer ({@link drawAnswered}). Those its
+	 *  reader answered for that place before, else
 	 *  the latest answer when it answers `ask` for that viewer (one kept
 	 *  no longer: it lapsed and is asked again, say). Nothing while the
 	 *  answer to `ask` is out: the latest answer to another question is
@@ -252,8 +254,10 @@ export class StepsBook {
 		return drawnFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
-	/** The steps a page draws for the viewer `id` from its own question:
-	 *  {@link now}, else, once the answer drawn for the place held now
+	/** The steps for the viewer `id` from the page's own question, lapsed
+	 *  answer included: no page draws through this, as none names an
+	 *  episode from a lapsed answer ({@link now}). {@link now}, else, once
+	 *  the answer drawn for the place held now
 	 *  lapsed and while the same question is asked again, the lapsed one:
 	 *  none once that question fails, or that viewer's question failed in
 	 *  another place ($lib/availability/steps-lapsed `lapsedStepsFor`).

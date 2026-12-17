@@ -91,34 +91,26 @@ export class OfferEpisode {
 		return this.now(null) === undefined ? asked : undefined;
 	}
 
-	/** {@link now} as the picker's words draw it: none while the answer
-	 *  to the question asked now lapsed and is asked again, as no page
-	 *  draws one from a lapsed answer, nor for an answer to a question no
-	 *  longer asked. */
-	#drawn(shown: Shown): number | undefined {
-		return this.now(shown);
-	}
-
-	/** The video {@link now} starts for `offer`, as the picker's words
-	 *  draw it ({@link #drawn}), its last episode as the surface reads it
-	 *  (`lastOf`, $lib/history/link-unit): its range and last episode
-	 *  when it holds several, none otherwise, with no offer or while no
-	 *  episode is drawn. */
+	/** The video {@link now} starts for `offer` (none from an answer that
+	 *  lapsed while it is asked again, as no page draws one), its last
+	 *  episode as the surface reads it (`lastOf`, $lib/history/link-unit):
+	 *  its range and last episode when it holds several, none otherwise,
+	 *  with no offer or while no episode is drawn. */
 	unit(
 		offer: LinkOffer | null,
 		shown: Shown,
 		lastOf?: (kitsuId: string, episode: number) => number | null
 	): PickerUnit {
-		const episode = offer ? this.#drawn(shown) : undefined;
+		const episode = offer ? this.now(shown) : undefined;
 		const last =
 			offer && episode !== undefined && lastOf ? lastOf(offer.current.id, episode) : null;
 		return pickerUnit(episode, last);
 	}
 
-	/** {@link now} as the picker names it ({@link #drawn}): empty while
-	 *  no answer is in, or when the surface could not say. */
+	/** {@link now} as the picker names it: empty while no answer is in,
+	 *  or when the surface could not say. */
 	label(shown: Shown): string {
-		const episode = this.#drawn(shown);
+		const episode = this.now(shown);
 		return episode === undefined ? '' : String(episode);
 	}
 
