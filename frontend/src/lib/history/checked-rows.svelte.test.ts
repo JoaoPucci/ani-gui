@@ -47,6 +47,20 @@ describe("CheckedRows' bound", () => {
 		}
 	});
 
+	it('clears the default bound of a row whose check landed, leaving no timer behind', () => {
+		vi.useFakeTimers();
+		try {
+			const rows = new CheckedRows();
+			rows.start('a');
+			expect(vi.getTimerCount()).toBe(1);
+			rows.mark('a');
+			expect(vi.getTimerCount()).toBe(0);
+			rows.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('gives a row up once its check has been out past the bound, and ends its waits', async () => {
 		const b = bounds();
 		const rows = new CheckedRows(b.after);
