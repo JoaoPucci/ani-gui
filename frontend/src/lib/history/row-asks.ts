@@ -39,10 +39,10 @@ export interface RowAskDeps {
 	 *  ask for the row replaces it, the row is dropped, or the page has
 	 *  gone. */
 	signal?: AbortSignal;
-	/** Whether the page still holds `entry` as the row `entryId`: a row
-	 *  read again, or gone from the history, is not asked again for what
-	 *  it was. Omitted, every row is held. */
-	holds?: (entryId: string, entry: Pick<HistoryEntry, 'ep_no'>) => boolean;
+	/** The rows the page holds, by id: a row read again, or gone from
+	 *  the history, is not asked again for what it was. Omitted, every
+	 *  row is held. */
+	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no'>>;
 }
 
 /** One ask for a row's card, and `drop`, which ends whatever the row
@@ -108,7 +108,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 				if (nextEpisode === undefined)
 					again.set(entryId, () => {
 						if (latest.get(entryId) !== call) return;
-						if (deps.holds?.(entryId, entry) === false) return;
+						if (deps.historyById && deps.historyById.get(entryId) !== entry) return;
 						ask(entryId, entry, match, playableCount, then);
 					});
 				else again.delete(entryId);

@@ -167,10 +167,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	const placed = new Set<string>();
 	// Where the card goes, as the backend answers for the row at the
 	// card's cap, and the pages it reads for it ($lib/history/row-asks).
-	const targetOf = createRowAsks({
-		...deps,
-		holds: (entryId, entry) => deps.historyById.get(entryId) === entry
-	});
+	const targetOf = createRowAsks(deps);
 	// The page after the card's episode, for a card the aired count
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read
