@@ -52,7 +52,7 @@ import {
 import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
-import { afterQuestion, answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
+import { answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -147,11 +147,6 @@ export class StepsBook {
 				drawn: this.#answer
 			});
 			if (then.then === 'stop') break;
-			// A lapsed answer whose own question failed again no longer
-			// answers its place, nor, in any place, a viewer whose same
-			// question failed ({@link draw}); a failure for another place
-			// leaves it answering its own.
-			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null, askedBy(entries));
 			this.#failed = then.then === 'failed';
 			if (then.then === 'failed') {
 				this.#failedFor = asked.key;
@@ -182,10 +177,10 @@ export class StepsBook {
 		this.#lapse.drawn(answer);
 	}
 
-	/** The answer drawn has lapsed: its question is asked again. It stays
-	 *  drawn until the new one lands, and is marked lapsed whatever place
-	 *  the page holds now: a page that comes back to its place asks again
-	 *  rather than take it as held. */
+	/** The answer drawn has lapsed: its question is asked again. It is
+	 *  held, marked lapsed, until the new one lands, whatever place the
+	 *  page holds now: no page draws from it meanwhile, and a page that
+	 *  comes back to its place asks again rather than take it as held. */
 	#lapsed(drawn: Answer): void {
 		this.#answer = lapse(drawn);
 		this.#start();
@@ -205,29 +200,18 @@ export class StepsBook {
 		return this.#answer?.steps[id];
 	}
 
-	/** The steps for the viewer `id` whose place reads as `ask` now,
-	 *  lapsed answer included: no page draws through this, as none names
-	 *  an episode from a lapsed answer ({@link drawAnswered}). Those its
-	 *  reader answered for that place before, else
-	 *  the latest answer when it answers `ask` for that viewer (one kept
-	 *  no longer: it lapsed and is asked again, say). Nothing while the
+	/** The steps for the viewer `id` whose place reads as `ask` now:
+	 *  those its reader answered for that place before, else the latest
+	 *  answer when it answers `ask` for that viewer. Nothing while the
 	 *  answer to `ask` is out: the latest answer to another question is
-	 *  never drawn for it. The latest answer is read either way, so a
-	 *  drawing follows every answer that lands even when its place is
-	 *  read from what is not reactive, and one the reader gave before is
-	 *  drawn in the same turn the place changes, before the change
-	 *  reaches {@link update}. */
-	draw(id: string, ask: StepsAsk): Steps | undefined {
-		const key = JSON.stringify(ask);
-		const latest = answeredFor(this.#answer, id, key);
-		return keptFor(this.#kept, ask) ?? latest;
-	}
-
-	/** {@link draw}, for a page that names nothing from a lapsed answer:
-	 *  nothing while the answer it would draw has lapsed and its question
-	 *  is asked again, so nothing it names is taken back if that fails. */
+	 *  never drawn for it, nor one that lapsed and is asked again, so
+	 *  nothing a page names is taken back if that fails. The latest
+	 *  answer is read either way, so a drawing follows every answer that
+	 *  lands even when its place is read from what is not reactive, and
+	 *  one the reader gave before is drawn in the same turn the place
+	 *  changes, before the change reaches {@link update}. */
 	drawAnswered(id: string, ask: StepsAsk): Steps | undefined {
-		const latest = answeredFor(this.#answer, id, JSON.stringify(ask), false);
+		const latest = answeredFor(this.#answer, id, JSON.stringify(ask));
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 

@@ -59,9 +59,9 @@ describe('StepsBook', () => {
 		book.update({ a: watched(6) });
 		expect(book.of('a')?.resume.episode).toBe(6);
 		expect(book.now('a')).toBeUndefined();
-		expect(book.draw('a', watched(6))).toBeUndefined();
+		expect(book.drawAnswered('a', watched(6))).toBeUndefined();
 		// It still answers the question it was asked.
-		expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+		expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
 		const acted = book.when('a');
 		asks[1].answer(true);
 		expect((await acted)?.resume.episode).toBe(7);
@@ -261,7 +261,7 @@ describe('StepsBook', () => {
 		// The answer for 9 is older than the one drawn: it is kept for
 		// its place, and not drawn.
 		expect(book.of('a')?.resume.episode).toBe(6);
-		expect(book.draw('a', watched(9))?.resume.episode).toBe(10);
+		expect(book.drawAnswered('a', watched(9))?.resume.episode).toBe(10);
 		await vi.waitFor(() => expect(asks).toHaveLength(3));
 		asks[2].answer(true);
 		await book.settled();
@@ -445,16 +445,16 @@ describe('StepsBook', () => {
 		first.update({ a: watched(5) });
 		await first.settled();
 		const book = new StepsBook(ask);
-		expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
-		expect(book.draw('a', watched(6))).toBeUndefined();
+		expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
+		expect(book.drawAnswered('a', watched(6))).toBeUndefined();
 		book.update({ a: watched(6) });
 		await book.settled();
-		expect(book.draw('a', watched(6))?.resume.episode).toBe(7);
+		expect(book.drawAnswered('a', watched(6))?.resume.episode).toBe(7);
 		// Not answered for the place it reads as now: nothing, not the
 		// latest answer, which is another question's.
-		expect(book.draw('a', watched(8))).toBeUndefined();
+		expect(book.drawAnswered('a', watched(8))).toBeUndefined();
 		const other = new StepsBook((a) => Promise.resolve(fakeSteps(a)));
-		expect(other.draw('a', watched(5))).toBeUndefined();
+		expect(other.drawAnswered('a', watched(5))).toBeUndefined();
 	});
 
 	it("draws the latest answer only for the viewer's question it answered", async () => {
@@ -473,12 +473,12 @@ describe('StepsBook', () => {
 		// can say anything.
 		factsSeen('draw-own-question');
 		book.update({ a: watched(8), b: watched(2) });
-		expect(book.draw('a', watched(8))).toBeUndefined();
-		expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
-		expect(book.draw('b', watched(2))?.resume.episode).toBe(3);
+		expect(book.drawAnswered('a', watched(8))).toBeUndefined();
+		expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
+		expect(book.drawAnswered('b', watched(2))?.resume.episode).toBe(3);
 		asks[1].settle();
 		await book.settled();
-		expect(book.draw('a', watched(8))?.resume.episode).toBe(9);
+		expect(book.drawAnswered('a', watched(8))?.resume.episode).toBe(9);
 	});
 });
 
@@ -501,7 +501,7 @@ describe('StepsBook and an answer that says when to ask again', () => {
 			expect(ask).toHaveBeenCalledTimes(1);
 			vi.setSystemTime(1_000_000 + 60_000);
 			const later = new StepsBook(ask);
-			expect(later.draw('a', watched(5))).toBeUndefined();
+			expect(later.drawAnswered('a', watched(5))).toBeUndefined();
 			later.update({ a: watched(5) });
 			await later.settled();
 			expect(ask).toHaveBeenCalledTimes(2);
@@ -594,7 +594,7 @@ describe('StepsBook drawing an answer that says when to ask again', () => {
 });
 
 describe('StepsBook.drawAnswered', () => {
-	it('draws as draw does, but nothing from an answer that lapsed while it is asked again', async () => {
+	it('draws nothing from an answer that lapsed while it is asked again, and the new one once in', async () => {
 		vi.useFakeTimers();
 		try {
 			let calls = 0;
@@ -609,9 +609,8 @@ describe('StepsBook.drawAnswered', () => {
 			book.update({ a: watched(5) });
 			await vi.advanceTimersByTimeAsync(0);
 			expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
-			// Lapsed and asked again: draw still draws it, this draws nothing.
+			// Lapsed and asked again: nothing.
 			await vi.advanceTimersByTimeAsync(30_000);
-			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
 			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
 			// Answered again: drawn.
 			held!();
@@ -624,8 +623,8 @@ describe('StepsBook.drawAnswered', () => {
 	});
 });
 
-describe('StepsBook.draw, once its answer lapsed', () => {
-	it('keeps the answer drawn for the place held now once it lapsed, and none for another place', async () => {
+describe('StepsBook.drawAnswered, once its answer lapsed', () => {
+	it('draws nothing from the answer for the place held now once it lapsed, nor for another place', async () => {
 		vi.useFakeTimers();
 		try {
 			let calls = 0;
@@ -640,24 +639,23 @@ describe('StepsBook.draw, once its answer lapsed', () => {
 			await vi.advanceTimersByTimeAsync(0);
 			// Answered and current: the answer itself.
 			expect(book.now('a')?.resume.episode).toBe(6);
-			expect(book.draw('a', watched(5))).toBe(book.now('a'));
-			// Lapsed and asked again: the answer for this place stays while
-			// the question is out.
+			expect(book.drawAnswered('a', watched(5))).toBe(book.now('a'));
+			// Lapsed and asked again: nothing while the question is out.
 			let held!: () => void;
 			ask.mockImplementationOnce(
 				() => new Promise<Steps[]>((_, reject) => (held = () => reject(new Error('down'))))
 			);
 			await vi.advanceTimersByTimeAsync(30_000);
 			expect(book.now('a')).toBeUndefined();
-			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
-			// Failed again: it is no longer the answer for this place.
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
+			// Failed again: still nothing.
 			held();
 			await vi.advanceTimersByTimeAsync(0);
-			expect(book.draw('a', watched(5))).toBeUndefined();
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
 			// Another place: the lapsed answer is not its answer.
 			book.update({ a: watched(7) });
 			await vi.advanceTimersByTimeAsync(0);
-			expect(book.draw('a', watched(7))).toBeUndefined();
+			expect(book.drawAnswered('a', watched(7))).toBeUndefined();
 			book.end();
 		} finally {
 			vi.useRealTimers();
@@ -665,8 +663,8 @@ describe('StepsBook.draw, once its answer lapsed', () => {
 	});
 });
 
-describe("StepsBook.draw, for the page's own question", () => {
-	it("is the answer to the page's own question, lapsed or not, and none while another is out", async () => {
+describe("StepsBook.drawAnswered, for the page's own question", () => {
+	it("is the answer to the page's own question, none once it lapsed, and none while another is out", async () => {
 		vi.useFakeTimers();
 		try {
 			const asks: { settle: () => void }[] = [];
@@ -680,23 +678,23 @@ describe("StepsBook.draw, for the page's own question", () => {
 			);
 			const book = new StepsBook(ask);
 			book.update({ a: watched(5) });
-			expect(book.draw('a', watched(5))).toBeUndefined();
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
 			asks[0].settle();
 			await vi.advanceTimersByTimeAsync(0);
-			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
-			// Lapsed, the same question asked again: still its answer.
+			expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
+			// Lapsed, the same question asked again: none.
 			await vi.advanceTimersByTimeAsync(30_000);
 			expect(asks).toHaveLength(2);
 			expect(book.now('a')).toBeUndefined();
-			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
 			// Another question out: none, not the answer before.
 			book.update({ a: watched(8) });
-			expect(book.draw('a', watched(8))).toBeUndefined();
+			expect(book.drawAnswered('a', watched(8))).toBeUndefined();
 			asks[1].settle();
 			await vi.advanceTimersByTimeAsync(0);
 			asks[2].settle();
 			await vi.advanceTimersByTimeAsync(0);
-			expect(book.draw('a', watched(8))?.resume.episode).toBe(9);
+			expect(book.drawAnswered('a', watched(8))?.resume.episode).toBe(9);
 			book.end();
 		} finally {
 			vi.useRealTimers();
@@ -704,8 +702,8 @@ describe("StepsBook.draw, for the page's own question", () => {
 	});
 });
 
-describe('StepsBook.draw, a lapsed answer across places', () => {
-	it('is no answer for another place, and a failure for another place leaves it for its own', async () => {
+describe('StepsBook.drawAnswered, a lapsed answer across places', () => {
+	it('is no answer for another place, nor for its own once back there and asked again', async () => {
 		vi.useFakeTimers();
 		try {
 			const asks: { asks: StepsAsk[]; settle: (ok: boolean) => void }[] = [];
@@ -729,16 +727,19 @@ describe('StepsBook.draw, a lapsed answer across places', () => {
 			// The page moves to B (8), whose question is out, and A lapses.
 			book.update({ a: watched(8) });
 			await vi.advanceTimersByTimeAsync(30_000);
-			expect(book.draw('a', watched(8))).toBeUndefined();
+			expect(book.drawAnswered('a', watched(8))).toBeUndefined();
 			// B's question fails: a failure for B, not for A.
 			asks[1].settle(false);
 			await vi.advanceTimersByTimeAsync(0);
-			// Back at A, asked again: A's lapsed answer holds while that is
-			// out.
+			// Back at A, asked again: nothing while that is out, then A's
+			// new answer.
 			book.update({ a: watched(5) });
 			await vi.advanceTimersByTimeAsync(0);
 			expect(asks.at(-1)?.asks[0].last_watched).toBe(5);
-			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
+			asks.at(-1)!.settle(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
 			book.end();
 		} finally {
 			vi.useRealTimers();
@@ -746,8 +747,8 @@ describe('StepsBook.draw, a lapsed answer across places', () => {
 	});
 });
 
-describe("StepsBook.draw, once a lapsed answer's question failed in another place", () => {
-	it('draws it for no viewer whose question failed with that place', async () => {
+describe("StepsBook.drawAnswered, once a lapsed answer's question failed in another place", () => {
+	it('draws it for no viewer, whether its question failed there or not', async () => {
 		vi.useFakeTimers();
 		try {
 			const asks: { asks: StepsAsk[]; settle: (ok: boolean) => void }[] = [];
@@ -773,18 +774,22 @@ describe("StepsBook.draw, once a lapsed answer's question failed in another plac
 			book.update({ x: watched(5), y: watched(4) });
 			await vi.advanceTimersByTimeAsync(30_000);
 			expect(asks).toHaveLength(2);
-			expect(book.draw('x', watched(5))?.resume.episode).toBe(6);
+			expect(book.drawAnswered('x', watched(5))).toBeUndefined();
 			// B fails, past its waits: x's question, asked in it, failed.
 			asks[1].settle(false);
 			await vi.advanceTimersByTimeAsync(0);
 			expect(book.failed()).toBe(true);
-			expect(book.draw('x', watched(5))).toBeUndefined();
-			expect(book.draw('y', watched(4))).toBeUndefined();
-			// Back at A, asked again: the lapsed answer still answers y's
-			// question there, which did not fail, and not x's, which did.
+			expect(book.drawAnswered('x', watched(5))).toBeUndefined();
+			expect(book.drawAnswered('y', watched(4))).toBeUndefined();
+			// Back at A, asked again: neither y's question there, which did
+			// not fail, nor x's, which did, until answered.
 			book.update({ x: watched(5), y: watched(3) });
-			expect(book.draw('y', watched(3))?.resume.episode).toBe(4);
-			expect(book.draw('x', watched(5))).toBeUndefined();
+			expect(book.drawAnswered('y', watched(3))).toBeUndefined();
+			expect(book.drawAnswered('x', watched(5))).toBeUndefined();
+			asks.at(-1)!.settle(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.drawAnswered('y', watched(3))?.resume.episode).toBe(4);
+			expect(book.drawAnswered('x', watched(5))?.resume.episode).toBe(6);
 			book.end();
 		} finally {
 			vi.useRealTimers();
@@ -853,7 +858,7 @@ describe('StepsBook.failed', () => {
 			// The answer lapses, and its question is out again.
 			await vi.advanceTimersByTimeAsync(30_000);
 			expect(calls).toBe(3);
-			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
 			expect(book.failed()).toBe(false);
 			book.end();
 		} finally {

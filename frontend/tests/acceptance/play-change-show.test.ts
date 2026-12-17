@@ -928,9 +928,9 @@ describe('switching to the pick', () => {
 		);
 		button(m.play_link_switch_now(), dialog()!)!.click();
 		await until(() => pickPlay() !== undefined, 'the play of the pick');
-		// `draw` reads what is kept, asking nothing.
+		// `drawAnswered` reads what is kept, asking nothing.
 		const answered = () =>
-			new StepsBook(askSteps).draw('player', {
+			new StepsBook(askSteps).drawAnswered('player', {
 				cap: null,
 				extras: [],
 				playing: 11,

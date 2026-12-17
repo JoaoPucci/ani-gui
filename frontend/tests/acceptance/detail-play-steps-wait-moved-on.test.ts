@@ -262,10 +262,10 @@ describe('detail route — a Play click waiting for where it goes', () => {
 		await until(() => continueButton() !== null, 'the Continue button');
 		continueButton()!.click();
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
-		// `draw` reads what is kept, asking nothing.
+		// `drawAnswered` reads what is kept, asking nothing.
 		await until(
 			() =>
-				new StepsBook(askSteps).draw('player', {
+				new StepsBook(askSteps).drawAnswered('player', {
 					cap: null,
 					extras: [],
 					playing: 13,

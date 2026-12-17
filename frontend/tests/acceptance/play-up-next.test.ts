@@ -1671,7 +1671,7 @@ describe('watch route — the steps buttons across a switch', () => {
 		const fromSix = () => asked.find((a) => a.playing === 6);
 		await until(() => fromSix() !== undefined, 'the question from episode 6');
 		await until(
-			() => new StepsBook(askSteps).draw('player', fromSix()!) !== undefined,
+			() => new StepsBook(askSteps).drawAnswered('player', fromSix()!) !== undefined,
 			'the answer from episode 6'
 		);
 		// From here on the backend answers no new question.

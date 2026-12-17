@@ -67,9 +67,9 @@ import { askSteps } from '../../src/lib/availability/steps-ask';
  *  once: what its opener asked is kept for the reader the player asks
  *  through. */
 function answeredAtOnce(episode: number): boolean {
-	// `draw` reads what is kept, asking nothing.
+	// `drawAnswered` reads what is kept, asking nothing.
 	return (
-		new StepsBook(askSteps).draw('player', {
+		new StepsBook(askSteps).drawAnswered('player', {
 			cap: null,
 			extras: [],
 			playing: episode,
