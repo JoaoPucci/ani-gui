@@ -145,6 +145,40 @@ describe('continueAsks', () => {
 		expect([asks.r1.cap, asks.r2.cap, asks.r3]).toEqual([11, 7, undefined]);
 	});
 
+	it("raises the show's count for a card with no playable count, as its click does", () => {
+		// The show's check counted nothing, but says 5–11 play past 4,
+		// Kitsu's count: the card asks on through them, as its click asks.
+		const raise = (kitsuId: string, cap: number | null) =>
+			kitsuId === 'k1' && cap === 4 ? 11 : cap;
+		const asks = continueAsks(
+			[row('r1', '4')],
+			{ r1: show('k1', 4) },
+			{},
+			() => false,
+			undefined,
+			undefined,
+			undefined,
+			raise
+		);
+		expect(asks.r1.cap).toBe(11);
+	});
+
+	it('stops a raised count at the aired count, whichever count it raised', () => {
+		const raise = (_: string, cap: number | null) => (cap === null ? null : cap + 4);
+		const aired = { aired: 6, next_episode: 7, next_airing_at: null, upcoming: [] };
+		const asks = continueAsks(
+			[row('a', '4'), row('b', '4')],
+			{ a: show('k1', 4), b: show('k2', 24) },
+			{ b: 4 },
+			() => false,
+			undefined,
+			undefined,
+			() => aired,
+			raise
+		);
+		expect([asks.a.cap, asks.b.cap]).toEqual([6, 6]);
+	});
+
 	it("reads a row's count as its own, whatever its id", () => {
 		const rows = [row('__proto__', '1'), row('constructor', '1')];
 		const matches = Object.fromEntries([

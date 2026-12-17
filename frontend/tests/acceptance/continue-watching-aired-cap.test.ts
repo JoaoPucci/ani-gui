@@ -448,4 +448,14 @@ describe('a Continue card for a show still airing, its check holding episodes ba
 		await until(() => offers(6), 'the card to name episode 6');
 		expect(card()?.classList.contains('resume-card-held')).toBe(true);
 	});
+
+	it("names the held episode its click plays when the check counted nothing, on from the show's count", async () => {
+		// The check counts nothing, but holds 6–8 back past the anime
+		// database's 5; 7 have aired. The card asks on from 5 through the
+		// held run, as its click does, and both name 6.
+		await mountRow({ watched: 5, aired: 7, probed: null, announced: 5, held: { from: 6, to: 8 } });
+		await until(() => offers(6), 'the card to name episode 6');
+		expect([...offered]).not.toContain(5);
+		expect(card()?.classList.contains('resume-card-held')).toBe(true);
+	});
 });
