@@ -17,8 +17,8 @@
  * keeps its artwork and the show it names ($lib/history/look-book) —
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
- * way. A check is out for at most a bound from when it is sent
- * ($lib/availability/check-bound, past the backend's own deadline): past it
+ * way. A row waits for its check a bound from when it is sent
+ * ($lib/availability/check-bound, which says what it covers): past it
  * the row is given up, and its card says it could not check, its
  * artwork kept, until the check lands. The show page bounds its own
  * lookup with the same class, its one row the lookup. The card's click
