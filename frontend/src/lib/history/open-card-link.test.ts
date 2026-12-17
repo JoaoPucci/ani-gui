@@ -49,8 +49,7 @@ describe('openCardLink', () => {
 		const asked = new Promise<number>((r) => (answer = r));
 		const { deps, log } = world(true);
 		// The reader as Home's pill hands it: one that waits for the answer.
-		const reader = (() => asked) as unknown as () => number | null;
-		const opening = openCardLink('row-1', '42', reader, deps);
+		const opening = openCardLink('row-1', '42', () => asked, deps);
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(log.some((l) => l.startsWith('start:'))).toBe(false);
@@ -64,8 +63,7 @@ describe('openCardLink', () => {
 		const asked = new Promise<number>((r) => (answer = r));
 		let busy = false;
 		const { deps, log } = world(true, () => busy);
-		const reader = (() => asked) as unknown as () => number | null;
-		const opening = openCardLink('row-1', '42', reader, deps);
+		const opening = openCardLink('row-1', '42', () => asked, deps);
 		await Promise.resolve();
 		await Promise.resolve();
 		busy = true;
