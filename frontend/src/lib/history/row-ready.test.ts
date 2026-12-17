@@ -718,6 +718,36 @@ describe('makeContinueRowReadyHandler — a failed ask for a row read anew', () 
 		expect(spy.calls.setEpisode).toEqual([]);
 	});
 
+	it('asks a failed ask no more once a later ask for the row is out', async () => {
+		vi.useFakeTimers();
+		try {
+			const entry = makeEntry('h1', '5', 'Show');
+			const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			let asked = 0;
+			let land!: () => void;
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: (asks) => {
+					asked += 1;
+					if (asked === 1) return Promise.reject(new Error('sidecar gone'));
+					// The later ask stays out until the pause has passed.
+					return new Promise<Steps[]>((r) => (land = () => void askFakeSteps(asks).then(r)));
+				},
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			handle.retarget('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(asked).toBe(2);
+			land();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(spy.calls.setEpisode).toEqual([['h1', makeKitsuEpisode(6)]]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks nothing again for a row no longer in the history', async () => {
 		vi.useFakeTimers();
 		try {
