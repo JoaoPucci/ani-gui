@@ -227,6 +227,14 @@ export class StepsBook {
 		return lapsedFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
+	/** The steps a page draws for the viewer `id` from its own question:
+	 *  {@link now}, else, while that answer lapsed and the same question
+	 *  is asked again, the lapsed one ({@link lapsed}). Nothing for an
+	 *  answer to another question, while the one held now is out. */
+	shown(id: string): Steps | undefined {
+		return this.now(id) ?? this.lapsed(id);
+	}
+
 	/** Settles once no question is out, asking once more when the last
 	 *  answer failed: `now` then answers for the page as it is, or,
 	 *  when that failed too, with nothing. */

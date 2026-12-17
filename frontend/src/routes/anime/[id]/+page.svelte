@@ -96,7 +96,6 @@
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
-	import { heldMark, type KeptMark } from '$lib/detail/held-mark';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import {
@@ -155,7 +154,12 @@
 	import { askedCopy } from '$lib/versions/served-copy';
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
-	import { computePlayLabel, heldLabel, isSingleVideo, labelEpisode } from '$lib/detail/play-label';
+	import {
+		computePlayLabel,
+		isSingleVideo,
+		labelEpisode,
+		PLAIN_PLAY
+	} from '$lib/detail/play-label';
 	import { playAsks } from '$lib/detail/play-asks';
 	import { playFailureHeadline, playLabelText } from '$lib/detail/unit-words';
 	import { isMusicSubtype } from '$lib/history/resolve';
@@ -1813,57 +1817,42 @@
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
 	 *  from the resume entry and the backend's answer, and a plain
 	 *  "Play" while either is not in or the answer could not be had. */
-	// While the answer for the page as it is now is out, the button keeps
-	// the label it had ($lib/detail/play-label).
-	const holdLabel = heldLabel();
+	// Named only from the answer to the question the page holds now, or
+	// while that answer lapsed and the same question is asked again, the
+	// one it had: while a question with other inputs is out (another
+	// audio, count or history row), Play reads a plain "Play", busy, and
+	// names nothing from the answer before ($lib/availability/steps-book
+	// `shown`).
 	const playState = $derived(
-		holdLabel(
-			computePlayLabel({
-				isSingleVideo: singleVideo,
-				resumeEntry,
-				defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
-				// Past its short waits, the question could not be asked: Play
-				// says it could not check, naming no episode.
-				unanswered: pageSteps.failed(),
-				historyUnread: !resumeRead,
-				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
-				// The video Play opens, named as one where it holds several,
-				// as its tile is ($lib/detail/unit-words).
-				unitLast: (episode) => joinStartingAt(episode, offered)?.last ?? null
-			}),
-			// Keyed to the show the label is computed from, which turns
-			// with `detail` after the route's id has, as the mark is.
-			detail?.id ?? null
-		)
+		computePlayLabel({
+			isSingleVideo: singleVideo,
+			resumeEntry,
+			defaultEpisode: pageSteps.shown('page')?.resume.episode ?? null,
+			// Past its short waits, the question could not be asked: Play
+			// says it could not check, naming no episode.
+			unanswered: pageSteps.failed(),
+			historyUnread: !resumeRead,
+			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
+			// The video Play opens, named as one where it holds several,
+			// as its tile is ($lib/detail/unit-words).
+			unitLast: (episode) => joinStartingAt(episode, offered)?.last ?? null
+		}) ?? PLAIN_PLAY
 	);
 	const playLabel = $derived(playLabelText(playState));
 
 	/** Whether the episode Play names cannot be played right now: drawn
 	 *  on the button as its tile draws it, and checked again on a click.
-	 *  Read from the label the button shows, so the mark stays with the
-	 *  words while where Play goes is asked again. */
-	// While the row for the audio now asked is out, the mark stays as
-	// the label does ($lib/detail/held-mark). Keyed to the show the row
-	// is for, which turns with `detail` after the route's id has.
-	let keptMark: KeptMark | null = null;
+	 *  Read from the label the button shows and the row now in, so the
+	 *  mark is never one worked out for another audio's row or another
+	 *  answer: a label that names no episode yet marks none. */
 	const playHeld = $derived.by(() => {
-		const mark = heldMark(
-			keptMark,
-			detail?.id ?? null,
-			knownRow !== UNKNOWN_ROW,
-			// A label that names no episode yet marks none.
-			() => {
-				const named = labelEpisode(playState);
-				return (
-					sourcesOn &&
-					!playUnaired &&
-					named !== null &&
-					beyondOffered(named, playableEpisodeCount, offered)
-				);
-			}
+		const named = labelEpisode(playState);
+		return (
+			sourcesOn &&
+			!playUnaired &&
+			named !== null &&
+			beyondOffered(named, playableEpisodeCount, offered)
 		);
-		keptMark = mark.kept;
-		return mark.held;
 	});
 
 	async function startPlay(ep: number, place?: number, asked?: 'sub') {

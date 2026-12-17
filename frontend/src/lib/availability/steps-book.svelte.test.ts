@@ -604,6 +604,45 @@ describe('StepsBook.lapsed', () => {
 	});
 });
 
+describe('StepsBook.shown', () => {
+	it("is the answer to the page's own question, lapsed or not, and none while another is out", async () => {
+		vi.useFakeTimers();
+		try {
+			const asks: { settle: () => void }[] = [];
+			const ask = vi.fn(
+				(a: StepsAsk[]) =>
+					new Promise<Steps[]>((resolve) =>
+						asks.push({
+							settle: () => resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })))
+						})
+					)
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			expect(book.shown('a')).toBeUndefined();
+			asks[0].settle();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.shown('a')?.resume.episode).toBe(6);
+			// Lapsed, the same question asked again: still its answer.
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(asks).toHaveLength(2);
+			expect(book.now('a')).toBeUndefined();
+			expect(book.shown('a')?.resume.episode).toBe(6);
+			// Another question out: none, not the answer before.
+			book.update({ a: watched(8) });
+			expect(book.shown('a')).toBeUndefined();
+			asks[1].settle();
+			await vi.advanceTimersByTimeAsync(0);
+			asks[2].settle();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.shown('a')?.resume.episode).toBe(9);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('StepsBook.lapsed, across places', () => {
 	it('is no answer for another place, and a failure for another place leaves it for its own', async () => {
 		vi.useFakeTimers();
