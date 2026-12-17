@@ -86,7 +86,7 @@ export interface ContinueRowReadyHandler {
 	/** Ask where the card goes again, at the cap as it reads now, and
 	 *  read the card's episode again when the episode it offers moved,
 	 *  when its last read failed, or when it waited for its show's
-	 *  airing; read the page after the card's episode when the aired
+	 *  airing or its check; read the page after the card's episode when the aired
 	 *  count stops it — at the count or replaying past it — at the end
 	 *  of its page. Writes neither match nor count, and leaves alone a
 	 *  row the handler was never handed or one still waiting — for its
@@ -134,16 +134,18 @@ export interface ContinueRowReadyHandler {
  * module under $lib and unit-test the module").
  */
 export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): ContinueRowReadyHandler {
-	// The loader fires twice per probed row — once at match release,
-	// once when the probe refines the cap. Each fire that names a NEW
-	// target starts a fetch, and latest-call-wins: a stale earlier
-	// fetch resolving after a newer one must not overwrite its
-	// episode.
+	// A row is fired more than once — at match release, when the probe
+	// refines the cap, when its row is read again, when a click learns
+	// a cap — and retargeted when what its cap reads changes. On Home a
+	// card waiting for its check starts nothing until it is retargeted
+	// at the check. Each fire that names a NEW target starts a fetch,
+	// and latest-call-wins: a stale earlier fetch resolving after a
+	// newer one must not overwrite its episode.
 	//
 	// A fire that names the SAME target as the request already in
-	// flight shares it instead. That case is the common one — the
-	// probe usually reports the count Kitsu already gave, or the user
-	// sits below both caps — so restarting there would double the
+	// flight shares it instead. That case is the common one — a later
+	// fire usually names the episode the card already offers — so
+	// restarting there would double the
 	// cold-cache episode traffic for most Continue rows, and would
 	// hand the row's outcome to the newer request: if it failed while
 	// the original succeeded, the catch would write null and discard

@@ -99,8 +99,8 @@ export interface ContinueWatchingLoaderDeps {
 
 /**
  * Loads the home page's Continue Watching state with render-then-
- * refine semantics: the video site is never on the rendering path.
- * A card needs only its Kitsu match to draw and be clickable, so
+ * refine semantics: the video site never holds a card's drawing or
+ * its click. A card needs only its Kitsu match to draw and be clickable, so
  * each row releases the moment resolveMatch lands; the provider
  * probe runs behind it, refines the playable cap, and says when it
  * has landed (`onRowChecked`): the card names its episode only then

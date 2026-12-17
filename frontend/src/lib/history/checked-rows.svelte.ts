@@ -1,19 +1,25 @@
 /**
  * The Continue rows whose check has landed.
  *
- * A card's check is its show's availability read (the loader's probe,
- * a click's own lookup, or the match a link published): it says how
- * many episodes the source holds, or that it could not say. Until it
- * lands, the count a card would ask where it goes with is the show's
- * as Kitsu has it, and the answer to that question can name another
- * episode than the one asked with the source's — a show Kitsu counts
- * 12 episodes of and the source 10, watched to 10, goes on to 11 by
- * the first and replays 10 by the second. So a card asks nothing, and
- * names nothing, before its check: it reads as it does before any
- * answer, as the show page's Play does ($lib/detail/play-asks), and
- * names the episode once, from the question asked with the checked
- * count — the show's, when the check found none. Its pill waits the
- * same way.
+ * A card's check is what says how many episodes its show plays: the
+ * loader's availability probe of the row (whatever it answered — a
+ * count, none, or a failure), or the count the card's click read
+ * itself. A link that matched the row to another show counts as its
+ * check too, with that show's count as Kitsu has it, which the card's
+ * click reads again. Until the check lands, the count a card would ask
+ * where it goes with is the show's as Kitsu has it, and the answer can
+ * name another episode than the one asked with the source's — a show
+ * Kitsu counts 12 episodes of and the source 10, watched to 10, goes on
+ * to 11 by the first and replays 10 by the second. So a card asks
+ * nothing before its check, and names no episode from an answer: it
+ * reads as it does before any answer, as the show page's Play does
+ * ($lib/detail/play-asks) — or as the look it had on the last visit,
+ * which is kept while it draws ($lib/history/look-book) — and names
+ * the episode once, from the question asked with the checked count
+ * (the show's, when the check found none). Its pill waits the same
+ * way. A check that never answers keeps the card waiting, as the show
+ * page's Play waits for its own; the card's click reads the count
+ * itself and does not wait.
  */
 
 import { SvelteSet } from 'svelte/reactivity';
