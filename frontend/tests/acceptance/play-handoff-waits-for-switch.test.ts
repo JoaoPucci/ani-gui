@@ -327,12 +327,14 @@ describe('play route — a handoff waits for an episode switch to land', () => {
 			await until(() => !item.disabled, `${entry.what} open again`);
 		});
 
-		// A disabled button takes no click from the viewer, but the
-		// handler goes by the rule too, so a press that reaches it some
-		// other way hands nothing either. A plain `click` Event
-		// dispatched at the item reaches it: the DOM stops only a
-		// MouseEvent at a disabled button, and Svelte hands an event to
-		// the handler of the element it was dispatched at.
+		// A disabled button takes no click from the viewer. The handler
+		// checks the same rule as well, so no path around a disabled
+		// item hands anything: no such path exists today, and the
+		// check keeps it so for any added later. To reach the handler,
+		// a plain `click` Event is dispatched at the item: the DOM
+		// stops only a MouseEvent at a disabled button, and Svelte
+		// hands an event to the handler of the element it was
+		// dispatched at.
 		it(`${entry.what}, reached while a switch is on its way, hands nothing; pressed once it lands, it hands the new episode`, async () => {
 			await mountPlaying();
 			await startSwitch();

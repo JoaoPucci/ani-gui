@@ -19,9 +19,9 @@
  * Syncplay's route is answered by real-play.ts's stub, with the
  * backend's answer for a Syncplay that will not start, so nothing is
  * launched and the app's failure dialog names the episode it was
- * handed. The loading overlay holds the pointer while a switch is on
- * its way, so the menus are opened from the keyboard then, as a viewer
- * without a pointer on them would.
+ * handed. The window is not fullscreen, so the loading overlay holds
+ * the pointer while a switch is on its way: each menu's button is then
+ * focused and its menu opened with Enter.
  */
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
@@ -102,7 +102,7 @@ const videoTime = (page: Page) =>
 				?.currentTime ?? 0
 	);
 
-/** The menu behind `opener`, opened from the keyboard. */
+/** The menu behind `opener`, which is focused and opened with Enter. */
 async function openByKeyboard(page: Page, opener: Locator, menu: Locator) {
 	await opener.focus();
 	await page.keyboard.press('Enter');

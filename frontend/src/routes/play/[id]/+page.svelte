@@ -956,8 +956,8 @@
 
 	// Hamburger / kebab overflow menu inside the custom controls
 	// bar. Mirrors Chromium's native pattern: Download, Playback
-	// speed, Picture in picture. Open state is component-local;
-	// closes on outside click or Escape.
+	// speed, Quality, Picture in picture, and Watch together. Open
+	// state is component-local; closes on outside click or Escape.
 	// Its state and focus moves are $lib/play/drill-menu's; this is the
 	// glue that applies them.
 	type PcList = 'speed' | 'quality';
@@ -3266,8 +3266,10 @@
 		);
 	});
 
-	// Overflow menu (the "..." button) housing the secondary actions
-	// "Open in …" (the external player) + Download. They were demoted from the np-actions
+	// Overflow menu (the "..." button) housing the secondary actions:
+	// Change show (when a link is offered), "Open in …" (the external
+	// player), Download, Watch together, and Quality while the custom
+	// controls are off. They were demoted from the np-actions
 	// row to declutter — the primary controls are now ep-nav +
 	// auto-play, with everything else one click deeper.
 	// Its state and focus moves are $lib/play/drill-menu's; this is the
@@ -4033,8 +4035,9 @@
 						</button>
 
 						<!-- Hamburger / kebab menu — Download, Playback
-						     speed, Picture in picture. Mirrors
-						     Chromium's native overflow menu. -->
+						     speed, Quality, Picture in picture, Watch
+						     together. Mirrors Chromium's native overflow
+						     menu. -->
 						<div class="pc-menu-wrap">
 							<button
 								type="button"
