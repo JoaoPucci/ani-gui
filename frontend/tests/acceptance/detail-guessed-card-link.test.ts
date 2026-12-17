@@ -955,15 +955,20 @@ describe('the picker while its episode is asked again', () => {
 			await until(() => target.querySelector('dialog') !== null, 'the picker');
 			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
 			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
-			// Past the second the answer holds for.
-			await new Promise((r) => setTimeout(r, 1500));
 			if (!on) {
+				// Past the second an answer with the switch on holds for.
+				await new Promise((r) => setTimeout(r, 1500));
 				expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 				return;
 			}
-			expect(lineAsked).toBe(2);
+			// The answer lapses after its second and is asked again, held.
+			await until(
+				() =>
+					lineAsked === 2 &&
+					dialog().includes(m.detail_link_dialog_body_no_episode({ title: TITLE })),
+				'the lapsed answer asked again'
+			);
 			expect(dialog()).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
-			expect(dialog()).toContain(m.detail_link_dialog_body_no_episode({ title: TITLE }));
 			release();
 			await until(
 				() => dialog().includes(m.detail_link_dialog_body({ episode: '6', title: TITLE })),
