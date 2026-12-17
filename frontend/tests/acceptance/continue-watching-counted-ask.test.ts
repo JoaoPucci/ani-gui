@@ -71,6 +71,8 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The card's cell, whatever it draws. */
 const card = () => target.querySelector<HTMLElement>('.resume-cell');
+/** The card's button: a matched card is one. */
+const cardButton = () => target.querySelector<HTMLButtonElement>('.resume-cell button.resume-card');
 /** Whether the card names `episode`. */
 const names = (episode: number) =>
 	card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false;
@@ -143,10 +145,13 @@ for (const on of [false, true]) {
 			for (const wait of [20, 100]) {
 				await pause(wait);
 				expect(names(11), `after ${wait} ms`).toBe(false);
+				// Its episode line waits, and the card says it is busy.
+				expect(cardButton()?.getAttribute('aria-busy'), `after ${wait} ms`).toBe('true');
 			}
 			row.releaseCounted();
 			await until(() => names(10), 'the card to name episode 10');
 			expect(names(11)).toBe(false);
+			expect(cardButton()?.getAttribute('aria-busy')).toBe('false');
 		});
 	});
 }
