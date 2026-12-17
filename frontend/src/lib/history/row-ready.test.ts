@@ -658,7 +658,7 @@ describe('makeContinueRowReadyHandler — a row whose ask failed', () => {
 	});
 });
 
-describe('makeContinueRowReadyHandler — a failed ask for a row read anew', () => {
+describe("makeContinueRowReadyHandler — a row's earlier ask, failed or still out", () => {
 	it('asks nothing again for a show the row was linked away from, nor reads it', async () => {
 		vi.useFakeTimers();
 		try {
@@ -899,7 +899,8 @@ describe('makeContinueRowReadyHandler — a failed ask for a row read anew', () 
 			});
 			handle('h1', makeMatch('k1', 24), 12);
 			await vi.advanceTimersByTimeAsync(0);
-			// Removed: the page's history no longer holds the row.
+			// Gone from the page's map of rows (Home empties it only as its
+			// history first loads; a removed row stays, see `present`).
 			spy.deps.historyById.delete('h1');
 			failing = false;
 			await vi.advanceTimersByTimeAsync(300_000);
