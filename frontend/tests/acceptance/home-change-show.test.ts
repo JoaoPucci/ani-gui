@@ -240,11 +240,11 @@ const toastWith = (message: string) => toastStore.items.find((t) => t.message ==
 /** `holding`: the first load's requests the case holds on purpose. */
 /** Home, its cards drawn. A card whose check `holding` holds names
  *  nothing yet ($lib/history/checked-rows.svelte): `waiting` names its
- *  row, which is waited for as a matched card. */
-async function openHome(holding?: (f: PageFetch) => boolean, waiting?: string) {
+ *  row, or rows, each waited for as a matched card. */
+async function openHome(holding?: (f: PageFetch) => boolean, waiting?: string | string[]) {
 	app = mount(HomePage, { target });
 	const drawn = (row: string, title: string) =>
-		row === waiting
+		[waiting].flat().includes(row)
 			? cell(row)?.querySelector('button.resume-card') != null
 			: showLine(row).includes(title);
 	await until(
@@ -622,7 +622,10 @@ describe('a card linked on Home to a show still airing', () => {
 			}
 			release();
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
-			expect(shown.filter((line) => line.includes(JOJO_GUESS_TITLE))).toEqual([]);
+			// Drawn as a card still being matched throughout: neither show
+			// named. The former show's name, or the linked show's drawn
+			// with no wait for its schedule, fails it.
+			expect([...new Set(shown)]).toEqual(['']);
 		});
 	}
 });
@@ -1238,7 +1241,9 @@ describe("the cap retry for a card's former show", () => {
 	});
 
 	it('asks nothing more about the guess once the card is linked, and keeps the linked cap', async () => {
-		await openHome(probeFor(BC_GUESS, KNOWN_ID));
+		// Black Clover's and Gintama's checks are held: their cards wait,
+		// naming nothing yet.
+		await openHome(probeFor(BC_GUESS, KNOWN_ID), [BC_CARD, KNOWN]);
 		expect(probesSent(JOJO_GUESS)).toBe(1);
 		pill(JOJO_CARD)!.click();
 		await until(() => dialog()?.open === true, 'the picker');

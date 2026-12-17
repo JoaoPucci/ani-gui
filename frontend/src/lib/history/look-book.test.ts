@@ -722,17 +722,26 @@ describe('card look properties', () => {
 				let state = inputs();
 				// The row's match, drawn or not; undefined until known.
 				let known: KitsuAnimeRef | null | undefined = undefined;
+				// Whether its schedule is being read: Home draws no match.
+				let held = false;
 				for (const e of steps) {
+					// Home draws a card that could not be asked for a show it
+					// matched and holds no schedule for, while where it goes
+					// is not drawn.
 					if (e.kind === 'unanswered') {
-						if (state.match) book.unanswered('a', state.match, showOf(state.match));
+						if (known && !held) book.unanswered('a', known, showOf(known));
 						continue;
 					}
-					if (e.kind === 'wait') state = { ...state, match: undefined };
-					else if (e.kind === 'hold') {
+					if (e.kind === 'wait') {
+						held = false;
+						state = { ...state, match: undefined };
+					} else if (e.kind === 'hold') {
 						known = e.value;
+						held = true;
 						state = { ...state, match: undefined };
 					} else if (e.kind === 'match') {
 						known = e.value;
+						held = false;
 						state = { ...state, match: e.value };
 					} else if (e.kind === 'episode')
 						state = { ...state, episode: e.value, episodeFor: undefined };
@@ -750,7 +759,8 @@ describe('card look properties', () => {
 					const show = known === undefined ? 'Show 1' : showOf(known);
 					expect(drawn.text).toEqual({ ...showOnly, show });
 				}
-			})
+			}),
+			{ numRuns: 500 }
 		);
 	});
 
@@ -913,6 +923,22 @@ describe('LookBook.unanswered', () => {
 		);
 		expect(landed.look?.image?.src).toBe('proxy:https://t/5.jpg');
 		expect(landed.landedOver).toEqual(four.look);
+	});
+
+	it('keeps naming its show once answered after it could not be asked, while asked again', () => {
+		const book = createLookBook(proxy, new Map());
+		book.unanswered('a', ref('1'), 'Show 1');
+		// Answered: its answer's still lands over the poster it kept.
+		const landed = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(landed.look?.image?.src).toBe('proxy:https://t/4.jpg');
+		// Its answer lapses and is asked again: the still and the show stay.
+		const waiting = book.look('a', 'a|1', inputs({ known: '1' }));
+		expect(waiting.look).toEqual(landed.look);
+		expect(waiting.text).toEqual(showOnly);
 	});
 
 	it("names the episode its kept still is of, while the answer's look is not decided", () => {
