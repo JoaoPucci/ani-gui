@@ -29,9 +29,11 @@ export interface Answer {
  *  question `ask` (its key) for that viewer; nothing for any other
  *  question, so a page never draws for a viewer the answer to a
  *  question it no longer asks. A lapsed answer still answers its
- *  question. */
+ *  question while that is asked again, and no longer once it came back
+ *  unanswered ({@link afterQuestion}). */
 export function answeredFor(answer: Answer | null, id: string, ask: string): Steps | undefined {
-	return answer?.asked?.[id] === ask ? answer.steps[id] : undefined;
+	if (!answer || (answer.key === LAPSED && answer.lapsedFrom === undefined)) return undefined;
+	return answer.asked?.[id] === ask ? answer.steps[id] : undefined;
 }
 
 /** `drawn`, lapsed: held under no place's key, still saying which place
