@@ -295,15 +295,23 @@ describe('play route — a handoff waits for an episode switch to land', () => {
 	// holds moves to the item now at its place, or to the menu's button
 	// when none is left, rather than staying on a disabled item or
 	// falling out of the menu.
-	it("focus on the player menu's Download moves to the next item when a switch holds it", async () => {
+	it("focus on the player menu's Download moves to the item now at its place when a switch holds it", async () => {
 		await mountPlaying();
 		const download = await menuItem('player', m.play_controls_menu_download());
 		download.focus();
 		await startSwitch();
-		const menu = document.getElementById(MENU_ID.player)!;
-		const active = document.activeElement as HTMLButtonElement | null;
-		expect(menu.contains(active), 'focus in the menu').toBe(true);
-		expect(active?.disabled, 'on an item that takes a press').toBe(false);
+		// Download was the first item: Speed is first now.
+		const speed = await menuItem('player', m.play_controls_menu_speed_label());
+		expect(document.activeElement).toBe(speed);
+	});
+
+	it("focus on the player menu's Watch together, its last item, moves to the item before it when a switch holds it", async () => {
+		await mountPlaying();
+		const together = await menuItem('player', m.play_hamburger_syncplay_label());
+		together.focus();
+		await startSwitch();
+		const pip = await menuItem('player', m.play_controls_menu_pip());
+		expect(document.activeElement).toBe(pip);
 	});
 
 	it('focus on an item of the ⋯ menu goes to its button when a switch holds every item', async () => {
@@ -329,8 +337,8 @@ describe('play route — a handoff waits for an episode switch to land', () => {
 
 		// A disabled button takes no click from the viewer. The handler
 		// checks the same rule as well, so no path around a disabled
-		// item hands anything: no such path exists today, and the
-		// check keeps it so for any added later. To reach the handler,
+		// item hands anything: none goes around one, and the check
+		// keeps it so for any added later. To reach the handler,
 		// a plain `click` Event is dispatched at the item: the DOM
 		// stops only a MouseEvent at a disabled button, and Svelte
 		// hands an event to the handler of the element it was
