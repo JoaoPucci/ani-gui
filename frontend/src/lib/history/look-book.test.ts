@@ -766,11 +766,12 @@ describe('LookBook.unanswered', () => {
 		expect(waiting.look).toEqual(four.look);
 		expect(waiting.text).toEqual(showOnly);
 		expect(waiting.instant).toBe(four.instant);
-		// Answered with episode 5, its details not in: the still stays.
+		// Answered with episode 5, its details not in: the still stays,
+		// and the card names no episode over episode 4's still.
 		const five = { ...text, tag: 5 };
-		expect(book.look('a', 'a|1', inputs({ match: ref('1'), offered: 5, text: five })).look).toEqual(
-			four.look
-		);
+		const pending = book.look('a', 'a|1', inputs({ match: ref('1'), offered: 5, text: five }));
+		expect(pending.look).toEqual(four.look);
+		expect(pending.text).toEqual(showOnly);
 		// Its details in: episode 5's still, over the one it kept.
 		const landed = book.look(
 			'a',
@@ -779,6 +780,21 @@ describe('LookBook.unanswered', () => {
 		);
 		expect(landed.look?.image?.src).toBe('proxy:https://t/5.jpg');
 		expect(landed.landedOver).toEqual(four.look);
+	});
+
+	it("names the episode its kept still is of, while the answer's look is not decided", () => {
+		// The answer names the episode the kept still shows: its text is
+		// drawn with it.
+		const book = createLookBook(proxy, new Map());
+		const four = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		book.unanswered('a', ref('1'), 'Show 1');
+		const same = book.look('a', 'a|1', inputs({ match: ref('1'), offered: 4, text }));
+		expect(same.look).toEqual(four.look);
+		expect(same.text).toEqual(text);
 	});
 
 	it('never draws a card it drew once it could not be asked as a skeleton again, for its show and episode', () => {
