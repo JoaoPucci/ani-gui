@@ -102,13 +102,21 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 		return pin;
 	}
 
+	/** The look the card `entryId` is pinned to for the show `matchId`,
+	 *  as it draws it, if any. */
+	function kept(entryId: string, matchId: string): KeptLook | null {
+		const pin = pins.get(entryId);
+		if (!pin || pin.look.matchId !== matchId) return null;
+		return { look: pin.look, instant: pin.instant, landedOver: pin.landedOver };
+	}
+
 	return {
-		/** The look the card `entryId` is pinned to for the show
-		 *  `matchId`, as it draws it, if any. */
-		kept(entryId: string, matchId: string): KeptLook | null {
-			const pin = pins.get(entryId);
-			if (!pin || pin.look.matchId !== matchId) return null;
-			return { look: pin.look, instant: pin.instant, landedOver: pin.landedOver };
+		kept,
+		/** What the card `entryId` of the show `match` draws once where it
+		 *  goes could not be asked ({@link unansweredLook}), from the look
+		 *  it already draws. */
+		unanswered(entryId: string, match: KitsuAnimeRef, show: string): CardLookState {
+			return unansweredLook(match, show, proxy, kept(entryId, match.id));
 		},
 		look(entryId: string, key: string, inputs: LookInputs): CardLookState {
 			const pin = pinFor(entryId, key, inputs);

@@ -230,7 +230,6 @@
 	import { heldCardAria } from '$lib/history/held-card-aria';
 	import {
 		createLookBook,
-		unansweredLook,
 		lookKey,
 		sessionLooks,
 		type CardLookState
@@ -2057,7 +2056,7 @@
 			     backend could not say where it goes draws what it knows, the
 			     artwork it already shows kept, names no episode and says so,
 			     never a skeleton; a click asks again
-			     ($lib/history/look-book unansweredLook). So does a card whose
+			     ($lib/history/look-book unanswered). So does a card whose
 			     check is out past its bound, which has asked nothing yet; its
 			     click reads the count itself. -->
 			{@const unanswered =
@@ -2068,12 +2067,7 @@
 					? match
 					: null}
 			{@const card = unanswered
-				? unansweredLook(
-						unanswered,
-						target.displayTitle,
-						imageProxyUrl,
-						lookBook.kept(entry.id, unanswered.id)
-					)
+				? lookBook.unanswered(entry.id, unanswered, target.displayTitle)
 				: lookBook.look(entry.id, lookKey(entry), {
 						match: drawn,
 						episode: ep,
