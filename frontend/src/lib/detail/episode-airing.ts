@@ -51,6 +51,17 @@ export function epAirState(n: number, airing: AiringStatus | null): EpAirState {
  */
 export function airingPending(resolved: boolean, status: string | null | undefined): boolean {
 	if (resolved) return false;
+	return asksAiring(status);
+}
+
+/**
+ * Whether a show's airing schedule is worth asking for, by its Kitsu
+ * status: a show that has not finished airing. A finished show has
+ * aired everything it will, and a show with no status gives nothing to
+ * decide by — neither is asked about, and both stay ungated. The show
+ * page and Home's Continue cards ask by this one rule.
+ */
+export function asksAiring(status: string | null | undefined): boolean {
 	return status != null && status !== 'finished';
 }
 
