@@ -4,21 +4,22 @@
  *
  * A remove or Clear history holds its dialog while it is out, with
  * nothing over it ($lib/history/confirm-run.ts), and a resume its
- * loading overlay, so nothing opens then.
- * Otherwise the failure overlay, if any, goes. A card whose line could
+ * loading overlay, so nothing opens then; nor for a card no longer on
+ * the page. Otherwise the failure overlay, if any, goes. A card whose line could
  * not be read ($lib/history/card-lines.svelte.ts) says it could not be
  * checked, as a failed check does. Otherwise the card is checked
  * again ($lib/history/card-relink.ts): the picker opens only on a card
  * still guessed, and only if no remove, clear or resume is out once the
- * check and the episode it names are in. A card no longer on the page —
+ * check and the episode it names are in; a check answered while one is
+ * out says nothing. A card no longer on the page —
  * removed or cleared before the opening began or while it waited, which
  * leaves nothing busy once it lands — opens nothing and says nothing. A
  * check that could not be read says so, and leaves the pill to try
  * again; a card settled since the cards were read, or matched again
  * since its check began, opens nothing.
  *
- * Home is an adapter: it hands in the busy flags, the overlay, the
- * check, the notice and the picker.
+ * Home is an adapter: it hands in the busy flags, whether the card is
+ * still on the page, the overlay, the check, the notice and the picker.
  */
 
 /** What the check answered: still guessed, no longer, or unknown. */
@@ -65,6 +66,8 @@ export async function openCardLink(
 	const guessed = await deps.stillGuessed(row, matchId);
 	// A remove or Clear history may have begun and landed meanwhile.
 	if (!deps.present()) return 'gone';
+	// One still running: the card is about to leave, and nothing is said.
+	if (deps.busy()) return 'overtaken';
 	if (guessed === 'unread') {
 		deps.checkFailed();
 		return 'unread';
