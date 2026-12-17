@@ -9,8 +9,9 @@
 // episodes of and the source 10, Next is open to 11 by Kitsu's count and
 // closed by the source's. While the question with the source's count is
 // out, Next does not offer 11, the answer to a question the player no
-// longer asks: it names no episode and takes no press, as before any
-// answer, and once the answer lands it is closed.
+// longer asks: it names no episode, and a press waits for the answer to
+// the question asked now, as a step taken before any answer does. Once
+// that answer lands, Next is closed, and the press goes nowhere.
 //
 // The stream is an mp4 session: an HLS one would ask hls.js for a
 // MediaSource happy-dom does not have.
@@ -204,16 +205,25 @@ for (const on of [false, true]) {
 
 			show.releaseCount();
 			await until(() => show.caps.includes(10), "the question with the source's count");
-			// That question is out: Next offers nothing from the one before.
+			// That question is out: Next offers nothing from the one before,
+			// and still takes a press, which waits for the answer.
 			for (const wait of [20, 100]) {
 				await pause(wait);
 				expect(offersEleven(), `after ${wait} ms`).toBe(false);
-				expect(next()?.disabled, `after ${wait} ms`).toBe(true);
+				expect(next()?.disabled, `after ${wait} ms`).toBe(false);
 			}
+			next()!.click();
+			await pause(20);
+			expect(next()?.getAttribute('aria-busy')).toBe('true');
 			show.releaseCounted();
-			// The source's count closes it.
+			// The source's count closes it: the press goes nowhere.
 			await until(() => offersEleven(), "Next to name 11, the source's answer");
 			expect(next()?.disabled).toBe(true);
+			await until(() => next()?.getAttribute('aria-busy') !== 'true', 'the press to end');
+			await pause(50);
+			expect(target.querySelector('.ep-current-btn')?.textContent).toContain(
+				m.play_episode_nav_current_label({ episode: '10' })
+			);
 		});
 	});
 }
