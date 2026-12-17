@@ -56,6 +56,7 @@ import type {
 	KitsuEpisode
 } from '../../src/lib/api';
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
+import type { ShowOffer } from '../../src/lib/availability/offer';
 import { availabilityAnswer, sessionAnswer } from '../answers';
 
 const KITSU_ID = '73';
@@ -185,6 +186,83 @@ function serveShow(kitsuCount: number, sourceCount: number, watched: number) {
 	return { caps, plays, releaseCount, releaseCounted };
 }
 
+/** What the source answers for the show in one audio: `count`
+ *  episodes play; with the video sources on, the ones after it up to
+ *  `upTo` exist and cannot be played now. */
+function audioAnswer(on: boolean, count: number, upTo: number): AvailabilityResponse | ShowOffer {
+	const released = availabilityAnswer({
+		available: true,
+		episode_count: count,
+		extra_episodes: [],
+		episode_count_approximate: false
+	});
+	if (!on) return released;
+	return {
+		...released,
+		known_upto: upTo,
+		also_playable: [],
+		withheld: count < upTo ? [{ from: count + 1, to: upTo, reason: 'not_hosted_yet' }] : [],
+		pending: false,
+		revision: `r${count}`
+	};
+}
+
+/** The show page's backend for a show Kitsu counts 12 episodes of,
+ *  watched to 10, whose source answers `sub` in the subtitles and `dub`
+ *  in the dub. The dub's availability answer is held until
+ *  `releaseDub`, and the answer to a question asked in the dub until
+ *  `releaseDubSteps`. */
+function serveAudios(
+	sub: () => AvailabilityResponse | ShowOffer,
+	dub: () => AvailabilityResponse | ShowOffer
+) {
+	let releaseDub!: () => void;
+	const dubHeld = new Promise<void>((r) => (releaseDub = r));
+	let releaseDubSteps!: () => void;
+	const dubStepsHeld = new Promise<void>((r) => (releaseDubSteps = r));
+	const dubAsked = { count: 0 };
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(12))
+		),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>({ id: 'row-audio', ep_no: '10', title: TITLE })
+		),
+		http.get(`${API_BASE}/api/history/row-audio/number`, () =>
+			HttpResponse.json<HistoryNumber | null>({ ep_no: '10' })
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+			const body = (await request.json()) as { mode?: string };
+			if (body.mode !== 'dub') return HttpResponse.json<AvailabilityResponse | ShowOffer>(sub());
+			await dubHeld;
+			return HttpResponse.json<AvailabilityResponse | ShowOffer>(dub());
+		}),
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			if (body.asks.some((ask) => pageAsk(ask) && ask.mode === 'dub')) {
+				dubAsked.count += 1;
+				await dubStepsHeld;
+			}
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		}),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
+	);
+	return { releaseDub, releaseDubSteps, dubAsked };
+}
+
+/** Play as it is drawn now: the button, or its placeholder while the
+ *  source's answer is out. */
+const play = () => playButton() ?? target.querySelector<HTMLElement>('.action-skel');
+const dubButton = () =>
+	Array.from(target.querySelectorAll<HTMLButtonElement>('button.seg-btn')).find(
+		(b) => words(b) === m.app_audio_dub()
+	) ?? null;
+
 /** The placeholder the Play button is drawn as before the count. */
 const placeholder = () => target.querySelector<HTMLElement>('.action-skels');
 /** The Play button: the one that plays, whatever it reads. */
@@ -288,6 +366,40 @@ for (const on of [false, true]) {
 			await pause(1500);
 			if (on) expect(asked).toBe(2);
 			expect(words(playButton())).toContain(m.detail_play_button_resume({ episode: '11' }));
+		});
+
+		it("names no episode from the other audio's answer while the new audio's is out", async () => {
+			switchState(on, 'audio');
+			// The subtitles: 10 play and, with the sources on, 11 and 12
+			// are held back, so Play names 11 and says it is held. The dub:
+			// 10 play, and Play replays 10.
+			const show = serveAudios(
+				() => (on ? audioAnswer(true, 10, 12) : audioAnswer(false, 12, 12)),
+				() => audioAnswer(on, 10, 10)
+			);
+			app = mount(DetailPage, { target });
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_resume({ episode: '11' })),
+				'Play to name episode 11'
+			);
+			if (on) expect(words(playButton())).toContain(m.detail_ep_held());
+
+			dubButton()!.click();
+			// The dub's count is out.
+			await pause(100);
+			readsPlainPlay(play());
+			show.releaseDub();
+			await until(() => show.dubAsked.count > 0, "the question in the dub's count");
+			await pause(50);
+			// The question in the dub is out.
+			readsPlainPlay(play());
+			expect(play()!.getAttribute('aria-busy')).toBe('true');
+			show.releaseDubSteps();
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_replay({ episode: '10' })),
+				'Play to name the replay'
+			);
+			expect(words(playButton())).not.toContain(m.detail_ep_held());
 		});
 	});
 }
