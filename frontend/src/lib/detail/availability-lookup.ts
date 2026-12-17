@@ -41,7 +41,8 @@ export interface AvailabilityLookupDeps {
 			onSent?: () => void;
 		}
 	) => Promise<PageAvailability>;
-	/** Told when the question is sent. Not told yet. */
+	/** Told each time the question is sent, until the lookup is
+	 *  cancelled. */
 	onSent?: () => void;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
@@ -144,7 +145,14 @@ export function startAvailabilityLookup(
 				onRefillEnd: () => {
 					readAgainOver = true;
 					sayIfSettled();
-				}
+				},
+				...(deps.onSent
+					? {
+							onSent: () => {
+								if (!cancelled) deps.onSent?.();
+							}
+						}
+					: {})
 			}
 		)
 		.then(
