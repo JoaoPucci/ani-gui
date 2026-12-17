@@ -106,6 +106,13 @@ export function untoldDraw(
 		const other = pin.look.episode !== null && pin.look.episode !== inputs.offered;
 		return { state: { ...kept, text: other ? showOnly(inputs.text) : inputs.text }, next: null };
 	}
+	// The look it already draws, decided again: drawn as it was, a
+	// remembered card at once.
+	if (decided.image?.src === pin.look.image?.src && decided.episode === pin.look.episode) {
+		const same = { look: decided, instant: pin.instant, landedOver: pin.landedOver };
+		// Its text, as an instant pin's is read while details are out.
+		return { state: { ...same, text: inputs.text }, next: { ...same, text: inputs.text } };
+	}
 	const landedOver = decided.image?.src === pin.look.image?.src ? null : pin.look;
 	return {
 		state: { look: decided, text: inputs.text, instant: false, landedOver },
