@@ -348,6 +348,36 @@ for (const on of [false, true]) {
 			toasts.mockRestore();
 		});
 
+		it('a pill pressed before the check lands opens nothing once Clear history landed meanwhile', async () => {
+			switchState(on, 'card-pill-cleared');
+			const row = serveRow(on ? '9143' : '9144');
+			server.use(
+				http.delete(`${API_BASE}/api/history`, () => new HttpResponse(null, { status: 204 }))
+			);
+			const toasts = vi.spyOn(toastStore, 'push');
+			app = mount(HomePage, { target });
+			await until(() => pill() !== null, "the card's pill");
+			pill()!.click();
+			await pause(50);
+			// History is cleared while the pill waits on the check.
+			Array.from(target.querySelectorAll<HTMLButtonElement>('.strip-header button'))
+				.find((b) => b.textContent?.trim() === m.home_clear_history_action())!
+				.click();
+			const confirm = () =>
+				Array.from(document.querySelectorAll('button')).find(
+					(b) => b.textContent?.trim() === m.home_clear_confirm_button()
+				) ?? null;
+			await until(() => confirm() !== null, 'the confirm dialog');
+			confirm()!.click();
+			await until(() => cardButton() === null, 'the card to leave');
+			row.releaseCount();
+			row.releaseCounted();
+			await pause(200);
+			expect(target.querySelector('dialog')?.open ?? false).toBe(false);
+			expect(toasts).not.toHaveBeenCalled();
+			toasts.mockRestore();
+		});
+
 		it('names no episode once its answer lapsed and the question asked again failed', async () => {
 			switchState(on, 'card-lapse');
 			const counted = serveLapsing(on ? '9103' : '9104', on);

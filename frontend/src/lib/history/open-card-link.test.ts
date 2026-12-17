@@ -126,6 +126,42 @@ describe('openCardLink', () => {
 		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
 		expect(log).not.toContain('start:3');
 	});
+
+	// A remove or Clear history that began and landed while the opening
+	// waited leaves nothing busy: the card is gone, and nothing opens or
+	// is said for it.
+	it('opens nothing, and says nothing, for a card already gone', async () => {
+		const { deps, log } = world(true, undefined, () => false);
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('gone');
+		expect(log).toEqual([]);
+	});
+
+	for (const check of [true, 'unread'] as const) {
+		it(`opens nothing, and says nothing, for a card removed while its check was out (${check})`, async () => {
+			let present = true;
+			const { deps, log } = world(
+				async () => {
+					present = false;
+					return check;
+				},
+				undefined,
+				() => present
+			);
+			expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('gone');
+			expect(log).toEqual(['dismiss', 'check:row-1:42']);
+		});
+	}
+
+	it('opens nothing for a card removed while the episode it names was read', async () => {
+		let present = true;
+		const { deps, log } = world(true, undefined, () => present);
+		const episode = async () => {
+			present = false;
+			return 3;
+		};
+		expect(await openCardLink('row-1', '42', episode, deps)).toBe('gone');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
 });
 
 describe('failedResumeGuess', () => {
