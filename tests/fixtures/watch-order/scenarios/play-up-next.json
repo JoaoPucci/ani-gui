@@ -941,6 +941,42 @@
       }
     },
     {
+      "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as 3 · up-next 42 ep 1",
+      "route": "up-next",
+      "id": "42",
+      "order": "linked",
+      "franchise": "29efb968e91f",
+      "resumes": {},
+      "episode": 1.0,
+      "own": {
+        "status": "finished",
+        "episodes": 3,
+        "subtype": "movie"
+      },
+      "answer": {
+        "card": null,
+        "history": true
+      }
+    },
+    {
+      "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as nothing · up-next 42 ep 1",
+      "route": "up-next",
+      "id": "42",
+      "order": "linked",
+      "franchise": "29efb968e91f",
+      "resumes": {},
+      "episode": 1.0,
+      "own": {
+        "status": "finished",
+        "episodes": null,
+        "subtype": "movie"
+      },
+      "answer": {
+        "card": null,
+        "history": true
+      }
+    },
+    {
       "name": "the Up next card at a finale > shows on the episode past the count once nothing in the entry follows · up-next 42 ep 13",
       "route": "up-next",
       "id": "42",

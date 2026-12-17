@@ -18,6 +18,16 @@ describe('askRow', () => {
 		expect(leftPartWay).toHaveBeenCalledWith('43078', 13);
 	});
 
+	it("sends the match's subtype, which with its count and status says whether it is a single video", () => {
+		const film = { id: '7', status: 'finished', episode_count: 3, subtype: 'movie' };
+		expect(askRow({ id: 'r1', ep_no: '1' }, film, null, never).matched).toEqual({
+			id: '7',
+			status: 'finished',
+			episode_count: 3,
+			subtype: 'movie'
+		});
+	});
+
 	it('reads an extra and a range by the episode they lead with', () => {
 		const leftPartWay = vi.fn(() => false);
 		askRow({ id: 'r1', ep_no: '12.5' }, match('7'), undefined, leftPartWay);

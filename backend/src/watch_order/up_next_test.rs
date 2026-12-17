@@ -9,7 +9,9 @@ use super::chain_end::{chain_end_card, player_up_next, ChainEndCard, Finale, Pla
 use super::fixtures::{payload, run};
 use super::run::run_of;
 use super::strategies::franchise_arb;
-use super::up_next::{finale_card, is_finale, up_next_for, FinaleCard, FinaleSelf, UpNext};
+use super::up_next::{
+    finale_card, is_finale, single_video, up_next_for, FinaleCard, FinaleSelf, UpNext,
+};
 use super::{Chain, EntryProgress, Franchise, HistoryRow, WatchEntry, WatchOrder};
 
 use WatchOrder::{Linked, Released};
@@ -44,6 +46,15 @@ fn finished(episodes: Option<u32>) -> FinaleSelf {
     }
 }
 
+/// A finished entry the player treats as a single video, `episodes`
+/// long as Kitsu counts it.
+fn single(episodes: Option<u32>) -> FinaleSelf {
+    FinaleSelf {
+        single_video: true,
+        ..finished(episodes)
+    }
+}
+
 #[test]
 fn up_next_for_answers_the_end_card_in_each_of_its_four_cases() {
     assert!(
@@ -71,6 +82,39 @@ fn is_finale_is_the_last_episode_of_an_entry_that_has_finished_airing() {
     assert!(is_finale(&finished(Some(12)), 13.0));
     assert!(is_finale(&finished(Some(12)), 12.5));
     assert!(!is_finale(&finished(Some(12)), 11.5));
+}
+
+#[test]
+fn is_finale_is_the_end_of_a_finished_single_video_whatever_kitsu_counts() {
+    // The player takes no step from a single video: its end is the
+    // entry's, at any count Kitsu gives it, or none.
+    for episodes in [Some(1), Some(3), None] {
+        assert!(is_finale(&single(episodes), 1.0), "{episodes:?}");
+    }
+    let airing = FinaleSelf {
+        status: Some("current".into()),
+        ..single(Some(3))
+    };
+    assert!(!is_finale(&airing, 1.0));
+}
+
+#[test]
+fn single_video_is_a_film_or_a_finished_entry_one_episode_long() {
+    assert!(single_video(Some("movie"), Some(3), Some("finished")));
+    assert!(single_video(Some("movie"), None, None));
+    assert!(single_video(Some("movie"), Some(1), Some("current")));
+    assert!(single_video(Some("OVA"), Some(1), Some("finished")));
+    assert!(single_video(None, Some(1), Some("finished")));
+    assert!(!single_video(Some("OVA"), Some(1), Some("current")));
+    assert!(!single_video(Some("TV"), Some(12), Some("finished")));
+    assert!(!single_video(Some("special"), None, Some("finished")));
+}
+
+#[test]
+fn finale_card_names_the_next_entry_at_the_end_of_a_single_video_kitsu_counts_as_several() {
+    let got = card("bleach", "43078", Linked, 1.0, Some(&single(Some(13)))).expect("a card");
+    assert!(matches!(got.up_next, UpNext::One { entry } if entry.id == "46903"));
+    assert!(card("bleach", "43078", Linked, 1.0, Some(&single(None))).is_some());
 }
 
 #[test]
@@ -369,18 +413,31 @@ fn order() -> BoxedStrategy<WatchOrder> {
 
 proptest! {
     #[test]
-    fn is_finale_holds_from_the_last_episode_on_and_only_for_a_finished_entry_with_a_count(
+    fn is_finale_holds_for_a_finished_entry_from_its_last_episode_on_or_anywhere_in_a_single_video(
         status in prop::option::of(prop::sample::select(&["finished", "current", "tba"][..])),
         episodes in prop::option::of(1u32..=400),
+        single_video in any::<bool>(),
         episode in 0.0f64..500.0,
         later in 0.0f64..50.0,
     ) {
-        let own = FinaleSelf { status: status.map(Into::into), episodes, single_video: false };
+        let own = FinaleSelf { status: status.map(Into::into), episodes, single_video };
         let got = is_finale(&own, episode);
-        prop_assert_eq!(got, status == Some("finished") && episodes.is_some_and(|n| episode >= f64::from(n)));
+        let at_end = single_video || episodes.is_some_and(|n| episode >= f64::from(n));
+        prop_assert_eq!(got, status == Some("finished") && at_end);
         if got {
             prop_assert!(is_finale(&own, episode + later));
         }
+    }
+
+    #[test]
+    fn single_video_is_any_film_or_a_finished_entry_kitsu_counts_as_one_episode(
+        subtype in prop::option::of(prop::sample::select(&["movie", "TV", "OVA", "ONA", "special", "music"][..])),
+        episodes in prop::option::of(0u32..=40),
+        status in prop::option::of(prop::sample::select(&["finished", "current", "upcoming", "tba"][..])),
+    ) {
+        let got = single_video(subtype, episodes, status);
+        let one_episode_done = episodes == Some(1) && status == Some("finished");
+        prop_assert_eq!(got, subtype == Some("movie") || one_episode_done);
     }
 
     #[test]

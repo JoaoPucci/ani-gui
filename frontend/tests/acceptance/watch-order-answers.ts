@@ -59,6 +59,8 @@ type RouteAnswer = ShowView | FranchiseView | UpNextView | HandoffAnswer;
 export interface OwnReading {
 	status: string | null;
 	episodes: number | null;
+	/** Kitsu's subtype, where the scenario gives one. */
+	subtype?: string;
 }
 
 /** One read's inputs, as the backend reads them. */

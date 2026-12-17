@@ -21,7 +21,7 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { answerResponse, type ScenarioInputs } from './watch-order-answers';
+import { answerResponse, type OwnReading, type ScenarioInputs } from './watch-order-answers';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { availabilityAnswer, episodeAnswer } from '../answers';
@@ -192,6 +192,9 @@ interface Options {
 	sourceEpisodes?: number;
 	/** Fractional extras the source lists ("12.5"). */
 	extras?: string[];
+	/** Second Arc is a film, as Kitsu reads it: its subtype `movie`,
+	 *  and the episode count Kitsu gives it (none: null). */
+	film?: { episodes: number | null };
 	autoSkipOp?: boolean;
 	/** The watch history: none unless set. */
 	history?: HistoryRowFixture[];
@@ -230,6 +233,8 @@ interface UpNextSource {
 	franchise: Franchise | null | 'held';
 	history?: HistoryRowFixture[];
 	named?: Record<string, HistoryRowFixture>;
+	/** What the backend reads of Second Arc itself: `SECOND_OWN` unless set. */
+	own?: OwnReading;
 }
 
 /**
@@ -256,7 +261,7 @@ function upNextRoute(source: (id: string) => UpNextSource) {
 			// Read at each request: a scenario's history can change between reads.
 			resumes: resumesOf(s.history, s.named),
 			episode,
-			own: SECOND_OWN
+			own: s.own ?? SECOND_OWN
 		};
 		return answerResponse('play-up-next', inputs);
 	});
@@ -277,6 +282,7 @@ async function openEpisode(options: Options = {}) {
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, EPISODES),
+				...(options.film ? { subtype: 'movie', episode_count: options.film.episodes } : {}),
 				status: 'finished'
 			})
 		),
@@ -284,7 +290,10 @@ async function openEpisode(options: Options = {}) {
 			order: options.order ?? 'linked',
 			franchise: options.franchise === undefined ? franchise() : options.franchise,
 			history: options.history,
-			named: options.named
+			named: options.named,
+			own: options.film
+				? { status: 'finished', episodes: options.film.episodes, subtype: 'movie' }
+				: undefined
 		})),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
@@ -889,6 +898,16 @@ describe('the Up next card at a finale', () => {
 		);
 		expect(next!.disabled).toBe(false);
 	});
+
+	// A film is one video: its end is the entry's, though Kitsu counts
+	// it as three episodes, or gives it no count at all.
+	for (const episodes of [3, null]) {
+		it(`shows at the end of a film Kitsu counts as ${episodes ?? 'nothing'}`, async () => {
+			const { video } = await openEpisode({ film: { episodes }, episode: 1, sourceEpisodes: 1 });
+			await playToEnd(video);
+			await until(() => card() !== null, 'the card');
+		});
+	}
 
 	it('shows on the episode past the count once nothing in the entry follows', async () => {
 		const { video } = await openEpisode({ sourceEpisodes: 13, episode: 13 });

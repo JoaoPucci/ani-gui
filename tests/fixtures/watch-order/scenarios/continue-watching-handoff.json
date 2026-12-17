@@ -3565,6 +3565,170 @@
         },
         "handoffs": {}
       }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": null,
+            "ep_no": "1",
+            "playable_count": null,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {},
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": null
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": 3
+            },
+            "ep_no": "1",
+            "playable_count": null,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": null
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": 3
+            },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": null
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as nothing on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": null
+            },
+            "ep_no": "1",
+            "playable_count": null,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": null
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as nothing on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": null
+            },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": null
+        },
+        "handoffs": {}
+      }
     }
   ]
 }
