@@ -117,7 +117,12 @@ interface Entry {
 	autoPlay?: boolean;
 }
 
+/** How many availability answers the page has had since `serve`: the
+ *  playable count a warm waits for. */
+let availabilityAnswers = 0;
+
 function serve(e: Entry) {
+	availabilityAnswers = 0;
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () =>
 			HttpResponse.json<Config>({ ...appConfig(), auto_play_next: e.autoPlay === true })
@@ -138,16 +143,17 @@ function serve(e: Entry) {
 			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(e.count ?? 0))
 		),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse>(
+		http.post(`${API_BASE}/api/availability`, () => {
+			availabilityAnswers += 1;
+			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
 					episode_count: e.count,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
-			)
-		),
+			);
+		}),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
 		http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
@@ -225,7 +231,9 @@ describe('play route — a single video takes no step', () => {
 		serve({ subtype: 'movie', count: 3 });
 		await open('1');
 		await detailIn();
-		await settle();
+		// The warm waits for the details and the playable count: once
+		// both are in, the page has decided what it warms.
+		await until(() => availabilityAnswers > 0, 'the playable count');
 		await settle();
 		expect(warmsOf(2)).toBe(0);
 	});
@@ -263,7 +271,10 @@ describe('play route — a single video takes no step', () => {
 			await settle();
 			// The buttons are the half that can fail here: a switch
 			// without the details refuses by itself, so the keys starting
-			// nothing only confirms they found nothing else to start.
+			// nothing only confirms they found nothing else to start. Nor
+			// can a key's pick show: the episode cannot be handed to
+			// another player before the details are in, and only a
+			// handoff hears a pick.
 			expect(switchesTo(1) + switchesTo(3)).toBe(0);
 			expect(busy()).toBe(false);
 		} finally {

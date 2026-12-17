@@ -194,6 +194,8 @@ interface Options {
 	extras?: string[];
 	/** Kitsu's subtype for the entry: none unless set. */
 	subtype?: string;
+	/** Holds the player's Kitsu detail of the entry until it settles. */
+	detailHeld?: Promise<void>;
 	autoSkipOp?: boolean;
 	/** The watch history: none unless set. */
 	history?: HistoryRowFixture[];
@@ -276,13 +278,14 @@ async function openEpisode(options: Options = {}) {
 				use_custom_player_controls: options.nativeControls !== true
 			})
 		),
-		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-			HttpResponse.json<KitsuAnimeRef>({
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, async () => {
+			await options.detailHeld;
+			return HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, EPISODES),
 				subtype: options.subtype ?? null,
 				status: 'finished'
-			})
-		),
+			});
+		}),
 		upNextRoute(() => ({
 			order: options.order ?? 'linked',
 			franchise: options.franchise === undefined ? franchise() : options.franchise,
@@ -325,7 +328,8 @@ async function openEpisode(options: Options = {}) {
 	});
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
-	await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+	if (options.detailHeld === undefined)
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
 	const video = playerVideo();
 	Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
 	video.dispatchEvent(new Event('loadedmetadata'));
@@ -334,7 +338,9 @@ async function openEpisode(options: Options = {}) {
 	// phase ends, and with it the start veil that holds the pill back.
 	video.dispatchEvent(new Event('playing'));
 	if (options.franchise !== 'held')
-		await fetches.settled('the Up next read, the settings and the skip times');
+		await fetches.settled('the Up next read, the settings and the skip times', {
+			except: (f) => options.detailHeld !== undefined && f.path.includes('/api/kitsu/anime/')
+		});
 	return { video, fetches };
 }
 
@@ -900,6 +906,25 @@ describe('the Up next card at a finale', () => {
 		const { video } = await openEpisode({ subtype: 'movie', sourceEpisodes: 13 });
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');
+	});
+
+	it('waits for the details before it reads a series as ending, where the source lists more', async () => {
+		// Before the details are in, the page cannot tell a single video
+		// from a series, and the counts alone decide: the source lists an
+		// episode past this one, so the player would still step on.
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		try {
+			const { video } = await openEpisode({ sourceEpisodes: 13, detailHeld: held });
+			await playToEnd(video);
+			await new Promise((r) => setTimeout(r, 50));
+			expect(card(), 'no card before the details').toBeNull();
+		} finally {
+			release();
+		}
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(card(), 'no card once a series is known').toBeNull();
 	});
 
 	it('shows on the episode past the count once nothing in the entry follows', async () => {
