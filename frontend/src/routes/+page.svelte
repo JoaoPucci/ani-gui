@@ -195,6 +195,7 @@
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
+	import { makeLinkedCheck } from '$lib/history/linked-check';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
 	import {
@@ -775,6 +776,19 @@
 	const settledRows = new SvelteSet<string>();
 	// Removes and clears landed: a card read out before one answers again.
 	let historyWrites = 0;
+	/** Check the row `id`, just linked to `match`, as Home's load checks
+	 *  a row ($lib/history/linked-check). */
+	function linkedCheck(id: string, match: KitsuAnimeRef | null) {
+		return makeLinkedCheck({
+			fetch: makeKeptFetchAvailability(checkAvailability, keepOffer),
+			mode: (kitsuId) => settingsPromise.then((c) => audioFor(kitsuId, pickAvailabilityMode(c))),
+			signal: pageReads.signal,
+			publish: (row, m, count, approximate) => publishLoaderCap(row, m, count, approximate),
+			sent: (row) => checkedRows.start(row),
+			checked: (row, m) => (m ? rowChecked(row, m) : checkedRows.mark(row)),
+			current: (row, m) => (historyMatches[row]?.id ?? null) === (m?.id ?? null)
+		})(id, match);
+	}
 	const relink = createCardRelink({
 		// A check another card's overtook answers for nothing; one that
 		// could not be read answers that ($lib/history/card-relink.ts).
@@ -797,12 +811,9 @@
 			void _former;
 			historyPlayableCounts = counts;
 		},
-		// What the row is linked to now is its check: it asks with that
-		// show's count.
-		publish: (id, match) => {
-			checkedRows.mark(id);
-			publishLoaderCap(id, match, match?.episode_count ?? null, true);
-		},
+		// The row linked to another show is checked for it
+		// ($lib/history/linked-check).
+		publish: (id, match) => void linkedCheck(id, match),
 		writes: () => historyWrites
 	});
 	/** The card that stands for the history row `row`. */

@@ -75,6 +75,11 @@ export class CheckedRows {
 		if (cancel) this.#bounds.set(row, cancel);
 	}
 
+	/** `row` is to be checked anew: matched again, say. Not consulted yet. */
+	forget(row: string): void {
+		void row;
+	}
+
 	/** Whether `row`'s check has been out past its bound, and is still. */
 	givenUp(row: string): boolean {
 		return this.#givenUp.has(row);
