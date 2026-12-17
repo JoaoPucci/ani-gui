@@ -96,6 +96,24 @@ describe('answeredFor', () => {
 		expect(answeredFor({ ...a, asked: {} }, 'a', JSON.stringify(ask))).toBeUndefined();
 	});
 
+	it('answers, with `lapsed` false, as it does but never from a lapsed answer', () => {
+		const viewer = fc.constantFrom('a', 'b');
+		const question = fc.constantFrom(ask, { ...ask, cap: 10 }).map((q) => JSON.stringify(q));
+		const state = fc.constantFrom<(a: Answer) => Answer | null>(
+			() => null,
+			(a) => a,
+			(a) => lapse(a),
+			(a) => afterQuestion(lapse(a), 'A', false, { a: JSON.stringify(ask) })
+		);
+		fc.assert(
+			fc.property(state, viewer, question, (make, id, key) => {
+				const a = make(answer());
+				const fresh = answeredFor(a, id, key, false);
+				expect(fresh).toBe(a?.key === LAPSED ? undefined : answeredFor(a, id, key));
+			})
+		);
+	});
+
 	it('answers nothing once it lapsed and its question came back unanswered', () => {
 		const lapsed = lapse(answer());
 		const key = JSON.stringify(ask);
