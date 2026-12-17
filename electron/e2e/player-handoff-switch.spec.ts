@@ -103,25 +103,39 @@ const videoTime = (page: Page) =>
 				?.currentTime ?? 0
 	);
 
-/** Holds `:hover` on the element `item` finds, through DevTools, as a
- *  pointer resting on it would; during a switch the loading overlay
- *  keeps a real pointer off it. The returned call lets it go. */
-async function holdHover(page: Page, item: Locator): Promise<() => Promise<void>> {
+/** The background `item` draws with `:hover` held on it through
+ *  DevTools, as a pointer resting on it would hold it, once any
+ *  transition has run out; during a switch the loading overlay keeps a
+ *  real pointer off it. Afterwards each of the hover, the marker the
+ *  lookup uses and the session is let go of, whether the read threw or
+ *  not; a step of that which fails does not stop the others, nor take
+ *  the place of the read's own error. */
+async function backgroundOnHover(page: Page, item: Locator): Promise<string> {
 	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('DOM.enable');
-	await cdp.send('CSS.enable');
-	await item.evaluate((el) => el.setAttribute('data-e2e-hover', ''));
-	const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
-	const { nodeId } = await cdp.send('DOM.querySelector', {
-		nodeId: root.nodeId,
-		selector: '[data-e2e-hover]'
-	});
-	await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
-	return async () => {
-		await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
-		await item.evaluate((el) => el.removeAttribute('data-e2e-hover'));
-		await cdp.detach();
-	};
+	let nodeId: number | null = null;
+	try {
+		await cdp.send('DOM.enable');
+		await cdp.send('CSS.enable');
+		await item.evaluate((el) => el.setAttribute('data-e2e-hover', ''));
+		const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+		({ nodeId } = await cdp.send('DOM.querySelector', {
+			nodeId: root.nodeId,
+			selector: '[data-e2e-hover]'
+		}));
+		await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+		return await settledBackground(item);
+	} finally {
+		// A lookup that matches nothing answers node 0.
+		if (nodeId) {
+			await cdp
+				.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
+				.catch(() => {});
+		}
+		await item
+			.evaluate((el) => el.removeAttribute('data-e2e-hover'), undefined, { timeout: 2_000 })
+			.catch(() => {});
+		await cdp.detach().catch(() => {});
+	}
 }
 
 /** The item's background once any transition on it has run out: read
@@ -190,9 +204,7 @@ test('Watch together is greyed out while the player switches episodes, and hands
 			await expect(item).toHaveCSS('opacity', '0.5');
 			await expect(item).toHaveCSS('cursor', 'not-allowed');
 			// A pointer on it draws no hover: it is not something to press.
-			const letGo = await holdHover(page, item);
-			expect(await settledBackground(item)).toBe('rgba(0, 0, 0, 0)');
-			await letGo();
+			expect(await backgroundOnHover(page, item)).toBe('rgba(0, 0, 0, 0)');
 			await page.keyboard.press('Escape');
 			await expect(menu).toBeHidden();
 		}
@@ -215,9 +227,7 @@ test('Watch together is greyed out while the player switches episodes, and hands
 		await expect(item).toHaveCSS('cursor', 'pointer');
 		// The hover held above is one the menu draws on an item it takes
 		// a press on.
-		const letGo = await holdHover(page, item);
-		expect(await settledBackground(item)).toBe('rgba(255, 255, 255, 0.1)');
-		await letGo();
+		expect(await backgroundOnHover(page, item)).toBe('rgba(255, 255, 255, 0.1)');
 		await item.click();
 		const dialog = page.getByRole('alertdialog');
 		await expect(dialog).toContainText(`Couldn't start Syncplay for episode ${NEXT}`, {
