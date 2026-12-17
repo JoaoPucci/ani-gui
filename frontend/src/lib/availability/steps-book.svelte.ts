@@ -226,6 +226,12 @@ export class StepsBook {
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 
+	/** {@link draw}, for a page that names nothing from a lapsed answer.
+	 *  Not yet different from it. */
+	drawAnswered(id: string, ask: StepsAsk): Steps | undefined {
+		return this.draw(id, ask);
+	}
+
 	/** Whether the question for the place the page holds now failed
 	 *  for good, past its short waits, with no answer drawn for it: a
 	 *  page then says it could not check rather than draw an answer for
