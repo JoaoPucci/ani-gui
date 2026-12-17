@@ -545,9 +545,14 @@ describe('a card linked on Home, checked for the show it is linked to', () => {
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 			await until(() => linkedProbes.some((p) => p.linked), "the linked show's probe");
 			await new Promise((r) => setTimeout(r, 100));
-			// Drawn as the linked show, waiting for its check: no episode.
+			// Drawn as the linked show, waiting for its check: its artwork
+			// and name, never a skeleton, and no episode.
 			expect(card().textContent).not.toContain(ep2);
 			expect(card().getAttribute('aria-busy')).toBe('true');
+			expect(showLine(JOJO_CARD)).toContain(JOJO_RIGHT_TITLE);
+			expect(card().querySelector('.resume-line-skeleton')).toBeNull();
+			expect(card().querySelector('.resume-poster')?.getAttribute('data-look')).not.toBe('pending');
+			expect(card().textContent).not.toContain(m.detail_play_unchecked());
 			release();
 			await until(() => card().textContent?.includes(ep2) ?? false, 'the card naming episode 2');
 			await settle(probeFor(JOJO_GUESS));
