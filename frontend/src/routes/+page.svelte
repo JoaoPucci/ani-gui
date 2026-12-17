@@ -2037,7 +2037,7 @@
 			     as it reads now ($lib/availability/steps-book.svelte). -->
 			{@const cardAsk = match ? cardAsks[entry.id] : undefined}
 			{@const nextEpisode = cardAsk
-				? (cardSteps.draw(entry.id, cardAsk)?.resume.episode ?? null)
+				? (cardSteps.drawAnswered(entry.id, cardAsk)?.resume.episode ?? null)
 				: null}
 			{@const offered = nextEpisode}
 			<!-- The episode wait is per offered episode, armed as the card

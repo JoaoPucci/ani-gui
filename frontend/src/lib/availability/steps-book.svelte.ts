@@ -54,6 +54,7 @@ import {
 	afterQuestion,
 	answeredFor,
 	drawnFor,
+	LAPSED,
 	lapse,
 	lapsedStepsFor,
 	type Answer
@@ -226,10 +227,13 @@ export class StepsBook {
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 
-	/** {@link draw}, for a page that names nothing from a lapsed answer.
-	 *  Not yet different from it. */
+	/** {@link draw}, for a page that names nothing from a lapsed answer:
+	 *  nothing while the answer it would draw has lapsed and its question
+	 *  is asked again, so nothing it names is taken back if that fails. */
 	drawAnswered(id: string, ask: StepsAsk): Steps | undefined {
-		return this.draw(id, ask);
+		const key = JSON.stringify(ask);
+		const latest = this.#answer?.key === LAPSED ? undefined : answeredFor(this.#answer, id, key);
+		return keptFor(this.#kept, ask) ?? latest;
 	}
 
 	/** Whether the question for the place the page holds now failed
