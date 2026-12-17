@@ -304,6 +304,34 @@ describe('createLookBook', () => {
 		expect(now.instant).toBe(false);
 	});
 
+	it('keeps drawing a remembered card at once when it recovers to the look it was drawn in', () => {
+		// Remembered at episode 4's still; this visit's question fails,
+		// then is answered with episode 4 again, its details the same.
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		const book = createLookBook(proxy, remembered);
+		const before = book.look('a', 'a|1', inputs());
+		expect(before.instant).toBe(true);
+		book.unanswered('a', ref('1'), 'Show 1');
+		const after = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(after.look).toEqual(before.look);
+		expect(after.instant).toBe(true);
+		expect(after.landedOver).toBeNull();
+		// And so it stays.
+		expect(
+			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text }))
+				.instant
+		).toBe(true);
+	});
+
 	it('keeps a remembered look the live match agrees with', () => {
 		const remembered = new Map<string, RememberedCard>();
 		createLookBook(proxy, remembered).look(
