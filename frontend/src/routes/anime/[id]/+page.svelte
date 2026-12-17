@@ -1773,9 +1773,9 @@
 			...copyNamed(audio)
 		};
 	}
-	// Asked once the count Play acts on is settled, and not before: an
-	// answer to a question with a count the page then replaces can name
-	// another episode, and nothing acts on one ($lib/detail/play-asks).
+	// Asked once the check has come back, and not before: an answer to a
+	// question with a count the page then replaces can name another
+	// episode ($lib/detail/play-asks).
 	$effect(() => {
 		pageSteps.update(playAsks(playKnown, stepsAsk));
 	});
