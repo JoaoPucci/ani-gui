@@ -1324,6 +1324,45 @@ describe('the picker while Clear history runs', () => {
 		expect(dialog()?.open).not.toBe(true);
 	});
 
+	/** The pill's check of BC's card, held until `release`, then failing:
+	 *  where the card's line stands could not be read. */
+	function heldFailingCheck() {
+		let release: () => void = () => {};
+		let asked = false;
+		const read = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		server.use(
+			http.get(`${API_BASE}/api/history`, async () => {
+				asked = true;
+				await read;
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		return { release: () => release(), asked: () => asked };
+	}
+
+	async function confirmClear() {
+		button(m.home_clear_history_action())!.click();
+		await until(() => button(m.home_clear_confirm_button()) !== null, 'the confirm dialog');
+		button(m.home_clear_confirm_button())!.click();
+		await until(() => clearAsked, 'the clear');
+	}
+
+	it('says nothing of a check that failed once the clear it waited through has landed', async () => {
+		await openHome();
+		const check = heldFailingCheck();
+		pill(BC_CARD)!.click();
+		await until(check.asked, "the pill's check");
+		await confirmClear();
+		releaseClear();
+		await until(() => cell(BC_CARD) === null, 'the cards cleared');
+		check.release();
+		await settle();
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+		expect(dialog()?.open).not.toBe(true);
+	});
+
 	it('is not opened from a pill until the clear has answered', async () => {
 		await openHome();
 		button(m.home_clear_history_action())!.click();
