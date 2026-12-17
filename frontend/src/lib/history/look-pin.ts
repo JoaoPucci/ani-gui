@@ -101,7 +101,11 @@ export function untoldDraw(
 	if (inputs.match === undefined)
 		return { state: { ...kept, text: showOnly(pin.text) }, next: null };
 	const decided = decideLook(inputs, proxy);
-	if (!decided) return { state: { ...kept, text: inputs.text }, next: null };
+	// Undecided, it names no episode over another episode's still.
+	if (!decided) {
+		const other = pin.look.episode !== null && pin.look.episode !== inputs.offered;
+		return { state: { ...kept, text: other ? showOnly(inputs.text) : inputs.text }, next: null };
+	}
 	const landedOver = decided.image?.src === pin.look.image?.src ? null : pin.look;
 	return {
 		state: { look: decided, text: inputs.text, instant: false, landedOver },
