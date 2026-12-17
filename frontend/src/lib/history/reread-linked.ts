@@ -14,6 +14,8 @@ export interface RereadDeps {
 	order: (rows: HistoryEntry[]) => HistoryEntry[];
 	/** Match the row again and publish what it is now. */
 	rematch: (entry: HistoryEntry) => void;
+	/** A row of the same show whose episode moved. Omitted, none is told. */
+	moved?: (entry: HistoryEntry) => void;
 }
 
 /** The history read again in Continue Watching's order, every row

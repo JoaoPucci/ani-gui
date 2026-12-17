@@ -51,6 +51,9 @@ export interface CardRelinkDeps {
 	forget: (row: string) => void;
 	/** Publishes the row's match. A row whose match failed has none. */
 	publish: (row: string, match: KitsuAnimeRef | null) => void;
+	/** A row read again of the same show, its episode moved. Omitted,
+	 *  none is told. */
+	moved?: (row: HistoryEntry) => void;
 	/** How many removes and clears have landed on the cards. */
 	writes?: () => number;
 }
