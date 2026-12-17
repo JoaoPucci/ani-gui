@@ -72,6 +72,11 @@ export interface ContinueWatchingLoaderDeps {
 		approximate?: boolean
 	) => void;
 	/**
+	 * For a row's check landing, whatever it answered. The loader does
+	 * not call it yet.
+	 */
+	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
+	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
 	 * backend's `warm` path spaces equivalent probes by 500ms while
 	 * `filterAvailableProgressive` caps inline probes at 4. Default 4

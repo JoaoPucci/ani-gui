@@ -71,6 +71,9 @@ export interface ContinueRowReadyDeps {
 	 *  episode ($lib/history/continue-airing.svelte `held`): nothing is
 	 *  read for it until `retarget`. Omitted, no card waits. */
 	held?: (match: KitsuAnimeRef) => boolean;
+	/** Whether the row's check has landed ($lib/history/checked-rows.svelte).
+	 *  Not consulted yet: every row counts as checked. */
+	checked?: (entryId: string) => boolean;
 }
 
 /** The row-ready callback, and its re-ask for when what the card's cap
