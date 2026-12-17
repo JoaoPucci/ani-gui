@@ -290,6 +290,30 @@ const handedAs = (entry: Entry, n: number) =>
 		: String(n);
 
 describe('play route — a handoff waits for an episode switch to land', () => {
+	// A menu open when a switch starts (auto-play at the end of the
+	// episode, a key) keeps the keyboard: focus on an item the switch
+	// holds moves to the item now at its place, or to the menu's button
+	// when none is left, rather than staying on a disabled item or
+	// falling out of the menu.
+	it("focus on the player menu's Download moves to the next item when a switch holds it", async () => {
+		await mountPlaying();
+		const download = await menuItem('player', m.play_controls_menu_download());
+		download.focus();
+		await startSwitch();
+		const menu = document.getElementById(MENU_ID.player)!;
+		const active = document.activeElement as HTMLButtonElement | null;
+		expect(menu.contains(active), 'focus in the menu').toBe(true);
+		expect(active?.disabled, 'on an item that takes a press').toBe(false);
+	});
+
+	it('focus on an item of the ⋯ menu goes to its button when a switch holds every item', async () => {
+		await mountPlaying();
+		const external = await menuItem('more', externalOpenLabel('mpv'));
+		external.focus();
+		await startSwitch();
+		expect(document.activeElement?.getAttribute('aria-label')).toBe(m.play_more_aria_label());
+	});
+
 	for (const entry of ENTRIES) {
 		it(`${entry.what} is held while a switch is on its way, and takes a press again once the new episode is on screen`, async () => {
 			await mountPlaying();
