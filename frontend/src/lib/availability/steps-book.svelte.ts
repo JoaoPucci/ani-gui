@@ -55,7 +55,7 @@ import {
 	answeredFor,
 	drawnFor,
 	lapse,
-	lapsedFor,
+	lapsedStepsFor,
 	type Answer
 } from './steps-lapsed';
 
@@ -244,10 +244,10 @@ export class StepsBook {
 
 	/** The steps for the viewer `id` from the answer drawn for the place
 	 *  the page holds now, once that answer lapsed and while its question
-	 *  is asked again: nothing once that fails, nor for an answer to
-	 *  another place. */
+	 *  is asked again: nothing once that fails, or that viewer's question
+	 *  failed in another place, nor for an answer to another place. */
 	lapsed(id: string): Steps | undefined {
-		return lapsedFor(this.#answer, this.#wanted)?.steps[id];
+		return lapsedStepsFor(this.#answer, this.#wanted, id);
 	}
 
 	/** The steps a page draws for the viewer `id` from its own question:

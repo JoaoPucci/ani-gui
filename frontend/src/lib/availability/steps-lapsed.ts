@@ -52,6 +52,18 @@ export function lapsedFor(answer: Answer | null, wanted: string): Answer | undef
 	return answer?.key === LAPSED && answer.lapsedFrom === wanted ? answer : undefined;
 }
 
+/** The steps a lapsed answer for the place `wanted` gives the viewer
+ *  `id`: none once that viewer's question came back unanswered in any
+ *  place ({@link afterQuestion}). */
+export function lapsedStepsFor(
+	answer: Answer | null,
+	wanted: string,
+	id: string
+): Steps | undefined {
+	const lapsed = lapsedFor(answer, wanted);
+	return lapsed && Object.hasOwn(lapsed.asked ?? {}, id) ? lapsed.steps[id] : undefined;
+}
+
 /** The answer drawn once a question for the place `asked` came back,
  *  whole or not, `questions` being what it asked each viewer (by key,
  *  as {@link Answer.asked}). A lapsed answer whose place came back

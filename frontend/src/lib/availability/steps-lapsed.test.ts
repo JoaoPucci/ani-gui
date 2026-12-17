@@ -6,6 +6,7 @@ import {
 	drawnFor,
 	lapse,
 	lapsedFor,
+	lapsedStepsFor,
 	LAPSED,
 	type Answer
 } from './steps-lapsed';
@@ -130,6 +131,11 @@ describe('answeredFor', () => {
 		// Answered, or not lapsed: left as it is.
 		expect(afterQuestion(lapse(two), 'B', true, failed)?.asked).toEqual(two.asked);
 		expect(afterQuestion(two, 'B', false, failed)).toBe(two);
+		// Back at its place, it gives b its steps and a none.
+		expect(lapsedStepsFor(after, 'A', 'b')).toBe(two.steps.b);
+		expect(lapsedStepsFor(after, 'A', 'a')).toBeUndefined();
+		expect(lapsedStepsFor(after, 'B', 'b')).toBeUndefined();
+		expect(lapsedStepsFor(two, 'A', 'b')).toBeUndefined();
 	});
 
 	it('keeps answering a viewer after a failure exactly when that viewer was not asked the same question', () => {
@@ -155,6 +161,32 @@ describe('answeredFor', () => {
 					const same = JSON.stringify(was) === JSON.stringify(failed);
 					const answers = whole || (place !== 'A' && !same);
 					expect(answeredFor(after, 'a', key) !== undefined).toBe(answers);
+				}
+			)
+		);
+	});
+
+	it('gives a viewer, back at its place, what draw gives it for its question', () => {
+		const question = fc.record({
+			cap: fc.constantFrom(10, 12),
+			last_watched: fc.integer({ min: 1, max: 3 })
+		});
+		fc.assert(
+			fc.property(
+				question,
+				question,
+				fc.boolean(),
+				fc.constantFrom('A', 'B'),
+				fc.constantFrom('a', 'b'),
+				(was, failed, whole, place, id) => {
+					const lapsed = lapse({
+						key: 'A',
+						seq: 1,
+						steps: { a: fakeSteps([was])[0] },
+						asked: askedBy([['a', was]])
+					});
+					const after = afterQuestion(lapsed, place, whole, askedBy([['a', failed]]));
+					expect(lapsedStepsFor(after, 'A', id)).toBe(answeredFor(after, id, JSON.stringify(was)));
 				}
 			)
 		);
