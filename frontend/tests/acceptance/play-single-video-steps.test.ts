@@ -167,6 +167,11 @@ const switchesTo = (n: number) =>
 	FakeEventSource.instances.filter(
 		(es) => es.url.includes(`episode=${n}`) && !es.url.includes('prefetch=1')
 	).length;
+/** A warm the page started for episode `n`. */
+const warmsOf = (n: number) =>
+	FakeEventSource.instances.filter(
+		(es) => es.url.includes(`episode=${n}`) && es.url.includes('prefetch=1')
+	).length;
 const busy = () => target.querySelector('section.player-frame.player-busy') !== null;
 
 function press(key: string) {
@@ -215,6 +220,22 @@ describe('play route — a single video takes no step', () => {
 			expect(busy()).toBe(false);
 		});
 	}
+
+	it('a film whose catalogue lists several episodes warms no episode it never steps to', async () => {
+		serve({ subtype: 'movie', count: 3 });
+		await open('1');
+		await detailIn();
+		await settle();
+		await settle();
+		expect(warmsOf(2)).toBe(0);
+	});
+
+	it('an entry of several episodes warms the next one, as a control', async () => {
+		serve({ subtype: 'TV', count: 3 });
+		await open('1');
+		await detailIn();
+		await until(() => warmsOf(2) > 0, 'the warm of episode 2');
+	});
 
 	it('an entry of several episodes still steps on n, as a control', async () => {
 		serve({ subtype: 'TV', count: 3 });
