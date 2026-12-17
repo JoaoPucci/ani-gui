@@ -20,7 +20,7 @@ export interface Answer {
 	steps: Record<string, Steps>;
 	/** The question each viewer's steps answer, by its key
 	 *  (`JSON.stringify` of the ask). */
-	asked?: Record<string, string>;
+	asked: Record<string, string>;
 	/** Once it lapsed, the place it answered. */
 	lapsedFrom?: string;
 }
@@ -33,7 +33,7 @@ export interface Answer {
  *  unanswered ({@link afterQuestion}). */
 export function answeredFor(answer: Answer | null, id: string, ask: string): Steps | undefined {
 	if (!answer || (answer.key === LAPSED && answer.lapsedFrom === undefined)) return undefined;
-	return answer.asked?.[id] === ask ? answer.steps[id] : undefined;
+	return answer.asked[id] === ask ? answer.steps[id] : undefined;
 }
 
 /** `drawn`, lapsed: held under no place's key, still saying which place
@@ -61,7 +61,7 @@ export function lapsedStepsFor(
 	id: string
 ): Steps | undefined {
 	const lapsed = lapsedFor(answer, wanted);
-	return lapsed && Object.hasOwn(lapsed.asked ?? {}, id) ? lapsed.steps[id] : undefined;
+	return lapsed && Object.hasOwn(lapsed.asked, id) ? lapsed.steps[id] : undefined;
 }
 
 /** The answer drawn once a question for the place `asked` came back,
@@ -77,9 +77,9 @@ export function afterQuestion(
 	questions: Record<string, string> = {}
 ): Answer | null {
 	if (whole || !answer || answer.key !== LAPSED) return answer;
-	const kept = Object.entries(answer.asked ?? {}).filter(([id, ask]) => questions[id] !== ask);
+	const kept = Object.entries(answer.asked).filter(([id, ask]) => questions[id] !== ask);
 	const lapsedFrom = answer.lapsedFrom === asked ? undefined : answer.lapsedFrom;
-	if (lapsedFrom === answer.lapsedFrom && kept.length === Object.keys(answer.asked ?? {}).length)
+	if (lapsedFrom === answer.lapsedFrom && kept.length === Object.keys(answer.asked).length)
 		return answer;
 	return { ...answer, lapsedFrom, asked: Object.fromEntries(kept) };
 }

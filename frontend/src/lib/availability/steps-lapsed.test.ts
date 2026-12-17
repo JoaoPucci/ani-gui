@@ -16,7 +16,8 @@ import { fakeSteps } from '../../test/steps-fake';
 const drawn = (key: string): Answer => ({
 	key,
 	seq: 1,
-	steps: { a: fakeSteps([{ cap: 12, last_watched: 5 }])[0] }
+	steps: { a: fakeSteps([{ cap: 12, last_watched: 5 }])[0] },
+	asked: askedBy([['a', { cap: 12, last_watched: 5 }]])
 });
 
 describe('a lapsed answer', () => {
@@ -91,8 +92,8 @@ describe('answeredFor', () => {
 		expect(answeredFor(a, 'a', JSON.stringify({ ...ask, cap: 10 }))).toBeUndefined();
 		expect(answeredFor(a, 'b', JSON.stringify(ask))).toBeUndefined();
 		expect(answeredFor(null, 'a', JSON.stringify(ask))).toBeUndefined();
-		// An answer that says nothing of the questions answers none.
-		expect(answeredFor({ ...a, asked: undefined }, 'a', JSON.stringify(ask))).toBeUndefined();
+		// An answer that asked a viewer nothing answers it nothing.
+		expect(answeredFor({ ...a, asked: {} }, 'a', JSON.stringify(ask))).toBeUndefined();
 	});
 
 	it('answers nothing once it lapsed and its question came back unanswered', () => {
