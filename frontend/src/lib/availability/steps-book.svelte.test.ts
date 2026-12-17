@@ -750,6 +750,12 @@ describe("StepsBook.draw, once a lapsed answer's question failed in another plac
 			expect(book.failed()).toBe(true);
 			expect(book.draw('x', watched(5))).toBeUndefined();
 			expect(book.draw('y', watched(4))).toBeUndefined();
+			// Back at A, asked again: the lapsed answer still answers y's
+			// question there, which did not fail, and not x's, which did.
+			book.update({ x: watched(5), y: watched(3) });
+			expect(book.lapsed('y')?.resume.episode).toBe(4);
+			expect(book.lapsed('x')).toBeUndefined();
+			expect(book.shown('x')).toBeUndefined();
 			book.end();
 		} finally {
 			vi.useRealTimers();
