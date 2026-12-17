@@ -738,10 +738,9 @@
 		// episode it offers now, once the question asked about it then
 		// answers — else the one read before the check. A card whose
 		// question could not be answered is not asked about again here.
-		// A card removed while its pill waited opens nothing: the wait can
-		// outlast the remove, which leaves nothing busy.
+		// A card removed while its pill waited opens nothing
+		// ($lib/history/open-card-link.ts).
 		const opens = (episode: number | null) => {
-			if (!(history ?? []).some((h) => h.id === entryId)) return;
 			void openCardLink(
 				cardLines.clickLineOf(entryId, drawn),
 				matchId,
