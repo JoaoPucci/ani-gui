@@ -750,6 +750,37 @@ describe('LookBook.unanswered', () => {
 		expect(landed.text).toEqual(text);
 	});
 
+	it("keeps the look a card already drew of its show once it could not be asked, until the answer's look is decided", () => {
+		// The card drew episode 4's still; its question then failed, and
+		// the answer it gets once asked again names episode 5.
+		const book = createLookBook(proxy, new Map());
+		const four = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(four.look?.image?.src).toBe('proxy:https://t/4.jpg');
+		expect(book.unanswered('a', ref('1'), 'Show 1').look).toEqual(four.look);
+		// Asked again: the still it drew, naming no episode.
+		const waiting = book.look('a', 'a|1', inputs());
+		expect(waiting.look).toEqual(four.look);
+		expect(waiting.text).toEqual(showOnly);
+		expect(waiting.instant).toBe(four.instant);
+		// Answered with episode 5, its details not in: the still stays.
+		const five = { ...text, tag: 5 };
+		expect(book.look('a', 'a|1', inputs({ match: ref('1'), offered: 5, text: five })).look).toEqual(
+			four.look
+		);
+		// Its details in: episode 5's still, over the one it kept.
+		const landed = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), offered: 5, episode: ep('https://t/5.jpg', 'Five', 5), text: five })
+		);
+		expect(landed.look?.image?.src).toBe('proxy:https://t/5.jpg');
+		expect(landed.landedOver).toEqual(four.look);
+	});
+
 	it('never draws a card it drew once it could not be asked as a skeleton again, for its show and episode', () => {
 		const sameShow = fc.oneof(
 			// The episode it offers stays: a card that moves on to another
