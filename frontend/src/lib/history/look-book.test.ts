@@ -152,6 +152,59 @@ describe('createLookBook', () => {
 		).toEqual(live);
 	});
 
+	it('never names the joined episodes it named last visit unless its answer names them too', () => {
+		// Last visit the card played a file holding 4 and 5; this visit its
+		// answer names episode 4 alone.
+		const joined: CardText = { ...text, range: '4–5' };
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: joined })
+		);
+		const book = createLookBook(proxy, remembered);
+		expect(book.look('a', 'a|1', inputs()).text?.range ?? null).toBeNull();
+		const standIn: CardText = { show: 'Show 1', tag: 4, title: null, episodeLabel: 4, range: null };
+		expect(
+			book.look('a', 'a|1', inputs({ match: ref('1'), text: standIn })).text?.range
+		).toBeNull();
+	});
+
+	it('draws, once answered, the episodes its answer names, remembered or not', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.constantFrom('4–5', '4–6'), { nil: null }),
+				fc.option(fc.constantFrom('4–5', '4–6'), { nil: null }),
+				fc.boolean(),
+				(before, now, detailed) => {
+					const remembered = new Map<string, RememberedCard>();
+					createLookBook(proxy, remembered).look(
+						'a',
+						'a|1',
+						inputs({
+							match: ref('1'),
+							episode: ep('https://t/1.jpg'),
+							text: { ...text, range: before }
+						})
+					);
+					const book = createLookBook(proxy, remembered);
+					book.look('a', 'a|1', inputs());
+					const live: CardText = { ...text, title: detailed ? text.title : null, range: now };
+					const drawn = book.look(
+						'a',
+						'a|1',
+						inputs({
+							match: ref('1'),
+							episode: detailed ? ep('https://t/1.jpg') : undefined,
+							text: live
+						})
+					);
+					expect(drawn.text?.range ?? null).toBe(now);
+				}
+			)
+		);
+	});
+
 	it('resolves afresh when the episode the card offers moves', () => {
 		const book = createLookBook(proxy, new Map());
 		const m = ref('1');
