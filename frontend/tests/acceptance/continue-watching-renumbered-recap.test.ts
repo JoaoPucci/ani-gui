@@ -198,6 +198,8 @@ describe('a Continue card over a renumbered recap', () => {
 		);
 		app = mount(HomePage, { target });
 		await until(() => resumeButton() !== null, 'the matched card');
+		// Given the time an answer would take, it still names none.
+		await new Promise((r) => setTimeout(r, 100));
 		expect(offers(25)).toBe(false);
 		resumeButton()!.click();
 		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');

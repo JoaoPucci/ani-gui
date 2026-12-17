@@ -56,9 +56,13 @@ import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 
-import type { AvailabilityBatchResponse, KitsuAnimeRef } from '../../src/lib/api';
+import type {
+	AvailabilityBatchResponse,
+	AvailabilityResponse,
+	KitsuAnimeRef
+} from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
-import { errorAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -204,6 +208,54 @@ for (const on of [false, true]) {
 			expect(card.textContent).not.toContain(m.home_resume_ep_key());
 			expect(card.textContent).not.toMatch(/\d/);
 			expect(card.textContent).toContain(m.detail_ep_held_again());
+		});
+
+		it("leaves a card whose check is out waiting, whatever another card's question answered", async () => {
+			// A second card, of another show, whose check is held: it asks
+			// nothing yet, so the first card's failed question says nothing
+			// about it.
+			switchState(on, 'card-unchecked');
+			const OTHER = 'Cowboy Bebop';
+			let releaseCheck!: () => void;
+			const checkHeld = new Promise<void>((r) => (releaseCheck = r));
+			server.use(
+				...homeHandlers(
+					{
+						history: [
+							{ ep_no: '3', id: 'listing:trigun-1', title: SHOW },
+							{ ep_no: '2', id: 'listing:bebop-1', title: OTHER }
+						]
+					},
+					[
+						http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+							const { query } = (await request.json()) as { query?: string };
+							return HttpResponse.json<KitsuAnimeRef[]>([
+								(query ?? '').includes('Cowboy')
+									? kitsuRef('2', OTHER, 26)
+									: kitsuRef('1', SHOW, 26)
+							]);
+						}),
+						http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+							const { kitsu_id } = (await request.json()) as { kitsu_id?: string };
+							if (kitsu_id === '2') await checkHeld;
+							return HttpResponse.json<AvailabilityResponse>(
+								availabilityAnswer({ available: true, episode_count: 26 })
+							);
+						})
+					]
+				)
+			);
+			const card = (title: string) =>
+				Array.from(target.querySelectorAll<HTMLButtonElement>('button.resume-card')).find((b) =>
+					b.textContent?.includes(title)
+				) ?? null;
+			app = mount(HomePage, { target });
+			await until(() => card(SHOW) !== null && card(OTHER) !== null, 'both cards');
+			await until(() => drawnUnanswered(card(SHOW)!), "the first card's failed question");
+			const other = card(OTHER)!;
+			expect(other.textContent).not.toContain(m.detail_play_unchecked());
+			expect(other.getAttribute('aria-busy')).toBe('true');
+			releaseCheck();
 		});
 
 		it('draws the card from what it knows when the backend never answers, and its click says so', async () => {

@@ -462,6 +462,39 @@ describe("a guessed Continue card's pill", () => {
 	});
 });
 
+describe('a card linked while no check of its former show has answered', () => {
+	// The background check of JoJo's guess never answers, and the card's
+	// click cannot read the count either: the card has had no check when
+	// it is linked from its failed resume. The link is its check: it
+	// names its episode as the OVA.
+	beforeEach(() => {
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { kitsu_id, background } = (await request.json()) as {
+					kitsu_id?: string;
+					background?: boolean;
+				};
+				if (kitsu_id === JOJO_GUESS) {
+					if (background !== false) await new Promise<never>(() => {});
+					return errorAnswer(500);
+				}
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: 26 })
+				);
+			})
+		);
+	});
+
+	it('names its episode once linked', async () => {
+		await openHome(probeFor(JOJO_GUESS), JOJO_CARD);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+		await until(
+			() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE),
+			'the card as the OVA, naming its episode'
+		);
+	});
+});
+
 describe("a guessed card's pill, where the card's Continue goes cannot be asked", () => {
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;

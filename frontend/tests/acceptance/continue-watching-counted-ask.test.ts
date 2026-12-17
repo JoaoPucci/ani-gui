@@ -120,7 +120,13 @@ const names = (episode: number) =>
  *  count; `fails`: it fails). The card's check, the click's own included,
  *  is held until `releaseCount`, and the answer to a question asked with
  *  the source's count until `releaseCounted`. */
-function serveRow(kitsuId: string, probed: number | null | 'fails' = 10) {
+function serveRow(
+	kitsuId: string,
+	probed: number | null | 'fails' = 10,
+	/** Whether the card's own check is held for good, the click's lookup
+	 *  answering at once. */
+	backgroundHeld = false
+) {
 	const caps: (number | null | undefined)[] = [];
 	let releaseCount!: () => void;
 	const countHeld = new Promise<void>((r) => (releaseCount = r));
@@ -131,7 +137,9 @@ function serveRow(kitsuId: string, probed: number | null | 'fails' = 10) {
 			http.post(`${API_BASE}/api/kitsu/search`, () =>
 				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef(kitsuId, SHOW, 12)])
 			),
-			http.post(`${API_BASE}/api/availability`, async () => {
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { background } = (await request.json()) as { background?: boolean };
+				if (backgroundHeld && background !== false) await new Promise<never>(() => {});
 				await countHeld;
 				if (probed === 'fails') return errorAnswer(500);
 				return HttpResponse.json<AvailabilityResponse>(
@@ -254,6 +262,23 @@ for (const on of [false, true]) {
 				expect(row.caps.every((cap) => cap === 12)).toBe(true);
 			});
 		}
+
+		it('names the answer to the count its click read, while its own check never lands', async () => {
+			switchState(on, 'card-click-check');
+			const row = serveRow(on ? '9151' : '9152', 10, true);
+			row.releaseCount();
+			row.releaseCounted();
+			app = mount(HomePage, { target });
+			await until(() => cardButton() !== null, 'the matched card');
+			await pause(100);
+			expect(names(10) || names(11)).toBe(false);
+			cardButton()!.click();
+			await until(() => plays().length > 0, 'the play');
+			expect(plays()).toEqual(['10']);
+			// The click's lookup is the card's check: the card names 10.
+			await until(() => names(10), 'the card to name episode 10');
+			expect(names(11)).toBe(false);
+		});
 
 		it('a click before the check lands plays the answer to the count it found', async () => {
 			switchState(on, 'card-click');

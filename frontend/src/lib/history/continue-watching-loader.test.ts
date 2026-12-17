@@ -695,6 +695,24 @@ describe("a row's check landing", () => {
 		expect(checked).toEqual(['h1']);
 	});
 
+	it('says nothing for a row whose check its page left while it was out', async () => {
+		const controller = new AbortController();
+		const probe = defer<{ episode_count: number }>();
+		const checked: string[] = [];
+		const done = loadContinueWatchingState([makeEntry('hist-a', '5', 'Show A')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-a', 12)),
+			fetchAvailability: () => probe.promise,
+			getMode: subMode,
+			signal: controller.signal,
+			onRowChecked: (id) => checked.push(id)
+		});
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		controller.abort();
+		probe.reject(new DOMException('aborted', 'AbortError'));
+		await done;
+		expect(checked).toEqual([]);
+	});
+
 	it('says so once for each row it checked, whatever each answered', async () => {
 		await fc.assert(
 			fc.asyncProperty(
