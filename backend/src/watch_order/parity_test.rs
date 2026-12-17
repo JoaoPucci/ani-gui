@@ -208,8 +208,12 @@ pub(crate) fn answer(input: &Input) -> Value {
 /// Hand-off asks over a grid of rows.
 fn ask_inputs() -> Vec<AskRow> {
     let mut out = Vec::new();
-    for status in [Some("finished"), Some("current"), None] {
-        for count in [None, Some(12)] {
+    // A film, and an entry Kitsu counts as one episode, are single videos.
+    for (status, subtype) in [Some("finished"), Some("current"), None]
+        .into_iter()
+        .flat_map(|s| [(s, None), (s, Some("movie"))])
+    {
+        for count in [None, Some(1), Some(12)] {
             for ep_no in ["11", "12", "13", "12.5", "1-12", "", "x"] {
                 for playable in [None, Some(11), Some(13)] {
                     for left_part_way in [false, true] {
@@ -219,7 +223,7 @@ fn ask_inputs() -> Vec<AskRow> {
                                 id: "7".into(),
                                 status: status.map(Into::into),
                                 episode_count: count,
-                                subtype: None,
+                                subtype: subtype.map(Into::into),
                             }),
                             ep_no: ep_no.into(),
                             playable_count: playable,
