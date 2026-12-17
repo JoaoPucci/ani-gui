@@ -512,6 +512,40 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 		expect(spy.calls.setEpisode.at(-1)).toEqual(['h1', expect.objectContaining({ number: 12 })]);
 	});
 
+	it("drops a fire's answer that lands after a later retarget's, and a retarget's after a later fire's", async () => {
+		const entry = makeEntry('h1', '12', 'Show');
+		const spy = makeSpy([entry], (_k, page) => Promise.resolve([makeKitsuEpisode(page * 12)]));
+		const pending: ((episode: number) => void)[] = [];
+		const steps = (asks: StepsAsk[]) =>
+			new Promise<Steps[]>((resolve) =>
+				pending.push((episode) =>
+					resolve(asks.map(() => ({ resume: { episode }, download: { from: 1, to: 10 } })))
+				)
+			);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps });
+		const match = makeMatch('k1', 24);
+		handle('h1', match, null);
+		handle.retarget('h1', match, 12);
+		// The retarget's answer (replay 12) lands first, then the fire's
+		// (13) straggles in: the card keeps 12.
+		pending[1](12);
+		await flush();
+		pending[0](13);
+		await flush();
+		expect(spy.calls.setEpisode.at(-1)).toEqual(['h1', expect.objectContaining({ number: 12 })]);
+		// And a fire after a retarget: the retarget's answer landing last
+		// is dropped.
+		handle.retarget('h1', match, 12);
+		handle('h1', match, 12);
+		pending[3](12);
+		await flush();
+		pending[2](24);
+		await flush();
+		expect(spy.calls.setEpisode.at(-1)).toEqual(['h1', expect.objectContaining({ number: 12 })]);
+		// Neither straggler was read for the card.
+		expect(spy.fetchKitsuEpisodes.mock.calls.map(([, page]) => page)).not.toContain(2);
+	});
+
 	it("drops an answer for the row that lands after a later one's failed", async () => {
 		const entry = makeEntry('h1', '12', 'Show');
 		const spy = makeSpy([entry], (_k, page) => Promise.resolve([makeKitsuEpisode(page * 12)]));
