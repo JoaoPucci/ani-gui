@@ -690,7 +690,11 @@
 		cardLink.leave();
 	});
 	// Its lifecycle is $lib/history/open-card-link.ts.
-	function openCardLink(row: string | null, matchId: string, episode: () => number | null) {
+	function openCardLink(
+		row: string | null,
+		matchId: string,
+		episode: () => number | null | Promise<number | null>
+	) {
 		return runOpenCardLink(row, matchId, episode, {
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
@@ -717,12 +721,14 @@
 		const here = navigationClaims.claim();
 		// The episode named is read once the card's check is in: a page
 		// that landed meanwhile moved the card, and the picker names the
-		// episode it offers now — else the one read before the check.
+		// episode it offers now, once the question asked about it then
+		// answers — else the one read before the check. A card whose
+		// question could not be answered is not asked about again here.
 		const opens = (episode: number | null) =>
-			void openCardLink(
-				cardLines.clickLineOf(entryId, drawn),
-				matchId,
-				() => cardSteps.now(entryId)?.resume.episode ?? episode
+			void openCardLink(cardLines.clickLineOf(entryId, drawn), matchId, async () =>
+				episode === null
+					? (cardSteps.now(entryId)?.resume.episode ?? null)
+					: ((await cardSteps.when(entryId))?.resume.episode ?? episode)
 			);
 		const read = () =>
 			Promise.all([cardLines.settled(), cardSteps.when(entryId)]).then(

@@ -41,10 +41,11 @@ export async function openCardLink(
 	row: string | null,
 	matchId: string,
 	/** The episode the picker names, as it reads when called: the one
-	 *  the card offers, from its pill; the one a failed play asked for,
-	 *  from that play's overlay. Null names none: where the card's
+	 *  the card offers, from its pill — once the question still out
+	 *  about the card answers, if one is; the one a failed play asked
+	 *  for, from that play's overlay. Null names none: where the card's
 	 *  Continue goes could not be asked. */
-	episodeNow: () => number | null,
+	episodeNow: () => number | null | Promise<number | null>,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
 	if (deps.busy()) return 'held';
@@ -61,10 +62,11 @@ export async function openCardLink(
 		return 'unread';
 	}
 	if (!guessed) return 'settled';
-	if (deps.busy()) return 'overtaken';
 	// Read once the check is in: a page that landed meanwhile moved the
 	// card, and the picker names the episode it offers now.
-	deps.start(episodeNow());
+	const episode = await episodeNow();
+	if (deps.busy()) return 'overtaken';
+	deps.start(episode);
 	return 'opened';
 }
 
