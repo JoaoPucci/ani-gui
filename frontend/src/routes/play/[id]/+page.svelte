@@ -104,6 +104,7 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
+	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { followPlayed } from '$lib/play/played-episode';
@@ -3230,6 +3231,10 @@
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
+	/** Whether an entry that hands the episode on screen elsewhere takes
+	 *  a press, given whether a launch of its own is out
+	 *  ($lib/play/handoff-open). */
+	const handoffTakes = (launching: boolean) => handoffOpen({ switching: switchBusy, launching });
 
 	// Overflow menu (the "..." button) housing the secondary actions
 	// "Open in …" (the external player) + Download. They were demoted from the np-actions
@@ -4638,7 +4643,7 @@
 											closeMore();
 											void onOpenExternal();
 										}}
-										disabled={switchBusy || externalBusy}
+										disabled={!handoffTakes(externalBusy)}
 									>
 										<svg
 											class="more-icon"
