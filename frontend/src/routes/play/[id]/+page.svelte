@@ -230,7 +230,7 @@
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
-	import { stepTakesPress } from '$lib/play/step-press';
+	import { stepTakesPress, stepsWaiting } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -2142,11 +2142,14 @@
 	const stepsUnanswered = $derived(playerSteps.failed());
 	// Only the answer to the question held now: while another is out
 	// (the source's count landed, another episode, another audio), the
-	// buttons name no episode and take no press, rather than offer a
-	// step the answer before gave ($lib/availability/steps-book `draw`).
+	// buttons name no episode, rather than offer a step the answer before
+	// gave ($lib/availability/steps-book `draw`).
 	const around = $derived(
 		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.draw('player', stepsAsk)?.around
 	);
+	// Meanwhile a press is still taken, and waits for that answer
+	// ($lib/play/step-press).
+	const stepsOut = $derived(stepsWaiting(stepsAsk !== null, stepsUnanswered, around !== undefined));
 	// The step whose press waits for where it goes, shown busy meanwhile.
 	const stepWait = new ClickWait<'previous' | 'next'>();
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -3773,7 +3776,7 @@
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		if (!stepTakesPress(hasPrev, stepsUnanswered, switchBusy)) return;
+		if (!stepTakesPress(hasPrev, stepsUnanswered || stepsOut, switchBusy)) return;
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -3788,7 +3791,8 @@
 		);
 	}
 	function onNext() {
-		if (!stepTakesPress(nextOpen, stepsUnanswered, switchBusy || airingIsPending)) return;
+		if (!stepTakesPress(nextOpen, stepsUnanswered || stepsOut, switchBusy || airingIsPending))
+			return;
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -5136,7 +5140,7 @@
 							type="button"
 							class="ep-btn"
 							onclick={onPrev}
-							disabled={!(hasPrev || stepsUnanswered) || switchBusy}
+							disabled={!(hasPrev || stepsUnanswered || stepsOut) || switchBusy}
 							aria-label={m.play_episode_nav_previous_aria_label()}
 							title={stepsUnanswered
 								? m.detail_ep_recheck_failed()
@@ -5176,7 +5180,7 @@
 							type="button"
 							class="ep-btn"
 							onclick={onNext}
-							disabled={!(nextOpen || stepsUnanswered) || switchBusy || airingIsPending}
+							disabled={!(nextOpen || stepsUnanswered || stepsOut) || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={stepsUnanswered
 								? m.detail_ep_recheck_failed()
