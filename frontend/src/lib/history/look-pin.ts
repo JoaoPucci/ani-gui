@@ -97,17 +97,11 @@ export function untoldDraw(
 	inputs: LookInputs,
 	proxy: ProxyUrl
 ): { state: CardLookState; next: Pin | null } {
+	const kept = { look: pin.look, instant: pin.instant, landedOver: pin.landedOver };
 	if (inputs.match === undefined)
-		return {
-			state: { look: pin.look, text: showOnly(pin.text), instant: false, landedOver: null },
-			next: null
-		};
+		return { state: { ...kept, text: showOnly(pin.text) }, next: null };
 	const decided = decideLook(inputs, proxy);
-	if (!decided)
-		return {
-			state: { look: pin.look, text: inputs.text, instant: false, landedOver: null },
-			next: null
-		};
+	if (!decided) return { state: { ...kept, text: inputs.text }, next: null };
 	const landedOver = decided.image?.src === pin.look.image?.src ? null : pin.look;
 	return {
 		state: { look: decided, text: inputs.text, instant: false, landedOver },

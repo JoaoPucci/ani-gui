@@ -89,14 +89,16 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 		 *  it already draws. */
 		unanswered(entryId: string, match: KitsuAnimeRef, show: string): CardLookState {
 			const drawn = unansweredLook(match, show, proxy, kept(entryId, match.id));
-			// Kept while it is asked again, so the card does not step back
-			// to a skeleton before its answer's look is decided.
-			if (drawn.look && pins.get(entryId)?.look.matchId !== match.id) {
+			// Kept while it is asked again, the look it already drew of
+			// its show included, so the card does not step back to a
+			// skeleton before its answer's look is decided.
+			const pin = pins.get(entryId);
+			if (drawn.look && !(pin?.untold && pin.look.matchId === match.id)) {
 				pins.set(entryId, {
 					look: drawn.look,
 					text: drawn.text,
-					instant: false,
-					landedOver: null,
+					instant: drawn.instant,
+					landedOver: drawn.landedOver,
 					untold: true
 				});
 			}
