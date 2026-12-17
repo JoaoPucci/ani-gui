@@ -6,7 +6,7 @@
  *
  * A page hands over what it holds, one ask per viewer under a key of
  * its own, each time any of it changes (`update`). A page draws only
- * the answer to the question it holds now (`now`, `shown`, `draw`):
+ * the answer to the question it holds now (`now`, `drawAnswered`):
  * nothing until it arrives, and nothing from an answer to another
  * question while the one held now is out, so no surface names an
  * episode worked out for a count, an audio or a history row it no
@@ -30,7 +30,9 @@
  * that says when to ask again (one that read something that lapses,
  * with the video sources on) is kept only until then
  * ($lib/availability/steps-kept), and a book drawing it asks its
- * question again then ($lib/availability/steps-lapse), drawing the old
+ * question again then ($lib/availability/steps-lapse). Meanwhile no
+ * page draws the old answer, which that question may not give again,
+ * so nothing it named is taken back: each draws as it does before an
  * answer until the new one lands.
  */
 

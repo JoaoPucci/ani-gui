@@ -465,8 +465,9 @@ describe("a guessed Continue card's pill", () => {
 describe('a card linked while no check of its former show has answered', () => {
 	// The background check of JoJo's guess never answers, and the card's
 	// click cannot read the count either: the card has had no check when
-	// it is linked from its failed resume. The link is its check: it
-	// names its episode as the OVA.
+	// it is linked from its failed resume. The link sends the OVA's own
+	// check ($lib/history/linked-check), and the card names its episode
+	// as the OVA once that lands.
 	beforeEach(() => {
 		server.use(
 			http.post(`${API_BASE}/api/availability`, async ({ request }) => {

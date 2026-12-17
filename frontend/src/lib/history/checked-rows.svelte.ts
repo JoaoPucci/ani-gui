@@ -4,9 +4,9 @@
  * A card's check is what says how many episodes its show plays: the
  * loader's availability probe of the row (whatever it answered — a
  * count, none, or a failure), or the count the card's click read
- * itself. A link that matched the row to another show counts as its
- * check too, with that show's count as Kitsu has it, which the card's
- * click reads again. Until the check lands, the count a card would ask
+ * itself. A link on Home that matched the row to another show takes
+ * the row back to unchecked ({@link CheckedRows.forget}) and sends that
+ * show's probe ($lib/history/linked-check). Until the check lands, the count a card would ask
  * where it goes with is the show's as Kitsu has it, and the answer can
  * name another episode than the one asked with the source's — a show
  * Kitsu counts 12 episodes of and the source 10, watched to 10, goes on
@@ -17,9 +17,12 @@
  * keeps its artwork and the show it names ($lib/history/look-book) —
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
- * way. A check that never answers keeps the card waiting, as the show
- * page's Play waits for its own; the card's click reads the count
- * itself and does not wait.
+ * way. A check is out for at most a bound from when it is sent
+ * ($lib/availability/check-bound, the backend's own deadline): past it
+ * the row is given up, and its card says it could not check, its
+ * artwork kept, until the check lands. The show page bounds its own
+ * lookup with the same class, its one row the lookup. The card's click
+ * reads the count itself and does not wait.
  */
 
 import { SvelteSet } from 'svelte/reactivity';
