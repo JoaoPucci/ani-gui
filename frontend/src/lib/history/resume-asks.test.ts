@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { clickMode, letGo, stepsCapOf } from './resume-asks';
+import type { AiringStatus } from '$lib/api';
+import { airingAsked, clickCap, clickMode, letGo, stepsCapOf } from './resume-asks';
 
 const audio = fc.constantFrom<'sub' | 'dub'>('sub', 'dub');
 
@@ -63,5 +64,52 @@ describe('letGo', () => {
 		const onBusy = vi.fn();
 		letGo({ onProgress: vi.fn(), onBusy }, () => true);
 		expect(onBusy).toHaveBeenCalledWith(null);
+	});
+});
+
+describe('airingAsked', () => {
+	const FIVE: AiringStatus = { aired: 5, next_episode: 6, next_airing_at: null, upcoming: [] };
+	const show = { id: 'k1', status: 'current' } as Parameters<typeof airingAsked>[1];
+
+	it("is the reader the show's airing read gives", async () => {
+		const read = await airingAsked(async () => () => FIVE, show);
+		expect(read?.()).toEqual(FIVE);
+	});
+
+	it('is null when none is asked, or the read fails: nothing known gates nothing', async () => {
+		expect(await airingAsked(undefined, show)).toBeNull();
+		expect(await airingAsked(() => Promise.reject(new Error('down')), show)).toBeNull();
+	});
+});
+
+describe('clickCap', () => {
+	const aired = (n: number): AiringStatus => ({
+		aired: n,
+		next_episode: n + 1,
+		next_airing_at: null,
+		upcoming: []
+	});
+	const count = fc.option(fc.integer({ min: 0, max: 500 }), { nil: null });
+
+	it("raises the settled count through stepsCap, else the show's, then stops it at the aired count", () => {
+		const raise = (_id: string, cap: number | null) => (cap === null ? null : cap + 3);
+		expect(clickCap(raise, { id: 'k1', episode_count: 24 }, 5, () => aired(7))).toBe(7);
+		expect(clickCap(raise, { id: 'k1', episode_count: 24 }, 5, () => aired(20))).toBe(8);
+		expect(clickCap(raise, { id: 'k1', episode_count: 4 }, null, null)).toBe(7);
+		expect(clickCap(undefined, { id: 'k1', episode_count: 24 }, null, () => null)).toBe(24);
+	});
+
+	it('never reaches past a known aired count, however far stepsCap raises', () => {
+		fc.assert(
+			fc.property(count, count, count, fc.nat(500), (settled, announced, raised, out) => {
+				const cap = clickCap(
+					() => raised,
+					{ id: 'k1', episode_count: announced },
+					settled,
+					() => aired(out)
+				);
+				expect(cap).toBe(raised === null ? out : Math.min(raised, out));
+			})
+		);
 	});
 });

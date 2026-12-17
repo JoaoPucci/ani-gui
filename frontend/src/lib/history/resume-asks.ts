@@ -1,10 +1,13 @@
 /**
  * Two answers a Continue click asks before it plays
  * ($lib/history/start-resume): the audio it plays in, and the cap its
- * steps are asked with; and how it lets go when its steps cannot be
+ * steps are asked with — stopped at the show's aired count, which it
+ * asks for as it starts; and how it lets go when its steps cannot be
  * had.
  */
 
+import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
+import { resumeCap } from '$lib/detail/episode-caps';
 import type { StartResumeDeps } from './start-resume';
 
 /** The audio the click plays in: the one the viewer took for it (the
@@ -28,6 +31,32 @@ export function stepsCapOf(
 	cap: number | null
 ): number | null {
 	return stepsCap ? stepsCap(kitsuId, cap) : cap;
+}
+
+/** The show's airing, asked through `airingFor` as the click starts:
+ *  once in, a reader of it as the card reads it. None asked, or a read
+ *  that failed, is null: nothing known, which gates nothing. */
+export function airingAsked(
+	airingFor: StartResumeDeps['airingFor'],
+	match: KitsuAnimeRef
+): Promise<(() => AiringStatus | null) | null> {
+	return Promise.resolve(airingFor?.(match) ?? null).catch(() => null);
+}
+
+/** The cap the click's steps are asked with: the settled `count`, else
+ *  the show's, on through `stepsCap` (`stepsCapOf`), then stopped at
+ *  the aired count `readAiring` reads (`resumeCap`, the show page's
+ *  rule): no run past a gap and no held episode reaches past what has
+ *  aired. */
+export function clickCap(
+	stepsCap: StartResumeDeps['stepsCap'],
+	match: Pick<KitsuAnimeRef, 'id' | 'episode_count'>,
+	count: number | null,
+	readAiring: (() => AiringStatus | null) | null
+): number | null {
+	return resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null, (cap) =>
+		stepsCapOf(stepsCap, match.id, cap)
+	);
 }
 
 /** A click whose steps could not be asked: nothing is played, the card

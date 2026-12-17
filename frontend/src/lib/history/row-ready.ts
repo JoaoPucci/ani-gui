@@ -1,9 +1,7 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
-import { resumeCap } from '$lib/detail/episode-caps';
-import { continueAsk } from './continue-ask';
-import { stepsCapOf } from './resume-asks';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import { createFloorReads, rowTarget, type RowTarget } from './row-target';
+import { createRowAsks } from './row-asks';
+import { createFloorReads, type RowTarget } from './row-target';
 
 export interface ContinueRowReadyDeps {
 	/** Snapshot of the current history list, keyed by entry id. The
@@ -153,52 +151,9 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	const shown = new Map<string, string>();
 	// Rows handed a match: a retarget leaves any other alone.
 	const placed = new Set<string>();
-	// The fires and re-asks, numbered; each row's latest one answered so
-	// far, a failure included: an answer to an older one, landing after
-	// it, is for the row as it no longer reads.
-	let calls = 0;
-	const answered = new Map<string, number>();
 	// Where the card goes, as the backend answers for the row at the
-	// card's cap, and the pages it reads for it ($lib/history/row-target);
-	// `then` gets nothing when the backend could not answer, or when a
-	// later ask for the row was answered first. Raw ep_no — not
-	// resolveHistoryEntry.kitsuEpisode. The resolver defensively
-	// normalizes a malformed ep_no (`'abc'`, `'0'`, empty) to
-	// displayEpisode=1, which would make the row advance to episode 2
-	// (last+1=1+1) instead of reading as a no-history row. The home card
-	// reads the raw ep_no the same way ($lib/history/continue-ask).
-	const targetOf = (
-		entryId: string,
-		entry: HistoryEntry,
-		match: KitsuAnimeRef,
-		playableCount: number | null,
-		then: (t: RowTarget) => void
-	): void => {
-		// The cap the card's click asks with: past a gap and through the
-		// episodes held back, so the details fetched are the card's, and
-		// stopped at the aired count after that, as the show page's is.
-		const raise = (cap: number | null) => stepsCapOf(deps.stepsCap, match.id, cap);
-		const counted = raise(playableCount ?? match.episode_count ?? null);
-		const cap = resumeCap(
-			playableCount,
-			match.episode_count ?? null,
-			deps.airingFor?.(match.id) ?? null,
-			raise
-		);
-		const call = ++calls;
-		void deps
-			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf)])
-			.then(
-				(answers) => answers[0]?.resume.episode,
-				() => undefined
-			)
-			.then((nextEpisode) => {
-				if ((answered.get(entryId) ?? 0) > call) return;
-				answered.set(entryId, call);
-				if (nextEpisode === undefined) return;
-				then(rowTarget(match.id, nextEpisode, { counted, cap }));
-			});
-	};
+	// card's cap, and the pages it reads for it ($lib/history/row-asks).
+	const targetOf = createRowAsks(deps);
 	// The page after the card's episode, for a card the aired count
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read

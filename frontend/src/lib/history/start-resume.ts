@@ -23,14 +23,13 @@
  *   once the failure is worded.
  */
 
-import { clickMode, letGo, stepsCapOf } from './resume-asks';
+import { airingAsked, clickCap, clickMode, letGo } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCount } from './resume-episode';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
-import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
 import { guessBinds, guessRow } from '$lib/play/play-origin';
 import { copyAsked } from './copy-asked';
@@ -233,7 +232,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// have settled: the click decides against the aired count the
 		// card knows then.
 		// One that cannot be read is unknown, which gates nothing.
-		const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
+		const airingIn = airingAsked(deps.airingFor, match);
 		// Home may still be asking which line the card stands for: the
 		// click's claim and busy state come first, the line once known.
 		// Home waits for one more ask when the last failed. One that still
@@ -292,16 +291,14 @@ export function makeStartResume(deps: StartResumeDeps): (
 		}
 		const last = now.last;
 		// Where Continue goes from the row as it reads now, within the
-		// settled cap stopped at the aired count (`resumeCap`, the show
-		// page's rule), is the backend's: on to the next episode, the last
-		// one again at the cap, or back to it when it was left part-way.
+		// settled cap stopped at the aired count (`clickCap`), is the
+		// backend's: on to the next episode, the last one again at the
+		// cap, or back to it when it was left part-way.
 		const readAiring = await airingIn;
 		const answered = await deps
 			.steps([
 				{
-					cap: resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null, (cap) =>
-						stepsCapOf(deps.stepsCap, match.id, cap)
-					),
+					cap: clickCap(deps.stepsCap, match, count, readAiring),
 					last_watched: last,
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,
