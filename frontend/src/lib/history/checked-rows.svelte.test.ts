@@ -47,6 +47,27 @@ describe("CheckedRows' bound", () => {
 		}
 	});
 
+	it('never gives up a check the backend answers with its own timeout, past its flags wait', () => {
+		// The backend answers a stalled walk once its deadline (a minute)
+		// has passed, counted from when the request reached it and waited
+		// up to three seconds for the launch's flags; its own test lets
+		// that answer land a second late. Sent at 0, it lands at 64 s:
+		// the card never says it could not check.
+		vi.useFakeTimers();
+		try {
+			const rows = new CheckedRows();
+			rows.start('a');
+			vi.advanceTimersByTime(60_000 + 3_000 + 1_000);
+			expect(rows.givenUp('a')).toBe(false);
+			rows.mark('a');
+			vi.advanceTimersByTime(60_000);
+			expect(rows.givenUp('a')).toBe(false);
+			rows.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('clears the default bound of a row whose check landed, leaving no timer behind', () => {
 		vi.useFakeTimers();
 		try {
