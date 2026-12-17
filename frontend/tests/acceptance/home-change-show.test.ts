@@ -58,11 +58,13 @@ import type {
 	AvailabilityResponse,
 	CardLine,
 	KitsuAnimeRef,
+	KitsuEpisode,
 	LinkCandidate,
 	LinkOutcome,
 	LinkVerdict
 } from '../../src/lib/api';
 import { errorAnswer, availabilityAnswer } from '../answers';
+import { episodeAnswer } from '../../src/lib/testing/wire-answers';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -559,6 +561,66 @@ describe('a card linked on Home, checked for the show it is linked to', () => {
 			await settle(probeFor(JOJO_GUESS));
 			// The ordinary probe, sent once for the link.
 			expect(linkedProbes.filter((p) => p.linked)).toEqual([{ background: true, linked: true }]);
+		});
+	}
+});
+
+describe("a card linked on Home, its former show's episode read", () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`never draws the former show's episode as the linked show's, with the switch ${on ? 'on' : 'off'}`, async () => {
+			factsSeen(`linked-episode-${on}-before`);
+			factsSeen(`linked-episode-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			const GUESS_TWO = 'The Guess Episode Two';
+			// The guess's episode 2 has a title; the linked show's page is
+			// never answered.
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ params }) =>
+					String(params.id) === JOJO_GUESS
+						? HttpResponse.json<KitsuEpisode[]>([
+								episodeAnswer({
+									id: 'guess-2',
+									number: 2,
+									relative_number: 2,
+									canonical_title: GUESS_TWO,
+									thumbnail: { original: 'https://t/guess-2.jpg' }
+								})
+							])
+						: String(params.id) === JOJO_RIGHT
+							? new Promise<never>(() => {})
+							: HttpResponse.json<KitsuEpisode[]>([])
+				)
+			);
+			const text = () => cell(JOJO_CARD)?.textContent ?? '';
+			await openHome();
+			await until(() => text().includes(GUESS_TWO), "the guess's episode 2");
+			pill(JOJO_CARD)!.click();
+			await until(() => dialog()?.open === true, 'the picker');
+			await pickAndLink(JOJO_RIGHT_TITLE);
+			await until(
+				() =>
+					showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE) &&
+					cell(JOJO_CARD)?.querySelector('button.resume-card')?.getAttribute('aria-busy') ===
+						'false',
+				'the card as the OVA, its episode named'
+			);
+			await new Promise((r) => setTimeout(r, 1500));
+			expect(text()).not.toContain(GUESS_TWO);
+			expect(
+				cell(JOJO_CARD)!.querySelector('.resume-poster img')?.getAttribute('src') ?? ''
+			).not.toContain('guess-2');
 		});
 	}
 });

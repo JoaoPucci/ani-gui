@@ -1495,3 +1495,53 @@ describe('makeContinueRowReadyHandler — the floor page, whatever the episode r
 		await vi.waitFor(() => expect(pagesAsked(spy).filter((p) => p === 2)).toHaveLength(2));
 	});
 });
+
+describe('makeContinueRowReadyHandler — a row matched to another show', () => {
+	it("takes nothing of the former show's episode read, out or settled, once the row names another", async () => {
+		for (const settled of [false, true]) {
+			const entry = makeEntry('h1', '5', 'Show');
+			// The former show's episode page, held until `land`.
+			let land!: () => void;
+			const spy = makeSpy([entry], (kitsuId) =>
+				kitsuId === 'k1'
+					? new Promise<KitsuEpisode[]>((r) => (land = () => r([makeKitsuEpisode(6)])))
+					: new Promise<KitsuEpisode[]>(() => {})
+			);
+			const forgot: string[] = [];
+			const checked = new Set(['h1']);
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				forgetEpisode: (id) => forgot.push(id),
+				checked: (row) => checked.has(row)
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.waitFor(() => expect(spy.fetchKitsuEpisodes).toHaveBeenCalled());
+			if (settled) {
+				land();
+				await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+			}
+			// Linked to k2: its card waits for k2's check, reading nothing.
+			checked.delete('h1');
+			handle('h1', makeMatch('k2', 24), null);
+			if (!settled) land();
+			await new Promise((r) => setTimeout(r, 0));
+			expect(spy.calls.setEpisode, `settled: ${settled}`).toHaveLength(settled ? 1 : 0);
+			expect(forgot, `settled: ${settled}`).toEqual(['h1']);
+		}
+	});
+
+	it("keeps the card's episode read for a fire of the same show", async () => {
+		const entry = makeEntry('h1', '5', 'Show');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+		const forgot: string[] = [];
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			forgetEpisode: (id) => forgot.push(id)
+		});
+		handle('h1', makeMatch('k1', 24), 12);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		handle('h1', makeMatch('k1', 24), 12);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(forgot).toEqual([]);
+	});
+});
