@@ -83,7 +83,7 @@ export interface ContinueWatchingLoaderDeps {
 	 * left queued when the load's signal aborted.
 	 */
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
-	/** Fired when a row's check is sent. Not fired yet. */
+	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
 	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
@@ -216,7 +216,12 @@ export async function loadContinueWatchingState(
 			// detail fetch. Forwarded explicitly — see finalizeRow.
 			let approximate = false;
 			try {
-				const r = await deps.fetchAvailability(job.match, mode, signal);
+				// Told when the check is sent, for a page that measures it.
+				const sent = deps.onRowSent;
+				const row = job.entry.id;
+				const r = sent
+					? await deps.fetchAvailability(job.match, mode, signal, () => sent(row))
+					: await deps.fetchAvailability(job.match, mode, signal);
 				count = r?.episode_count ?? null;
 				approximate = r?.episode_count_approximate === true;
 			} catch {

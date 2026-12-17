@@ -24,7 +24,7 @@
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { KitsuAnimeRef } from '$lib/api';
-import { GIVEN_UP_AFTER_MS } from '$lib/availability/steps-ask';
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 
 /** Runs `fn` once the bound on a row's check has passed; what it
  *  returns, if anything, cancels that. */
@@ -46,7 +46,7 @@ export class CheckedRows {
 	 *  for a steps question before it says it could not check. */
 	constructor(
 		after: AfterBound = (fn) => {
-			const timer = setTimeout(fn, GIVEN_UP_AFTER_MS);
+			const timer = setTimeout(fn, CHECK_BOUND_MS);
 			return () => clearTimeout(timer);
 		}
 	) {

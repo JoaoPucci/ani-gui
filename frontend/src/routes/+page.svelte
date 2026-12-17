@@ -982,9 +982,6 @@
 					// refinement refreshes the same badge metadata.
 					onRowReady: (id, m, count, approximate) => {
 						if (!fromLoad(id)) return;
-						// A matched card waits for its check from now, for at
-						// most a bound ($lib/history/checked-rows.svelte).
-						if (m) checkedRows.start(id);
 						publishLoaderCap(id, m, count, approximate === true);
 						// Read the row again once its match is known — the
 						// stamp can name its former number with no listing
@@ -994,6 +991,11 @@
 					},
 					onRowChecked: (id, m) => {
 						if (fromLoad(id)) rowChecked(id, m);
+					},
+					// A card's check is out from when it is sent, for at most
+					// a bound ($lib/history/checked-rows.svelte).
+					onRowSent: (id) => {
+						if (fromLoad(id)) checkedRows.start(id);
 					}
 				}).then(async (state) => {
 					// Second chance for the rows the scraper gate refused.

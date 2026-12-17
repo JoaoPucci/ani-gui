@@ -6,6 +6,6 @@
  * (`RESOLVE_DEADLINE`, backend/src/commands/play_native_resolve.rs) and
  * answers once that passes, so a check still out this long is one the
  * backend took and is not answering: it hangs. A slow or queued check
- * the backend can still answer is never given up on. Not consulted yet.
+ * the backend can still answer is never given up on.
  */
 export const CHECK_BOUND_MS = 60_000;
