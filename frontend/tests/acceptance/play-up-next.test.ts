@@ -1492,9 +1492,8 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 // asked asks again, and waits for the answer. The episode ending
 // meanwhile is no choice of the viewer's: whether auto-play then goes
 // on or not, the step the viewer took is the one taken once the answer
-// lands. (While a question is out, the buttons draw no answer to the
-// one before and take no press: only a question that failed leaves a
-// press waiting.)
+// lands. (A press made while the question is out waits for its answer
+// too; these cases take the path of a question that failed.)
 describe('watch route — a step the viewer took waiting as the episode ends', () => {
 	const stepButton = (label: string) =>
 		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);

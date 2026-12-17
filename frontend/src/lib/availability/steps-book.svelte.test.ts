@@ -1,6 +1,6 @@
 // Where each viewer a page shows goes, as the backend answers it: the
-// page draws the latest answer, and an action waits for the answer to
-// what the page holds now, asking again after a failed one. The rules
+// page draws only the answer to the question it holds now, and an
+// action waits for that answer, asking again after a failed one. The rules
 // themselves are the backend's (offer/steps.rs, its own tests).
 
 import { describe, expect, it, vi } from 'vitest';
@@ -50,7 +50,7 @@ describe('StepsBook', () => {
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
 
-	it('keeps drawing the last answer while one for a changed place is out, and acts only on the new one', async () => {
+	it('holds the last answer while one for a changed place is out, draws nothing from it there, and acts only on the new one', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);
 		book.update({ a: watched(5) });
@@ -59,6 +59,10 @@ describe('StepsBook', () => {
 		book.update({ a: watched(6) });
 		expect(book.of('a')?.resume.episode).toBe(6);
 		expect(book.now('a')).toBeUndefined();
+		expect(book.shown('a')).toBeUndefined();
+		expect(book.draw('a', watched(6))).toBeUndefined();
+		// It still answers the question it was asked.
+		expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
 		const acted = book.when('a');
 		asks[1].answer(true);
 		expect((await acted)?.resume.episode).toBe(7);
