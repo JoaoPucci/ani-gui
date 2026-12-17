@@ -9,10 +9,13 @@
  * not be read ($lib/history/card-lines.svelte.ts) says it could not be
  * checked, as a failed check does. Otherwise the card is checked
  * again ($lib/history/card-relink.ts): the picker opens only on a card
- * still guessed, and only if no remove, clear or resume began while the
- * check was out. A check that could not be read says so, and leaves the pill
- * to try again; a card settled since the cards were read, or matched
- * again since its check began, opens nothing.
+ * still guessed, and only if no remove, clear or resume is out once the
+ * check and the episode it names are in. A card no longer on the page —
+ * removed or cleared before the opening began or while it waited, which
+ * leaves nothing busy once it lands — opens nothing and says nothing. A
+ * check that could not be read says so, and leaves the pill to try
+ * again; a card settled since the cards were read, or matched again
+ * since its check began, opens nothing.
  *
  * Home is an adapter: it hands in the busy flags, the overlay, the
  * check, the notice and the picker.
@@ -24,7 +27,7 @@ export type CardCheck = boolean | 'unread';
 export interface OpenCardLinkDeps {
 	/** Whether a remove, a Clear history or a resume is out. */
 	busy: () => boolean;
-	/** Whether the card is still on the page. Not consulted yet. */
+	/** Whether the card is still on the page. */
 	present: () => boolean;
 	/** Take down the failure overlay. */
 	dismissFailure: () => void;
@@ -36,8 +39,8 @@ export interface OpenCardLinkDeps {
 }
 
 /** What came of the opening; `settled` covers a card matched again
- *  since its check began too. */
-export type CardLinkOpening = 'held' | 'unread' | 'settled' | 'overtaken' | 'opened';
+ *  since its check began too, and `gone` a card no longer on the page. */
+export type CardLinkOpening = 'held' | 'gone' | 'unread' | 'settled' | 'overtaken' | 'opened';
 
 export async function openCardLink(
 	row: string | null,
@@ -51,6 +54,7 @@ export async function openCardLink(
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
 	if (deps.busy()) return 'held';
+	if (!deps.present()) return 'gone';
 	deps.dismissFailure();
 	// The card's line could not be read: it is not known which line the
 	// pill stands for, and the card's own row may not be it.
@@ -59,6 +63,8 @@ export async function openCardLink(
 		return 'unread';
 	}
 	const guessed = await deps.stillGuessed(row, matchId);
+	// A remove or Clear history may have begun and landed meanwhile.
+	if (!deps.present()) return 'gone';
 	if (guessed === 'unread') {
 		deps.checkFailed();
 		return 'unread';
@@ -68,6 +74,7 @@ export async function openCardLink(
 	// card, and the picker names the episode it offers now.
 	const episode = await episodeNow();
 	if (deps.busy()) return 'overtaken';
+	if (!deps.present()) return 'gone';
 	deps.start(episode);
 	return 'opened';
 }
