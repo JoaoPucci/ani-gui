@@ -625,6 +625,60 @@ describe("a card linked on Home, its former show's episode read", () => {
 	}
 });
 
+describe('a card whose row moved on, read again by a link of another card', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`reads the title and still of the episode it offers now, with the switch ${on ? 'on' : 'off'}`, async () => {
+			factsSeen(`moved-row-${on}-before`);
+			factsSeen(`moved-row-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			// Gintama's episodes, each by its title.
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ params }) =>
+					HttpResponse.json<KitsuEpisode[]>(
+						String(params.id) === KNOWN_ID
+							? [6, 8].map((n) =>
+									episodeAnswer({
+										id: `gintama-${n}`,
+										number: n,
+										relative_number: n,
+										canonical_title: `Gintama Episode Title ${n}`
+									})
+								)
+							: []
+					)
+				)
+			);
+			const titled = (n: number) =>
+				cell(KNOWN)?.textContent?.includes(`Gintama Episode Title ${n}`) ?? false;
+			await openHome();
+			await until(() => titled(6), "Gintama's episode 6 by its title");
+			// A watch of Gintama's episode 7 lands after Home read its
+			// history: a resume's mark, written as the player opened, with
+			// the viewer straight back on Home.
+			backend.rows = backend.rows.map((r) => (r.id === KNOWN ? { ...r, ep_no: '7' } : r));
+			pill(JOJO_CARD)!.click();
+			await until(() => dialog()?.open === true, 'the picker');
+			await pickAndLink(JOJO_RIGHT_TITLE);
+			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+			// Its episode's title and still are read for the episode it
+			// offers now.
+			await until(() => titled(8), "Gintama's episode 8 by its title");
+		});
+	}
+});
+
 describe('a card linked on Home to a show still airing', () => {
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;
