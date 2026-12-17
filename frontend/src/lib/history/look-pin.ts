@@ -33,6 +33,8 @@ export type KeptLook = Omit<CardLookState, 'text'>;
 /** The look a card is pinned to. */
 export interface Pin {
 	look: SettledLook;
+	/** The text it was pinned with, a remembered card's from the last
+	 *  visit: its show is what it names while where it goes is asked. */
 	text: CardText | null;
 	instant: boolean;
 	landedOver: SettledLook | null;
@@ -119,7 +121,7 @@ export function untoldDraw(
 	const landedOver = decided.image?.src === pin.look.image?.src ? null : pin.look;
 	return {
 		state: { look: decided, text: inputs.text, instant: false, landedOver },
-		next: { look: decided, text: null, instant: false, landedOver }
+		next: { look: decided, text: inputs.text, instant: false, landedOver }
 	};
 }
 

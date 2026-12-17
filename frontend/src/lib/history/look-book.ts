@@ -127,7 +127,9 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 				return { look: pin.look, text, instant: pin.instant, landedOver: pin.landedOver };
 			}
 			const look = decideLook(inputs, proxy);
-			if (look) pins.set(entryId, { look, text: null, instant: false, landedOver: null });
+			// Pinned with its text, so that while where it goes is asked
+			// again it names the show it named (`pinnedText`).
+			if (look) pins.set(entryId, { look, text: inputs.text, instant: false, landedOver: null });
 			return { look, text: inputs.text, instant: false, landedOver: null };
 		}
 	};
