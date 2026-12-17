@@ -8,7 +8,10 @@
 // When that question fails, the card says it could not check. It used
 // to drop the still it drew: still, skeleton, still. It keeps the still,
 // names no episode over it, and once the question is answered names
-// the new episode only once it no longer draws the old one's still.
+// the new episode only once it no longer draws the old one's still,
+// then lands on that episode's still, its own question asked again. A
+// remembered card answered again with the look it shows stays drawn at
+// once, never fading in as a new look.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -123,7 +126,7 @@ const saysUnchecked = () => (card()?.textContent ?? '').includes(m.detail_play_u
 
 for (const on of [false, true]) {
 	describe(`a Continue card whose question fails once it drew an episode, with the switch ${on ? 'on' : 'off'}`, () => {
-		it("keeps the episode's still, names no episode over it, then names the answer's episode, never over the old one's still", async () => {
+		it("keeps the episode's still, names no episode over it, then names the answer's episode, never over the old one's still, and lands on its own", async () => {
 			switchState(on, 'kept-still');
 			const steps = { failing: false };
 			let probes = 0;
@@ -187,10 +190,7 @@ for (const on of [false, true]) {
 			expect(still()).toBe(thumb(REFUSED_CAP));
 			expect(named()).toBeNull();
 			// Asked again by itself once the backend answers: the card
-			// names episode 12, never over episode 13's still. Its own
-			// still was asked once, while the backend could not answer, so
-			// the card settles on its show's artwork once its wait for the
-			// episode's details runs out.
+			// names episode 12, never over episode 13's still.
 			steps.failing = false;
 			await until(() => named() === String(TRUE_CAP), `episode ${TRUE_CAP}, named`);
 			observer.disconnect();
@@ -202,6 +202,81 @@ for (const on of [false, true]) {
 					thumb(Number(s.named))
 				);
 			}
+			// Its own question, asked while the backend could not answer,
+			// is asked again too: the card lands on episode 12's still.
+			await until(() => still() === thumb(TRUE_CAP), `episode ${TRUE_CAP}'s still`);
+			expect(named()).toBe(String(TRUE_CAP));
+		});
+
+		it('keeps drawing a remembered card at once when its failed question is answered with the look it shows', async () => {
+			// A first visit settles the card at episode 4, over its still.
+			// Home is opened again: the card is drawn at once, its question
+			// fails, then is answered with episode 4 again. It never fades
+			// in as a new look.
+			switchState(on, 'kept-instant');
+			const steps = { failing: false };
+			server.use(
+				...homeHandlers({ history: [{ ep_no: '3', id: 'allanime-2', title: SHOW }] }, [
+					http.post(`${API_BASE}/api/kitsu/search`, () =>
+						HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
+					),
+					http.post(`${API_BASE}/api/availability`, () =>
+						HttpResponse.json<AvailabilityResponse>(
+							availabilityAnswer({
+								available: true,
+								episode_count: 26,
+								episode_count_approximate: false
+							})
+						)
+					),
+					http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+						HttpResponse.json<KitsuEpisode[]>([episode(4)])
+					),
+					http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+						const body = (await request.json()) as StepsAsks;
+						if (steps.failing) return errorAnswer(500);
+						return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+					})
+				])
+			);
+			app = mount(HomePage, { target });
+			await until(() => still() === thumb(4) && named() === '4', "episode 4's still, named");
+			unmount(app);
+			app = null;
+			// What the sources keep changed meanwhile: the answer kept from
+			// the first visit is not taken again, and the card asks.
+			factsSeen(`kept-instant-${on}-again`);
+			steps.failing = true;
+			const body = () => card()?.querySelector('.resume-body') ?? null;
+			const seen: { landed: boolean; instant: boolean }[] = [];
+			const record = () => {
+				if (!card()) return;
+				seen.push({
+					landed: body()?.classList.contains('look-landed') ?? false,
+					instant: poster()?.classList.contains('look-instant') ?? false
+				});
+			};
+			const observer = new MutationObserver(record);
+			observer.observe(target, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				characterData: true
+			});
+			app = mount(HomePage, { target });
+			await until(() => saysUnchecked(), 'the card to say it could not check');
+			expect(still()).toBe(thumb(4));
+			steps.failing = false;
+			await until(() => named() === '4' && !saysUnchecked(), 'episode 4, named again');
+			// Its own question is answered too, and its details read: the
+			// look it shows, decided again.
+			await vi.advanceTimersByTimeAsync(20_000);
+			observer.disconnect();
+			record();
+			expect(still()).toBe(thumb(4));
+			expect(seen.length).toBeGreaterThan(0);
+			expect(seen.some((s) => s.landed)).toBe(false);
+			expect(seen.every((s) => s.instant)).toBe(true);
 		});
 	});
 }

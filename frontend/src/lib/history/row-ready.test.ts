@@ -573,6 +573,91 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 	});
 });
 
+describe('makeContinueRowReadyHandler — a row whose ask failed', () => {
+	/** A backend that fails the first `failing` asks, then answers. */
+	function failingFirst(failing: number) {
+		const state = { asked: 0 };
+		const steps = (asks: StepsAsk[]): Promise<Steps[]> => {
+			state.asked += 1;
+			if (state.asked <= failing) return Promise.reject(new Error('sidecar gone'));
+			return askFakeSteps(asks);
+		};
+		return { state, steps };
+	}
+
+	it('asks again on the longer pauses until answered, then reads the episode once', async () => {
+		vi.useFakeTimers();
+		try {
+			const entry = makeEntry('h1', '5', 'Show');
+			const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			const backend = failingFirst(2);
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: backend.steps,
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(backend.state.asked).toBe(1);
+			expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+			// Five seconds on: asked again, failing again.
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(backend.state.asked).toBe(2);
+			expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+			// Fifteen more: answered, and the episode read once.
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(backend.state.asked).toBe(3);
+			expect(spy.calls.setEpisode).toEqual([['h1', makeKitsuEpisode(6)]]);
+			// Answered: nothing more is asked.
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(backend.state.asked).toBe(3);
+			expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('asks nothing again once the page has gone, or once a later ask replaced it', async () => {
+		vi.useFakeTimers();
+		try {
+			const entry = makeEntry('h1', '5', 'Show');
+			const gone = new AbortController();
+			const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			const backend = failingFirst(1);
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: backend.steps,
+				signal: gone.signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			gone.abort();
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(backend.state.asked).toBe(1);
+
+			// Replaced: a later ask for the row answers before the pause
+			// ends, and the failed one is not asked again.
+			const other = failingFirst(1);
+			const spy2 = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			const handle2 = makeContinueRowReadyHandler({
+				...spy2.deps,
+				steps: other.steps,
+				signal: new AbortController().signal
+			});
+			handle2('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			handle2.retarget('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(other.state.asked).toBe(2);
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(other.state.asked).toBe(2);
+			expect(spy2.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('makeContinueRowReadyHandler — an episode left part-way', () => {
 	it("shows the episode left part-way, the one the card's click plays", async () => {
 		const entry = makeEntry('hist-a', '5', 'Show A');
