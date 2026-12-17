@@ -1895,7 +1895,8 @@
 			card: upNextCard !== null,
 			// A single video takes no step at its end, whatever the
 			// counts say ($lib/play/step-enabled): the card leads on.
-			// Before the details are in, the counts alone decide.
+			// Before the details are in, no count is known and the step
+			// reads as open, so the card waits for them.
 			hasNext: nextOpen && !singleVideo,
 			resumeHolding,
 			dismissed: upNextDismissed,
