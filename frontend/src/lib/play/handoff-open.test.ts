@@ -15,10 +15,16 @@ describe('handoffOpen', () => {
 		expect(handoffOpen({ switching: false, launching: true, ready: true })).toBe(false);
 	});
 
-	it('takes a press only when neither holds it', () => {
+	it('holds the entry until what it hands is known', () => {
+		expect(handoffOpen({ switching: false, launching: false, ready: false })).toBe(false);
+	});
+
+	it('takes a press only when nothing holds it', () => {
 		fc.assert(
-			fc.property(fc.boolean(), fc.boolean(), (switching, launching) => {
-				expect(handoffOpen({ switching, launching, ready: true })).toBe(!switching && !launching);
+			fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (switching, launching, ready) => {
+				expect(handoffOpen({ switching, launching, ready })).toBe(
+					!switching && !launching && ready
+				);
 			})
 		);
 	});

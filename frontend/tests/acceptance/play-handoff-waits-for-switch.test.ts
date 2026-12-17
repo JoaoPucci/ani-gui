@@ -12,7 +12,7 @@
 // its handler refuses, from the moment a switch starts until the new
 // episode is on screen, when a press hands that episode.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
@@ -324,4 +324,81 @@ describe('play route — a handoff waits for an episode switch to land', () => {
 			expect(entry.handed()).toEqual([handedAs(entry, 3)]);
 		});
 	}
+});
+
+// An entry's handler hands nothing until what it hands is known: the
+// show's title and the settings for the external player and Watch
+// together, and for a download also what has aired, which caps the
+// episodes the dialog offers. The item says so, rather than taking a
+// press that does nothing.
+describe('play route — a handoff entry is held until what it hands is known', () => {
+	/** A response that waits until the returned release is called. */
+	function held(): { wait: Promise<void>; release: () => void } {
+		let release: () => void = () => {};
+		const wait = new Promise<void>((r) => {
+			release = r;
+		});
+		onTestFinished(() => release());
+		return { wait, release };
+	}
+
+	it('Download, in both menus, is held while what has aired is read', async () => {
+		const aired = held();
+		useShowHandlers();
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'current' })
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
+				await aired.wait;
+				return HttpResponse.json<AiringStatus>({
+					aired: 12,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				});
+			})
+		);
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await until(
+			() =>
+				target.querySelector(`button[aria-label="${m.play_controls_menu_aria_label()}"]`) !== null,
+			'the settings in'
+		);
+		const more = await menuItem('more', m.play_controls_menu_download());
+		const player = await menuItem('player', m.play_controls_menu_download());
+		expect(more.disabled, 'the ⋯ menu').toBe(true);
+		expect(player.disabled, "the player's menu").toBe(true);
+
+		aired.release();
+		await until(() => !more.disabled && !player.disabled, 'Download open once it is read');
+	});
+
+	it('the external player and Watch together are held until the settings are in', async () => {
+		const settings = held();
+		useShowHandlers();
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await settings.wait;
+				return HttpResponse.json<Config>(appConfig());
+			})
+		);
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		// With no settings the item names no player kind yet.
+		const external = await menuItem('more', externalOpenLabel('custom'));
+		const together = await menuItem('more', m.play_hamburger_syncplay_label());
+		expect(external.disabled, 'the external player').toBe(true);
+		expect(together.disabled, 'Watch together').toBe(true);
+
+		settings.release();
+		await until(
+			() => (external.textContent ?? '').includes(externalOpenLabel('mpv')),
+			'the settings in'
+		);
+		await until(() => !external.disabled && !together.disabled, 'both open once they are in');
+	});
 });
