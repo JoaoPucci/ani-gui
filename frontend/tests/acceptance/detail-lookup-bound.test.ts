@@ -4,7 +4,7 @@
 // Play waits for the page's availability lookup: until it answers, the
 // action row holds placeholders and Play names nothing. A lookup that
 // never answers kept Play waiting for good. It is now out for at most
-// a bound from when it is sent (the backend's own probe deadline,
+// a bound from when it is sent (past the backend's own probe deadline,
 // $lib/availability/check-bound, a second here). Past it, Play says it
 // could not check, names no episode, and a press asks the page's
 // lookup again, with the bound again from its sending.

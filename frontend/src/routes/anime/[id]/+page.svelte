@@ -1841,12 +1841,11 @@
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
 	 *  from the resume entry and the backend's answer, and a plain
 	 *  "Play" while either is not in or the answer could not be had. */
-	// Named only from the answer to the question the page holds now, or
-	// while that answer lapsed and the same question is asked again, the
-	// one it had: while a question with other inputs is out (another
-	// audio, count or history row), Play reads a plain "Play", busy, and
-	// names nothing from the answer before ($lib/availability/steps-book
-	// `shown`).
+	// Named only from the answer to the question the page holds now:
+	// while a question is out, one with other inputs (another audio,
+	// count or history row) or the same one asked again because its
+	// answer lapsed, Play reads a plain "Play", busy, and names nothing
+	// from the answer before ($lib/availability/steps-book `now`).
 	const playState = $derived(
 		computePlayLabel({
 			isSingleVideo: singleVideo,

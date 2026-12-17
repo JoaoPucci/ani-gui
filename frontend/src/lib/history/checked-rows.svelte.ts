@@ -18,7 +18,7 @@
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
  * way. A check is out for at most a bound from when it is sent
- * ($lib/availability/check-bound, the backend's own deadline): past it
+ * ($lib/availability/check-bound, past the backend's own deadline): past it
  * the row is given up, and its card says it could not check, its
  * artwork kept, until the check lands. The show page bounds its own
  * lookup with the same class, its one row the lookup. The card's click
@@ -47,8 +47,8 @@ export class CheckedRows {
 	readonly #bounds = new Map<string, () => void>();
 	#ended = false;
 
-	/** `after` runs a row's bound: by default, as long as a page waits
-	 *  for a steps question before it says it could not check. */
+	/** `after` runs a row's bound: by default, `CHECK_BOUND_MS` from
+	 *  when the row's check is sent ($lib/availability/check-bound). */
 	constructor(
 		after: AfterBound = (fn) => {
 			const timer = setTimeout(fn, CHECK_BOUND_MS);

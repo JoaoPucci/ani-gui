@@ -963,8 +963,8 @@
 				// click; it tightens the playable cap afterward via a
 				// second onRowReady, and the card names its episode once
 				// its row is checked — the probe landed (onRowChecked),
-				// a click read the count, or a link matched it again
-				// ($lib/history/checked-rows.svelte). A slow Kitsu
+				// a click read the count, or the probe sent for a link
+				// landed ($lib/history/checked-rows.svelte). A slow Kitsu
 				// resolution doesn't gate fast rows, and a slow (or
 				// breaker-refused) probe doesn't gate a click: the
 				// click's own live resolution stays the real
