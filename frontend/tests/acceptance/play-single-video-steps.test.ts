@@ -117,8 +117,8 @@ interface Entry {
 	autoPlay?: boolean;
 }
 
-/** How many availability answers the page has had since `serve`: the
- *  playable count a warm waits for. */
+/** How many times the availability route has answered since `serve`:
+ *  the playable count, the last input the warm reads here. */
 let availabilityAnswers = 0;
 
 function serve(e: Entry) {
@@ -231,8 +231,8 @@ describe('play route — a single video takes no step', () => {
 		serve({ subtype: 'movie', count: 3 });
 		await open('1');
 		await detailIn();
-		// The warm waits for the details and the playable count: once
-		// both are in, the page has decided what it warms.
+		// The availability answer is the last input the warm reads here;
+		// the settle carries it to the page.
 		await until(() => availabilityAnswers > 0, 'the playable count');
 		await settle();
 		expect(warmsOf(2)).toBe(0);

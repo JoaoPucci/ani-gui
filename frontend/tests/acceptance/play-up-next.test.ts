@@ -908,23 +908,21 @@ describe('the Up next card at a finale', () => {
 		await until(() => card() !== null, 'the card');
 	});
 
-	it('waits for the details before it reads a series as ending, where the source lists more', async () => {
-		// Before the details are in, the page cannot tell a single video
-		// from a series, and the counts alone decide: the source lists an
-		// episode past this one, so the player would still step on.
+	it("waits for the details before it shows at a series' finale", async () => {
+		// Before the details are in, the page knows no count: the step
+		// reads as open, and a page that cannot yet tell a single video
+		// from a series does not read the unknown as an end.
 		let release: () => void = () => {};
 		const held = new Promise<void>((r) => (release = r));
 		try {
-			const { video } = await openEpisode({ sourceEpisodes: 13, detailHeld: held });
+			const { video } = await openEpisode({ detailHeld: held });
 			await playToEnd(video);
 			await new Promise((r) => setTimeout(r, 50));
 			expect(card(), 'no card before the details').toBeNull();
 		} finally {
 			release();
 		}
-		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
-		await new Promise((r) => setTimeout(r, 50));
-		expect(card(), 'no card once a series is known').toBeNull();
+		await until(() => card() !== null, 'the card once the details are in');
 	});
 
 	it('shows on the episode past the count once nothing in the entry follows', async () => {
