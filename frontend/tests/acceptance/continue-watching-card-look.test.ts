@@ -435,7 +435,7 @@ describe('Continue Watching card artwork', () => {
 		expect(artwork()?.classList.contains('look-instant')).toBe(true);
 	});
 
-	it('draws a card in its final look at once on a return to Home', async () => {
+	it('draws a card in its final look at once on a return to Home, naming its episode once answered', async () => {
 		server.use(...rowHandlers());
 		app = mount(HomePage, { target });
 		await until(() => imageSource() === THUMB, 'the first visit to settle');
@@ -445,7 +445,9 @@ describe('Continue Watching card artwork', () => {
 
 		// The second visit's match is held, and then its episode page:
 		// whatever the card draws before they land came from the first
-		// visit, and nothing changes as they do.
+		// visit, its artwork and the show it names, and its artwork does
+		// not change as they do. It names its episode once where it goes
+		// is answered, the episode it named on the first visit.
 		const search = held<KitsuAnimeRef[] | null>();
 		const episodes = held<KitsuEpisode[]>();
 		server.use(...rowHandlers({ search: () => search.answer, episodes: () => episodes.answer }));
@@ -454,7 +456,9 @@ describe('Continue Watching card artwork', () => {
 		await until(() => cell() !== null, 'the card');
 		expect(look()).toBe('image');
 		expect(imageSource()).toBe(THUMB);
-		expect(cell()?.textContent).toContain('Episode title 4');
+		expect(cell()?.querySelector('.resume-show')?.textContent).toBe('Cowboy Bebop');
+		expect(cell()?.textContent).not.toContain('Episode title 4');
+		expect(cell()?.querySelector('.resume-ep-tag')).toBeNull();
 		expect(resumeButton()).toBeNull();
 
 		search.release([show('1', 'Cowboy Bebop')]);
@@ -469,10 +473,13 @@ describe('Continue Watching card artwork', () => {
 		);
 		await afterRead();
 		looks.stop();
-		expect(looks.seen).toEqual([`image | ${THUMB} | Cowboy Bebop Episode title 4`]);
+		expect(looks.seen).toEqual([
+			`image | ${THUMB} | Cowboy Bebop`,
+			`image | ${THUMB} | Cowboy Bebop Episode title 4`
+		]);
 	});
 
-	it('keeps a card in its final look on a return to Home while where it goes is asked again', async () => {
+	it('keeps a card in its final look on a return to Home while where it goes is asked again, naming its episode once answered', async () => {
 		server.use(...rowHandlers());
 		app = mount(HomePage, { target });
 		await until(() => imageSource() === THUMB, 'the first visit to settle');
@@ -503,8 +510,63 @@ describe('Continue Watching card artwork', () => {
 		await fetches.settled('the page to settle');
 		await afterRead();
 		looks.stop();
-		expect(looks.seen).toEqual([`image | ${THUMB} | Cowboy Bebop Episode title 4`]);
+		expect(looks.seen).toEqual([
+			`image | ${THUMB} | Cowboy Bebop`,
+			`image | ${THUMB} | Cowboy Bebop Episode title 4`
+		]);
 	});
+
+	it.each([false, true])(
+		'keeps its remembered artwork on a return to Home, naming no episode, until its check lands (switch on: %s)',
+		async (on) => {
+			const flags = (window as unknown as { aniGui?: { flags?: Record<string, boolean> } }).aniGui;
+			if (on) {
+				(window as unknown as { aniGui?: unknown }).aniGui = {
+					...flags,
+					flags: { ...flags?.flags, video_sources: true }
+				};
+			}
+			try {
+				server.use(...rowHandlers());
+				app = mount(HomePage, { target });
+				await until(() => imageSource() === THUMB, 'the first visit to settle');
+				await until(() => cell()?.textContent?.includes('Episode title 4') === true, 'its details');
+				unmount(app);
+				app = null;
+
+				// The second visit's check of the row is held.
+				factsSeen(`remembered-check-${on}-before`);
+				factsSeen(`remembered-check-${on}`);
+				const check = held<void>();
+				server.use(
+					http.post(`${API_BASE}/api/availability`, async () => {
+						await check.answer;
+					}),
+					...rowHandlers()
+				);
+				const looks = watchLooks();
+				app = mount(HomePage, { target });
+				await until(() => resumeButton() !== null, 'the card to be matched');
+				await sleep(100);
+				expect(imageSource()).toBe(THUMB);
+				expect(cell()?.querySelector('.resume-show')?.textContent).toBe('Cowboy Bebop');
+				expect(cell()?.textContent).not.toContain('Episode title 4');
+				expect(cell()?.querySelector('.resume-ep-tag')).toBeNull();
+				expect(resumeButton()?.getAttribute('aria-busy')).toBe('true');
+
+				check.release();
+				await until(
+					() => cell()?.textContent?.includes('Episode title 4') === true,
+					'the card to name its episode'
+				);
+				expect(resumeButton()?.getAttribute('aria-busy')).toBe('false');
+				looks.stop();
+				expect(looks.seen.every((a) => a.startsWith(`image | ${THUMB} |`))).toBe(true);
+			} finally {
+				(window as unknown as { aniGui?: unknown }).aniGui = flags;
+			}
+		}
+	);
 
 	it.each([false, true])(
 		'keeps its remembered artwork on a return to Home, naming no episode, once where it goes cannot be asked (switch on: %s)',

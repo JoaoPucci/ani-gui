@@ -45,6 +45,15 @@ const text: CardText = {
 	range: null
 };
 
+/** `text` naming its show alone. */
+const showOnly: CardText = {
+	show: 'Show 1',
+	tag: null,
+	title: null,
+	episodeLabel: null,
+	range: null
+};
+
 function inputs(over: Partial<LookInputs> = {}): LookInputs {
 	// The card offers episode 4, the episode ep() describes.
 	return {
@@ -100,7 +109,7 @@ describe('createLookBook', () => {
 		});
 	});
 
-	it('draws a remembered card in its final look at once, text included', () => {
+	it('draws a remembered card in its final look at once, naming its show and no episode', () => {
 		const remembered = new Map<string, RememberedCard>();
 		const first = createLookBook(proxy, remembered);
 		first.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text }));
@@ -108,7 +117,9 @@ describe('createLookBook', () => {
 		const drawn = next.look('a', 'a|1', inputs());
 		expect(drawn.instant).toBe(true);
 		expect(drawn.look?.image?.src).toBe('proxy:https://t/1.jpg');
-		expect(drawn.text).toEqual(text);
+		expect(drawn.text).toEqual(showOnly);
+		// Its answer drawn, it names the episode it was drawn with.
+		expect(next.look('a', 'a|1', inputs({ match: ref('1') })).text).toEqual(text);
 	});
 
 	it('keeps the remembered text until the live details for the offered episode land', () => {
@@ -526,9 +537,34 @@ describe('card look properties', () => {
 					const drawn = createLookBook(proxy, remembered).look('a', 'a|1', inputs());
 					expect(drawn.look).toEqual(truth);
 					expect(drawn.instant).toBe(true);
-					expect(drawn.text).toEqual(text);
+					expect(drawn.text).toEqual(showOnly);
 				}
 			)
+		);
+	});
+
+	it('a card names no episode while where it goes is not drawn, remembered or not', () => {
+		fc.assert(
+			fc.property(fc.array(eventArb, { maxLength: 12 }), fc.boolean(), (events, remember) => {
+				const remembered = new Map<string, RememberedCard>();
+				if (remember) {
+					createLookBook(proxy, remembered).look(
+						'a',
+						'a|1',
+						inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+					);
+				}
+				const { looks, states } = drive(events, createLookBook(proxy, remembered));
+				for (let i = 0; i < looks.length; i++) {
+					if (states[i].match !== undefined) continue;
+					const named = looks[i].text;
+					expect(named === null || named.show === 'Show 1').toBe(true);
+					expect(named?.tag ?? null).toBeNull();
+					expect(named?.title ?? null).toBeNull();
+					expect(named?.episodeLabel ?? null).toBeNull();
+					expect(named?.range ?? null).toBeNull();
+				}
+			})
 		);
 	});
 
