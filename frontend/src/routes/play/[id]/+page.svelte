@@ -6164,16 +6164,10 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.pc-menu-item:hover:not(:disabled),
+	.pc-menu-item:hover,
 	.pc-menu-item:focus-visible {
 		background: rgba(255, 255, 255, 0.1);
 		outline: none;
-	}
-	/* Greyed as the ⋯ menu's items are: Watch together and Download
-	   wait out an episode switch ($lib/play/handoff-open). */
-	.pc-menu-item:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
 	}
 	.pc-menu-item svg {
 		flex-shrink: 0;

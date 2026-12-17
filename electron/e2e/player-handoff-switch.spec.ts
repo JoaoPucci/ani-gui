@@ -1,7 +1,7 @@
 /**
  * Watch together waits out an episode switch, in the packaged app's own
- * Chromium: greyed and taking no press while the switch is on its way,
- * and handing the new episode once it has landed.
+ * Chromium: greyed, drawing no hover and taking no press while the
+ * switch is on its way, and handing the new episode once it has landed.
  *
  * An episode switch replaces the episode on screen only once its
  * navigation lands, and Watch together hands Syncplay the episode on
@@ -9,8 +9,9 @@
  * leaving. The acceptance tier holds the rule for every entry that
  * hands the episode elsewhere ($lib/play/handoff-open); this checks
  * what the viewer meets in the real app: the item in the player's own
- * menu and in the ⋯ menu disabled and drawn at half opacity for the
- * whole switch, and enabled again once the next episode is playing.
+ * menu and in the ⋯ menu disabled, drawn at half opacity and with no
+ * hover background for the whole switch, and enabled again once the
+ * next episode is playing.
  *
  * The episode is `fixtures/mp4/clip.mp4`, played from the Continue
  * card through the backend's play route (real-play.ts). The switch is
@@ -102,6 +103,27 @@ const videoTime = (page: Page) =>
 				?.currentTime ?? 0
 	);
 
+/** Holds `:hover` on the element `item` finds, through DevTools, as a
+ *  pointer resting on it would; during a switch the loading overlay
+ *  keeps a real pointer off it. The returned call lets it go. */
+async function holdHover(page: Page, item: Locator): Promise<() => Promise<void>> {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('DOM.enable');
+	await cdp.send('CSS.enable');
+	await item.evaluate((el) => el.setAttribute('data-e2e-hover', ''));
+	const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+	const { nodeId } = await cdp.send('DOM.querySelector', {
+		nodeId: root.nodeId,
+		selector: '[data-e2e-hover]'
+	});
+	await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+	return async () => {
+		await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+		await item.evaluate((el) => el.removeAttribute('data-e2e-hover'));
+		await cdp.detach();
+	};
+}
+
 /** The menu behind `opener`, which is focused and opened with Enter. */
 async function openByKeyboard(page: Page, opener: Locator, menu: Locator) {
 	await opener.focus();
@@ -156,6 +178,10 @@ test('Watch together is greyed out while the player switches episodes, and hands
 			const item = watchTogether(menu);
 			await expect(item).toBeDisabled();
 			await expect(item).toHaveCSS('opacity', '0.5');
+			// A pointer on it draws no hover: it is not something to press.
+			const letGo = await holdHover(page, item);
+			await expect(item).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+			await letGo();
 			await page.keyboard.press('Escape');
 			await expect(menu).toBeHidden();
 		}
@@ -175,6 +201,11 @@ test('Watch together is greyed out while the player switches episodes, and hands
 		const item = watchTogether(playerMenu);
 		await expect(item).toBeEnabled();
 		await expect(item).toHaveCSS('opacity', '1');
+		// The hover held above is one the menu draws on an item it takes
+		// a press on.
+		const letGo = await holdHover(page, item);
+		await expect(item).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)');
+		await letGo();
 		await item.click();
 		const dialog = page.getByRole('alertdialog');
 		await expect(dialog).toContainText(`Couldn't start Syncplay for episode ${NEXT}`, {
