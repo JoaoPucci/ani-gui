@@ -217,6 +217,9 @@ afterEach(() => {
 	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
 	bridge = null;
 });
+// The question asked again once an answer lapsed, held until the case ends.
+let releaseLapse: () => void = () => {};
+afterEach(() => releaseLapse());
 
 for (const on of [false, true]) {
 	describe(`the player's Next when its count moves, with the switch ${on ? 'on' : 'off'}`, () => {
@@ -249,6 +252,54 @@ for (const on of [false, true]) {
 			expect(target.querySelector('.ep-current-btn')?.textContent).toContain(
 				m.play_episode_nav_current_label({ episode: '10' })
 			);
+		});
+
+		it('names no step from an answer that lapsed while the same question is asked again', async () => {
+			// With the switch on, the answer says when to ask again; while
+			// that question is out, Next draws nothing from the lapsed
+			// answer, which it may not give again: it names no episode and
+			// still takes a press. With the switch off nothing lapses.
+			switchState(on, 'player-lapse');
+			const show = serve();
+			show.releaseCount();
+			show.releaseCounted();
+			const again = { armed: false, asked: 0 };
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			releaseLapse = release;
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					const steps = fakeSteps(body.asks);
+					const playing = body.asks.some((ask) => ask.playing !== undefined);
+					if (playing && again.armed) {
+						again.asked += 1;
+						await held;
+					}
+					return HttpResponse.json<{ steps: Steps[] }>({
+						steps: on && playing ? steps.map((x) => ({ ...x, recheck_in: 1 })) : steps
+					});
+				})
+			);
+			const offersSix = () =>
+				next()?.querySelector('.ep-btn-label')?.textContent ===
+				m.play_episode_nav_next_label({ episode: '6' });
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-five', episode: '5', kind: 'mp4' });
+			app = mount(PlayPage, { target });
+			await until(() => offersSix() && next()?.disabled === false, 'Next to offer 6');
+			await pause(200);
+			again.armed = true;
+			await pause(1500);
+			if (!on) {
+				expect(again.asked).toBe(0);
+				expect(offersSix()).toBe(true);
+				return;
+			}
+			expect(again.asked).toBeGreaterThan(0);
+			expect(offersSix()).toBe(false);
+			expect(pending(next())).toBe(true);
+			release();
+			await until(() => offersSix() && next()?.disabled === false, 'Next to offer 6 again');
 		});
 
 		it("takes Previous's key on episode 1 while the first answer is out, and goes nowhere", async () => {
