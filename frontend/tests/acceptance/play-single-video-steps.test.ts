@@ -240,6 +240,9 @@ describe('play route — a single video takes no step', () => {
 			press('p');
 			press('n');
 			await settle();
+			// The buttons are the half that can fail here: a switch
+			// without the details refuses by itself, so the keys starting
+			// nothing only confirms they found nothing else to start.
 			expect(switchesTo(1) + switchesTo(3)).toBe(0);
 			expect(busy()).toBe(false);
 		} finally {
