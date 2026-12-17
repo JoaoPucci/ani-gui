@@ -124,6 +124,16 @@ async function holdHover(page: Page, item: Locator): Promise<() => Promise<void>
 	};
 }
 
+/** The item's background once any transition on it has run out: read
+ *  at once, a background on its way in still reads as where it starts. */
+const settledBackground = (item: Locator) =>
+	item.evaluate(async (el) => {
+		// Reading the style starts any transition a change has queued.
+		void getComputedStyle(el).backgroundColor;
+		await Promise.all(el.getAnimations().map((a) => a.finished));
+		return getComputedStyle(el).backgroundColor;
+	});
+
 /** The menu behind `opener`, which is focused and opened with Enter. */
 async function openByKeyboard(page: Page, opener: Locator, menu: Locator) {
 	await opener.focus();
@@ -180,7 +190,7 @@ test('Watch together is greyed out while the player switches episodes, and hands
 			await expect(item).toHaveCSS('opacity', '0.5');
 			// A pointer on it draws no hover: it is not something to press.
 			const letGo = await holdHover(page, item);
-			await expect(item).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+			expect(await settledBackground(item)).toBe('rgba(0, 0, 0, 0)');
 			await letGo();
 			await page.keyboard.press('Escape');
 			await expect(menu).toBeHidden();
@@ -204,7 +214,7 @@ test('Watch together is greyed out while the player switches episodes, and hands
 		// The hover held above is one the menu draws on an item it takes
 		// a press on.
 		const letGo = await holdHover(page, item);
-		await expect(item).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)');
+		expect(await settledBackground(item)).toBe('rgba(255, 255, 255, 0.1)');
 		await letGo();
 		await item.click();
 		const dialog = page.getByRole('alertdialog');

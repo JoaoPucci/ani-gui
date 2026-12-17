@@ -6164,7 +6164,7 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.pc-menu-item:hover:not(:disabled),
+	.pc-menu-item:hover,
 	.pc-menu-item:focus-visible {
 		background: rgba(255, 255, 255, 0.1);
 		outline: none;
