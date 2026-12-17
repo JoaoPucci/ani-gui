@@ -40,7 +40,10 @@ export type CardLinkOpening = 'held' | 'unread' | 'settled' | 'overtaken' | 'ope
 export async function openCardLink(
 	row: string | null,
 	matchId: string,
-	episode: number,
+	/** The episode the picker names, as it reads when called: the one
+	 *  the card offers, from its pill; the one a failed play asked for,
+	 *  from that play's overlay. */
+	episodeNow: () => number,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {
 	if (deps.busy()) return 'held';
@@ -58,7 +61,9 @@ export async function openCardLink(
 	}
 	if (!guessed) return 'settled';
 	if (deps.busy()) return 'overtaken';
-	deps.start(episode);
+	// Read once the check is in: a page that landed meanwhile moved the
+	// card, and the picker names the episode it offers now.
+	deps.start(episodeNow());
 	return 'opened';
 }
 

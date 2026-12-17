@@ -125,8 +125,9 @@ export interface ContinueWatchingLoaderDeps {
  *     uses today.
  *   - probe rejects or returns null/null-count → no second
  *     callback; per-card cap keeps the match.episode_count fallback
- *     via the page's `playableCount ?? match?.episode_count`
- *     precedence.
+ *     through the page's `resumeCap(playableCount,
+ *     match.episode_count, airing)`, which still stops an airing show
+ *     at its aired count.
  */
 export async function loadContinueWatchingState(
 	history: HistoryEntry[],

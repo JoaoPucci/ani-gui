@@ -12,6 +12,7 @@ import { http, HttpResponse, type HttpHandler } from 'msw';
 import { API_BASE } from './setup';
 
 import type {
+	AiringStatus,
 	AvailabilityResponse,
 	Config,
 	HistoryEntry,
@@ -110,6 +111,16 @@ export function homeHandlers(
 		http.get(`${API_BASE}/api/title-match`, () => HttpResponse.json<string | null>(null)),
 		http.put(`${API_BASE}/api/title-match`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
+		// A Continue card of a show still airing reads its schedule: none
+		// known, unless a scenario says, which gates nothing.
+		http.get(`${API_BASE}/api/kitsu/airing/:id`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired: null,
+				next_episode: null,
+				next_airing_at: null,
+				upcoming: []
+			})
+		),
 		// Step 4 of the history resolver: reached only when the reverse
 		// cache, the remembered title match and the Kitsu search have
 		// all whiffed. Unstubbed it throws, the resolver swallows that
