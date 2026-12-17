@@ -114,6 +114,8 @@ interface Entry {
 	subtype: string | null;
 	/** The catalogue's episode count; null when it has none. */
 	count: number | null;
+	/** How many episodes the source lists: the catalogue's count unless set. */
+	source?: number | null;
 	/** Holds the show's details until it settles. */
 	detailHeld?: Promise<void>;
 	autoPlay?: boolean;
@@ -157,7 +159,7 @@ function serve(e: Entry) {
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
-					episode_count: e.count,
+					episode_count: e.source === undefined ? e.count : e.source,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
@@ -202,12 +204,15 @@ const stepButton = (label: string) =>
 	target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
 describe('play route — a single video takes no step', () => {
-	for (const [what, count] of [
-		['a film whose catalogue lists several episodes', 3],
-		['a film whose catalogue count is not known', null]
+	for (const [what, subtype, count, source] of [
+		['a film whose catalogue lists several episodes', 'movie', 3, undefined],
+		['a film whose catalogue count is not known', 'movie', null, undefined],
+		// A finished entry one episode long is a single video too, though
+		// the source lists more.
+		['a finished one-episode OVA the source lists as three', 'OVA', 1, 3]
 	] as const) {
 		it(`n on ${what} starts nothing`, async () => {
-			serve({ subtype: 'movie', count });
+			serve({ subtype, count, source });
 			await open('1');
 			await detailIn();
 			press('n');
@@ -217,7 +222,7 @@ describe('play route — a single video takes no step', () => {
 		});
 
 		it(`p on ${what} starts nothing`, async () => {
-			serve({ subtype: 'movie', count });
+			serve({ subtype, count, source });
 			await open('2');
 			await detailIn();
 			press('p');
@@ -227,7 +232,7 @@ describe('play route — a single video takes no step', () => {
 		});
 
 		it(`draws no Auto-play switch on ${what}, and leaves the setting as it is`, async () => {
-			serve({ subtype: 'movie', count, autoPlay: true });
+			serve({ subtype, count, source, autoPlay: true });
 			await open('1');
 			await detailIn();
 			await settle();
@@ -236,7 +241,7 @@ describe('play route — a single video takes no step', () => {
 		});
 
 		it(`auto-play stops at the end of ${what}`, async () => {
-			serve({ subtype: 'movie', count, autoPlay: true });
+			serve({ subtype, count, source, autoPlay: true });
 			await open('1');
 			await detailIn();
 			// The settings are in: auto-play is on for this ending.
