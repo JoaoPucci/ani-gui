@@ -53,6 +53,8 @@ export interface ContinueRowReadyDeps {
 	 *  the choice at that play stands; else the one chosen ($lib/versions/served-copy
 	 *  `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
+	/** Whether the page still shows the row `entryId` ($lib/history/row-asks). */
+	present?: (entryId: string) => boolean;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;

@@ -43,6 +43,10 @@ export interface RowAskDeps {
 	 *  the history, is not asked again for what it was. Omitted, every
 	 *  row is held. */
 	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no'>>;
+	/** Whether the page still shows the row `entryId`, which the page's
+	 *  map of rows does not say for a row removed or cleared. Omitted,
+	 *  every row is shown. */
+	present?: (entryId: string) => boolean;
 }
 
 /** One ask for a row's card, and `drop`, which ends whatever the row
