@@ -78,7 +78,15 @@ function detailsIn(inputs: LookInputs): boolean {
 export function createLookBook(proxy: ProxyUrl, remembered: Map<string, RememberedCard>) {
 	const pins = new Map<
 		string,
-		{ look: SettledLook; text: CardText | null; instant: boolean; landedOver: SettledLook | null }
+		{
+			look: SettledLook;
+			text: CardText | null;
+			instant: boolean;
+			landedOver: SettledLook | null;
+			/** Drawn once where the card goes could not be asked: kept
+			 *  until its answer's look is decided. */
+			untold?: true;
+		}
 	>();
 	const landings = createStillLandings();
 	// Cards this page has drawn. Only a card's first draw may take its
@@ -94,7 +102,10 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 			pin = { ...known, instant: true, landedOver: null };
 			pins.set(entryId, pin);
 		}
-		if (pin && contradicted(pin, inputs)) {
+		const against = pin?.untold
+			? inputs.match !== undefined && (inputs.match?.id ?? null) !== pin.look.matchId
+			: pin && contradicted(pin, inputs);
+		if (pin && against) {
 			pins.delete(entryId);
 			remembered.delete(key);
 			return undefined;
@@ -110,13 +121,42 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 		return { look: pin.look, instant: pin.instant, landedOver: pin.landedOver };
 	}
 
+	/** A card drawn once it could not be asked (`pin`): its artwork
+	 *  until its answer's look is decided, then that look, over it. */
+	function untoldLook(
+		entryId: string,
+		pin: { look: SettledLook; text: CardText | null; landedOver: SettledLook | null },
+		inputs: LookInputs
+	): CardLookState {
+		if (inputs.match === undefined)
+			return { look: pin.look, text: showOnly(pin.text), instant: false, landedOver: null };
+		const decided = decideLook(inputs, proxy);
+		if (!decided) return { look: pin.look, text: inputs.text, instant: false, landedOver: null };
+		const landedOver = decided.image?.src === pin.look.image?.src ? null : pin.look;
+		pins.set(entryId, { look: decided, text: null, instant: false, landedOver });
+		return { look: decided, text: inputs.text, instant: false, landedOver };
+	}
+
 	return {
 		kept,
 		/** What the card `entryId` of the show `match` draws once where it
 		 *  goes could not be asked ({@link unansweredLook}), from the look
 		 *  it already draws. */
 		unanswered(entryId: string, match: KitsuAnimeRef, show: string): CardLookState {
-			return unansweredLook(match, show, proxy, kept(entryId, match.id));
+			const drawn = unansweredLook(match, show, proxy, kept(entryId, match.id));
+			// Kept while it is asked again, so the card does not step back
+			// to a skeleton before its answer's look is decided.
+			if (drawn.look && pins.get(entryId)?.look.matchId !== match.id) {
+				pins.set(entryId, {
+					look: drawn.look,
+					text: drawn.text,
+					instant: false,
+					landedOver: null,
+					untold: true
+				});
+			}
+			seen.add(entryId);
+			return drawn;
 		},
 		look(entryId: string, key: string, inputs: LookInputs): CardLookState {
 			const pin = pinFor(entryId, key, inputs);
@@ -130,6 +170,7 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 				pin.landedOver = pin.look;
 				pin.look = still;
 			}
+			if (pin?.untold) return untoldLook(entryId, pin, inputs);
 			if (pin) {
 				// A card waiting for where it goes names no episode, a card
 				// drawn from memory included: it keeps its artwork, and the
