@@ -4,12 +4,13 @@
  * cap resolution, play resolution, the watched/tracker fan-out, and
  * error handling — so the home
  * component's handler is a thin state/navigation adapter and the
- * sequencing is unit-testable (AGENTS.md §3).
+ * sequencing is unit-testable (AGENTS.md §2).
  *
  * Sequencing contract (pinned by start-resume.test.ts):
  *   guard busy/title → busy on → settings → episode resolution
- *   (probed cap as-is; otherwise ONE interactive lookup; the last
- *   watched episode again when it was left part-way) → cap
+ *   (an exact probed cap as-is; otherwise ONE interactive lookup;
+ *   the last watched episode again when it was left part-way, stopped
+ *   at the aired count, the schedule asked as busy goes on) → cap
  *   write-back → play resolution → watched + tracker fan-out
  *   (fire-and-forget) → navigate. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
@@ -24,11 +25,12 @@
 
 import { clickMode, letGo, stepsCapOf } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
-import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { resolveResumeCap } from './resume-episode';
+import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import { resolveResumeCount } from './resume-episode';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
+import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
 import { guessBinds, guessRow } from '$lib/play/play-origin';
 import { copyAsked } from './copy-asked';
@@ -87,6 +89,14 @@ export interface StartResumeDeps {
 	 *  while the choice at that play stands; else the one chosen ($lib/versions/served-copy
 	 *  `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
+	/** Asks for the show's airing schedule; once it is in, a reader of
+	 *  the schedule as the card reads it — with the floor its episode
+	 *  pages proved. The click calls it once its count and row have
+	 *  settled, and asks its steps with the aired count the card knows
+	 *  then ($lib/history/continue-airing.svelte). The reader answers
+	 *  null when nothing is known, which gates nothing. Omitted, nothing
+	 *  is. */
+	airingFor?: (match: KitsuAnimeRef) => Promise<() => AiringStatus | null>;
 	getPlayableCount: (entryId: string) => number | null;
 	/** The cap Continue's steps are asked with, from the settled one:
 	 *  with the video sources on, on through the episodes that play past
@@ -100,13 +110,12 @@ export interface StartResumeDeps {
 	 *  provenance keep the previous behaviour. */
 	isPlayableCountApproximate?: (entryId: string) => boolean;
 	setPlayableCount: (entryId: string, count: number, approximate: boolean) => void;
-	/** Interactive (non-background) availability lookup — the gate
-	 *  must neither pace nor breaker-refuse a user-awaited request. */
-	/** Interactive cap lookup. Returns the count AND whether it came
-	 *  from the search hit rather than the detail fetch — the
-	 *  interactive lane bypasses the gate, but its detail fetch can
-	 *  still fail, and collapsing that to a bare number would let an
-	 *  approximate answer be recorded as confirmed. */
+	/** Interactive (non-background) cap lookup — the gate must neither
+	 *  pace nor breaker-refuse a user-awaited request. Returns the count
+	 *  AND whether it came from the search hit rather than the detail
+	 *  fetch — the interactive lane bypasses the gate, but its detail
+	 *  fetch can still fail, and collapsing that to a bare number would
+	 *  let an approximate answer be recorded as confirmed. */
 	fetchInteractiveCount: (
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub',
@@ -220,6 +229,11 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const asFound = deps.since?.() ?? (() => true);
 		deps.onBusy(match.id);
 		deps.onProgress(null);
+		// The show's airing, asked now and read once the cap and the row
+		// have settled: the click decides against the aired count the
+		// card knows then.
+		// One that cannot be read is unknown, which gates nothing.
+		const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 		// Home may still be asking which line the card stands for: the
 		// click's claim and busy state come first, the line once known.
 		// Home waits for one more ask when the last failed. One that still
@@ -241,14 +255,13 @@ export function makeStartResume(deps: StartResumeDeps): (
 			return;
 		}
 		const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-		const resolved = await resolveResumeCap(
+		const resolved = await resolveResumeCount(
 			deps.getPlayableCount(entry.id),
-			match.episode_count ?? null,
 			() => deps.fetchInteractiveCount(match, mode, own),
 			// Re-read rather than reuse the snapshot above: the
-			// background probe can publish an exact cap while the
-			// interactive lookup is in flight, and that beats falling
-			// back to Kitsu's optimistic count if the lookup fails.
+			// background probe can publish a cap while the interactive
+			// lookup is in flight, and any cap beats falling back to
+			// Kitsu's optimistic count if the lookup fails.
 			() => ({
 				count: deps.getPlayableCount(entry.id),
 				approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false
@@ -279,12 +292,16 @@ export function makeStartResume(deps: StartResumeDeps): (
 		}
 		const last = now.last;
 		// Where Continue goes from the row as it reads now, within the
-		// settled cap, is the backend's: on to the next episode, the last
+		// settled cap stopped at the aired count (`resumeCap`, the show
+		// page's rule), is the backend's: on to the next episode, the last
 		// one again at the cap, or back to it when it was left part-way.
+		const readAiring = await airingIn;
 		const answered = await deps
 			.steps([
 				{
-					cap: stepsCapOf(deps.stepsCap, match.id, resolved.cap),
+					cap: resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null, (cap) =>
+						stepsCapOf(deps.stepsCap, match.id, cap)
+					),
 					last_watched: last,
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,

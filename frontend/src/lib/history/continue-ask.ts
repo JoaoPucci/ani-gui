@@ -6,8 +6,9 @@
  * again at the cap, back to one left part-way — is the backend's
  * (offer/steps.rs), the same rule the show page's Play follows.
  */
-import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { StepsAsk } from '$lib/availability/steps';
+import { resumeCap } from '$lib/detail/episode-caps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { copyAsked } from './copy-asked';
 
@@ -39,15 +40,18 @@ export function continueAsk(
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
- *  card, at its playable count else its show's count. An unmatched
- *  card names no episode, so it asks nothing. */
+ *  card, at its playable count else its show's count, stopped at the
+ *  show's aired count as `airingOf` knows it (`resumeCap`, the show
+ *  page's rule). An unmatched card names no episode, so it asks
+ *  nothing. */
 export function continueAsks(
 	rows: readonly HistoryEntry[],
 	matches: Record<string, KitsuAnimeRef | null | undefined>,
 	counts: Record<string, number | undefined>,
 	leftPartWay: (kitsuId: string, episode: number) => boolean,
 	modeOf?: (kitsuId: string) => string | null,
-	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined,
+	airingOf?: (kitsuId: string) => AiringStatus | null
 ): Record<string, StepsAsk> {
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {
@@ -56,7 +60,7 @@ export function continueAsks(
 		asks[row.id] = continueAsk(
 			row,
 			match.id,
-			counts[row.id] ?? match.episode_count ?? null,
+			resumeCap(counts[row.id] ?? null, match.episode_count ?? null, airingOf?.(match.id) ?? null),
 			leftPartWay,
 			modeOf,
 			versionOf

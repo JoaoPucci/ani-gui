@@ -92,6 +92,39 @@ describe('continueAsks', () => {
 		expect(asks.b).not.toHaveProperty('version');
 	});
 
+	it("stops each card at its show's aired count, its playable count or its show's", () => {
+		const rows = [row('a', '5'), row('b', '3'), row('c', '2')];
+		const matches = { a: show('ka', 24), b: show('kb', 12), c: show('kc', null) };
+		const aired = (n: number) => ({
+			aired: n,
+			next_episode: n + 1,
+			next_airing_at: null,
+			upcoming: []
+		});
+		const asks = continueAsks(
+			rows,
+			matches,
+			{ a: 12 },
+			() => false,
+			undefined,
+			undefined,
+			(id) => (id === 'ka' ? aired(5) : id === 'kb' ? aired(3) : id === 'kc' ? aired(2) : null)
+		);
+		expect([asks.a.cap, asks.b.cap, asks.c.cap]).toEqual([5, 3, 2]);
+		// Nothing known of a show's airing gates nothing.
+		expect(
+			continueAsks(
+				rows,
+				matches,
+				{ a: 12 },
+				() => false,
+				undefined,
+				undefined,
+				() => null
+			).a.cap
+		).toBe(12);
+	});
+
 	it('asks with no cap when neither count is known', () => {
 		expect(continueAsks([row('a', '5')], { a: show('ka', null) }, {}, () => false)).toEqual({
 			a: { cap: null, last_watched: 5, left_part_way: false, kitsu_id: 'ka' }

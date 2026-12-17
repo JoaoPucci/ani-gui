@@ -492,6 +492,58 @@ describe('the episode the picker names', () => {
 	});
 });
 
+describe('the episode the picker names, for a show still airing', () => {
+	// The row saved episode 5, and only 5 have aired: Continue offers 5
+	// again, on the card and on the page, in both switch states, and the
+	// picker names it.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`aired-cap-${on}-before`);
+		factsSeen(`aired-cap-${on}`);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`stops at the aired count for a show still airing, as Continue does, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on);
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/${GUESS}`, () =>
+					HttpResponse.json<KitsuAnimeRef>({ ...show(GUESS), status: 'current' })
+				),
+				http.get(`${API_BASE}/api/kitsu/airing/${GUESS}`, () =>
+					HttpResponse.json<AiringStatus>({
+						aired: 5,
+						next_episode: 6,
+						next_airing_at: 4_000_000_000,
+						upcoming: []
+					})
+				)
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await settle();
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const text = target.querySelector('dialog')!.textContent ?? '';
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
 describe('the episode the picker names, for a row left part-way', () => {
 	// Episode 5 of the show the row is guessed as was left part-way: the
 	// card's Continue opens 5 again, in both switch states, so the

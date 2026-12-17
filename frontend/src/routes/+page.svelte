@@ -63,6 +63,7 @@
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { beginVisit } from '$lib/navigation/visit';
 	import {
+		airingGet,
 		allmangaKitsuMapGet,
 		checkAvailability,
 		continueWarm,
@@ -137,6 +138,8 @@
 	import { createWarmWatch, warmContinueStrip } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
+	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
+	import { rowsOfShow } from '$lib/history/show-rows';
 	import { kitsuEntryGone, resolveKitsuMatchWithTrust } from '$lib/history/match';
 	import { createRowTrust } from '$lib/history/row-trust';
 	import { guessedId, recordableId, withGuess, withRow } from '$lib/play/play-origin';
@@ -408,13 +411,30 @@
 	// landing after is not fetched either ($lib/refill/refill).
 	const pageReads = beginVisit();
 	onDestroy(pageReads.end);
+	// What is known of each show's airing, with the floor its cards'
+	// pages proved: an airing show's card stops at the aired count, as
+	// its show page's Continue does, and waits briefly for a first answer
+	// ($lib/history/continue-airing.svelte). Read once for all a show's
+	// cards; what it changes moves them to the episode they offer now.
+	const continueAiring = createContinueAiring({
+		read: (id, opts) => airingGet(id, opts),
+		signal: pageReads.signal,
+		onChange: (kitsuId) => {
+			for (const [id, m] of rowsOfShow(historyMatches, kitsuId, history ?? []))
+				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
+		}
+	});
 	const rowReady = makeContinueRowReadyHandler({
 		historyById,
 		fetchKitsuEpisodes: kitsuEpisodes,
 		signal: pageReads.signal,
 		setMatch: (id, m) => {
 			historyMatches = { ...historyMatches, [id]: m };
+			if (m) continueAiring.want(m);
 		},
+		airingFor: (kitsuId) => continueAiring.airing(kitsuId),
+		held: (m) => continueAiring.held(m),
+		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
 		},
@@ -670,7 +690,7 @@
 		cardLink.leave();
 	});
 	// Its lifecycle is $lib/history/open-card-link.ts.
-	function openCardLink(row: string | null, matchId: string, episode: number | null) {
+	function openCardLink(row: string | null, matchId: string, episode: () => number | null) {
 		return runOpenCardLink(row, matchId, episode, {
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
@@ -695,8 +715,15 @@
 		// Claimed now: a navigation away started while the card is read
 		// opens nothing ($lib/navigation/claims).
 		const here = navigationClaims.claim();
+		// The episode named is read once the card's check is in: a page
+		// that landed meanwhile moved the card, and the picker names the
+		// episode it offers now — else the one read before the check.
 		const opens = (episode: number | null) =>
-			void openCardLink(cardLines.clickLineOf(entryId, drawn), matchId, episode);
+			void openCardLink(
+				cardLines.clickLineOf(entryId, drawn),
+				matchId,
+				() => cardSteps.now(entryId)?.resume.episode ?? episode
+			);
 		const read = () =>
 			Promise.all([cardLines.settled(), cardSteps.when(entryId)]).then(
 				([, steps]) => steps?.resume.episode
@@ -1316,7 +1343,10 @@
 			continueCaps(historyPlayableCounts, historyMatches, showOffers),
 			leftPartWay,
 			modeOf,
-			versionOf
+			versionOf,
+			// An airing show's card stops at the aired count, as its show
+			// page's Continue does ($lib/history/continue-airing.svelte).
+			(kitsuId) => continueAiring.airing(kitsuId)
 		);
 	});
 	$effect(() => {
@@ -1463,6 +1493,8 @@
 		// A show with its own audio plays in it.
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
 		versionOf,
+		// The click decides against the aired count, as the card does.
+		airingFor: (m) => continueAiring.settled(m),
 		getPlayableCount: (id) => historyPlayableCounts[id] ?? null,
 		stepsCap: (kitsuId, cap) => continueCap(showOffers, kitsuId, cap),
 		isPlayableCountApproximate: (id) => historyApproximateCaps[id] === true,
@@ -1922,7 +1954,11 @@
 		headerActions={continueActions}
 	>
 		{#each dedupedHistory as entry (entry.id)}
-			{@const match = historyMatches[entry.id]}
+			{@const known = historyMatches[entry.id]}
+			<!-- A card of a show still airing waits, briefly, for its first
+			     schedule, drawn as a card still being matched: it offers no
+			     episode it would take back. -->
+			{@const match = known && continueAiring.held(known) ? undefined : known}
 			{@const handoff = rail?.handoffs[entry.id]}
 			{@const ep = historyEpisodes[entry.id]}
 			{@const target = resolveHistoryEntry(entry, match ?? null)}
@@ -2165,7 +2201,8 @@
 				return;
 			}
 			const g = failed?.guess;
-			if (g) void openCardLink(g.row, g.matchId, g.episode);
+			// The episode the failed play asked for.
+			if (g) void openCardLink(g.row, g.matchId, () => g.episode);
 		}}
 	/>
 {/if}

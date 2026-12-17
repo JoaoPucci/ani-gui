@@ -77,7 +77,7 @@
 		runOwnedPlay
 	} from '$lib/play/owned-play';
 	import { progressLabel } from '$lib/play/format';
-	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
+	import { airingPending, asksAiring, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
 	import {
 		capGateAnswerFrom,
@@ -92,7 +92,7 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, displayCap, heldCap, minCap } from '$lib/detail/episode-caps';
+	import { airedCap, displayCap, heldCap, minCap, resumeCap } from '$lib/detail/episode-caps';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -700,7 +700,7 @@
 		airingSchedule = null;
 		airingResolved = false;
 		if (!currentId || !status) return;
-		if (status === 'finished') {
+		if (!asksAiring(status)) {
 			airingResolved = true;
 			return;
 		}
@@ -1751,9 +1751,13 @@
 	/** The count Play asks the show's steps with. On through the
 	 *  episodes held back, as Continue's card asks: Play names the
 	 *  episode the history leads to even while it cannot be played right
-	 *  now, and checks it again on a click. */
+	 *  now, and checks it again on a click. Stopped at the aired count
+	 *  after that (`resumeCap`, the rule Home's Continue card and its
+	 *  click ask by too). */
 	function stepsCap(): number | null {
-		return airedCap(heldTop(episodeCap, offered), airing);
+		return resumeCap(playableEpisodeCount, detail?.episode_count ?? null, airing, (cap) =>
+			heldTop(cap, offered)
+		);
 	}
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
@@ -1975,14 +1979,22 @@
 	// tiles and prefetch are gated by epAirState, but Continue with no
 	// history is episode 1 regardless of the cap — block the primary CTA
 	// too.
-	const nothingAiredYet = $derived(airedCap(playableTop(episodeCap, offered), airing) === 0);
+	const nothingAiredYet = $derived(
+		resumeCap(playableEpisodeCount, detail?.episode_count ?? null, airing, (cap) =>
+			playableTop(cap, offered)
+		) === 0
+	);
 	/** The same for Play, which also names an episode held back: a show
 	 *  whose every aired episode is held (a film no source carries yet)
 	 *  has something for Play to name and check again, while Download
 	 *  still has nothing to fetch. Download counts the runs that play
 	 *  past a gap, which its window reaches. Only Play's test says the
 	 *  show has not aired. */
-	const playUnaired = $derived(airedCap(heldTop(episodeCap, offered), airing) === 0);
+	const playUnaired = $derived(
+		resumeCap(playableEpisodeCount, detail?.episode_count ?? null, airing, (cap) =>
+			heldTop(cap, offered)
+		) === 0
+	);
 
 	/** The primary button's words: when the show airs, before anything
 	 *  has, and its play label after. The row's placeholder sets them

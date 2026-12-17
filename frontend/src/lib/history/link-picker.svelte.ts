@@ -24,8 +24,10 @@ export class LinkPicker {
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
 	/** The episode the surface the picker opened from names for the
-	 *  card's line — Home's card's Continue's; on the show page the one
-	 *  Play opens from the row the page resumes; on the player the
+	 *  card's line — Home's card's Continue's, or the episode a failed
+	 *  resume asked for when its overlay opened the picker; on the show
+	 *  page the one Play opens from the row the page resumes; on the
+	 *  player the
 	 *  episode the moment was in as the picker opened (the later one of a
 	 *  file that holds two, past where it begins), kept while it is open
 	 *  — or null when it handed none: the show page resuming no row,
