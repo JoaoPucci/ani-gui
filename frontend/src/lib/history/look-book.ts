@@ -26,7 +26,8 @@ export interface RememberedCard {
 export interface CardLookState {
 	/** null while the card is a skeleton. */
 	look: SettledLook | null;
-	/** Live text, or the remembered text until the live details catch up. */
+	/** Live text, or the remembered text until the live details catch
+	 *  up: its show alone while where the card goes is not drawn. */
 	text: CardText | null;
 	/** The look and text were known when the card first drew, so they
 	 *  draw at once; an image the browser has yet to load still fades in. */
