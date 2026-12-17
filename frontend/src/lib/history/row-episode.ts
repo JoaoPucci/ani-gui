@@ -1,0 +1,102 @@
+/**
+ * The episode a Continue card's details are read for ($lib/history/row-ready):
+ * one read per card at a time, the latest target's.
+ *
+ * A row is fired more than once (at match release, when the probe
+ * refines the cap, when its row is read again, when a click learns a
+ * cap) and retargeted when what its cap reads changes. Each fire that
+ * names a NEW target starts a read, and the latest wins: a stale
+ * earlier read resolving after a newer one must not overwrite its
+ * episode.
+ *
+ * A fire that names the SAME target as the read already out shares it
+ * instead. That case is the common one (a later fire usually names
+ * the episode the card already offers), so restarting there would
+ * double the cold-cache episode traffic for most Continue rows, and
+ * would hand the row's outcome to the newer read: if it failed while
+ * the original succeeded, the failure would write null and discard
+ * the good answer as stale.
+ *
+ * The entry is dropped once its read settles, so this shares work
+ * that is out without becoming a cache: a later fire for the same
+ * target reads again.
+ */
+
+import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
+import type { RowTarget } from './row-target';
+
+export interface EpisodeReadDeps {
+	fetchKitsuEpisodes: (
+		kitsuId: string,
+		page: number,
+		opts?: { onRefill?: (eps: KitsuEpisode[]) => void; signal?: AbortSignal }
+	) => Promise<KitsuEpisode[]>;
+	signal?: AbortSignal;
+	fillThumbnail?: (
+		entryId: string,
+		episodeId: string,
+		thumbnail: { original: string | null }
+	) => void;
+	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+	notePage?: (kitsuId: string, eps: KitsuEpisode[]) => void;
+}
+
+export interface EpisodeReads {
+	/** Read the card's episode, unless that read is already out. */
+	place: (entryId: string, match: KitsuAnimeRef, t: RowTarget) => void;
+	/** The target the card's read is out for, else the one it shows. */
+	current: (entryId: string) => string | undefined;
+}
+
+export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
+	const inFlight = new Map<string, { target: string; token: object }>();
+	// The target each row's card shows, once its read settled: a refill
+	// applies only to the card still showing its target.
+	const shown = new Map<string, string>();
+	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
+		const { nextEpisode, kitsuPage, target } = t;
+		if (inFlight.get(entryId)?.target === target) return;
+		const token = {};
+		inFlight.set(entryId, { target, token });
+		// A settled read clears its own entry, but only while it is
+		// still the current one: a superseded read leaves the newer
+		// entry alone.
+		const settle = () => {
+			if (inFlight.get(entryId)?.token === token) inFlight.delete(entryId);
+		};
+		const pick = (eps: KitsuEpisode[]) =>
+			eps.find((e) => e.number === nextEpisode) ??
+			eps.find((e) => e.relative_number === nextEpisode) ??
+			null;
+		// A thumbnail AniList's pacing held back lands later: the card
+		// takes it while it still shows this episode and no newer
+		// read has replaced it.
+		const onRefill = (eps: KitsuEpisode[]) => {
+			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
+			const ep = pick(eps);
+			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
+		};
+		void deps
+			.fetchKitsuEpisodes(match.id, kitsuPage, { onRefill, signal: deps.signal })
+			.then((eps) => {
+				if (inFlight.get(entryId)?.token === token) {
+					settle();
+					shown.set(entryId, target);
+					deps.setEpisode(entryId, pick(eps), nextEpisode);
+				}
+				// The page's dated episodes are evidence of what has aired
+				// whichever card asked for it.
+				deps.notePage?.(match.id, eps);
+			})
+			.catch(() => {
+				if (inFlight.get(entryId)?.token !== token) return;
+				settle();
+				shown.delete(entryId);
+				deps.setEpisode(entryId, null, nextEpisode);
+			});
+	};
+	return {
+		place,
+		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId)
+	};
+}
