@@ -125,7 +125,8 @@ export interface ContinueRowReadyHandler {
  *      fire's answer, or its failure, or after a fire that asks
  *      nothing (a row waiting, unmatched or gone), is dropped. An ask
  *      the backend could not answer fetches nothing, and is asked
- *      again on the longer pauses until answered, replaced or dropped,
+ *      again on the longer pauses, with the other rows' failed asks in
+ *      one request, until answered, replaced or dropped,
  *      for the row as the page reads it then, while it is in the
  *      history and names the same show. The page read is the one
  *      the answered episode falls on in the matched show's own

@@ -9,8 +9,8 @@
  * repeating, while the question keeps failing, and start again from the
  * first once one is answered.
  * Nothing is asked once the page has gone. A Continue card's own
- * question, the one its still is read from, is asked again the same way
- * ($lib/history/row-asks).
+ * question, the one its still is read from, is asked again the same way,
+ * the cards' together in one request on each pause ($lib/history/row-asks).
  */
 
 import { wait } from './steps-ask';
