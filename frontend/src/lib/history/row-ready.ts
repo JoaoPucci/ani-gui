@@ -41,6 +41,9 @@ export interface ContinueRowReadyDeps {
 	 *  whose offered episode has moved on can then tell an answer
 	 *  (including "nothing found") that is not its own. */
 	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+	/** Drop the episode details the page holds for the card: none is
+	 *  known for it. */
+	forgetEpisode?: (entryId: string) => void;
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
