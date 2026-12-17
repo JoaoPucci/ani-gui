@@ -127,6 +127,19 @@ describe('openCardLink', () => {
 		expect(log).not.toContain('start:3');
 	});
 
+	it('says nothing of a check that could not be read when a remove or clear began meanwhile', async () => {
+		let busy = false;
+		const { deps, log } = world(
+			async () => {
+				busy = true;
+				return 'unread';
+			},
+			() => busy
+		);
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
+
 	// A remove or Clear history that began and landed while the opening
 	// waited leaves nothing busy: the card is gone, and nothing opens or
 	// is said for it.

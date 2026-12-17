@@ -1363,6 +1363,21 @@ describe('the picker while Clear history runs', () => {
 		expect(dialog()?.open).not.toBe(true);
 	});
 
+	it('says nothing of a check that failed while a clear is running', async () => {
+		await openHome();
+		const check = heldFailingCheck();
+		pill(BC_CARD)!.click();
+		await until(check.asked, "the pill's check");
+		await confirmClear();
+		check.release();
+		await settle(clearing);
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+		releaseClear();
+		await until(() => cell(BC_CARD) === null, 'the cards cleared');
+		await settle();
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+	});
+
 	it('is not opened from a pill until the clear has answered', async () => {
 		await openHome();
 		button(m.home_clear_history_action())!.click();
