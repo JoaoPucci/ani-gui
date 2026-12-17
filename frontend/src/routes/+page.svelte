@@ -2109,6 +2109,10 @@
 					? lookBook.unanswered(entry.id, linking, target.displayTitle)
 					: lookBook.look(entry.id, lookKey(entry), {
 							match: drawn,
+							// The show it is matched to, drawn or not, so a card
+							// linked to a show still airing names the one it was
+							// linked away from no more.
+							known: known === undefined ? undefined : (known?.id ?? null),
 							episode: ep,
 							episodeFor: historyEpisodeFor[entry.id],
 							offered,

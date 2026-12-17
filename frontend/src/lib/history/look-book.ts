@@ -35,6 +35,15 @@ export interface RememberedCard {
 /** The cards' remembered final looks, kept across visits to Home. */
 export const sessionLooks = new Map<string, RememberedCard>();
 
+/** Whether the row is matched to another show than `pin` draws, one
+ *  the card does not draw yet (a show still airing waits for its
+ *  schedule): the pin no longer describes the card. */
+function matchedAway(pin: Pin, inputs: LookInputs): boolean {
+	return (
+		inputs.match === undefined && inputs.known !== undefined && inputs.known !== pin.look.matchId
+	);
+}
+
 /** The session key for a history row: its id and the episode it records. */
 export function lookKey(entry: { id: string; ep_no: string }): string {
 	return `${entry.id}|${entry.ep_no}`;
@@ -66,7 +75,7 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 			pin = { ...known, instant: true, landedOver: null };
 			pins.set(entryId, pin);
 		}
-		if (pin && pinOverridden(pin, inputs)) {
+		if (pin && (pinOverridden(pin, inputs) || matchedAway(pin, inputs))) {
 			pins.delete(entryId);
 			remembered.delete(key);
 			return undefined;
