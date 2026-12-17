@@ -201,7 +201,7 @@ async function mountRow(opts: {
 		...kitsuRef(KITSU_ID, SHOW, opts.announced ?? ANNOUNCED),
 		status: opts.status ?? 'current'
 	};
-	const history = [{ ep_no: String(opts.watched), id: 'hianime:frieren-1', title: SHOW }];
+	const history = [{ ep_no: String(opts.watched), id: 'listing:frieren-1', title: SHOW }];
 	let historyReads = 0;
 	server.use(
 		...homeHandlers({ history }, [
