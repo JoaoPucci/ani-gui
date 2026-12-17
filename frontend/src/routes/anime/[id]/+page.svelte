@@ -156,6 +156,7 @@
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { computePlayLabel, heldLabel, isSingleVideo, labelEpisode } from '$lib/detail/play-label';
+	import { playAsks } from '$lib/detail/play-asks';
 	import { playFailureHeadline, playLabelText } from '$lib/detail/unit-words';
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import {
@@ -1768,8 +1769,11 @@
 			...copyNamed(audio)
 		};
 	}
+	// Asked once the count Play acts on is in, and not before: an answer
+	// to a question with another count can name another episode, and
+	// nothing acts on one ($lib/detail/play-asks).
 	$effect(() => {
-		pageSteps.update({ page: stepsAsk() });
+		pageSteps.update(playAsks(playKnown, stepsAsk));
 	});
 
 	/** The control whose click waits for where Play goes, shown busy
@@ -1782,7 +1786,7 @@
 	 *  `NOT_ANSWERED` when it could not be asked, and nothing for a click
 	 *  that no longer holds the page ($lib/availability/steps-click). */
 	function playTarget(control: 'play' | 'download' | 'change', holds: () => boolean) {
-		pageSteps.update({ page: stepsAsk() });
+		pageSteps.update(playAsks(playKnown, stepsAsk));
 		return answerForClick(
 			pageSteps.now('page')?.resume.episode,
 			() => pageSteps.when('page').then((steps) => steps?.resume.episode),
