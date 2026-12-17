@@ -735,12 +735,16 @@
 		// episode it offers now, once the question asked about it then
 		// answers — else the one read before the check. A card whose
 		// question could not be answered is not asked about again here.
-		const opens = (episode: number | null) =>
+		// A card removed while its pill waited opens nothing: the wait can
+		// outlast the remove, which leaves nothing busy.
+		const opens = (episode: number | null) => {
+			if (!(history ?? []).some((h) => h.id === entryId)) return;
 			void openCardLink(cardLines.clickLineOf(entryId, drawn), matchId, async () =>
 				episode === null
 					? (cardSteps.now(entryId)?.resume.episode ?? null)
 					: ((await cardSteps.when(entryId))?.resume.episode ?? episode)
 			);
+		};
 		// The card's question is asked once its show's check lands
 		// ($lib/history/checked-rows.svelte), and is in the book once the
 		// page has handed it the asks it reads now.
