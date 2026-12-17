@@ -3529,13 +3529,13 @@
 		.catch(() => {});
 
 	function onDownload() {
-		// Same pending guard as switches/tiles: with airing still in
-		// flight the modal's cap would fall back to the announced
+		// The rule every entry that hands the episode on screen elsewhere
+		// goes by ($lib/play/handoff-open): none while a switch is
+		// replacing that episode, and none until `downloadReady` — the
+		// same pending guard as switches/tiles, since with airing still
+		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
-		// And, like every entry that hands the episode on screen
-		// elsewhere, none while a switch is replacing that episode
-		// ($lib/play/handoff-open).
-		if (!detail || airingIsPending || !handoffTakes(false, downloadReady)) return;
+		if (!detail || !handoffTakes(false, downloadReady)) return;
 		const mode = audio;
 		downloadArgs = buildDownloadArgs({
 			detail,

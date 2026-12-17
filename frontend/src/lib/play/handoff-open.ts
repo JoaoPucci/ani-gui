@@ -10,7 +10,8 @@
  * episode the viewer is leaving, while the one they picked loads behind
  * it. The entry is held for the whole switch, and takes a press again
  * once the new episode is on screen. It is also held while a launch of
- * its own is out, so one press makes one launch.
+ * its own is out, so one press makes one launch, and until what it
+ * hands is known, so an item that shows enabled does what it says.
  */
 
 /** What the play page knows when it decides. */
@@ -25,5 +26,5 @@ export interface HandoffFacts {
 }
 
 export function handoffOpen(facts: HandoffFacts): boolean {
-	return !facts.switching && !facts.launching;
+	return !facts.switching && !facts.launching && facts.ready;
 }
