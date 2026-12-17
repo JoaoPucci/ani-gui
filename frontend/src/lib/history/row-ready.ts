@@ -21,7 +21,8 @@ export interface ContinueRowReadyDeps {
 		opts?: { onRefill?: (eps: KitsuEpisode[]) => void; signal?: AbortSignal }
 	) => Promise<KitsuEpisode[]>;
 	/** Aborted when the page leaves: a refill that lands after it is
-	 *  not fetched ($lib/refill/refill). */
+	 *  not fetched ($lib/refill/refill), and a row's failed ask is no
+	 *  longer asked again ($lib/history/row-asks). */
 	signal?: AbortSignal;
 	/** Put a refilled still on the episode the card shows, in place —
 	 *  the card keeps its episode, and only its image changes. */
@@ -115,8 +116,11 @@ export interface ContinueRowReadyHandler {
  *      again when it was left part-way, else the next one against that
  *      cap), not an episode the user finished. Answers for a row are
  *      taken in the order the row fired: one that lands after a later
- *      fire's answer, or its failure, is dropped. A row the backend
- *      could not answer for fetches nothing. The page read is the one
+ *      fire's answer, or its failure, or after a fire that asks
+ *      nothing (a row waiting, unmatched or gone), is dropped. An ask
+ *      the backend could not answer fetches nothing, and is asked
+ *      again on the longer pauses until answered, replaced or dropped,
+ *      while the row is in the history. The page read is the one
  *      the answered episode falls on in the matched show's own
  *      numbering ($lib/history/row-target `pageOf`).
  *
@@ -163,7 +167,10 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	const placed = new Set<string>();
 	// Where the card goes, as the backend answers for the row at the
 	// card's cap, and the pages it reads for it ($lib/history/row-asks).
-	const targetOf = createRowAsks(deps);
+	const targetOf = createRowAsks({
+		...deps,
+		holds: (entryId, entry) => deps.historyById.get(entryId) === entry
+	});
 	// The page after the card's episode, for a card the aired count
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read
@@ -229,14 +236,15 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		if (typeof playableCount === 'number') {
 			deps.setPlayableCount(entryId, playableCount);
 		}
-		if (!match) return;
 		const entry = deps.historyById.get(entryId);
-		if (!entry) return;
+		// Whatever the row asked before is for the row as it no longer
+		// reads: a fire that asks nothing ends it.
+		if (!match || !entry) return targetOf.drop(entryId);
 		placed.add(entryId);
 		// A card waiting for its show's airing, or for its check, reads
 		// nothing yet: what it will offer is not known. `retarget` places
 		// it once it is.
-		if (waits(entryId, match)) return;
+		if (waits(entryId, match)) return targetOf.drop(entryId);
 		targetOf(entryId, entry, match, playableCount, (t) => place(entryId, match, t));
 	};
 	// Re-asked when what the cap reads changed: the backend is asked

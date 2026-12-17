@@ -36,24 +36,31 @@ export interface RowAskDeps {
 	/** Aborted as the page goes. Given, a row's ask that failed is asked
 	 *  again after the longer pauses a page's questions are
 	 *  ($lib/availability/steps-later), until it is answered, a later
-	 *  ask for the row replaces it, or the page has gone. */
+	 *  ask for the row replaces it, the row is dropped, or the page has
+	 *  gone. */
 	signal?: AbortSignal;
+	/** Whether the page still holds `entry` as the row `entryId`: a row
+	 *  read again, or gone from the history, is not asked again for what
+	 *  it was. Omitted, every row is held. */
+	holds?: (entryId: string, entry: Pick<HistoryEntry, 'ep_no'>) => boolean;
 }
 
-/** Asks where a row's card goes, and hands `then` the pages for it.
- *  `then` is not called when the backend could not answer (the ask is
- *  then asked again later, given a `signal`), nor for an answer that
- *  lands after one to a later ask for the same row: each row's asks are
- *  taken in the order they were made. */
-/** One ask for a row's card. */
-type RowAsk = (
+/** One ask for a row's card, and `drop`, which ends whatever the row
+ *  asked before: an answer still out is not taken, and a failed ask is
+ *  not asked again. */
+type RowAsk = ((
 	entryId: string,
 	entry: Pick<HistoryEntry, 'ep_no'>,
 	match: KitsuAnimeRef,
 	playableCount: number | null,
 	then: (t: RowTarget) => void
-) => void;
+) => void) & { drop: (entryId: string) => void };
 
+/** Asks where a row's card goes, and hands `then` the pages for it.
+ *  `then` is not called when the backend could not answer (the ask is
+ *  then asked again later, given a `signal`), nor for an answer that
+ *  lands after one to a later ask for the same row, or after the row
+ *  was dropped: each row's asks are taken in the order they were made. */
 export function createRowAsks(deps: RowAskDeps): RowAsk {
 	// The asks, numbered; each row's latest one answered so far, a
 	// failure included: an answer to an older one, landing after it, is
@@ -70,7 +77,13 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		if (!asked) later.set(entryId, (asked = new AskedLater(() => again.get(entryId)?.(), signal)));
 		return asked;
 	};
-	const ask: RowAsk = (entryId, entry, match, playableCount, then) => {
+	const ask = (
+		entryId: string,
+		entry: Pick<HistoryEntry, 'ep_no'>,
+		match: KitsuAnimeRef,
+		playableCount: number | null,
+		then: (t: RowTarget) => void
+	): void => {
 		const raise = (cap: number | null) => stepsCapOf(deps.stepsCap, match.id, cap);
 		const counted = raise(playableCount ?? match.episode_count ?? null);
 		const cap = resumeCap(
@@ -94,7 +107,9 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 				// latest ask; answered, nothing is.
 				if (nextEpisode === undefined)
 					again.set(entryId, () => {
-						if (latest.get(entryId) === call) ask(entryId, entry, match, playableCount, then);
+						if (latest.get(entryId) !== call) return;
+						if (deps.holds?.(entryId, entry) === false) return;
+						ask(entryId, entry, match, playableCount, then);
 					});
 				else again.delete(entryId);
 				if (deps.signal) laterFor(entryId, deps.signal).settled(nextEpisode === undefined);
@@ -102,5 +117,11 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 				then(rowTarget(match.id, nextEpisode, { counted, cap }));
 			});
 	};
-	return ask;
+	const drop = (entryId: string): void => {
+		const call = ++calls;
+		latest.set(entryId, call);
+		answered.set(entryId, call);
+		again.delete(entryId);
+	};
+	return Object.assign(ask, { drop });
 }
