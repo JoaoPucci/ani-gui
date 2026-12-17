@@ -1,18 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import fc from 'fast-check';
 import {
 	backAfterCheck,
 	cardHeld,
 	cardUnitLast,
 	checkHeldAgain,
 	continueCap,
-	continueCaps,
 	withOffer,
 	type HeldAnswer,
 	type ShowOffers
 } from './continue-held';
 import type { OfferedEpisodes } from '$lib/availability/episode-offer';
-import type { KitsuAnimeRef } from '$lib/api';
 
 const none: OfferedEpisodes = { alsoPlayable: [], withheld: [], joined: [] };
 /** 1–4 play, 5 is held back, 6–10 play past it, 11 just aired. */
@@ -31,7 +28,6 @@ const answer = (over: Partial<HeldAnswer> = {}): HeldAnswer => ({
 	offered: holed,
 	...over
 });
-const match = (id: string) => ({ id }) as KitsuAnimeRef;
 
 describe('withOffer', () => {
 	it('keeps what a check said past its count, by show', () => {
@@ -65,36 +61,6 @@ describe('continueCap', () => {
 	it('is the cap as it was for a show nothing was said about', () => {
 		expect(continueCap(book, 'k2', 4)).toBe(4);
 		expect(continueCap(book, 'k1', null)).toBeNull();
-	});
-
-	it('maps every row with a count, through its show', () => {
-		expect(
-			continueCaps({ r1: 4, r2: 7, r3: 3 }, { r1: match('k1'), r2: match('k2'), r3: null }, book)
-		).toEqual({ r1: 11, r2: 7, r3: 3 });
-	});
-
-	it('keeps a row whatever its id', () => {
-		const caps = continueCaps({ ['__proto__']: 4, constructor: 6 }, {}, {});
-		expect(Object.keys(caps).sort()).toEqual(['__proto__', 'constructor']);
-		expect(caps['__proto__']).toBe(4);
-	});
-
-	it('is the count for every row while nothing is said past one, as with the switch off', () => {
-		fc.assert(
-			fc.property(
-				fc.dictionary(fc.string({ minLength: 1 }), fc.nat(500)),
-				fc.boolean(),
-				(counts, said) => {
-					const matches = Object.fromEntries(Object.keys(counts).map((k) => [k, match(`k-${k}`)]));
-					const book: ShowOffers = said
-						? Object.fromEntries(
-								Object.keys(counts).map((k) => [`k-${k}`, { offered: none, extras: [] }])
-							)
-						: {};
-					expect(continueCaps(counts, matches, book)).toEqual(counts);
-				}
-			)
-		);
 	});
 });
 

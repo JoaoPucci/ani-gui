@@ -11,6 +11,7 @@ import type { StepsAsk } from '$lib/availability/steps';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { copyAsked } from './copy-asked';
+import { stepsCapOf } from './resume-asks';
 
 /** The ask for one row. A row whose episode does not read as one asks
  *  as a row with no history, which the backend answers with episode
@@ -40,10 +41,12 @@ export function continueAsk(
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
- *  card, at its playable count else its show's count, stopped at the
- *  show's aired count as `airingOf` knows it (`resumeCap`, the show
- *  page's rule). An unmatched card names no episode, so it asks
- *  nothing. */
+ *  card, at its playable count — raised past a gap and through the
+ *  episodes held back as `stepsCap` reads its show's check
+ *  ($lib/history/continue-held `continueCap`) — else its show's count,
+ *  stopped at the show's aired count as `airingOf` knows it
+ *  (`resumeCap`, the show page's rule). An unmatched card names no
+ *  episode, so it asks nothing. */
 export function continueAsks(
 	rows: readonly HistoryEntry[],
 	matches: Record<string, KitsuAnimeRef | null | undefined>,
@@ -51,16 +54,20 @@ export function continueAsks(
 	leftPartWay: (kitsuId: string, episode: number) => boolean,
 	modeOf?: (kitsuId: string) => string | null,
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined,
-	airingOf?: (kitsuId: string) => AiringStatus | null
+	airingOf?: (kitsuId: string) => AiringStatus | null,
+	stepsCap?: (kitsuId: string, cap: number | null) => number | null
 ): Record<string, StepsAsk> {
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {
 		const match = matches[row.id];
 		if (!match) continue;
+		// Read as the row's own: a row's id is a key whatever it reads as.
+		const count = Object.hasOwn(counts, row.id) ? (counts[row.id] ?? null) : null;
+		const playable = count === null ? null : (stepsCapOf(stepsCap, match.id, count) ?? count);
 		asks[row.id] = continueAsk(
 			row,
 			match.id,
-			resumeCap(counts[row.id] ?? null, match.episode_count ?? null, airingOf?.(match.id) ?? null),
+			resumeCap(playable, match.episode_count ?? null, airingOf?.(match.id) ?? null),
 			leftPartWay,
 			modeOf,
 			versionOf

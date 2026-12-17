@@ -201,7 +201,6 @@
 		cardUnitLast,
 		checkHeldAgain,
 		continueCap,
-		continueCaps,
 		withOffer,
 		type ShowOffers
 	} from '$lib/history/continue-held';
@@ -1346,13 +1345,16 @@
 		return continueAsks(
 			dedupedHistory,
 			historyMatches,
-			continueCaps(historyPlayableCounts, historyMatches, showOffers),
+			historyPlayableCounts,
 			leftPartWay,
 			modeOf,
 			versionOf,
 			// An airing show's card stops at the aired count, as its show
 			// page's Continue does ($lib/history/continue-airing.svelte).
-			(kitsuId) => continueAiring.airing(kitsuId)
+			(kitsuId) => continueAiring.airing(kitsuId),
+			// On past a gap and through the episodes held back, as the
+			// card's click asks ($lib/history/continue-held).
+			(kitsuId, cap) => continueCap(showOffers, kitsuId, cap)
 		);
 	});
 	$effect(() => {

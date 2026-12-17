@@ -16,7 +16,6 @@
  * kept, every cap is the count and no card is held.
  */
 
-import type { KitsuAnimeRef } from '$lib/api';
 import { unreached, type PageAvailability } from '$lib/availability/offer';
 import { establishesNothing } from '$lib/availability/verdict';
 import {
@@ -63,22 +62,6 @@ export function withOffer(
  *  through what the show's check said plays past a gap and holds back. */
 export function continueCap(book: ShowOffers, kitsuId: string, cap: number | null): number | null {
 	return heldTop(cap, book[kitsuId]?.offered ?? null);
-}
-
-/** The caps of every matched row that has one, as `continueCap` reads
- *  them. A row with no count is left out, as before. */
-export function continueCaps(
-	counts: Readonly<Record<string, number>>,
-	matches: Readonly<Record<string, KitsuAnimeRef | null | undefined>>,
-	book: ShowOffers
-): Record<string, number> {
-	// Built from entries, so a row's id is a key whatever it reads as.
-	return Object.fromEntries(
-		Object.entries(counts).map(([rowId, count]) => {
-			const kitsuId = Object.hasOwn(matches, rowId) ? matches[rowId]?.id : undefined;
-			return [rowId, kitsuId ? (continueCap(book, kitsuId, count) ?? count) : count];
-		})
-	);
 }
 
 /** Whether the episode a card of `kitsuId` names cannot be played

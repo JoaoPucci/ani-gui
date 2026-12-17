@@ -4,6 +4,7 @@
 // backend's (offer/steps.rs).
 
 import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { continueAsk, continueAsks, drawnMatch } from './continue-ask';
 
@@ -123,6 +124,60 @@ describe('continueAsks', () => {
 				() => null
 			).a.cap
 		).toBe(12);
+	});
+
+	it("raises each card's playable count as its show's check reads it", () => {
+		// k1's check says 5–11 play past 4; k2's says nothing past it.
+		const raise = (kitsuId: string, cap: number | null) =>
+			kitsuId === 'k1' && cap === 4 ? 11 : cap;
+		const rows = [row('r1', '1'), row('r2', '1'), row('r3', '1')];
+		const matches = { r1: show('k1', 24), r2: show('k2', 24), r3: null };
+		const asks = continueAsks(
+			rows,
+			matches,
+			{ r1: 4, r2: 7, r3: 3 },
+			() => false,
+			undefined,
+			undefined,
+			undefined,
+			raise
+		);
+		expect([asks.r1.cap, asks.r2.cap, asks.r3]).toEqual([11, 7, undefined]);
+	});
+
+	it("reads a row's count as its own, whatever its id", () => {
+		const rows = [row('__proto__', '1'), row('constructor', '1')];
+		const matches = Object.fromEntries([
+			['__proto__', show('k1', 24)],
+			['constructor', show('k2', 24)]
+		]);
+		const asks = continueAsks(rows, matches, { constructor: 6 }, () => false);
+		expect(asks['__proto__'].cap).toBe(24);
+		expect(asks['constructor'].cap).toBe(6);
+	});
+
+	it('asks at each count as it is while nothing is said past one, as with the switch off', () => {
+		fc.assert(
+			fc.property(
+				fc.dictionary(fc.string({ minLength: 1 }), fc.nat(500)),
+				fc.option(fc.nat(500), { nil: null }),
+				(counts, announced) => {
+					const rows = Object.keys(counts).map((id) => row(id, '1'));
+					const matches = Object.fromEntries(rows.map((r) => [r.id, show(`k-${r.id}`, announced)]));
+					const asks = continueAsks(
+						rows,
+						matches,
+						counts,
+						() => false,
+						undefined,
+						undefined,
+						undefined,
+						(_, cap) => cap
+					);
+					for (const r of rows) expect(asks[r.id].cap).toBe(counts[r.id]);
+				}
+			)
+		);
 	});
 
 	it('asks with no cap when neither count is known', () => {
