@@ -89,6 +89,7 @@
 		type AvailabilityPatch
 	} from '$lib/detail/availability-writeback';
 	import { startAvailabilityLookup } from '$lib/detail/availability-lookup';
+	import { CheckedRows } from '$lib/history/checked-rows.svelte';
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
@@ -251,6 +252,13 @@
 	// playableEpisodeCount is still null would treat the cap as
 	// unbounded and resolve aired-but-uncatalogued padded tiles.
 	let availabilityResolved = $state(false);
+	// The lookup's check, out for at most a bound from when it is sent
+	// ($lib/history/checked-rows.svelte, its one row the page's lookup).
+	// Not started yet.
+	const lookupCheck = new CheckedRows();
+	onDestroy(() => lookupCheck.end());
+	// Bumped to ask the lookup again. Nothing bumps it yet.
+	let lookupRun = $state(0);
 	// Whether the show's answer is all in: answered, and any reading
 	// behind the answer read once more or given up
 	// ($lib/detail/availability-lookup). A jump's aim waits for it.
@@ -1086,6 +1094,7 @@
 	$effect(() => {
 		const d = detail;
 		const mode = availabilityMode;
+		void lookupRun;
 		if (!d || isMusicSubtype(d.subtype)) return;
 		// Untracked below the two reads above: opening the writeback
 		// ticket reads the context, the context reads `config`, and that

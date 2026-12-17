@@ -38,8 +38,11 @@ export interface AvailabilityLookupDeps {
 			signal?: AbortSignal;
 			onRefill?: (answer: PageAvailability) => void;
 			onRefillEnd?: () => void;
+			onSent?: () => void;
 		}
 	) => Promise<PageAvailability>;
+	/** Told when the question is sent. Not told yet. */
+	onSent?: () => void;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
 	begin: () => (answer: AvailabilityAnswer) => AvailabilityPatch;
