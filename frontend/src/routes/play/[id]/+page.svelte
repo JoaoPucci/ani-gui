@@ -1869,10 +1869,11 @@
 	const countsStale = $derived(detail !== null && detail.id !== id);
 	const nextOpen = $derived(stepOpen(hasNext, countsStale, upNextCard !== null));
 	// Whether Previous and Next take a press: what their buttons show,
-	// and what their keys go by ($lib/play/step-enabled).
+	// what their keys go by, and, for Next, whether auto-play moves on
+	// ($lib/play/step-enabled).
 	const enabledSteps = $derived(
 		stepsEnabled({
-			episodic: true,
+			episodic: detail !== null && !singleVideo,
 			previousOpen: hasPrev,
 			nextOpen,
 			switching: switchBusy,
@@ -3209,7 +3210,8 @@
 			episodeNum,
 			totalEpisodes,
 			extras: extraNums,
-			stepOpen: nextOpen
+			// The step the Next button and `n` take, or none.
+			stepOpen: enabledSteps.next
 		});
 		if (decision.advance) {
 			void switchToEpisode(decision.target);

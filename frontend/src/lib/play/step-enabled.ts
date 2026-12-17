@@ -1,8 +1,9 @@
 /**
  * Whether the player's Previous and Next take a press: the one answer
- * the buttons render as enabled or disabled, and their keys (`p` and
- * `n`, $lib/play/keyboard) go by. A key never does what its button
- * would turn away.
+ * the buttons render as enabled or disabled, their keys (`p` and `n`,
+ * $lib/play/keyboard) go by, and auto-play at the end of an episode
+ * reads for Next. A key never does what its button would turn away,
+ * and auto-play never takes a step Next would not.
  *
  * A step is taken only on an entry known to be one of several
  * episodes (`episodic`): not on one the player treats as a single
