@@ -40,6 +40,14 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$lib/account/push-watched', () => ({
 	syncWatchedToTrackers: vi.fn(async () => {})
 }));
+// The app's steps reader, asked again after waits shortened for the
+// test (the same three waits, a few milliseconds each), so a question
+// that fails is given up within a case.
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5]) };
+});
 
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
@@ -54,7 +62,8 @@ import type {
 	KitsuEpisode,
 	SkipInterval
 } from '../../src/lib/api';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 const KITSU_ID = '59';
 const TITLE = 'Counted Steps Show';
@@ -265,6 +274,46 @@ for (const on of [false, true]) {
 			expect(target.querySelector('.ep-current-btn')?.textContent).toContain(
 				m.play_episode_nav_current_label({ episode: '1' })
 			);
+		});
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`a movie's player, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('takes no step key, as it draws no steps, once its question failed', async () => {
+			switchState(on, 'player-movie');
+			const show = serve();
+			show.releaseCount();
+			let asked = 0;
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+					HttpResponse.json<KitsuAnimeRef>({
+						...kitsuRef(KITSU_ID, TITLE, 1),
+						subtype: 'movie',
+						status: 'finished'
+					})
+				),
+				http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+					HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(1))
+				),
+				http.post(`${API_BASE}/api/availability/steps`, () => {
+					asked += 1;
+					return errorAnswer(500);
+				})
+			);
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-movie', episode: '1', kind: 'mp4' });
+			app = mount(PlayPage, { target });
+			// Its question asked and given up, past its waits.
+			await until(() => asked >= 4, "the movie's question to fail");
+			await pause(50);
+			const before = toastStore.items.length;
+			key('n');
+			key('p');
+			await pause(200);
+			expect(
+				toastStore.items.slice(before).map((t) => t.message),
+				'no toast about a step a movie does not have'
+			).toEqual([]);
 		});
 	});
 }
