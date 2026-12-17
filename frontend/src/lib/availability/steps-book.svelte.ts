@@ -52,15 +52,7 @@ import {
 import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
-import {
-	afterQuestion,
-	answeredFor,
-	drawnFor,
-	LAPSED,
-	lapse,
-	lapsedStepsFor,
-	type Answer
-} from './steps-lapsed';
+import { afterQuestion, answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -156,9 +148,9 @@ export class StepsBook {
 			});
 			if (then.then === 'stop') break;
 			// A lapsed answer whose own question failed again no longer
-			// answers its place ({@link shown}), nor, in any place, a
-			// viewer whose same question failed ({@link draw}); a failure
-			// for another place leaves it answering its own.
+			// answers its place, nor, in any place, a viewer whose same
+			// question failed ({@link draw}); a failure for another place
+			// leaves it answering its own.
 			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null, askedBy(entries));
 			this.#failed = then.then === 'failed';
 			if (then.then === 'failed') {
@@ -235,8 +227,7 @@ export class StepsBook {
 	 *  nothing while the answer it would draw has lapsed and its question
 	 *  is asked again, so nothing it names is taken back if that fails. */
 	drawAnswered(id: string, ask: StepsAsk): Steps | undefined {
-		const key = JSON.stringify(ask);
-		const latest = this.#answer?.key === LAPSED ? undefined : answeredFor(this.#answer, id, key);
+		const latest = answeredFor(this.#answer, id, JSON.stringify(ask), false);
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 
@@ -254,19 +245,6 @@ export class StepsBook {
 	 *  nothing while that answer is out or after it failed. */
 	now(id: string): Steps | undefined {
 		return drawnFor(this.#answer, this.#wanted)?.steps[id];
-	}
-
-	/** The steps for the viewer `id` from the page's own question, lapsed
-	 *  answer included: no page draws through this, as none names an
-	 *  episode from a lapsed answer ({@link now}). {@link now}, else, once
-	 *  the answer drawn for the place held now
-	 *  lapsed and while the same question is asked again, the lapsed one:
-	 *  none once that question fails, or that viewer's question failed in
-	 *  another place ($lib/availability/steps-lapsed `lapsedStepsFor`).
-	 *  Nothing for an answer to another question, while the one held now
-	 *  is out. */
-	shown(id: string): Steps | undefined {
-		return this.now(id) ?? lapsedStepsFor(this.#answer, this.#wanted, id);
 	}
 
 	/** Settles once no question is out, asking once more when the last

@@ -1,6 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
+import { probeRow } from './row-probe';
 
 export interface ContinueWatchingState {
 	matches: Record<string, KitsuAnimeRef | null>;
@@ -211,22 +212,18 @@ export async function loadContinueWatchingState(
 				continue;
 			}
 			const mode = deps.modeFor ? deps.modeFor(job.match.id, configured) : configured;
-			let count: number | null;
-			// Whether that count came from the search hit rather than the
-			// detail fetch. Forwarded explicitly — see finalizeRow.
-			let approximate = false;
-			try {
-				// Told when the check is sent, for a page that measures it.
-				const sent = deps.onRowSent;
-				const row = job.entry.id;
-				const r = sent
-					? await deps.fetchAvailability(job.match, mode, signal, () => sent(row))
-					: await deps.fetchAvailability(job.match, mode, signal);
-				count = r?.episode_count ?? null;
-				approximate = r?.episode_count_approximate === true;
-			} catch {
-				count = null;
-			}
+			// `approximate`: whether the count came from the search hit
+			// rather than the detail fetch, forwarded explicitly (see
+			// finalizeRow). The page is told when the check is sent, for
+			// a page that measures it.
+			const { count, approximate } = await probeRow(
+				deps.fetchAvailability,
+				job.match,
+				mode,
+				signal,
+				job.entry.id,
+				deps.onRowSent
+			);
 			// Refine only when the probe actually knows something: the
 			// card already released at match time with the episode_count
 			// fallback, so a countless probe would just re-trigger the

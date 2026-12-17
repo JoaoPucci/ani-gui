@@ -30,9 +30,15 @@ export interface Answer {
  *  question, so a page never draws for a viewer the answer to a
  *  question it no longer asks. A lapsed answer still answers its
  *  question while that is asked again, and no longer once it came back
- *  unanswered ({@link afterQuestion}). */
-export function answeredFor(answer: Answer | null, id: string, ask: string): Steps | undefined {
-	if (!answer || (answer.key === LAPSED && answer.lapsedFrom === undefined)) return undefined;
+ *  unanswered ({@link afterQuestion}); never, with `lapsed` false. */
+export function answeredFor(
+	answer: Answer | null,
+	id: string,
+	ask: string,
+	lapsed = true
+): Steps | undefined {
+	if (!answer || (answer.key === LAPSED && (!lapsed || answer.lapsedFrom === undefined)))
+		return undefined;
 	return answer.asked[id] === ask ? answer.steps[id] : undefined;
 }
 

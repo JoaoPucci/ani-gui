@@ -1,0 +1,146 @@
+// What a Continue card's pinned look ($lib/history/look-book) draws, and
+// when it no longer describes the card: the rules the book applies,
+// split from it for the per-file complexity bar, and tested through it.
+
+import type { KitsuAnimeRef } from '$lib/api';
+import {
+	decideLook,
+	offeredEpisode,
+	posterSource,
+	type CardText,
+	type LookInputs,
+	type ProxyUrl,
+	type SettledLook
+} from './card-look';
+
+/** What a card renders. */
+export interface CardLookState {
+	/** null while the card is a skeleton. */
+	look: SettledLook | null;
+	/** Live text, or the remembered text until the live details catch
+	 *  up: its show alone while where the card goes is not drawn. */
+	text: CardText | null;
+	/** The look and text were known when the card first drew, so they
+	 *  draw at once; an image the browser has yet to load still fades in. */
+	instant: boolean;
+	/** The look a still that landed later took the place of; null otherwise. */
+	landedOver: SettledLook | null;
+}
+
+/** A card's look as it draws it, without its text. */
+export type KeptLook = Omit<CardLookState, 'text'>;
+
+/** The look a card is pinned to. */
+export interface Pin {
+	look: SettledLook;
+	text: CardText | null;
+	instant: boolean;
+	landedOver: SettledLook | null;
+	/** Drawn once where the card goes could not be asked: kept until its
+	 *  answer's look is decided. */
+	untold?: true;
+}
+
+/** A look decided for another show or another episode is no longer this card's. */
+function contradicted(pin: { look: SettledLook }, inputs: LookInputs): boolean {
+	const { match } = inputs;
+	if (match === undefined) return false;
+	if ((match?.id ?? null) !== pin.look.matchId) return true;
+	return match !== null && inputs.offered !== pin.look.episode;
+}
+
+/** Whether `pin` no longer describes the card: contradicted, or, for a
+ *  card drawn once it could not be asked, matched to another show. */
+export function pinOverridden(pin: Pin, inputs: LookInputs): boolean {
+	if (!pin.untold) return contradicted(pin, inputs);
+	return inputs.match !== undefined && (inputs.match?.id ?? null) !== pin.look.matchId;
+}
+
+/** The line a card remembered from the last visit keeps until the live
+ *  details catch up (`remembered`), but for the episodes it names: the
+ *  answer's (`live`) when they differ, as a file that held two episodes
+ *  last visit may hold one now. */
+function rememberedLine(remembered: CardText | null, live: CardText | null): CardText | null {
+	if (!remembered || !live || remembered.range === live.range) return remembered;
+	return live;
+}
+
+/** `text`'s show alone, naming no episode. */
+function showOnly(text: CardText | null): CardText | null {
+	return text && { show: text.show, tag: null, title: null, episodeLabel: null, range: null };
+}
+
+/** Whether the live details for the offered episode are in. */
+function detailsIn(inputs: LookInputs): boolean {
+	return (
+		inputs.match === null ||
+		offeredEpisode(inputs.episode, inputs.offered, inputs.episodeFor) !== undefined
+	);
+}
+
+/** The text a card pinned to `pin` draws. Waiting for where it goes it
+ *  names no episode, a card drawn from memory included: it keeps the
+ *  show it names. Past that, a card drawn from memory keeps the text it
+ *  was drawn with until the live details catch up, so the line does not
+ *  step back to "Episode N" in between. */
+export function pinnedText(pin: Pin, inputs: LookInputs): CardText | null {
+	if (inputs.match === undefined) return showOnly(pin.text);
+	if (pin.instant && !detailsIn(inputs)) return rememberedLine(pin.text, inputs.text);
+	return inputs.text ?? pin.text;
+}
+
+/** What a card drawn once it could not be asked (`pin`) draws: its
+ *  artwork until its answer's look is decided, then that look, over it,
+ *  which becomes its pin (`next`). */
+export function untoldDraw(
+	pin: Pin,
+	inputs: LookInputs,
+	proxy: ProxyUrl
+): { state: CardLookState; next: Pin | null } {
+	if (inputs.match === undefined)
+		return {
+			state: { look: pin.look, text: showOnly(pin.text), instant: false, landedOver: null },
+			next: null
+		};
+	const decided = decideLook(inputs, proxy);
+	if (!decided)
+		return {
+			state: { look: pin.look, text: inputs.text, instant: false, landedOver: null },
+			next: null
+		};
+	const landedOver = decided.image?.src === pin.look.image?.src ? null : pin.look;
+	return {
+		state: { look: decided, text: inputs.text, instant: false, landedOver },
+		next: { look: decided, text: null, instant: false, landedOver }
+	};
+}
+
+/** What a matched card draws once the backend could not be asked which
+ *  episode it plays, past the waits a failed question is asked again
+ *  on, or while its check is out past its bound: what it knows without
+ *  that answer, never a skeleton. The look the card already draws
+ *  (`kept`, one remembered from an earlier visit), so its artwork never
+ *  changes late; else the show's poster, else the two-letter
+ *  placeholder. Either way the row's title, naming no episode. The book
+ *  pins it until the answer's look is decided
+ *  ($lib/history/look-book `unanswered`). */
+export function unansweredLook(
+	match: KitsuAnimeRef,
+	show: string,
+	proxy: ProxyUrl,
+	kept: KeptLook | null = null
+): CardLookState {
+	const text = { show, tag: null, title: null, episodeLabel: null, range: null };
+	if (kept) return { ...kept, text };
+	const poster = proxy(posterSource(match));
+	return {
+		look: {
+			image: poster ? { src: poster, fallback: null } : null,
+			matchId: match.id,
+			episode: null
+		},
+		text,
+		instant: false,
+		landedOver: null
+	};
+}
