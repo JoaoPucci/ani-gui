@@ -2051,13 +2051,16 @@
 					     the next show's page. -->
 					<HandoffCard {handoff} />
 				{:else if resumable && match}
+					<!-- Busy while its artwork or its episode line is a placeholder:
+					     the line waits for the answer to the card's question now,
+					     its artwork kept. -->
 					<button
 						type="button"
 						class="resume-card"
 						class:resume-card-busy={isResuming}
 						class:resume-card-held={held}
 						style="--accent: {accent};"
-						aria-busy={card.look === null || heldChecking}
+						aria-busy={card.look === null || card.text === null || heldChecking}
 						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
