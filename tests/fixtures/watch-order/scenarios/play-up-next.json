@@ -954,7 +954,26 @@
         "subtype": "movie"
       },
       "answer": {
-        "card": null,
+        "card": {
+          "card": {
+            "entry": {
+              "cover": null,
+              "episodes": 12,
+              "id": "50",
+              "poster": null,
+              "progress": {
+                "kind": "none"
+              },
+              "start": "2014-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Saga: Final Arc",
+              "unaired": false
+            },
+            "kind": "one"
+          },
+          "kind": "entry"
+        },
         "history": true
       }
     },
@@ -972,7 +991,26 @@
         "subtype": "movie"
       },
       "answer": {
-        "card": null,
+        "card": {
+          "card": {
+            "entry": {
+              "cover": null,
+              "episodes": 12,
+              "id": "50",
+              "poster": null,
+              "progress": {
+                "kind": "none"
+              },
+              "start": "2014-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Saga: Final Arc",
+              "unaired": false
+            },
+            "kind": "one"
+          },
+          "kind": "entry"
+        },
         "history": true
       }
     },

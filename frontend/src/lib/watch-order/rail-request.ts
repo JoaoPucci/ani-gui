@@ -37,7 +37,12 @@ export function askRow(
 	return {
 		row_id: row.id,
 		matched: match
-			? { id: match.id, status: match.status, episode_count: match.episode_count }
+			? {
+					id: match.id,
+					status: match.status,
+					episode_count: match.episode_count,
+					subtype: match.subtype
+				}
 			: null,
 		ep_no: row.ep_no,
 		playable_count: playableCount ?? null,

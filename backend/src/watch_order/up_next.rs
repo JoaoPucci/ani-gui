@@ -100,10 +100,12 @@ pub fn single_video(subtype: Option<&str>, episodes: Option<u32>, status: Option
 }
 
 /// Whether `episode` is the last of an entry that has finished airing.
+/// A single video's is wherever it ends, whatever count Kitsu gives it:
+/// the player takes no step from one.
 #[must_use]
 pub fn is_finale(own: &FinaleSelf, episode: f64) -> bool {
     own.status.as_deref() == Some("finished")
-        && own.episodes.is_some_and(|n| episode >= f64::from(n))
+        && (own.single_video || own.episodes.is_some_and(|n| episode >= f64::from(n)))
 }
 
 /// What the card shows: the next entries, and their progress for the
