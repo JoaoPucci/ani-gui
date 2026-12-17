@@ -94,6 +94,21 @@ describe('answeredFor', () => {
 		expect(answeredFor({ ...a, asked: undefined }, 'a', JSON.stringify(ask))).toBeUndefined();
 	});
 
+	it('answers nothing once it lapsed and its question came back unanswered', () => {
+		const lapsed = lapse(answer());
+		const key = JSON.stringify(ask);
+		expect(answeredFor(afterQuestion(lapsed, 'A', false), 'a', key)).toBeUndefined();
+		// A failure for another place leaves it answering.
+		expect(answeredFor(afterQuestion(lapsed, 'B', false), 'a', key)?.resume.episode).toBe(6);
+		expect(answeredFor(afterQuestion(lapsed, 'A', true), 'a', key)?.resume.episode).toBe(6);
+		fc.assert(
+			fc.property(fc.constantFrom('A', 'B'), fc.boolean(), (asked, whole) => {
+				const got = answeredFor(afterQuestion(lapsed, asked, whole), 'a', key);
+				expect(got !== undefined).toBe(whole || asked !== 'A');
+			})
+		);
+	});
+
 	it('answers exactly the question it was asked, for each viewer', () => {
 		const question = fc.record({
 			cap: fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),

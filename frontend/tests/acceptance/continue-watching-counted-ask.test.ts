@@ -30,6 +30,14 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+// The app's steps reader, asked again after waits shortened for the
+// test (the same three waits, a few milliseconds each), so a question
+// that fails is given up within a case.
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5]) };
+});
 
 import HomePage from '../../src/routes/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
@@ -37,7 +45,7 @@ import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 import type { AvailabilityResponse, KitsuAnimeRef } from '../../src/lib/api';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 import { fakeSteps } from '../../src/test/steps-fake';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 
@@ -109,6 +117,38 @@ function serveRow(kitsuId: string) {
 	return { caps, releaseCount, releaseCounted };
 }
 
+/** Home with one history row, watched to 10, of a show Kitsu and the
+ *  source count 10 episodes of. The question with the source's count is
+ *  answered saying, with the switch on, to ask it again a second later,
+ *  and fails once `failing` is set. */
+function serveLapsing(kitsuId: string, on: boolean) {
+	const counted = { asked: 0, failing: false };
+	server.use(
+		...homeHandlers({ history: [{ ep_no: '10', id: `row-${kitsuId}`, title: SHOW }] }, [
+			http.post(`${API_BASE}/api/kitsu/search`, () =>
+				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef(kitsuId, SHOW, 10)])
+			),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: 10 })
+				)
+			),
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				const steps = fakeSteps(body.asks);
+				if (!body.asks.some((ask) => ask.cap === 10))
+					return HttpResponse.json<{ steps: Steps[] }>({ steps });
+				counted.asked += 1;
+				if (counted.failing) return errorAnswer(500);
+				return HttpResponse.json<{ steps: Steps[] }>({
+					steps: on ? steps.map((x) => ({ ...x, recheck_in: 1 })) : steps
+				});
+			})
+		])
+	);
+	return counted;
+}
+
 type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 let bridge: FlagsBridge['aniGui'] | null = null;
 
@@ -152,6 +192,33 @@ for (const on of [false, true]) {
 			await until(() => names(10), 'the card to name episode 10');
 			expect(names(11)).toBe(false);
 			expect(cardButton()?.getAttribute('aria-busy')).toBe('false');
+		});
+
+		it('names no episode once its answer lapsed and the question asked again failed', async () => {
+			switchState(on, 'card-lapse');
+			const counted = serveLapsing(on ? '9103' : '9104', on);
+			app = mount(HomePage, { target });
+			await until(() => names(10), 'the card to name episode 10');
+			const before = counted.asked;
+			counted.failing = true;
+			if (!on) {
+				// Nothing lapses: the card goes on naming its episode, and
+				// nothing is asked again.
+				await pause(1500);
+				expect(names(10)).toBe(true);
+				expect(counted.asked).toBe(before);
+				return;
+			}
+			// Past the second the answer holds for, the question is asked
+			// again and fails, past its waits: the card no longer names the
+			// lapsed answer's episode, and says it could not check.
+			await until(
+				() => card()?.textContent?.includes(m.detail_play_unchecked()) ?? false,
+				'the card to say it could not check',
+				5000
+			);
+			expect(counted.asked).toBeGreaterThan(before);
+			expect(names(10)).toBe(false);
 		});
 	});
 }
