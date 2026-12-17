@@ -428,11 +428,16 @@ for (const on of [false, true]) {
 			await until(givenUp, 'the card to say it could not check', 3000);
 			// It is drawn from what it knows, the show's poster, never a
 			// skeleton.
+			const lookNow = () => card()!.querySelector('.resume-poster')?.getAttribute('data-look');
 			expect(card()!.querySelector('.resume-line-skeleton')).toBeNull();
-			expect(card()!.querySelector('.resume-poster')?.getAttribute('data-look')).not.toBe(
-				'pending'
-			);
+			expect(lookNow()).not.toBe('pending');
+			// Its check lands and its question is asked, held: the card keeps
+			// its artwork, and names no episode, until the answer lands.
 			row.releaseCount();
+			await until(() => row.caps.includes(10), 'the question asked with the checked count');
+			await pause(100);
+			expect(lookNow()).not.toBe('pending');
+			expect(names(10) || names(11)).toBe(false);
 			row.releaseCounted();
 			await until(() => names(10), 'the card to name the checked answer');
 			expect(card()!.textContent).not.toContain(m.detail_play_unchecked());

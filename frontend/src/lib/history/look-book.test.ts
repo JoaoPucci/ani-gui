@@ -670,6 +670,53 @@ describe('unansweredLook', () => {
 	});
 });
 
+describe('LookBook.unanswered', () => {
+	const posterOf1 = {
+		image: { src: 'proxy:https://img/1.jpg', fallback: null },
+		matchId: '1',
+		episode: null
+	};
+
+	it("keeps the artwork a card drew once it could not be asked, until its answer's look is decided", () => {
+		const book = createLookBook(proxy, new Map());
+		expect(book.unanswered('a', ref('1'), 'Show 1').look).toEqual(posterOf1);
+		// Asked again, the answer out: the artwork stays, no episode named.
+		const waiting = book.look('a', 'a|1', inputs());
+		expect(waiting.look).toEqual(posterOf1);
+		expect(waiting.text).toEqual(showOnly);
+		// Answered, its details not in yet: the artwork stays.
+		expect(book.look('a', 'a|1', inputs({ match: ref('1'), text })).look).toEqual(posterOf1);
+		// Its details in: the answer's still, over the poster it kept.
+		const landed = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+		);
+		expect(landed.look?.image?.src).toBe('proxy:https://t/1.jpg');
+		expect(landed.landedOver).toEqual(posterOf1);
+		expect(landed.text).toEqual(text);
+	});
+
+	it('never draws a card it drew once it could not be asked as a skeleton again, for its show and episode', () => {
+		const sameShow = fc.oneof(
+			// The episode it offers stays: a card that moves on to another
+			// is resolved afresh, as any card is.
+			eventArb.filter((e) => e.kind !== 'match' && e.kind !== 'offer'),
+			fc
+				.option(fc.constant(`https://img/1.jpg`), { nil: null })
+				.map((p) => ({ kind: 'match' as const, value: ref('1', p) }))
+		);
+		fc.assert(
+			fc.property(fc.array(sameShow, { maxLength: 12 }), (events) => {
+				const book = createLookBook(proxy, new Map());
+				book.unanswered('a', ref('1'), 'Show 1');
+				const { looks } = drive(events, book);
+				for (const l of looks) expect(l.look).not.toBeNull();
+			})
+		);
+	});
+});
+
 describe('LookBook.kept', () => {
 	it('answers the look a card remembered from an earlier visit draws, for its show', () => {
 		const remembered = new Map<string, RememberedCard>();

@@ -258,6 +258,79 @@ for (const on of [false, true]) {
 			releaseCheck();
 		});
 
+		it('keeps the artwork of a card that could not be asked while it is asked again, until its answer lands', async () => {
+			// The first card's question fails; the second card's check then
+			// lands, and the page asks its one question again, for both,
+			// held until `releaseAsk`.
+			switchState(on, 'card-recovering');
+			const OTHER = 'Cowboy Bebop';
+			let releaseCheck!: () => void;
+			const checkHeld = new Promise<void>((r) => (releaseCheck = r));
+			server.use(
+				...homeHandlers(
+					{
+						history: [
+							{ ep_no: '3', id: 'listing:trigun-1', title: SHOW },
+							{ ep_no: '2', id: 'listing:bebop-1', title: OTHER }
+						]
+					},
+					[
+						http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+							const { query } = (await request.json()) as { query?: string };
+							return HttpResponse.json<KitsuAnimeRef[]>([
+								(query ?? '').includes('Cowboy')
+									? kitsuRef('2', OTHER, 26)
+									: kitsuRef('1', SHOW, 26)
+							]);
+						}),
+						http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+							const { kitsu_id } = (await request.json()) as { kitsu_id?: string };
+							if (kitsu_id === '2') await checkHeld;
+							return HttpResponse.json<AvailabilityResponse>(
+								availabilityAnswer({ available: true, episode_count: 26 })
+							);
+						})
+					]
+				)
+			);
+			const card = (title: string) =>
+				Array.from(target.querySelectorAll<HTMLButtonElement>('button.resume-card')).find((b) =>
+					b.textContent?.includes(title)
+				) ?? null;
+			const lookOf = (title: string) =>
+				card(title)?.querySelector('.resume-poster')?.getAttribute('data-look') ?? null;
+			app = mount(HomePage, { target });
+			await until(() => card(SHOW) !== null && card(OTHER) !== null, 'both cards');
+			await until(() => drawnUnanswered(card(SHOW)!), "the first card's failed question");
+			const drawn = lookOf(SHOW);
+			expect(drawn).not.toBe('pending');
+			const looks: (string | null)[] = [];
+			const observer = new MutationObserver(() => looks.push(lookOf(SHOW)));
+			observer.observe(target, { subtree: true, childList: true, attributes: true });
+			let releaseAsk!: () => void;
+			const askHeld = new Promise<void>((r) => (releaseAsk = r));
+			let askedAgain = false;
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async () => {
+					askedAgain = true;
+					await askHeld;
+				})
+			);
+			steps.failing = false;
+			releaseCheck();
+			await until(() => askedAgain, 'the question asked again');
+			await new Promise((r) => setTimeout(r, 100));
+			expect(card(SHOW)!.textContent).not.toContain(m.detail_play_unchecked());
+			expect(lookOf(SHOW)).toBe(drawn);
+			releaseAsk();
+			await until(
+				() => card(SHOW)!.getAttribute('aria-busy') !== 'true' && !drawnUnanswered(card(SHOW)!),
+				'the first card to name its answer'
+			);
+			observer.disconnect();
+			expect(looks).not.toContain('pending');
+		});
+
 		it('draws the card from what it knows when the backend never answers, and its click says so', async () => {
 			switchState(on, 'card-hung');
 			stepsBound.ms = 50;
