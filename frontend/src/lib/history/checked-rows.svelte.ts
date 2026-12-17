@@ -25,8 +25,30 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { KitsuAnimeRef } from '$lib/api';
 
+/** Runs `fn` once the bound on a row's check has passed. */
+export type AfterBound = (fn: () => void) => void;
+
 export class CheckedRows {
 	readonly #rows = new SvelteSet<string>();
+	/** Not consulted yet. */
+	readonly #after: AfterBound | undefined;
+
+	constructor(after?: AfterBound) {
+		this.#after = after;
+	}
+
+	/** `row` begins to wait for its check. Not consulted yet. */
+	start(row: string): void {
+		void row;
+		void this.#after;
+	}
+
+	/** Whether `row`'s check has been out past its bound. Not consulted yet. */
+	givenUp(row: string): boolean {
+		void row;
+		return false;
+	}
+
 	// The waits on each row, never rendered from: reactivity would be
 	// waste, hence the plain Map.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
