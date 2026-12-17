@@ -2108,6 +2108,52 @@ describe('historyByKitsu', () => {
 });
 
 describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
+	it('checkAvailability says when its request is sent, once the probes it queues behind let it go', async () => {
+		// The background probes' limiter lets three out at a time: a
+		// fourth is sent only once one of them has answered.
+		const answers: (() => void)[] = [];
+		const fetchMock = vi.fn(
+			() =>
+				new Promise<Response>((resolve) =>
+					answers.push(() =>
+						resolve(
+							new Response(
+								JSON.stringify({
+									available: true,
+									episode_count: 1,
+									extra_episodes: [],
+									episode_count_approximate: false,
+									provider: 'source-a'
+								}),
+								{ status: 200, headers: { 'content-type': 'application/json' } }
+							)
+						)
+					)
+				)
+		);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const sent: number[] = [];
+		const checks = [0, 1, 2, 3].map((n) =>
+			checkAvailability(
+				{ title: `X${n}`, mode: 'sub', background: true },
+				{ onSent: () => sent.push(n) }
+			)
+		);
+		try {
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+			expect(sent).toEqual([0, 1, 2]);
+			answers[0]();
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+			expect(sent).toEqual([0, 1, 2, 3]);
+		} finally {
+			// Every probe answered, so none holds the shared limiter.
+			for (const answer of answers) answer();
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+			for (const answer of answers) answer();
+			await Promise.allSettled(checks);
+		}
+	});
+
 	it('checkAvailability forwards subtype in the POST body', async () => {
 		// The backend probe now applies the same format disproof play
 		// and download use, but only if the caller sends the subtype:

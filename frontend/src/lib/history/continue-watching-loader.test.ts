@@ -653,6 +653,29 @@ describe("a row's check landing", () => {
 		return log;
 	}
 
+	it("says when each row's check is sent, and not before", async () => {
+		const probe = defer<{ episode_count: number }>();
+		const log: string[] = [];
+		let send: () => void = () => {};
+		const done = loadContinueWatchingState([makeEntry('hist-a', '5', 'Show A')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-a', 12)),
+			fetchAvailability: (_m, _mode, _signal, onSent) => {
+				send = () => onSent?.();
+				return probe.promise;
+			},
+			getMode: subMode,
+			onRowSent: (id) => log.push(`sent:${id}`),
+			onRowChecked: (id) => log.push(`checked:${id}`)
+		});
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(log).toEqual([]);
+		send();
+		expect(log).toEqual(['sent:hist-a']);
+		probe.resolve({ episode_count: 10 });
+		await done;
+		expect(log).toEqual(['sent:hist-a', 'checked:hist-a']);
+	});
+
 	it('says so after the count it found', async () => {
 		expect(await checkedWith(async () => ({ episode_count: 10 }))).toEqual([
 			'ready:hist-a:null',

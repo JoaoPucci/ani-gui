@@ -41,11 +41,11 @@ vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 	const { availabilitySteps } = await import('$lib/api');
 	return {
 		...real,
-		askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5]),
-		// A card's check is given up a second after the card is matched.
-		GIVEN_UP_AFTER_MS: 1000
+		askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5])
 	};
 });
+// A card's check is given up a second after it is sent.
+vi.mock('$lib/availability/check-bound', () => ({ CHECK_BOUND_MS: 1000 }));
 
 import HomePage from '../../src/routes/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';

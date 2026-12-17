@@ -23,6 +23,20 @@ function makeMatch(overrides: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 }
 
 describe('makeFetchAvailability', () => {
+	it('says when the check is sent, as the request it asks with tells it', async () => {
+		const ipc = vi
+			.fn<Parameters<typeof makeFetchAvailability>[0]>()
+			.mockImplementation(async (_args, opts) => {
+				opts?.onSent?.();
+				return availabilityAnswer({ available: true, episode_count: 4 });
+			});
+		const sent = vi.fn();
+		await makeFetchAvailability(ipc)(makeMatch(), 'sub', undefined, sent);
+		expect(sent).toHaveBeenCalledTimes(1);
+		await makeKeptFetchAvailability(ipc, () => {})(makeMatch(), 'sub', undefined, sent);
+		expect(sent).toHaveBeenCalledTimes(2);
+	});
+
 	it('asks past what is kept only when told to, as a check again does', async () => {
 		const ipc = vi
 			.fn<Parameters<typeof makeFetchAvailability>[0]>()

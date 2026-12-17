@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 import fc from 'fast-check';
 import type { KitsuAnimeRef } from '$lib/api';
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
@@ -31,6 +32,21 @@ function bounds() {
 }
 
 describe("CheckedRows' bound", () => {
+	it('is the check bound by default', () => {
+		vi.useFakeTimers();
+		try {
+			const rows = new CheckedRows();
+			rows.start('a');
+			vi.advanceTimersByTime(CHECK_BOUND_MS - 1);
+			expect(rows.givenUp('a')).toBe(false);
+			vi.advanceTimersByTime(1);
+			expect(rows.givenUp('a')).toBe(true);
+			rows.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('gives a row up once its check has been out past the bound, and ends its waits', async () => {
 		const b = bounds();
 		const rows = new CheckedRows(b.after);
