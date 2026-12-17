@@ -1893,7 +1893,10 @@
 	const upNextShown = $derived(
 		upNextShownFor({
 			card: upNextCard !== null,
-			hasNext: nextOpen,
+			// A single video takes no step at its end, whatever the
+			// counts say ($lib/play/step-enabled): the card leads on.
+			// Before the details are in, the counts alone decide.
+			hasNext: nextOpen && !singleVideo,
 			resumeHolding,
 			dismissed: upNextDismissed,
 			videoFullscreen,
