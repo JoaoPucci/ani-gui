@@ -66,7 +66,8 @@ export async function openCardLink(
 	const guessed = await deps.stillGuessed(row, matchId);
 	// A remove or Clear history may have begun and landed meanwhile.
 	if (!deps.present()) return 'gone';
-	// One still running: the card is about to leave, and nothing is said.
+	// A remove, clear or resume still running owns the page, and nothing
+	// is said: a removed card is about to leave.
 	if (deps.busy()) return 'overtaken';
 	if (guessed === 'unread') {
 		deps.checkFailed();

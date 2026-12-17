@@ -428,6 +428,8 @@
 	// names an episode, only from then on, with the count its check
 	// found ($lib/history/checked-rows.svelte).
 	const checkedRows = new CheckedRows();
+	// Left, its cards' bounds give nothing up.
+	onDestroy(() => checkedRows.end());
 	/** `id`'s check landed: its card asks where it goes, at the count it
 	 *  holds now. */
 	function rowChecked(id: string, m: KitsuAnimeRef) {

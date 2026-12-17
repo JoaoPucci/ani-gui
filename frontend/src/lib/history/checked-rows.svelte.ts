@@ -37,6 +37,10 @@ export class CheckedRows {
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	readonly #started = new Set<string>();
 	readonly #after: AfterBound;
+	// The cancellers of the bounds still running, never rendered from.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	readonly #bounds = new Map<string, () => void>();
+	#ended = false;
 
 	/** `after` runs a row's bound: by default, as long as a page waits
 	 *  for a steps question before it says it could not check. */
@@ -49,19 +53,26 @@ export class CheckedRows {
 		this.#after = after;
 	}
 
-	/** The page has gone. Not consulted yet. */
-	end(): void {}
+	/** The page has gone: every bound still running is cancelled, and
+	 *  nothing more is given up or bounded. */
+	end(): void {
+		this.#ended = true;
+		for (const cancel of this.#bounds.values()) cancel();
+		this.#bounds.clear();
+	}
 
 	/** `row` begins to wait for its check: past the bound with its check
 	 *  still out, it is given up. Once for each row. */
 	start(row: string): void {
-		if (this.#rows.has(row) || this.#started.has(row)) return;
+		if (this.#ended || this.#rows.has(row) || this.#started.has(row)) return;
 		this.#started.add(row);
-		this.#after(() => {
-			if (this.#rows.has(row)) return;
+		const cancel = this.#after(() => {
+			this.#bounds.delete(row);
+			if (this.#ended || this.#rows.has(row)) return;
 			this.#givenUp.add(row);
 			this.#settle(row);
 		});
+		if (cancel) this.#bounds.set(row, cancel);
 	}
 
 	/** Whether `row`'s check has been out past its bound, and is still. */
@@ -83,6 +94,8 @@ export class CheckedRows {
 	mark(row: string): void {
 		this.#rows.add(row);
 		this.#givenUp.delete(row);
+		this.#bounds.get(row)?.();
+		this.#bounds.delete(row);
 		this.#settle(row);
 	}
 
