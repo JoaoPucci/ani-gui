@@ -280,6 +280,26 @@ describe('createLookBook', () => {
 		expect(waiting.text).toEqual(showOnly);
 	});
 
+	it('names no show it was matched away from while the show it is matched to is not drawn yet', () => {
+		const book = createLookBook(proxy, new Map());
+		book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text }));
+		// Linked to show 2, still airing: its schedule is read before the
+		// card draws it.
+		const held = book.look('a', 'a|1', inputs({ known: '2' }));
+		expect(held.look).toBeNull();
+		expect(held.text).toBeNull();
+		// Its own show, its answer asked again: kept.
+		const book2 = createLookBook(proxy, new Map());
+		const drawn = book2.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		const waiting = book2.look('a', 'a|1', inputs({ known: '1' }));
+		expect(waiting.look).toEqual(drawn.look);
+		expect(waiting.text).toEqual(showOnly);
+	});
+
 	it('gives way when the match changes under a look pinned on this page', () => {
 		const book = createLookBook(proxy, new Map());
 		book.look('a', 'a|1', inputs({ match: ref('1'), episode: null }));
@@ -670,15 +690,24 @@ describe('card look properties', () => {
 	});
 
 	it('a card that shows artwork names its show while where it goes is not drawn', () => {
-		// As Home draws: the card's text whenever where it goes is drawn,
-		// and, past a failed question, the look of one that could not be
-		// asked.
-		type Step = Event | { kind: 'wait' } | { kind: 'unanswered' };
+		// As Home draws: the card's text, its show's name, whenever where
+		// it goes is drawn; past a failed question, the look of one that
+		// could not be asked; and the show the row is matched to, which a
+		// show still airing does not draw until its schedule is read.
+		type Step =
+			| Event
+			| { kind: 'wait' }
+			| { kind: 'hold'; value: KitsuAnimeRef }
+			| { kind: 'unanswered' };
 		const stepArb: fc.Arbitrary<Step> = fc.oneof(
 			eventArb,
 			fc.constant({ kind: 'wait' as const }),
+			// Only a show is held: a row matched to nothing draws at once.
+			fc.constantFrom('1', '2').map((id) => ({ kind: 'hold' as const, value: ref(id) })),
 			fc.constant({ kind: 'unanswered' as const })
 		);
+		const showOf = (m: KitsuAnimeRef | null) => (m ? `Show ${m.id}` : 'Row');
+		const named = (m: KitsuAnimeRef | null): CardText => ({ ...text, show: showOf(m) });
 		fc.assert(
 			fc.property(fc.array(stepArb, { maxLength: 14 }), fc.boolean(), (steps, remember) => {
 				const remembered = new Map<string, RememberedCard>();
@@ -686,27 +715,40 @@ describe('card look properties', () => {
 					createLookBook(proxy, remembered).look(
 						'a',
 						'a|1',
-						inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+						inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: named(ref('1')) })
 					);
 				}
 				const book = createLookBook(proxy, remembered);
 				let state = inputs();
-				const draw = () =>
-					book.look('a', 'a|1', { ...state, text: state.match === undefined ? null : text });
+				// The row's match, drawn or not; undefined until known.
+				let known: KitsuAnimeRef | null | undefined = undefined;
 				for (const e of steps) {
 					if (e.kind === 'unanswered') {
-						book.unanswered('a', state.match ?? ref('1'), 'Show 1');
+						if (state.match) book.unanswered('a', state.match, showOf(state.match));
 						continue;
 					}
 					if (e.kind === 'wait') state = { ...state, match: undefined };
-					if (e.kind === 'match') state = { ...state, match: e.value };
-					else if (e.kind === 'episode')
+					else if (e.kind === 'hold') {
+						known = e.value;
+						state = { ...state, match: undefined };
+					} else if (e.kind === 'match') {
+						known = e.value;
+						state = { ...state, match: e.value };
+					} else if (e.kind === 'episode')
 						state = { ...state, episode: e.value, episodeFor: undefined };
 					else if (e.kind === 'answer') state = { ...state, episode: e.value, episodeFor: e.for };
 					else if (e.kind === 'offer') state = { ...state, offered: e.value };
 					else if (e.kind === 'cap') state = { ...state, capReached: true };
-					const drawn = draw();
-					if (state.match === undefined && drawn.look) expect(drawn.text).toEqual(showOnly);
+					const drawn = book.look('a', 'a|1', {
+						...state,
+						text: state.match === undefined ? null : named(state.match),
+						known: known === undefined ? undefined : (known?.id ?? null)
+					});
+					if (state.match !== undefined || !drawn.look) continue;
+					// Named as the show the row is matched to; before any
+					// match is known, a remembered card names the show it was.
+					const show = known === undefined ? 'Show 1' : showOf(known);
+					expect(drawn.text).toEqual({ ...showOnly, show });
 				}
 			})
 		);

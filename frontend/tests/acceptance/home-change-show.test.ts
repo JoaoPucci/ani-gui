@@ -563,6 +563,70 @@ describe('a card linked on Home, checked for the show it is linked to', () => {
 	}
 });
 
+describe('a card linked on Home to a show still airing', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`never names the show it was linked away from while the linked show's schedule is read, with the switch ${on ? 'on' : 'off'}`, async () => {
+			factsSeen(`linked-airing-${on}-before`);
+			factsSeen(`linked-airing-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			const airingRight = { ...show(JOJO_RIGHT), status: 'current' };
+			// The linked show's schedule is held until `release`.
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			let scheduleAsked = false;
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+					HttpResponse.json<KitsuAnimeRef>(
+						String(params.id) === JOJO_RIGHT ? airingRight : show(String(params.id))
+					)
+				),
+				http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+					const { query } = (await request.clone().json()) as { query: string };
+					if (query.includes('2000'))
+						return HttpResponse.json<KitsuAnimeRef[]>([airingRight, show(JOJO_GUESS)]);
+					return undefined;
+				}),
+				http.get(`${API_BASE}/api/kitsu/airing/:id`, async ({ params }) => {
+					if (String(params.id) !== JOJO_RIGHT) return undefined;
+					scheduleAsked = true;
+					await held;
+					return HttpResponse.json<AiringStatus>({
+						aired: 13,
+						next_episode: null,
+						next_airing_at: null,
+						upcoming: []
+					});
+				})
+			);
+			await openHome(undefined, JOJO_CARD);
+			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+			await until(() => scheduleAsked, "the linked show's schedule asked");
+			// Matched to the linked show, its schedule out: never the
+			// former show's name.
+			const shown: string[] = [];
+			for (let i = 0; i < 40; i++) {
+				shown.push(showLine(JOJO_CARD));
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			release();
+			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+			expect(shown.filter((line) => line.includes(JOJO_GUESS_TITLE))).toEqual([]);
+		});
+	}
+});
+
 describe("a guessed card's pill, where the card's Continue goes cannot be asked", () => {
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;
