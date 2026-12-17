@@ -121,8 +121,11 @@ function kitsuEpisodes(count: number): KitsuEpisode[] {
  *  source 10. The source's check is held until `releaseCount`, and the
  *  answer to a question about the episode playing asked with the
  *  source's count until `releaseCounted`. */
-function serve() {
+function serve(options: { firstHeld?: boolean } = {}) {
 	const caps: (number | null | undefined)[] = [];
+	let releaseFirst!: () => void;
+	const firstHeld = new Promise<void>((r) => (releaseFirst = r));
+	if (!options.firstHeld) releaseFirst();
 	let releaseCount!: () => void;
 	const countHeld = new Promise<void>((r) => (releaseCount = r));
 	let releaseCounted!: () => void;
@@ -132,6 +135,7 @@ function serve() {
 			const body = (await request.json()) as StepsAsks;
 			const playing = body.asks.filter((ask) => ask.playing !== undefined);
 			for (const ask of playing) caps.push(ask.cap);
+			await firstHeld;
 			if (playing.some((ask) => ask.cap === 10)) await countedHeld;
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
 		}),
@@ -162,13 +166,25 @@ function serve() {
 		http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
 	);
-	return { caps, releaseCount, releaseCounted };
+	return { caps, releaseCount, releaseCounted, releaseFirst };
 }
 
 const next = () =>
 	Array.from(target.querySelectorAll<HTMLButtonElement>('button.ep-btn')).find(
 		(b) => b.getAttribute('aria-label') === m.play_episode_nav_next_aria_label()
 	) ?? null;
+const prev = () =>
+	Array.from(target.querySelectorAll<HTMLButtonElement>('button.ep-btn')).find(
+		(b) => b.getAttribute('aria-label') === m.play_episode_nav_previous_aria_label()
+	) ?? null;
+/** Whether `button` reads as waiting for where it goes: dimmed as a
+ *  shut step is, while still taking a press. */
+const pending = (button: HTMLButtonElement | null) =>
+	button !== null && !button.disabled && button.classList.contains('ep-btn-pending');
+const key = (k: string) =>
+	document.body.dispatchEvent(
+		new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })
+	);
 const offersEleven = () =>
 	next()?.querySelector('.ep-btn-label')?.textContent ===
 	m.play_episode_nav_next_label({ episode: '11' });
@@ -210,7 +226,7 @@ for (const on of [false, true]) {
 			for (const wait of [20, 100]) {
 				await pause(wait);
 				expect(offersEleven(), `after ${wait} ms`).toBe(false);
-				expect(next()?.disabled, `after ${wait} ms`).toBe(false);
+				expect(pending(next()), `after ${wait} ms`).toBe(true);
 			}
 			next()!.click();
 			await pause(20);
@@ -223,6 +239,31 @@ for (const on of [false, true]) {
 			await pause(50);
 			expect(target.querySelector('.ep-current-btn')?.textContent).toContain(
 				m.play_episode_nav_current_label({ episode: '10' })
+			);
+		});
+
+		it("takes Previous's key on episode 1 while the first answer is out, and goes nowhere", async () => {
+			switchState(on, 'player-first');
+			const show = serve({ firstHeld: true });
+			show.releaseCount();
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-one', episode: '1', kind: 'mp4' });
+			app = mount(PlayPage, { target });
+			await until(() => show.caps.length > 0, 'the first question');
+			await until(() => pending(prev()), 'Previous to wait for where it goes');
+			expect(prev()?.querySelector('.ep-btn-label')).toBeNull();
+			key('p');
+			await pause(20);
+			expect(prev()?.getAttribute('aria-busy')).toBe('true');
+			show.releaseFirst();
+			show.releaseCounted();
+			// Nothing before episode 1: Previous shuts, the press goes
+			// nowhere.
+			await until(() => prev()?.disabled === true, 'Previous to shut');
+			await until(() => prev()?.getAttribute('aria-busy') !== 'true', 'the press to end');
+			expect(prev()?.classList.contains('ep-btn-pending')).toBe(false);
+			await pause(50);
+			expect(target.querySelector('.ep-current-btn')?.textContent).toContain(
+				m.play_episode_nav_current_label({ episode: '1' })
 			);
 		});
 	});
