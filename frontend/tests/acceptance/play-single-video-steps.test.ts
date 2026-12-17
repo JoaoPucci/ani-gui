@@ -8,7 +8,9 @@
 // ($lib/play/step-enabled), so none of them steps either: not on a film
 // whose catalogue lists several episodes, nor on one whose count is not
 // known. Before the show's details are in, the page cannot tell, and
-// nothing steps until they are.
+// nothing steps until they are. Nor does the page draw the Auto-play
+// switch for a single video: it would decide nothing there. The stored
+// setting is left as it is, and the next series reads it again.
 //
 // The stream is an mp4 session, which happy-dom can attach.
 
@@ -120,13 +122,20 @@ interface Entry {
 /** How many times the availability route has answered since `serve`:
  *  the playable count, the last input the warm reads here. */
 let availabilityAnswers = 0;
+/** How many times the page has written the settings since `serve`. */
+let settingsWrites = 0;
 
 function serve(e: Entry) {
 	availabilityAnswers = 0;
+	settingsWrites = 0;
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () =>
 			HttpResponse.json<Config>({ ...appConfig(), auto_play_next: e.autoPlay === true })
 		),
+		http.put(`${API_BASE}/api/settings`, () => {
+			settingsWrites += 1;
+			return new HttpResponse(null, { status: 204 });
+		}),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, async () => {
 			await e.detailHeld;
 			return HttpResponse.json<KitsuAnimeRef>({
@@ -186,6 +195,9 @@ function press(key: string) {
 	);
 }
 
+const autoPlaySwitch = () =>
+	target.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_auto_play_aria_label()}"]`);
+
 const stepButton = (label: string) =>
 	target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
@@ -212,6 +224,15 @@ describe('play route — a single video takes no step', () => {
 			await settle();
 			expect(switchesTo(1)).toBe(0);
 			expect(busy()).toBe(false);
+		});
+
+		it(`draws no Auto-play switch on ${what}, and leaves the setting as it is`, async () => {
+			serve({ subtype: 'movie', count, autoPlay: true });
+			await open('1');
+			await detailIn();
+			await settle();
+			expect(autoPlaySwitch()).toBeNull();
+			expect(settingsWrites, 'the stored setting untouched').toBe(0);
 		});
 
 		it(`auto-play stops at the end of ${what}`, async () => {
@@ -243,6 +264,13 @@ describe('play route — a single video takes no step', () => {
 		await open('1');
 		await detailIn();
 		await until(() => warmsOf(2) > 0, 'the warm of episode 2');
+	});
+
+	it('an entry of several episodes draws its Auto-play switch, with the stored setting', async () => {
+		serve({ subtype: 'TV', count: 3, autoPlay: true });
+		await open('1');
+		await detailIn();
+		await until(() => autoPlaySwitch()?.getAttribute('aria-pressed') === 'true', 'the switch, on');
 	});
 
 	it('an entry of several episodes still steps on n, as a control', async () => {
