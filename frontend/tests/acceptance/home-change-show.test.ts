@@ -1554,7 +1554,8 @@ describe('a resume clicked while a later answer is still matching the card', () 
 	// detail held), it still shows the OVA and is clicked: the click
 	// resumes the OVA, whose cap lookup (held too) answers 1 only once
 	// the card is the series. That cap is the OVA's: the series' next
-	// resume must not replay episode 1 because of it.
+	// resume must not replay episode 1 because of it. The OVA's own
+	// check finds no count, so the click looks the cap up.
 	let holdDetail = false;
 	let releaseDetail: () => void = () => {};
 	let releaseLookup: () => void = () => {};
@@ -1583,6 +1584,10 @@ describe('a resume clicked while a later answer is still matching the card', () 
 					kitsu_id?: string;
 					background?: boolean;
 				};
+				if (kitsu_id === JOJO_RIGHT && background !== false)
+					return HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: true, episode_count: null })
+					);
 				if (kitsu_id === JOJO_RIGHT && background === false) {
 					lookupAsked = true;
 					await lookup;
