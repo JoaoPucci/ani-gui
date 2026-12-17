@@ -1851,7 +1851,9 @@
 		computePlayLabel({
 			isSingleVideo: singleVideo,
 			resumeEntry,
-			defaultEpisode: pageSteps.shown('page')?.resume.episode ?? null,
+			// Nothing from an answer that lapsed while it is asked again:
+			// that question may not give it again.
+			defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
 			// Past its short waits, the question could not be asked: Play
 			// says it could not check, naming no episode.
 			unanswered: pageSteps.failed(),
