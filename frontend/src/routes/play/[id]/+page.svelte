@@ -2098,25 +2098,29 @@
 	// answers it for what the page holds ($lib/availability/steps-book):
 	// the episodes either side, among the listed extras and up to the
 	// ceiling, and whether each step is open. The buttons draw the
-	// latest answer; a step taken waits for the one for the episode
-	// playing now.
+	// answer to the question held now; a step taken waits for it.
 	const playerSteps = new StepsBook(askSteps);
 	onDestroy(() => playerSteps.end());
 	// The audio the question names: asked before the settings are read,
 	// it would name the sub for a viewer whose Settings say dub.
 	const stepsMode = $derived(stepsAudio(chosenAudio, switchedAudio, config, configRead));
+	// The player's question as it holds now; none before the audio is
+	// known.
+	const stepsAsk = $derived(
+		stepsMode === null
+			? null
+			: playerStepsAsk(stepsCap, extraEpisodes, episodeNum, {
+					kitsuId: id,
+					mode: stepsMode,
+					covers: coversTo,
+					// A copy other than the numbered one is stepped as without
+					// the files the sources keep.
+					version: servedCopy
+				})
+	);
 	$effect(() => {
-		if (stepsMode === null) return;
-		playerSteps.update({
-			player: playerStepsAsk(stepsCap, extraEpisodes, episodeNum, {
-				kitsuId: id,
-				mode: stepsMode,
-				covers: coversTo,
-				// A copy other than the numbered one is stepped as without
-				// the files the sources keep.
-				version: servedCopy
-			})
-		});
+		if (stepsAsk === null) return;
+		playerSteps.update({ player: stepsAsk });
 	});
 	// With the video sources on, kept as the copy this show was last
 	// served in, in its audio, for Continue and the show page's Play
@@ -2136,7 +2140,13 @@
 	// episode, name none, and say they could not check; a press asks
 	// again.
 	const stepsUnanswered = $derived(playerSteps.failed());
-	const around = $derived(stepsUnanswered ? undefined : playerSteps.of('player')?.around);
+	// Only the answer to the question held now: while another is out
+	// (the source's count landed, another episode, another audio), the
+	// buttons name no episode and take no press, rather than offer a
+	// step the answer before gave ($lib/availability/steps-book `draw`).
+	const around = $derived(
+		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.draw('player', stepsAsk)?.around
+	);
 	// The step whose press waits for where it goes, shown busy meanwhile.
 	const stepWait = new ClickWait<'previous' | 'next'>();
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
