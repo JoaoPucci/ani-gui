@@ -24,7 +24,7 @@ import { API_BASE, server } from './setup';
 import { answerResponse, type ScenarioInputs } from './watch-order-answers';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
-import { availabilityAnswer, episodeAnswer, sessionAnswer, wire } from '../answers';
+import { availabilityAnswer, episodeAnswer, errorAnswer, sessionAnswer, wire } from '../answers';
 import { watchPageFetches } from './page-fetches';
 import { forgetNavigationListeners, startNavigation } from './navigation';
 import { recordMotion, setReducedMotion } from './motion';
@@ -44,6 +44,14 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+// The app's steps reader, asked again after waits shortened for the
+// test (the same three waits, a few milliseconds each), so a question
+// that fails is given up within a case.
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5]) };
+});
 
 import { goto } from '$app/navigation';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
@@ -1480,10 +1488,13 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 	});
 });
 
-// A step the viewer takes while where the episode goes is still out
-// waits for the answer. The episode ending meanwhile is no choice of
-// the viewer's: whether auto-play then goes on or not, the step the
-// viewer took is the one taken once the answer lands.
+// A step the viewer takes once where the episode goes could not be
+// asked asks again, and waits for the answer. The episode ending
+// meanwhile is no choice of the viewer's: whether auto-play then goes
+// on or not, the step the viewer took is the one taken once the answer
+// lands. (While a question is out, the buttons draw no answer to the
+// one before and take no press: only a question that failed leaves a
+// press waiting.)
 describe('watch route — a step the viewer took waiting as the episode ends', () => {
 	const stepButton = (label: string) =>
 		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
@@ -1492,9 +1503,11 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 	const enabled = (b: HTMLButtonElement | null) => b !== null && !b.disabled;
 
 	/** Opens episode `from` (5 unless said) and steps to `to` (6 unless
-	 *  said) with the button that goes there, where the backend then
-	 *  holds every question until the returned release is called: the
-	 *  buttons still draw the answer from `from`, and a step taken waits. */
+	 *  said) with the button that goes there, where the backend fails
+	 *  every question until the player gives up asking from `to`, and
+	 *  then holds every question until the returned release is called:
+	 *  the buttons name no episode and take a press, which asks again
+	 *  and waits. */
 	async function onAnswerOut(options: {
 		autoPlayNext: boolean;
 		extra: string;
@@ -1513,9 +1526,11 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 		await until(() => enabled(toward()), 'the button toward the episode stepped to');
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => (release = resolve));
+		const backend = { failing: true };
 		server.use(
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 				const asked = (await request.json()) as StepsAsks;
+				if (backend.failing) return errorAnswer(500);
 				await gate;
 				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
 			})
@@ -1545,7 +1560,19 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 			)
 		);
 		await switchTo(video, to, `session-${to}`);
-		await until(() => enabled(prevButton()) && enabled(nextButton()), 'the buttons drawn');
+		// Given up: the buttons name nothing, say they could not check,
+		// and take a press, which asks again and waits.
+		const unchecked = (b: HTMLButtonElement | null) =>
+			b?.getAttribute('title') === m.detail_ep_recheck_failed();
+		await until(
+			() =>
+				enabled(prevButton()) &&
+				enabled(nextButton()) &&
+				unchecked(prevButton()) &&
+				unchecked(nextButton()),
+			'the buttons to take a press'
+		);
+		backend.failing = false;
 		return { video, release };
 	}
 
@@ -1576,8 +1603,8 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 	});
 
 	it('starts nothing at the end once the viewer took a step back that does not go anywhere', async () => {
-		// Stepped back from 2 to 1, the buttons still draw the answer from
-		// 2, where the step back is open. The viewer takes it while the
+		// Stepped back from 2 to 1, where the question could not be asked:
+		// the step back takes a press. The viewer takes it while the
 		// answer from 1 is out, and the episode ends with auto-play on.
 		// The answer has nowhere before 1, so the viewer's step does
 		// nothing, and auto-play does not go on over it.
