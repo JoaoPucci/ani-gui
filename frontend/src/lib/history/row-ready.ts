@@ -122,7 +122,7 @@ export interface ContinueRowReadyHandler {
  *      nothing (a row waiting, unmatched or gone), is dropped. An ask
  *      the backend could not answer fetches nothing, and is asked
  *      again on the longer pauses until answered, replaced or dropped,
- *      while the row is in the history. The page read is the one
+ *      while the page shows the row, as the page reads it then. The page read is the one
  *      the answered episode falls on in the matched show's own
  *      numbering ($lib/history/row-target `pageOf`).
  *
