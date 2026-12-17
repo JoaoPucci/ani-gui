@@ -633,3 +633,90 @@ describe('a row queued for its first probe', () => {
 		);
 	});
 });
+
+describe("a row's check landing", () => {
+	// A Continue card waits for its check before it names an episode:
+	// the count it asks where it goes with is then the source's, or the
+	// show's when the check established none. The loader says when each
+	// row's check has landed, whatever it answered.
+	async function checkedWith(
+		answer: () => Promise<{ episode_count: number | null } | null>
+	): Promise<string[]> {
+		const log: string[] = [];
+		await loadContinueWatchingState([makeEntry('hist-a', '5', 'Show A')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-a', 12)),
+			fetchAvailability: answer,
+			getMode: subMode,
+			onRowReady: (id, _m, count) => log.push(`ready:${id}:${count}`),
+			onRowChecked: (id, m) => log.push(`checked:${id}:${m.id}`)
+		});
+		return log;
+	}
+
+	it('says so after the count it found', async () => {
+		expect(await checkedWith(async () => ({ episode_count: 10 }))).toEqual([
+			'ready:hist-a:null',
+			'ready:hist-a:10',
+			'checked:hist-a:k-a'
+		]);
+	});
+
+	it('says so for a check that found no count', async () => {
+		expect(await checkedWith(async () => ({ episode_count: null }))).toEqual([
+			'ready:hist-a:null',
+			'checked:hist-a:k-a'
+		]);
+		expect(await checkedWith(async () => null)).toEqual([
+			'ready:hist-a:null',
+			'checked:hist-a:k-a'
+		]);
+	});
+
+	it('says so for a check that failed', async () => {
+		expect(
+			await checkedWith(async () => {
+				throw new Error('breaker open');
+			})
+		).toEqual(['ready:hist-a:null', 'checked:hist-a:k-a']);
+	});
+
+	it('says nothing for a row it did not check: matched again meanwhile, or none matched', async () => {
+		const checked: string[] = [];
+		await loadContinueWatchingState(
+			[makeEntry('h1', '1', 'T1'), makeEntry('h2', '1', 'T2'), makeEntry('h3', '1', 'T3')],
+			{
+				resolveMatch: (e) => Promise.resolve(e.id === 'h3' ? null : makeMatch(`k-${e.id}`, 12)),
+				fetchAvailability: async () => ({ episode_count: 12 }),
+				getMode: subMode,
+				shouldProbe: (id) => id !== 'h2',
+				onRowChecked: (id) => checked.push(id)
+			}
+		);
+		expect(checked).toEqual(['h1']);
+	});
+
+	it('says so once for each row it checked, whatever each answered', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(fc.constantFrom('count', 'none', 'fails'), { minLength: 1, maxLength: 6 }),
+				async (answers) => {
+					const history = answers.map((_, i) => makeEntry(`h${i}`, '1', `T${i}`));
+					const checked: string[] = [];
+					await loadContinueWatchingState(history, {
+						resolveMatch: (e) => Promise.resolve(makeMatch(`k-${e.id}`, 12)),
+						fetchAvailability: async (m) => {
+							const a = answers[Number(m.id.slice(3))];
+							if (a === 'fails') throw new Error('down');
+							return { episode_count: a === 'count' ? 10 : null };
+						},
+						getMode: subMode,
+						probeConcurrency: 2,
+						onRowChecked: (id) => checked.push(id)
+					});
+					expect(checked.sort()).toEqual(history.map((h) => h.id).sort());
+				}
+			),
+			{ numRuns: 50 }
+		);
+	});
+});

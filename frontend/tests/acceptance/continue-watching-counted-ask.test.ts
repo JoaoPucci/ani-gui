@@ -7,9 +7,12 @@
 // then the source's once the card's check answers. The two can lead to
 // different episodes: a show Kitsu counts 12 episodes of and the source
 // 10, watched to 10, goes on to 11 by Kitsu's count and replays 10 by
-// the source's. While the question with the source's count is out, the
-// card does not name 11, the answer to a question it no longer asks: it
-// reads as it does before its answer, and names 10 once that lands.
+// the source's. So a card waits for its check, as the show page's Play
+// does: it asks nothing before then, reads as it does before its answer
+// — a placeholder line, no episode, busy — and names 10 once the answer
+// to the question asked with the source's count lands. A check that
+// finds no count, or fails, leaves the show's count to ask with. The
+// card's click and its pill act on that answer too.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -45,17 +48,34 @@ import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 import type { AvailabilityResponse, KitsuAnimeRef } from '../../src/lib/api';
+import { goto } from '$app/navigation';
 import { availabilityAnswer, errorAnswer } from '../answers';
 import { fakeSteps } from '../../src/test/steps-fake';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 
 const SHOW = 'Counted Card';
 
+class FakeEventSource {
+	static instances: FakeEventSource[] = [];
+	url: string;
+	constructor(url: string) {
+		this.url = url;
+		FakeEventSource.instances.push(this);
+	}
+	addEventListener() {}
+	close() {}
+}
+type GlobalLike = { EventSource?: typeof FakeEventSource };
+const g = globalThis as unknown as GlobalLike;
+
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
+	FakeEventSource.instances.length = 0;
+	g.EventSource = FakeEventSource;
+	vi.mocked(goto).mockClear();
 	target = document.createElement('div');
 	document.body.appendChild(target);
 });
@@ -63,6 +83,7 @@ beforeEach(() => {
 afterEach(() => {
 	if (app) unmount(app);
 	app = null;
+	delete g.EventSource;
 	target.remove();
 });
 
@@ -81,15 +102,24 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const card = () => target.querySelector<HTMLElement>('.resume-cell');
 /** The card's button: a matched card is one. */
 const cardButton = () => target.querySelector<HTMLButtonElement>('.resume-cell button.resume-card');
+/** The card's pill: the card is a guess. */
+const pill = () => target.querySelector<HTMLButtonElement>('.resume-cell .resume-link');
+/** The episodes the card's clicks asked to play. */
+const plays = () =>
+	FakeEventSource.instances
+		.map((es) => new URL(es.url, 'http://x').searchParams)
+		.filter((p) => p.get('prefetch') === null)
+		.map((p) => p.get('episode'));
 /** Whether the card names `episode`. */
 const names = (episode: number) =>
 	card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false;
 
 /** Home with one history row, watched to 10, of a show Kitsu counts 12
- *  episodes of and the source 10. The card's check is held until
- *  `releaseCount`, and the answer to a question asked with the source's
- *  count until `releaseCounted`. */
-function serveRow(kitsuId: string) {
+ *  episodes of and the source 10 (`probed`; null: the check finds no
+ *  count; `fails`: it fails). The card's check, the click's own included,
+ *  is held until `releaseCount`, and the answer to a question asked with
+ *  the source's count until `releaseCounted`. */
+function serveRow(kitsuId: string, probed: number | null | 'fails' = 10) {
 	const caps: (number | null | undefined)[] = [];
 	let releaseCount!: () => void;
 	const countHeld = new Promise<void>((r) => (releaseCount = r));
@@ -102,8 +132,9 @@ function serveRow(kitsuId: string) {
 			),
 			http.post(`${API_BASE}/api/availability`, async () => {
 				await countHeld;
+				if (probed === 'fails') return errorAnswer(500);
 				return HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({ available: true, episode_count: 10 })
+					availabilityAnswer({ available: true, episode_count: probed })
 				);
 			}),
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -111,6 +142,11 @@ function serveRow(kitsuId: string) {
 				for (const ask of body.asks) caps.push(ask.cap);
 				if (body.asks.some((ask) => ask.cap === 10)) await countedHeld;
 				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+			}),
+			// The card's line, which its pill's picker opens for.
+			http.post(`${API_BASE}/api/history/link-group`, async ({ request }) => {
+				const body = (await request.json()) as { card: string };
+				return HttpResponse.json<string[]>([body.card]);
 			})
 		])
 	);
@@ -171,27 +207,91 @@ afterEach(() => {
 
 for (const on of [false, true]) {
 	describe(`a Continue card whose count moves, with the switch ${on ? 'on' : 'off'}`, () => {
-		it('names no episode from the answer to the count before', async () => {
+		it('names no episode and asks nothing before its check lands, then names the answer to the count it found', async () => {
 			switchState(on, 'card-count');
 			const row = serveRow(on ? '9101' : '9102');
 			app = mount(HomePage, { target });
-			// Matched, with Kitsu's count: the card goes on to 11.
-			await until(() => names(11), 'the card to name episode 11');
+			// Matched: the card stands, with no episode, busy, and asks
+			// nothing while its check is out.
+			await until(() => cardButton() !== null, 'the matched card');
+			for (const wait of [20, 200]) {
+				await pause(wait);
+				expect(names(11), `after ${wait} ms`).toBe(false);
+				expect(names(10), `after ${wait} ms`).toBe(false);
+				expect(cardButton()?.getAttribute('aria-busy'), `after ${wait} ms`).toBe('true');
+			}
+			expect(row.caps).toEqual([]);
 
 			row.releaseCount();
 			await until(() => row.caps.includes(10), "the question with the source's count");
-			// That question is out: the card names nothing from the one
-			// before.
+			// That question is out: the card still names nothing.
 			for (const wait of [20, 100]) {
 				await pause(wait);
 				expect(names(11), `after ${wait} ms`).toBe(false);
-				// Its episode line waits, and the card says it is busy.
 				expect(cardButton()?.getAttribute('aria-busy'), `after ${wait} ms`).toBe('true');
 			}
 			row.releaseCounted();
 			await until(() => names(10), 'the card to name episode 10');
 			expect(names(11)).toBe(false);
 			expect(cardButton()?.getAttribute('aria-busy')).toBe('false');
+			// Never asked with the show's count.
+			expect(row.caps).not.toContain(12);
+		});
+
+		for (const probed of [null, 'fails'] as const) {
+			it(`asks with the show's count once a check that ${probed === null ? 'found no count' : 'failed'} lands`, async () => {
+				switchState(on, `card-${probed}`);
+				const row = serveRow(on ? `9111${probed}` : `9112${probed}`, probed);
+				app = mount(HomePage, { target });
+				await until(() => cardButton() !== null, 'the matched card');
+				await pause(100);
+				expect(row.caps).toEqual([]);
+				expect(names(11)).toBe(false);
+				row.releaseCount();
+				await until(() => names(11), 'the card to name episode 11');
+				expect(row.caps.length).toBeGreaterThan(0);
+				expect(row.caps.every((cap) => cap === 12)).toBe(true);
+			});
+		}
+
+		it('a click before the check lands plays the answer to the count it found', async () => {
+			switchState(on, 'card-click');
+			const row = serveRow(on ? '9121' : '9122');
+			app = mount(HomePage, { target });
+			await until(() => cardButton() !== null, 'the matched card');
+			cardButton()!.click();
+			await pause(100);
+			expect(plays()).toEqual([]);
+			row.releaseCount();
+			await until(() => row.caps.includes(10), "the question with the source's count");
+			row.releaseCounted();
+			await until(() => plays().length > 0, 'the play');
+			expect(plays()).toEqual(['10']);
+			expect(row.caps).not.toContain(12);
+		});
+
+		it("a pill pressed before the check lands opens the picker at the checked answer's episode", async () => {
+			switchState(on, 'card-pill');
+			const row = serveRow(on ? '9131' : '9132');
+			app = mount(HomePage, { target });
+			await until(() => pill() !== null, "the card's pill");
+			pill()!.click();
+			await pause(100);
+			// Waiting on the check: busy, nothing opened, nothing asked.
+			expect(target.querySelector('dialog')?.open ?? false).toBe(false);
+			expect(pill()?.getAttribute('aria-busy')).toBe('true');
+			expect(row.caps).toEqual([]);
+			row.releaseCount();
+			await until(() => row.caps.includes(10), "the question with the source's count");
+			// The card asked only with the count its check found. (The
+			// picker asks its own question as it opens, which the episode
+			// Home names overrides.)
+			expect(row.caps).not.toContain(12);
+			row.releaseCounted();
+			await until(() => target.querySelector('dialog')?.open === true, 'the picker');
+			const text = target.querySelector('dialog')!.textContent ?? '';
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '10', title: SHOW }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '11', title: SHOW }));
 		});
 
 		it('names no episode once its answer lapsed and the question asked again failed', async () => {

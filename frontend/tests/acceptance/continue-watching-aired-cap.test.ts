@@ -54,6 +54,7 @@ import type {
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
+import type { StepsAsks } from '../../src/lib/availability/steps';
 import { availabilityAnswer, episodeAnswer } from '../answers';
 
 class FakeEventSource {
@@ -327,6 +328,18 @@ for (const on of [false, true])
 			await until(() => card()?.textContent?.includes('The fifth episode') ?? false, 'its title');
 			expect([...offered]).toEqual([5]);
 			expect(await playedEpisode()).toBe('5');
+		});
+
+		it('asks nothing about where the card goes while it waits for the schedule', async () => {
+			// Every question about the card is asked with the aired count:
+			// none goes out with the show's 12 while the schedule is out.
+			await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 300 });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			const caps = fetches.sent
+				.filter((f) => f.method === 'POST' && f.path === '/api/availability/steps')
+				.flatMap((f) => (f.body as unknown as StepsAsks).asks.map((a) => a.cap));
+			expect(caps.length).toBeGreaterThan(0);
+			expect(caps.every((cap) => cap === 5)).toBe(true);
 		});
 
 		it('offers the aired episode from its first draw on a later visit, however slow the schedule', async () => {

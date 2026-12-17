@@ -160,10 +160,10 @@ describe('a Continue card over a renumbered recap', () => {
 	});
 
 	it('resumes from the episode the row reads as when clicked before its probe has answered', async () => {
-		// The card's probe is still out, so the card offers what it read,
-		// 25. The click's own cap lookup pays for the listing that puts
-		// the row right, and the click goes on from what the row reads as
-		// after it.
+		// The card's probe is still out, so the card names no episode yet
+		// ($lib/history/checked-rows.svelte). The click's own cap lookup
+		// pays for the listing that puts the row right, and the click goes
+		// on from what the row reads as after it.
 		let repaired = false;
 		// The background probe is held until the click has gone through,
 		// then answered, so that it does not outlive the page.
@@ -197,7 +197,8 @@ describe('a Continue card over a renumbered recap', () => {
 			])
 		);
 		app = mount(HomePage, { target });
-		await until(() => offers(25), 'the card to offer what it read');
+		await until(() => resumeButton() !== null, 'the matched card');
+		expect(offers(25)).toBe(false);
 		resumeButton()!.click();
 		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
 		const stream = FakeEventSource.instances[0];

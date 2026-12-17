@@ -935,6 +935,63 @@ describe('makeContinueRowReadyHandler — a card waiting for its show', () => {
 	});
 });
 
+describe('makeContinueRowReadyHandler — a card waiting for its check', () => {
+	// A card names no episode until its check lands, and asks nothing
+	// before then: an answer to a question asked with the show's count
+	// can name another episode than the one asked with the source's.
+	it('asks nothing while its check is out, and writes its match and count', async () => {
+		const entry = makeEntry('hist-a', '10', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(11)]));
+		const steps = vi.fn(askFakeSteps);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps, checked: () => false });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		handle('hist-a', match, 10);
+		handle.retarget('hist-a', match, 10);
+		await flush();
+		expect(steps).not.toHaveBeenCalled();
+		expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		expect(spy.calls.setMatch).toEqual([
+			['hist-a', match],
+			['hist-a', match]
+		]);
+		expect(spy.calls.setPlayableCount).toEqual([['hist-a', 10]]);
+	});
+
+	it('asks with the checked count once the check lands and the card is retargeted', async () => {
+		const entry = makeEntry('hist-a', '10', 'Show A');
+		let checked = false;
+		const spy = makeSpy([entry], () =>
+			Promise.resolve([makeKitsuEpisode(10), makeKitsuEpisode(11)])
+		);
+		const steps = vi.fn(askFakeSteps);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps, checked: () => checked });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		handle('hist-a', match, 10);
+		checked = true;
+		handle.retarget('hist-a', match, 10);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(steps.mock.calls.map(([asks]) => asks.map((a) => a.cap))).toEqual([[10]]);
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(10)]]);
+	});
+
+	it("asks with the show's count once a check that found none lands", async () => {
+		const entry = makeEntry('hist-a', '10', 'Show A');
+		let checked = false;
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(11)]));
+		const steps = vi.fn(askFakeSteps);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps, checked: () => checked });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		checked = true;
+		handle.retarget('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(steps.mock.calls.map(([asks]) => asks.map((a) => a.cap))).toEqual([[12]]);
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(11)]]);
+	});
+});
+
 describe('makeContinueRowReadyHandler — retarget writes nothing of its own', () => {
 	it('moves the card without writing its match or count again', async () => {
 		// A rewrite of either is a new value to the page, which reads
