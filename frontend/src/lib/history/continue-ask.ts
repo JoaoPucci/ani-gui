@@ -41,12 +41,12 @@ export function continueAsk(
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
- *  card, at its playable count — raised past a gap and through the
- *  episodes held back as `stepsCap` reads its show's check
- *  ($lib/history/continue-held `continueCap`) — else its show's count,
+ *  card, at its playable count else its show's count, raised past a
+ *  gap and through the episodes held back as `stepsCap` reads its
+ *  show's check ($lib/history/continue-held `continueCap`), then
  *  stopped at the show's aired count as `airingOf` knows it
- *  (`resumeCap`, the show page's rule). An unmatched card names no
- *  episode, so it asks nothing. */
+ *  (`resumeCap`, the rule its click and the show page ask with). An
+ *  unmatched card names no episode, so it asks nothing. */
 export function continueAsks(
 	rows: readonly HistoryEntry[],
 	matches: Record<string, KitsuAnimeRef | null | undefined>,
@@ -63,11 +63,15 @@ export function continueAsks(
 		if (!match) continue;
 		// Read as the row's own: a row's id is a key whatever it reads as.
 		const count = Object.hasOwn(counts, row.id) ? (counts[row.id] ?? null) : null;
-		const playable = count === null ? null : (stepsCapOf(stepsCap, match.id, count) ?? count);
 		asks[row.id] = continueAsk(
 			row,
 			match.id,
-			resumeCap(playable, match.episode_count ?? null, airingOf?.(match.id) ?? null),
+			resumeCap(
+				count,
+				match.episode_count ?? null,
+				airingOf?.(match.id) ?? null,
+				(cap) => stepsCapOf(stepsCap, match.id, cap) ?? cap
+			),
 			leftPartWay,
 			modeOf,
 			versionOf
