@@ -8,10 +8,15 @@ import {
 	type OpenCardLinkDeps
 } from './open-card-link';
 
-function world(check: CardCheck | (() => Promise<CardCheck>), busy = () => false) {
+function world(
+	check: CardCheck | (() => Promise<CardCheck>),
+	busy = () => false,
+	present = () => true
+) {
 	const log: string[] = [];
 	const deps: OpenCardLinkDeps = {
 		busy,
+		present,
 		dismissFailure: () => log.push('dismiss'),
 		stillGuessed: async (row, matchId) => {
 			log.push(`check:${row}:${matchId}`);

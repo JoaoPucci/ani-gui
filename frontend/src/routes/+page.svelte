@@ -704,12 +704,15 @@
 	function openCardLink(
 		row: string | null,
 		matchId: string,
-		episode: () => number | null | Promise<number | null>
+		episode: () => number | null | Promise<number | null>,
+		/** The history row of the card the picker is for. */
+		card: string
 	) {
 		return runOpenCardLink(row, matchId, episode, {
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
 			busy: () => deleteRun.busy || clearRun.busy || resumeBusy !== null,
+			present: () => (history ?? []).some((h) => h.id === card),
 			dismissFailure: () => {
 				resumeFailure = null;
 			},
@@ -739,10 +742,14 @@
 		// outlast the remove, which leaves nothing busy.
 		const opens = (episode: number | null) => {
 			if (!(history ?? []).some((h) => h.id === entryId)) return;
-			void openCardLink(cardLines.clickLineOf(entryId, drawn), matchId, async () =>
-				episode === null
-					? (cardSteps.now(entryId)?.resume.episode ?? null)
-					: ((await cardSteps.when(entryId))?.resume.episode ?? episode)
+			void openCardLink(
+				cardLines.clickLineOf(entryId, drawn),
+				matchId,
+				async () =>
+					episode === null
+						? (cardSteps.now(entryId)?.resume.episode ?? null)
+						: ((await cardSteps.when(entryId))?.resume.episode ?? episode),
+				entryId
 			);
 		};
 		// The card's question is asked once its show's check lands
@@ -2251,7 +2258,7 @@
 			}
 			const g = failed?.guess;
 			// The episode the failed play asked for.
-			if (g) void openCardLink(g.row, g.matchId, () => g.episode);
+			if (g) void openCardLink(g.row, g.matchId, () => g.episode, g.row);
 		}}
 	/>
 {/if}

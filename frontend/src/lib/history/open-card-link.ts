@@ -24,6 +24,8 @@ export type CardCheck = boolean | 'unread';
 export interface OpenCardLinkDeps {
 	/** Whether a remove, a Clear history or a resume is out. */
 	busy: () => boolean;
+	/** Whether the card is still on the page. Not consulted yet. */
+	present: () => boolean;
 	/** Take down the failure overlay. */
 	dismissFailure: () => void;
 	stillGuessed: (row: string, matchId: string) => Promise<CardCheck>;
