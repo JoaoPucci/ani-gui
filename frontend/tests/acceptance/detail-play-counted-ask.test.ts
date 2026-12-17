@@ -255,6 +255,54 @@ function serveAudios(
 	return { releaseDub, releaseDubSteps, dubAsked };
 }
 
+/** The show page of a show with no audio of its own, whose Settings,
+ *  saying dub, are read only after the page checked the show in the
+ *  subtitles, and whose history row's number, read again once that
+ *  check is in, is held: a click on Play or Download waits for it, under
+ *  the page's busy overlay. Nothing the viewer does can change the audio
+ *  then; the Settings read landing does. */
+function serveLateDub(on: boolean) {
+	const show = serveAudios(
+		() => audioAnswer(on, 10, 10),
+		() => audioAnswer(on, 10, 10)
+	);
+	let releaseSettings!: () => void;
+	const settingsHeld = new Promise<void>((r) => (releaseSettings = r));
+	let releaseNumber!: () => void;
+	const numberHeld = new Promise<void>((r) => (releaseNumber = r));
+	server.use(
+		http.get(`${API_BASE}/api/settings`, async () => {
+			await settingsHeld;
+			return HttpResponse.json<Config>(appConfig('dub'));
+		}),
+		http.get(`${API_BASE}/api/history/row-audio/number`, async () => {
+			await numberHeld;
+			return HttpResponse.json<HistoryNumber | null>({ ep_no: '10' });
+		})
+	);
+	return {
+		/** Play names the replay, from the check in the subtitles. */
+		ready: () =>
+			until(
+				() => words(playButton()).includes(m.detail_play_button_replay({ episode: '10' })),
+				'Play to name the replay'
+			),
+		/** The Settings land, the page's audio turns to dub and its check
+		 *  goes out; then the row's number lands, ending the click's wait. */
+		async changeAudio() {
+			await pause(20);
+			releaseSettings();
+			await pause(50);
+			releaseNumber();
+			await pause(200);
+		},
+		end() {
+			show.releaseDub();
+			show.releaseDubSteps();
+		}
+	};
+}
+
 /** Play as it is drawn now: the button, or its placeholder while the
  *  source's answer is out. */
 const play = () => playButton() ?? target.querySelector<HTMLElement>('.action-skel');
@@ -267,6 +315,10 @@ const dubButton = () =>
 const placeholder = () => target.querySelector<HTMLElement>('.action-skels');
 /** The Play button: the one that plays, whatever it reads. */
 const playButton = () => target.querySelector<HTMLButtonElement>('button.btn-glass');
+const downloadButton = () =>
+	Array.from(target.querySelectorAll<HTMLButtonElement>('button.btn-outline')).find((b) =>
+		words(b).includes(m.detail_download_button())
+	) ?? null;
 const words = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 /** Play reads a plain "Play": no episode, no word on its being held. */
@@ -400,6 +452,36 @@ for (const on of [false, true]) {
 				'Play to name the replay'
 			);
 			expect(words(playButton())).not.toContain(m.detail_ep_held());
+		});
+
+		it('drops a Play click that waited on the row while the audio changed', async () => {
+			switchState(on, 'audio-click');
+			const late = serveLateDub(on);
+			app = mount(DetailPage, { target });
+			await late.ready();
+			const before = toastStore.items.length;
+			playButton()!.click();
+			await late.changeAudio();
+			// The click no longer has a count to act on: it goes nowhere,
+			// and says nothing failed.
+			expect(toastStore.items.slice(before).map((t) => t.message)).toEqual([]);
+			expect(vi.mocked(goto)).not.toHaveBeenCalled();
+			late.end();
+		});
+
+		it('drops a Download click that waited on the row while the audio changed', async () => {
+			switchState(on, 'audio-download');
+			const late = serveLateDub(on);
+			app = mount(DetailPage, { target });
+			await late.ready();
+			const before = toastStore.items.length;
+			downloadButton()!.click();
+			await late.changeAudio();
+			// The click no longer has a count to act on: it opens nothing,
+			// and says nothing failed.
+			expect(toastStore.items.slice(before).map((t) => t.message)).toEqual([]);
+			expect(target.querySelector('[role="dialog"]')).toBeNull();
+			late.end();
 		});
 	});
 }
