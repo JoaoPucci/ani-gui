@@ -782,6 +782,32 @@ describe('makeContinueRowReadyHandler — a failed ask for a row read anew', () 
 		}
 	});
 
+	it('asks a failed ask no more once the row is linked to another show', async () => {
+		vi.useFakeTimers();
+		try {
+			const entry = makeEntry('h1', '5', 'Show');
+			const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			let asked = 0;
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: () => {
+					asked += 1;
+					return Promise.reject(new Error('sidecar gone'));
+				},
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			// Linked elsewhere on Home: the row is read again naming another
+			// show, before that show's match fires the row.
+			spy.deps.historyById.set('h1', { ...makeEntry('h1', '5', 'Show'), kitsu_id: 'k2' });
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(asked).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks a failed ask no more once the page no longer shows the row', async () => {
 		vi.useFakeTimers();
 		try {
