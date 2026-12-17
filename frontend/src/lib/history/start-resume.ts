@@ -4,12 +4,13 @@
  * cap resolution, play resolution, the watched/tracker fan-out, and
  * error handling — so the home
  * component's handler is a thin state/navigation adapter and the
- * sequencing is unit-testable (AGENTS.md §3).
+ * sequencing is unit-testable (AGENTS.md §2).
  *
  * Sequencing contract (pinned by start-resume.test.ts):
  *   guard busy/title → busy on → settings → episode resolution
- *   (probed cap as-is; otherwise ONE interactive lookup; the last
- *   watched episode again when it was left part-way) → cap
+ *   (an exact probed cap as-is; otherwise ONE interactive lookup;
+ *   the last watched episode again when it was left part-way, stopped
+ *   at the aired count, the schedule asked as busy goes on) → cap
  *   write-back → play resolution → watched + tracker fan-out
  *   (fire-and-forget) → navigate. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
@@ -22,11 +23,12 @@
  *   once the failure is worded.
  */
 
-import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { resolveResumeEpisode } from './resume-episode';
+import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import { resolveResumeCount } from './resume-episode';
 import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
+import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
 import { guessBinds, guessRow } from '$lib/play/play-origin';
 
@@ -73,6 +75,13 @@ export interface StartResumeDeps {
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
+	/** Asks for the show's airing schedule; once it is in, a reader of
+	 *  the schedule as the card reads it — with the floor its episode
+	 *  pages proved. The click calls it once its count and row have
+	 *  settled, and decides against the aired count the card knows then
+	 *  ($lib/history/continue-airing.svelte). The reader answers null
+	 *  when nothing is known, which gates nothing. Omitted, nothing is. */
+	airingFor?: (match: KitsuAnimeRef) => Promise<() => AiringStatus | null>;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —
@@ -81,13 +90,12 @@ export interface StartResumeDeps {
 	 *  provenance keep the previous behaviour. */
 	isPlayableCountApproximate?: (entryId: string) => boolean;
 	setPlayableCount: (entryId: string, count: number, approximate: boolean) => void;
-	/** Interactive (non-background) availability lookup — the gate
-	 *  must neither pace nor breaker-refuse a user-awaited request. */
-	/** Interactive cap lookup. Returns the count AND whether it came
-	 *  from the search hit rather than the detail fetch — the
-	 *  interactive lane bypasses the gate, but its detail fetch can
-	 *  still fail, and collapsing that to a bare number would let an
-	 *  approximate answer be recorded as confirmed. */
+	/** Interactive (non-background) cap lookup — the gate must neither
+	 *  pace nor breaker-refuse a user-awaited request. Returns the count
+	 *  AND whether it came from the search hit rather than the detail
+	 *  fetch — the interactive lane bypasses the gate, but its detail
+	 *  fetch can still fail, and collapsing that to a bare number would
+	 *  let an approximate answer be recorded as confirmed. */
 	fetchInteractiveCount: (
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub'
@@ -180,6 +188,11 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const asFound = deps.since?.() ?? (() => true);
 		deps.onBusy(match.id);
 		deps.onProgress(null);
+		// The show's airing, asked now and read once the cap and the row
+		// have settled: the click decides against the aired count the
+		// card knows then.
+		// One that cannot be read is unknown, which gates nothing.
+		const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 		// Home may still be asking which line the card stands for: the
 		// click's claim and busy state come first, the line once known.
 		// Home waits for one more ask when the last failed. One that still
@@ -198,15 +211,13 @@ export function makeStartResume(deps: StartResumeDeps): (
 			return;
 		}
 		const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-		const resolved = await resolveResumeEpisode(
-			Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null,
+		const resolved = await resolveResumeCount(
 			deps.getPlayableCount(entry.id),
-			match.episode_count ?? null,
 			() => deps.fetchInteractiveCount(match, mode),
 			// Re-read rather than reuse the snapshot above: the
-			// background probe can publish an exact cap while the
-			// interactive lookup is in flight, and that beats falling
-			// back to Kitsu's optimistic count if the lookup fails.
+			// background probe can publish a cap while the interactive
+			// lookup is in flight, and any cap beats falling back to
+			// Kitsu's optimistic count if the lookup fails.
 			() => ({
 				count: deps.getPlayableCount(entry.id),
 				approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false
@@ -236,10 +247,13 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.movePosition?.(match.id, now.former, now.last);
 		}
 		const last = now.last;
-		const next =
-			last === card
-				? resolved.episode
-				: pickNextEpisode(last, count ?? match.episode_count ?? null);
+		// The row as it reads now, against the cap the lookup settled,
+		// stopped at the aired count (`resumeCap`, the show page's rule).
+		const readAiring = await airingIn;
+		const next = pickNextEpisode(
+			last,
+			resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null)
+		);
 		// The last watched episode was left part-way: going back to it,
 		// not on to the next, is what Continue means.
 		const episode = resumeOr(

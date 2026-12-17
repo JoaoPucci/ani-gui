@@ -480,6 +480,32 @@ describe('the episode the picker names', () => {
 		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
 	});
 
+	it('stops at the aired count for a show still airing, as Continue does', async () => {
+		// The row saved episode 5, and only 5 have aired: Continue offers
+		// 5 again, on the card and on the page, and the picker names it.
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${GUESS}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({ ...show(GUESS), status: 'current' })
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${GUESS}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: 5,
+					next_episode: 6,
+					next_airing_at: 4_000_000_000,
+					upcoming: []
+				})
+			)
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await settle();
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const text = target.querySelector('dialog')!.textContent ?? '';
+		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+	});
+
 	it('is the row’s own episode again when it was left part-way, as the card’s Continue reopens it', async () => {
 		// Episode 5 of the show the row is guessed as was left part-way:
 		// the card's Continue opens 5 again, so the picker names 5.

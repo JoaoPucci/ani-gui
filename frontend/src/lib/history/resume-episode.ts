@@ -1,5 +1,5 @@
 /**
- * Click-time episode resolution for a Continue Watching card.
+ * Click-time cap resolution for a Continue Watching card.
  *
  * Cards render the moment their Kitsu match lands, which means a
  * click can arrive before the background availability probe has
@@ -37,51 +37,46 @@
  * `readCap` exists because the caller's cap is a SNAPSHOT taken when
  * the click fired, and the background probe can land while the
  * interactive lookup is still in flight. If that lookup then fails,
- * falling back to Kitsu would discard an exact cap already in hand —
- * and Kitsu's count is the very number the probe exists to correct.
+ * falling back to Kitsu would discard a cap already in hand — and
+ * Kitsu's count is the very number the probe exists to correct.
  * It reports provenance alongside the count, because "prefer the
- * published cap" is only safe while that cap is exact: against an
- * approximate snapshot, an equally approximate publication is not an
- * improvement, and only a confirmed one displaces it.
+ * published cap" over the lookup's own answer is only safe while that
+ * cap is exact: an approximate publication does not displace an
+ * approximate lookup answer, and only a confirmed one does. With no
+ * lookup answer, the publication replaces the snapshot even when it is
+ * approximate too, being the newer reading.
  * Optional: callers with no live view of the cap simply omit it.
+ *
+ * What this settles is the source's count and its provenance. The
+ * resume click ($lib/history/start-resume) decides the episode against
+ * it through `resumeCap`, the rule the card and the show page share —
+ * which falls back to the anime database's count when this settles
+ * none, and stops at an airing show's aired count.
  */
 
-import { pickNextEpisode } from '$lib/play/next-episode';
-
-export async function resolveResumeEpisode(
-	lastWatched: number | null,
+export async function resolveResumeCount(
 	playableCount: number | null,
-	kitsuCount: number | null,
 	fetchCount: () => Promise<{ count: number | null; approximate: boolean }>,
 	readCap?: () => { count: number | null; approximate: boolean } | null,
 	playableCountApproximate = false
-): Promise<{ episode: number; count: number | null; approximate: boolean }> {
+): Promise<{ count: number | null; approximate: boolean }> {
 	if (typeof playableCount === 'number' && !playableCountApproximate) {
-		return {
-			episode: pickNextEpisode(lastWatched, playableCount),
-			count: playableCount,
-			approximate: false
-		};
+		return { count: playableCount, approximate: false };
 	}
 	if (typeof playableCount === 'number') {
 		const answer = best(await answered(fetchCount), published(readCap));
-		if (answer) return at(lastWatched, answer);
+		if (answer) return answer;
 		// Neither side answered. Keep the snapshot, still unconfirmed:
 		// the next click revalidates again rather than inheriting a
 		// false confirmation.
-		return at(lastWatched, { count: playableCount, approximate: true });
+		return { count: playableCount, approximate: true };
 	}
 	const answer = best(await answered(fetchCount), published(readCap));
-	if (answer) return at(lastWatched, answer);
-	// Nobody measured a cap. Kitsu's count still sets the episode —
-	// it is the pre-probe behaviour — but it is not an answer, so it
-	// is not reported as one.
-	return {
-		episode: pickNextEpisode(lastWatched, kitsuCount ?? null),
-		count: null,
-		// `approximate` describes a CAP, and there is none.
-		approximate: false
-	};
+	if (answer) return answer;
+	// Nobody measured a cap. The click goes by Kitsu's count — the
+	// pre-probe behaviour — but it is not an answer, so it is not
+	// reported as one. `approximate` describes a CAP, and there is none.
+	return { count: null, approximate: false };
 }
 
 /**
@@ -129,12 +124,4 @@ async function answered(
 	} catch {
 		return null;
 	}
-}
-
-function at(lastWatched: number | null, cap: { count: number | null; approximate: boolean }) {
-	return {
-		episode: pickNextEpisode(lastWatched, cap.count),
-		count: cap.count,
-		approximate: cap.approximate
-	};
 }
