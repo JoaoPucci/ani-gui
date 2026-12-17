@@ -809,6 +809,53 @@ describe('makeContinueRowReadyHandler — a failed ask for a row read anew', () 
 		}
 	});
 
+	it('takes no answer, and asks nothing again, after a fire with no match or no row', async () => {
+		vi.useFakeTimers();
+		try {
+			const answer = (asks: StepsAsk[]) =>
+				asks.map(() => ({ resume: { episode: 6 }, download: { from: 1, to: 10 } }));
+			for (const how of ['unmatched', 'gone'] as const) {
+				// An answer still out when the fire lands.
+				const entry = makeEntry('h1', '5', 'Show');
+				const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+				let land!: () => void;
+				const handle = makeContinueRowReadyHandler({
+					...spy.deps,
+					steps: (asks) => new Promise<Steps[]>((r) => (land = () => r(answer(asks)))),
+					signal: new AbortController().signal
+				});
+				handle('h1', makeMatch('k1', 24), 12);
+				if (how === 'gone') spy.deps.historyById.delete('h1');
+				handle('h1', how === 'unmatched' ? null : makeMatch('k1', 24), 12);
+				land();
+				await vi.advanceTimersByTimeAsync(0);
+				expect(spy.fetchKitsuEpisodes, how).not.toHaveBeenCalled();
+			}
+			// A failed ask, then an unmatched fire: not asked again.
+			const entry = makeEntry('h1', '5', 'Show');
+			const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			let failing = true;
+			let asked = 0;
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: (asks) => {
+					asked += 1;
+					return failing ? Promise.reject(new Error('sidecar gone')) : askFakeSteps(asks);
+				},
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			handle('h1', null, null);
+			failing = false;
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(asked).toBe(1);
+			expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks nothing again for a row no longer in the history', async () => {
 		vi.useFakeTimers();
 		try {
