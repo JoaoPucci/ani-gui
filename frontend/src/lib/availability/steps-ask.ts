@@ -75,7 +75,8 @@ export const STEPS_TIMEOUT_MS = 5000;
 
 /** How long a page waits for a question before it says it could not
  *  check: every ask of a steps question given up at its bound, and the
- *  waits between them. Not consulted yet. */
+ *  waits between them. A Continue card waits as long for its check
+ *  ($lib/history/checked-rows.svelte). */
 export const GIVEN_UP_AFTER_MS =
 	(ASKED_AGAIN_AFTER.length + 1) * STEPS_TIMEOUT_MS +
 	ASKED_AGAIN_AFTER.reduce((sum, ms) => sum + ms, 0);

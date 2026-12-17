@@ -24,29 +24,40 @@
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { KitsuAnimeRef } from '$lib/api';
+import { GIVEN_UP_AFTER_MS } from '$lib/availability/steps-ask';
 
 /** Runs `fn` once the bound on a row's check has passed. */
 export type AfterBound = (fn: () => void) => void;
 
 export class CheckedRows {
 	readonly #rows = new SvelteSet<string>();
-	/** Not consulted yet. */
-	readonly #after: AfterBound | undefined;
+	readonly #givenUp = new SvelteSet<string>();
+	// The rows whose bound is running or has run, never rendered from.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	readonly #started = new Set<string>();
+	readonly #after: AfterBound;
 
-	constructor(after?: AfterBound) {
+	/** `after` runs a row's bound: by default, as long as a page waits
+	 *  for a steps question before it says it could not check. */
+	constructor(after: AfterBound = (fn) => void setTimeout(fn, GIVEN_UP_AFTER_MS)) {
 		this.#after = after;
 	}
 
-	/** `row` begins to wait for its check. Not consulted yet. */
+	/** `row` begins to wait for its check: past the bound with its check
+	 *  still out, it is given up. Once for each row. */
 	start(row: string): void {
-		void row;
-		void this.#after;
+		if (this.#rows.has(row) || this.#started.has(row)) return;
+		this.#started.add(row);
+		this.#after(() => {
+			if (this.#rows.has(row)) return;
+			this.#givenUp.add(row);
+			this.#settle(row);
+		});
 	}
 
-	/** Whether `row`'s check has been out past its bound. Not consulted yet. */
+	/** Whether `row`'s check has been out past its bound, and is still. */
 	givenUp(row: string): boolean {
-		void row;
-		return false;
+		return this.#givenUp.has(row);
 	}
 
 	// The waits on each row, never rendered from: reactivity would be
@@ -59,18 +70,24 @@ export class CheckedRows {
 		return this.#rows.has(row);
 	}
 
-	/** `row`'s check landed: every wait on it ends. */
+	/** `row`'s check landed, given up or not: every wait on it ends. */
 	mark(row: string): void {
 		this.#rows.add(row);
+		this.#givenUp.delete(row);
+		this.#settle(row);
+	}
+
+	#settle(row: string): void {
 		const waits = this.#waiting.get(row);
 		if (!waits) return;
 		this.#waiting.delete(row);
 		for (const done of waits) done();
 	}
 
-	/** Settles once `row`'s check has landed: at once when it has. */
+	/** Settles once `row`'s check has landed or been given up: at once
+	 *  when it has. */
 	when(row: string): Promise<void> {
-		if (this.#rows.has(row)) return Promise.resolve();
+		if (this.#rows.has(row) || this.#givenUp.has(row)) return Promise.resolve();
 		return new Promise((done) => {
 			const waits = this.#waiting.get(row) ?? [];
 			waits.push(done);

@@ -980,6 +980,9 @@
 					// refinement refreshes the same badge metadata.
 					onRowReady: (id, m, count, approximate) => {
 						if (!fromLoad(id)) return;
+						// A matched card waits for its check from now, for at
+						// most a bound ($lib/history/checked-rows.svelte).
+						if (m) checkedRows.start(id);
 						publishLoaderCap(id, m, count, approximate === true);
 						// Read the row again once its match is known — the
 						// stamp can name its former number with no listing
@@ -2050,9 +2053,16 @@
 			     backend could not say where it goes draws what it knows, the
 			     artwork it already shows kept, names no episode and says so,
 			     never a skeleton; a click asks again
-			     ($lib/history/look-book unansweredLook). -->
+			     ($lib/history/look-book unansweredLook). So does a card whose
+			     check is out past its bound, which has asked nothing yet; its
+			     click reads the count itself. -->
 			{@const unanswered =
-				match && resumable && cardAsk && nextEpisode === null && cardSteps.failed() ? match : null}
+				match &&
+				resumable &&
+				nextEpisode === null &&
+				(cardAsk ? cardSteps.failed() : checkedRows.givenUp(entry.id))
+					? match
+					: null}
 			{@const card = unanswered
 				? unansweredLook(
 						unanswered,
