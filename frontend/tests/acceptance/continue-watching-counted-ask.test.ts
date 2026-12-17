@@ -45,6 +45,7 @@ vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 import HomePage from '../../src/routes/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { m } from '../../src/lib/paraglide/messages';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 import type { AvailabilityResponse, KitsuAnimeRef } from '../../src/lib/api';
@@ -292,6 +293,34 @@ for (const on of [false, true]) {
 			const text = target.querySelector('dialog')!.textContent ?? '';
 			expect(text).toContain(m.detail_link_dialog_body({ episode: '10', title: SHOW }));
 			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '11', title: SHOW }));
+		});
+
+		it('a pill pressed before the check lands opens nothing once its card was removed meanwhile', async () => {
+			switchState(on, 'card-pill-removed');
+			const row = serveRow(on ? '9141' : '9142');
+			server.use(
+				http.delete(`${API_BASE}/api/history/:id`, () => new HttpResponse(null, { status: 204 }))
+			);
+			const toasts = vi.spyOn(toastStore, 'push');
+			app = mount(HomePage, { target });
+			await until(() => pill() !== null, "the card's pill");
+			pill()!.click();
+			await pause(50);
+			// The card is removed while its pill waits on the check.
+			target.querySelector<HTMLButtonElement>('.resume-cell .resume-delete')!.click();
+			const confirm = () =>
+				Array.from(document.querySelectorAll('button')).find(
+					(b) => b.textContent?.trim() === m.home_delete_confirm_button()
+				) ?? null;
+			await until(() => confirm() !== null, 'the confirm dialog');
+			confirm()!.click();
+			await until(() => cardButton() === null, 'the card to leave');
+			row.releaseCount();
+			row.releaseCounted();
+			await pause(200);
+			expect(target.querySelector('dialog')?.open ?? false).toBe(false);
+			expect(toasts).not.toHaveBeenCalled();
+			toasts.mockRestore();
 		});
 
 		it('names no episode once its answer lapsed and the question asked again failed', async () => {
