@@ -3456,7 +3456,7 @@
       }
     },
     {
-      "name": "Continue Watching after a finale > keeps the ordinary card when the resume lookup cannot be read",
+      "name": "Continue Watching after a finale > keeps the ordinary card, with no error, when the series cannot be read",
       "request": {
         "rows": [
           {
@@ -3725,14 +3725,58 @@
           "p-first": "10"
         },
         "series": {
-          "10": null
+          "10": {
+            "finished": {
+              "id": "10",
+              "title": "Arc of the Moon: First Night",
+              "subtype": "TV",
+              "start": "2020-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            },
+            "next": {
+              "id": "20",
+              "title": "Arc of the Moon: Second Night",
+              "subtype": "TV",
+              "start": "2021-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            }
+          }
         }
       },
       "answer": {
         "asks": {
           "p-first": "10"
         },
-        "handoffs": {}
+        "handoffs": {
+          "p-first": {
+            "finished": {
+              "cover": null,
+              "episodes": 13,
+              "id": "10",
+              "poster": null,
+              "start": "2020-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: First Night"
+            },
+            "next": {
+              "cover": null,
+              "episodes": 13,
+              "id": "20",
+              "poster": null,
+              "start": "2021-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: Second Night"
+            }
+          }
+        }
       }
     },
     {
@@ -3832,14 +3876,58 @@
           "p-first": "10"
         },
         "series": {
-          "10": null
+          "10": {
+            "finished": {
+              "id": "10",
+              "title": "Arc of the Moon: First Night",
+              "subtype": "TV",
+              "start": "2020-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            },
+            "next": {
+              "id": "20",
+              "title": "Arc of the Moon: Second Night",
+              "subtype": "TV",
+              "start": "2021-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            }
+          }
         }
       },
       "answer": {
         "asks": {
           "p-first": "10"
         },
-        "handoffs": {}
+        "handoffs": {
+          "p-first": {
+            "finished": {
+              "cover": null,
+              "episodes": 13,
+              "id": "10",
+              "poster": null,
+              "start": "2020-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: First Night"
+            },
+            "next": {
+              "cover": null,
+              "episodes": 13,
+              "id": "20",
+              "poster": null,
+              "start": "2021-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: Second Night"
+            }
+          }
+        }
       }
     }
   ]

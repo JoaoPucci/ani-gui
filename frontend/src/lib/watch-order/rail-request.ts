@@ -41,7 +41,10 @@ export function askRow(
 					id: match.id,
 					status: match.status,
 					episode_count: match.episode_count,
-					subtype: match.subtype
+					// Sent only where Kitsu gives one: the backend reads none
+					// for a field left out, and writes none back, so a request
+					// reads the same both ways.
+					...(match.subtype != null ? { subtype: match.subtype } : {})
 				}
 			: null,
 		ep_no: row.ep_no,

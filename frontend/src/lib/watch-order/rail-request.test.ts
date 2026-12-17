@@ -28,6 +28,13 @@ describe('askRow', () => {
 		});
 	});
 
+	it('leaves the subtype out where Kitsu gives none', () => {
+		const show = { id: '7', status: 'finished', episode_count: 3, subtype: null };
+		expect(askRow({ id: 'r1', ep_no: '1' }, show, null, never).matched).not.toHaveProperty(
+			'subtype'
+		);
+	});
+
 	it('reads an extra and a range by the episode they lead with', () => {
 		const leftPartWay = vi.fn(() => false);
 		askRow({ id: 'r1', ep_no: '12.5' }, match('7'), undefined, leftPartWay);
