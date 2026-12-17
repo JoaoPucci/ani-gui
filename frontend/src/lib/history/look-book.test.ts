@@ -265,6 +265,21 @@ describe('createLookBook', () => {
 		expect(own.look?.image?.src).toBe('proxy:https://t/5.jpg');
 	});
 
+	it('keeps naming its show, drawn this visit, while where it goes is asked again', () => {
+		const book = createLookBook(proxy, new Map());
+		const drawn = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(drawn.text).toEqual(text);
+		// Its answer lapsed and is asked again: the look and the show stay,
+		// naming no episode.
+		const waiting = book.look('a', 'a|1', inputs());
+		expect(waiting.look).toEqual(drawn.look);
+		expect(waiting.text).toEqual(showOnly);
+	});
+
 	it('gives way when the match changes under a look pinned on this page', () => {
 		const book = createLookBook(proxy, new Map());
 		book.look('a', 'a|1', inputs({ match: ref('1'), episode: null }));
@@ -649,6 +664,49 @@ describe('card look properties', () => {
 					expect(named?.title ?? null).toBeNull();
 					expect(named?.episodeLabel ?? null).toBeNull();
 					expect(named?.range ?? null).toBeNull();
+				}
+			})
+		);
+	});
+
+	it('a card that shows artwork names its show while where it goes is not drawn', () => {
+		// As Home draws: the card's text whenever where it goes is drawn,
+		// and, past a failed question, the look of one that could not be
+		// asked.
+		type Step = Event | { kind: 'wait' } | { kind: 'unanswered' };
+		const stepArb: fc.Arbitrary<Step> = fc.oneof(
+			eventArb,
+			fc.constant({ kind: 'wait' as const }),
+			fc.constant({ kind: 'unanswered' as const })
+		);
+		fc.assert(
+			fc.property(fc.array(stepArb, { maxLength: 14 }), fc.boolean(), (steps, remember) => {
+				const remembered = new Map<string, RememberedCard>();
+				if (remember) {
+					createLookBook(proxy, remembered).look(
+						'a',
+						'a|1',
+						inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+					);
+				}
+				const book = createLookBook(proxy, remembered);
+				let state = inputs();
+				const draw = () =>
+					book.look('a', 'a|1', { ...state, text: state.match === undefined ? null : text });
+				for (const e of steps) {
+					if (e.kind === 'unanswered') {
+						book.unanswered('a', state.match ?? ref('1'), 'Show 1');
+						continue;
+					}
+					if (e.kind === 'wait') state = { ...state, match: undefined };
+					if (e.kind === 'match') state = { ...state, match: e.value };
+					else if (e.kind === 'episode')
+						state = { ...state, episode: e.value, episodeFor: undefined };
+					else if (e.kind === 'answer') state = { ...state, episode: e.value, episodeFor: e.for };
+					else if (e.kind === 'offer') state = { ...state, offered: e.value };
+					else if (e.kind === 'cap') state = { ...state, capReached: true };
+					const drawn = draw();
+					if (state.match === undefined && drawn.look) expect(drawn.text).toEqual(showOnly);
 				}
 			})
 		);

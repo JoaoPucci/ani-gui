@@ -395,6 +395,11 @@ for (const on of [false, true]) {
 			await until(() => names(10), 'the card to name episode 10');
 			const lookNow = () => card()!.querySelector('.resume-poster')?.getAttribute('data-look');
 			const drawnLook = lookNow();
+			// The show the card names, drawn this visit, never a skeleton.
+			const showNow = () =>
+				card()!.querySelector('.resume-show:not(.resume-line-skeleton)')?.textContent ?? null;
+			const shownShow = showNow();
+			expect(shownShow).toBeTruthy();
 			const before = counted.asked;
 			let release!: () => void;
 			counted.held = new Promise<void>((r) => (release = r));
@@ -402,6 +407,7 @@ for (const on of [false, true]) {
 				// Nothing lapses: the card goes on naming its episode.
 				await pause(1500);
 				expect(names(10)).toBe(true);
+				expect(showNow()).toBe(shownShow);
 				expect(counted.asked).toBe(before);
 				release();
 				return;
@@ -414,6 +420,7 @@ for (const on of [false, true]) {
 			);
 			expect(cardButton()!.getAttribute('aria-busy')).toBe('true');
 			expect(lookNow()).toBe(drawnLook);
+			expect(showNow()).toBe(shownShow);
 			counted.held = null;
 			release();
 			await until(() => names(10), 'the card to name the answer again');
