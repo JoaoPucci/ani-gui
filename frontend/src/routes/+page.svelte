@@ -428,6 +428,13 @@
 	// names an episode, only from then on, with the count its check
 	// found ($lib/history/checked-rows.svelte).
 	const checkedRows = new CheckedRows();
+	// The rows linked to another show on this page: until the linked
+	// show's check lands, such a card draws that show's artwork and name.
+	const linkedRows = new SvelteSet<string>();
+	// The show each row was last linked to on this page, never rendered
+	// from: a check of a show it was linked to before lands for nothing.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const lastLinked = new Map<string, KitsuAnimeRef | null>();
 	// Left, its cards' bounds give nothing up.
 	onDestroy(() => checkedRows.end());
 	/** `id`'s check landed: its card asks where it goes, at the count it
@@ -783,11 +790,14 @@
 			fetch: makeKeptFetchAvailability(checkAvailability, keepOffer),
 			mode: (kitsuId) => settingsPromise.then((c) => audioFor(kitsuId, pickAvailabilityMode(c))),
 			signal: pageReads.signal,
-			forget: (row) => checkedRows.forget(row),
+			forget: (row) => {
+				checkedRows.forget(row);
+				linkedRows.add(row);
+			},
 			publish: (row, m, count, approximate) => publishLoaderCap(row, m, count, approximate),
 			sent: (row) => checkedRows.start(row),
 			checked: (row, m) => (m ? rowChecked(row, m) : checkedRows.mark(row)),
-			current: (row, m) => (historyMatches[row]?.id ?? null) === (m?.id ?? null)
+			current: (row, m) => lastLinked.get(row) === m
 		})(id, match);
 	}
 	const relink = createCardRelink({
@@ -814,7 +824,10 @@
 		},
 		// The row linked to another show is checked for it
 		// ($lib/history/linked-check).
-		publish: (id, match) => void linkedCheck(id, match),
+		publish: (id, match) => {
+			lastLinked.set(id, match);
+			void linkedCheck(id, match);
+		},
 		writes: () => historyWrites
 	});
 	/** The card that stands for the history row `row`. */
@@ -2078,35 +2091,47 @@
 				(cardAsk ? cardSteps.failed() : checkedRows.givenUp(entry.id))
 					? match
 					: null}
+			<!-- A card just linked to another show, its check of that show
+			     out: drawn as that show, naming no episode yet. -->
+			{@const linking =
+				match &&
+				resumable &&
+				nextEpisode === null &&
+				linkedRows.has(entry.id) &&
+				!checkedRows.has(entry.id)
+					? match
+					: null}
 			{@const card = unanswered
 				? lookBook.unanswered(entry.id, unanswered, target.displayTitle)
-				: lookBook.look(entry.id, lookKey(entry), {
-						match: drawn,
-						episode: ep,
-						episodeFor: historyEpisodeFor[entry.id],
-						offered,
-						capReached:
-							offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
-						text:
-							drawn === undefined
-								? null
-								: cardText(
-										offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
-										singleVideo,
-										resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
-										target.displayTitle,
-										// A file the card plays that holds the episodes after
-										// its own too is named as one ($lib/play/playing-unit).
-										match && resumable
-											? cardUnitLast(
-													showOffers,
-													match.id,
-													nextEpisode,
-													versionOf(match.id, modeOf(match.id))
-												)
-											: null
-									)
-					})}
+				: linking
+					? lookBook.unanswered(entry.id, linking, target.displayTitle)
+					: lookBook.look(entry.id, lookKey(entry), {
+							match: drawn,
+							episode: ep,
+							episodeFor: historyEpisodeFor[entry.id],
+							offered,
+							capReached:
+								offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+							text:
+								drawn === undefined
+									? null
+									: cardText(
+											offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
+											singleVideo,
+											resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
+											target.displayTitle,
+											// A file the card plays that holds the episodes after
+											// its own too is named as one ($lib/play/playing-unit).
+											match && resumable
+												? cardUnitLast(
+														showOffers,
+														match.id,
+														nextEpisode,
+														versionOf(match.id, modeOf(match.id))
+													)
+												: null
+										)
+						})}
 			{@const initials = (card.text?.show ?? target.displayTitle).slice(0, 2).toUpperCase()}
 			<!-- The line the card stands for: a row a card's play wrote on
 			     another listing stands for the line clicked, as the backend answers

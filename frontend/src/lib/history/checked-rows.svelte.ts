@@ -33,9 +33,10 @@ export type AfterBound = (fn: () => void) => (() => void) | void;
 export class CheckedRows {
 	readonly #rows = new SvelteSet<string>();
 	readonly #givenUp = new SvelteSet<string>();
-	// The rows whose bound is running or has run, never rendered from.
+	// The rows whose bound is running or has run, each with a token of
+	// that bound, never rendered from.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	readonly #started = new Set<string>();
+	readonly #started = new Map<string, object>();
 	readonly #after: AfterBound;
 	// The cancellers of the bounds still running, never rendered from.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -65,8 +66,11 @@ export class CheckedRows {
 	 *  still out, it is given up. Once for each row. */
 	start(row: string): void {
 		if (this.#ended || this.#rows.has(row) || this.#started.has(row)) return;
-		this.#started.add(row);
+		const token = {};
+		this.#started.set(row, token);
 		const cancel = this.#after(() => {
+			// A bound for a check the row was since taken back from.
+			if (this.#started.get(row) !== token) return;
 			this.#bounds.delete(row);
 			if (this.#ended || this.#rows.has(row)) return;
 			this.#givenUp.add(row);
@@ -75,9 +79,15 @@ export class CheckedRows {
 		if (cancel) this.#bounds.set(row, cancel);
 	}
 
-	/** `row` is to be checked anew: matched again, say. Not consulted yet. */
+	/** `row` is to be checked anew, linked to another show say: it is
+	 *  unchecked, not given up, its bound cancelled, and it is bounded
+	 *  again once its new check is sent. A wait on it goes on waiting. */
 	forget(row: string): void {
-		void row;
+		this.#rows.delete(row);
+		this.#givenUp.delete(row);
+		this.#started.delete(row);
+		this.#bounds.get(row)?.();
+		this.#bounds.delete(row);
 	}
 
 	/** Whether `row`'s check has been out past its bound, and is still. */
