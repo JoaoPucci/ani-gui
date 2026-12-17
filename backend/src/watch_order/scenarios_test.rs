@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use super::chain_end::Finale;
 use super::handoff::{handoff_from, unclaimed_handoff};
-use super::up_next::FinaleSelf;
+use super::up_next::{single_video, FinaleSelf};
 use super::wire::{franchise_view, rail_view, show_view, up_next_view, RailRequest};
 use super::{Franchise, HistoryRow, WatchOrder};
 use crate::commands::watch_order::ids_of;
@@ -31,6 +31,8 @@ use crate::commands::watch_order::ids_of;
 pub(crate) struct Own {
     pub(crate) status: Option<String>,
     pub(crate) episodes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) subtype: Option<String>,
 }
 
 /// One recorded read.
@@ -131,6 +133,7 @@ pub(crate) fn decide(suite: &Suite, case: &Case) -> Value {
         "franchise" => json(&franchise_view(f, &rows, id, case.order, today)),
         "up-next" => {
             let own = case.own.clone().map(|o| FinaleSelf {
+                single_video: single_video(o.subtype.as_deref(), o.episodes, o.status.as_deref()),
                 status: o.status,
                 episodes: o.episodes,
             });

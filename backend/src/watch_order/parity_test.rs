@@ -219,6 +219,7 @@ fn ask_inputs() -> Vec<AskRow> {
                                 id: "7".into(),
                                 status: status.map(Into::into),
                                 episode_count: count,
+                                subtype: None,
                             }),
                             ep_no: ep_no.into(),
                             playable_count: playable,

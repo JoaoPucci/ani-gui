@@ -40,6 +40,7 @@ fn finished(episodes: Option<u32>) -> FinaleSelf {
     FinaleSelf {
         status: Some("finished".into()),
         episodes,
+        single_video: false,
     }
 }
 
@@ -84,6 +85,7 @@ fn is_finale_has_no_finale_while_the_entry_airs_or_with_no_episode_count() {
         let own = FinaleSelf {
             status: status.map(Into::into),
             episodes: Some(12),
+            single_video: false,
         };
         assert!(!is_finale(&own, 12.0));
     }
@@ -174,6 +176,7 @@ fn finale_card_decides_the_finale_by_the_players_own_reading_when_it_has_one() {
     let airing = FinaleSelf {
         status: Some("current".into()),
         episodes: Some(14),
+        single_video: false,
     };
     assert!(card("jojo", "46598", Linked, 14.0, Some(&airing)).is_none());
 }
@@ -311,6 +314,7 @@ fn offers_no_franchise_card_where_the_card_names_a_next_title_or_short_of_the_fi
     let unfinished = FinaleSelf {
         status: Some("current".into()),
         episodes: Some(1),
+        single_video: false,
     };
     assert_eq!(end(&chain_data("11", false), Some(&unfinished)), None);
 }
@@ -351,6 +355,7 @@ fn shows_one_card_the_next_title_where_the_finale_names_one_else_the_franchise()
     let unfinished = FinaleSelf {
         status: Some("current".into()),
         episodes: Some(1),
+        single_video: false,
     };
     assert_eq!(
         player_up_next(&f, &[], at("11", Linked, Some(&unfinished))),
@@ -370,7 +375,7 @@ proptest! {
         episode in 0.0f64..500.0,
         later in 0.0f64..50.0,
     ) {
-        let own = FinaleSelf { status: status.map(Into::into), episodes };
+        let own = FinaleSelf { status: status.map(Into::into), episodes, single_video: false };
         let got = is_finale(&own, episode);
         prop_assert_eq!(got, status == Some("finished") && episodes.is_some_and(|n| episode >= f64::from(n)));
         if got {
@@ -389,7 +394,7 @@ proptest! {
         )),
     ) {
         let id = franchise.anchor.clone();
-        let own = reading.map(|(status, episodes)| FinaleSelf { status: status.map(Into::into), episodes });
+        let own = reading.map(|(status, episodes)| FinaleSelf { status: status.map(Into::into), episodes, single_video: false });
         let episode = f64::from(episode);
         let Some(got) = finale_card(&franchise, &[], &id, order, TODAY, episode, own.as_ref()) else { return Ok(()) };
         let r = run_of(&franchise).expect("a run");

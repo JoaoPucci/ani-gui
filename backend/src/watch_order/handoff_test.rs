@@ -25,6 +25,7 @@ fn finished(episodes: Option<u32>) -> HandoffMatch {
         id: "43078".into(),
         status: Some("finished".into()),
         episode_count: episodes,
+        subtype: None,
     }
 }
 
@@ -351,10 +352,10 @@ proptest! {
         part_way in any::<bool>(),
         playable in prop::option::of(1u32..=32),
     ) {
-        let matched = HandoffMatch { id: "7".into(), status: status.map(Into::into), episode_count: episodes };
+        let matched = HandoffMatch { id: "7".into(), status: status.map(Into::into), episode_count: episodes, subtype: None };
         let got = ask(Some(matched), &ep, playable, part_way);
         let last = episodes.map(|n| n.max(playable.unwrap_or(0)));
-        let own = FinaleSelf { status: status.map(Into::into), episodes: last };
+        let own = FinaleSelf { status: status.map(Into::into), episodes: last, single_video: false };
         let at_finale = history_episode(&ep).is_some_and(|n| is_finale(&own, n));
         prop_assert_eq!(got, (at_finale && !part_way).then(|| "7".to_string()));
     }

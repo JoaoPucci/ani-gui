@@ -23,7 +23,8 @@ import type {
 } from '$lib/api';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 
-type Match = Pick<KitsuAnimeRef, 'id' | 'status' | 'episode_count'>;
+type Match = Pick<KitsuAnimeRef, 'id' | 'status' | 'episode_count'> &
+	Partial<Pick<KitsuAnimeRef, 'subtype'>>;
 
 /** One rail row as the hand-off's ask reads it. */
 export function askRow(
