@@ -131,6 +131,11 @@ describe('answeredFor', () => {
 		// Answered, or not lapsed: left as it is.
 		expect(afterQuestion(lapse(two), 'B', true, failed)?.asked).toEqual(two.asked);
 		expect(afterQuestion(two, 'B', false, failed)).toBe(two);
+		// Nothing to take from it: the same answer, not a copy.
+		const lapsed = lapse(two);
+		const other = askedBy([['a', { ...ask, last_watched: 9 }]]);
+		expect(afterQuestion(lapsed, 'B', false, other)).toBe(lapsed);
+		expect(afterQuestion(lapsed, 'B', true, failed)).toBe(lapsed);
 		// Back at its place, it gives b its steps and a none.
 		expect(lapsedStepsFor(after, 'A', 'b')).toBe(two.steps.b);
 		expect(lapsedStepsFor(after, 'A', 'a')).toBeUndefined();
