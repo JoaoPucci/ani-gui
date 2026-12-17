@@ -1872,6 +1872,7 @@
 	// and what their keys go by ($lib/play/step-enabled).
 	const enabledSteps = $derived(
 		stepsEnabled({
+			episodic: true,
 			previousOpen: hasPrev,
 			nextOpen,
 			switching: switchBusy,

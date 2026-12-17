@@ -4,6 +4,7 @@ import { stepsEnabled, switchRefuses, type StepFacts } from './step-enabled';
 import type { EpisodeStanding } from './reload-offer';
 
 const open: StepFacts = {
+	episodic: true,
 	previousOpen: true,
 	nextOpen: true,
 	switching: false,
@@ -12,6 +13,7 @@ const open: StepFacts = {
 };
 
 const facts = fc.record({
+	episodic: fc.boolean(),
 	previousOpen: fc.boolean(),
 	nextOpen: fc.boolean(),
 	switching: fc.boolean(),
@@ -31,6 +33,10 @@ describe('stepsEnabled', () => {
 		});
 	});
 
+	it('takes no step on an entry not known to be one of several episodes', () => {
+		expect(stepsEnabled({ ...open, episodic: false })).toEqual({ previous: false, next: false });
+	});
+
 	it('holds both steps while a switch is on its way', () => {
 		expect(stepsEnabled({ ...open, switching: true })).toEqual({ previous: false, next: false });
 	});
@@ -43,12 +49,14 @@ describe('stepsEnabled', () => {
 		expect(stepsEnabled({ ...open, nextRefused: true })).toEqual({ previous: true, next: false });
 	});
 
-	it('takes a step only with somewhere to go, no switch on its way, and its episode not refused', () => {
+	it('takes a step only on an episodic entry, with somewhere to go, no switch on its way, and its episode not refused', () => {
 		fc.assert(
 			fc.property(facts, (f) => {
 				const steps = stepsEnabled(f);
-				expect(steps.previous).toBe(f.previousOpen && !f.switching && !f.previousRefused);
-				expect(steps.next).toBe(f.nextOpen && !f.switching && !f.nextRefused);
+				expect(steps.previous).toBe(
+					f.episodic && f.previousOpen && !f.switching && !f.previousRefused
+				);
+				expect(steps.next).toBe(f.episodic && f.nextOpen && !f.switching && !f.nextRefused);
 			})
 		);
 	});

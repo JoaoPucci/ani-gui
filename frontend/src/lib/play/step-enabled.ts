@@ -4,9 +4,13 @@
  * `n`, $lib/play/keyboard) go by. A key never does what its button
  * would turn away.
  *
- * A step needs somewhere to go: an episode before this one for
- * Previous, and for Next an episode after it within what the page
- * allows (`stepOpen`, $lib/play/up-next-window). Either is held back
+ * A step is taken only on an entry known to be one of several
+ * episodes (`episodic`): not on one the player treats as a single
+ * video, whose buttons it does not draw, nor before the show's details
+ * are in, when that cannot be told. It needs somewhere to go: an
+ * episode before this one for Previous, and for Next an episode after
+ * it within what the page allows (`stepOpen`,
+ * $lib/play/up-next-window). Either is held back
  * while an episode switch is on its way, as the switch takes one at a
  * time, and for as long as the switch would refuse the episode it goes
  * to ({@link switchRefuses}).
@@ -27,6 +31,10 @@ export function switchRefuses(airingPending: boolean, standing: EpisodeStanding)
 
 /** What the play page knows when it decides. */
 export interface StepFacts {
+	/** The page knows the entry to be one of several episodes: its
+	 *  details are in, and the player does not treat it as a single
+	 *  video. */
+	readonly episodic: boolean;
 	/** There is an episode before this one to go to. */
 	readonly previousOpen: boolean;
 	/** There is an episode after this one to go to (`stepOpen`). */
@@ -46,7 +54,7 @@ export interface StepsEnabled {
 
 export function stepsEnabled(facts: StepFacts): StepsEnabled {
 	return {
-		previous: facts.previousOpen && !facts.switching && !facts.previousRefused,
-		next: facts.nextOpen && !facts.switching && !facts.nextRefused
+		previous: facts.episodic && facts.previousOpen && !facts.switching && !facts.previousRefused,
+		next: facts.episodic && facts.nextOpen && !facts.switching && !facts.nextRefused
 	};
 }
