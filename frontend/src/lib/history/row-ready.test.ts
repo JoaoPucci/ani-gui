@@ -748,6 +748,67 @@ describe('makeContinueRowReadyHandler — a failed ask for a row read anew', () 
 		}
 	});
 
+	it('asks a failed ask again for the row as the page reads it now, read again or not', async () => {
+		vi.useFakeTimers();
+		try {
+			for (const epNo of ['5', '6']) {
+				const entry = makeEntry('h1', '5', 'Show');
+				const spy = makeSpy([entry], () =>
+					Promise.resolve([makeKitsuEpisode(6), makeKitsuEpisode(7)])
+				);
+				let failing = true;
+				const watched: (number | null | undefined)[] = [];
+				const handle = makeContinueRowReadyHandler({
+					...spy.deps,
+					steps: (asks) => {
+						watched.push(...asks.map((a) => a.last_watched));
+						return failing ? Promise.reject(new Error('sidecar gone')) : askFakeSteps(asks);
+					},
+					signal: new AbortController().signal
+				});
+				handle('h1', makeMatch('k1', 24), 12);
+				await vi.advanceTimersByTimeAsync(0);
+				// The page reads its history again (a link elsewhere on Home):
+				// the row is a new object, the same or with a later episode,
+				// and is not fired again.
+				spy.deps.historyById.set('h1', makeEntry('h1', epNo, 'Show'));
+				failing = false;
+				await vi.advanceTimersByTimeAsync(5_000);
+				expect(watched).toEqual([5, Number(epNo)]);
+				expect(spy.calls.setEpisode).toEqual([['h1', makeKitsuEpisode(Number(epNo) + 1)]]);
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('asks a failed ask no more once the page no longer shows the row', async () => {
+		vi.useFakeTimers();
+		try {
+			const entry = makeEntry('h1', '5', 'Show');
+			const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+			let shown = true;
+			let asked = 0;
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: () => {
+					asked += 1;
+					return Promise.reject(new Error('sidecar gone'));
+				},
+				present: () => shown,
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			// Removed, or the history cleared: the page's map still holds it.
+			shown = false;
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(asked).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks nothing again for a row no longer in the history', async () => {
 		vi.useFakeTimers();
 		try {

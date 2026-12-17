@@ -208,6 +208,49 @@ for (const on of [false, true]) {
 			expect(named()).toBe(String(TRUE_CAP));
 		});
 
+		it('asks nothing more for a card whose question failed once the history is cleared', async () => {
+			switchState(on, 'kept-cleared');
+			let asked = 0;
+			server.use(
+				...homeHandlers({ history: [{ ep_no: '3', id: 'allanime-3', title: SHOW }] }, [
+					http.post(`${API_BASE}/api/kitsu/search`, () =>
+						HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
+					),
+					http.post(`${API_BASE}/api/availability`, () =>
+						HttpResponse.json<AvailabilityResponse>(
+							availabilityAnswer({
+								available: true,
+								episode_count: 26,
+								episode_count_approximate: false
+							})
+						)
+					),
+					http.post(`${API_BASE}/api/availability/steps`, () => {
+						asked += 1;
+						return errorAnswer(500);
+					}),
+					http.delete(`${API_BASE}/api/history`, () => new HttpResponse(null, { status: 204 }))
+				])
+			);
+			app = mount(HomePage, { target });
+			await until(() => saysUnchecked(), 'the card to say it could not check');
+			Array.from(target.querySelectorAll<HTMLButtonElement>('.strip-header button'))
+				.find((b) => b.textContent?.trim() === m.home_clear_history_action())!
+				.click();
+			const confirm = () =>
+				Array.from(document.querySelectorAll('button')).find(
+					(b) => b.textContent?.trim() === m.home_clear_confirm_button()
+				) ?? null;
+			await until(() => confirm() !== null, 'the confirm dialog');
+			confirm()!.click();
+			await until(() => card() === null, 'the card to leave');
+			// Past any ask already out and its short waits.
+			await vi.advanceTimersByTimeAsync(4_000);
+			const before = asked;
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(asked).toBe(before);
+		});
+
 		it('keeps drawing a remembered card at once when its failed question is answered with the look it shows', async () => {
 			// A first visit settles the card at episode 4, over its still.
 			// Home is opened again: the card is drawn at once, its question
