@@ -52,6 +52,15 @@ function contradicted(pin: { look: SettledLook }, inputs: LookInputs): boolean {
 	return match !== null && inputs.offered !== pin.look.episode;
 }
 
+/** The line a card remembered from the last visit keeps until the live
+ *  details catch up (`remembered`), but for the episodes it names: the
+ *  answer's (`live`) when they differ, as a file that held two episodes
+ *  last visit may hold one now. */
+function rememberedLine(remembered: CardText | null, live: CardText | null): CardText | null {
+	if (!remembered || !live || remembered.range === live.range) return remembered;
+	return live;
+}
+
 /** `text`'s show alone, naming no episode. */
 function showOnly(text: CardText | null): CardText | null {
 	return text && { show: text.show, tag: null, title: null, episodeLabel: null, range: null };
@@ -182,7 +191,7 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 					inputs.match === undefined
 						? showOnly(pin.text)
 						: pin.instant && !detailsIn(inputs)
-							? pin.text
+							? rememberedLine(pin.text, inputs.text)
 							: (inputs.text ?? pin.text);
 				return { look: pin.look, text, instant: pin.instant, landedOver: pin.landedOver };
 			}
