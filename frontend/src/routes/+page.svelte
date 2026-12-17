@@ -445,6 +445,8 @@
 	}
 	const rowReady = makeContinueRowReadyHandler({
 		historyById,
+		// A card removed, or the history cleared, stays in the map above.
+		present: (id) => (history ?? []).some((h) => h.id === id),
 		fetchKitsuEpisodes: kitsuEpisodes,
 		signal: pageReads.signal,
 		setMatch: (id, m) => {

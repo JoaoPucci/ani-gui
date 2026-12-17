@@ -39,9 +39,9 @@ export interface RowAskDeps {
 	 *  ask for the row replaces it, the row is dropped, or the page has
 	 *  gone. */
 	signal?: AbortSignal;
-	/** The rows the page holds, by id: a row read again, or gone from
-	 *  the history, is not asked again for what it was. Omitted, every
-	 *  row is held. */
+	/** The rows the page holds, by id: a failed ask is asked again for
+	 *  the row as it reads now, and not for one gone from it. Omitted,
+	 *  the row as it was asked. */
 	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no'>>;
 	/** Whether the page still shows the row `entryId`, which the page's
 	 *  map of rows does not say for a row removed or cleared. Omitted,
@@ -111,9 +111,11 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 				// latest ask; answered, nothing is.
 				if (nextEpisode === undefined)
 					again.set(entryId, () => {
-						if (latest.get(entryId) !== call) return;
-						if (deps.historyById && deps.historyById.get(entryId) !== entry) return;
-						ask(entryId, entry, match, playableCount, then);
+						if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
+						// The row as the page reads it now: read again after a
+						// link elsewhere, it is a new object, perhaps further on.
+						const now = deps.historyById ? deps.historyById.get(entryId) : entry;
+						if (now) ask(entryId, now, match, playableCount, then);
 					});
 				else again.delete(entryId);
 				if (deps.signal) laterFor(entryId, deps.signal).settled(nextEpisode === undefined);
