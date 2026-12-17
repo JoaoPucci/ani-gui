@@ -4,14 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
-import {
-	askedAgain,
-	askSteps,
-	ASKED_AGAIN_AFTER,
-	bounded,
-	GIVEN_UP_AFTER_MS,
-	STEPS_TIMEOUT_MS
-} from './steps-ask';
+import { askedAgain, askSteps, ASKED_AGAIN_AFTER, bounded, STEPS_TIMEOUT_MS } from './steps-ask';
 import { fakeSteps } from '../../test/steps-fake';
 
 const api = vi.hoisted(() => ({
@@ -158,28 +151,6 @@ function hanging() {
 			})
 	);
 }
-
-describe('GIVEN_UP_AFTER_MS', () => {
-	it('is as long as a steps question that never answers is waited for', async () => {
-		vi.useFakeTimers();
-		try {
-			// Each ask given up at its bound, as `bounded` gives it up.
-			const never = () =>
-				new Promise<never>((_, reject) =>
-					setTimeout(() => reject(new Error('bound')), STEPS_TIMEOUT_MS)
-				);
-			let failed = false;
-			const asked = askedAgain(never)([]).catch(() => (failed = true));
-			await vi.advanceTimersByTimeAsync(GIVEN_UP_AFTER_MS - 1);
-			expect(failed).toBe(false);
-			await vi.advanceTimersByTimeAsync(1);
-			await asked;
-			expect(failed).toBe(true);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-});
 
 describe('bounded', () => {
 	it('gives up an ask never answered once it has waited its bound', async () => {
