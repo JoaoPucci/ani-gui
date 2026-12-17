@@ -51,6 +51,11 @@ function contradicted(pin: { look: SettledLook }, inputs: LookInputs): boolean {
 	return match !== null && inputs.offered !== pin.look.episode;
 }
 
+/** `text`'s show alone, naming no episode. */
+function showOnly(text: CardText | null): CardText | null {
+	return text && { show: text.show, tag: null, title: null, episodeLabel: null, range: null };
+}
+
 /** Whether the live details for the offered episode are in. */
 function detailsIn(inputs: LookInputs): boolean {
 	return (
@@ -117,10 +122,18 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 				pin.look = still;
 			}
 			if (pin) {
-				// A card drawn from memory keeps the text it was drawn with
-				// until the live details catch up, so the line does not
-				// step back to "Episode N" in between.
-				const text = pin.instant && !detailsIn(inputs) ? pin.text : (inputs.text ?? pin.text);
+				// A card waiting for where it goes names no episode, a card
+				// drawn from memory included: it keeps its artwork, and the
+				// show it names. Past that, a card drawn from memory keeps
+				// the text it was drawn with until the live details catch
+				// up, so the line does not step back to "Episode N" in
+				// between.
+				const text =
+					inputs.match === undefined
+						? showOnly(pin.text)
+						: pin.instant && !detailsIn(inputs)
+							? pin.text
+							: (inputs.text ?? pin.text);
 				return { look: pin.look, text, instant: pin.instant, landedOver: pin.landedOver };
 			}
 			const look = decideLook(inputs, proxy);

@@ -705,7 +705,8 @@
 		row: string | null,
 		matchId: string,
 		episode: () => number | null | Promise<number | null>,
-		/** The history row of the card the picker is for. */
+		/** A history row of the card the picker is for: the card's own,
+		 *  or the line its failed resume played. */
 		card: string
 	) {
 		return runOpenCardLink(row, matchId, episode, {
@@ -2143,7 +2144,10 @@
 						class:resume-card-busy={isResuming}
 						class:resume-card-held={held}
 						style="--accent: {accent};"
-						aria-busy={card.look === null || card.text === null || heldChecking}
+						aria-busy={card.look === null ||
+							card.text === null ||
+							(drawn === undefined && unanswered === null) ||
+							heldChecking}
 						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
