@@ -52,14 +52,18 @@ interface WarmDerivationInput {
 /** The play page's warm targets: candidates are the strip's visible
  *  tile numbers; the narrow target is current+1, whether or not its
  *  tile is on the visible strip page — warming it is what keeps
- *  auto-play seamless across the boundary. */
+ *  auto-play seamless across the boundary. A single video warms
+ *  nothing: the player takes no step from it ($lib/play/step-enabled),
+ *  so no other episode is ever reached from its page. */
 export function playPageWarmTargets(
 	input: WarmDerivationInput & {
 		visible: readonly (number | null)[];
 		currentEpisode: number;
+		/** The player treats the entry as a single video (`isSingleVideo`). */
+		singleVideo: boolean;
 	}
 ): number[] {
-	if (input.listed !== true) return [];
+	if (input.listed !== true || input.singleVideo) return [];
 	const warmable = (n: number) =>
 		!epAirState(n, input.airing).unaired && !beyondPlayable(n, input.playableCount);
 	const candidates = input.visible.filter((n): n is number => n !== null && warmable(n));

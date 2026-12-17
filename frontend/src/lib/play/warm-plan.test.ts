@@ -56,7 +56,8 @@ describe('playPageWarmTargets', () => {
 					currentEpisode: 2,
 					airing: aired(12),
 					playableCount: null,
-					listed
+					listed,
+					singleVideo: false
 				})
 			).toEqual([]);
 			expect(
@@ -66,11 +67,30 @@ describe('playPageWarmTargets', () => {
 					currentEpisode: 2,
 					airing: aired(12),
 					playableCount: null,
-					listed
+					listed,
+					singleVideo: false
 				})
 			).toEqual([]);
 		}
 	});
+	it('a single video warms nothing, in either mode', () => {
+		// The player takes no step from a single video, so nothing on its
+		// page reaches another episode.
+		for (const cacheResolutions of [true, false]) {
+			expect(
+				playPageWarmTargets({
+					cacheResolutions,
+					visible: [1, 2, 3],
+					currentEpisode: 1,
+					airing: aired(3),
+					playableCount: 3,
+					listed: true,
+					singleVideo: true
+				})
+			).toEqual([]);
+		}
+	});
+
 	it('narrows to the validated next episode when caching is off', () => {
 		expect(
 			playPageWarmTargets({
@@ -79,7 +99,8 @@ describe('playPageWarmTargets', () => {
 				currentEpisode: 1,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([2]);
 	});
@@ -94,7 +115,8 @@ describe('playPageWarmTargets', () => {
 				currentEpisode: 5,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([6]);
 	});
@@ -107,7 +129,8 @@ describe('playPageWarmTargets', () => {
 				currentEpisode: 3,
 				airing: aired(3),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([]);
 		expect(
@@ -117,7 +140,8 @@ describe('playPageWarmTargets', () => {
 				currentEpisode: 3,
 				airing: aired(12),
 				playableCount: 3,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([]);
 	});
@@ -132,7 +156,8 @@ describe('playPageWarmTargets', () => {
 				currentEpisode: 1,
 				airing: aired(4),
 				playableCount: 3,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([1, 2]);
 	});
@@ -145,7 +170,8 @@ describe('playPageWarmTargets', () => {
 				currentEpisode: 2,
 				airing: null,
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([3]);
 	});
@@ -264,7 +290,8 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 				currentEpisode: 7.5,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([8]);
 	});

@@ -2729,7 +2729,8 @@
 			currentEpisode: episodeNum,
 			airing,
 			playableCount: playableEpisodeCount,
-			listed: warmListed
+			listed: warmListed,
+			singleVideo
 		});
 		for (const targetEp of targets) {
 			// Built now, not when the warm's slot frees up (see the detail
