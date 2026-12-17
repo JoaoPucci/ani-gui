@@ -3231,25 +3231,30 @@
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
-	/** Whether an entry that hands the episode on screen elsewhere takes
-	 *  a press, given whether a launch of its own is out and whether
-	 *  what it hands is known ($lib/play/handoff-open). */
-	const handoffTakes = (launching: boolean, ready: boolean) =>
-		handoffOpen({ switching: switchBusy, launching, ready });
 	/** What the external player and Watch together hand is known: the
 	 *  show's title and the settings their handlers read. */
 	const playerHandoffReady = $derived(!!detail?.canonical_title && config !== null);
 	/** What a download hands is known: the show, and what has aired, which
 	 *  caps the episodes it offers. */
 	const downloadReady = $derived(detail !== null && !airingIsPending);
+	// Whether each entry that hands the episode on screen elsewhere takes
+	// a press ($lib/play/handoff-open): what its item renders, and what
+	// its handler goes by.
+	const externalOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: externalBusy, ready: playerHandoffReady })
+	);
+	const syncplayOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: syncplayBusy, ready: playerHandoffReady })
+	);
+	const downloadOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: false, ready: downloadReady })
+	);
 	// The handoff items open and close under a menu that is open (a
 	// switch starting from auto-play, say): focus on one the rule closes
 	// moves to the item now at its place, or the menu's button when none
 	// is left ($lib/menu/menu-dom), rather than staying on a disabled
 	// item or falling out of the menu. Read before the items redraw.
-	const handoffShape = $derived(
-		`${handoffTakes(externalBusy, playerHandoffReady)}:${handoffTakes(syncplayBusy, playerHandoffReady)}:${handoffTakes(false, downloadReady)}`
-	);
+	const handoffShape = $derived(`${externalOpen}:${syncplayOpen}:${downloadOpen}`);
 	const HANDOFF_MENUS = [
 		{ id: 'np-more-menu', anchor: () => moreAnchor },
 		{ id: 'pc-overflow-menu', anchor: () => pcMenuAnchor }
@@ -3397,7 +3402,7 @@
 		};
 	});
 	async function onOpenExternal() {
-		if (!handoffTakes(externalBusy, playerHandoffReady)) return;
+		if (!externalOpen) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3477,7 +3482,7 @@
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
 	async function onSyncplay() {
-		if (!handoffTakes(syncplayBusy, playerHandoffReady)) return;
+		if (!syncplayOpen) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3560,7 +3565,7 @@
 		// same pending guard as switches/tiles, since with airing still
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
-		if (!detail || !handoffTakes(false, downloadReady)) return;
+		if (!detail || !downloadOpen) return;
 		const mode = audio;
 		downloadArgs = buildDownloadArgs({
 			detail,
@@ -4140,7 +4145,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={!handoffTakes(false, downloadReady)}
+											disabled={!downloadOpen}
 											onclick={() => {
 												closePcMenu();
 												onDownload();
@@ -4286,7 +4291,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={!handoffTakes(syncplayBusy, playerHandoffReady)}
+											disabled={!syncplayOpen}
 											onclick={() => {
 												closePcMenu();
 												void onSyncplay();
@@ -4682,7 +4687,7 @@
 											closeMore();
 											void onOpenExternal();
 										}}
-										disabled={!handoffTakes(externalBusy, playerHandoffReady)}
+										disabled={!externalOpen}
 									>
 										<svg
 											class="more-icon"
@@ -4715,7 +4720,7 @@
 											closeMore();
 											onDownload();
 										}}
-										disabled={!handoffTakes(false, downloadReady)}
+										disabled={!downloadOpen}
 									>
 										<svg
 											class="more-icon"
@@ -4747,7 +4752,7 @@
 										type="button"
 										class="more-item"
 										role="menuitem"
-										disabled={!handoffTakes(syncplayBusy, playerHandoffReady)}
+										disabled={!syncplayOpen}
 										onclick={() => {
 											closeMore();
 											void onSyncplay();
