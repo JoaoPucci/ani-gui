@@ -426,8 +426,12 @@ for (const on of [false, true]) {
 			await pause(300);
 			expect(givenUp()).toBe(false);
 			await until(givenUp, 'the card to say it could not check', 3000);
-			// Its artwork is kept: the card is drawn, never a skeleton.
+			// It is drawn from what it knows, the show's poster, never a
+			// skeleton.
 			expect(card()!.querySelector('.resume-line-skeleton')).toBeNull();
+			expect(card()!.querySelector('.resume-poster')?.getAttribute('data-look')).not.toBe(
+				'pending'
+			);
 			row.releaseCount();
 			row.releaseCounted();
 			await until(() => names(10), 'the card to name the checked answer');
@@ -455,6 +459,7 @@ for (const on of [false, true]) {
 			pill()!.click();
 			await until(() => document.querySelector('dialog')?.open === true, 'the picker', 3000);
 			const text = document.querySelector('dialog')!.textContent ?? '';
+			expect(text).toContain(m.detail_link_dialog_body_no_episode({ title: SHOW }));
 			for (const episode of ['10', '11', '12'])
 				expect(text).not.toContain(m.detail_link_dialog_body({ episode, title: SHOW }));
 		});

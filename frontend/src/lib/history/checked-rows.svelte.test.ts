@@ -49,6 +49,30 @@ describe("CheckedRows' bound", () => {
 		expect(late).toBe(true);
 	});
 
+	it('gives up nothing once the page has gone, and bounds nothing more', () => {
+		const cancelled: string[] = [];
+		const due: (() => void)[] = [];
+		// A scheduler whose bounds still fire once cancelled.
+		const after = (fn: () => void) => {
+			due.push(fn);
+			const n = String(due.length);
+			return () => void cancelled.push(n);
+		};
+		const rows = new CheckedRows(after);
+		let waited = false;
+		void rows.when('a').then(() => (waited = true));
+		rows.start('a');
+		rows.start('b');
+		rows.end();
+		expect(cancelled).toEqual(['1', '2']);
+		for (const f of due) f();
+		expect(rows.givenUp('a')).toBe(false);
+		expect(rows.givenUp('b')).toBe(false);
+		rows.start('c');
+		expect(due).toHaveLength(2);
+		return Promise.resolve().then(() => expect(waited).toBe(false));
+	});
+
 	it('never gives up a row whose check landed in time', () => {
 		const b = bounds();
 		const rows = new CheckedRows(b.after);
@@ -63,6 +87,7 @@ describe("CheckedRows' bound", () => {
 		const rows = new CheckedRows(b.after);
 		rows.start('a');
 		b.fire();
+		expect(rows.givenUp('a')).toBe(true);
 		rows.mark('a');
 		expect(rows.givenUp('a')).toBe(false);
 		expect(rows.has('a')).toBe(true);
