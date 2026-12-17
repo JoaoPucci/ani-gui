@@ -4271,11 +4271,12 @@
 						if (isFullscreen) resetIdleTimer();
 					}
 					break;
+				// A single video draws no steps, and its keys take none.
 				case 'next':
-					onNext();
+					if (!singleVideo) onNext();
 					break;
 				case 'prev':
-					onPrev();
+					if (!singleVideo) onPrev();
 					break;
 				case 'fullscreen':
 					toggleFullscreen();
