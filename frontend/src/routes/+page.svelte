@@ -832,6 +832,12 @@
 			void _former;
 			historyPlayableCounts = counts;
 		},
+		// A row of the same show whose episode moved: its card asks where
+		// it goes, and reads its episode, again.
+		moved: (h) => {
+			const m = historyMatches[h.id];
+			if (m) rowReady(h.id, m, historyPlayableCounts[h.id] ?? null);
+		},
 		// The row linked to another show is checked for it
 		// ($lib/history/linked-check).
 		publish: (id, match) => {

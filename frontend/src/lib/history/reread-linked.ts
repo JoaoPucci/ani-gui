@@ -19,15 +19,18 @@ export interface RereadDeps {
 }
 
 /** The history read again in Continue Watching's order, every row
- *  whose recorded show is not what `before` held matched again. */
+ *  whose recorded show is not what `before` held matched again, and
+ *  every row of the same show whose episode moved told (`moved`). */
 export async function rereadLinked(
 	before: readonly HistoryEntry[],
 	deps: RereadDeps
 ): Promise<HistoryEntry[]> {
-	const was = new Map(before.map((h) => [h.id, h.kitsu_id ?? null]));
+	const was = new Map(before.map((h) => [h.id, h]));
 	const next = deps.order(await deps.list());
 	for (const h of next) {
-		if (!was.has(h.id) || was.get(h.id) !== (h.kitsu_id ?? null)) deps.rematch(h);
+		const old = was.get(h.id);
+		if (!old || (old.kitsu_id ?? null) !== (h.kitsu_id ?? null)) deps.rematch(h);
+		else if (old.ep_no !== h.ep_no) deps.moved?.(h);
 	}
 	return next;
 }
