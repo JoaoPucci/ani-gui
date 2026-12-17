@@ -1,0 +1,256 @@
+// Acceptance: the show page's Play names only the answer to the
+// question the page will act on.
+//
+// Play asks the backend's steps route (`POST /api/availability/steps`)
+// where it goes, with the show's episode count as its cap. That count is
+// the source's, which lands with the availability answer; until then the
+// page knows only Kitsu's, or none. An answer to a question asked with
+// another count can name another episode: for a show Kitsu counts 12
+// episodes, the source 10, watched to 10, Kitsu's count leads on to 11
+// where the source's says Replay 10. With the video sources on, 11 is
+// then past what plays, and the button would say so.
+//
+// So Play draws only an answer to the question asked with the count it
+// acts on: before that answer it reads a plain "Play", busy, as it does
+// before any answer, and it says nothing about the episode being held.
+// A click in that time waits for the answer and plays the episode it
+// names, as before.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { forgetNavigationListeners } from './navigation';
+import { fakeSteps } from '../../src/test/steps-fake';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import { goto } from '$app/navigation';
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { m } from '../../src/lib/paraglide/messages';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+
+import type {
+	AvailabilityResponse,
+	Config,
+	CreateSessionResponse,
+	HistoryNumber,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
+import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
+import { availabilityAnswer, sessionAnswer } from '../answers';
+
+const KITSU_ID = '73';
+const TITLE = 'Counted Show';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	window.localStorage.clear();
+	vi.mocked(goto).mockClear();
+	forgetNavigationListeners();
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function kitsuEpisodes(count: number): KitsuEpisode[] {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `ep-${i + 1}`,
+		number: i + 1,
+		relative_number: i + 1,
+		canonical_title: `Episode ${i + 1}`,
+		synopsis: null,
+		thumbnail: null,
+		length: 24,
+		airdate: '2019-01-01',
+		season_number: null
+	}));
+}
+
+/** Whether `ask` is the show page's own question about where Play
+ *  goes: it names the history, and no episode playing nor a download. */
+const pageAsk = (ask: StepsAsk) =>
+	'last_watched' in ask && ask.playing === undefined && ask.download_max === undefined;
+
+/** The show page's backend for a show Kitsu counts `kitsuCount`
+ *  episodes of and the source `sourceCount`, watched to `watched`. The
+ *  availability answer is held until `releaseCount`, and the answer to
+ *  a question asked with the source's count until `releaseCounted`.
+ *  Records the caps of the page's own questions and the plays it
+ *  starts. */
+function serveShow(kitsuCount: number, sourceCount: number, watched: number) {
+	const caps: (number | null | undefined)[] = [];
+	const plays: string[] = [];
+	let releaseCount!: () => void;
+	const countHeld = new Promise<void>((r) => (releaseCount = r));
+	let releaseCounted!: () => void;
+	const countedHeld = new Promise<void>((r) => (releaseCounted = r));
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, TITLE, kitsuCount),
+				status: 'finished'
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(kitsuCount))
+		),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>({
+				id: 'row-counted',
+				ep_no: String(watched),
+				title: TITLE
+			})
+		),
+		http.get(`${API_BASE}/api/history/row-counted/number`, () =>
+			HttpResponse.json<HistoryNumber | null>({ ep_no: String(watched) })
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, async () => {
+			await countHeld;
+			return HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({
+					available: true,
+					episode_count: sourceCount,
+					extra_episodes: [],
+					episode_count_approximate: false
+				})
+			);
+		}),
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			const own = body.asks.filter(pageAsk);
+			for (const ask of own) caps.push(ask.cap);
+			if (own.some((ask) => ask.cap === sourceCount)) await countedHeld;
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		}),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
+		http.post(`${API_BASE}/api/play`, async ({ request }) => {
+			const body = (await request.json()) as { episode?: string; prefetch?: boolean };
+			if (!body.prefetch) plays.push(body.episode ?? '');
+			return HttpResponse.json<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: `session-${body.episode}`,
+					media_url: `${API_BASE}/s/session-${body.episode}/master.m3u8`,
+					media_kind: 'hls'
+				})
+			);
+		}),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+	);
+	return { caps, plays, releaseCount, releaseCounted };
+}
+
+/** The placeholder the Play button is drawn as before the count. */
+const placeholder = () => target.querySelector<HTMLElement>('.action-skels');
+/** The Play button: the one that plays, whatever it reads. */
+const playButton = () => target.querySelector<HTMLButtonElement>('button.btn-glass');
+const words = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+/** Play reads a plain "Play": no episode, no word on its being held. */
+function readsPlainPlay(el: Element | null) {
+	const text = words(el);
+	expect(text).toContain(m.detail_play_button_play());
+	expect(text).not.toContain(m.detail_play_button_resume({ episode: '11' }));
+	expect(text).not.toContain(m.detail_play_button_replay({ episode: '10' }));
+	expect(text).not.toContain(m.detail_ep_held());
+}
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+/** The video sources' rollout switch in the state `on` names, and a
+ *  backend launched in it: no steps answer kept from another case is
+ *  taken again. */
+function switchState(on: boolean, name: string) {
+	factsSeen(`${name}-${on}-before`);
+	factsSeen(`${name}-${on}`);
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
+
+afterEach(() => {
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
+});
+
+for (const on of [false, true]) {
+	describe(`the show page's Play, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('names no episode from a question asked before the count, and asks none', async () => {
+			switchState(on, 'counted');
+			const show = serveShow(12, 10, 10);
+			app = mount(DetailPage, { target });
+			await until(() => placeholder() !== null, 'the placeholder');
+			// The details and the history row are in; the count is not.
+			await pause(100);
+			readsPlainPlay(placeholder());
+			expect(show.caps).toEqual([]);
+
+			show.releaseCount();
+			await until(() => playButton() !== null, 'the Play button');
+			await until(() => show.caps.length > 0, 'the question with the count');
+			await pause(50);
+			// The question asked with the count is out: Play waits for it.
+			readsPlainPlay(playButton());
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			expect(playButton()!.classList.contains('btn-held')).toBe(false);
+			expect(show.caps).toEqual([10]);
+
+			// A click meanwhile waits for the answer, and plays what it names.
+			playButton()!.click();
+			await pause(50);
+			expect(show.plays).toEqual([]);
+			show.releaseCounted();
+			await until(() => show.plays.length > 0, 'the play');
+			expect(show.plays).toEqual(['10']);
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_replay({ episode: '10' })),
+				'Play to name the replay'
+			);
+			expect(show.caps).toEqual([10]);
+		});
+	});
+}
