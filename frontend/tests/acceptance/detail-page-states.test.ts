@@ -474,19 +474,17 @@ describe('a show page with the video sources on', () => {
 		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10');
 	});
 
-	it('keeps the held mark on Play while where it goes is asked again', async () => {
+	it('names nothing, and marks nothing held, while where Play goes is asked in the other audio', async () => {
 		launchWithSources();
 		useBackend(() => elevenHeld(), { watched: 10 });
 		app = mount(DetailPage, { target });
 
 		const resume = m.detail_play_button_resume({ episode: '11' });
-		const play = () =>
-			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-				b.textContent?.includes(resume)
-			);
+		const play = () => target.querySelector<HTMLButtonElement>('button.btn-glass');
 		await vi.waitFor(() => expect(play()?.textContent).toContain(m.detail_ep_held()), {
 			timeout: 5000
 		});
+		expect(play()?.textContent).toContain(resume);
 		// The steps for the other audio do not answer yet.
 		let answerSteps = () => {};
 		const stepsGate = new Promise<void>((r) => (answerSteps = r));
@@ -507,8 +505,18 @@ describe('a show page with the video sources on', () => {
 		other.click();
 		await vi.waitFor(() => expect(stepsOut).toBeGreaterThan(0), { timeout: 5000 });
 		await new Promise((r) => setTimeout(r, 50));
-		expect(play()?.textContent).toContain(m.detail_ep_held());
+		// The answer Play had is the other audio's: while this audio's is
+		// out, Play reads a plain "Play", busy, and says nothing is held.
+		expect(play()?.textContent).toContain(m.detail_play_button_play());
+		expect(play()?.textContent).not.toContain(resume);
+		expect(play()?.textContent).not.toContain(m.detail_ep_held());
+		expect(play()?.getAttribute('aria-busy')).toBe('true');
 		answerSteps();
+		// This audio's answer names 11 again, held back here too.
+		await vi.waitFor(() => expect(play()?.textContent).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		expect(play()?.textContent).toContain(resume);
 	});
 
 	it("marks a film's Watch when the film cannot be played right now", async () => {
@@ -785,7 +793,7 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(held(3)).toBe(true), { timeout: 5000 });
 	});
 
-	it('keeps the held mark while the other audio is answered', async () => {
+	it('marks nothing held while the other audio is answered', async () => {
 		launchWithSources();
 		let answerDub = () => {};
 		const dubGate = new Promise<void>((r) => (answerDub = r));
@@ -813,11 +821,20 @@ describe('a show page with the video sources on', () => {
 				).toBe(true),
 			{ timeout: 5000 }
 		);
+		// The mark was worked out from the other audio's row and answer:
+		// while this audio's are out, Play names nothing and marks
+		// nothing held.
 		for (const wait of [20, 100, 300]) {
 			await new Promise((r) => setTimeout(r, wait));
-			expect(actionsText(), `after ${wait} ms`).toContain(m.detail_ep_held());
+			expect(actionsText(), `after ${wait} ms`).not.toContain(m.detail_ep_held());
+			expect(actionsText(), `after ${wait} ms`).not.toContain(
+				m.detail_play_button_resume({ episode: '11' })
+			);
 		}
 		answerDub();
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
 	});
 
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
