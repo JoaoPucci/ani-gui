@@ -330,6 +330,11 @@ describe('createLookBook', () => {
 			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text }))
 				.instant
 		).toBe(true);
+		// Its details read again and not yet in: it still names the
+		// episode it was answered with.
+		const reread = book.look('a', 'a|1', inputs({ match: ref('1'), text }));
+		expect(reread.look).toEqual(before.look);
+		expect(reread.text).toEqual(text);
 	});
 
 	it('keeps a remembered look the live match agrees with', () => {
