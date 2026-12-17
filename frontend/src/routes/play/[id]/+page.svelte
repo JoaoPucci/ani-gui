@@ -3365,6 +3365,7 @@
 		};
 	});
 	async function onOpenExternal() {
+		if (!handoffTakes(externalBusy)) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3444,6 +3445,7 @@
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
 	async function onSyncplay() {
+		if (!handoffTakes(syncplayBusy)) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3523,7 +3525,10 @@
 		// Same pending guard as switches/tiles: with airing still in
 		// flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
-		if (!detail || airingIsPending) return;
+		// And, like every entry that hands the episode on screen
+		// elsewhere, none while a switch is replacing that episode
+		// ($lib/play/handoff-open).
+		if (!detail || airingIsPending || !handoffTakes(false)) return;
 		const mode = audio;
 		downloadArgs = buildDownloadArgs({
 			detail,
@@ -4102,6 +4107,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
+											disabled={!handoffTakes(false)}
 											onclick={() => {
 												closePcMenu();
 												onDownload();
@@ -4247,7 +4253,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={syncplayBusy}
+											disabled={!handoffTakes(syncplayBusy)}
 											onclick={() => {
 												closePcMenu();
 												void onSyncplay();
@@ -4676,7 +4682,7 @@
 											closeMore();
 											onDownload();
 										}}
-										disabled={switchBusy}
+										disabled={!handoffTakes(false)}
 									>
 										<svg
 											class="more-icon"
@@ -4708,7 +4714,7 @@
 										type="button"
 										class="more-item"
 										role="menuitem"
-										disabled={syncplayBusy}
+										disabled={!handoffTakes(syncplayBusy)}
 										onclick={() => {
 											closeMore();
 											void onSyncplay();
@@ -6120,10 +6126,16 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.pc-menu-item:hover,
+	.pc-menu-item:hover:not(:disabled),
 	.pc-menu-item:focus-visible {
 		background: rgba(255, 255, 255, 0.1);
 		outline: none;
+	}
+	/* Greyed as the ⋯ menu's items are: Watch together and Download
+	   wait out an episode switch ($lib/play/handoff-open). */
+	.pc-menu-item:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.pc-menu-item svg {
 		flex-shrink: 0;
