@@ -18,6 +18,7 @@
 
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { AskedLater } from '$lib/availability/steps-later';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { continueAsk } from './continue-ask';
 import { stepsCapOf } from './resume-asks';
@@ -32,27 +33,44 @@ export interface RowAskDeps {
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 	modeOf?: (kitsuId: string) => string | null;
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
+	/** Aborted as the page goes. Given, a row's ask that failed is asked
+	 *  again after the longer pauses a page's questions are
+	 *  ($lib/availability/steps-later), until it is answered, a later
+	 *  ask for the row replaces it, or the page has gone. */
+	signal?: AbortSignal;
 }
 
 /** Asks where a row's card goes, and hands `then` the pages for it.
- *  `then` is not called when the backend could not answer, nor for an
- *  answer that lands after one to a later ask for the same row: each
- *  row's asks are taken in the order they were made. */
-export function createRowAsks(
-	deps: RowAskDeps
-): (
+ *  `then` is not called when the backend could not answer (the ask is
+ *  then asked again later, given a `signal`), nor for an answer that
+ *  lands after one to a later ask for the same row: each row's asks are
+ *  taken in the order they were made. */
+/** One ask for a row's card. */
+type RowAsk = (
 	entryId: string,
 	entry: Pick<HistoryEntry, 'ep_no'>,
 	match: KitsuAnimeRef,
 	playableCount: number | null,
 	then: (t: RowTarget) => void
-) => void {
+) => void;
+
+export function createRowAsks(deps: RowAskDeps): RowAsk {
 	// The asks, numbered; each row's latest one answered so far, a
 	// failure included: an answer to an older one, landing after it, is
 	// for the row as it no longer reads.
 	let calls = 0;
 	const answered = new Map<string, number>();
-	return (entryId, entry, match, playableCount, then) => {
+	// Each row's latest ask, how to ask it again, and what asks it again
+	// once it failed.
+	const latest = new Map<string, number>();
+	const again = new Map<string, () => void>();
+	const later = new Map<string, AskedLater>();
+	const laterFor = (entryId: string, signal: AbortSignal): AskedLater => {
+		let asked = later.get(entryId);
+		if (!asked) later.set(entryId, (asked = new AskedLater(() => again.get(entryId)?.(), signal)));
+		return asked;
+	};
+	const ask: RowAsk = (entryId, entry, match, playableCount, then) => {
 		const raise = (cap: number | null) => stepsCapOf(deps.stepsCap, match.id, cap);
 		const counted = raise(playableCount ?? match.episode_count ?? null);
 		const cap = resumeCap(
@@ -62,6 +80,7 @@ export function createRowAsks(
 			raise
 		);
 		const call = ++calls;
+		latest.set(entryId, call);
 		void deps
 			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf)])
 			.then(
@@ -71,8 +90,17 @@ export function createRowAsks(
 			.then((nextEpisode) => {
 				if ((answered.get(entryId) ?? 0) > call) return;
 				answered.set(entryId, call);
+				// Failed, it is asked again later while it stays the row's
+				// latest ask; answered, nothing is.
+				if (nextEpisode === undefined)
+					again.set(entryId, () => {
+						if (latest.get(entryId) === call) ask(entryId, entry, match, playableCount, then);
+					});
+				else again.delete(entryId);
+				if (deps.signal) laterFor(entryId, deps.signal).settled(nextEpisode === undefined);
 				if (nextEpisode === undefined) return;
 				then(rowTarget(match.id, nextEpisode, { counted, cap }));
 			});
 	};
+	return ask;
 }
