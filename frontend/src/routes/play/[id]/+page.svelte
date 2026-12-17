@@ -6173,7 +6173,6 @@
 	   wait out an episode switch ($lib/play/handoff-open). */
 	.pc-menu-item:disabled {
 		opacity: 0.5;
-		cursor: not-allowed;
 	}
 	.pc-menu-item svg {
 		flex-shrink: 0;

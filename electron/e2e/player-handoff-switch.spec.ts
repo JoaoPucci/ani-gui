@@ -188,6 +188,7 @@ test('Watch together is greyed out while the player switches episodes, and hands
 			const item = watchTogether(menu);
 			await expect(item).toBeDisabled();
 			await expect(item).toHaveCSS('opacity', '0.5');
+			await expect(item).toHaveCSS('cursor', 'not-allowed');
 			// A pointer on it draws no hover: it is not something to press.
 			const letGo = await holdHover(page, item);
 			expect(await settledBackground(item)).toBe('rgba(0, 0, 0, 0)');
@@ -211,6 +212,7 @@ test('Watch together is greyed out while the player switches episodes, and hands
 		const item = watchTogether(playerMenu);
 		await expect(item).toBeEnabled();
 		await expect(item).toHaveCSS('opacity', '1');
+		await expect(item).toHaveCSS('cursor', 'pointer');
 		// The hover held above is one the menu draws on an item it takes
 		// a press on.
 		const letGo = await holdHover(page, item);
