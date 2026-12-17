@@ -1868,27 +1868,37 @@ export function checkAvailability(
 		signal?: AbortSignal;
 		onRefill?: (answer: PageAvailability) => void;
 		onRefillEnd?: () => void;
+		/** Told when the request leaves the probes' limiter for the
+		 *  backend, each time it does. */
+		onSent?: () => void;
 	} = {}
 ): Promise<PageAvailability> {
 	const signal = opts.signal ?? probeScope.signal();
 	return checkOffered(
 		args,
 		{ signal, onRefill: opts.onRefill, onRefillEnd: opts.onRefillEnd },
-		{ post: postAvailability, waiter: refillWaiter, kinds: VERSION_KINDS }
+		{
+			post: (a, s) => postAvailability(a, s, opts.onSent),
+			waiter: refillWaiter,
+			kinds: VERSION_KINDS
+		}
 	);
 }
 
 /** POST the check, in the probes' lane and under their limiter. */
 function postAvailability(
 	args: AvailabilityArgs,
-	signal: AbortSignal
+	signal: AbortSignal,
+	onSent?: () => void
 ): Promise<Served<AvailabilityResponse | ShowOffer>> {
 	return probeLimiter.run(
-		(s) =>
-			postJsonServed<AvailabilityResponse | ShowOffer>('/api/availability', args, {
+		(s) => {
+			onSent?.();
+			return postJsonServed<AvailabilityResponse | ShowOffer>('/api/availability', args, {
 				lane: 'probe',
 				signal: s
-			}),
+			});
+		},
 		{ background: args.background === true, signal }
 	);
 }

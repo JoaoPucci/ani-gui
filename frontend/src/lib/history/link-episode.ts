@@ -91,36 +91,26 @@ export class OfferEpisode {
 		return this.now(null) === undefined ? asked : undefined;
 	}
 
-	/** {@link now} as the picker's words draw it: while the answer to
-	 *  the question asked now lapsed and is asked again, the last one
-	 *  ($lib/availability/steps-book `shown`); none once that fails, as
-	 *  when the backend cannot be asked, nor for an answer to a question
-	 *  no longer asked. What an action reads stays {@link now}. */
-	#drawn(shown: Shown): number | undefined {
-		if (shown !== null) return this.now(shown);
-		return this.#steps.shown('offer')?.resume.episode;
-	}
-
-	/** The video {@link now} starts for `offer`, as the picker's words
-	 *  draw it ({@link #drawn}), its last episode as the surface reads it
-	 *  (`lastOf`, $lib/history/link-unit): its range and last episode
-	 *  when it holds several, none otherwise, with no offer or while no
-	 *  episode is drawn. */
+	/** The video {@link now} starts for `offer` (none from an answer that
+	 *  lapsed while it is asked again, as no page draws one), its last
+	 *  episode as the surface reads it (`lastOf`, $lib/history/link-unit):
+	 *  its range and last episode when it holds several, none otherwise,
+	 *  with no offer or while no episode is drawn. */
 	unit(
 		offer: LinkOffer | null,
 		shown: Shown,
 		lastOf?: (kitsuId: string, episode: number) => number | null
 	): PickerUnit {
-		const episode = offer ? this.#drawn(shown) : undefined;
+		const episode = offer ? this.now(shown) : undefined;
 		const last =
 			offer && episode !== undefined && lastOf ? lastOf(offer.current.id, episode) : null;
 		return pickerUnit(episode, last);
 	}
 
-	/** {@link now} as the picker names it ({@link #drawn}): empty while
-	 *  no answer is in, or when the surface could not say. */
+	/** {@link now} as the picker names it: empty while no answer is in,
+	 *  or when the surface could not say. */
 	label(shown: Shown): string {
-		const episode = this.#drawn(shown);
+		const episode = this.now(shown);
 		return episode === undefined ? '' : String(episode);
 	}
 

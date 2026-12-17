@@ -20,6 +20,8 @@ import { isSession } from './session-contract';
 import { forgetAnswers } from '../../src/lib/watch-order/session-memo';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
+import { sessionLooks } from '../../src/lib/history/look-book';
+import { sessionAnswers, sessionFloors } from '../../src/lib/history/airing-answers';
 import { __resetSettingsWritesForTests } from '../../src/lib/settings/write-chain';
 import { __resetPendingWritesForTests } from '../../src/lib/settings/pending-writes';
 import { candidates, cardLines, verdict } from '../../src/test/link-rules-fake';
@@ -619,6 +621,16 @@ beforeEach(() => {
 // are a scenario's own: one left by an earlier scenario would make a
 // guessed surface ask where this one expects nothing.
 beforeEach(() => __resetGuessPlaysForTests());
+
+// What Home keeps between its visits for the run ($lib/history/look-book
+// `sessionLooks`, $lib/history/airing-answers) is a scenario's own: a
+// card remembered, or a schedule read, by an earlier scenario would draw
+// this one's card at once where it expects it to wait.
+beforeEach(() => {
+	sessionLooks.clear();
+	sessionAnswers.clear();
+	sessionFloors.clear();
+});
 
 // The Settings pages' writes are one chain for the run
 // ($lib/settings/write-chain): a write an earlier scenario left out

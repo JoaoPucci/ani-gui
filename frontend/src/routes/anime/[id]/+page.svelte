@@ -89,6 +89,7 @@
 		type AvailabilityPatch
 	} from '$lib/detail/availability-writeback';
 	import { startAvailabilityLookup } from '$lib/detail/availability-lookup';
+	import { CheckedRows } from '$lib/history/checked-rows.svelte';
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
@@ -251,6 +252,16 @@
 	// playableEpisodeCount is still null would treat the cap as
 	// unbounded and resolve aired-but-uncatalogued padded tiles.
 	let availabilityResolved = $state(false);
+	// The lookup's check, out for at most a bound from when it is sent
+	// ($lib/history/checked-rows.svelte, its one row the page's lookup).
+	// Past the bound Play says it could not check, and a press asks again.
+	const lookupCheck = new CheckedRows();
+	const LOOKUP = 'lookup';
+	onDestroy(() => lookupCheck.end());
+	/** Whether the lookup has been out past its bound, and is still. */
+	const lookupGivenUp = $derived(lookupCheck.givenUp(LOOKUP));
+	// Bumped to ask the lookup again.
+	let lookupRun = $state(0);
 	// Whether the show's answer is all in: answered, and any reading
 	// behind the answer read once more or given up
 	// ($lib/detail/availability-lookup). A jump's aim waits for it.
@@ -1086,12 +1097,13 @@
 	$effect(() => {
 		const d = detail;
 		const mode = availabilityMode;
+		void lookupRun;
 		if (!d || isMusicSubtype(d.subtype)) return;
 		// Untracked below the two reads above: opening the writeback
 		// ticket reads the context, the context reads `config`, and that
 		// would put the effect back on `config`'s identity instead of on
 		// the mode it resolves to.
-		return untrack(() =>
+		const cancel = untrack(() =>
 			startAvailabilityLookup(
 				{
 					title: d.canonical_title,
@@ -1113,13 +1125,21 @@
 						// it answered ends the jump that waited on it.
 						if (!r && availabilityResolved) jumpAim = null;
 						availabilityResolved = r;
+						if (r) lookupCheck.mark(LOOKUP);
+						else lookupCheck.forget(LOOKUP);
 						if (r) resumeRefresh.resolved();
 						else resumeRefresh.unresolved();
 					},
-					setListed: (l) => (warmListed = l)
+					setListed: (l) => (warmListed = l),
+					// Bounded from its sending, as a Continue card's check is.
+					onSent: () => lookupCheck.start(LOOKUP)
 				}
 			)
 		);
+		return () => {
+			cancel();
+			lookupCheck.forget(LOOKUP);
+		};
 	});
 
 	// The resume row read again once the lookup answered: it paid for
@@ -1821,17 +1841,18 @@
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
 	 *  from the resume entry and the backend's answer, and a plain
 	 *  "Play" while either is not in or the answer could not be had. */
-	// Named only from the answer to the question the page holds now, or
-	// while that answer lapsed and the same question is asked again, the
-	// one it had: while a question with other inputs is out (another
-	// audio, count or history row), Play reads a plain "Play", busy, and
-	// names nothing from the answer before ($lib/availability/steps-book
-	// `shown`).
+	// Named only from the answer to the question the page holds now:
+	// while a question is out, one with other inputs (another audio,
+	// count or history row) or the same one asked again because its
+	// answer lapsed, Play reads a plain "Play", busy, and names nothing
+	// from the answer before ($lib/availability/steps-book `now`).
 	const playState = $derived(
 		computePlayLabel({
 			isSingleVideo: singleVideo,
 			resumeEntry,
-			defaultEpisode: pageSteps.shown('page')?.resume.episode ?? null,
+			// Nothing from an answer that lapsed while it is asked again:
+			// that question may not give it again.
+			defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
 			// Past its short waits, the question could not be asked: Play
 			// says it could not check, naming no episode.
 			unanswered: pageSteps.failed(),
@@ -2342,6 +2363,25 @@
 							aria-label={m.detail_actions_aria_label()}
 						>
 							{#if cta === 'loading'}
+								{#if lookupGivenUp}
+									<!-- The page's check of the show has been out past its
+									     bound: Play says it could not check, naming no
+									     episode, and a press asks again. -->
+									<button
+										type="button"
+										class="btn btn-glass btn-held"
+										style:--btn-glow="var(--accent)"
+										onclick={() => (lookupRun += 1)}
+									>
+										<span aria-hidden="true">▸</span>
+										<span class="play-words">
+											<span>{playText}</span>
+											<span class="play-held"
+												>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
+											>
+										</span>
+									</button>
+								{/if}
 								<!-- Busy is said here, around the placeholders alone: the
 								     list editor beside them is a live control while they
 								     wait. The group is laid out as if it were not there, so
@@ -2352,26 +2392,28 @@
 									aria-label={m.detail_actions_loading_aria_label()}
 									aria-busy="true"
 								>
-									<span class="btn action-skel" aria-hidden="true">
-										<span aria-hidden="true">▸</span>
-										{#if playHeld}
-											<span class="play-words">
+									{#if !lookupGivenUp}
+										<span class="btn action-skel" aria-hidden="true">
+											<span aria-hidden="true">▸</span>
+											{#if playHeld}
+												<span class="play-words">
+													<span>{playText}</span>
+													<span class="play-held"
+														>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
+													>
+												</span>
+											{:else if playUnchecked}
+												<span class="play-words">
+													<span>{playText}</span>
+													<span class="play-held"
+														>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
+													>
+												</span>
+											{:else}
 												<span>{playText}</span>
-												<span class="play-held"
-													>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
-												>
-											</span>
-										{:else if playUnchecked}
-											<span class="play-words">
-												<span>{playText}</span>
-												<span class="play-held"
-													>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
-												>
-											</span>
-										{:else}
-											<span>{playText}</span>
-										{/if}
-									</span>
+											{/if}
+										</span>
+									{/if}
 									<span class="btn action-skel" aria-hidden="true">
 										<span aria-hidden="true">↓</span>
 										<span>{m.detail_download_button()}</span>

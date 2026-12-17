@@ -8,10 +8,15 @@ import {
 	type OpenCardLinkDeps
 } from './open-card-link';
 
-function world(check: CardCheck | (() => Promise<CardCheck>), busy = () => false) {
+function world(
+	check: CardCheck | (() => Promise<CardCheck>),
+	busy = () => false,
+	present = () => true
+) {
 	const log: string[] = [];
 	const deps: OpenCardLinkDeps = {
 		busy,
+		present,
 		dismissFailure: () => log.push('dismiss'),
 		stillGuessed: async (row, matchId) => {
 			log.push(`check:${row}:${matchId}`);
@@ -120,6 +125,55 @@ describe('openCardLink', () => {
 		);
 		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
 		expect(log).not.toContain('start:3');
+	});
+
+	it('says nothing of a check that could not be read when a remove or clear began meanwhile', async () => {
+		let busy = false;
+		const { deps, log } = world(
+			async () => {
+				busy = true;
+				return 'unread';
+			},
+			() => busy
+		);
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
+
+	// A remove or Clear history that began and landed while the opening
+	// waited leaves nothing busy: the card is gone, and nothing opens or
+	// is said for it.
+	it('opens nothing, and says nothing, for a card already gone', async () => {
+		const { deps, log } = world(true, undefined, () => false);
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('gone');
+		expect(log).toEqual([]);
+	});
+
+	for (const check of [true, 'unread'] as const) {
+		it(`opens nothing, and says nothing, for a card removed while its check was out (${check})`, async () => {
+			let present = true;
+			const { deps, log } = world(
+				async () => {
+					present = false;
+					return check;
+				},
+				undefined,
+				() => present
+			);
+			expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('gone');
+			expect(log).toEqual(['dismiss', 'check:row-1:42']);
+		});
+	}
+
+	it('opens nothing for a card removed while the episode it names was read', async () => {
+		let present = true;
+		const { deps, log } = world(true, undefined, () => present);
+		const episode = async () => {
+			present = false;
+			return 3;
+		};
+		expect(await openCardLink('row-1', '42', episode, deps)).toBe('gone');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
 	});
 });
 

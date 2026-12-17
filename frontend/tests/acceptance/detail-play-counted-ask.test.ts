@@ -386,11 +386,12 @@ for (const on of [false, true]) {
 			expect(show.caps).toEqual([10]);
 		});
 
-		it('keeps naming the episode while the same question is asked again', async () => {
+		it('names no episode while the same question is asked again, and names it once answered', async () => {
 			// With the switch on, the answer says when to ask again (it read
 			// something that lapses), and the page asks the same question
-			// again then: Play keeps the answer it has, as it is still the
-			// answer to that question. With the switch off nothing lapses.
+			// again then: Play draws nothing from the lapsed answer, which
+			// that question may not give again, and reads a plain "Play",
+			// busy, until it is answered. With the switch off nothing lapses.
 			switchState(on, 'again');
 			const show = serveShow(12, 12, 10);
 			show.releaseCount();
@@ -416,8 +417,18 @@ for (const on of [false, true]) {
 			);
 			// Past the second the answer holds for.
 			await pause(1500);
-			if (on) expect(asked).toBe(2);
-			expect(words(playButton())).toContain(m.detail_play_button_resume({ episode: '11' }));
+			if (!on) {
+				expect(words(playButton())).toContain(m.detail_play_button_resume({ episode: '11' }));
+				return;
+			}
+			expect(asked).toBe(2);
+			readsPlainPlay(playButton());
+			expect(playButton()!.getAttribute('aria-busy')).toBe('true');
+			releaseAgain();
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_resume({ episode: '11' })),
+				'Play to name episode 11 again'
+			);
 		});
 
 		it("names no episode from the other audio's answer while the new audio's is out", async () => {

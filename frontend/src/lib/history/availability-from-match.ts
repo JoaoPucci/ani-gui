@@ -23,15 +23,17 @@ import {
 export function makeFetchAvailability(
 	checkAvailabilityFn: (
 		args: AvailabilityArgs,
-		opts?: { signal?: AbortSignal }
+		opts?: { signal?: AbortSignal; onSent?: () => void }
 	) => Promise<AvailabilityResponse>,
 	opts?: { background: boolean; bypassCache?: boolean }
 ): (
 	match: KitsuAnimeRef,
 	mode: 'sub' | 'dub',
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	/** Told when the check's request is sent. */
+	onSent?: () => void
 ) => Promise<AvailabilityResponse> {
-	return (match, mode, signal) => {
+	return (match, mode, signal, onSent) => {
 		const args: AvailabilityArgs = {
 			title: match.canonical_title,
 			mode,
@@ -53,7 +55,11 @@ export function makeFetchAvailability(
 		if (opts?.bypassCache === true) args.bypass_cache = true;
 		// The caller's page, when it names one; otherwise the probe
 		// takes the page it is asked on.
-		return signal ? checkAvailabilityFn(args, { signal }) : checkAvailabilityFn(args);
+		if (!signal && !onSent) return checkAvailabilityFn(args);
+		return checkAvailabilityFn(args, {
+			...(signal ? { signal } : {}),
+			...(onSent ? { onSent } : {})
+		});
 	};
 }
 
@@ -70,8 +76,8 @@ export function makeKeptFetchAvailability(
 	opts?: Parameters<typeof makeFetchAvailability>[1]
 ): ReturnType<typeof makeFetchAvailability> {
 	const fetch = makeFetchAvailability(checkAvailabilityFn, opts);
-	return async (match, mode, signal) => {
-		const answer = await fetch(match, mode, signal);
+	return async (match, mode, signal, onSent) => {
+		const answer = await fetch(match, mode, signal, onSent);
 		keep(match.id, answer);
 		return answer;
 	};

@@ -238,16 +238,45 @@ const button = (label: string, within: ParentNode = target) =>
 const toastWith = (message: string) => toastStore.items.find((t) => t.message === message);
 
 /** `holding`: the first load's requests the case holds on purpose. */
-async function openHome(holding?: (f: PageFetch) => boolean) {
+/** Home, its cards drawn. A card whose check `holding` holds names
+ *  nothing yet ($lib/history/checked-rows.svelte): `waiting` names its
+ *  row, or rows, each waited for as a matched card. */
+async function openHome(holding?: (f: PageFetch) => boolean, waiting?: string | string[]) {
 	app = mount(HomePage, { target });
+	const drawn = (row: string, title: string) =>
+		[waiting].flat().includes(row)
+			? cell(row)?.querySelector('button.resume-card') != null
+			: showLine(row).includes(title);
 	await until(
 		() =>
-			showLine(BC_CARD).includes(BC_GUESS_TITLE) &&
-			showLine(JOJO_CARD).includes(JOJO_GUESS_TITLE) &&
-			showLine(KNOWN).includes('Gintama'),
+			drawn(BC_CARD, BC_GUESS_TITLE) &&
+			drawn(JOJO_CARD, JOJO_GUESS_TITLE) &&
+			drawn(KNOWN, 'Gintama'),
 		'the Continue cards'
 	);
 	await settle(holding);
+}
+
+/** Link `row`'s card to `title` from the picker its failed resume
+ *  offers: the way to link a card whose check is still out, as its pill
+ *  waits for that check ($lib/history/checked-rows.svelte). The click
+ *  reads the show's count on its own. */
+async function linkFromFailedResume(row: string, title: string) {
+	const before = FakeEventSource.instances.length;
+	cell(row)!.querySelector<HTMLButtonElement>('.resume-card')!.click();
+	await until(() => FakeEventSource.instances.length > before, 'the resume play stream');
+	FakeEventSource.instances
+		.at(-1)!
+		.dispatch('error', JSON.stringify({ kind: 'no_results', message: 'not found' }));
+	await until(
+		() => target.querySelector('[role="alertdialog"]') !== null,
+		'the failed resume overlay'
+	);
+	const overlay = target.querySelector<HTMLElement>('[role="alertdialog"]')!;
+	await until(() => button(m.home_link_pick_button(), overlay) !== null, 'the pick button');
+	button(m.home_link_pick_button(), overlay)!.click();
+	await until(() => dialog()?.open === true, 'the picker');
+	await pickAndLink(title);
 }
 
 async function pickAndLink(title: string) {
@@ -431,6 +460,174 @@ describe("a guessed Continue card's pill", () => {
 			'the 2012 row as the 2012 series'
 		);
 	});
+});
+
+describe('a card linked while no check of its former show has answered', () => {
+	// The background check of JoJo's guess never answers, and the card's
+	// click cannot read the count either: the card has had no check when
+	// it is linked from its failed resume. The link sends the OVA's own
+	// check ($lib/history/linked-check), and the card names its episode
+	// as the OVA once that lands.
+	beforeEach(() => {
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { kitsu_id, background } = (await request.json()) as {
+					kitsu_id?: string;
+					background?: boolean;
+				};
+				if (kitsu_id === JOJO_GUESS) {
+					if (background !== false) await new Promise<never>(() => {});
+					return errorAnswer(500);
+				}
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: 26 })
+				);
+			})
+		);
+	});
+
+	it('names its episode once linked', async () => {
+		await openHome(probeFor(JOJO_GUESS), JOJO_CARD);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+		await until(
+			() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE),
+			'the card as the OVA, naming its episode'
+		);
+	});
+});
+
+describe('a card linked on Home, checked for the show it is linked to', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`names no episode until the linked show's probe lands, sent once for the link, with the switch ${on ? 'on' : 'off'}`, async () => {
+			factsSeen(`linked-check-${on}-before`);
+			factsSeen(`linked-check-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			// The guess's check never lands; its click reads no count. The
+			// linked show's probe is held until `release`.
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			const linkedProbes: { background: boolean | undefined; linked: boolean }[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+					const { kitsu_id, background } = (await request.json()) as {
+						kitsu_id?: string;
+						background?: boolean;
+					};
+					if (kitsu_id === JOJO_GUESS) {
+						if (background !== false) await new Promise<never>(() => {});
+						return errorAnswer(500);
+					}
+					if (kitsu_id === JOJO_RIGHT) {
+						const linked = backend.linkCalls.length > 0;
+						linkedProbes.push({ background, linked });
+						if (linked) await held;
+					}
+					return HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: true, episode_count: 26 })
+					);
+				})
+			);
+			const ep2 = m.home_resume_episode_label({ episode: 2 });
+			const card = () => cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('button.resume-card')!;
+			await openHome(probeFor(JOJO_GUESS), JOJO_CARD);
+			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+			await until(() => linkedProbes.some((p) => p.linked), "the linked show's probe");
+			await new Promise((r) => setTimeout(r, 100));
+			// Drawn as the linked show, waiting for its check: its artwork
+			// and name, never a skeleton, and no episode.
+			expect(card().textContent).not.toContain(ep2);
+			expect(card().getAttribute('aria-busy')).toBe('true');
+			expect(showLine(JOJO_CARD)).toContain(JOJO_RIGHT_TITLE);
+			expect(card().querySelector('.resume-line-skeleton')).toBeNull();
+			expect(card().querySelector('.resume-poster')?.getAttribute('data-look')).not.toBe('pending');
+			expect(card().textContent).not.toContain(m.detail_play_unchecked());
+			release();
+			await until(() => card().textContent?.includes(ep2) ?? false, 'the card naming episode 2');
+			await settle(probeFor(JOJO_GUESS));
+			// The ordinary probe, sent once for the link.
+			expect(linkedProbes.filter((p) => p.linked)).toEqual([{ background: true, linked: true }]);
+		});
+	}
+});
+
+describe('a card linked on Home to a show still airing', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`never names the show it was linked away from while the linked show's schedule is read, with the switch ${on ? 'on' : 'off'}`, async () => {
+			factsSeen(`linked-airing-${on}-before`);
+			factsSeen(`linked-airing-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			const airingRight = { ...show(JOJO_RIGHT), status: 'current' };
+			// The linked show's schedule is held until `release`.
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			let scheduleAsked = false;
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+					HttpResponse.json<KitsuAnimeRef>(
+						String(params.id) === JOJO_RIGHT ? airingRight : show(String(params.id))
+					)
+				),
+				http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+					const { query } = (await request.clone().json()) as { query: string };
+					if (query.includes('2000'))
+						return HttpResponse.json<KitsuAnimeRef[]>([airingRight, show(JOJO_GUESS)]);
+					return undefined;
+				}),
+				http.get(`${API_BASE}/api/kitsu/airing/:id`, async ({ params }) => {
+					if (String(params.id) !== JOJO_RIGHT) return undefined;
+					scheduleAsked = true;
+					await held;
+					return HttpResponse.json<AiringStatus>({
+						aired: 13,
+						next_episode: null,
+						next_airing_at: null,
+						upcoming: []
+					});
+				})
+			);
+			await openHome(undefined, JOJO_CARD);
+			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+			await until(() => scheduleAsked, "the linked show's schedule asked");
+			// Matched to the linked show, its schedule out: never the
+			// former show's name.
+			const shown: string[] = [];
+			for (let i = 0; i < 40; i++) {
+				shown.push(showLine(JOJO_CARD));
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			release();
+			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+			// Drawn as a card still being matched throughout: neither show
+			// named. The former show's name, or the linked show's drawn
+			// with no wait for its schedule, fails it.
+			expect([...new Set(shown)]).toEqual(['']);
+		});
+	}
 });
 
 describe("a guessed card's pill, where the card's Continue goes cannot be asked", () => {
@@ -953,8 +1150,8 @@ describe("a link forgets what Home kept for the card's former show", () => {
 
 describe("a probe still on its way for the card's former show", () => {
 	// The first load's availability probe for JoJo's guess is held: the
-	// card is drawn and takes its pill from the match alone, so the user
-	// can link it before the probe answers.
+	// card is drawn from the match alone, and the user can link it from
+	// its failed resume before the probe answers.
 	let answerProbe: () => void = () => {};
 	beforeEach(() => {
 		const answered = new Promise<void>((resolve) => {
@@ -962,8 +1159,11 @@ describe("a probe still on its way for the card's former show", () => {
 		});
 		server.use(
 			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
-				const { kitsu_id } = (await request.json()) as { kitsu_id?: string };
-				if (kitsu_id === JOJO_GUESS) await answered;
+				const { kitsu_id, background } = (await request.json()) as {
+					kitsu_id?: string;
+					background?: boolean;
+				};
+				if (kitsu_id === JOJO_GUESS && background !== false) await answered;
 				return HttpResponse.json<AvailabilityResponse>(
 					availabilityAnswer({ available: true, episode_count: 26 })
 				);
@@ -972,17 +1172,16 @@ describe("a probe still on its way for the card's former show", () => {
 	});
 
 	it('lands without putting the guess back on the linked card', async () => {
-		await openHome(probeFor(JOJO_GUESS));
-		pill(JOJO_CARD)!.click();
-		await until(() => dialog()?.open === true, 'the picker');
-		await pickAndLink(JOJO_RIGHT_TITLE);
+		await openHome(probeFor(JOJO_GUESS), JOJO_CARD);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
 		await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 		answerProbe();
 		await settle();
 		expect(showLine(JOJO_CARD)).toContain(JOJO_RIGHT_TITLE);
 		// Its next resume is a play of the OVA.
+		const before = FakeEventSource.instances.length;
 		cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('.resume-card')!.click();
-		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
+		await until(() => FakeEventSource.instances.length > before, 'the resume play stream');
 		const url = new URL(FakeEventSource.instances.at(-1)!.url, 'http://x');
 		expect(url.searchParams.get('kitsu_id')).toBe(JOJO_RIGHT);
 	});
@@ -1042,7 +1241,9 @@ describe("the cap retry for a card's former show", () => {
 	});
 
 	it('asks nothing more about the guess once the card is linked, and keeps the linked cap', async () => {
-		await openHome(probeFor(BC_GUESS, KNOWN_ID));
+		// Black Clover's and Gintama's checks are held: their cards wait,
+		// naming nothing yet.
+		await openHome(probeFor(BC_GUESS, KNOWN_ID), [BC_CARD, KNOWN]);
 		expect(probesSent(JOJO_GUESS)).toBe(1);
 		pill(JOJO_CARD)!.click();
 		await until(() => dialog()?.open === true, 'the picker');
@@ -1085,7 +1286,7 @@ describe('a guessed card whose resume is running', () => {
 describe('a card linked while its first probe waits in the queue', () => {
 	// Four rows of a recorded show take the four probe slots first and
 	// hold them; JoJo's card, matched by a slower title search, waits in
-	// the queue behind them, and is linked there.
+	// the queue behind them, and is linked there, from its failed resume.
 	let releaseSlots: () => void = () => {};
 	beforeEach(() => {
 		backend.rows = [
@@ -1120,9 +1321,7 @@ describe('a card linked while its first probe waits in the queue', () => {
 	it('is not probed for its former show once a slot frees', async () => {
 		app = mount(HomePage, { target });
 		await until(() => pill(JOJO_CARD) !== null, 'the JoJo card and its pill');
-		pill(JOJO_CARD)!.click();
-		await until(() => dialog()?.open === true, 'the picker');
-		await pickAndLink(JOJO_RIGHT_TITLE);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
 		await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 		const asked = probesSent(JOJO_GUESS);
 		// The slots free as the held probes answer, and a probe still
@@ -1262,6 +1461,60 @@ describe('the picker while Clear history runs', () => {
 		expect(dialog()?.open).not.toBe(true);
 	});
 
+	/** The pill's check of BC's card, held until `release`, then failing:
+	 *  where the card's line stands could not be read. */
+	function heldFailingCheck() {
+		let release: () => void = () => {};
+		let asked = false;
+		const read = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		server.use(
+			http.get(`${API_BASE}/api/history`, async () => {
+				asked = true;
+				await read;
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		return { release: () => release(), asked: () => asked };
+	}
+
+	async function confirmClear() {
+		button(m.home_clear_history_action())!.click();
+		await until(() => button(m.home_clear_confirm_button()) !== null, 'the confirm dialog');
+		button(m.home_clear_confirm_button())!.click();
+		await until(() => clearAsked, 'the clear');
+	}
+
+	it('says nothing of a check that failed once the clear it waited through has landed', async () => {
+		await openHome();
+		const check = heldFailingCheck();
+		pill(BC_CARD)!.click();
+		await until(check.asked, "the pill's check");
+		await confirmClear();
+		releaseClear();
+		await until(() => cell(BC_CARD) === null, 'the cards cleared');
+		check.release();
+		await settle();
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+		expect(dialog()?.open).not.toBe(true);
+	});
+
+	it('says nothing of a check that failed while a clear is running', async () => {
+		await openHome();
+		const check = heldFailingCheck();
+		pill(BC_CARD)!.click();
+		await until(check.asked, "the pill's check");
+		await confirmClear();
+		check.release();
+		await settle(clearing);
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+		releaseClear();
+		await until(() => cell(BC_CARD) === null, 'the cards cleared');
+		await settle();
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+	});
+
 	it('is not opened from a pill until the clear has answered', async () => {
 		await openHome();
 		button(m.home_clear_history_action())!.click();
@@ -1376,7 +1629,8 @@ describe('a resume clicked while a later answer is still matching the card', () 
 	// detail held), it still shows the OVA and is clicked: the click
 	// resumes the OVA, whose cap lookup (held too) answers 1 only once
 	// the card is the series. That cap is the OVA's: the series' next
-	// resume must not replay episode 1 because of it.
+	// resume must not replay episode 1 because of it. The OVA's own
+	// check finds no count, so the click looks the cap up.
 	let holdDetail = false;
 	let releaseDetail: () => void = () => {};
 	let releaseLookup: () => void = () => {};
@@ -1405,6 +1659,10 @@ describe('a resume clicked while a later answer is still matching the card', () 
 					kitsu_id?: string;
 					background?: boolean;
 				};
+				if (kitsu_id === JOJO_RIGHT && background !== false)
+					return HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: true, episode_count: null })
+					);
 				if (kitsu_id === JOJO_RIGHT && background === false) {
 					lookupAsked = true;
 					await lookup;

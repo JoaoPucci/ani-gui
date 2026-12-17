@@ -104,17 +104,19 @@ describe('OfferEpisode', () => {
 describe('OfferEpisode, while its answer is asked again', () => {
 	afterEach(() => vi.useRealTimers());
 
-	it('words the last answer, as the steps book draws it, while it names none to act on', async () => {
+	it('words no episode from the lapsed answer, and the new answer once it is in', async () => {
 		// With the video sources on, an answer can say when to ask again
 		// (one that read a hole). While that question is out, the picker's
-		// words keep the episode they named rather than lose it, and what
-		// an action reads (`now`) names none until the new answer is in.
+		// words name no episode, as no page names one from a lapsed answer
+		// that question may not give again, and what an action reads
+		// (`now`) names none either, until the new answer is in.
 		vi.useFakeTimers();
 		let asked = 0;
+		let answer!: () => void;
 		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
 			asked += 1;
 			if (asked === 1) return Promise.resolve(fakeSteps(a).map((s) => ({ ...s, recheck_in: 30 })));
-			return new Promise<Steps[]>(() => {});
+			return new Promise<Steps[]>((resolve) => (answer = () => resolve(fakeSteps(a))));
 		});
 		const episode = new OfferEpisode(ask);
 		await episode.ask(offer(28));
@@ -124,6 +126,10 @@ describe('OfferEpisode, while its answer is asked again', () => {
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(ask).toHaveBeenCalledTimes(2);
 		expect(episode.now(null)).toBeUndefined();
+		expect(episode.label(null)).toBe('');
+		expect(episode.unit(offer(28), null, lastOf)).toEqual(episode.unit(null, null, lastOf));
+		answer();
+		await vi.advanceTimersByTimeAsync(0);
 		expect(episode.label(null)).toBe('5');
 		expect(episode.unit(offer(28), null, lastOf)).toEqual(unit);
 	});

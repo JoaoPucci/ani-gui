@@ -38,8 +38,12 @@ export interface AvailabilityLookupDeps {
 			signal?: AbortSignal;
 			onRefill?: (answer: PageAvailability) => void;
 			onRefillEnd?: () => void;
+			onSent?: () => void;
 		}
 	) => Promise<PageAvailability>;
+	/** Told each time the question is sent, until the lookup is
+	 *  cancelled. */
+	onSent?: () => void;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
 	begin: () => (answer: AvailabilityAnswer) => AvailabilityPatch;
@@ -141,7 +145,14 @@ export function startAvailabilityLookup(
 				onRefillEnd: () => {
 					readAgainOver = true;
 					sayIfSettled();
-				}
+				},
+				...(deps.onSent
+					? {
+							onSent: () => {
+								if (!cancelled) deps.onSent?.();
+							}
+						}
+					: {})
 			}
 		)
 		.then(

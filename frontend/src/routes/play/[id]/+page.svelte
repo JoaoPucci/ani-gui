@@ -2141,11 +2141,14 @@
 	// again.
 	const stepsUnanswered = $derived(playerSteps.failed());
 	// Only the answer to the question held now: while another is out
-	// (the source's count landed, another episode, another audio), the
-	// buttons name no episode, rather than offer a step the answer before
-	// gave ($lib/availability/steps-book `draw`).
+	// (the source's count landed, another episode, another audio), or
+	// the same one is asked again once its answer lapsed, the buttons
+	// name no episode, rather than offer a step that question may not
+	// give ($lib/availability/steps-book `drawAnswered`).
 	const around = $derived(
-		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.draw('player', stepsAsk)?.around
+		stepsUnanswered || stepsAsk === null
+			? undefined
+			: playerSteps.drawAnswered('player', stepsAsk)?.around
 	);
 	// Meanwhile they read dimmed, as a shut step does, and a press is
 	// still taken, and waits for that answer ($lib/play/step-press).

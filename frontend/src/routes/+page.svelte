@@ -14,7 +14,7 @@
   they land, so a row on screen is never pushed or pulled by another.
 -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
 	import { heroParallaxTransform } from '$lib/motion/parallax';
@@ -194,6 +194,8 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
+	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
+	import { makeLinkedCheck } from '$lib/history/linked-check';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
 	import {
@@ -229,7 +231,6 @@
 	import { heldCardAria } from '$lib/history/held-card-aria';
 	import {
 		createLookBook,
-		unansweredLook,
 		lookKey,
 		sessionLooks,
 		type CardLookState
@@ -423,8 +424,29 @@
 				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
 		}
 	});
+	// The rows whose check has landed: a card asks where it goes, and
+	// names an episode, only from then on, with the count its check
+	// found ($lib/history/checked-rows.svelte).
+	const checkedRows = new CheckedRows();
+	// The rows linked to another show on this page: until the linked
+	// show's check lands, such a card draws that show's artwork and name.
+	const linkedRows = new SvelteSet<string>();
+	// The show each row was last linked to on this page, never rendered
+	// from: a check of a show it was linked to before lands for nothing.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const lastLinked = new Map<string, KitsuAnimeRef | null>();
+	// Left, its cards' bounds give nothing up.
+	onDestroy(() => checkedRows.end());
+	/** `id`'s check landed: its card asks where it goes, at the count it
+	 *  holds now. */
+	function rowChecked(id: string, m: KitsuAnimeRef) {
+		checkedRows.mark(id);
+		rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
+	}
 	const rowReady = makeContinueRowReadyHandler({
 		historyById,
+		// A card removed, or the history cleared, stays in the map above.
+		present: (id) => (history ?? []).some((h) => h.id === id),
 		fetchKitsuEpisodes: kitsuEpisodes,
 		signal: pageReads.signal,
 		setMatch: (id, m) => {
@@ -433,6 +455,7 @@
 		},
 		airingFor: (kitsuId) => continueAiring.airing(kitsuId),
 		held: (m) => continueAiring.held(m),
+		checked: (id) => checkedRows.has(id),
 		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
@@ -692,12 +715,16 @@
 	function openCardLink(
 		row: string | null,
 		matchId: string,
-		episode: () => number | null | Promise<number | null>
+		episode: () => number | null | Promise<number | null>,
+		/** A history row of the card the picker is for: the card's own,
+		 *  or the line its failed resume played. */
+		card: string
 	) {
 		return runOpenCardLink(row, matchId, episode, {
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
 			busy: () => deleteRun.busy || clearRun.busy || resumeBusy !== null,
+			present: () => (history ?? []).some((h) => h.id === card),
 			dismissFailure: () => {
 				resumeFailure = null;
 			},
@@ -723,16 +750,30 @@
 		// episode it offers now, once the question asked about it then
 		// answers — else the one read before the check. A card whose
 		// question could not be answered is not asked about again here.
-		const opens = (episode: number | null) =>
-			void openCardLink(cardLines.clickLineOf(entryId, drawn), matchId, async () =>
-				episode === null
-					? (cardSteps.now(entryId)?.resume.episode ?? null)
-					: ((await cardSteps.when(entryId))?.resume.episode ?? episode)
+		// A card removed while its pill waited opens nothing
+		// ($lib/history/open-card-link.ts).
+		const opens = (episode: number | null) => {
+			void openCardLink(
+				cardLines.clickLineOf(entryId, drawn),
+				matchId,
+				async () =>
+					episode === null
+						? (cardSteps.now(entryId)?.resume.episode ?? null)
+						: ((await cardSteps.when(entryId))?.resume.episode ?? episode),
+				entryId
 			);
+		};
+		// The card's question is asked once its show's check lands
+		// ($lib/history/checked-rows.svelte), and is in the book once the
+		// page has handed it the asks it reads now.
 		const read = () =>
-			Promise.all([cardLines.settled(), cardSteps.when(entryId)]).then(
-				([, steps]) => steps?.resume.episode
-			);
+			Promise.all([
+				cardLines.settled(),
+				checkedRows
+					.when(entryId)
+					.then(tick)
+					.then(() => cardSteps.when(entryId))
+			]).then(([, steps]) => steps?.resume.episode);
 		void actOnAnswer(
 			answerForClick(undefined, read, here, () => pillWait.begin(entryId)),
 			opens,
@@ -744,6 +785,23 @@
 	const settledRows = new SvelteSet<string>();
 	// Removes and clears landed: a card read out before one answers again.
 	let historyWrites = 0;
+	/** Check the row `id`, just linked to `match`, as Home's load checks
+	 *  a row ($lib/history/linked-check). */
+	function linkedCheck(id: string, match: KitsuAnimeRef | null) {
+		return makeLinkedCheck({
+			fetch: makeKeptFetchAvailability(checkAvailability, keepOffer),
+			mode: (kitsuId) => settingsPromise.then((c) => audioFor(kitsuId, pickAvailabilityMode(c))),
+			signal: pageReads.signal,
+			forget: (row) => {
+				checkedRows.forget(row);
+				linkedRows.add(row);
+			},
+			publish: (row, m, count, approximate) => publishLoaderCap(row, m, count, approximate),
+			sent: (row) => checkedRows.start(row),
+			checked: (row, m) => (m ? rowChecked(row, m) : checkedRows.mark(row)),
+			current: (row, m) => lastLinked.get(row) === m
+		})(id, match);
+	}
 	const relink = createCardRelink({
 		// A check another card's overtook answers for nothing; one that
 		// could not be read answers that ($lib/history/card-relink.ts).
@@ -766,7 +824,12 @@
 			void _former;
 			historyPlayableCounts = counts;
 		},
-		publish: (id, match) => publishLoaderCap(id, match, match?.episode_count ?? null, true),
+		// The row linked to another show is checked for it
+		// ($lib/history/linked-check).
+		publish: (id, match) => {
+			lastLinked.set(id, match);
+			void linkedCheck(id, match);
+		},
 		writes: () => historyWrites
 	});
 	/** The card that stands for the history row `row`. */
@@ -898,13 +961,16 @@
 				history = sortByWatchedAt(h, watchedAt);
 				// Per-row load, render-then-refine: each card flips to
 				// its resumable state the moment ITS Kitsu match lands —
-				// the provider availability probe never holds a card,
-				// it just tightens the playable cap afterward via a
-				// second onRowReady. A slow Kitsu resolution doesn't
-				// gate fast rows, and a slow (or breaker-refused) probe
-				// doesn't gate anything: the cap falls back to
-				// match.episode_count and the click's own live
-				// resolution stays the real availability check.
+				// the provider availability probe never holds a card's
+				// click; it tightens the playable cap afterward via a
+				// second onRowReady, and the card names its episode once
+				// its row is checked — the probe landed (onRowChecked),
+				// a click read the count, or the probe sent for a link
+				// landed ($lib/history/checked-rows.svelte). A slow Kitsu
+				// resolution doesn't gate fast rows, and a slow (or
+				// breaker-refused) probe doesn't gate a click: the
+				// click's own live resolution stays the real
+				// availability check.
 				//
 				// resolveHistoryEntry is routed through the loader's
 				// resolveMatch path: that pipeline (resolve.ts) handles
@@ -948,6 +1014,14 @@
 						// behind this load — and again once the probe paid
 						// for the listing that can put its numbering right.
 						if (m) void readRowAgain(id);
+					},
+					onRowChecked: (id, m) => {
+						if (fromLoad(id)) rowChecked(id, m);
+					},
+					// A card's check is out from when it is sent, for at most
+					// a bound ($lib/history/checked-rows.svelte).
+					onRowSent: (id) => {
+						if (fromLoad(id)) checkedRows.start(id);
 					}
 				}).then(async (state) => {
 					// Second chance for the rows the scraper gate refused.
@@ -1344,7 +1418,13 @@
 		void positionsMoved;
 		return continueAsks(
 			dedupedHistory,
-			historyMatches,
+			// A card asks once its check has landed, and its show's airing
+			// is in ($lib/history/checked-rows.svelte).
+			askedMatches(
+				historyMatches,
+				(id) => checkedRows.has(id),
+				(m) => continueAiring.held(m)
+			),
 			historyPlayableCounts,
 			leftPartWay,
 			modeOf,
@@ -1426,6 +1506,8 @@
 	onDestroy(() => navigationClaims.left());
 	function setClickCap(id: string, c: number, approximate: boolean) {
 		capAuthority.recordClickCap(id, c, approximate);
+		// The click's own lookup is the row's check.
+		checkedRows.mark(id);
 		// Record what the lookup actually reported. An interactive
 		// lookup usually reaches the detail fetch and confirms the
 		// cap, but a failed one answers approximate — marking it
@@ -1982,7 +2064,7 @@
 			     as it reads now ($lib/availability/steps-book.svelte). -->
 			{@const cardAsk = match ? cardAsks[entry.id] : undefined}
 			{@const nextEpisode = cardAsk
-				? (cardSteps.draw(entry.id, cardAsk)?.resume.episode ?? null)
+				? (cardSteps.drawAnswered(entry.id, cardAsk)?.resume.episode ?? null)
 				: null}
 			{@const offered = nextEpisode}
 			<!-- The episode wait is per offered episode, armed as the card
@@ -2001,43 +2083,61 @@
 			     backend could not say where it goes draws what it knows, the
 			     artwork it already shows kept, names no episode and says so,
 			     never a skeleton; a click asks again
-			     ($lib/history/look-book unansweredLook). -->
+			     ($lib/history/look-book unanswered). So does a card whose
+			     check is out past its bound, which has asked nothing yet; its
+			     click reads the count itself. -->
 			{@const unanswered =
-				match && resumable && nextEpisode === null && cardSteps.failed() ? match : null}
+				match &&
+				resumable &&
+				nextEpisode === null &&
+				(cardAsk ? cardSteps.failed() : checkedRows.givenUp(entry.id))
+					? match
+					: null}
+			<!-- A card just linked to another show, its check of that show
+			     out: drawn as that show, naming no episode yet. -->
+			{@const linking =
+				match &&
+				resumable &&
+				nextEpisode === null &&
+				linkedRows.has(entry.id) &&
+				!checkedRows.has(entry.id)
+					? match
+					: null}
 			{@const card = unanswered
-				? unansweredLook(
-						unanswered,
-						target.displayTitle,
-						imageProxyUrl,
-						lookBook.kept(entry.id, unanswered.id)
-					)
-				: lookBook.look(entry.id, lookKey(entry), {
-						match: drawn,
-						episode: ep,
-						episodeFor: historyEpisodeFor[entry.id],
-						offered,
-						capReached:
-							offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
-						text:
-							drawn === undefined
-								? null
-								: cardText(
-										offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
-										singleVideo,
-										resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
-										target.displayTitle,
-										// A file the card plays that holds the episodes after
-										// its own too is named as one ($lib/play/playing-unit).
-										match && resumable
-											? cardUnitLast(
-													showOffers,
-													match.id,
-													nextEpisode,
-													versionOf(match.id, modeOf(match.id))
-												)
-											: null
-									)
-					})}
+				? lookBook.unanswered(entry.id, unanswered, target.displayTitle)
+				: linking
+					? lookBook.unanswered(entry.id, linking, target.displayTitle)
+					: lookBook.look(entry.id, lookKey(entry), {
+							match: drawn,
+							// The show it is matched to, drawn or not, so a card
+							// linked to a show still airing names the one it was
+							// linked away from no more.
+							known: known === undefined ? undefined : (known?.id ?? null),
+							episode: ep,
+							episodeFor: historyEpisodeFor[entry.id],
+							offered,
+							capReached:
+								offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+							text:
+								drawn === undefined
+									? null
+									: cardText(
+											offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
+											singleVideo,
+											resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
+											target.displayTitle,
+											// A file the card plays that holds the episodes after
+											// its own too is named as one ($lib/play/playing-unit).
+											match && resumable
+												? cardUnitLast(
+														showOffers,
+														match.id,
+														nextEpisode,
+														versionOf(match.id, modeOf(match.id))
+													)
+												: null
+										)
+						})}
 			{@const initials = (card.text?.show ?? target.displayTitle).slice(0, 2).toUpperCase()}
 			<!-- The line the card stands for: a row a card's play wrote on
 			     another listing stands for the line clicked, as the backend answers
@@ -2095,7 +2195,10 @@
 						class:resume-card-busy={isResuming}
 						class:resume-card-held={held}
 						style="--accent: {accent};"
-						aria-busy={card.look === null || card.text === null || heldChecking}
+						aria-busy={card.look === null ||
+							card.text === null ||
+							(drawn === undefined && unanswered === null) ||
+							heldChecking}
 						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
@@ -2210,7 +2313,7 @@
 			}
 			const g = failed?.guess;
 			// The episode the failed play asked for.
-			if (g) void openCardLink(g.row, g.matchId, () => g.episode);
+			if (g) void openCardLink(g.row, g.matchId, () => g.episode, g.row);
 		}}
 	/>
 {/if}

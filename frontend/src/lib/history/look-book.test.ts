@@ -45,6 +45,15 @@ const text: CardText = {
 	range: null
 };
 
+/** `text` naming its show alone. */
+const showOnly: CardText = {
+	show: 'Show 1',
+	tag: null,
+	title: null,
+	episodeLabel: null,
+	range: null
+};
+
 function inputs(over: Partial<LookInputs> = {}): LookInputs {
 	// The card offers episode 4, the episode ep() describes.
 	return {
@@ -100,7 +109,7 @@ describe('createLookBook', () => {
 		});
 	});
 
-	it('draws a remembered card in its final look at once, text included', () => {
+	it('draws a remembered card in its final look at once, naming its show and no episode', () => {
 		const remembered = new Map<string, RememberedCard>();
 		const first = createLookBook(proxy, remembered);
 		first.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text }));
@@ -108,7 +117,9 @@ describe('createLookBook', () => {
 		const drawn = next.look('a', 'a|1', inputs());
 		expect(drawn.instant).toBe(true);
 		expect(drawn.look?.image?.src).toBe('proxy:https://t/1.jpg');
-		expect(drawn.text).toEqual(text);
+		expect(drawn.text).toEqual(showOnly);
+		// Its answer drawn, it names the episode it was drawn with.
+		expect(next.look('a', 'a|1', inputs({ match: ref('1') })).text).toEqual(text);
 	});
 
 	it('keeps the remembered text until the live details for the offered episode land', () => {
@@ -139,6 +150,59 @@ describe('createLookBook', () => {
 			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: live }))
 				.text
 		).toEqual(live);
+	});
+
+	it('never names the joined episodes it named last visit unless its answer names them too', () => {
+		// Last visit the card played a file holding 4 and 5; this visit its
+		// answer names episode 4 alone.
+		const joined: CardText = { ...text, range: '4–5' };
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: joined })
+		);
+		const book = createLookBook(proxy, remembered);
+		expect(book.look('a', 'a|1', inputs()).text?.range ?? null).toBeNull();
+		const standIn: CardText = { show: 'Show 1', tag: 4, title: null, episodeLabel: 4, range: null };
+		expect(
+			book.look('a', 'a|1', inputs({ match: ref('1'), text: standIn })).text?.range
+		).toBeNull();
+	});
+
+	it('draws, once answered, the episodes its answer names, remembered or not', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.constantFrom('4–5', '4–6'), { nil: null }),
+				fc.option(fc.constantFrom('4–5', '4–6'), { nil: null }),
+				fc.boolean(),
+				(before, now, detailed) => {
+					const remembered = new Map<string, RememberedCard>();
+					createLookBook(proxy, remembered).look(
+						'a',
+						'a|1',
+						inputs({
+							match: ref('1'),
+							episode: ep('https://t/1.jpg'),
+							text: { ...text, range: before }
+						})
+					);
+					const book = createLookBook(proxy, remembered);
+					book.look('a', 'a|1', inputs());
+					const live: CardText = { ...text, title: detailed ? text.title : null, range: now };
+					const drawn = book.look(
+						'a',
+						'a|1',
+						inputs({
+							match: ref('1'),
+							episode: detailed ? ep('https://t/1.jpg') : undefined,
+							text: live
+						})
+					);
+					expect(drawn.text?.range ?? null).toBe(now);
+				}
+			)
+		);
 	});
 
 	it('resolves afresh when the episode the card offers moves', () => {
@@ -201,6 +265,41 @@ describe('createLookBook', () => {
 		expect(own.look?.image?.src).toBe('proxy:https://t/5.jpg');
 	});
 
+	it('keeps naming its show, drawn this visit, while where it goes is asked again', () => {
+		const book = createLookBook(proxy, new Map());
+		const drawn = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(drawn.text).toEqual(text);
+		// Its answer lapsed and is asked again: the look and the show stay,
+		// naming no episode.
+		const waiting = book.look('a', 'a|1', inputs());
+		expect(waiting.look).toEqual(drawn.look);
+		expect(waiting.text).toEqual(showOnly);
+	});
+
+	it('names no show it was matched away from while the show it is matched to is not drawn yet', () => {
+		const book = createLookBook(proxy, new Map());
+		book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text }));
+		// Linked to show 2, still airing: its schedule is read before the
+		// card draws it.
+		const held = book.look('a', 'a|1', inputs({ known: '2' }));
+		expect(held.look).toBeNull();
+		expect(held.text).toBeNull();
+		// Its own show, its answer asked again: kept.
+		const book2 = createLookBook(proxy, new Map());
+		const drawn = book2.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		const waiting = book2.look('a', 'a|1', inputs({ known: '1' }));
+		expect(waiting.look).toEqual(drawn.look);
+		expect(waiting.text).toEqual(showOnly);
+	});
+
 	it('gives way when the match changes under a look pinned on this page', () => {
 		const book = createLookBook(proxy, new Map());
 		book.look('a', 'a|1', inputs({ match: ref('1'), episode: null }));
@@ -238,6 +337,39 @@ describe('createLookBook', () => {
 		const now = book.look('a', 'a|1', inputs({ match: null }));
 		expect(now.look).toEqual({ image: null, matchId: null, episode: null });
 		expect(now.instant).toBe(false);
+	});
+
+	it('keeps drawing a remembered card at once when it recovers to the look it was drawn in', () => {
+		// Remembered at episode 4's still; this visit's question fails,
+		// then is answered with episode 4 again, its details the same.
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		const book = createLookBook(proxy, remembered);
+		const before = book.look('a', 'a|1', inputs());
+		expect(before.instant).toBe(true);
+		book.unanswered('a', ref('1'), 'Show 1');
+		const after = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(after.look).toEqual(before.look);
+		expect(after.instant).toBe(true);
+		expect(after.landedOver).toBeNull();
+		// And so it stays.
+		expect(
+			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text }))
+				.instant
+		).toBe(true);
+		// Its details read again and not yet in: it still names the
+		// episode it was answered with.
+		const reread = book.look('a', 'a|1', inputs({ match: ref('1'), text }));
+		expect(reread.look).toEqual(before.look);
+		expect(reread.text).toEqual(text);
 	});
 
 	it('keeps a remembered look the live match agrees with', () => {
@@ -526,9 +658,109 @@ describe('card look properties', () => {
 					const drawn = createLookBook(proxy, remembered).look('a', 'a|1', inputs());
 					expect(drawn.look).toEqual(truth);
 					expect(drawn.instant).toBe(true);
-					expect(drawn.text).toEqual(text);
+					expect(drawn.text).toEqual(showOnly);
 				}
 			)
+		);
+	});
+
+	it('a card names no episode while where it goes is not drawn, remembered or not', () => {
+		fc.assert(
+			fc.property(fc.array(eventArb, { maxLength: 12 }), fc.boolean(), (events, remember) => {
+				const remembered = new Map<string, RememberedCard>();
+				if (remember) {
+					createLookBook(proxy, remembered).look(
+						'a',
+						'a|1',
+						inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+					);
+				}
+				const { looks, states } = drive(events, createLookBook(proxy, remembered));
+				for (let i = 0; i < looks.length; i++) {
+					if (states[i].match !== undefined) continue;
+					const named = looks[i].text;
+					expect(named === null || named.show === 'Show 1').toBe(true);
+					expect(named?.tag ?? null).toBeNull();
+					expect(named?.title ?? null).toBeNull();
+					expect(named?.episodeLabel ?? null).toBeNull();
+					expect(named?.range ?? null).toBeNull();
+				}
+			})
+		);
+	});
+
+	it('a card that shows artwork names its show while where it goes is not drawn', () => {
+		// As Home draws: the card's text, its show's name, whenever where
+		// it goes is drawn; past a failed question, the look of one that
+		// could not be asked; and the show the row is matched to, which a
+		// show still airing does not draw until its schedule is read.
+		type Step =
+			| Event
+			| { kind: 'wait' }
+			| { kind: 'hold'; value: KitsuAnimeRef }
+			| { kind: 'unanswered' };
+		const stepArb: fc.Arbitrary<Step> = fc.oneof(
+			eventArb,
+			fc.constant({ kind: 'wait' as const }),
+			// Only a show is held: a row matched to nothing draws at once.
+			fc.constantFrom('1', '2').map((id) => ({ kind: 'hold' as const, value: ref(id) })),
+			fc.constant({ kind: 'unanswered' as const })
+		);
+		const showOf = (m: KitsuAnimeRef | null) => (m ? `Show ${m.id}` : 'Row');
+		const named = (m: KitsuAnimeRef | null): CardText => ({ ...text, show: showOf(m) });
+		fc.assert(
+			fc.property(fc.array(stepArb, { maxLength: 14 }), fc.boolean(), (steps, remember) => {
+				const remembered = new Map<string, RememberedCard>();
+				if (remember) {
+					createLookBook(proxy, remembered).look(
+						'a',
+						'a|1',
+						inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: named(ref('1')) })
+					);
+				}
+				const book = createLookBook(proxy, remembered);
+				let state = inputs();
+				// The row's match, drawn or not; undefined until known.
+				let known: KitsuAnimeRef | null | undefined = undefined;
+				// Whether its schedule is being read: Home draws no match.
+				let held = false;
+				for (const e of steps) {
+					// Home draws a card that could not be asked for a show it
+					// matched and holds no schedule for, while where it goes
+					// is not drawn.
+					if (e.kind === 'unanswered') {
+						if (known && !held) book.unanswered('a', known, showOf(known));
+						continue;
+					}
+					if (e.kind === 'wait') {
+						held = false;
+						state = { ...state, match: undefined };
+					} else if (e.kind === 'hold') {
+						known = e.value;
+						held = true;
+						state = { ...state, match: undefined };
+					} else if (e.kind === 'match') {
+						known = e.value;
+						held = false;
+						state = { ...state, match: e.value };
+					} else if (e.kind === 'episode')
+						state = { ...state, episode: e.value, episodeFor: undefined };
+					else if (e.kind === 'answer') state = { ...state, episode: e.value, episodeFor: e.for };
+					else if (e.kind === 'offer') state = { ...state, offered: e.value };
+					else if (e.kind === 'cap') state = { ...state, capReached: true };
+					const drawn = book.look('a', 'a|1', {
+						...state,
+						text: state.match === undefined ? null : named(state.match),
+						known: known === undefined ? undefined : (known?.id ?? null)
+					});
+					if (state.match !== undefined || !drawn.look) continue;
+					// Named as the show the row is matched to; before any
+					// match is known, a remembered card names the show it was.
+					const show = known === undefined ? 'Show 1' : showOf(known);
+					expect(drawn.text).toEqual({ ...showOnly, show });
+				}
+			}),
+			{ numRuns: 500 }
 		);
 	});
 
@@ -630,6 +862,167 @@ describe('unansweredLook', () => {
 					});
 				}
 			)
+		);
+	});
+});
+
+describe('LookBook.unanswered', () => {
+	const posterOf1 = {
+		image: { src: 'proxy:https://img/1.jpg', fallback: null },
+		matchId: '1',
+		episode: null
+	};
+
+	it("keeps the artwork a card drew once it could not be asked, until its answer's look is decided", () => {
+		const book = createLookBook(proxy, new Map());
+		expect(book.unanswered('a', ref('1'), 'Show 1').look).toEqual(posterOf1);
+		// Asked again, the answer out: the artwork stays, no episode named.
+		const waiting = book.look('a', 'a|1', inputs());
+		expect(waiting.look).toEqual(posterOf1);
+		expect(waiting.text).toEqual(showOnly);
+		// Answered, its details not in yet: the artwork stays.
+		expect(book.look('a', 'a|1', inputs({ match: ref('1'), text })).look).toEqual(posterOf1);
+		// Its details in: the answer's still, over the poster it kept.
+		const landed = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+		);
+		expect(landed.look?.image?.src).toBe('proxy:https://t/1.jpg');
+		expect(landed.landedOver).toEqual(posterOf1);
+		expect(landed.text).toEqual(text);
+	});
+
+	it("keeps the look a card already drew of its show once it could not be asked, until the answer's look is decided", () => {
+		// The card drew episode 4's still; its question then failed, and
+		// the answer it gets once asked again names episode 5.
+		const book = createLookBook(proxy, new Map());
+		const four = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(four.look?.image?.src).toBe('proxy:https://t/4.jpg');
+		expect(book.unanswered('a', ref('1'), 'Show 1').look).toEqual(four.look);
+		// Asked again: the still it drew, naming no episode.
+		const waiting = book.look('a', 'a|1', inputs());
+		expect(waiting.look).toEqual(four.look);
+		expect(waiting.text).toEqual(showOnly);
+		expect(waiting.instant).toBe(four.instant);
+		// Answered with episode 5, its details not in: the still stays,
+		// and the card names no episode over episode 4's still.
+		const five = { ...text, tag: 5 };
+		const pending = book.look('a', 'a|1', inputs({ match: ref('1'), offered: 5, text: five }));
+		expect(pending.look).toEqual(four.look);
+		expect(pending.text).toEqual(showOnly);
+		// Its details in: episode 5's still, over the one it kept.
+		const landed = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), offered: 5, episode: ep('https://t/5.jpg', 'Five', 5), text: five })
+		);
+		expect(landed.look?.image?.src).toBe('proxy:https://t/5.jpg');
+		expect(landed.landedOver).toEqual(four.look);
+	});
+
+	it('keeps naming its show once answered after it could not be asked, while asked again', () => {
+		const book = createLookBook(proxy, new Map());
+		book.unanswered('a', ref('1'), 'Show 1');
+		// Answered: its answer's still lands over the poster it kept.
+		const landed = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		expect(landed.look?.image?.src).toBe('proxy:https://t/4.jpg');
+		// Its answer lapses and is asked again: the still and the show stay.
+		const waiting = book.look('a', 'a|1', inputs({ known: '1' }));
+		expect(waiting.look).toEqual(landed.look);
+		expect(waiting.text).toEqual(showOnly);
+	});
+
+	it("names the episode its kept still is of, while the answer's look is not decided", () => {
+		// The answer names the episode the kept still shows: its text is
+		// drawn with it.
+		const book = createLookBook(proxy, new Map());
+		const four = book.look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/4.jpg'), text })
+		);
+		book.unanswered('a', ref('1'), 'Show 1');
+		const same = book.look('a', 'a|1', inputs({ match: ref('1'), offered: 4, text }));
+		expect(same.look).toEqual(four.look);
+		expect(same.text).toEqual(text);
+	});
+
+	it("names the answer's episode over a kept poster, which shows no episode", () => {
+		// The card drew its show's poster for episode 4 (no still), could
+		// not be asked, and is answered with 5, its details not in.
+		const book = createLookBook(proxy, new Map());
+		const four = book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep(null), text }));
+		expect(four.look?.image?.fallback).toBeNull();
+		book.unanswered('a', ref('1'), 'Show 1');
+		const five = { ...text, tag: 5 };
+		const drawn = book.look('a', 'a|1', inputs({ match: ref('1'), offered: 5, text: five }));
+		expect(drawn.look).toEqual(four.look);
+		expect(drawn.text).toEqual(five);
+	});
+
+	it("never names an episode over another episode's still, once it could not be asked", () => {
+		const episodeNo = fc.integer({ min: 1, max: 3 });
+		const step = fc.record({ offered: episodeNo, detailsIn: fc.boolean(), thumb: fc.boolean() });
+		fc.assert(
+			fc.property(episodeNo, fc.array(step, { maxLength: 8 }), (first, steps) => {
+				const book = createLookBook(proxy, new Map());
+				const said = (n: number) => ({ ...text, tag: n });
+				book.look(
+					'a',
+					'a|1',
+					inputs({
+						match: ref('1'),
+						offered: first,
+						episode: ep(`https://t/${first}.jpg`, 'An Episode', first),
+						text: said(first)
+					})
+				);
+				book.unanswered('a', ref('1'), 'Show 1');
+				for (const { offered, detailsIn, thumb } of steps) {
+					const drawn = book.look(
+						'a',
+						'a|1',
+						inputs({
+							match: ref('1'),
+							offered,
+							episode: detailsIn
+								? ep(thumb ? `https://t/${offered}.jpg` : null, 'An Episode', offered)
+								: undefined,
+							text: said(offered)
+						})
+					);
+					const still = drawn.look?.image?.fallback != null;
+					if (still && drawn.text?.tag != null) expect(drawn.text.tag).toBe(drawn.look?.episode);
+				}
+			})
+		);
+	});
+
+	it('never draws a card it drew once it could not be asked as a skeleton again, for its show and episode', () => {
+		const sameShow = fc.oneof(
+			// The episode it offers stays: a card that moves on to another
+			// is resolved afresh, as any card is.
+			eventArb.filter((e) => e.kind !== 'match' && e.kind !== 'offer'),
+			fc
+				.option(fc.constant(`https://img/1.jpg`), { nil: null })
+				.map((p) => ({ kind: 'match' as const, value: ref('1', p) }))
+		);
+		fc.assert(
+			fc.property(fc.array(sameShow, { maxLength: 12 }), (events) => {
+				const book = createLookBook(proxy, new Map());
+				book.unanswered('a', ref('1'), 'Show 1');
+				const { looks } = drive(events, book);
+				for (const l of looks) expect(l.look).not.toBeNull();
+			})
 		);
 	});
 });

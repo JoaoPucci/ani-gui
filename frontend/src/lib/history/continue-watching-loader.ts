@@ -1,6 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
+import { probeRow } from './row-probe';
 
 export interface ContinueWatchingState {
 	matches: Record<string, KitsuAnimeRef | null>;
@@ -34,7 +35,9 @@ export interface ContinueWatchingLoaderDeps {
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub',
 		/** The page the load belongs to: aborted once it is left. */
-		signal: AbortSignal
+		signal: AbortSignal,
+		/** Told when the check's request is sent. */
+		onSent?: () => void
 	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
 	/**
 	 * Resolves to the configured availability mode, the default for a
@@ -72,6 +75,18 @@ export interface ContinueWatchingLoaderDeps {
 		approximate?: boolean
 	) => void;
 	/**
+	 * Fired once a row's probe has landed, whatever it answered — a
+	 * count, none, or a failure — after the `onRowReady` its count
+	 * fired, if any. A Continue card waits for its check — this, or a
+	 * count its click read, or a link — before it asks where it goes
+	 * ($lib/history/checked-rows.svelte). Not fired for a row
+	 * that was not probed: unmatched, turned away by `shouldProbe`, or
+	 * left queued when the load's signal aborted.
+	 */
+	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
+	/** Fired when a row's check is sent: from then on it is out. */
+	onRowSent?: (entryId: string) => void;
+	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
 	 * backend's `warm` path spaces equivalent probes by 500ms while
 	 * `filterAvailableProgressive` caps inline probes at 4. Default 4
@@ -90,10 +105,13 @@ export interface ContinueWatchingLoaderDeps {
 
 /**
  * Loads the home page's Continue Watching state with render-then-
- * refine semantics: the video site is never on the rendering path.
- * A card needs only its Kitsu match to draw and be clickable, so
+ * refine semantics: the video site never holds a card's drawing or
+ * its click. A card needs only its Kitsu match to draw and be clickable, so
  * each row releases the moment resolveMatch lands; the provider
- * probe runs behind it and only refines the playable cap. Click
+ * probe runs behind it, refines the playable cap, and says when it
+ * has landed (`onRowChecked`): the card names its episode once
+ * that, or another check of its row, lands
+ * ($lib/history/checked-rows.svelte). Click
  * safety doesn't depend on the probe — pressing play runs its own
  * live resolution with real error feedback, which is the only
  * answer that's current at the moment it matters.
@@ -110,8 +128,9 @@ export interface ContinueWatchingLoaderDeps {
  *   4. Probes drain through a bounded worker pool (default 4
  *      concurrent). A probe that lands WITH a count fires a second
  *      onRowReady(match, count) so the cap tightens; a countless or
- *      failed probe adds nothing the card doesn't already have and
- *      stays silent — the card keeps its fallback cap either way.
+ *      failed probe fires no second onRowReady — the card keeps its
+ *      fallback cap. Either way onRowChecked(match) then says the
+ *      row's check has landed.
  *
  * The returned `{matches, playableCounts}` is the cumulative view,
  * useful for callers that don't want to track callbacks (tests, the
@@ -124,7 +143,8 @@ export interface ContinueWatchingLoaderDeps {
  *   - getMode rejects → defaults to `sub`, same fallback the page
  *     uses today.
  *   - probe rejects or returns null/null-count → no second
- *     callback; per-card cap keeps the match.episode_count fallback
+ *     onRowReady, only onRowChecked; per-card cap keeps the
+ *     match.episode_count fallback
  *     through the page's `resumeCap(playableCount,
  *     match.episode_count, airing)`, which still stops an airing show
  *     at its aired count.
@@ -192,17 +212,18 @@ export async function loadContinueWatchingState(
 				continue;
 			}
 			const mode = deps.modeFor ? deps.modeFor(job.match.id, configured) : configured;
-			let count: number | null;
-			// Whether that count came from the search hit rather than the
-			// detail fetch. Forwarded explicitly — see finalizeRow.
-			let approximate = false;
-			try {
-				const r = await deps.fetchAvailability(job.match, mode, signal);
-				count = r?.episode_count ?? null;
-				approximate = r?.episode_count_approximate === true;
-			} catch {
-				count = null;
-			}
+			// `approximate`: whether the count came from the search hit
+			// rather than the detail fetch, forwarded explicitly (see
+			// finalizeRow). The page is told when the check is sent, for
+			// a page that measures it.
+			const { count, approximate } = await probeRow(
+				deps.fetchAvailability,
+				job.match,
+				mode,
+				signal,
+				job.entry.id,
+				deps.onRowSent
+			);
 			// Refine only when the probe actually knows something: the
 			// card already released at match time with the episode_count
 			// fallback, so a countless probe would just re-trigger the
@@ -211,6 +232,8 @@ export async function loadContinueWatchingState(
 				finalizeRow(job.entry.id, job.match, count, approximate);
 				unconfirmed.record(job.entry.id, job.match, approximate);
 			}
+			// The page is gone: nobody waits on the row's check.
+			if (!signal.aborted) deps.onRowChecked?.(job.entry.id, job.match);
 			pendingProbes--;
 			maybeFinishLoad();
 		}

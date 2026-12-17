@@ -6,7 +6,7 @@
  *
  * A page hands over what it holds, one ask per viewer under a key of
  * its own, each time any of it changes (`update`). A page draws only
- * the answer to the question it holds now (`now`, `shown`, `draw`):
+ * the answer to the question it holds now (`now`, `drawAnswered`):
  * nothing until it arrives, and nothing from an answer to another
  * question while the one held now is out, so no surface names an
  * episode worked out for a count, an audio or a history row it no
@@ -30,7 +30,9 @@
  * that says when to ask again (one that read something that lapses,
  * with the video sources on) is kept only until then
  * ($lib/availability/steps-kept), and a book drawing it asks its
- * question again then ($lib/availability/steps-lapse), drawing the old
+ * question again then ($lib/availability/steps-lapse). Meanwhile no
+ * page draws the old answer, which that question may not give again,
+ * so nothing it named is taken back: each draws as it does before an
  * answer until the new one lands.
  */
 
@@ -50,14 +52,7 @@ import {
 import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
-import {
-	afterQuestion,
-	answeredFor,
-	drawnFor,
-	lapse,
-	lapsedStepsFor,
-	type Answer
-} from './steps-lapsed';
+import { answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -152,11 +147,6 @@ export class StepsBook {
 				drawn: this.#answer
 			});
 			if (then.then === 'stop') break;
-			// A lapsed answer whose own question failed again no longer
-			// answers its place ({@link shown}), nor, in any place, a
-			// viewer whose same question failed ({@link draw}); a failure
-			// for another place leaves it answering its own.
-			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null, askedBy(entries));
 			this.#failed = then.then === 'failed';
 			if (then.then === 'failed') {
 				this.#failedFor = asked.key;
@@ -187,10 +177,10 @@ export class StepsBook {
 		this.#lapse.drawn(answer);
 	}
 
-	/** The answer drawn has lapsed: its question is asked again. It stays
-	 *  drawn until the new one lands, and is marked lapsed whatever place
-	 *  the page holds now: a page that comes back to its place asks again
-	 *  rather than take it as held. */
+	/** The answer drawn has lapsed: its question is asked again. It is
+	 *  held, marked lapsed, until the new one lands, whatever place the
+	 *  page holds now: no page draws from it meanwhile, and a page that
+	 *  comes back to its place asks again rather than take it as held. */
 	#lapsed(drawn: Answer): void {
 		this.#answer = lapse(drawn);
 		this.#start();
@@ -204,25 +194,24 @@ export class StepsBook {
 
 	/** The steps drawn for the viewer `id`: the latest answer's, which
 	 *  may be for a place since changed. What the book holds, for its
-	 *  tests: a page draws through {@link now}, {@link shown} or
-	 *  {@link draw}, never this. */
+	 *  tests: a page draws through {@link now} or {@link drawAnswered},
+	 *  never this. */
 	of(id: string): Steps | undefined {
 		return this.#answer?.steps[id];
 	}
 
-	/** The steps a page draws for the viewer `id` whose place reads as
-	 *  `ask` now: those its reader answered for that place before, else
-	 *  the latest answer when it answers `ask` for that viewer (one kept
-	 *  no longer: it lapsed and is asked again, say). Nothing while the
+	/** The steps for the viewer `id` whose place reads as `ask` now:
+	 *  those its reader answered for that place before, else the latest
+	 *  answer when it answers `ask` for that viewer. Nothing while the
 	 *  answer to `ask` is out: the latest answer to another question is
-	 *  never drawn for it. The latest answer is read either way, so a
-	 *  drawing follows every answer that lands even when its place is
-	 *  read from what is not reactive, and one the reader gave before is
-	 *  drawn in the same turn the place changes, before the change
-	 *  reaches {@link update}. */
-	draw(id: string, ask: StepsAsk): Steps | undefined {
-		const key = JSON.stringify(ask);
-		const latest = answeredFor(this.#answer, id, key);
+	 *  never drawn for it, nor one that lapsed and is asked again, so
+	 *  nothing a page names is taken back if that fails. The latest
+	 *  answer is read either way, so a drawing follows every answer that
+	 *  lands even when its place is read from what is not reactive, and
+	 *  one the reader gave before is drawn in the same turn the place
+	 *  changes, before the change reaches {@link update}. */
+	drawAnswered(id: string, ask: StepsAsk): Steps | undefined {
+		const latest = answeredFor(this.#answer, id, JSON.stringify(ask));
 		return keptFor(this.#kept, ask) ?? latest;
 	}
 
@@ -240,17 +229,6 @@ export class StepsBook {
 	 *  nothing while that answer is out or after it failed. */
 	now(id: string): Steps | undefined {
 		return drawnFor(this.#answer, this.#wanted)?.steps[id];
-	}
-
-	/** The steps a page draws for the viewer `id` from its own question:
-	 *  {@link now}, else, once the answer drawn for the place held now
-	 *  lapsed and while the same question is asked again, the lapsed one:
-	 *  none once that question fails, or that viewer's question failed in
-	 *  another place ($lib/availability/steps-lapsed `lapsedStepsFor`).
-	 *  Nothing for an answer to another question, while the one held now
-	 *  is out. */
-	shown(id: string): Steps | undefined {
-		return this.now(id) ?? lapsedStepsFor(this.#answer, this.#wanted, id);
 	}
 
 	/** Settles once no question is out, asking once more when the last
