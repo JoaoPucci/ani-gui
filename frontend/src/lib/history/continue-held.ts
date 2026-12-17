@@ -6,8 +6,10 @@
  * aired that no source carries yet, a hole, episodes only a source
  * that did not answer holds). Home keeps what each show's check said
  * (`withOffer`), and asks where each card goes with a cap that reaches
- * through all of it (`continueCap`), so the episode the viewer's
- * history leads to is the one the card names, playable or not. When
+ * through all of it (`continueCap`), stopped at the show's aired count
+ * ($lib/detail/episode-caps `resumeCap`), so the episode the viewer's
+ * history leads to is the one the card names, playable or not, once it
+ * has aired. When
  * that episode is held back, the card says it cannot be played right
  * now (`cardHeld`), and a click checks again: back, it plays at once,
  * else a notice says it still cannot be played (`checkHeldAgain`).

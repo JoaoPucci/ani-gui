@@ -28,7 +28,8 @@ export interface RowTarget {
 }
 
 /** The pages for `nextEpisode`, the episode a card of `kitsuId` offers
- *  at `cap`: its count (`counted`) stopped at the aired count. */
+ *  at `cap`: the count it would ask with (`counted`, raised past a gap
+ *  and through the episodes held back) stopped at the aired count. */
 export function rowTarget(
 	kitsuId: string,
 	nextEpisode: number,

@@ -109,9 +109,9 @@ export interface ContinueRowReadyHandler {
  *      cap), not an episode the user finished. Answers for a row are
  *      taken in the order the row fired: one that lands after a later
  *      fire's answer, or its failure, is dropped. A row the backend
- *      could not answer for fetches nothing. Cour-split shows are
- *      routed through resolveHistoryEntry so the page index resolves
- *      to the parent Kitsu show's per-cour numbering.
+ *      could not answer for fetches nothing. The page read is the one
+ *      the answered episode falls on in the matched show's own
+ *      numbering ($lib/history/row-target `pageOf`).
  *
  *   3. Stream the episode metadata in via fetchKitsuEpisodes. The
  *      `number` field wins when present; `relative_number` is the

@@ -74,11 +74,12 @@ export function downloadOpening(
 	return after.length > 0 ? Math.min(...after) : episode;
 }
 
-/** The last episode a Continue card or a show page's Play may name: as
- *  far as episodes play, and on through every one held back, so the episode the viewer's
- *  history leads to is named while it cannot be played right now (an
- *  episode just aired that no source carries yet, a hole). `null`
- *  while the count is not known. */
+/** How far a Continue card or a show page's Play may name, before the
+ *  aired count stops it ($lib/detail/episode-caps `resumeCap`): as far
+ *  as episodes play, and on through every one held back, so the episode
+ *  the viewer's history leads to is named while it cannot be played
+ *  right now (an episode just aired that no source carries yet, a
+ *  hole). `null` while the count is not known. */
 export function heldTop(count: number | null, offered: OfferedEpisodes | null): number | null {
 	const top = playableTop(count, offered);
 	if (top === null) return null;

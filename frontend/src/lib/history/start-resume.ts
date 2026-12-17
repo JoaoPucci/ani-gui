@@ -7,10 +7,12 @@
  * sequencing is unit-testable (AGENTS.md §2).
  *
  * Sequencing contract (pinned by start-resume.test.ts):
- *   guard busy/title → busy on → settings → episode resolution
- *   (an exact probed cap as-is; otherwise ONE interactive lookup;
- *   the last watched episode again when it was left part-way, stopped
- *   at the aired count, the schedule asked as busy goes on) → cap
+ *   guard busy/title → busy on (the schedule asked as it goes on) →
+ *   settings → count resolution (an exact probed cap as-is; otherwise
+ *   ONE interactive lookup) → the backend's steps asked where Continue
+ *   goes, with that count raised past a gap and through the episodes
+ *   held back, then stopped at the aired count (`clickCap`) — the last
+ *   watched episode again when it was left part-way → cap
  *   write-back → play resolution → watched + tracker fan-out
  *   (fire-and-forget) → navigate. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
@@ -90,9 +92,9 @@ export interface StartResumeDeps {
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	/** Asks for the show's airing schedule; once it is in, a reader of
 	 *  the schedule as the card reads it — with the floor its episode
-	 *  pages proved. The click calls it once its count and row have
-	 *  settled, and asks its steps with the aired count the card knows
-	 *  then ($lib/history/continue-airing.svelte). The reader answers
+	 *  pages proved. The click calls it as busy goes on, reads it once
+	 *  its count and row have settled, and asks its steps with the aired
+	 *  count the card knows then ($lib/history/continue-airing.svelte). The reader answers
 	 *  null when nothing is known, which gates nothing. Omitted, nothing
 	 *  is. */
 	airingFor?: (match: KitsuAnimeRef) => Promise<() => AiringStatus | null>;

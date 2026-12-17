@@ -90,8 +90,9 @@ export function airedCap(cap: number | null, airing: AiringStatus | null): numbe
  * on to, and when it turns into Replay of the last one: the source's
  * playable count, else the anime database's announced count, clamped
  * to the aired count (`airedCap`). The show page's Play and Home's
- * Continue card, and that card's click, decide with this one function,
- * so the two surfaces offer the same episode for the same history row.
+ * Continue card, and that card's click, ask the backend's steps with
+ * the cap this one function gives, so the two surfaces offer the same
+ * episode for the same history row.
  *
  * `raise` takes the count on past what a source's check says plays
  * past a gap and holds back, with the video sources on
