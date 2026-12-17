@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
 import { StepsBook } from './steps-book.svelte';
 import { sourcesAsked } from './steps-kept';
+import { factsSeen } from './steps-facts';
 import { fakeSteps } from '../../test/steps-fake';
 
 /** An ask the test answers by hand, in any order. */
@@ -445,10 +446,36 @@ describe('StepsBook', () => {
 		expect(book.draw('a', watched(6))).toBeUndefined();
 		book.update({ a: watched(6) });
 		await book.settled();
-		// Not answered for the place it reads as now: the latest answer.
-		expect(book.draw('a', watched(8))?.resume.episode).toBe(7);
+		expect(book.draw('a', watched(6))?.resume.episode).toBe(7);
+		// Not answered for the place it reads as now: nothing, not the
+		// latest answer, which is another question's.
+		expect(book.draw('a', watched(8))).toBeUndefined();
 		const other = new StepsBook((a) => Promise.resolve(fakeSteps(a)));
 		expect(other.draw('a', watched(5))).toBeUndefined();
+	});
+
+	it("draws the latest answer only for the viewer's question it answered", async () => {
+		// A viewer whose question changed while it is out draws nothing
+		// from the answer before; one whose question did not, still its.
+		const asks: { settle: () => void }[] = [];
+		const ask = vi.fn(
+			(a: StepsAsk[]) =>
+				new Promise<Steps[]>((resolve) => asks.push({ settle: () => resolve(fakeSteps(a)) }))
+		);
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5), b: watched(2) });
+		asks[0].settle();
+		await book.settled();
+		// The answers are kept: forget them, so the drawn answer alone
+		// can say anything.
+		factsSeen('draw-own-question');
+		book.update({ a: watched(8), b: watched(2) });
+		expect(book.draw('a', watched(8))).toBeUndefined();
+		expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+		expect(book.draw('b', watched(2))?.resume.episode).toBe(3);
+		asks[1].settle();
+		await book.settled();
+		expect(book.draw('a', watched(8))?.resume.episode).toBe(9);
 	});
 });
 
