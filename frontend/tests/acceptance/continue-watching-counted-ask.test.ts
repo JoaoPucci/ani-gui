@@ -172,7 +172,11 @@ function serveRow(
  *  answered saying, with the switch on, to ask it again a second later,
  *  and fails once `failing` is set. */
 function serveLapsing(kitsuId: string, on: boolean) {
-	const counted = { asked: 0, failing: false };
+	const counted: { asked: number; failing: boolean; held: Promise<void> | null } = {
+		asked: 0,
+		failing: false,
+		held: null
+	};
 	server.use(
 		...homeHandlers({ history: [{ ep_no: '10', id: `row-${kitsuId}`, title: SHOW }] }, [
 			http.post(`${API_BASE}/api/kitsu/search`, () =>
@@ -189,6 +193,7 @@ function serveLapsing(kitsuId: string, on: boolean) {
 				if (!body.asks.some((ask) => ask.cap === 10))
 					return HttpResponse.json<{ steps: Steps[] }>({ steps });
 				counted.asked += 1;
+				if (counted.held) await counted.held;
 				if (counted.failing) return errorAnswer(500);
 				return HttpResponse.json<{ steps: Steps[] }>({
 					steps: on ? steps.map((x) => ({ ...x, recheck_in: 1 })) : steps
@@ -381,6 +386,35 @@ for (const on of [false, true]) {
 			expect(target.querySelector('dialog')?.open ?? false).toBe(false);
 			expect(toasts).not.toHaveBeenCalled();
 			toasts.mockRestore();
+		});
+
+		it('names no episode, its artwork kept, while its lapsed answer is asked again', async () => {
+			switchState(on, 'card-lapse-asked');
+			const counted = serveLapsing(on ? '9105' : '9106', on);
+			app = mount(HomePage, { target });
+			await until(() => names(10), 'the card to name episode 10');
+			const lookNow = () => card()!.querySelector('.resume-poster')?.getAttribute('data-look');
+			const drawnLook = lookNow();
+			const before = counted.asked;
+			let release!: () => void;
+			counted.held = new Promise<void>((r) => (release = r));
+			if (!on) {
+				// Nothing lapses: the card goes on naming its episode.
+				await pause(1500);
+				expect(names(10)).toBe(true);
+				expect(counted.asked).toBe(before);
+				release();
+				return;
+			}
+			// Past the second the answer holds for, it is asked again, held.
+			await until(() => counted.asked > before, 'the question asked again', 3000);
+			await pause(50);
+			expect(names(10)).toBe(false);
+			expect(cardButton()!.getAttribute('aria-busy')).toBe('true');
+			expect(lookNow()).toBe(drawnLook);
+			counted.held = null;
+			release();
+			await until(() => names(10), 'the card to name the answer again');
 		});
 
 		it('names no episode once its answer lapsed and the question asked again failed', async () => {

@@ -594,6 +594,37 @@ describe('StepsBook drawing an answer that says when to ask again', () => {
 	});
 });
 
+describe('StepsBook.drawAnswered', () => {
+	it('draws as draw does, but nothing from an answer that lapsed while it is asked again', async () => {
+		vi.useFakeTimers();
+		try {
+			let calls = 0;
+			let held: (() => void) | null = null;
+			const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+				calls += 1;
+				if (calls === 1)
+					return Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })));
+				return new Promise<Steps[]>((resolve) => (held = () => resolve(fakeSteps(a))));
+			});
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
+			// Lapsed and asked again: draw still draws it, this draws nothing.
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+			expect(book.drawAnswered('a', watched(5))).toBeUndefined();
+			// Answered again: drawn.
+			held!();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.drawAnswered('a', watched(5))?.resume.episode).toBe(6);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('StepsBook.shown, once its answer lapsed', () => {
 	it('keeps the answer drawn for the place held now once it lapsed, and none for another place', async () => {
 		vi.useFakeTimers();
