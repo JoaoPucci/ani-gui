@@ -189,7 +189,7 @@ fn a_film_ends_at_its_end_whatever_kitsu_counts() {
     // no count: its one video is the entry, and its end the finale.
     for count in ["3", "nothing"] {
         let a = read(
-            &format!("shows at the end of a film Kitsu counts as {count}"),
+            &format!("shows at the end of a film Kitsu counts as {count}, the source as one"),
             "1",
         );
         assert_eq!(one(&a).1["id"], "50", "{count}");

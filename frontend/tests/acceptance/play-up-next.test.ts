@@ -902,7 +902,7 @@ describe('the Up next card at a finale', () => {
 	// A film is one video: its end is the entry's, though Kitsu counts
 	// it as three episodes, or gives it no count at all.
 	for (const episodes of [3, null]) {
-		it(`shows at the end of a film Kitsu counts as ${episodes ?? 'nothing'}`, async () => {
+		it(`shows at the end of a film Kitsu counts as ${episodes ?? 'nothing'}, the source as one`, async () => {
 			const { video } = await openEpisode({ film: { episodes }, episode: 1, sourceEpisodes: 1 });
 			await playToEnd(video);
 			await until(() => card() !== null, 'the card');

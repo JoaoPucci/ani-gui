@@ -941,7 +941,7 @@
       }
     },
     {
-      "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as 3 · up-next 42 ep 1",
+      "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as 3, the source as one · up-next 42 ep 1",
       "route": "up-next",
       "id": "42",
       "order": "linked",
@@ -978,7 +978,7 @@
       }
     },
     {
-      "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as nothing · up-next 42 ep 1",
+      "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as nothing, the source as one · up-next 42 ep 1",
       "route": "up-next",
       "id": "42",
       "order": "linked",
