@@ -2147,8 +2147,8 @@
 	const around = $derived(
 		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.draw('player', stepsAsk)?.around
 	);
-	// Meanwhile a press is still taken, and waits for that answer
-	// ($lib/play/step-press).
+	// Meanwhile they read dimmed, as a shut step does, and a press is
+	// still taken, and waits for that answer ($lib/play/step-press).
 	const stepsOut = $derived(stepsWaiting(stepsAsk !== null, stepsUnanswered, around !== undefined));
 	// The step whose press waits for where it goes, shown busy meanwhile.
 	const stepWait = new ClickWait<'previous' | 'next'>();
@@ -5139,6 +5139,7 @@
 						<button
 							type="button"
 							class="ep-btn"
+							class:ep-btn-pending={stepsOut}
 							onclick={onPrev}
 							disabled={!(hasPrev || stepsUnanswered || stepsOut) || switchBusy}
 							aria-label={m.play_episode_nav_previous_aria_label()}
@@ -5179,6 +5180,7 @@
 						<button
 							type="button"
 							class="ep-btn"
+							class:ep-btn-pending={stepsOut}
 							onclick={onNext}
 							disabled={!(nextOpen || stepsUnanswered || stepsOut) || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
@@ -6148,13 +6150,24 @@
 			color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft);
 	}
-	.ep-btn:hover:not(:disabled) {
+	.ep-btn:hover:not(:disabled, .ep-btn-pending) {
 		border-color: var(--accent);
 		color: var(--bone-100);
 	}
 	.ep-btn:disabled {
 		opacity: 0.4;
 		cursor: not-allowed;
+	}
+	/* A step waiting for where it goes: its contents and edge dimmed as
+	   a shut one is, so it does not read open and then shut, while still
+	   taking a press. The button itself stays whole, so its focus ring
+	   does too. */
+	.ep-btn-pending {
+		cursor: progress;
+		border-color: color-mix(in oklab, var(--ink-300) 40%, transparent);
+	}
+	.ep-btn-pending > * {
+		opacity: 0.4;
 	}
 
 	/* Filled-accent current-episode pill — communicates "playing

@@ -17,8 +17,9 @@ export function stepTakesPress(open: boolean, unanswered: boolean, held: boolean
 /** Whether the answer to the player's question about the steps from the
  *  episode playing is out: the question is asked (`asked`), it has not
  *  failed for good (`unanswered`), and no answer to it is drawn yet
- *  (`drawn`). The buttons then name no episode, and a press waits for
- *  the answer rather than going nowhere. */
+ *  (`drawn`). The buttons then name no episode and read dimmed, as a
+ *  shut step does, and a press waits for the answer rather than going
+ *  nowhere. */
 export function stepsWaiting(asked: boolean, unanswered: boolean, drawn: boolean): boolean {
 	return asked && !unanswered && !drawn;
 }
