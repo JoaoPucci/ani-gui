@@ -61,6 +61,31 @@ function harness(respond?: () => Promise<PageAvailability>) {
 
 const settled = () => new Promise((r) => setTimeout(r, 0));
 
+describe('startAvailabilityLookup, telling the page when its question is sent', () => {
+	it('tells the page each time the question is sent, and not once it was cancelled', async () => {
+		const h = harness();
+		let send: (() => void) | undefined;
+		const told: string[] = [];
+		const deps: AvailabilityLookupDeps = {
+			...h.deps,
+			check: (args, opts) => {
+				send = opts?.onSent;
+				return h.deps.check(args, opts);
+			},
+			onSent: () => told.push('sent')
+		};
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', deps);
+		expect(told).toEqual([]);
+		send!();
+		send!();
+		expect(told).toEqual(['sent', 'sent']);
+		cancel();
+		send!();
+		expect(told).toEqual(['sent', 'sent']);
+		await settled();
+	});
+});
+
 describe('startAvailabilityLookup', () => {
 	it('asks about the show in the mode it was given', async () => {
 		const h = harness();
