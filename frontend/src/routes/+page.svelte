@@ -922,13 +922,15 @@
 				history = sortByWatchedAt(h, watchedAt);
 				// Per-row load, render-then-refine: each card flips to
 				// its resumable state the moment ITS Kitsu match lands —
-				// the provider availability probe never holds a card,
-				// it just tightens the playable cap afterward via a
-				// second onRowReady. A slow Kitsu resolution doesn't
-				// gate fast rows, and a slow (or breaker-refused) probe
-				// doesn't gate anything: the cap falls back to
-				// match.episode_count and the click's own live
-				// resolution stays the real availability check.
+				// the provider availability probe never holds a card's
+				// click; it tightens the playable cap afterward via a
+				// second onRowReady, and the card names its episode once
+				// the probe has landed (onRowChecked,
+				// $lib/history/checked-rows.svelte). A slow Kitsu
+				// resolution doesn't gate fast rows, and a slow (or
+				// breaker-refused) probe doesn't gate a click: the
+				// click's own live resolution stays the real
+				// availability check.
 				//
 				// resolveHistoryEntry is routed through the loader's
 				// resolveMatch path: that pipeline (resolve.ts) handles
