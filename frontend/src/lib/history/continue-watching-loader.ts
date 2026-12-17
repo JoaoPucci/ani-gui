@@ -74,8 +74,9 @@ export interface ContinueWatchingLoaderDeps {
 	/**
 	 * Fired once a row's probe has landed, whatever it answered — a
 	 * count, none, or a failure — after the `onRowReady` its count
-	 * fired, if any. A Continue card waits for it before it asks where
-	 * it goes ($lib/history/checked-rows.svelte). Not fired for a row
+	 * fired, if any. A Continue card waits for its check — this, or a
+	 * count its click read, or a link — before it asks where it goes
+	 * ($lib/history/checked-rows.svelte). Not fired for a row
 	 * that was not probed: unmatched, turned away by `shouldProbe`, or
 	 * left queued when the load's signal aborted.
 	 */
@@ -103,7 +104,8 @@ export interface ContinueWatchingLoaderDeps {
  * its click. A card needs only its Kitsu match to draw and be clickable, so
  * each row releases the moment resolveMatch lands; the provider
  * probe runs behind it, refines the playable cap, and says when it
- * has landed (`onRowChecked`): the card names its episode only then
+ * has landed (`onRowChecked`): the card names its episode once
+ * that, or another check of its row, lands
  * ($lib/history/checked-rows.svelte). Click
  * safety doesn't depend on the probe — pressing play runs its own
  * live resolution with real error feedback, which is the only

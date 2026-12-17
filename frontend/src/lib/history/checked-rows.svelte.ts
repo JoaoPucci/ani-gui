@@ -13,10 +13,12 @@
  * to 11 by the first and replays 10 by the second. So a card asks
  * nothing before its check, and names no episode from an answer: it
  * reads as it does before any answer, as the show page's Play does
- * ($lib/detail/play-asks) — or as the look it had on the last visit,
- * which is kept while it draws ($lib/history/look-book) — and names
- * the episode once, from the question asked with the checked count
- * (the show's, when the check found none). Its pill waits the same
+ * ($lib/detail/play-asks). A card remembered from the last visit is the
+ * exception ($lib/history/look-book): it keeps the look and the line it
+ * was drawn with then, episode included, until its answer lands, and
+ * takes the answer's episode if that names another. Either way the
+ * card names, from an answer, only the one to the question asked with
+ * the checked count (the show's, when the check found none). Its pill waits the same
  * way. A check that never answers keeps the card waiting, as the show
  * page's Play waits for its own; the card's click reads the count
  * itself and does not wait.

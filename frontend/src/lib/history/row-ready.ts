@@ -137,8 +137,9 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	// A row is fired more than once — at match release, when the probe
 	// refines the cap, when its row is read again, when a click learns
 	// a cap — and retargeted when what its cap reads changes. On Home a
-	// card waiting for its check starts nothing until it is retargeted
-	// at the check. Each fire that names a NEW target starts a fetch,
+	// card waiting for its check starts nothing until the check lands:
+	// the probe's retargets it, and a click's count or a link marks it
+	// checked before it fires the card. Each fire that names a NEW target starts a fetch,
 	// and latest-call-wins: a stale earlier fetch resolving after a
 	// newer one must not overwrite its episode.
 	//
