@@ -101,9 +101,12 @@ export function untoldDraw(
 	if (inputs.match === undefined)
 		return { state: { ...kept, text: showOnly(pin.text) }, next: null };
 	const decided = decideLook(inputs, proxy);
-	// Undecided, it names no episode over another episode's still.
+	// Undecided, it names no episode over another episode's still: an
+	// image other than the show's poster. The poster, or the
+	// placeholder, shows none.
 	if (!decided) {
-		const other = pin.look.episode !== null && pin.look.episode !== inputs.offered;
+		const poster = proxy(posterSource(inputs.match));
+		const other = (pin.look.image?.src ?? poster) !== poster && pin.look.episode !== inputs.offered;
 		return { state: { ...kept, text: other ? showOnly(inputs.text) : inputs.text }, next: null };
 	}
 	// The look it already draws, decided again: drawn as it was, a
