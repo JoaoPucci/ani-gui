@@ -120,9 +120,14 @@ function answer(on: boolean): AvailabilityResponse | ShowOffer {
 
 /** The show page's backend for a show of 12 episodes watched to 10. The
  *  page's checks of the show are answered only once `answering` is set:
- *  each one asked before is held for good. */
+ *  each one asked before is held for good, or until `held` settles when
+ *  a case sets it. */
 function serveShow(on: boolean) {
-	const state = { asked: 0, answering: false };
+	const state: { asked: number; answering: boolean; held: Promise<void> | null } = {
+		asked: 0,
+		answering: false,
+		held: null
+	};
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -140,7 +145,7 @@ function serveShow(on: boolean) {
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, async () => {
 			state.asked += 1;
-			if (!state.answering) await new Promise<never>(() => {});
+			if (!state.answering) await (state.held ?? new Promise<never>(() => {}));
 			return HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on));
 		}),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -182,6 +187,38 @@ afterEach(() => {
 
 for (const on of [false, true]) {
 	describe(`the show page's Play whose lookup never answers, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('names where Play goes once a check out past the bound lands, naming nothing before', async () => {
+			// The backend answers the check late: past the bound, the page
+			// says it could not check, then names the episode when the
+			// check lands, with no press and nothing named before.
+			switchState(on, 'lookup-bound-late');
+			const show = serveShow(on);
+			let land!: () => void;
+			show.held = new Promise<void>((r) => (land = r));
+			const said: string[] = [];
+			const observer = new MutationObserver(() => said.push(words(playButton())));
+			observer.observe(target, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				characterData: true
+			});
+			app = mount(DetailPage, { target });
+			await until(() => unchecked() !== null, 'Play to say it could not check', 3000);
+			land();
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_resume({ episode: '11' })),
+				'Play to name episode 11'
+			);
+			observer.disconnect();
+			expect(show.asked).toBe(1);
+			expect(unchecked()).toBeNull();
+			// Episode 11 is the only episode Play ever named.
+			const named = said.filter((w) => /\d/.test(w));
+			expect(named.length).toBeGreaterThan(0);
+			for (const w of named) expect(w).toContain(m.detail_play_button_resume({ episode: '11' }));
+		});
+
 		it('says it could not check past the bound, and a press asks again, bounded again', async () => {
 			switchState(on, 'lookup-bound');
 			const show = serveShow(on);
