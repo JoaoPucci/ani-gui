@@ -159,7 +159,7 @@
 		type DrillMenu
 	} from '$lib/play/drill-menu';
 	import { plainKey } from '$lib/play/menu-arrow';
-	import { onMenuTabOrType, stepMenuFocus } from '$lib/menu/menu-dom';
+	import { focusedIndex, onMenuTabOrType, refocusMenu, stepMenuFocus } from '$lib/menu/menu-dom';
 	import { playerSession } from '$lib/play/quality-session';
 	import { recoveryResume } from '$lib/play/resume-after-recovery';
 	import { stallMachine } from '$lib/play/stall-machine';
@@ -3242,6 +3242,29 @@
 	/** What a download hands is known: the show, and what has aired, which
 	 *  caps the episodes it offers. */
 	const downloadReady = $derived(detail !== null && !airingIsPending);
+	// The handoff items open and close under a menu that is open (a
+	// switch starting from auto-play, say): focus on one the rule closes
+	// moves to the item now at its place, or the menu's button when none
+	// is left ($lib/menu/menu-dom), rather than staying on a disabled
+	// item or falling out of the menu. Read before the items redraw.
+	const handoffShape = $derived(
+		`${handoffTakes(externalBusy, playerHandoffReady)}:${handoffTakes(syncplayBusy, playerHandoffReady)}:${handoffTakes(false, downloadReady)}`
+	);
+	const HANDOFF_MENUS = [
+		{ id: 'np-more-menu', anchor: () => moreAnchor },
+		{ id: 'pc-overflow-menu', anchor: () => pcMenuAnchor }
+	];
+	let handoffFocusWas: (number | null)[] = [];
+	$effect.pre(() => {
+		void handoffShape;
+		handoffFocusWas = HANDOFF_MENUS.map((menu) => focusedIndex(document.getElementById(menu.id)));
+	});
+	$effect(() => {
+		void handoffShape;
+		HANDOFF_MENUS.forEach((menu, i) =>
+			refocusMenu(document.getElementById(menu.id), handoffFocusWas[i], untrack(menu.anchor))
+		);
+	});
 
 	// Overflow menu (the "..." button) housing the secondary actions
 	// "Open in …" (the external player) + Download. They were demoted from the np-actions
