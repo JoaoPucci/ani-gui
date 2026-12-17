@@ -39,7 +39,12 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
 	const { availabilitySteps } = await import('$lib/api');
-	return { ...real, askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5]) };
+	return {
+		...real,
+		askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5]),
+		// A card's check is given up a second after the card is matched.
+		GIVEN_UP_AFTER_MS: 1000
+	};
 });
 
 import HomePage from '../../src/routes/+page.svelte';
@@ -403,6 +408,55 @@ for (const on of [false, true]) {
 			);
 			expect(counted.asked).toBeGreaterThan(before);
 			expect(names(10)).toBe(false);
+		});
+
+		/** Whether the card says it could not check, naming no episode,
+		 *  and is not busy. */
+		const givenUp = () =>
+			(card()?.textContent?.includes(m.detail_play_unchecked()) ?? false) &&
+			!names(10) &&
+			!names(11) &&
+			cardButton()?.getAttribute('aria-busy') !== 'true';
+
+		it('says it could not check once its check is out past its bound, and names the answer once the check lands', async () => {
+			switchState(on, 'card-check-bound');
+			const row = serveRow(on ? '9161' : '9162');
+			app = mount(HomePage, { target });
+			await until(() => cardButton() !== null, 'the matched card');
+			await pause(300);
+			expect(givenUp()).toBe(false);
+			await until(givenUp, 'the card to say it could not check', 3000);
+			// Its artwork is kept: the card is drawn, never a skeleton.
+			expect(card()!.querySelector('.resume-line-skeleton')).toBeNull();
+			row.releaseCount();
+			row.releaseCounted();
+			await until(() => names(10), 'the card to name the checked answer');
+			expect(card()!.textContent).not.toContain(m.detail_play_unchecked());
+			expect(row.caps).not.toContain(12);
+		});
+
+		it('plays the count its click reads, once its check is out past its bound', async () => {
+			switchState(on, 'card-check-bound-click');
+			const row = serveRow(on ? '9163' : '9164', 10, true);
+			row.releaseCount();
+			row.releaseCounted();
+			app = mount(HomePage, { target });
+			await until(givenUp, 'the card to say it could not check', 3000);
+			cardButton()!.click();
+			await until(() => plays().length > 0, 'the play');
+			expect(plays()).toEqual(['10']);
+		});
+
+		it('opens its picker naming no episode, once its check is out past its bound', async () => {
+			switchState(on, 'card-check-bound-pill');
+			serveRow(on ? '9165' : '9166', 10, true);
+			app = mount(HomePage, { target });
+			await until(() => pill() !== null, "the card's pill");
+			pill()!.click();
+			await until(() => document.querySelector('dialog')?.open === true, 'the picker', 3000);
+			const text = document.querySelector('dialog')!.textContent ?? '';
+			for (const episode of ['10', '11', '12'])
+				expect(text).not.toContain(m.detail_link_dialog_body({ episode, title: SHOW }));
 		});
 	});
 }

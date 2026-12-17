@@ -20,6 +20,96 @@ const match = (id: string): KitsuAnimeRef =>
 		start_date: null
 	});
 
+/** A scheduler the test fires by hand. */
+function bounds() {
+	const due: (() => void)[] = [];
+	return {
+		after: (fn: () => void) => void due.push(fn),
+		fire: () => due.splice(0).forEach((f) => f()),
+		due
+	};
+}
+
+describe("CheckedRows' bound", () => {
+	it('gives a row up once its check has been out past the bound, and ends its waits', async () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		let waited = false;
+		void rows.when('a').then(() => (waited = true));
+		rows.start('a');
+		expect(rows.givenUp('a')).toBe(false);
+		b.fire();
+		expect(rows.givenUp('a')).toBe(true);
+		expect(rows.has('a')).toBe(false);
+		await Promise.resolve();
+		expect(waited).toBe(true);
+		// A wait begun once it is given up ends at once.
+		let late = false;
+		await rows.when('a').then(() => (late = true));
+		expect(late).toBe(true);
+	});
+
+	it('never gives up a row whose check landed in time', () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		rows.start('a');
+		rows.mark('a');
+		b.fire();
+		expect(rows.givenUp('a')).toBe(false);
+	});
+
+	it('takes a row given up as checked once its check lands', () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		rows.start('a');
+		b.fire();
+		rows.mark('a');
+		expect(rows.givenUp('a')).toBe(false);
+		expect(rows.has('a')).toBe(true);
+	});
+
+	it('bounds each row once, however often it starts, and a row it never started not at all', () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		rows.start('a');
+		rows.start('a');
+		expect(b.due).toHaveLength(1);
+		b.fire();
+		expect(rows.givenUp('b')).toBe(false);
+	});
+
+	it('gives up exactly the rows started, past their bound, and not checked', () => {
+		const op = fc.oneof(
+			fc.record({ kind: fc.constant('start' as const), row: fc.constantFrom('a', 'b', 'c') }),
+			fc.record({ kind: fc.constant('mark' as const), row: fc.constantFrom('a', 'b', 'c') }),
+			fc.record({ kind: fc.constant('fire' as const), row: fc.constant('') })
+		);
+		fc.assert(
+			fc.property(fc.array(op, { maxLength: 20 }), (ops) => {
+				const b = bounds();
+				const rows = new CheckedRows(b.after);
+				const started = new Set<string>();
+				const past = new Set<string>();
+				const marked = new Set<string>();
+				for (const o of ops) {
+					if (o.kind === 'start') {
+						if (!started.has(o.row) && !marked.has(o.row)) started.add(o.row);
+						rows.start(o.row);
+					} else if (o.kind === 'mark') {
+						marked.add(o.row);
+						rows.mark(o.row);
+					} else {
+						for (const r of started) past.add(r);
+						b.fire();
+					}
+				}
+				for (const r of ['a', 'b', 'c'])
+					expect(rows.givenUp(r)).toBe(past.has(r) && !marked.has(r));
+			})
+		);
+	});
+});
+
 describe('CheckedRows', () => {
 	it('knows a row once its check landed, and no other', () => {
 		const rows = new CheckedRows();
