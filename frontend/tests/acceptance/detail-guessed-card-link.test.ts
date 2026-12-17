@@ -906,9 +906,10 @@ describe('Change, while the episode the picker names is asked for', () => {
 
 describe('the picker while its episode is asked again', () => {
 	// With the video sources on, an answer can say when to ask again (one
-	// that read a hole). The picker open when it lapses keeps naming the
-	// episode while the question is out, as the page's other words keep
-	// theirs. With the switch off no answer lapses.
+	// that read a hole). The picker open when it lapses names no episode
+	// while the question is out, as no page names one from a lapsed
+	// answer, which that question may not give again, and names it once
+	// answered. With the switch off no answer lapses.
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;
 	// The question asked again, held until the case ends.
@@ -921,7 +922,7 @@ describe('the picker while its episode is asked again', () => {
 	});
 
 	for (const on of [true, false]) {
-		it(`keeps naming the episode, with the switch ${on ? 'on' : 'off'}`, async () => {
+		it(`names no episode until it is answered again, with the switch ${on ? 'on' : 'off'}`, async () => {
 			if (on) {
 				const w = window as unknown as FlagsBridge;
 				bridge = w.aniGui;
@@ -956,8 +957,18 @@ describe('the picker while its episode is asked again', () => {
 			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 			// Past the second the answer holds for.
 			await new Promise((r) => setTimeout(r, 1500));
-			if (on) expect(lineAsked).toBe(2);
-			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+			if (!on) {
+				expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+				return;
+			}
+			expect(lineAsked).toBe(2);
+			expect(dialog()).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+			expect(dialog()).toContain(m.detail_link_dialog_body_no_episode({ title: TITLE }));
+			release();
+			await until(
+				() => dialog().includes(m.detail_link_dialog_body({ episode: '6', title: TITLE })),
+				'the picker to name episode 6 again'
+			);
 		});
 	}
 });
