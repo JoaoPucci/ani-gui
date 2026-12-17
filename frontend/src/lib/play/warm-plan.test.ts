@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { detailWarmTargets, planWarm, playPageWarmTargets } from './warm-plan';
 import type { AiringStatus } from '$lib/detail/episode-airing';
@@ -89,6 +90,32 @@ describe('playPageWarmTargets', () => {
 				})
 			).toEqual([]);
 		}
+	});
+
+	it('a single video warms nothing, whatever else the page knows', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.array(fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }), { maxLength: 8 }),
+				fc.integer({ min: 1, max: 30 }),
+				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+				fc.constantFrom(true, false, null),
+				(cacheResolutions, visible, currentEpisode, airedCount, playableCount, listed) => {
+					expect(
+						playPageWarmTargets({
+							cacheResolutions,
+							visible,
+							currentEpisode,
+							airing: airedCount === null ? null : aired(airedCount),
+							playableCount,
+							listed,
+							singleVideo: true
+						})
+					).toEqual([]);
+				}
+			)
+		);
 	});
 
 	it('narrows to the validated next episode when caching is off', () => {
