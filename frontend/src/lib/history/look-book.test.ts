@@ -830,6 +830,57 @@ describe('LookBook.unanswered', () => {
 		expect(same.text).toEqual(text);
 	});
 
+	it("names the answer's episode over a kept poster, which shows no episode", () => {
+		// The card drew its show's poster for episode 4 (no still), could
+		// not be asked, and is answered with 5, its details not in.
+		const book = createLookBook(proxy, new Map());
+		const four = book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep(null), text }));
+		expect(four.look?.image?.fallback).toBeNull();
+		book.unanswered('a', ref('1'), 'Show 1');
+		const five = { ...text, tag: 5 };
+		const drawn = book.look('a', 'a|1', inputs({ match: ref('1'), offered: 5, text: five }));
+		expect(drawn.look).toEqual(four.look);
+		expect(drawn.text).toEqual(five);
+	});
+
+	it("never names an episode over another episode's still, once it could not be asked", () => {
+		const episodeNo = fc.integer({ min: 1, max: 3 });
+		const step = fc.record({ offered: episodeNo, detailsIn: fc.boolean(), thumb: fc.boolean() });
+		fc.assert(
+			fc.property(episodeNo, fc.array(step, { maxLength: 8 }), (first, steps) => {
+				const book = createLookBook(proxy, new Map());
+				const said = (n: number) => ({ ...text, tag: n });
+				book.look(
+					'a',
+					'a|1',
+					inputs({
+						match: ref('1'),
+						offered: first,
+						episode: ep(`https://t/${first}.jpg`, 'An Episode', first),
+						text: said(first)
+					})
+				);
+				book.unanswered('a', ref('1'), 'Show 1');
+				for (const { offered, detailsIn, thumb } of steps) {
+					const drawn = book.look(
+						'a',
+						'a|1',
+						inputs({
+							match: ref('1'),
+							offered,
+							episode: detailsIn
+								? ep(thumb ? `https://t/${offered}.jpg` : null, 'An Episode', offered)
+								: undefined,
+							text: said(offered)
+						})
+					);
+					const still = drawn.look?.image?.fallback != null;
+					if (still && drawn.text?.tag != null) expect(drawn.text.tag).toBe(drawn.look?.episode);
+				}
+			})
+		);
+	});
+
 	it('never draws a card it drew once it could not be asked as a skeleton again, for its show and episode', () => {
 		const sameShow = fc.oneof(
 			// The episode it offers stays: a card that moves on to another
