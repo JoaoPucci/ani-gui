@@ -1545,3 +1545,67 @@ describe('makeContinueRowReadyHandler — a row matched to another show', () => 
 		expect(forgot).toEqual([]);
 	});
 });
+
+describe("makeContinueRowReadyHandler — the rows' failed asks, asked again", () => {
+	it('asks every failed row again in one request on each pause', async () => {
+		vi.useFakeTimers();
+		try {
+			const a = makeEntry('h1', '5', 'Show A');
+			const b = makeEntry('h2', '2', 'Show B');
+			const spy = makeSpy([a, b], () =>
+				Promise.resolve([makeKitsuEpisode(6), makeKitsuEpisode(3)])
+			);
+			let failing = true;
+			const requests: number[] = [];
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: (asks) => {
+					requests.push(asks.length);
+					return failing ? Promise.reject(new Error('sidecar gone')) : askFakeSteps(asks);
+				},
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			handle('h2', makeMatch('k2', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(requests).toEqual([1, 1]);
+			// Still failing at the first pause: both asked, together.
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(requests).toEqual([1, 1, 2]);
+			failing = false;
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(requests).toEqual([1, 1, 2, 2]);
+			expect(spy.calls.setEpisode.map(([id]) => id).sort()).toEqual(['h1', 'h2']);
+			// Answered: nothing more is asked.
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(requests).toEqual([1, 1, 2, 2]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('asks a row that fails while others wait on a pause with them, at that pause', async () => {
+		vi.useFakeTimers();
+		try {
+			const a = makeEntry('h1', '5', 'Show A');
+			const b = makeEntry('h2', '2', 'Show B');
+			const spy = makeSpy([a, b], () => Promise.resolve([makeKitsuEpisode(6)]));
+			const requests: number[] = [];
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				steps: (asks) => {
+					requests.push(asks.length);
+					return Promise.reject(new Error('sidecar gone'));
+				},
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(2_000);
+			handle('h2', makeMatch('k2', 24), 12);
+			await vi.advanceTimersByTimeAsync(3_000);
+			expect(requests).toEqual([1, 1, 2]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
