@@ -19,6 +19,9 @@ export interface HandoffFacts {
 	readonly switching: boolean;
 	/** A launch from this same entry is still out. */
 	readonly launching: boolean;
+	/** What the entry hands is known: the show, and what else its
+	 *  handler reads before it hands anything. */
+	readonly ready: boolean;
 }
 
 export function handoffOpen(facts: HandoffFacts): boolean {

@@ -3232,9 +3232,16 @@
 		isSpawnFailure: boolean;
 	} | null>(null);
 	/** Whether an entry that hands the episode on screen elsewhere takes
-	 *  a press, given whether a launch of its own is out
-	 *  ($lib/play/handoff-open). */
-	const handoffTakes = (launching: boolean) => handoffOpen({ switching: switchBusy, launching });
+	 *  a press, given whether a launch of its own is out and whether
+	 *  what it hands is known ($lib/play/handoff-open). */
+	const handoffTakes = (launching: boolean, ready: boolean) =>
+		handoffOpen({ switching: switchBusy, launching, ready });
+	/** What the external player and Watch together hand is known: the
+	 *  show's title and the settings their handlers read. */
+	const playerHandoffReady = $derived(!!detail?.canonical_title && config !== null);
+	/** What a download hands is known: the show, and what has aired, which
+	 *  caps the episodes it offers. */
+	const downloadReady = $derived(detail !== null && !airingIsPending);
 
 	// Overflow menu (the "..." button) housing the secondary actions
 	// "Open in …" (the external player) + Download. They were demoted from the np-actions
@@ -3365,7 +3372,7 @@
 		};
 	});
 	async function onOpenExternal() {
-		if (!handoffTakes(externalBusy)) return;
+		if (!handoffTakes(externalBusy, playerHandoffReady)) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3445,7 +3452,7 @@
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
 	async function onSyncplay() {
-		if (!handoffTakes(syncplayBusy)) return;
+		if (!handoffTakes(syncplayBusy, playerHandoffReady)) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3528,7 +3535,7 @@
 		// And, like every entry that hands the episode on screen
 		// elsewhere, none while a switch is replacing that episode
 		// ($lib/play/handoff-open).
-		if (!detail || airingIsPending || !handoffTakes(false)) return;
+		if (!detail || airingIsPending || !handoffTakes(false, downloadReady)) return;
 		const mode = audio;
 		downloadArgs = buildDownloadArgs({
 			detail,
@@ -4107,7 +4114,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={!handoffTakes(false)}
+											disabled={!handoffTakes(false, downloadReady)}
 											onclick={() => {
 												closePcMenu();
 												onDownload();
@@ -4253,7 +4260,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={!handoffTakes(syncplayBusy)}
+											disabled={!handoffTakes(syncplayBusy, playerHandoffReady)}
 											onclick={() => {
 												closePcMenu();
 												void onSyncplay();
@@ -4649,7 +4656,7 @@
 											closeMore();
 											void onOpenExternal();
 										}}
-										disabled={!handoffTakes(externalBusy)}
+										disabled={!handoffTakes(externalBusy, playerHandoffReady)}
 									>
 										<svg
 											class="more-icon"
@@ -4682,7 +4689,7 @@
 											closeMore();
 											onDownload();
 										}}
-										disabled={!handoffTakes(false)}
+										disabled={!handoffTakes(false, downloadReady)}
 									>
 										<svg
 											class="more-icon"
@@ -4714,7 +4721,7 @@
 										type="button"
 										class="more-item"
 										role="menuitem"
-										disabled={!handoffTakes(syncplayBusy)}
+										disabled={!handoffTakes(syncplayBusy, playerHandoffReady)}
 										onclick={() => {
 											closeMore();
 											void onSyncplay();
