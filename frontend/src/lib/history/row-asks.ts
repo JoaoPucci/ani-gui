@@ -42,7 +42,7 @@ export interface RowAskDeps {
 	/** The rows the page holds, by id: a failed ask is asked again for
 	 *  the row as it reads now, and not for one gone from it. Omitted,
 	 *  the row as it was asked. */
-	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no'>>;
+	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>>;
 	/** Whether the page still shows the row `entryId`, which the page's
 	 *  map of rows does not say for a row removed or cleared. Omitted,
 	 *  every row is shown. */
@@ -54,7 +54,7 @@ export interface RowAskDeps {
  *  not asked again. */
 type RowAsk = ((
 	entryId: string,
-	entry: Pick<HistoryEntry, 'ep_no'>,
+	entry: Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>,
 	match: KitsuAnimeRef,
 	playableCount: number | null,
 	then: (t: RowTarget) => void
@@ -83,7 +83,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	};
 	const ask = (
 		entryId: string,
-		entry: Pick<HistoryEntry, 'ep_no'>,
+		entry: Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>,
 		match: KitsuAnimeRef,
 		playableCount: number | null,
 		then: (t: RowTarget) => void
@@ -114,8 +114,10 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 						if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
 						// The row as the page reads it now: read again after a
 						// link elsewhere, it is a new object, perhaps further on.
+						// Linked to another show, it is that show's match that fires it.
 						const now = deps.historyById ? deps.historyById.get(entryId) : entry;
-						if (now) ask(entryId, now, match, playableCount, then);
+						if (now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
+							ask(entryId, now, match, playableCount, then);
 					});
 				else again.delete(entryId);
 				if (deps.signal) laterFor(entryId, deps.signal).settled(nextEpisode === undefined);
