@@ -175,6 +175,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		playableCount: number | null
 	): void => {
 		deps.setMatch(entryId, match);
+		reads.leave(entryId, match?.id ?? null);
 		if (typeof playableCount === 'number') {
 			deps.setPlayableCount(entryId, playableCount);
 		}

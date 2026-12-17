@@ -47,6 +47,11 @@ export interface EpisodeReads {
 	place: (entryId: string, match: KitsuAnimeRef, t: RowTarget) => void;
 	/** The target the card's read is out for, else the one it shows. */
 	current: (entryId: string) => string | undefined;
+	/** The row is matched to `matchId` now (null: nothing). Matched to
+	 *  another show than its card's episode was read for, what was read,
+	 *  or is still out, is the former show's: none of it is taken, and the
+	 *  page drops the details it holds. */
+	leave: (entryId: string, matchId: string | null) => void;
 }
 
 export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
@@ -54,11 +59,14 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	// The target each row's card shows, once its read settled: a refill
 	// applies only to the card still showing its target.
 	const shown = new Map<string, string>();
+	// The show each card's episode was last read for.
+	const showOf = new Map<string, string>();
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
 		const { nextEpisode, kitsuPage, target } = t;
 		if (inFlight.get(entryId)?.target === target) return;
 		const token = {};
 		inFlight.set(entryId, { target, token });
+		showOf.set(entryId, match.id);
 		// A settled read clears its own entry, but only while it is
 		// still the current one: a superseded read leaves the newer
 		// entry alone.
@@ -98,6 +106,13 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	};
 	return {
 		place,
-		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId)
+		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId),
+		leave: (entryId, matchId) => {
+			if (!showOf.has(entryId) || showOf.get(entryId) === matchId) return;
+			showOf.delete(entryId);
+			inFlight.delete(entryId);
+			shown.delete(entryId);
+			deps.forgetEpisode?.(entryId);
+		}
 	};
 }

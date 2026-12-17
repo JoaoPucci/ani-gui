@@ -464,6 +464,14 @@
 			historyEpisodes = { ...historyEpisodes, [id]: ep };
 			historyEpisodeFor = { ...historyEpisodeFor, [id]: forEpisode };
 		},
+		forgetEpisode: (id) => {
+			const { [id]: _episode, ...episodes } = historyEpisodes;
+			const { [id]: _for, ...fors } = historyEpisodeFor;
+			void _episode;
+			void _for;
+			historyEpisodes = episodes;
+			historyEpisodeFor = fors;
+		},
 		// A held-back still landing: onto the card's own episode, in
 		// place, so the card keeps everything but its image.
 		fillThumbnail: (id, episodeId, thumbnail) => {
