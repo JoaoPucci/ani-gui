@@ -95,6 +95,10 @@ export interface LookInputs {
 	capReached: boolean;
 	/** The card's text from live data; null while the row is unmatched. */
 	text: CardText | null;
+	/** The id of the show the row is matched to, whether or not `match`
+	 *  draws it yet (a show still airing waits for its schedule): null
+	 *  matched to nothing; absent while not known. */
+	known?: string | null;
 }
 
 /** Turns a remote image URL into the one the card loads, or null. */
