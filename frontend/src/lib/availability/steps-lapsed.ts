@@ -18,8 +18,20 @@ export interface Answer {
 	key: string;
 	seq: number;
 	steps: Record<string, Steps>;
+	/** The question each viewer's steps answer, by its key
+	 *  (`JSON.stringify` of the ask). */
+	asked?: Record<string, string>;
 	/** Once it lapsed, the place it answered. */
 	lapsedFrom?: string;
+}
+
+/** The steps `answer` gives the viewer `id`, when they answer the
+ *  question `ask` (its key) for that viewer; nothing for any other
+ *  question, so a page never draws for a viewer the answer to a
+ *  question it no longer asks. A lapsed answer still answers its
+ *  question. */
+export function answeredFor(answer: Answer | null, id: string, ask: string): Steps | undefined {
+	return answer?.asked?.[id] === ask ? answer.steps[id] : undefined;
 }
 
 /** `drawn`, lapsed: held under no place's key, still saying which place

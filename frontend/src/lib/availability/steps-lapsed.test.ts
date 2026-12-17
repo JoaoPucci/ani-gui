@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { afterQuestion, drawnFor, lapse, lapsedFor, LAPSED, type Answer } from './steps-lapsed';
+import {
+	afterQuestion,
+	answeredFor,
+	drawnFor,
+	lapse,
+	lapsedFor,
+	LAPSED,
+	type Answer
+} from './steps-lapsed';
+import { askedBy } from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
 const drawn = (key: string): Answer => ({
@@ -60,6 +69,47 @@ describe('drawnFor', () => {
 			fc.property(key, key, (held, wanted) => {
 				const a = drawn(held);
 				expect(drawnFor(a, wanted)).toBe(held === wanted ? a : undefined);
+			})
+		);
+	});
+});
+
+describe('answeredFor', () => {
+	const ask = { cap: 12, last_watched: 5 };
+	const answer = (): Answer => ({
+		key: 'A',
+		seq: 1,
+		steps: { a: fakeSteps([ask])[0] },
+		asked: askedBy([['a', ask]])
+	});
+
+	it("is a viewer's steps for the question they answer, lapsed or not, and none for another", () => {
+		const a = answer();
+		expect(answeredFor(a, 'a', JSON.stringify(ask))?.resume.episode).toBe(6);
+		expect(answeredFor(lapse(a), 'a', JSON.stringify(ask))?.resume.episode).toBe(6);
+		expect(answeredFor(a, 'a', JSON.stringify({ ...ask, cap: 10 }))).toBeUndefined();
+		expect(answeredFor(a, 'b', JSON.stringify(ask))).toBeUndefined();
+		expect(answeredFor(null, 'a', JSON.stringify(ask))).toBeUndefined();
+		// An answer that says nothing of the questions answers none.
+		expect(answeredFor({ ...a, asked: undefined }, 'a', JSON.stringify(ask))).toBeUndefined();
+	});
+
+	it('answers exactly the question it was asked, for each viewer', () => {
+		const question = fc.record({
+			cap: fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),
+			last_watched: fc.option(fc.integer({ min: 1, max: 30 }), { nil: null })
+		});
+		fc.assert(
+			fc.property(question, question, fc.constantFrom('a', 'b'), (asked, now, id) => {
+				const a: Answer = {
+					key: 'K',
+					seq: 1,
+					steps: { a: fakeSteps([asked])[0] },
+					asked: askedBy([['a', asked]])
+				};
+				const got = answeredFor(a, id, JSON.stringify(now));
+				const same = id === 'a' && JSON.stringify(asked) === JSON.stringify(now);
+				expect(got).toBe(same ? a.steps.a : undefined);
 			})
 		);
 	});

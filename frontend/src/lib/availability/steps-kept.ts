@@ -91,6 +91,11 @@ export function recall(
 	return byViewer(asks, known as Steps[]);
 }
 
+/** The question each of `asks` puts, by viewer, by its key. */
+export function askedBy(asks: Asks): Record<string, string> {
+	return Object.fromEntries(asks.map(([id, ask]) => [id, JSON.stringify(ask)]));
+}
+
 /** `steps`, answered to `asks` in their order, by viewer. */
 export function byViewer(asks: Asks, steps: Steps[]): Record<string, Steps> {
 	return Object.fromEntries(asks.map(([id], i) => [id, steps[i]]));
