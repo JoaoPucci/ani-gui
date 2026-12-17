@@ -407,9 +407,11 @@ for (const on of [false, true]) {
 				return;
 			}
 			// Past the second the answer holds for, it is asked again, held.
-			await until(() => counted.asked > before, 'the question asked again', 3000);
-			await pause(50);
-			expect(names(10)).toBe(false);
+			await until(
+				() => counted.asked > before && !names(10),
+				'the question asked again, naming no episode',
+				3000
+			);
 			expect(cardButton()!.getAttribute('aria-busy')).toBe('true');
 			expect(lookNow()).toBe(drawnLook);
 			counted.held = null;

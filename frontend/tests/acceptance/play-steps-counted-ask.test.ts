@@ -289,14 +289,15 @@ for (const on of [false, true]) {
 			await until(() => offersSix() && next()?.disabled === false, 'Next to offer 6');
 			await pause(200);
 			again.armed = true;
-			await pause(1500);
 			if (!on) {
+				// Nothing lapses: Next goes on offering 6.
+				await pause(1500);
 				expect(again.asked).toBe(0);
 				expect(offersSix()).toBe(true);
 				return;
 			}
-			expect(again.asked).toBeGreaterThan(0);
-			expect(offersSix()).toBe(false);
+			// Past the second the answer holds for, it is asked again, held.
+			await until(() => again.asked > 0 && !offersSix(), 'the question asked again');
 			expect(pending(next())).toBe(true);
 			release();
 			await until(() => offersSix() && next()?.disabled === false, 'Next to offer 6 again');
