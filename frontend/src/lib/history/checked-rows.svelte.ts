@@ -26,8 +26,9 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { KitsuAnimeRef } from '$lib/api';
 import { GIVEN_UP_AFTER_MS } from '$lib/availability/steps-ask';
 
-/** Runs `fn` once the bound on a row's check has passed. */
-export type AfterBound = (fn: () => void) => void;
+/** Runs `fn` once the bound on a row's check has passed; what it
+ *  returns, if anything, cancels that. */
+export type AfterBound = (fn: () => void) => (() => void) | void;
 
 export class CheckedRows {
 	readonly #rows = new SvelteSet<string>();
@@ -39,9 +40,17 @@ export class CheckedRows {
 
 	/** `after` runs a row's bound: by default, as long as a page waits
 	 *  for a steps question before it says it could not check. */
-	constructor(after: AfterBound = (fn) => void setTimeout(fn, GIVEN_UP_AFTER_MS)) {
+	constructor(
+		after: AfterBound = (fn) => {
+			const timer = setTimeout(fn, GIVEN_UP_AFTER_MS);
+			return () => clearTimeout(timer);
+		}
+	) {
 		this.#after = after;
 	}
+
+	/** The page has gone. Not consulted yet. */
+	end(): void {}
 
 	/** `row` begins to wait for its check: past the bound with its check
 	 *  still out, it is given up. Once for each row. */
