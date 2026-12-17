@@ -192,6 +192,8 @@ interface Options {
 	sourceEpisodes?: number;
 	/** Fractional extras the source lists ("12.5"). */
 	extras?: string[];
+	/** Kitsu's subtype for the entry: none unless set. */
+	subtype?: string;
 	autoSkipOp?: boolean;
 	/** The watch history: none unless set. */
 	history?: HistoryRowFixture[];
@@ -277,6 +279,7 @@ async function openEpisode(options: Options = {}) {
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, EPISODES),
+				subtype: options.subtype ?? null,
 				status: 'finished'
 			})
 		),
@@ -888,6 +891,15 @@ describe('the Up next card at a finale', () => {
 			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
 		);
 		expect(next!.disabled).toBe(false);
+	});
+
+	it('shows at the end of a film the source lists more episodes of, where the player takes no step', async () => {
+		// The player treats a film as a single video: it draws no
+		// Previous or Next and takes no step at the end, whatever the
+		// counts say. The card is then all that leads on.
+		const { video } = await openEpisode({ subtype: 'movie', sourceEpisodes: 13 });
+		await playToEnd(video);
+		await until(() => card() !== null, 'the card');
 	});
 
 	it('shows on the episode past the count once nothing in the entry follows', async () => {
