@@ -2059,7 +2059,10 @@
 	async function onPlay() {
 		if (playUnaired || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (playUnaired || airingIsPending) return;
+		// The page's audio changed meanwhile (Settings read late): its
+		// check is out, and Play has nothing to act on until it is back
+		// ($lib/detail/play-asks).
+		if (playUnaired || airingIsPending || !playKnown) return;
 		// The episode may be asked for first: the click acts on its
 		// answer only while it still holds the page, and says so when it
 		// could not be asked.
@@ -2106,7 +2109,8 @@
 	async function onDownload() {
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (!detail || nothingAiredYet || airingIsPending) return;
+		// As Play's: nothing to act on while a check is out.
+		if (!detail || nothingAiredYet || airingIsPending || !playKnown) return;
 		// The dialog here hides "This episode": the episode Play names
 		// only seeds it, and it opens on All, or on Range's whole listed
 		// range. So where Play goes not being known opens it from the
