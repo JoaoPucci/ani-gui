@@ -42,6 +42,38 @@ describe('openCardLink', () => {
 		expect(log).toContain('start:21');
 	});
 
+	it('names the episode a question still out about the card answers, once it does', async () => {
+		// The card is asked about again while its check is out (its show's
+		// airing landed): the picker names that answer, not the one before.
+		let answer!: (episode: number) => void;
+		const asked = new Promise<number>((r) => (answer = r));
+		const { deps, log } = world(true);
+		// The reader as Home's pill hands it: one that waits for the answer.
+		const reader = (() => asked) as unknown as () => number | null;
+		const opening = openCardLink('row-1', '42', reader, deps);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(log.some((l) => l.startsWith('start:'))).toBe(false);
+		answer(5);
+		expect(await opening).toBe('opened');
+		expect(log).toEqual(['dismiss', 'check:row-1:42', 'start:5']);
+	});
+
+	it('opens nothing when a remove or clear began while the answer was out', async () => {
+		let answer!: (episode: number) => void;
+		const asked = new Promise<number>((r) => (answer = r));
+		let busy = false;
+		const { deps, log } = world(true, () => busy);
+		const reader = (() => asked) as unknown as () => number | null;
+		const opening = openCardLink('row-1', '42', reader, deps);
+		await Promise.resolve();
+		await Promise.resolve();
+		busy = true;
+		answer(5);
+		expect(await opening).toBe('overtaken');
+		expect(log.some((l) => l.startsWith('start:'))).toBe(false);
+	});
+
 	it('opens the picker naming none when where the card goes could not be asked', async () => {
 		const { deps, log } = world(true);
 		expect(await openCardLink('row-1', '42', () => null, deps)).toBe('opened');
