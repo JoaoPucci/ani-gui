@@ -23,15 +23,18 @@ import {
 export function makeFetchAvailability(
 	checkAvailabilityFn: (
 		args: AvailabilityArgs,
-		opts?: { signal?: AbortSignal }
+		opts?: { signal?: AbortSignal; onSent?: () => void }
 	) => Promise<AvailabilityResponse>,
 	opts?: { background: boolean; bypassCache?: boolean }
 ): (
 	match: KitsuAnimeRef,
 	mode: 'sub' | 'dub',
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	/** Told when the check's request is sent. Not called yet. */
+	onSent?: () => void
 ) => Promise<AvailabilityResponse> {
-	return (match, mode, signal) => {
+	return (match, mode, signal, onSent) => {
+		void onSent;
 		const args: AvailabilityArgs = {
 			title: match.canonical_title,
 			mode,

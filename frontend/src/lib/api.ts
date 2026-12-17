@@ -1868,6 +1868,9 @@ export function checkAvailability(
 		signal?: AbortSignal;
 		onRefill?: (answer: PageAvailability) => void;
 		onRefillEnd?: () => void;
+		/** Told when the request leaves the probes' limiter for the
+		 *  backend. Not called yet. */
+		onSent?: () => void;
 	} = {}
 ): Promise<PageAvailability> {
 	const signal = opts.signal ?? probeScope.signal();

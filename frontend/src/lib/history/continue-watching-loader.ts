@@ -34,7 +34,9 @@ export interface ContinueWatchingLoaderDeps {
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub',
 		/** The page the load belongs to: aborted once it is left. */
-		signal: AbortSignal
+		signal: AbortSignal,
+		/** Told when the check's request is sent. */
+		onSent?: () => void
 	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
 	/**
 	 * Resolves to the configured availability mode, the default for a
@@ -81,6 +83,8 @@ export interface ContinueWatchingLoaderDeps {
 	 * left queued when the load's signal aborted.
 	 */
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
+	/** Fired when a row's check is sent. Not fired yet. */
+	onRowSent?: (entryId: string) => void;
 	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
 	 * backend's `warm` path spaces equivalent probes by 500ms while
