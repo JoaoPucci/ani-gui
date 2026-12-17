@@ -92,6 +92,9 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// The question asked again, held until the case ends.
+let releaseAgain: () => void = () => {};
+afterEach(() => releaseAgain());
 
 function kitsuEpisodes(count: number): KitsuEpisode[] {
 	return Array.from({ length: count }, (_, i) => ({
@@ -251,6 +254,40 @@ for (const on of [false, true]) {
 				'Play to name the replay'
 			);
 			expect(show.caps).toEqual([10]);
+		});
+
+		it('keeps naming the episode while the same question is asked again', async () => {
+			// With the switch on, the answer says when to ask again (it read
+			// something that lapses), and the page asks the same question
+			// again then: Play keeps the answer it has, as it is still the
+			// answer to that question. With the switch off nothing lapses.
+			switchState(on, 'again');
+			const show = serveShow(12, 12, 10);
+			show.releaseCount();
+			show.releaseCounted();
+			let asked = 0;
+			const held = new Promise<void>((r) => (releaseAgain = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					const steps = fakeSteps(body.asks);
+					if (!body.asks.some(pageAsk)) return HttpResponse.json<{ steps: Steps[] }>({ steps });
+					asked += 1;
+					if (asked > 1) await held;
+					return HttpResponse.json<{ steps: Steps[] }>({
+						steps: on ? steps.map((x) => ({ ...x, recheck_in: 1 })) : steps
+					});
+				})
+			);
+			app = mount(DetailPage, { target });
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_resume({ episode: '11' })),
+				'Play to name episode 11'
+			);
+			// Past the second the answer holds for.
+			await pause(1500);
+			if (on) expect(asked).toBe(2);
+			expect(words(playButton())).toContain(m.detail_play_button_resume({ episode: '11' }));
 		});
 	});
 }
