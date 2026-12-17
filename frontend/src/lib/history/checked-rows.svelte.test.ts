@@ -151,6 +151,91 @@ describe("CheckedRows' bound", () => {
 	});
 });
 
+describe('CheckedRows.forget', () => {
+	it('takes a checked row as unchecked, to be bounded again once its new check is sent', () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		rows.start('a');
+		rows.mark('a');
+		rows.forget('a');
+		expect(rows.has('a')).toBe(false);
+		rows.start('a');
+		expect(b.due).toHaveLength(2);
+		b.fire();
+		expect(rows.givenUp('a')).toBe(true);
+	});
+
+	it("gives up nothing past a bound that ran for the row's former check", () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		rows.start('a');
+		rows.forget('a');
+		b.fire();
+		expect(rows.givenUp('a')).toBe(false);
+	});
+
+	it('cancels the bound running for the row, and takes back that it was given up', () => {
+		const cancelled: string[] = [];
+		let fire: (() => void) | null = null;
+		const rows = new CheckedRows((fn) => {
+			fire = fn;
+			return () => cancelled.push('a');
+		});
+		rows.start('a');
+		rows.forget('a');
+		expect(cancelled).toEqual(['a']);
+		rows.start('a');
+		fire!();
+		expect(rows.givenUp('a')).toBe(true);
+		rows.forget('a');
+		expect(rows.givenUp('a')).toBe(false);
+	});
+
+	it('gives up exactly the rows started since they were last forgotten, past their bound, and not checked', () => {
+		const row = fc.constantFrom('a', 'b', 'c');
+		const op = fc.oneof(
+			fc.record({ kind: fc.constant('start' as const), row }),
+			fc.record({ kind: fc.constant('mark' as const), row }),
+			fc.record({ kind: fc.constant('forget' as const), row }),
+			fc.record({ kind: fc.constant('fire' as const), row: fc.constant('') })
+		);
+		fc.assert(
+			fc.property(fc.array(op, { maxLength: 24 }), (ops) => {
+				const b = bounds();
+				const rows = new CheckedRows(b.after);
+				const started = new Set<string>();
+				const pending = new Set<string>();
+				const past = new Set<string>();
+				const marked = new Set<string>();
+				for (const o of ops) {
+					if (o.kind === 'start') {
+						if (!started.has(o.row) && !marked.has(o.row)) {
+							started.add(o.row);
+							pending.add(o.row);
+						}
+						rows.start(o.row);
+					} else if (o.kind === 'mark') {
+						marked.add(o.row);
+						pending.delete(o.row);
+						rows.mark(o.row);
+					} else if (o.kind === 'forget') {
+						for (const s of [started, pending, past, marked]) s.delete(o.row);
+						rows.forget(o.row);
+					} else {
+						for (const r of pending) past.add(r);
+						pending.clear();
+						b.fire();
+					}
+				}
+				for (const r of ['a', 'b', 'c']) {
+					expect(rows.givenUp(r)).toBe(past.has(r) && !marked.has(r));
+					expect(rows.has(r)).toBe(marked.has(r));
+				}
+			})
+		);
+	});
+});
+
 describe('CheckedRows', () => {
 	it('knows a row once its check landed, and no other', () => {
 		const rows = new CheckedRows();
