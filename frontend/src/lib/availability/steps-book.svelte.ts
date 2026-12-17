@@ -153,9 +153,10 @@ export class StepsBook {
 			});
 			if (then.then === 'stop') break;
 			// A lapsed answer whose own question failed again no longer
-			// answers its place ({@link lapsed}); a failure for another
-			// place leaves it.
-			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null);
+			// answers its place ({@link lapsed}), nor, in any place, a
+			// viewer whose same question failed ({@link draw}); a failure
+			// for another place leaves it answering its own.
+			this.#answer = afterQuestion(this.#answer, asked.key, steps !== null, askedBy(entries));
 			this.#failed = then.then === 'failed';
 			if (then.then === 'failed') {
 				this.#failedFor = asked.key;

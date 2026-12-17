@@ -53,9 +53,21 @@ export function lapsedFor(answer: Answer | null, wanted: string): Answer | undef
 }
 
 /** The answer drawn once a question for the place `asked` came back,
- *  whole or not: a lapsed answer for that place whose question came
- *  back unanswered no longer answers it; any other is left as it is. */
-export function afterQuestion(answer: Answer | null, asked: string, whole: boolean): Answer | null {
-	if (whole || !answer || answer.lapsedFrom !== asked) return answer;
-	return { ...answer, lapsedFrom: undefined };
+ *  whole or not, `questions` being what it asked each viewer (by key,
+ *  as {@link Answer.asked}). A lapsed answer whose place came back
+ *  unanswered no longer answers it; a lapsed answer no longer answers a
+ *  viewer whose same question came back unanswered in any place
+ *  ({@link answeredFor}); any other is left as it is. */
+export function afterQuestion(
+	answer: Answer | null,
+	asked: string,
+	whole: boolean,
+	questions: Record<string, string> = {}
+): Answer | null {
+	if (whole || !answer || answer.key !== LAPSED) return answer;
+	const kept = Object.entries(answer.asked ?? {}).filter(([id, ask]) => questions[id] !== ask);
+	const lapsedFrom = answer.lapsedFrom === asked ? undefined : answer.lapsedFrom;
+	if (lapsedFrom === answer.lapsedFrom && kept.length === Object.keys(answer.asked ?? {}).length)
+		return answer;
+	return { ...answer, lapsedFrom, asked: Object.fromEntries(kept) };
 }

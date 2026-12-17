@@ -109,6 +109,57 @@ describe('answeredFor', () => {
 		);
 	});
 
+	it('answers no viewer whose same question came back unanswered in any place, once it lapsed', () => {
+		const two: Answer = {
+			key: 'A',
+			seq: 1,
+			steps: { a: fakeSteps([ask])[0], b: fakeSteps([{ ...ask, last_watched: 3 }])[0] },
+			asked: askedBy([
+				['a', ask],
+				['b', { ...ask, last_watched: 3 }]
+			])
+		};
+		// Place B asked a the same question and b another, and failed.
+		const failed = askedBy([
+			['a', ask],
+			['b', { ...ask, last_watched: 4 }]
+		]);
+		const after = afterQuestion(lapse(two), 'B', false, failed);
+		expect(answeredFor(after, 'a', JSON.stringify(ask))).toBeUndefined();
+		expect(after?.lapsedFrom).toBe('A');
+		// Answered, or not lapsed: left as it is.
+		expect(afterQuestion(lapse(two), 'B', true, failed)?.asked).toEqual(two.asked);
+		expect(afterQuestion(two, 'B', false, failed)).toBe(two);
+	});
+
+	it('keeps answering a viewer after a failure exactly when that viewer was not asked the same question', () => {
+		const question = fc.record({
+			cap: fc.constantFrom(10, 12),
+			last_watched: fc.integer({ min: 1, max: 3 })
+		});
+		fc.assert(
+			fc.property(
+				question,
+				question,
+				fc.boolean(),
+				fc.constantFrom('A', 'B'),
+				(was, failed, whole, place) => {
+					const a: Answer = lapse({
+						key: 'A',
+						seq: 1,
+						steps: { a: fakeSteps([was])[0] },
+						asked: askedBy([['a', was]])
+					});
+					const after = afterQuestion(a, place, whole, askedBy([['a', failed]]));
+					const key = JSON.stringify(was);
+					const same = JSON.stringify(was) === JSON.stringify(failed);
+					const answers = whole || (place !== 'A' && !same);
+					expect(answeredFor(after, 'a', key) !== undefined).toBe(answers);
+				}
+			)
+		);
+	});
+
 	it('answers exactly the question it was asked, for each viewer', () => {
 		const question = fc.record({
 			cap: fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),
