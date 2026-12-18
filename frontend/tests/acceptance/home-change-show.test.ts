@@ -676,13 +676,11 @@ describe('a card whose row moved on, read again by a link of another card', () =
 			// Its episode's title and still are read for the episode it
 			// offers now.
 			await until(() => titled(8), "Gintama's episode 8 by its title");
-			await until(
-				() =>
-					(cell(KNOWN)?.querySelector('.resume-poster img')?.getAttribute('src') ?? '').includes(
-						encodeURIComponent('https://t/gintama-8.jpg')
-					),
-				"Gintama's episode 8 still"
-			);
+			const still = () => {
+				const src = cell(KNOWN)?.querySelector('.resume-poster img')?.getAttribute('src');
+				return src ? new URL(src).searchParams.get('url') : null;
+			};
+			await until(() => still() === 'https://t/gintama-8.jpg', "Gintama's episode 8 still");
 		});
 	}
 });
