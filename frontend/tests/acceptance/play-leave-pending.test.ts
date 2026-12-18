@@ -105,9 +105,12 @@ const g = globalThis as unknown as GlobalLike;
 let target: HTMLElement;
 /** The watches recorded: each mark-watched the page sent. */
 let marked = 0;
+/** The episode each mark-watched named. */
+let markedEpisodes: string[] = [];
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
+	markedEpisodes = [];
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
@@ -215,8 +218,9 @@ function useShowHandlers(evict: () => Promise<Response> | Response) {
 				})
 			)
 		),
-		http.post(`${API_BASE}/api/play/mark-watched`, () => {
+		http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
 			marked += 1;
+			markedEpisodes.push(((await request.json()) as { episode: string }).episode);
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.post(`${API_BASE}/api/play/cache/evict`, evict),
@@ -913,5 +917,25 @@ describe('play route — an episode switch records its watch once the player ope
 			() => vi.mocked(syncWatchedToTrackers).mock.calls.length === 1,
 			'the trackers told'
 		);
+	});
+
+	it('marks the watch under the tag a renumbered play landed on, as the session wrote it', async () => {
+		// The backend keeps a play that landed on another tag under that
+		// tag, written as the session names it; the mark reads the watch
+		// back by it. Read back as a number ("3.5"), it would find no row.
+		await switchToThree();
+		switchStream()!.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 'session-3',
+					media_url: `${API_BASE}/s/session-3/file.mp4`,
+					media_kind: 'mp4',
+					episode: '3.50'
+				})
+			)
+		);
+		await until(() => marked === 1, 'the watch recorded');
+		expect(markedEpisodes).toEqual(['3.50']);
 	});
 });

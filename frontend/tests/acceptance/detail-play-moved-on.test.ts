@@ -62,6 +62,11 @@ const CLICKED = 7;
 let target: HTMLElement;
 /** The watches recorded: each mark-watched the page sent. */
 let marked = 0;
+/** The episode each mark-watched named. */
+let markedEpisodes: string[] = [];
+/** The episode the clicked play's session says it plays, when it names
+ *  one other than the one asked for. */
+let landedOn: string | undefined;
 /** Whether the clicked episode's resolve asked the backend to write no
  *  history. */
 let recordLater: boolean | undefined;
@@ -75,6 +80,8 @@ beforeEach(() => {
 	vi.mocked(goto).mockImplementation(async () => {});
 	vi.mocked(syncWatchedToTrackers).mockClear();
 	marked = 0;
+	markedEpisodes = [];
+	landedOn = undefined;
 	recordLater = undefined;
 	ownedPlays.length = 0;
 	forgetNavigationListeners();
@@ -171,12 +178,16 @@ function serve(held: Promise<void>, asked: () => void) {
 				sessionAnswer({
 					session_id: `session-${body.episode}`,
 					media_url: `${API_BASE}/s/session-${body.episode}/master.m3u8`,
-					media_kind: 'hls'
+					media_kind: 'hls',
+					...(body.episode === String(CLICKED) && landedOn !== undefined
+						? { episode: landedOn }
+						: {})
 				})
 			);
 		}),
-		http.post(`${API_BASE}/api/play/mark-watched`, () => {
+		http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
 			marked += 1;
+			markedEpisodes.push(((await request.json()) as { episode: string }).episode);
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
@@ -284,6 +295,25 @@ describe('detail route — a play records its watch once the player opened', () 
 			() => vi.mocked(syncWatchedToTrackers).mock.calls.length === 1,
 			'the trackers told'
 		);
+	});
+
+	it('marks the watch under the tag a renumbered play landed on, as the session wrote it', async () => {
+		// The backend keeps a play that landed on another tag under that
+		// tag, written as the session names it; the mark reads the watch
+		// back by it. Read back as a number ("7.5"), it would find no row
+		// and the watch would be lost.
+		landedOn = '7.50';
+		const release = await clickHeld();
+		release();
+		await until(() => marked === 1, 'the watch recorded');
+		expect(markedEpisodes).toEqual(['7.50']);
+	});
+
+	it('marks the watch under the episode asked for when the play landed on it', async () => {
+		const release = await clickHeld();
+		release();
+		await until(() => marked === 1, 'the watch recorded');
+		expect(markedEpisodes).toEqual([String(CLICKED)]);
 	});
 
 	it('records nothing when the navigation to the player fails, and lets the page go', async () => {

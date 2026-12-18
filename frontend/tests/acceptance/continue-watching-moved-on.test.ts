@@ -89,9 +89,12 @@ let batchHeld: Promise<void> | null = null;
 let batchAsked = false;
 /** The watches recorded: each mark-watched the page sent. */
 let marked = 0;
+/** The episode each mark-watched named. */
+let markedEpisodes: string[] = [];
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
+	markedEpisodes = [];
 	vi.mocked(goto).mockClear();
 	clicks.length = 0;
 	forgetNavigationListeners();
@@ -128,8 +131,9 @@ beforeEach(() => {
 			http.post(`${API_BASE}/api/kitsu/search`, () =>
 				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
 			),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => {
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
 				marked += 1;
+				markedEpisodes.push(((await request.json()) as { episode: string }).episode);
 				return new HttpResponse(null, { status: 204 });
 			})
 		])
@@ -281,6 +285,27 @@ describe('a Continue click records its watch once the player opened', () => {
 		await settled();
 		expect(marked).toBe(0);
 		expect(overlay()).toBeNull();
+	});
+
+	it('marks the watch under the tag a renumbered play landed on, as the session wrote it', async () => {
+		// The backend keeps a play that landed on another tag under that
+		// tag, written as the session names it; the mark reads the watch
+		// back by it. Read back as a number ("9.5"), it would find no row.
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-1',
+					media_url: `${API_BASE}/s/s-1/file.mp4`,
+					media_kind: 'mp4',
+					episode: '9.50'
+				})
+			)
+		);
+		await until(() => marked === 1, 'the watch recorded');
+		expect(markedEpisodes).toEqual(['9.50']);
 	});
 });
 
