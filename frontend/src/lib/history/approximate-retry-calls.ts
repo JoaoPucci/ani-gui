@@ -2,9 +2,10 @@
  * The caller's callbacks, as the approximate-cap retry
  * ($lib/history/approximate-retry) calls them. The loop runs detached
  * (`void` on Home), so a throw from any of them is logged here, never
- * left to reject it, and the other rows are still asked. All but
- * `fetchAvailability`, whose failure is an ordinary failed probe, the
- * loop's own `probe` counts. Split from the loop for the per-file
+ * left to reject it, and the other rows are still asked. Every one but
+ * `fetchAvailability` is guarded here; a fetch that fails is a probe
+ * with no answer, which the loop's `probe` returns as `null` and the
+ * budget does not charge. Split from the loop for the per-file
  * complexity bar.
  */
 
@@ -44,14 +45,15 @@ export async function waited(deps: ApproximateRetryDeps, ms: number): Promise<vo
 	}
 }
 
-/** The audio a row's show is asked about; a choice that cannot be read
- *  is the loop's default. */
-export function modeOf(deps: ApproximateRetryDeps, kitsuId: string): 'sub' | 'dub' {
+/** The audio a row's show is asked about, or null when the choice
+ *  cannot be read. The row then goes unasked: a count asked in another
+ *  audio would be published as confirmed for a show it may not fit. */
+export function modeOf(deps: ApproximateRetryDeps, kitsuId: string): 'sub' | 'dub' | null {
 	try {
 		return deps.modeFor ? deps.modeFor(kitsuId, deps.mode) : deps.mode;
 	} catch (thrown) {
 		console.error("approximate-retry: a show's audio could not be read", thrown);
-		return deps.mode;
+		return null;
 	}
 }
 

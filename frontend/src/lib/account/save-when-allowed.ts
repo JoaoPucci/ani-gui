@@ -128,20 +128,25 @@ export function waitWhileWanted(
 	// wake late, and each late step would add to the wait.
 	const deadline = deps.now() + wait;
 	return new Promise((resolve) => {
-		// A look runs from the timer, with nobody to catch for it: one
-		// that throws is logged and ends the wait, and the caller's own
-		// check after it decides.
+		// A look runs from the timer, with nobody to catch for it. One
+		// that throws is logged, and the wait sits out what was left of
+		// it at the last look on a timer of its own: sent early, the
+		// write would be refused again. The caller's own check after it
+		// decides. `left` is what remains at the coming look.
+		let left = wait - Math.min(step, wait);
 		const look = () => {
 			try {
-				const left = deadline - deps.now();
+				left = deadline - deps.now();
 				if (left <= 0 || !deps.stillWanted()) {
 					resolve();
 					return;
 				}
-				deps.after(Math.min(step, left), look);
+				const next = Math.min(step, left);
+				deps.after(next, look);
+				left -= next;
 			} catch (thrown) {
 				console.error('save-when-allowed: the wait could not look again', thrown);
-				resolve();
+				setTimeout(() => resolve(), Math.max(0, left));
 			}
 		};
 		deps.after(Math.min(step, wait), look);

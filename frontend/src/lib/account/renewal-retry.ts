@@ -69,10 +69,15 @@ export class RenewalRetry {
 	private fire(): void {
 		this.timer = null;
 		this.running = true;
-		void retried(this.deps).then(() => {
-			this.running = false;
-			this.sync();
-		});
+		void retried(this.deps)
+			.then(() => {
+				this.running = false;
+				this.sync();
+			})
+			.catch((thrown: unknown) => {
+				// The look after it threw; the next look schedules again.
+				console.error('renewal-retry: could not look again after a retry', thrown);
+			});
 	}
 }
 

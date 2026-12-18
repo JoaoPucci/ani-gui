@@ -246,6 +246,7 @@ async function probe(
 ): Promise<{ count: number | null; approximate: boolean; refused: boolean } | null> {
 	try {
 		const mode = modeOf(deps, row.match.id);
+		if (mode === null) return null;
 		const r = await deps.fetchAvailability(row.match, mode);
 		if (!r) return null;
 		return {
