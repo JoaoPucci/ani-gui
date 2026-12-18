@@ -6,7 +6,8 @@
  * and the media would run out before the engine was asked again, with
  * nothing shown. So the timer watches the runway while it waits, and
  * fires once the margin is about to go or the delay is up, whichever
- * comes first.
+ * comes first. A runway that cannot be read fires it at once, and a
+ * fire that throws is logged: nothing escapes the timer.
  */
 
 /** How often a pending retry looks at the runway. */
@@ -29,8 +30,8 @@ export function scheduleHeldRetry(retry: HeldRetry): () => void {
 	const tick = () => {
 		timer = null;
 		const remaining = due - Date.now();
-		if (remaining <= 0 || retry.runwaySeconds() <= retry.marginSeconds) {
-			retry.fire();
+		if (remaining <= 0 || runwayGone(retry)) {
+			fired(retry);
 			return;
 		}
 		timer = setTimeout(() => tick(), Math.min(remaining, HELD_RETRY_TICK_MS));
@@ -40,4 +41,23 @@ export function scheduleHeldRetry(retry: HeldRetry): () => void {
 		if (timer !== null) clearTimeout(timer);
 		timer = null;
 	};
+}
+
+/** Whether the runway is down to the margin; a runway that cannot be
+ *  read is, so the engine is asked while there may be media to spare. */
+function runwayGone(retry: HeldRetry): boolean {
+	try {
+		return retry.runwaySeconds() <= retry.marginSeconds;
+	} catch (thrown) {
+		console.error('held-retry: the runway could not be read', thrown);
+		return true;
+	}
+}
+
+function fired(retry: HeldRetry): void {
+	try {
+		retry.fire();
+	} catch (thrown) {
+		console.error('held-retry: the retry could not be fired', thrown);
+	}
 }

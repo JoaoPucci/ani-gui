@@ -1,0 +1,52 @@
+/**
+ * The caller's callbacks, as the approximate-cap retry
+ * ($lib/history/approximate-retry) calls them. The loop runs detached
+ * (`void` on Home), so a throw from any of them is logged here, never
+ * left to reject it, and the other rows are still asked. Split from the
+ * loop for the per-file complexity bar.
+ */
+
+import type { ApproximateRetryDeps } from './approximate-retry';
+
+/** The caller's click-settled check, absent-means-retry. A check that
+ *  throws says nothing either way, so the row is retried. */
+export function skip(deps: ApproximateRetryDeps, entryId: string): boolean {
+	try {
+		return deps.shouldRetry ? !deps.shouldRetry(entryId) : false;
+	} catch (thrown) {
+		console.error('approximate-retry: whether a row is settled could not be read', thrown);
+		return false;
+	}
+}
+
+/** Whether the caller has stopped the loop; a check that throws has
+ *  not, and the loop goes on within its budgets. */
+export function cancelled(deps: ApproximateRetryDeps): boolean {
+	try {
+		return deps.cancelled?.() ?? false;
+	} catch (thrown) {
+		console.error('approximate-retry: whether the loop was stopped could not be read', thrown);
+		return false;
+	}
+}
+
+/** `ms` waited; a wait that fails is logged, and the loop goes on. */
+export async function waited(deps: ApproximateRetryDeps, ms: number): Promise<void> {
+	try {
+		await deps.wait(ms);
+	} catch (thrown) {
+		console.error('approximate-retry: a wait failed', thrown);
+	}
+}
+
+/** Publish the cap `count` the retry confirmed for `entryId`; whether
+ *  it was published without a throw, which is logged. */
+export function published(deps: ApproximateRetryDeps, entryId: string, count: number): boolean {
+	try {
+		deps.onRefined(entryId, count, false);
+		return true;
+	} catch (thrown) {
+		console.error('approximate-retry: a confirmed cap could not be published', thrown);
+		return false;
+	}
+}
