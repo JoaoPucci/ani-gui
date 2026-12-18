@@ -56,8 +56,7 @@ export class RenewalRetry {
 			return;
 		}
 		if (this.timer !== null || this.running) return;
-		this.timer = this.deps.setTimer(() => this.fire(), retryDelayMs(this.attempt));
-		this.attempt += 1;
+		this.schedule();
 	}
 
 	/** Stop for good: the pending retry is cancelled and none follows. */
@@ -66,18 +65,39 @@ export class RenewalRetry {
 		this.sync();
 	}
 
+	private schedule(): void {
+		this.timer = this.deps.setTimer(() => this.fire(), retryDelayMs(this.attempt));
+		this.attempt += 1;
+	}
+
 	private fire(): void {
 		this.timer = null;
 		this.running = true;
 		void retried(this.deps)
 			.then(() => {
 				this.running = false;
-				this.sync();
+				this.lookAgain();
 			})
 			.catch((thrown: unknown) => {
-				// The look after it threw; the next look schedules again.
-				console.error('renewal-retry: could not look again after a retry', thrown);
+				console.error('renewal-retry: the next retry could not be scheduled', thrown);
 			});
+	}
+
+	/**
+	 * The look after a retry. One that throws cannot say whether a
+	 * renewal still waits, and the layout looks again only when an
+	 * account changes, so the next try is scheduled on the backoff
+	 * regardless. A try with nothing expired renews nothing. One whose
+	 * token the tracker refused is asked again, at most every ten
+	 * minutes, for as long as the look keeps throwing.
+	 */
+	private lookAgain(): void {
+		try {
+			this.sync();
+		} catch (thrown) {
+			console.error('renewal-retry: could not look again after a retry', thrown);
+			if (!this.stopped && this.timer === null) this.schedule();
+		}
 	}
 }
 
