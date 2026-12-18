@@ -57,6 +57,7 @@
 		watchLaterMotion.shifts(cellId(node)) ? cardShift(node, animation) : STILL
 	);
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { beginVisit } from '$lib/navigation/visit';
@@ -167,7 +168,7 @@
 	import { buildPlayArgs } from '$lib/play/play-args';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { storedCaption } from '$lib/play/caption-choice';
-	import { buildPlayQuery } from '$lib/play/play-url';
+	import { buildPlayQuery, landedOn } from '$lib/play/play-url';
 	import { filterAvailable } from '$lib/availability/filter';
 	import { pickAvailabilityMode } from '$lib/availability/mode';
 	import Strip from '$lib/components/Strip.svelte';
@@ -1326,7 +1327,7 @@
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
 		// Settles once the navigation to the player landed, rejecting when
 		// it failed: the click records the watch only then.
-		landed: () => true,
+		landed: (id, sessionId) => landedOn(page.url, resolve('/play/[id]', { id }), sessionId),
 		navigateToSession: (id, session, ep, guess, row) =>
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			goto(
