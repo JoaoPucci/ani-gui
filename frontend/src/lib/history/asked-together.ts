@@ -3,7 +3,9 @@
  * ($lib/history/row-asks): one set of pauses
  * ($lib/availability/steps-later) for every card, each pause asking
  * every card then failed in one steps request. A card asked outside a
- * pause is asked by itself.
+ * pause is asked by itself. A card whose ask cannot be made at a pause
+ * is asked at the next, and a pause with no card left failing starts
+ * the pauses again from the first.
  */
 
 import type { Steps, StepsAsk } from '$lib/availability/steps';
@@ -29,18 +31,23 @@ export function askedTogether(
 	let batch: { ask: StepsAsk; answer: (episode: number | undefined) => void }[] | null = null;
 	const askAgain = () => {
 		batch = [];
+		let threw = false;
 		for (const retry of retries()) {
-			// A card whose ask cannot be made is not asked; the others are.
+			// A card whose ask cannot be made is not asked in this pause;
+			// the others are, and it is asked at the next.
 			try {
 				retry();
-			} catch {
-				continue;
+			} catch (broke) {
+				threw = true;
+				console.error('asked-together: a card could not be asked again', broke);
 			}
 		}
 		const asked = batch;
 		batch = null;
-		// Nothing failing is left to ask: the pauses start again.
-		if (asked.length === 0) return settled(false);
+		// A card not asked keeps the pauses going. Else, nothing failing
+		// left to ask, they start again.
+		if (threw || asked.length === 0) settled(threw);
+		if (asked.length === 0) return;
 		void steps(asked.map((a) => a.ask)).then(
 			(answers) => asked.forEach((a, i) => a.answer(answers[i]?.resume.episode)),
 			() => asked.forEach((a) => a.answer(undefined))

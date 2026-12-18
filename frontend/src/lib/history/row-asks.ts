@@ -37,7 +37,9 @@ export interface RowAskDeps {
 	 *  again after the longer pauses a page's questions are
 	 *  ($lib/availability/steps-later), the rows' together: one set of
 	 *  pauses, each asking every row then failed in one request, a row
-	 *  failing while others wait asked at their pause. Each is asked
+	 *  failing while others wait asked at their pause, a row whose ask
+	 *  cannot be made at a pause asked at the next, and a pause with no
+	 *  row left failing starting the pauses again. Each is asked
 	 *  until it is answered, a later
 	 *  ask for the row replaces it, the row is dropped, the row is gone
 	 *  from `historyById` or names another show there, `present` says it
@@ -99,30 +101,31 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 			deps.airingFor?.(match.id) ?? null,
 			raise
 		);
+		// Made before it is numbered: an ask that cannot be made leaves
+		// the row's latest ask, and its way of asking again, as they were.
+		const made = continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf);
 		const call = ++calls;
 		latest.set(entryId, call);
-		void together
-			.send(continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf))
-			.then((nextEpisode) => {
-				if ((answered.get(entryId) ?? 0) > call) return;
-				answered.set(entryId, call);
-				// Failed, it is asked again later while it stays the row's
-				// latest ask; answered, nothing is.
-				if (nextEpisode === undefined)
-					again.set(entryId, () => {
-						if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
-						// The row as the page reads it now: read again after a
-						// link elsewhere, it is a new object, perhaps further on.
-						// Linked to another show, it is that show's match that fires it.
-						const now = deps.historyById ? deps.historyById.get(entryId) : entry;
-						if (now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
-							ask(entryId, now, match, playableCount, then);
-					});
-				else again.delete(entryId);
-				together.settled(nextEpisode === undefined);
-				if (nextEpisode === undefined) return;
-				then(rowTarget(match.id, nextEpisode, { counted, cap }));
-			});
+		void together.send(made).then((nextEpisode) => {
+			if ((answered.get(entryId) ?? 0) > call) return;
+			answered.set(entryId, call);
+			// Failed, it is asked again later while it stays the row's
+			// latest ask; answered, nothing is.
+			if (nextEpisode === undefined)
+				again.set(entryId, () => {
+					if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
+					// The row as the page reads it now: read again after a
+					// link elsewhere, it is a new object, perhaps further on.
+					// Linked to another show, it is that show's match that fires it.
+					const now = deps.historyById ? deps.historyById.get(entryId) : entry;
+					if (now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
+						ask(entryId, now, match, playableCount, then);
+				});
+			else again.delete(entryId);
+			together.settled(nextEpisode === undefined);
+			if (nextEpisode === undefined) return;
+			then(rowTarget(match.id, nextEpisode, { counted, cap }));
+		});
 	};
 	const drop = (entryId: string): void => {
 		const call = ++calls;
