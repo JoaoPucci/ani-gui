@@ -294,17 +294,17 @@ export function makeStartResume(deps: StartResumeDeps): (
 			const session = await deps.resolvePlay({ ...args, recordLater: true }, (label) =>
 				deps.onProgress(label)
 			);
-			// The episode the session plays, which the request may have
-			// named by a number it no longer carries.
-			const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
 			// The viewer moved on while the session was on its way: a player
 			// opened now would pull them away from wherever they went, and a
-			// play whose player never opened is not recorded.
+			// play whose player never opened is neither followed nor recorded.
 			if (!stillHere()) {
 				deps.onProgress(null);
 				deps.onBusy(null);
 				return;
 			}
+			// The episode the session plays, which the request may have
+			// named by a number it no longer carries.
+			const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
 			// Recorded only once the player opened on it: a navigation that
 			// fails leaves the history, and the trackers, as they were.
 			const opened = await openThenRecord(
