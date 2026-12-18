@@ -94,3 +94,54 @@ describe('createRowAsks — a failed row the page no longer shows', () => {
 		}
 	});
 });
+
+describe('createRowAsks — a failed row the page no longer reads as it was asked', () => {
+	type Row = { ep_no: string; kitsu_id?: string };
+	const cases: {
+		name: string;
+		leave: (rows: Map<string, Row>) => void;
+		back: (rows: Map<string, Row>) => void;
+	}[] = [
+		{
+			name: 'gone from the rows',
+			leave: (rows) => rows.delete('h1'),
+			back: (rows) => rows.set('h1', { ep_no: '5', kitsu_id: 'k1' })
+		},
+		{
+			name: 'linked to another show',
+			leave: (rows) => rows.set('h1', { ep_no: '5', kitsu_id: 'k9' }),
+			back: (rows) => rows.set('h1', { ep_no: '5', kitsu_id: 'k1' })
+		}
+	];
+	for (const { name, leave, back } of cases) {
+		it(`is asked no more once ${name}, even once it reads as it was again`, async () => {
+			vi.useFakeTimers();
+			try {
+				const rows = new Map<string, Row>([
+					['h1', { ep_no: '5', kitsu_id: 'k1' }],
+					['h2', { ep_no: '2', kitsu_id: 'k2' }]
+				]);
+				const requests: number[] = [];
+				const rowAsk = createRowAsks({
+					steps: (asks: StepsAsk[]) => {
+						requests.push(asks.length);
+						return Promise.reject(new Error('sidecar gone'));
+					},
+					historyById: rows,
+					signal: new AbortController().signal
+				});
+				rowAsk('h1', rows.get('h1')!, makeMatch('k1'), 12, () => {});
+				rowAsk('h2', rows.get('h2')!, makeMatch('k2'), 12, () => {});
+				await vi.advanceTimersByTimeAsync(0);
+				leave(rows);
+				await vi.advanceTimersByTimeAsync(5_000);
+				expect(requests).toEqual([1, 1, 1]);
+				back(rows);
+				await vi.advanceTimersByTimeAsync(15_000);
+				expect(requests).toEqual([1, 1, 1, 1]);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+	}
+});
