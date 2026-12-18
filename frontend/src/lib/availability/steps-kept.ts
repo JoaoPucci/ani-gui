@@ -117,7 +117,7 @@ export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promis
 }
 
 /** Whether `steps` is a list of `n` answers. */
-function answersAll(steps: unknown, n: number): steps is Steps[] {
+export function answersAll(steps: unknown, n: number): steps is Steps[] {
 	return Array.isArray(steps) && steps.length === n && steps.every(isAnswer);
 }
 
