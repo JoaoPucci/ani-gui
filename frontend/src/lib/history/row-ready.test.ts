@@ -1682,3 +1682,84 @@ describe("makeContinueRowReadyHandler — the rows' pauses, after one that asked
 		}
 	});
 });
+
+describe('makeContinueRowReadyHandler — a row that cannot be asked again at a pause', () => {
+	it('is asked again at the next pause, and is answered once it can be asked', async () => {
+		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const a = makeEntry('h1', '5', 'Show A');
+			const spy = makeSpy([a], () => Promise.resolve([makeKitsuEpisode(6)]));
+			let failing = true;
+			// Its audio cannot be read once, at the first pause.
+			let unreadable = false;
+			const requests: number[] = [];
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				modeOf: () => {
+					if (unreadable) {
+						unreadable = false;
+						throw new Error('unreadable');
+					}
+					return null;
+				},
+				steps: (asks) => {
+					requests.push(Date.now());
+					return failing ? Promise.reject(new Error('sidecar gone')) : askFakeSteps(asks);
+				},
+				signal: new AbortController().signal
+			});
+			const start = Date.now();
+			handle('h1', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			unreadable = true;
+			failing = false;
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(requests.map((t) => t - start)).toEqual([0]);
+			// Not left behind: the pauses go on, and it is asked again.
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(requests.map((t) => t - start)).toEqual([0, 20_000]);
+			expect(spy.calls.setEpisode.map(([id]) => id)).toEqual(['h1']);
+			// Nor unseen.
+			expect(logged).toHaveBeenCalled();
+		} finally {
+			logged.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps the pauses going while the others it was asked with are answered', async () => {
+		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const rows = ['h1', 'h2'].map((id, i) => makeEntry(id, '5', `Show ${i}`));
+			const spy = makeSpy(rows, () => Promise.resolve([makeKitsuEpisode(6)]));
+			let failing = true;
+			let unreadable = false;
+			const handle = makeContinueRowReadyHandler({
+				...spy.deps,
+				modeOf: (kitsuId) => {
+					if (unreadable && kitsuId === 'k0') {
+						unreadable = false;
+						throw new Error('unreadable');
+					}
+					return null;
+				},
+				steps: (asks) => (failing ? Promise.reject(new Error('sidecar gone')) : askFakeSteps(asks)),
+				signal: new AbortController().signal
+			});
+			handle('h1', makeMatch('k0', 24), 12);
+			handle('h2', makeMatch('k1', 24), 12);
+			await vi.advanceTimersByTimeAsync(0);
+			unreadable = true;
+			failing = false;
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(spy.calls.setEpisode.map(([id]) => id)).toEqual(['h2']);
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(spy.calls.setEpisode.map(([id]) => id).sort()).toEqual(['h1', 'h2']);
+		} finally {
+			logged.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+});
