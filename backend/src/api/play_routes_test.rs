@@ -451,6 +451,48 @@ async fn with_the_switch_on_the_event_stream_ends_with_the_session() {
 }
 
 #[tokio::test]
+async fn with_the_switch_on_a_play_recorded_later_writes_nothing_until_its_mark() {
+    // Every play the renderer opens its player on asks to be recorded
+    // later, on the event stream it reads, as the renderer sends it:
+    // nothing is written as it resolves, and the mark-watched sent
+    // once the player opened writes the row and its watch.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let asked = with(&json!({ "episode": "2", "record_later": "1" }));
+    let uri = format!("/api/play/stream?{}", query_of(&asked));
+    let told = told(send(&app, "GET", &uri, None).await).await;
+    assert_eq!(told.status, StatusCode::OK);
+    assert!(told.body.contains("event: done"), "{}", told.body);
+    assert_eq!(history(&seated.state), []);
+
+    let marked = send(
+        &app,
+        "POST",
+        "/api/play/mark-watched",
+        Some(&with(&json!({ "episode": "2" })).to_string()),
+    )
+    .await;
+    assert_eq!(marked.status(), StatusCode::NO_CONTENT);
+    let rows = history(&seated.state);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].id, "kitsu:1");
+    assert_eq!(rows[0].ep_no, "2");
+    assert!(rows[0].watched_at.is_some());
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_play_recorded_later_by_its_request_writes_no_history() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let asked = with(&json!({ "episode": "2", "record_later": true })).to_string();
+    let told = told(send(&app, "POST", "/api/play", Some(&asked)).await).await;
+    assert_eq!(told.status, StatusCode::OK, "{}", told.body);
+    assert_eq!(history(&seated.state), []);
+}
+
+#[tokio::test]
 async fn with_the_switch_on_a_prefetch_writes_no_history() {
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());

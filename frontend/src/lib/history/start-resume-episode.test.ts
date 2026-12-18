@@ -69,7 +69,8 @@ async function clickPlays(o: {
 		},
 		markWatched: async () => {},
 		syncTrackers: async () => {},
-		navigateToSession: () => {},
+		navigateToSession: async () => {},
+		landed: () => true,
 		// Where Continue goes from the row at the cap the click asks with
 		// is the backend's: answered by its fake (offer/steps.rs).
 		steps: askFakeSteps,

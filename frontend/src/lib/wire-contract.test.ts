@@ -1247,7 +1247,8 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 		spec: {
 			id: 'required',
 			status: 'optional',
-			episode_count: 'optional'
+			episode_count: 'optional',
+			subtype: 'optional'
 		} satisfies BodySpec<HandoffMatch>
 	},
 	PlayedRow: {

@@ -95,10 +95,9 @@ pub struct PlayArgs {
     /// `true` when the caller records the watch itself once its player
     /// has opened on the stream (mark-watched), so this resolve writes
     /// no history row, fresh or replayed. Unlike [`Self::prefetch`] it
-    /// is still a user waiting on a click, at interactive priority: the
-    /// player's switch to the show the user picked for a card, which a
-    /// viewer may leave, or a player may fail to open, before anything
-    /// was watched.
+    /// is still a user waiting on a click, at interactive priority: every
+    /// play the renderer opens its player on sets it, since a viewer may
+    /// leave, or a player may fail to open, before anything was watched.
     #[serde(
         default,
         deserialize_with = "crate::commands::play_args::deserialize_loose_bool"
@@ -131,7 +130,8 @@ pub struct PlayArgs {
     pub guess_row: Option<String>,
     /// The Kitsu id a guessed Continue card guessed for its row, sent
     /// with [`Self::guess_row`] in place of [`Self::kitsu_id`]: the
-    /// play's resolve records it on the row only when the play lands on
+    /// play's record — its resolve's, or the mark-watched of a play
+    /// recorded later — puts it on the row only when the play lands on
     /// that row's own listing ([`Self::resolve_kitsu_id`]). It is never
     /// the play's page — no availability stamp, page record or watch
     /// reads it. `None` for every other play; a value that is not an id

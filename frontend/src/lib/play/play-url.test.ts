@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { buildPlayQuery, choiceAskedOf, dubCheckOf, servedCopyOf, subbedOf } from './play-url';
+import {
+	buildPlayQuery,
+	choiceAskedOf,
+	dubCheckOf,
+	landedOn,
+	onPlayer,
+	servedCopyOf,
+	subbedOf
+} from './play-url';
 import { coversOf, splitOf } from './play-url-covers';
 import type { CreateSessionResponse } from '$lib/api';
 
@@ -203,5 +211,86 @@ describe('split', () => {
 		expect(splitOf(params('split=1500'), 1)).toBeNull();
 		expect(splitOf(params('covers=1&split=1500'), 1)).toBeNull();
 		expect(splitOf(params('covers=2&split=1500.5'), 1)).toBe(1500.5);
+	});
+});
+
+describe('landedOn', () => {
+	const at = (href: string) => new URL(href, 'http://127.0.0.1:31337');
+
+	it('is the player of the show, on the session', () => {
+		expect(landedOn(at('/play/42?session=s-1&episode=3&kind=hls'), '/play/42', 's-1')).toBe(true);
+	});
+
+	it('is not the player of another session of the show', () => {
+		expect(landedOn(at('/play/42?session=s-2&episode=3'), '/play/42', 's-1')).toBe(false);
+	});
+
+	it("is not another show's player on the same session", () => {
+		expect(landedOn(at('/play/7?session=s-1'), '/play/42', 's-1')).toBe(false);
+	});
+
+	it('is not a page that is no player', () => {
+		expect(landedOn(at('/anime/42?session=s-1'), '/play/42', 's-1')).toBe(false);
+		expect(landedOn(at('/'), '/play/42', 's-1')).toBe(false);
+	});
+
+	it('is where a navigation to the player built from the session lands, and nowhere else', () => {
+		const id = fc.stringMatching(/^[0-9]{1,6}$/);
+		const sessionId = fc.stringMatching(/^[A-Za-z0-9_-]{1,12}$/);
+		fc.assert(
+			fc.property(
+				id,
+				id,
+				sessionId,
+				sessionId,
+				fc.integer({ min: 1, max: 2000 }),
+				(a, b, s, t, ep) => {
+					const href = `/play/${a}` + buildPlayQuery(baseSession({ session_id: s }), ep);
+					expect(landedOn(at(href), `/play/${b}`, t)).toBe(a === b && s === t);
+				}
+			)
+		);
+	});
+});
+
+describe('onPlayer', () => {
+	const at = (href: string) => new URL(href, 'http://127.0.0.1:31337');
+
+	it('is the player of the show, on the session, with no error page', () => {
+		expect(onPlayer({ url: at('/play/42?session=s-1'), error: null }, '/play/42', 's-1')).toBe(
+			true
+		);
+	});
+
+	it("is not SvelteKit's error page at the player's URL", () => {
+		expect(
+			onPlayer(
+				{ url: at('/play/42?session=s-1'), error: { message: 'Internal Error' } },
+				'/play/42',
+				's-1'
+			)
+		).toBe(false);
+	});
+
+	it('is not another page, error or not', () => {
+		expect(onPlayer({ url: at('/elsewhere'), error: null }, '/play/42', 's-1')).toBe(false);
+	});
+
+	it('is landedOn, while no error page shows', () => {
+		const href = fc.constantFrom(
+			'/play/42?session=s-1',
+			'/play/42?session=s-2',
+			'/play/7?session=s-1',
+			'/'
+		);
+		const error = fc.option(fc.constant({ message: 'Internal Error' }), { nil: null });
+		fc.assert(
+			fc.property(href, error, (h, e) => {
+				const url = at(h);
+				expect(onPlayer({ url, error: e }, '/play/42', 's-1')).toBe(
+					e === null && landedOn(url, '/play/42', 's-1')
+				);
+			})
+		);
 	});
 });

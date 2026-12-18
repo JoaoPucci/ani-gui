@@ -39,10 +39,12 @@
  * recorded once the player opened on the stream, and only then: the
  * resolve asks the backend to write no history (`record_later`), at a
  * click's priority. A stream that cannot
- * be had, or a player that cannot be opened on it, is a failed switch
- * that records nothing and leaves no point, speed or note for a later
- * page (the pick's own place stays kept, as Continue's failed play
- * keeps it): the episode on screen goes on as it was, and the caller says so. A
+ * be had, a player that cannot be opened on it, or a navigation that
+ * settled anywhere but on that player (a later one overtook it, or the
+ * route failed), is a failed switch that records nothing and leaves no
+ * point, speed or note for a later page (the pick's own place stays
+ * kept, as Continue's failed play keeps it): the episode on screen goes
+ * on as it was, and the caller says so. A
  * viewer who left the player while where the pick stands was read is
  * asked for no stream; one who left while the stream was on its way is
  * not taken back to it, and a switch that
@@ -62,10 +64,12 @@ import type {
 	VersionKind
 } from '$lib/api';
 import type { Holds } from './file-place';
+import { markedEpisode } from './marked-episode';
+import { openThenRecord } from './record-on-open';
 import { playArgsFor } from './owned-play';
 import { playedEpisode } from './played-episode';
 import type { SwitchAudio } from './switch-plan';
-import { switchOpening } from './switch-opening';
+import { placeSent, requestedEpisode, switchOpening } from './switch-opening';
 
 export interface SwitchShowDeps {
 	/** The stream for `args`. Rejects when there is none. */
@@ -86,6 +90,11 @@ export interface SwitchShowDeps {
 		episode: number,
 		row: string | null
 	) => Promise<boolean>;
+	/** Whether the player of `showId` opened on the session `sessionId`:
+	 *  where {@link open} lands, unless a later navigation overtook it,
+	 *  the route failed, or no play page rendered for the session
+	 *  ($lib/play/player-shown `playerOpened`). */
+	landed: (showId: string, sessionId: string) => boolean;
 	/** The episode `session` plays, asked for as `requested`: the number
 	 *  it has now, with the positions kept under the old one moved to it
 	 *  (`followPlayed`, $lib/play/played-episode). */
@@ -167,16 +176,14 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// backend names, or a point kept for the episode past where its
 	// file's later episode begins. Either way the play is asked with that
 	// later episode beside it.
-	let sent: number | undefined;
-	if (own !== null) {
-		const later = deps.openInside(req.to.id, own, {
-			resume: { episode: asked },
-			...(file ? { resume_at: file.at } : {})
-		});
-		if (later !== null && later > asked) sent = later;
-	} else if (file && place > file.episode) {
-		sent = place;
-	}
+	const later =
+		own === null
+			? null
+			: deps.openInside(req.to.id, own, {
+					resume: { episode: asked },
+					...(file ? { resume_at: file.at } : {})
+				});
+	const sent = placeSent(own, later, asked, file, place);
 	const args = playArgsFor({
 		title,
 		episode: asked,
@@ -211,8 +218,7 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// number: what the pick keeps for the first, its own progress there,
 	// stays where it is. The pick's own place was kept as Continue keeps
 	// it, and is followed as Continue's play follows it.
-	const requested =
-		own === null && sent !== undefined && playedEpisode(session, asked) === sent ? sent : asked;
+	const requested = requestedEpisode(own, sent, playedEpisode(session, asked), asked);
 	const episode = deps.played(req.to.id, session, requested);
 	// What the next page takes as it mounts goes first. The point is the
 	// card's episode's: the pick's own episode starts as Continue would.
@@ -227,20 +233,30 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	if (req.rate !== undefined) deps.carryRate(req.to.id, req.rate);
 	if (req.row) deps.noteSwitch(req.row, title);
 	// A player that could not be opened, one whose opening threw among
-	// them, leaves nothing for a later page.
-	const opened = await Promise.resolve()
-		.then(() => deps.open(req.to.id, session, episode, req.row))
-		.catch(() => false);
+	// them, or one a later navigation overtook, leaves nothing for a
+	// later page, and records nothing.
+	const opened = await openThenRecord(
+		async () => {
+			if (!(await deps.open(req.to.id, session, episode, req.row))) throw new Error('not opened');
+		},
+		() => deps.landed(req.to.id, session.session_id),
+		() => {
+			// The player is on the pick now: the switch happened, whatever
+			// recording its watch does.
+			try {
+				deps.record(
+					{ ...args, episode: markedEpisode(args.episode, session.episode) },
+					session,
+					episode
+				);
+			} catch {
+				// Recorded best-effort, as every watch is.
+			}
+		}
+	);
 	if (!opened) {
 		deps.forget(req.to.id, req.row);
 		return deps.isCurrent() ? 'failed' : 'abandoned';
-	}
-	// The player is on the pick now: the switch happened, whatever
-	// recording its watch does.
-	try {
-		deps.record({ ...args, episode: String(episode) }, session, episode);
-	} catch {
-		// Recorded best-effort, as every watch is.
 	}
 	return 'switched';
 }

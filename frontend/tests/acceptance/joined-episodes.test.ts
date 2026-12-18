@@ -17,6 +17,7 @@ import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
+import { landAt, landOnErrorAt, openPlayerAt } from './navigation';
 import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { availabilityAnswer, episodeAnswer, sessionAnswer, wire } from '../answers';
 import { playerVideo, playerVideoInSlot } from './player-video';
@@ -209,6 +210,36 @@ function launchWithSources(): void {
 	bridge = w.aniGui;
 	w.aniGui = { ...bridge, flags: { ...bridge?.flags, video_sources: true } };
 }
+
+/** A navigation to the player that settles only once the case calls
+ *  `land`, landing as `at` says; `land` is set once it was asked. */
+function heldNavigation(at: (href: string) => void) {
+	const held = { land: null as (() => void) | null };
+	const open = (href: string) =>
+		new Promise<void>((r) => {
+			held.land = () => {
+				at(href);
+				r();
+			};
+		});
+	return { held, open };
+}
+
+/** Where a navigation to the player settles, for a play whose player
+ *  never opened on it: somewhere else, a later navigation having
+ *  overtaken it; SvelteKit's error page at the player's URL; or the
+ *  player's URL with no play page rendered for the session. */
+const UNOPENED: [string, (href: string) => void][] = [
+	['a later navigation overtook the one to the player', () => landAt('/elsewhere')],
+	['the player route failed and its error page shows', (href) => landOnErrorAt(href)],
+	['no play page rendered for the session', (href) => landAt(href)]
+];
+
+/** Lets requests the page might still send reach the mock server, so a
+ *  case that expects none can say so. */
+const quiet = async () => {
+	for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+};
 
 function stepsRoute(on: boolean, asked: StepsAsk[]) {
 	return http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -699,6 +730,73 @@ describe('the player across a file that holds two episodes', () => {
 		});
 	}
 
+	describe('with the switch on, Next past the video of 1 and 2', () => {
+		/** Next pressed in the video of 1 and 2, its play of 3 answered;
+		 *  its navigation stubbed by `nav`. The play asked, and the marks. */
+		async function nextPastTheVideo(nav: (href: string) => void | Promise<void>) {
+			freshSteps('unit-next-record');
+			await openEpisodeOne(2, { split: SPLIT });
+			const marked: string[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+					marked.push(((await request.json()) as { episode: string }).episode);
+					return new HttpResponse(null, { status: 204 });
+				})
+			);
+			await until(() => nextButton()?.disabled === false, 'Next open');
+			nextButton()!.click();
+			// The click's own play, not the strip's warm of 3.
+			const clicked = () => playsOf(3).find((p) => !p.url.includes('prefetch=1'));
+			await until(() => clicked() !== undefined, 'episode 3 asked for');
+			const play = clicked()!;
+			vi.mocked(goto).mockImplementationOnce(async (href) => nav(String(href)));
+			play.dispatch(
+				'done',
+				wire<CreateSessionResponse>(
+					sessionAnswer({
+						session_id: 's-3',
+						media_url: `${API_BASE}/s/s-3/file.mp4`,
+						media_kind: 'mp4'
+					})
+				)
+			);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+			return { play: new URL(play.url), marked };
+		}
+
+		it('asks the play with the backend writing no history, and marks it once the navigation landed', async () => {
+			const nav = heldNavigation(landAt);
+			const { play, marked } = await nextPastTheVideo(nav.open);
+			expect(play.searchParams.get('record_later')).toBe('1');
+			await quiet();
+			expect(marked).toEqual([]);
+			nav.held.land!();
+			await until(() => marked.length > 0, 'the watch marked');
+			expect(marked).toEqual(['3']);
+		});
+
+		for (const [what, at] of UNOPENED.slice(0, 2)) {
+			it(`records nothing when ${what}`, async () => {
+				const { marked } = await nextPastTheVideo(at);
+				await quiet();
+				expect(marked).toEqual([]);
+			});
+		}
+
+		it('records nothing when the play page threw as it rendered the episode', async () => {
+			// The page goes, and none renders for the session; SvelteKit
+			// leaves such a navigation unsettled, and this stub settles it
+			// where a router that did would.
+			const { marked } = await nextPastTheVideo((href) => {
+				if (app) unmount(app);
+				app = null;
+				landAt(href);
+			});
+			await quiet();
+			expect(marked).toEqual([]);
+		});
+	});
+
 	it('with the switch on, Next from the extra 1.5 beside the video of 1 and 2 names 3 and plays it', async () => {
 		freshSteps('extra-next-on');
 		await openEpisodeOne(null, { episode: 1.5, on: true, extras: ['1.5'] });
@@ -1021,7 +1119,12 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 	 *  settles the play. The stream asked for, and the episodes marked. */
 	async function continueFromTwo(
 		served: Served,
-		{ on = served !== 'off', kept = undefined as string | null | undefined } = {}
+		{
+			on = served !== 'off',
+			kept = undefined as string | null | undefined,
+			open = openPlayerAt as (href: string) => void | Promise<void>,
+			recorded = true
+		} = {}
 	): Promise<{ stream: URL; marked: string[] }> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
 		// The copy the show's last play was served in, as the player keeps it.
@@ -1049,6 +1152,9 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		);
 		app = mount(HomePage, { target });
 		await until(() => resumeButton() !== null, 'the resolved Continue card');
+		// The navigation lands on the player, which opens on the session:
+		// the watch is recorded only then.
+		vi.mocked(goto).mockImplementationOnce(async (href) => open(String(href)));
 		resumeButton()!.click();
 		await until(
 			() => FakeEventSource.instances.some((s) => s.url.includes('/api/play/stream')),
@@ -1067,7 +1173,7 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 			)
 		);
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
-		await until(() => marked.length > 0, 'the watch marked');
+		if (recorded) await until(() => marked.length > 0, 'the watch marked');
 		expect(asked.some((a) => a.kitsu_id === KITSU_ID && a.mode === 'sub')).toBe(true);
 		return { stream: new URL(stream.url), marked };
 	}
@@ -1093,6 +1199,32 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		expect(query.get('split')).toBe('1500');
 		expect(marked).toEqual(['1']);
 	});
+
+	it('with the switch on, asks the play onto the place with the backend writing no history, and marks it once the player opened', async () => {
+		launchWithSources();
+		const nav = heldNavigation(openPlayerAt);
+		const { stream, marked } = await continueFromTwo('alone', {
+			open: nav.open,
+			recorded: false
+		});
+		expect(stream.searchParams.get('record_later')).toBe('1');
+		expect(stream.searchParams.get('place')).toBe('2');
+		await quiet();
+		expect(marked).toEqual([]);
+		nav.held.land!();
+		await until(() => marked.length > 0, 'the watch marked');
+		// The play landed on the place's episode, which it is kept under.
+		expect(marked).toEqual(['2']);
+	});
+
+	for (const [what, at] of UNOPENED) {
+		it(`with the switch on, records nothing of a play onto the place when ${what}`, async () => {
+			launchWithSources();
+			const { marked } = await continueFromTwo('alone', { open: at, recorded: false });
+			await quiet();
+			expect(marked).toEqual([]);
+		});
+	}
 
 	it('with the switch on, goes past the joined file once it was played to its end', async () => {
 		await continueFromTwo('joined');
@@ -1243,7 +1375,9 @@ describe("the show page's Play onto a place inside a file that holds two episode
 	 *  which the backend played 2 instead. The stream asked for. */
 	async function playFromTwo({
 		copy = null as 'uncensored' | 'standard' | null,
-		kept = undefined as string | null | undefined
+		kept = undefined as string | null | undefined,
+		open = (() => {}) as (href: string) => void | Promise<void>,
+		marked = [] as string[]
 	} = {}): Promise<URL> {
 		// The cases before ask the steps of this row too; their kept
 		// answers are dropped, as a backend saying the sources changed
@@ -1297,8 +1431,12 @@ describe("the show page's Play onto a place inside a file that holds two episode
 				HttpResponse.json<HistoryNumber | null>({ ep_no: '2' })
 			),
 			stepsRoute(true, []),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+				marked.push(((await request.json()) as { episode: string }).episode);
+				return new HttpResponse(null, { status: 204 });
+			})
 		);
+		vi.mocked(goto).mockImplementationOnce(async (href) => open(String(href)));
 		app = mount(DetailPage, { target });
 		const label = m.detail_play_button_resume({ episode: String(opens) });
 		const play = () =>
@@ -1335,6 +1473,30 @@ describe("the show page's Play onto a place inside a file that holds two episode
 		expect(query.get('episode')).toBe('2');
 		expect(readPosition(KITSU_ID, 2)).toBe(300);
 	});
+
+	it('asks the play with the backend writing no history, and marks the episode it landed on once the player opened', async () => {
+		launchWithSources();
+		const marked: string[] = [];
+		const nav = heldNavigation(openPlayerAt);
+		const stream = await playFromTwo({ open: nav.open, marked });
+		expect(stream.searchParams.get('record_later')).toBe('1');
+		expect(stream.searchParams.get('place')).toBe('2');
+		await quiet();
+		expect(marked).toEqual([]);
+		nav.held.land!();
+		await until(() => marked.length > 0, 'the watch marked');
+		expect(marked).toEqual(['2']);
+	});
+
+	for (const [what, at] of UNOPENED) {
+		it(`records nothing of a play onto the place when ${what}`, async () => {
+			launchWithSources();
+			const marked: string[] = [];
+			await playFromTwo({ open: at, marked });
+			await quiet();
+			expect(marked).toEqual([]);
+		});
+	}
 
 	it('with the standard copy chosen after the uncensored copy served, opens the file of 1 at the place in 2', async () => {
 		const stream = await playFromTwo({ kept: 'uncensored', copy: 'standard' });

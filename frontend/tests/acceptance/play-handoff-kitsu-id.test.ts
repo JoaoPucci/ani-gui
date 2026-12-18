@@ -18,6 +18,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
+import { landAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
 import { m } from '../../src/lib/paraglide/messages';
 
@@ -27,7 +28,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => landAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()

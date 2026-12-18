@@ -18,6 +18,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import { API_BASE, server } from './setup';
 import { afterRead, watchPageFetches } from './page-fetches';
 import { page, setParams } from './page-state.svelte';
+import { openPlayerAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
 import { m } from '../../src/lib/paraglide/messages';
 
@@ -27,7 +28,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => openPlayerAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()

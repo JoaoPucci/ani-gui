@@ -135,6 +135,37 @@ async fn a_guessed_cards_play_is_served_by_the_first_source_and_recorded_on_the_
 }
 
 #[tokio::test]
+async fn a_guessed_cards_play_recorded_later_leaves_the_cards_row_until_its_mark() {
+    // A Continue click resolves its play asking to be recorded later:
+    // the card's row stays as it was while the play resolves, and the
+    // mark-watched sent once the player opened records the watch on it.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "The Row's Own Title", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    let asked = guessed(&card(), &json!({ "episode": "2", "record_later": true }));
+    let answer = played(&app, &asked).await;
+    assert_eq!(answer["episode"], "2");
+    // The quiet settle the play started has run its course: nothing it
+    // started writes the row either.
+    if answer["guess_settle"]["state"] == "settling" {
+        ended(ticket_of(&answer)).await;
+    }
+    let row = the_row(&seated.state, &card());
+    assert_eq!(row.ep_no, "1");
+    assert_eq!(row.watched_at, Some(1_792_400_000_000));
+    assert_eq!(history(&seated.state).len(), 1);
+
+    marked(&app, &guessed(&card(), &json!({ "episode": "2" }))).await;
+    let row = the_row(&seated.state, &card());
+    assert_eq!(row.ep_no, "2");
+    assert_ne!(row.watched_at, Some(1_792_400_000_000));
+    assert_eq!(row.title, "The Row's Own Title");
+    assert!(history(&seated.state).iter().all(|r| r.id != "kitsu:1"));
+}
+
+#[tokio::test]
 async fn a_settle_that_lands_mid_play_lets_the_watch_record_the_show() {
     let kitsu = kitsu().await;
     let (hold, gate) = crate::held::gate();

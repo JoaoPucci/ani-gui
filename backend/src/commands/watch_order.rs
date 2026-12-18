@@ -21,7 +21,7 @@ use crate::commands::franchise_art::LEAD_ART_WAIT_CAP;
 use crate::error::Result;
 use crate::watch_order::chain_end::Finale;
 use crate::watch_order::handoff::{handoff_from, unclaimed_handoff, Handoff};
-use crate::watch_order::up_next::FinaleSelf;
+use crate::watch_order::up_next::{single_video, FinaleSelf};
 use crate::watch_order::wire::{
     franchise_view, show_view, up_next_view, FranchiseView, ShowView, UpNextView,
 };
@@ -149,6 +149,7 @@ pub async fn up_next(state: &AppState, id: &str, today: &str, episode: f64) -> R
         .await
         .ok()
         .map(|d| FinaleSelf {
+            single_video: single_video(d.subtype.as_deref(), d.episode_count, d.status.as_deref()),
             status: d.status,
             episodes: d.episode_count,
         });

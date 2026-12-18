@@ -49,9 +49,8 @@ export function guessRow(guess: boolean, row: string | null): string | undefined
 
 /** The Kitsu id a guessed session's plays name as its guess, apart
  *  from the page's (`recordableId` withholds that): the backend records
- *  it on the row a resolve writes only when the play landed on the
- *  card's own listing, so a session whose mark-watched never lands
- *  still names its show. Undefined for every other session. */
+ *  it on the row the play's watch writes only when the play landed on
+ *  the card's own listing. Undefined for every other session. */
 export function guessedId(guess: boolean, id: string): string | undefined {
 	return guess && id ? id : undefined;
 }

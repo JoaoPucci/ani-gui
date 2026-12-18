@@ -87,9 +87,9 @@ pub(crate) fn record_fresh_watch(
 ///
 /// The stamp orders Continue Watching and, when two providers have
 /// each left a row for one show, picks the one to resume from. The
-/// embedded player stamps on mark-watched, which the renderer sends as
-/// the play's session arrives; a handoff stamps once the player has
-/// started.
+/// embedded player stamps on mark-watched, which the renderer sends
+/// once its player opened on the play; a handoff stamps once the
+/// player has started.
 /// A failed write is logged and swallowed, like the row's; a row
 /// that could not be written is not stamped at all. The row carries
 /// the moment too, so a cache that refuses the stamp does not leave
@@ -135,7 +135,7 @@ impl Watch {
 /// reverse mapping. A handoff records once its player has started —
 /// the spawn is the watch, and a player that failed to start leaves
 /// nothing behind; the embedded player records on mark-watched, which
-/// the renderer sends as the play's session arrives. The mapping is what lets the row be
+/// the renderer sends once its player opened on the play. The mapping is what lets the row be
 /// found by the Kitsu id, and what puts its stamp in the running when
 /// two providers have each left a row. A watch without a show id (a
 /// cached row from before the field) records nothing.
@@ -282,10 +282,9 @@ pub(crate) async fn record_watch_requested_at(
 /// ([`crate::history::guard`]).
 ///
 /// `kitsu_id` is the Kitsu id the play may record: the row carries it
-/// now when the cache alone accepts it ([`resolved_id`]), so a play
-/// whose watch is never recorded — the window closed before
-/// mark-watched — still names its show. Otherwise the row keeps the id
-/// it had, and the watch settles it.
+/// now when the cache alone accepts it ([`resolved_id`]), so the row
+/// names its show whether or not a mark-watched follows. Otherwise the
+/// row keeps the id it had, and the watch settles it.
 ///
 /// `then` runs in the guard's step once the row is written, and only
 /// then: what is settled with the row — the card note — is settled

@@ -21,7 +21,7 @@ export interface AutoPlayInput {
 	next: Step | null | undefined;
 	/** The episode was handed to another player. */
 	handedOff?: boolean;
-	/** The player's next-episode step is open (`stepOpen`); open unless said. */
+	/** The player's Next takes a step ($lib/play/step-enabled); open unless said. */
 	stepOpen?: boolean;
 	/** The episode is still at its end: a viewer who sought back or
 	 *  played it again while the answer was out is watching it, and

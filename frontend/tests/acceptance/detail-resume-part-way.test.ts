@@ -180,8 +180,8 @@ describe('detail route — Play goes back to an episode left part-way', () => {
 	});
 
 	it('marks the episode started as soon as Play is clicked, before the session lands', async () => {
-		// The resolve records the watch; if the viewer never reaches the
-		// player, the mark is what keeps Continue on this episode.
+		// The episode is marked started as it is chosen, before its
+		// watch is recorded once the player opens.
 		useShowHandlers();
 		app = mount(DetailPage, { target });
 		const label = m.detail_play_button_resume({ episode: String(LAST + 1) });

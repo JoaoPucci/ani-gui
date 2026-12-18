@@ -122,6 +122,7 @@
 	import { followSession, noteRecorded } from '$lib/play/guess-session';
 	import { knownNow } from '$lib/play/guess-known';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
+	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import {
 		buildPlayQuery,
@@ -130,6 +131,7 @@
 		servedCopyOf,
 		subbedOf
 	} from '$lib/play/play-url';
+	import { playerOpened, showPlayer } from '$lib/play/player-shown';
 	import { coversOf, splitOf } from '$lib/play/play-url-covers';
 	import {
 		dismissed as dubSlipDismissed,
@@ -155,6 +157,7 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
+	import { stepsEnabled, switchRefuses } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -207,7 +210,7 @@
 		type DrillMenu
 	} from '$lib/play/drill-menu';
 	import { plainKey } from '$lib/play/menu-arrow';
-	import { onMenuTabOrType, stepMenuFocus } from '$lib/menu/menu-dom';
+	import { focusedIndex, onMenuTabOrType, refocusMenu, stepMenuFocus } from '$lib/menu/menu-dom';
 	import { playerSession } from '$lib/play/quality-session';
 	import { recoveryResume } from '$lib/play/resume-after-recovery';
 	import { recoveryPoint } from '$lib/play/recovery-place';
@@ -230,7 +233,7 @@
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
-	import { stepTakesPress, stepsWaiting } from '$lib/play/step-press';
+	import { stepsWaiting } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -252,6 +255,8 @@
 		recordPlayed,
 		runOwnedPlay
 	} from '$lib/play/owned-play';
+	import { openThenRecord } from '$lib/play/record-on-open';
+	import { markedEpisode } from '$lib/play/marked-episode';
 	import { describeExternalLaunchFailure } from '$lib/play/external-launch-copy';
 	import { externalLaunchSuccessToast } from '$lib/play/external-toast';
 	import { externalOpenLabel } from '$lib/play/external-label';
@@ -367,6 +372,9 @@
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
 	const sessionId = $derived(page.url.searchParams.get('session') ?? '');
+	// The page shows this session once it has rendered: the page that
+	// opened it records the play only then ($lib/play/player-shown).
+	$effect(() => showPlayer(sessionId));
 	// A guessed session's slip, its ⋯ entry and the picker they open
 	// ($lib/history/in-place-link.svelte.ts): "Is this the show you
 	// meant?". The player stays where it is through a pick until the
@@ -1153,8 +1161,8 @@
 
 	// Hamburger / kebab overflow menu inside the custom controls
 	// bar. Mirrors Chromium's native pattern: Download, Playback
-	// speed, Picture in picture. Open state is component-local;
-	// closes on outside click or Escape.
+	// speed, Quality, Picture in picture, and Watch together. Open
+	// state is component-local; closes on outside click or Escape.
 	// Its state and focus moves are $lib/play/drill-menu's; this is the
 	// glue that applies them.
 	type PcList = 'speed' | 'quality';
@@ -2209,6 +2217,32 @@
 	// this guard predates that and still holds for any page that does.
 	const countsStale = $derived(detail !== null && detail.id !== id);
 	const nextOpen = $derived(stepOpen(hasNext, countsStale, upNextCard !== null));
+	/** Whether the episode switch refuses the step onto `episode`, in the
+	 *  audio a step asks in; with no episode drawn yet, only what refuses
+	 *  every switch. */
+	function stepRefused(episode: number | null): boolean {
+		return switchRefuses(
+			airingIsPending,
+			episode === null ? null : standingOf(episode, audio),
+			sourcesOn
+		);
+	}
+	// Whether Previous and Next take a press: what their buttons show,
+	// what their keys go by, and, for Next, whether auto-play moves on
+	// ($lib/play/step-enabled).
+	const enabledSteps = $derived(
+		stepsEnabled({
+			episodic: detail !== null && !singleVideo,
+			previousOpen: hasPrev,
+			nextOpen,
+			// Where the steps go is not in: a press asks again, or waits
+			// for the answer out.
+			unanswered: stepsUnanswered || stepsOut,
+			switching: switchBusy,
+			previousRefused: stepRefused(prevEpisodeNum),
+			nextRefused: stepRefused(nextEpisodeNum)
+		})
+	);
 	let upNextDismissed = $state(false);
 	let upNextAnnounced = $state(false);
 	$effect(() => {
@@ -2221,8 +2255,14 @@
 	const upNextShown = $derived(
 		upNextShownFor({
 			card: upNextCard !== null,
-			hasNext: nextOpen,
-			stepsAnswered: playerSteps.now('player') !== undefined,
+			// A single video takes no step at its end, whatever the
+			// counts say ($lib/play/step-enabled): the card leads on.
+			// Before the details are in, no count is known and the step
+			// reads as open, so the card waits for them.
+			hasNext: nextOpen && !singleVideo,
+			// Its end is known once its details say it is one, with or
+			// without an answer about the steps it never takes.
+			stepsAnswered: singleVideo || playerSteps.now('player') !== undefined,
 			resumeHolding,
 			dismissed: upNextDismissed,
 			videoFullscreen,
@@ -3200,7 +3240,8 @@
 			next: playerSteps.now('player')?.around?.next.episode ?? null,
 			airing,
 			playableCount: playableEpisodeCount,
-			listed: warmListed
+			listed: warmListed,
+			singleVideo
 		});
 		for (const targetEp of targets) {
 			// Built now, not when the warm's slot frees up (see the detail
@@ -3277,18 +3318,17 @@
 		// equally doomed (catalog lag), and so is any episode of a
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
-		if (airingIsPending) return SKIPPED;
 		// Judged in the audio the switch asks in: a recovery of a
 		// subtitled episode asks in the subtitles, whatever the dub's
 		// answer says.
-		const end = deadEnd(standingOf(targetEp, ask.mode ?? audio));
+		const standing = standingOf(targetEp, ask.mode ?? audio);
+		if (switchRefuses(airingIsPending, standing, sourcesOn)) return SKIPPED;
 		// A step onto an episode that cannot be played right now does what
 		// its card does: it checks again, and plays it if it is back.
-		if (end === 'beyond-playable' && sourcesOn) {
+		if (deadEnd(standing) === 'beyond-playable') {
 			void onRecheckEpisode(targetEp, ask);
 			return SKIPPED;
 		}
-		if (end !== null) return SKIPPED;
 		const title = detail.canonical_title;
 		if (!title) return SKIPPED;
 		// Where the viewer goes from the episode switched to, asked now,
@@ -3336,13 +3376,13 @@
 			kitsuId: as.kitsuId,
 			guessRow: as.guessRow,
 			cardRow: as.cardRow,
-			// The guess, apart from the page's id: the resolve records it on
-			// the card's row when the switch lands on that row's listing.
+			// The guess, apart from the page's id: the watch's record carries it
+			// onto the card's row when the switch lands on that row's listing.
 			guessId: as.guessId,
 			shownId: as.shownId
 		});
-		// The resolve records the watch; mark the episode started first,
-		// so Continue stays on it even if its stream never attaches.
+		// The episode is marked started as it is chosen; its watch is
+		// recorded only once the player opened on it.
 		markStarted(owner.showId, targetEp, undefined, row);
 		switchesStarted += 1;
 		switchBusy = true;
@@ -3374,8 +3414,16 @@
 							// later episode, and is kept apart from the episode's own.
 							place
 						),
+						// The backend writes no history as it resolves: the
+						// watch is recorded below, once the player opened.
 						(emit, signal) =>
-							playStream(place === undefined ? playArgs : { ...playArgs, place }, emit, signal),
+							playStream(
+								place === undefined
+									? { ...playArgs, record_later: true }
+									: { ...playArgs, place, record_later: true },
+								emit,
+								signal
+							),
 						(p) => {
 							switchProgress = progressLabel(p);
 						}
@@ -3422,37 +3470,12 @@
 				hasAutoRetried = false;
 				stallMachine.reset();
 			}
-			// Stamp Continue Watching — see the equivalent block in
-			// /anime/[id] for the rationale (getOrFire reuse). The watch
-			// is the clicked show's even when the viewer has moved on.
-			// The tracker mirror is renderer-driven — the backend is
-			// stateless — and a guessed match writes nothing to the
-			// user's trackers unless its play landed on the card's own
-			// listing.
+			// The player on screen belongs to another visit: leave it. Its
+			// player never opens on this play, so nothing is recorded.
+			if (!outcome.current) return SKIPPED;
 			// The episode the session plays: the request may have named it
 			// by a number it no longer carries.
 			const played = followPlayed(owner.showId, outcome.session, targetEp);
-			// A guess whose play landed on the card's own listing is recorded
-			// and mirrored as a play from the show's page is.
-			const record = playedRecord(
-				{ ...playArgs, episode: String(played) },
-				as.recordAs,
-				guess,
-				outcome.session
-			);
-			recordPlayed(
-				{
-					args: record.args,
-					showId: owner.showId,
-					episode: played,
-					show,
-					mirror: record.mirror && as.mirrors,
-					unverified: outcome.session.episode_unverified
-				},
-				{ markWatched, syncTrackers: syncWatchedToTrackers }
-			);
-			// The player on screen belongs to another visit: leave it.
-			if (!outcome.current) return SKIPPED;
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			// goto navigates within the same route, so the page doesn't
 			// fully unmount — `$effect` above re-fires with the new
@@ -3464,30 +3487,65 @@
 			// landed: the next stream attaches there, and starts its
 			// resume hold if it has a point, before `finally` clears the
 			// flag. A navigation that fails is not a failed play.
-			await goto(
-				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(
-						withGuess(
-							buildPlayQuery(outcome.session, played, version ?? null, {
-								subbed: mode === 'sub' && audio !== 'sub'
-							}),
-							guess
-						),
-						row
-					),
-				{ replaceState: true }
-			).then(
-				() => {
+			const opened = await openThenRecord(
+				async () => {
+					await goto(
+						resolve('/play/[id]', { id: owner.showId }) +
+							withRow(
+								withGuess(
+									buildPlayQuery(outcome.session, played, version ?? null, {
+										subbed: mode === 'sub' && audio !== 'sub'
+									}),
+									guess
+								),
+								row
+							),
+						{ replaceState: true }
+					);
 					if (leaving) dubSlip = 'hidden';
 				},
+				() =>
+					playerOpened(
+						page,
+						resolve('/play/[id]', { id: owner.showId }),
+						outcome.session.session_id
+					),
+				// Stamp Continue Watching once the player opened on the
+				// episode, and only then. The tracker mirror is
+				// renderer-driven — the backend is stateless — and a guessed
+				// match writes nothing to the user's trackers unless its play
+				// landed on the card's own listing.
 				() => {
-					// Nothing replaced the stream on screen: its error stands —
-					// unless the rejection came from the viewer navigating away.
-					if (owner.isCurrent()) playerError ??= errorBefore;
+					// A guess whose play landed on the card's own listing is
+					// recorded and mirrored as a play from the show's page is.
+					const record = playedRecord(
+						{
+							...playArgs,
+							episode: markedEpisode(playArgs.episode, outcome.session.episode)
+						},
+						as.recordAs,
+						guess,
+						outcome.session
+					);
+					void recordPlayed(
+						{
+							args: record.args,
+							showId: owner.showId,
+							episode: played,
+							show,
+							mirror: record.mirror && as.mirrors,
+							unverified: outcome.session.episode_unverified
+						},
+						{ markWatched, syncTrackers: syncWatchedToTrackers }
+					);
 				}
 			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
-			return PLAYED;
+			// Nothing replaced the stream on screen: its error stands —
+			// unless the navigation failed, or settled elsewhere, because the
+			// viewer went away.
+			if (!opened && owner.isCurrent()) playerError ??= errorBefore;
+			return opened ? PLAYED : SKIPPED;
 		} finally {
 			switchBusy = false;
 			switchTarget = null;
@@ -3614,6 +3672,8 @@
 					() => false
 				),
 			/* eslint-enable svelte/no-navigation-without-resolve */
+			landed: (showId, sessionId) =>
+				playerOpened(page, resolve('/play/[id]', { id: showId }), sessionId),
 			plan: switchEpisodeOf,
 			isCurrent: () => !gone && here()
 		};
@@ -3775,17 +3835,21 @@
 	function notifyUnchecked() {
 		toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 	}
-	// A step the viewer took is their word on what comes next, even when
-	// the answer it waited for leaves it nowhere to go: it counts as
-	// started either way, so auto-play waiting beside it does not go on.
+	// The buttons and the `p` / `n` keys alike: a press the button would
+	// turn away is not a pick ($lib/play/step-enabled). A step the viewer
+	// took is their word on what comes next, even when the answer it
+	// waited for leaves it nowhere to go: it counts as started either
+	// way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		if (!stepTakesPress(hasPrev, stepsUnanswered || stepsOut, switchBusy)) return;
+		if (!enabledSteps.previous) return;
 		withSteps(
 			(steps) => {
 				actions.started();
 				if (!steps) return notifyUnchecked();
 				const step = steps.around?.previous;
-				if (!step?.open) return;
+				// The answer in, the button's rule as it reads now: a step
+				// it would turn away is not a pick.
+				if (!step?.open || !enabledSteps.previous) return;
 				comeBackWith();
 				void switchToEpisode(step.episode);
 			},
@@ -3794,14 +3858,15 @@
 		);
 	}
 	function onNext() {
-		if (!stepTakesPress(nextOpen, stepsUnanswered || stepsOut, switchBusy || airingIsPending))
-			return;
+		if (!enabledSteps.next) return;
 		withSteps(
 			(steps) => {
 				actions.started();
 				if (!steps) return notifyUnchecked();
 				const step = steps.around?.next;
-				if (!step?.open || !nextOpen) return;
+				// The answer in, the button's rule as it reads now: a step
+				// it would turn away is not a pick.
+				if (!step?.open || !enabledSteps.next) return;
 				comeBackWith();
 				void switchToEpisode(step.episode);
 			},
@@ -3846,12 +3911,18 @@
 	 *  the answer, a step the viewer took that still waits stays theirs,
 	 *  and one they take since passes it over. */
 	function onVideoEnded() {
+		// Auto-play takes only the step the Next button and `n` take
+		// ($lib/play/step-enabled): none from a single video, nor while a
+		// switch is on its way or would refuse where it goes.
+		if (!enabledSteps.next) return;
 		withSteps((steps) => {
 			const decision = decideAutoPlayNext({
 				enabled: autoPlayNext,
 				handedOff: handoff.handedOff,
 				next: steps?.around?.next,
-				stepOpen: nextOpen,
+				// The step the Next button and `n` take, or none, as it
+				// reads once the answer is in.
+				stepOpen: enabledSteps.next,
 				atEnd: videoEnded
 			});
 			// Staying for want of an answer is said, not left silent.
@@ -3893,9 +3964,50 @@
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
+	/** What the external player and Watch together hand is known: the
+	 *  show's title and the settings their handlers read. */
+	const playerHandoffReady = $derived(!!detail?.canonical_title && config !== null);
+	/** What a download hands is known: the show, and what has aired, which
+	 *  caps the episodes it offers. */
+	const downloadReady = $derived(detail !== null && !airingIsPending);
+	// Whether each entry that hands the episode on screen elsewhere takes
+	// a press ($lib/play/handoff-open): what its item renders, and what
+	// its handler goes by.
+	const externalOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: externalBusy, ready: playerHandoffReady })
+	);
+	const syncplayOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: syncplayBusy, ready: playerHandoffReady })
+	);
+	const downloadOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: false, ready: downloadReady })
+	);
+	// The handoff items open and close under a menu that is open (a
+	// switch starting from auto-play, say): focus on one the rule closes
+	// moves to the item now at its place, or the menu's button when none
+	// is left ($lib/menu/menu-dom), rather than staying on a disabled
+	// item or falling out of the menu. Read before the items redraw.
+	const handoffShape = $derived(`${externalOpen}:${syncplayOpen}:${downloadOpen}`);
+	const HANDOFF_MENUS = [
+		{ id: 'np-more-menu', anchor: () => moreAnchor },
+		{ id: 'pc-overflow-menu', anchor: () => pcMenuAnchor }
+	];
+	let handoffFocusWas: (number | null)[] = [];
+	$effect.pre(() => {
+		void handoffShape;
+		handoffFocusWas = HANDOFF_MENUS.map((menu) => focusedIndex(document.getElementById(menu.id)));
+	});
+	$effect(() => {
+		void handoffShape;
+		HANDOFF_MENUS.forEach((menu, i) =>
+			refocusMenu(document.getElementById(menu.id), handoffFocusWas[i], untrack(menu.anchor))
+		);
+	});
 
-	// Overflow menu (the "..." button) housing the secondary actions
-	// "Open in …" (the external player) + Download. They were demoted from the np-actions
+	// Overflow menu (the "..." button) housing the secondary actions:
+	// Change show (when a link is offered), "Open in …" (the external
+	// player), Download, Watch together, and Quality while the custom
+	// controls are off. They were demoted from the np-actions
 	// row to declutter — the primary controls are now ep-nav +
 	// auto-play, with everything else one click deeper.
 	// Its state and focus moves are $lib/play/drill-menu's; this is the
@@ -4023,6 +4135,7 @@
 		};
 	});
 	async function onOpenExternal() {
+		if (!externalOpen) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// A step still waiting for where the episode goes yields to it.
@@ -4108,6 +4221,7 @@
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
 	async function onSyncplay() {
+		if (!syncplayOpen) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// A step still waiting for where the episode goes yields to it.
@@ -4195,10 +4309,13 @@
 		.catch(() => {});
 
 	function onDownload() {
-		// Same pending guard as switches/tiles: with airing still in
-		// flight the modal's cap would fall back to the announced
+		// The rule every entry that hands the episode on screen elsewhere
+		// goes by ($lib/play/handoff-open): none while a switch is
+		// replacing that episode, and none until `downloadReady` — the
+		// same pending guard as switches/tiles, since with airing still
+		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
-		if (!detail || airingIsPending) return;
+		if (!detail || !downloadOpen) return;
 		const mode = audio;
 		downloadRange = unitLabel;
 		downloadArgs = buildDownloadArgs({
@@ -4274,12 +4391,13 @@
 						if (isFullscreen) resetIdleTimer();
 					}
 					break;
-				// A single video draws no steps, and its keys take none.
+				// A single video draws no steps, and its keys take none: the
+				// step rule holds them for it ($lib/play/step-enabled).
 				case 'next':
-					if (!singleVideo) onNext();
+					onNext();
 					break;
 				case 'prev':
-					if (!singleVideo) onPrev();
+					onPrev();
 					break;
 				case 'fullscreen':
 					toggleFullscreen();
@@ -4676,8 +4794,9 @@
 						</button>
 
 						<!-- Hamburger / kebab menu — Download, Playback
-						     speed, Picture in picture. Mirrors
-						     Chromium's native overflow menu. -->
+						     speed, Quality, Picture in picture, Watch
+						     together. Mirrors Chromium's native overflow
+						     menu. -->
 						<div class="pc-menu-wrap">
 							<button
 								type="button"
@@ -4780,6 +4899,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
+											disabled={!downloadOpen}
 											onclick={() => {
 												closePcMenu();
 												onDownload();
@@ -4925,7 +5045,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={syncplayBusy}
+											disabled={!syncplayOpen}
 											onclick={() => {
 												closePcMenu();
 												void onSyncplay();
@@ -5145,7 +5265,7 @@
 							class="ep-btn"
 							class:ep-btn-pending={stepsOut}
 							onclick={onPrev}
-							disabled={!(hasPrev || stepsUnanswered || stepsOut) || switchBusy}
+							disabled={!enabledSteps.previous}
 							aria-label={m.play_episode_nav_previous_aria_label()}
 							title={stepsUnanswered
 								? m.detail_ep_recheck_failed()
@@ -5186,7 +5306,7 @@
 							class="ep-btn"
 							class:ep-btn-pending={stepsOut}
 							onclick={onNext}
-							disabled={!(nextOpen || stepsUnanswered || stepsOut) || switchBusy || airingIsPending}
+							disabled={!enabledSteps.next}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={stepsUnanswered
 								? m.detail_ep_recheck_failed()
@@ -5218,34 +5338,39 @@
 					</div>
 				{/if}
 
-				<button
-					type="button"
-					class="ep-btn ep-toggle"
-					onclick={toggleAutoPlayNext}
-					aria-pressed={autoPlayNext}
-					aria-label={m.play_auto_play_aria_label()}
-					title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
-				>
-					<!-- The "Auto-play" label disambiguates from a skip/next
-					     control. Filled play+forward-bar when on (accent
-					     background); outlined and faded when off. -->
-					<svg class="ep-btn-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-						{#if autoPlayNext}
-							<path d="M5 4l9 8-9 8V4z" fill="currentColor" />
-							<rect x="16" y="4" width="2.5" height="16" rx="1" fill="currentColor" />
-						{:else}
-							<path
-								d="M5 4l9 8-9 8V4zm12 0v16"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.25"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/>
-						{/if}
-					</svg>
-					<span class="ep-btn-label">{m.play_auto_play_label()}</span>
-				</button>
+				{#if !singleVideo}
+					<!-- Auto-play decides the step at an episode's end, and a
+					     single video takes none: the switch is left out, the
+					     stored setting kept for the next series. -->
+					<button
+						type="button"
+						class="ep-btn ep-toggle"
+						onclick={toggleAutoPlayNext}
+						aria-pressed={autoPlayNext}
+						aria-label={m.play_auto_play_aria_label()}
+						title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
+					>
+						<!-- The "Auto-play" label disambiguates from a skip/next
+						     control. Filled play+forward-bar when on (accent
+						     background); outlined and faded when off. -->
+						<svg class="ep-btn-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							{#if autoPlayNext}
+								<path d="M5 4l9 8-9 8V4z" fill="currentColor" />
+								<rect x="16" y="4" width="2.5" height="16" rx="1" fill="currentColor" />
+							{:else}
+								<path
+									d="M5 4l9 8-9 8V4zm12 0v16"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.25"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							{/if}
+						</svg>
+						<span class="ep-btn-label">{m.play_auto_play_label()}</span>
+					</button>
+				{/if}
 
 				<div class="more-wrap">
 					<button
@@ -5351,7 +5476,7 @@
 											closeMore();
 											void onOpenExternal();
 										}}
-										disabled={switchBusy || externalBusy}
+										disabled={!externalOpen}
 									>
 										<svg
 											class="more-icon"
@@ -5384,7 +5509,7 @@
 											closeMore();
 											onDownload();
 										}}
-										disabled={switchBusy}
+										disabled={!downloadOpen}
 									>
 										<svg
 											class="more-icon"
@@ -5416,7 +5541,7 @@
 										type="button"
 										class="more-item"
 										role="menuitem"
-										disabled={syncplayBusy}
+										disabled={!syncplayOpen}
 										onclick={() => {
 											closeMore();
 											void onSyncplay();
@@ -6891,10 +7016,16 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.pc-menu-item:hover,
+	.pc-menu-item:hover:not(:disabled),
 	.pc-menu-item:focus-visible {
 		background: rgba(255, 255, 255, 0.1);
 		outline: none;
+	}
+	/* Greyed as the ⋯ menu's items are: Watch together and Download
+	   wait out an episode switch ($lib/play/handoff-open). */
+	.pc-menu-item:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.pc-menu-item svg {
 		flex-shrink: 0;
