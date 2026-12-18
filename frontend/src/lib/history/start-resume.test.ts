@@ -70,7 +70,10 @@ function makeHarness(overrides: Partial<StartResumeDeps> = {}): Harness {
 			.mockResolvedValue(undefined),
 		navigateToSession: vi
 			.fn<NonNullable<StartResumeDeps['navigateToSession']>>()
-			.mockImplementation(() => log.push('nav-session')),
+			.mockImplementation(async () => {
+				log.push('nav-session');
+			}),
+		landed: vi.fn<NonNullable<StartResumeDeps['landed']>>().mockReturnValue(true),
 		...overrides
 	};
 	return { deps, log, busyLog, counts, failures };
@@ -438,9 +441,9 @@ describe('makeStartResume — an episode left part-way', () => {
 });
 
 describe('makeStartResume — the episode is marked started before its watch is recorded', () => {
-	// The resolve records the watch, so a click that never reaches the
-	// player — navigation cancelled, the app closed — must still leave
-	// the episode marked started, or Continue reads it as finished.
+	// The episode is marked started as it is chosen (a local position,
+	// not a record): a click that never reaches the player — navigation
+	// cancelled, the app closed — records no watch.
 	it('marks the episode it is about to play started before resolving it', async () => {
 		const h = makeHarness({
 			getPlayableCount: () => 12,
@@ -773,7 +776,10 @@ describe('makeStartResume (after the viewer moved on)', () => {
 		expect(h.busyLog).toEqual(['k1', null]);
 	});
 
-	it('still records the watch the session played once the claim lapsed', async () => {
+	it('records nothing once the claim lapsed while its session was on its way', async () => {
+		// Only a play whose player opened is recorded: the viewer left
+		// before it did, so the history stays as it was and no tracker
+		// hears of it.
 		const c = claimed();
 		const h = makeHarness({
 			claimNavigation: c.claimNavigation,
@@ -785,7 +791,27 @@ describe('makeStartResume (after the viewer moved on)', () => {
 				})
 		});
 		await makeStartResume(h.deps)(makeEntry('h1', '3', 'Show'), makeMatch('k1', 24), 24, false);
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 4 }));
+		expect(h.deps.markWatched).not.toHaveBeenCalled();
+		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
+	});
+
+	it('moves no kept position once the claim lapsed while its session was on its way', async () => {
+		// Following the episode a session plays moves the positions kept
+		// under the number it was asked by; a session no player opens on
+		// is not followed, as the show page and the player leave theirs.
+		const c = claimed();
+		const h = makeHarness({
+			claimNavigation: c.claimNavigation,
+			followPlayed: vi.fn<NonNullable<StartResumeDeps['followPlayed']>>().mockReturnValue(12.5),
+			resolvePlay: vi
+				.fn<NonNullable<StartResumeDeps['resolvePlay']>>()
+				.mockImplementation(async () => {
+					c.lapse();
+					return { session_id: 's1', episode: '12.5' };
+				})
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '3', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(h.deps.followPlayed).not.toHaveBeenCalled();
 	});
 
 	it('shows no failure once the claim lapsed, and lets the card go', async () => {
@@ -1146,6 +1172,80 @@ describe('makeStartResume — an airing show', () => {
 		await makeStartResume(h.deps)(makeEntry('h1', '4', 'Show'), makeMatch('k1', 12), 12, false);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 5 }),
+			expect.any(Function)
+		);
+	});
+});
+
+describe('makeStartResume — the watch is recorded once the player opened', () => {
+	it('records it, and tells the trackers, only after the navigation to the player landed', async () => {
+		let land!: () => void;
+		const h = makeHarness({
+			navigateToSession: vi
+				.fn<NonNullable<StartResumeDeps['navigateToSession']>>()
+				.mockImplementation(() => new Promise<void>((r) => (land = r)))
+		});
+		const started = makeStartResume(h.deps)(
+			makeEntry('h1', '5', 'Show'),
+			makeMatch('k1', 12),
+			12,
+			true
+		);
+		await vi.waitFor(() => expect(h.deps.navigateToSession).toHaveBeenCalled());
+		expect(h.deps.markWatched).not.toHaveBeenCalled();
+		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
+		land();
+		await started;
+		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+	});
+
+	it('records nothing when the navigation to the player fails, and lets the card go', async () => {
+		const h = makeHarness({
+			navigateToSession: vi
+				.fn<NonNullable<StartResumeDeps['navigateToSession']>>()
+				.mockRejectedValue(new Error('navigation failed'))
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
+		expect(h.deps.markWatched).not.toHaveBeenCalled();
+		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
+		expect(h.busyLog).toEqual(['k1', null]);
+		expect(h.failures).toEqual([]);
+	});
+
+	it('records nothing when a later navigation overtook the one to the player, and lets the card go', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the player never opened on the session.
+		const h = makeHarness({
+			landed: vi.fn<NonNullable<StartResumeDeps['landed']>>().mockReturnValue(false)
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
+		expect(h.deps.navigateToSession).toHaveBeenCalled();
+		expect(h.deps.landed).toHaveBeenCalledWith('k1', 's1');
+		expect(h.deps.markWatched).not.toHaveBeenCalled();
+		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
+		expect(h.busyLog).toEqual(['k1', null]);
+		expect(h.failures).toEqual([]);
+	});
+
+	it('records nothing when opening the player throws', async () => {
+		const h = makeHarness({
+			navigateToSession: vi
+				.fn<NonNullable<StartResumeDeps['navigateToSession']>>()
+				.mockImplementation(() => {
+					throw new Error('no router');
+				})
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
+		expect(h.deps.markWatched).not.toHaveBeenCalled();
+		expect(h.busyLog).toEqual(['k1', null]);
+	});
+
+	it('asks the backend to write no history as the session resolves', async () => {
+		const h = makeHarness();
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ recordLater: true }),
 			expect.any(Function)
 		);
 	});

@@ -21,6 +21,10 @@ let entryState = $state<App.PageState>({});
 /** The route id, as `page.route.id`: null until a scenario names one. */
 const route = $state<{ id: string | null }>({ id: null });
 
+/** The error SvelteKit renders its error page for, as `page.error`: null
+ *  while the route's own page is on screen. */
+let error = $state<App.Error | null>(null);
+
 export const page = {
 	get url() {
 		return url;
@@ -33,8 +37,17 @@ export const page = {
 	},
 	get route() {
 		return route;
+	},
+	get error() {
+		return error;
 	}
 };
+
+/** Point the stub at an error, as SvelteKit does when it renders its
+ *  error page for a route that failed; null puts the route's page back. */
+export function setPageError(next: App.Error | null): void {
+	error = next;
+}
 
 /** Point the stub at a route id, as SvelteKit does on navigation. */
 export function setRouteId(id: string | null): void {
@@ -69,4 +82,6 @@ export function setUrl(pathname: string, query: Record<string, string> = {}): vo
 	url.pathname = pathname;
 	url.search = '';
 	for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+	// The route's own page is on screen at the URL a navigation reaches.
+	error = null;
 }

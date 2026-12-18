@@ -25,8 +25,10 @@
  * recorded once the player opened on the stream, and only then: the
  * resolve asks the backend to write no history (`record_later`), at a
  * click's priority. A stream that cannot
- * be had, or a player that cannot be opened on it, is a failed switch
- * that records nothing and leaves nothing for a later page: the
+ * be had, a player that cannot be opened on it, or a navigation that
+ * settled anywhere but on that player (a later one overtook it, or the
+ * route failed), is a failed switch that records nothing and leaves
+ * nothing for a later page: the
  * episode on screen goes on, and the caller says so. A viewer who left the player while
  * the stream was on its way is not taken back to it, and a switch that
  * failed after they left is abandoned, not failed: nothing is said or
@@ -37,6 +39,8 @@
  */
 
 import type { CreateSessionResponse, KitsuAnimeRef, PlayArgs, VersionKind } from '$lib/api';
+import { markedEpisode } from './marked-episode';
+import { openThenRecord } from './record-on-open';
 import { playArgsFor } from './owned-play';
 
 export interface SwitchShowDeps {
@@ -58,6 +62,11 @@ export interface SwitchShowDeps {
 		episode: number,
 		row: string | null
 	) => Promise<boolean>;
+	/** Whether the player of `showId` opened on the session `sessionId`:
+	 *  where {@link open} lands, unless a later navigation overtook it,
+	 *  the route failed, or no play page rendered for the session
+	 *  ($lib/play/player-shown `playerOpened`). */
+	landed: (showId: string, sessionId: string) => boolean;
 	/** The episode `session` plays, asked for as `requested`: the number
 	 *  it has now, with the positions kept under the old one moved to it
 	 *  (`followPlayed`, $lib/play/played-episode). */
@@ -140,20 +149,30 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	if (req.rate !== undefined) deps.carryRate(req.to.id, req.rate);
 	if (req.row) deps.noteSwitch(req.row, title);
 	// A player that could not be opened, one whose opening threw among
-	// them, leaves nothing for a later page.
-	const opened = await Promise.resolve()
-		.then(() => deps.open(req.to.id, session, episode, req.row))
-		.catch(() => false);
+	// them, or one a later navigation overtook, leaves nothing for a
+	// later page, and records nothing.
+	const opened = await openThenRecord(
+		async () => {
+			if (!(await deps.open(req.to.id, session, episode, req.row))) throw new Error('not opened');
+		},
+		() => deps.landed(req.to.id, session.session_id),
+		() => {
+			// The player is on the pick now: the switch happened, whatever
+			// recording its watch does.
+			try {
+				deps.record(
+					{ ...args, episode: markedEpisode(args.episode, session.episode) },
+					session,
+					episode
+				);
+			} catch {
+				// Recorded best-effort, as every watch is.
+			}
+		}
+	);
 	if (!opened) {
 		deps.forget(req.to.id, req.row);
 		return deps.isCurrent() ? 'failed' : 'abandoned';
-	}
-	// The player is on the pick now: the switch happened, whatever
-	// recording its watch does.
-	try {
-		deps.record({ ...args, episode: String(episode) }, session, episode);
-	} catch {
-		// Recorded best-effort, as every watch is.
 	}
 	return 'switched';
 }

@@ -14,12 +14,12 @@
  *   2. Unstamped rows at the bottom, preserving their on-disk file
  *      order.
  *
- * A row and its stamp arrive on different requests: the row when the
- * stream resolves, the stamp from the click-side `mark-watched`. So
- * tier 2 holds plays that resolved and never reached `mark-watched`
- * — the user left first — plus any whose stamp write failed. They
- * are demoted rather than dropped, because a row that exists is
- * still something the user started.
+ * A play's row and its stamp are written together, once its player
+ * opened (`mark-watched`, or a handoff once its player started), the
+ * row first. So tier 2 holds rows whose stamp write failed, and rows
+ * an older version wrote as the stream resolved for plays that never
+ * reached `mark-watched`. They are demoted rather than dropped,
+ * because a row that exists is still something the user started.
  *
  * The CLI cannot contribute either tier. Its history is a separate
  * file with no import path into this one.

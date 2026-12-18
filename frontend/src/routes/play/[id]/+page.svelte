@@ -107,6 +107,7 @@
 	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
+	import { playerOpened, showPlayer } from '$lib/play/player-shown';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -202,6 +203,8 @@
 		recordPlayed,
 		runOwnedPlay
 	} from '$lib/play/owned-play';
+	import { openThenRecord } from '$lib/play/record-on-open';
+	import { markedEpisode } from '$lib/play/marked-episode';
 	import { describeExternalLaunchFailure } from '$lib/play/external-launch-copy';
 	import { externalLaunchSuccessToast } from '$lib/play/external-toast';
 	import { externalOpenLabel } from '$lib/play/external-label';
@@ -294,6 +297,9 @@
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
 	const sessionId = $derived(page.url.searchParams.get('session') ?? '');
+	// The page shows this session once it has rendered: the page that
+	// opened it records the play only then ($lib/play/player-shown).
+	$effect(() => showPlayer(sessionId));
 	// A guessed session's slip, its ⋯ entry and the picker they open
 	// ($lib/history/in-place-link.svelte.ts): "Is this the show you
 	// meant?". The player stays where it is through a pick until the
@@ -2817,12 +2823,12 @@
 			kitsuId: as.kitsuId,
 			guessRow: as.guessRow,
 			cardRow: as.cardRow,
-			// The guess, apart from the page's id: the resolve records it on
-			// the card's row when the switch lands on that row's listing.
+			// The guess, apart from the page's id: the watch's record carries it
+			// onto the card's row when the switch lands on that row's listing.
 			guessId: as.guessId
 		});
-		// The resolve records the watch; mark the episode started first,
-		// so Continue stays on it even if its stream never attaches.
+		// The episode is marked started as it is chosen; its watch is
+		// recorded only once the player opened on it.
 		markStarted(owner.showId, targetEp, undefined, row);
 		switchesStarted += 1;
 		switchBusy = true;
@@ -2851,7 +2857,9 @@
 							playArgs.caption,
 							playArgs.card_row
 						),
-						(emit, signal) => playStream(playArgs, emit, signal),
+						// The backend writes no history as it resolves: the
+						// watch is recorded below, once the player opened.
+						(emit, signal) => playStream({ ...playArgs, record_later: true }, emit, signal),
 						(p) => {
 							switchProgress = progressLabel(p);
 						}
@@ -2889,37 +2897,12 @@
 				hasAutoRetried = false;
 				stallMachine.reset();
 			}
-			// Stamp Continue Watching — see the equivalent block in
-			// /anime/[id] for the rationale (getOrFire reuse). The watch
-			// is the clicked show's even when the viewer has moved on.
-			// The tracker mirror is renderer-driven — the backend is
-			// stateless — and a guessed match writes nothing to the
-			// user's trackers unless its play landed on the card's own
-			// listing.
+			// The player on screen belongs to another visit: leave it. Its
+			// player never opens on this play, so nothing is recorded.
+			if (!outcome.current) return;
 			// The episode the session plays: the request may have named it
 			// by a number it no longer carries.
 			const played = followPlayed(owner.showId, outcome.session, targetEp);
-			// A guess whose play landed on the card's own listing is recorded
-			// and mirrored as a play from the show's page is.
-			const record = playedRecord(
-				{ ...playArgs, episode: String(played) },
-				as.recordAs,
-				guess,
-				outcome.session
-			);
-			recordPlayed(
-				{
-					args: record.args,
-					showId: owner.showId,
-					episode: played,
-					show,
-					mirror: record.mirror && as.mirrors,
-					unverified: outcome.session.episode_unverified
-				},
-				{ markWatched, syncTrackers: syncWatchedToTrackers }
-			);
-			// The player on screen belongs to another visit: leave it.
-			if (!outcome.current) return;
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			// goto navigates within the same route, so the page doesn't
 			// fully unmount — `$effect` above re-fires with the new
@@ -2931,16 +2914,54 @@
 			// landed: the next stream attaches there, and starts its
 			// resume hold if it has a point, before `finally` clears the
 			// flag. A navigation that fails is not a failed play.
-			await goto(
-				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
-				{ replaceState: true }
-			).catch(() => {
-				// Nothing replaced the stream on screen: its error stands —
-				// unless the rejection came from the viewer navigating away.
-				if (owner.isCurrent()) playerError ??= errorBefore;
-			});
+			const opened = await openThenRecord(
+				() =>
+					goto(
+						resolve('/play/[id]', { id: owner.showId }) +
+							withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
+						{ replaceState: true }
+					),
+				() =>
+					playerOpened(
+						page,
+						resolve('/play/[id]', { id: owner.showId }),
+						outcome.session.session_id
+					),
+				// Stamp Continue Watching once the player opened on the
+				// episode, and only then. The tracker mirror is
+				// renderer-driven — the backend is stateless — and a guessed
+				// match writes nothing to the user's trackers unless its play
+				// landed on the card's own listing.
+				() => {
+					// A guess whose play landed on the card's own listing is
+					// recorded and mirrored as a play from the show's page is.
+					const record = playedRecord(
+						{
+							...playArgs,
+							episode: markedEpisode(playArgs.episode, outcome.session.episode)
+						},
+						as.recordAs,
+						guess,
+						outcome.session
+					);
+					void recordPlayed(
+						{
+							args: record.args,
+							showId: owner.showId,
+							episode: played,
+							show,
+							mirror: record.mirror && as.mirrors,
+							unverified: outcome.session.episode_unverified
+						},
+						{ markWatched, syncTrackers: syncWatchedToTrackers }
+					);
+				}
+			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
+			// Nothing replaced the stream on screen: its error stands —
+			// unless the navigation failed, or settled elsewhere, because the
+			// viewer went away.
+			if (!opened && owner.isCurrent()) playerError ??= errorBefore;
 		} finally {
 			switchBusy = false;
 			switchTarget = null;
@@ -3033,6 +3054,8 @@
 					() => false
 				),
 			/* eslint-enable svelte/no-navigation-without-resolve */
+			landed: (showId, sessionId) =>
+				playerOpened(page, resolve('/play/[id]', { id: showId }), sessionId),
 			plan: switchEpisodeOf,
 			isCurrent: () => !gone && here()
 		};

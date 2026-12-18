@@ -15,8 +15,9 @@
  *
  * Every show is kept until the page goes. The routes keep their
  * component across a move to another show, and a play started for the
- * first show still answers there (it records that show's watch), so
- * its release waits for the page to be left.
+ * first show runs on there until the page goes (recording its watch
+ * only if the player opens on it), so its release waits for the page
+ * to be left.
  */
 
 export interface ShowReleases {

@@ -68,6 +68,9 @@ export interface RealPlay {
 	seeded: string[];
 	/** The episode the Continue card plays. */
 	episode: number;
+	/** The episode each watch the renderer recorded names
+	 *  (`/api/play/mark-watched`). */
+	marked: string[];
 }
 
 /** A show the Continue card plays in place of the fixture's: the show
@@ -112,6 +115,7 @@ export async function routeRealPlay(
 		? [{ ...continueHistory[0], ep_no: String(playEpisode - 1) }]
 		: continueHistory;
 	const seeded: string[] = [];
+	const marked: string[] = [];
 	let homeAsked: (() => void) | null = null;
 	await page.route('**/api/**', async (r) => {
 		const u = new URL(r.request().url());
@@ -132,6 +136,13 @@ export async function routeRealPlay(
 		}
 		const j = (body: unknown) =>
 			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+		// The watch the renderer records once the player opened on the
+		// play; the backend would write it to the profile's history.
+		if (p === '/api/play/mark-watched') {
+			const body = JSON.parse(r.request().postData() ?? '{}') as { episode?: unknown };
+			marked.push(String(body.episode ?? ''));
+			return answer(r, { status: 204 });
+		}
 		// A hand-off is never let through: with replays on, the backend
 		// would launch the configured player on the seeded row. It answers
 		// as the backend does when that player will not start.
@@ -178,7 +189,7 @@ export async function routeRealPlay(
 		return j(null);
 	});
 	await remountFirstPage(page, () => new Promise<void>((resolve) => (homeAsked = resolve)));
-	return { seeded, episode: playEpisode };
+	return { seeded, episode: playEpisode, marked };
 }
 
 /**
@@ -200,4 +211,10 @@ export async function playFromContinue(page: Page, play: RealPlay): Promise<void
 		new URL(page.url()).searchParams.get('cache_hit'),
 		'the backend played the card from the seeded row'
 	).toBe('1');
+	// The player opened on the play, so its watch is recorded: the page
+	// that opened it reads the play page's report that it rendered for
+	// the session ($lib/play/player-shown) once the navigation settled.
+	await expect
+		.poll(() => play.marked, { message: 'the watch recorded once the player opened' })
+		.toEqual([String(play.episode)]);
 }

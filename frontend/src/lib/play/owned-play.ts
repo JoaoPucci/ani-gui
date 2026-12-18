@@ -9,9 +9,9 @@
  * and its answer is judged against that claim:
  *
  *   • a success on the same visit is played and current — the page
- *     records the watch and opens the player;
- *   • a success after a move is played but not current — the watch is
- *     still the clicked show's, but no player opens;
+ *     opens the player, and records the watch once it opened;
+ *   • a success after a move is played but not current — no player
+ *     opens, so no watch is recorded;
  *   • a failure on the same visit is worded (which may wait on a cache
  *     lookup) and shown, if the visit is still the same once worded;
  *   • a failure after a move, or one the viewer moved away from while
@@ -152,9 +152,9 @@ export function playMode(config: { mode: string } | null | undefined): 'sub' | '
 	return config?.mode === 'dub' ? 'dub' : 'sub';
 }
 
-/** Record a played episode for the clicked show: stamp Continue
- *  Watching (the click may have reused a prefetch, which stamps
- *  nothing; the backend op is idempotent), and mirror the progress to
+/** Record a played episode for the clicked show, once its player
+ *  opened: its watch (mark-watched, the one write of a play resolved
+ *  with `record_later` or reusing a warm), and mirror the progress to
  *  the connected trackers unless the match was a guess whose play did
  *  not land on the card's own listing (`mirror`, from `playedRecord`) or
  *  the episode is one the session could not verify (`unverified`): a

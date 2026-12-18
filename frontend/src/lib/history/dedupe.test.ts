@@ -89,8 +89,9 @@ describe('dedupeHistoryByKitsuId', () => {
 	});
 
 	it('prefers a stamped row to an unstamped one, whatever their episodes', () => {
-		// A stamp is the record of a watch; a row without one never
-		// reached mark-watched or predates the stamps. The resume
+		// A stamp is the record of a watch; a row without one lost its
+		// stamp write, was written by an older version as its play
+		// resolved, or predates the stamps. The resume
 		// lookup behind the detail page lets a stamped row beat an
 		// unstamped one before it looks at anything else, and the strip
 		// follows the same rule so the two surfaces name one episode.
