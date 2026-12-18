@@ -165,10 +165,11 @@ describe('RenewalRetry when a retry fails outright', () => {
 		});
 	}
 
-	it('lets nothing out, said once, when looking again after a retry throws', async () => {
+	it('schedules the next try on its backoff, said once, when looking again after a retry throws', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			let looks = 0;
+			const retry = vi.fn(async () => {});
 			const timers: { fn: () => void; ms: number }[] = [];
 			const r = new RenewalRetry({
 				needsRetry: () => {
@@ -176,7 +177,7 @@ describe('RenewalRetry when a retry fails outright', () => {
 					if (looks === 2) throw new Error('store gone');
 					return true;
 				},
-				retry: async () => {},
+				retry,
 				setTimer: (fn, ms) => timers.push({ fn, ms }),
 				clearTimer: () => {}
 			});
@@ -184,9 +185,11 @@ describe('RenewalRetry when a retry fails outright', () => {
 			timers[0].fn();
 			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 			expect(logged).toHaveBeenCalledTimes(1);
-			// The next look schedules again.
-			r.sync();
+			// Scheduled without another look from the layout, which comes
+			// only with an account change.
 			expect(timers.map((t) => t.ms)).toEqual([30_000, 60_000]);
+			timers[1].fn();
+			expect(retry).toHaveBeenCalledTimes(2);
 		} finally {
 			logged.mockRestore();
 		}
