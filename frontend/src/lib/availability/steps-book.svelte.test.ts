@@ -27,6 +27,16 @@ function gated() {
 
 const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
 
+/** An answer, naming where Continue goes, that throws as it is read. */
+function unreadable(): object {
+	return {
+		resume: { episode: 6 },
+		get recheck_in(): never {
+			throw new Error('unreadable');
+		}
+	};
+}
+
 describe('StepsBook', () => {
 	it('draws nothing for a viewer until the backend answers, then its answer', async () => {
 		const { ask, asks } = gated();
@@ -364,6 +374,130 @@ describe('StepsBook', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it('takes a list holding no answer for a failed one: says so, and asks again after the pause', async () => {
+		// A list holding something that is no answer is a failed answer,
+		// as one that is no list is. The question must not stay out for
+		// good, which would leave the page and every action on it waiting,
+		// nor escape as a rejection nobody handles.
+		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const answers: unknown[] = [[null]];
+			const ask = vi.fn(async (a: StepsAsk[]) =>
+				answers.length > 0 ? (answers.shift() as Steps[]) : fakeSteps(a)
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.failed()).toBe(true);
+			expect(book.now('a')).toBeUndefined();
+			expect(logged).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(book.now('a')?.resume.episode).toBe(6);
+			expect(book.failed()).toBe(false);
+			expect(logged).not.toHaveBeenCalled();
+			book.end();
+		} finally {
+			logged.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	it('takes a reader that throws as it is asked for a failed ask, and settles an action on nothing', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let throwing = true;
+			const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+				if (throwing) throw new Error('unreadable');
+				return Promise.resolve(fakeSteps(a));
+			});
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await book.settled();
+			expect(book.failed()).toBe(true);
+			expect(logged).toHaveBeenCalledTimes(1);
+			// An action while the reader still throws settles on nothing.
+			expect(await book.when('a')).toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(2);
+			// An action asks again, and is answered once the reader is.
+			throwing = false;
+			expect(await book.when('a')).toMatchObject({ resume: { episode: 6 } });
+			expect(book.failed()).toBe(false);
+			book.end();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('asks for a place the page moves to in the turns after an answer is drawn', async () => {
+		// A page reacts to the answer drawn a few turns on (an effect),
+		// and may hold a new place then: it is asked, not left out because
+		// the question just answered had not yet been put down.
+		for (let turns = 0; turns < 6; turns += 1) {
+			const { ask, asks } = gated();
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			asks[0].answer(true);
+			while (!book.of('a')) await Promise.resolve();
+			for (let t = 0; t < turns; t += 1) await Promise.resolve();
+			book.update({ a: watched(6) });
+			await vi.waitFor(() => expect(asks).toHaveLength(2));
+			book.end();
+		}
+	});
+
+	it('asks for the place the page moved to when the answer for the one it left throws, and says no failure for it', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const asks: { asks: StepsAsk[]; answer: (steps: unknown) => void }[] = [];
+			const ask = vi.fn(
+				(a: StepsAsk[]) =>
+					new Promise<Steps[]>((resolve) =>
+						asks.push({ asks: a, answer: (s) => resolve(s as Steps[]) })
+					)
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			book.update({ a: watched(6) });
+			// The answer for the place left cannot be kept.
+			asks[0].answer([unreadable()]);
+			await vi.waitFor(() => expect(asks).toHaveLength(2));
+			expect(asks[1].asks).toEqual([watched(6)]);
+			expect(book.failed()).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			asks[1].answer(fakeSteps(asks[1].asks));
+			expect(await book.when('a')).toMatchObject({ resume: { episode: 7 } });
+			book.end();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('takes a list holding no answer, read while what the sources keep changed, for a failed one', async () => {
+		// Read against facts since moved, an answer is not kept, so
+		// nothing reads it before it would be drawn: a list holding
+		// something that is no answer must fail there too, not leave the
+		// question out for good.
+		let first = true;
+		const ask = vi.fn(async (a: StepsAsk[]): Promise<Steps[]> => {
+			if (!first) return fakeSteps(a);
+			first = false;
+			factsSeen(`moved-${Math.random()}`);
+			factsSeen(`moved-${Math.random()}`);
+			return [null] as unknown as Steps[];
+		});
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		await book.settled();
+		expect(book.failed()).toBe(true);
+		expect(book.now('a')).toBeUndefined();
+		book.update({ a: watched(6) });
+		expect(await book.when('a')).toMatchObject({ resume: { episode: 7 } });
+		expect(ask).toHaveBeenCalledTimes(2);
+		book.end();
 	});
 
 	it('pauses from the first again once a place is drawn from what was kept', async () => {

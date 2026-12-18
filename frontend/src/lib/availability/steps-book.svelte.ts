@@ -20,9 +20,11 @@
  * after a longer pause ($lib/availability/steps-later), so a page that
  * says so does not stay that way while the viewer presses nothing. One
  * question is out at a time; places that change meanwhile are asked
- * once it answers, or fails. A failed answer leaves the last one drawn,
- * and an answer for a place older than the one drawn is kept but not
- * drawn.
+ * once it answers, or fails. An answer that is not a list of answers
+ * is a failed one ($lib/availability/steps-kept `askAll`), and so is a
+ * throw asking, or keeping an answer, which is logged. A failed answer
+ * leaves the last one drawn, and an answer for a place older than the
+ * one drawn is kept but not drawn.
  *
  * The answers a reader gave are kept for it, and a page asking only
  * what that reader has answered before is answered at once, by any
@@ -38,11 +40,9 @@
 
 import type { Steps, StepsAsk } from './steps';
 import {
-	askAll,
 	askedBy,
 	byViewer,
 	factsRevision,
-	keepAll,
 	keptBy,
 	keptFor,
 	recall,
@@ -51,6 +51,7 @@ import {
 } from './steps-kept';
 import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
+import { takeAll } from './steps-take';
 import { AskedLater } from './steps-later';
 import { answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
 
@@ -133,10 +134,17 @@ export class StepsBook {
 		while (this.#answer?.key !== this.#wanted) {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
-			const against = factsRevision();
-			const steps = await askAll(this.#ask, entries, this.#ended.signal);
+			// A throw taking it is an answer that failed ($lib/availability/
+			// steps-take): the place it was for is said to have failed, or,
+			// left since, the place held now is asked.
+			const steps = await takeAll(
+				this.#ask,
+				this.#kept,
+				entries,
+				this.#ended.signal,
+				factsRevision()
+			);
 			if (this.#ended.signal.aborted) break;
-			keepAll(this.#kept, entries, steps, Date.now(), against);
 			// Drawn, asked for again, or settled, as $lib/availability/
 			// steps-landing has it: an answer for a place since left asks
 			// for the place held now, and none is drawn over a newer one.

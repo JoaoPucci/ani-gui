@@ -84,6 +84,56 @@ describe('AskedLater', () => {
 		}
 	});
 
+	it('takes a question that throws as it is asked again for one that failed: said once, and asked again after the next pause', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { pauses, sleep } = handSleep();
+			let asked = 0;
+			const ask = () => {
+				asked += 1;
+				if (asked === 1) throw new Error('unreadable');
+			};
+			const later = new AskedLater(ask, new AbortController().signal, [10, 20], sleep);
+			later.settled(true);
+			pauses[0].end();
+			await turn();
+			expect(asked).toBe(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+			// Failed, it pauses again, the next pause the longer.
+			expect(pauses.map((p) => p.ms)).toEqual([10, 20]);
+			pauses[1].end();
+			await turn();
+			expect(asked).toBe(2);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('takes a question whose asking rejects for one that failed: said once, and asked again after the next pause', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { pauses, sleep } = handSleep();
+			let asked = 0;
+			const ask = () => {
+				asked += 1;
+				return asked === 1 ? Promise.reject(new Error('unreadable')) : Promise.resolve();
+			};
+			const later = new AskedLater(ask, new AbortController().signal, [10, 20], sleep);
+			later.settled(true);
+			pauses[0].end();
+			await turn();
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(pauses.map((p) => p.ms)).toEqual([10, 20]);
+			pauses[1].end();
+			await turn();
+			expect(asked).toBe(2);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('pauses by the failures in a row since the last answer, the last pause repeating', async () => {
 		await fc.assert(
 			fc.asyncProperty(
