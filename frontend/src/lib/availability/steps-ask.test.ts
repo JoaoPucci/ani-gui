@@ -13,6 +13,7 @@ import {
 	shaped,
 	STEPS_TIMEOUT_MS
 } from './steps-ask';
+import { isAnswer } from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
 const api = vi.hoisted(() => ({
@@ -205,7 +206,7 @@ describe('bounded', () => {
 
 describe('shaped', () => {
 	it('answers only one answer per ask, each naming where Continue goes, and fails anything else', async () => {
-		const answer = fc.record({ resume: fc.record({ episode: fc.nat(), open: fc.boolean() }) });
+		const answer = fc.record({ resume: fc.record({ episode: fc.nat() }) });
 		await fc.assert(
 			fc.asyncProperty(
 				fc.integer({ min: 1, max: 3 }),
@@ -213,16 +214,7 @@ describe('shaped', () => {
 				async (n, said) => {
 					const asked = Array.from({ length: n }, (_, i) => ({ cap: 12, last_watched: i + 1 }));
 					const read = shaped(async () => said as unknown as Steps[]);
-					const whole =
-						Array.isArray(said) &&
-						said.length === n &&
-						said.every(
-							(one) =>
-								typeof one === 'object' &&
-								one !== null &&
-								typeof (one as { resume?: unknown }).resume === 'object' &&
-								(one as { resume?: unknown }).resume !== null
-						);
+					const whole = Array.isArray(said) && said.length === n && said.every(isAnswer);
 					if (whole) expect(await read(asked)).toBe(said);
 					else await expect(read(asked)).rejects.toThrow();
 				}
@@ -239,6 +231,18 @@ describe('shaped', () => {
 });
 
 describe('askSteps', () => {
+	it('fails an answer whose steps around the episode playing name none, without asking again', async () => {
+		try {
+			api.availabilitySteps.mockResolvedValue([
+				{ resume: { episode: 6 }, around: {} }
+			] as unknown as Steps[]);
+			await expect(askSteps(asks)).rejects.toThrow();
+			expect(api.availabilitySteps).toHaveBeenCalledTimes(1);
+		} finally {
+			api.availabilitySteps.mockReset();
+		}
+	});
+
 	it('fails an answer that names no Continue, without asking again', async () => {
 		try {
 			api.availabilitySteps.mockResolvedValue([{}] as unknown as Steps[]);
