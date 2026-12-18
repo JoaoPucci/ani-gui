@@ -57,6 +57,7 @@
 		watchLaterMotion.shifts(cellId(node)) ? cardShift(node, animation) : STILL
 	);
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { beginVisit } from '$lib/navigation/visit';
@@ -168,6 +169,7 @@
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { storedCaption } from '$lib/play/caption-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
+	import { playerOpened } from '$lib/play/player-shown';
 	import { filterAvailable } from '$lib/availability/filter';
 	import { pickAvailabilityMode } from '$lib/availability/mode';
 	import Strip from '$lib/components/Strip.svelte';
@@ -771,9 +773,10 @@
 			)
 			.then(([h, watchedAt]) => {
 				// Continue Watching ordering: stamped rows on top,
-				// most recently watched first. Rows that resolved but
-				// never reached mark-watched carry no stamp and fall
-				// to the bottom in original file order. The
+				// most recently watched first. Rows with no stamp (a
+				// failed stamp write, or a row an older version wrote
+				// as its play resolved) fall to the bottom in original
+				// file order. The
 				// watched-at endpoint never throws — its catch above
 				// degrades to "treat everything as unstamped," which
 				// just preserves file order for everyone.
@@ -1308,29 +1311,39 @@
 				approximate: r?.episode_count_approximate === true
 			})),
 		resolvePlay: (a, onProgress) => {
-			const args = playArgsFor(a);
+			// The backend writes no history as it resolves: the watch is
+			// recorded once the player opened ($lib/history/start-resume).
+			const args = { ...playArgsFor(a), record_later: a.recordLater === true };
 			return getOrFire(
 				makeKey(a.match.id, a.episode, a.mode, args.version, a.row, args.caption, a.cardRow),
 				(emit, signal) => playStream(args, emit, signal),
 				(p) => onProgress(progressLabel(p))
 			);
 		},
-		markWatched: (a) => markWatched(playArgsFor(a)),
+		markWatched: (a) =>
+			markWatched({ ...playArgsFor(a), episode: a.markedAs ?? String(a.episode) }),
 		// Completion is decided against the FULL finite series total
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
-		navigateToSession: (id, session, ep, guess, row) => {
+		// Whether the player of the show opened on the session the click
+		// resolved: a navigation a later one overtook settles elsewhere,
+		// one whose route failed shows the error page, and one whose play
+		// page did not render for the session has none to report it; each
+		// records nothing.
+		landed: (id, sessionId) => playerOpened(page, resolve('/play/[id]', { id }), sessionId),
+		// Settles once the navigation settled, rejecting when it failed:
+		// the click records the watch only if it landed on the player.
+		navigateToSession: (id, session, ep, guess, row) =>
 			/* eslint-disable svelte/no-navigation-without-resolve */
-			void goto(
+			goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
 						withGuess(buildPlayQuery(session as CreateSessionResponse, ep), guess === true),
 						row ?? null
 					)
-			);
-			/* eslint-enable svelte/no-navigation-without-resolve */
-		}
+			)
+		/* eslint-enable svelte/no-navigation-without-resolve */
 	});
 
 	// Hero framing preferences — see $lib/hero/prefs. A choice made in

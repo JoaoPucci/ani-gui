@@ -19,6 +19,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
+import { landAt, landOnErrorAt, openPlayerAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
@@ -728,9 +729,14 @@ describe('switching to the pick', () => {
 		expect(target.ownerDocument.querySelector('.band')).not.toBeNull();
 		// The route mounts a new page for the other show
 		// (play/[id]/+layout.svelte, its own test): the page on screen
-		// never sees the new URL. Moving this harness's URL under it
-		// would let it take what the switch left for the next page.
-		vi.mocked(goto).mockImplementationOnce(async () => {});
+		// goes before it would see the new URL, which would let it take
+		// what the switch left for the next page. The navigation lands
+		// there, as SvelteKit's has by the time its goto resolves.
+		vi.mocked(goto).mockImplementationOnce(async (href) => {
+			if (app) unmount(app);
+			app = null;
+			openPlayerAt(href);
+		});
 		play.dispatch(
 			'done',
 			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
@@ -740,6 +746,13 @@ describe('switching to the pick', () => {
 	}
 
 	it('from the picker reloads the player at the same episode and point on the pick', async () => {
+		const marks: Record<string, unknown>[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+				marks.push((await request.json()) as Record<string, unknown>);
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
 		await openPlayer();
 		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
 		videoAt(74);
@@ -754,6 +767,11 @@ describe('switching to the pick', () => {
 		expect(url.searchParams.get('guess')).toBeNull();
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(74);
 		expect(toastStore.items).toEqual([]);
+		// Landed on the pick's player: its watch is recorded, as the pick.
+		await until(() => marks.length > 0, "the pick's watch");
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+		expect(marks).toHaveLength(1);
+		expect(marks[0].kitsu_id).toBe(RIGHT);
 	});
 
 	it('does not take a pick the viewer is further along in back to the episode playing', async () => {
@@ -845,6 +863,102 @@ describe('switching to the pick', () => {
 		const href = await answerSwitch();
 		expect(new URL(href, 'http://x').pathname).toBe(`/play/${RIGHT}`);
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(30);
+	});
+
+	it('records nothing, and leaves nothing for a later page, when a later navigation overtook the switch', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page is somewhere else, and the pick's player never
+		// opened.
+		let marks = 0;
+		server.use(
+			http.post(`${API_BASE}/api/play/mark-watched`, () => {
+				marks += 1;
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		vi.mocked(goto).mockImplementationOnce(async () => {
+			if (app) unmount(app);
+			app = null;
+			landAt('/elsewhere');
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+		expect(marks).toBe(0);
+		expect(recoveryResume.consume(RIGHT, 2)).toBeNull();
+	});
+
+	it("records nothing, and leaves nothing for a later page, when the pick's play page threw as it rendered", async () => {
+		// The pick's play page threw as it rendered. SvelteKit (2.59.1)
+		// leaves that navigation unsettled; this stub settles it where a
+		// router that did would: on its player's URL with no error page,
+		// and no player opened.
+		let marks = 0;
+		server.use(
+			http.post(`${API_BASE}/api/play/mark-watched`, () => {
+				marks += 1;
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		vi.mocked(goto).mockImplementationOnce(async (href) => {
+			if (app) unmount(app);
+			app = null;
+			landAt(href);
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+		expect(marks).toBe(0);
+		expect(recoveryResume.consume(RIGHT, 2)).toBeNull();
+	});
+
+	it('records nothing, and leaves nothing for a later page, when the player route failed and its error page shows', async () => {
+		// SvelteKit renders its error page at the player's URL when the
+		// route fails: the navigation lands there, and no player opened.
+		let marks = 0;
+		server.use(
+			http.post(`${API_BASE}/api/play/mark-watched`, () => {
+				marks += 1;
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		vi.mocked(goto).mockImplementationOnce(async (href) => {
+			if (app) unmount(app);
+			app = null;
+			landOnErrorAt(href);
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+		expect(marks).toBe(0);
+		expect(recoveryResume.consume(RIGHT, 2)).toBeNull();
 	});
 
 	it('keeps the audio watched in for the switched session when the choice cannot be kept', async () => {

@@ -23,7 +23,8 @@ import type {
 } from '$lib/api';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 
-type Match = Pick<KitsuAnimeRef, 'id' | 'status' | 'episode_count'>;
+type Match = Pick<KitsuAnimeRef, 'id' | 'status' | 'episode_count'> &
+	Partial<Pick<KitsuAnimeRef, 'subtype'>>;
 
 /** One rail row as the hand-off's ask reads it. */
 export function askRow(
@@ -36,7 +37,15 @@ export function askRow(
 	return {
 		row_id: row.id,
 		matched: match
-			? { id: match.id, status: match.status, episode_count: match.episode_count }
+			? {
+					id: match.id,
+					status: match.status,
+					episode_count: match.episode_count,
+					// Sent only where Kitsu gives one: the backend reads none
+					// for a field left out, and writes none back, so a request
+					// reads the same both ways.
+					...(match.subtype != null ? { subtype: match.subtype } : {})
+				}
 			: null,
 		ep_no: row.ep_no,
 		playable_count: playableCount ?? null,

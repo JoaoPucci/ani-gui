@@ -63,8 +63,7 @@ describe('runOwnedPlay', () => {
 	});
 
 	it('reports a play that answers after the route moved as played, not current', async () => {
-		// The watch is still the clicked show's; the page decides not to
-		// open its player.
+		// The page opens no player for it, and so records no watch.
 		const visits = routeVisits();
 		const owner = claimPlay('42', visits.read);
 		const play = deferred<string>();

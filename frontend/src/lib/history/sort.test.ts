@@ -27,8 +27,9 @@ describe('sortByWatchedAt', () => {
 
 	it('puts unstamped entries after stamped, preserving their file order', () => {
 		// Mixed: stamped (sorted by ts desc) on top, unstamped after
-		// in input order. A play that never reached mark-watched has
-		// no stamp, so it is visible but demoted.
+		// in input order. A row with no stamp (a failed stamp write, or
+		// a row an older version wrote as its play resolved) is visible
+		// but demoted.
 		const stale = entry('unstamped-1');
 		const recent = entry('gui-recent');
 		const older = entry('gui-older');

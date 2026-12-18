@@ -764,6 +764,40 @@
       "answer": {
         "handoff": null
       }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through · handoff 10",
+      "route": "handoff",
+      "id": "10",
+      "order": "linked",
+      "franchise": "8c3d971070b8",
+      "resumes": {
+        "10": "1"
+      },
+      "answer": {
+        "handoff": {
+          "finished": {
+            "cover": null,
+            "episodes": 13,
+            "id": "10",
+            "poster": null,
+            "start": "2020-01-01",
+            "status": "finished",
+            "subtype": "TV",
+            "title": "Arc of the Moon: First Night"
+          },
+          "next": {
+            "cover": null,
+            "episodes": 13,
+            "id": "20",
+            "poster": null,
+            "start": "2021-01-01",
+            "status": "finished",
+            "subtype": "TV",
+            "title": "Arc of the Moon: Second Night"
+          }
+        }
+      }
     }
   ],
   "rails": [
@@ -3564,6 +3598,336 @@
           "p-first": null
         },
         "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": null,
+            "ep_no": "1",
+            "playable_count": null,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {},
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": null
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": 3,
+              "subtype": "movie"
+            },
+            "ep_no": "1",
+            "playable_count": null,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": "10"
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": 3,
+              "subtype": "movie"
+            },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": "10"
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as 3 on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": 3,
+              "subtype": "movie"
+            },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {
+          "10": {
+            "finished": {
+              "id": "10",
+              "title": "Arc of the Moon: First Night",
+              "subtype": "TV",
+              "start": "2020-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            },
+            "next": {
+              "id": "20",
+              "title": "Arc of the Moon: Second Night",
+              "subtype": "TV",
+              "start": "2021-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            }
+          }
+        }
+      },
+      "answer": {
+        "asks": {
+          "p-first": "10"
+        },
+        "handoffs": {
+          "p-first": {
+            "finished": {
+              "cover": null,
+              "episodes": 13,
+              "id": "10",
+              "poster": null,
+              "start": "2020-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: First Night"
+            },
+            "next": {
+              "cover": null,
+              "episodes": 13,
+              "id": "20",
+              "poster": null,
+              "start": "2021-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: Second Night"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as nothing on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": null,
+              "subtype": "movie"
+            },
+            "ep_no": "1",
+            "playable_count": null,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": "10"
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as nothing on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": null,
+              "subtype": "movie"
+            },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {}
+      },
+      "answer": {
+        "asks": {
+          "p-first": "10"
+        },
+        "handoffs": {}
+      }
+    },
+    {
+      "name": "Continue Watching after a finale > moves a film Kitsu counts as nothing on once it is played through",
+      "request": {
+        "rows": [
+          {
+            "row_id": "p-first",
+            "matched": {
+              "id": "10",
+              "status": "finished",
+              "episode_count": null,
+              "subtype": "movie"
+            },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false
+          }
+        ],
+        "history": [
+          {
+            "id": "p-first",
+            "kitsu_id": "10"
+          }
+        ],
+        "matches": {
+          "p-first": "10"
+        },
+        "series": {
+          "10": {
+            "finished": {
+              "id": "10",
+              "title": "Arc of the Moon: First Night",
+              "subtype": "TV",
+              "start": "2020-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            },
+            "next": {
+              "id": "20",
+              "title": "Arc of the Moon: Second Night",
+              "subtype": "TV",
+              "start": "2021-01-01",
+              "episodes": 13,
+              "status": "finished",
+              "poster": null,
+              "cover": null
+            }
+          }
+        }
+      },
+      "answer": {
+        "asks": {
+          "p-first": "10"
+        },
+        "handoffs": {
+          "p-first": {
+            "finished": {
+              "cover": null,
+              "episodes": 13,
+              "id": "10",
+              "poster": null,
+              "start": "2020-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: First Night"
+            },
+            "next": {
+              "cover": null,
+              "episodes": 13,
+              "id": "20",
+              "poster": null,
+              "start": "2021-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Arc of the Moon: Second Night"
+            }
+          }
+        }
       }
     }
   ]

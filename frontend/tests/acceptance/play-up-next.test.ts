@@ -21,7 +21,7 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { answerResponse, type ScenarioInputs } from './watch-order-answers';
+import { answerResponse, type OwnReading, type ScenarioInputs } from './watch-order-answers';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { availabilityAnswer, episodeAnswer } from '../answers';
@@ -194,6 +194,8 @@ interface Options {
 	extras?: string[];
 	/** Kitsu's subtype for the entry: none unless set. */
 	subtype?: string;
+	/** The episode count Kitsu gives the entry (none: null): 12 unless set. */
+	kitsuEpisodes?: number | null;
 	/** Holds the player's Kitsu detail of the entry until it settles. */
 	detailHeld?: Promise<void>;
 	autoSkipOp?: boolean;
@@ -234,6 +236,8 @@ interface UpNextSource {
 	franchise: Franchise | null | 'held';
 	history?: HistoryRowFixture[];
 	named?: Record<string, HistoryRowFixture>;
+	/** What the backend reads of Second Arc itself: `SECOND_OWN` unless set. */
+	own?: OwnReading;
 }
 
 /**
@@ -260,11 +264,15 @@ function upNextRoute(source: (id: string) => UpNextSource) {
 			// Read at each request: a scenario's history can change between reads.
 			resumes: resumesOf(s.history, s.named),
 			episode,
-			own: SECOND_OWN
+			own: s.own ?? SECOND_OWN
 		};
 		return answerResponse('play-up-next', inputs);
 	});
 }
+
+/** The episode count Kitsu gives Second Arc in `options`. */
+const kitsuCount = (options: Options) =>
+	options.kitsuEpisodes === undefined ? EPISODES : options.kitsuEpisodes;
 
 /** Opens `options.episode` of Second Arc and gives its video a length. */
 async function openEpisode(options: Options = {}) {
@@ -283,6 +291,7 @@ async function openEpisode(options: Options = {}) {
 			return HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, EPISODES),
 				subtype: options.subtype ?? null,
+				episode_count: kitsuCount(options),
 				status: 'finished'
 			});
 		}),
@@ -290,7 +299,15 @@ async function openEpisode(options: Options = {}) {
 			order: options.order ?? 'linked',
 			franchise: options.franchise === undefined ? franchise() : options.franchise,
 			history: options.history,
-			named: options.named
+			named: options.named,
+			own:
+				options.subtype === undefined && options.kitsuEpisodes === undefined
+					? undefined
+					: {
+							status: 'finished',
+							episodes: kitsuCount(options),
+							...(options.subtype ? { subtype: options.subtype } : {})
+						}
 		})),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
@@ -906,6 +923,43 @@ describe('the Up next card at a finale', () => {
 		const { video } = await openEpisode({ subtype: 'movie', sourceEpisodes: 13 });
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');
+	});
+
+	// A film is one video: its end is the entry's, though Kitsu counts
+	// it as three episodes, or gives it no count at all.
+	for (const episodes of [3, null]) {
+		it(`shows at the end of a film Kitsu counts as ${episodes ?? 'nothing'}, the source as one`, async () => {
+			const { video } = await openEpisode({
+				subtype: 'movie',
+				kitsuEpisodes: episodes,
+				episode: 1,
+				sourceEpisodes: 1
+			});
+			await playToEnd(video);
+			await until(() => card() !== null, 'the card');
+		});
+	}
+
+	it('shows at the end of a film Kitsu and the source both count as three, and plays nothing further', async () => {
+		// Its finale is its end, and the player takes no step from it:
+		// the card leads on, and auto-play starts no episode 2.
+		const { video, fetches } = await openEpisode({
+			subtype: 'movie',
+			kitsuEpisodes: 3,
+			episode: 1,
+			sourceEpisodes: 3,
+			autoPlayNext: true
+		});
+		const before = fetches.sent.length;
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		await until(() => card() !== null, 'the card');
+		await fetches.settled('anything the end set off');
+		expect(fetches.sent.slice(before).filter((f) => f.path.startsWith('/api/play'))).toEqual([]);
+		expect(playsSince(streamsBefore)).toEqual([]);
+		// A switch holds the player busy, a cached stream or not.
+		expect(target.querySelector('section.player-frame.player-busy')).toBeNull();
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
 	});
 
 	it("waits for the details before it shows at a series' finale", async () => {

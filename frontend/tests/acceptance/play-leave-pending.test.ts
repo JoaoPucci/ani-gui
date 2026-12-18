@@ -40,22 +40,35 @@ vi.mock('$lib/api', async (importOriginal) => {
 vi.mock('$lib/play/owned-play', async (importOriginal) =>
 	(await import('./owned-plays')).trackOwnedPlays(await importOriginal())
 );
+// The trackers a watch is sent to, as the page tells them.
+vi.mock('$lib/account/push-watched', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/account/push-watched')>()),
+	syncWatchedToTrackers: vi.fn(async () => {})
+}));
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => landAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
 
 import { goto } from '$app/navigation';
+import { syncWatchedToTrackers } from '$lib/account/push-watched';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
+import { playerShows } from '../../src/lib/play/player-shown';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { playerVideo, playerVideoInSlot } from './player-video';
 import { readPosition } from '../../src/lib/play/watch-position';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { m } from '../../src/lib/paraglide/messages';
-import { forgetNavigationListeners, startNavigation, startQueryNavigation } from './navigation';
+import {
+	forgetNavigationListeners,
+	landAt,
+	landOnErrorAt,
+	startNavigation,
+	startQueryNavigation
+} from './navigation';
 
 import type {
 	AiringStatus,
@@ -97,13 +110,21 @@ type GlobalLike = { EventSource?: typeof FakeEventSource };
 const g = globalThis as unknown as GlobalLike;
 
 let target: HTMLElement;
+/** The watches recorded: each mark-watched the page sent. */
+let marked = 0;
+/** The episode each mark-watched named. */
+let markedEpisodes: string[] = [];
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
+	markedEpisodes = [];
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
-	vi.mocked(goto).mockClear();
+	vi.mocked(goto).mockReset();
+	vi.mocked(goto).mockImplementation(async (href) => landAt(href));
+	vi.mocked(syncWatchedToTrackers).mockClear();
+	marked = 0;
 	seen.evictions.length = 0;
 	ownedPlays.length = 0;
 	forgetNavigationListeners();
@@ -134,6 +155,12 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
  *  awaits that promise and registered its wait before this one, so the
  *  turn it runs in — up to a navigation, or the switch a recovery
  *  would start — is over by the time this resumes. */
+/** Gives requests the page might still send time to reach the mock
+ *  server, so a case that expects none can say so. */
+async function settled() {
+	for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+}
+
 async function actedOn(answers: Promise<unknown>[], what: string) {
 	await until(() => answers.length > 0, what);
 	await Promise.allSettled([answers[answers.length - 1]]);
@@ -198,7 +225,11 @@ function useShowHandlers(evict: () => Promise<Response> | Response) {
 				})
 			)
 		),
-		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+			marked += 1;
+			markedEpisodes.push(((await request.json()) as { episode: string }).episode);
+			return new HttpResponse(null, { status: 204 });
+		}),
 		http.post(`${API_BASE}/api/play/cache/evict`, evict),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
@@ -273,6 +304,10 @@ describe('play route — a page that has gone sends nobody back to it', () => {
 		await actedOn(ownedPlays, "the switch's answer");
 
 		expect(goto).not.toHaveBeenCalled();
+		// Only a play whose player opened is recorded.
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
 	});
 
 	it('switching episodes marks the next one started before its session lands', async () => {
@@ -353,6 +388,9 @@ describe('play route — a navigation the viewer started is theirs', () => {
 		await actedOn(ownedPlays, "the switch's answer");
 
 		expect(goto).not.toHaveBeenCalled();
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
 	});
 });
 
@@ -835,5 +873,142 @@ describe('play route — a failed switch away from a failed stream', () => {
 
 		expect(reload()).not.toBeNull();
 		expect(target.querySelector('.player-error-detail')?.textContent).toBe(shown);
+		// The player never opened on episode 3: nothing is recorded.
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+});
+
+// A play is recorded only once its player opened: an episode switch —
+// a tile, Next, Previous, auto-play — resolves with the backend asked to
+// write no history (`record_later`), and the page records the watch,
+// and tells the trackers, once the navigation to the episode landed.
+describe('play route — the page says which session it shows', () => {
+	it('shows its session once it rendered, the next one after a switch, and none once it went', async () => {
+		useShowHandlers(() => new HttpResponse(null, { status: 204 }));
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		expect(playerShows('session-1')).toBe(true);
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-3', episode: '3', kind: 'mp4' });
+		await until(() => playerShows('session-3'), 'the session switched to');
+		expect(playerShows('session-1')).toBe(false);
+		unmount(app);
+		app = null;
+		expect(playerShows('session-3')).toBe(false);
+	});
+});
+
+describe('play route — an episode switch records its watch once the player opened', () => {
+	const switchStream = () =>
+		FakeEventSource.instances.find(
+			(i) => i.url.includes('episode=3') && !i.url.includes('prefetch=1')
+		);
+
+	async function switchToThree() {
+		useShowHandlers(() => new HttpResponse(null, { status: 204 }));
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await until(
+			() => target.querySelector('li[data-ep-num="3"] button') !== null,
+			'the episode strip'
+		);
+		(target.querySelector('li[data-ep-num="3"] button') as HTMLButtonElement).click();
+		await until(() => switchStream() !== undefined, "the switch's session request");
+	}
+
+	it('asks the backend to write no history as the session resolves', async () => {
+		await switchToThree();
+		expect(new URL(switchStream()!.url, API_BASE).searchParams.get('record_later')).toBe('1');
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+	});
+
+	it('records the watch once the navigation to the episode landed', async () => {
+		let land!: () => void;
+		vi.mocked(goto).mockImplementationOnce(
+			(href) =>
+				new Promise<void>((r) => {
+					land = () => {
+						landAt(href);
+						r();
+					};
+				})
+		);
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+		land();
+		await until(() => marked === 1, 'the watch recorded');
+		await until(
+			() => vi.mocked(syncWatchedToTrackers).mock.calls.length === 1,
+			'the trackers told'
+		);
+	});
+
+	it('records nothing when a later navigation overtook the one to the episode', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page is somewhere else, and the player never opened.
+		vi.mocked(goto).mockImplementationOnce(async () => landAt(`/anime/${KITSU_ID}`));
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+
+	it('records nothing when the play page threw as it rendered the episode', async () => {
+		// The play page threw as it rendered the episode switched to, and
+		// went. SvelteKit (2.59.1) leaves that navigation unsettled; this
+		// stub settles it where a router that did would: on the player's
+		// URL with no error page, and no player opened on the episode.
+		vi.mocked(goto).mockImplementationOnce(async (href) => {
+			if (app) unmount(app);
+			app = null;
+			landAt(href);
+		});
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+
+	it('records nothing when the player route failed and its error page shows', async () => {
+		// SvelteKit renders its error page at the player's URL when the
+		// route fails: the navigation lands there, and no player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landOnErrorAt(href));
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+
+	it('marks the watch under the tag a renumbered play landed on, as the session wrote it', async () => {
+		// The backend keeps a play that landed on another tag under that
+		// tag, written as the session names it; the mark reads the watch
+		// back by it. Read back as a number ("3.5"), it would find no row.
+		await switchToThree();
+		switchStream()!.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 'session-3',
+					media_url: `${API_BASE}/s/session-3/file.mp4`,
+					media_kind: 'mp4',
+					episode: '3.50'
+				})
+			)
+		);
+		await until(() => marked === 1, 'the watch recorded');
+		expect(markedEpisodes).toEqual(['3.50']);
 	});
 });

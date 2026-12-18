@@ -270,6 +270,25 @@ describe('refocusMenu', () => {
 		expect(document.activeElement).toBe(anchor);
 	});
 
+	it('moves focus off an item that went disabled under it, as off one that went', () => {
+		build(['a', 'b', 'c']);
+		item('b').focus();
+		const was = focusedIndex(menu);
+		(item('b') as HTMLButtonElement).disabled = true;
+		refocusMenu(menu, was, anchor);
+		expect(document.activeElement).toBe(item('c'));
+	});
+
+	it('hands focus to the menu’s button when every item went disabled', () => {
+		build(['a', 'b']);
+		item('a').focus();
+		const was = focusedIndex(menu);
+		(item('a') as HTMLButtonElement).disabled = true;
+		(item('b') as HTMLButtonElement).disabled = true;
+		refocusMenu(menu, was, anchor);
+		expect(document.activeElement).toBe(anchor);
+	});
+
 	it('leaves focus alone while it is still on an item, or was never on one', () => {
 		build(['a', 'b']);
 		item('b').focus();

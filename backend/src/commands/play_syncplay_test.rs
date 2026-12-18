@@ -120,6 +120,43 @@ async fn a_fresh_syncplay_launch_resolves_natively_and_receives_the_master_url()
     );
 }
 
+/// The spawn is the watch. A Syncplay that cannot start — the binary
+/// is missing, the path is wrong — leaves no history row and no
+/// watched-at stamp, though the stream was found: only a handoff whose
+/// player started is recorded, as the external player's.
+#[tokio::test]
+async fn a_failed_syncplay_spawn_records_no_watch() {
+    let mock = MockServer::start().await;
+    let provider = Arc::new(stub_provider(&mock, "the show"));
+    let dir = tempfile::tempdir().expect("tmp");
+    let state = state_for(dir.path(), &provider);
+    std::fs::write(
+        &state.config_path,
+        format!(
+            "syncplay_binary = {}\n",
+            crate::stub_file::toml_quote(dir.path().join("no-such-syncplay"))
+        ),
+    )
+    .expect("write config");
+
+    let err = play_syncplay(&state, &play_args())
+        .await
+        .expect_err("Syncplay cannot start");
+    assert!(
+        matches!(err, crate::error::AniError::SyncplaySpawnFailed { .. }),
+        "{err:?}"
+    );
+    assert!(
+        !state.history_path.exists(),
+        "no history row for a watch that never began"
+    );
+    assert_eq!(
+        crate::commands::kitsu::watched_at_get(&state, &walked_key("the-show-77"))
+            .expect("stamp read"),
+        None
+    );
+}
+
 /// Syncplay's cache-hit launch records the watch once the spawn
 /// succeeded, exactly as the external player's does.
 #[tokio::test]

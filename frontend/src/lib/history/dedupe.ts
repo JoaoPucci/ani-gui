@@ -17,11 +17,12 @@ import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
  * The winner is the row watched last, by the rule the detail page's
  * resume lookup applies to the same two rows: the latest watched-at
  * stamp wins, a stamped row beats an unstamped one — a stamp is the
- * record of a watch, and a row without one never reached
- * `mark-watched` or predates the stamps — and only when the stamps
- * do not separate the rows (both unstamped, or stamped at the same
- * instant) does progress decide: the higher `ep_no`, then input
- * order (sortByWatchedAt's most-recent-first). The two surfaces
+ * record of a watch, and a row without one lost its stamp write, was
+ * written by an older version as its play resolved, or predates the
+ * stamps — and only when the stamps do not separate the rows (both
+ * unstamped, or stamped at the same instant) does progress decide:
+ * the higher `ep_no`, then input order (sortByWatchedAt's
+ * most-recent-first). The two surfaces
  * must name one episode: a card offering the episode after the
  * further-along row while the detail page resumes the rewatch
  * would send a play from Home over the newer progress.

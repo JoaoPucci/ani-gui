@@ -1,8 +1,8 @@
 //! A play asked from a Kitsu page records the page's id on the history
-//! row it writes when it resolves, wherever the cache alone can answer
-//! the cour guard — so a row whose mark-watched never arrives (the
-//! renderer closed or reloaded first, or the request failed) still
-//! names the show it was played as.
+//! row it writes when it resolves (a request with neither `record_later`
+//! nor `prefetch`), wherever the cache alone can answer the cour guard
+//! — so the row names the show it was played as whether or not a watch
+//! is recorded after it.
 //!
 //! The resolve is not the watch: it records no watch moment, and a
 //! watch waiting to be recorded still records after it. Where only a
