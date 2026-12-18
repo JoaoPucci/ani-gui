@@ -12,6 +12,17 @@ export function landedOn(url: URL, path: string, sessionId: string): boolean {
 	return url.pathname === path && url.searchParams.get('session') === sessionId;
 }
 
+/** Whether `page` shows the player at `path` on the session `sessionId`:
+ *  landed there ({@link landedOn}), and not on the error page SvelteKit
+ *  renders at that URL when the route fails. */
+export function onPlayer(
+	page: { url: URL; error: unknown },
+	path: string,
+	sessionId: string
+): boolean {
+	return !page.error && landedOn(page.url, path, sessionId);
+}
+
 /**
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,

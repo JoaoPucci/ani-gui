@@ -168,7 +168,7 @@
 	import { buildPlayArgs } from '$lib/play/play-args';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { storedCaption } from '$lib/play/caption-choice';
-	import { buildPlayQuery, landedOn } from '$lib/play/play-url';
+	import { buildPlayQuery, onPlayer } from '$lib/play/play-url';
 	import { filterAvailable } from '$lib/availability/filter';
 	import { pickAvailabilityMode } from '$lib/availability/mode';
 	import Strip from '$lib/components/Strip.svelte';
@@ -1328,7 +1328,7 @@
 		// Whether the page is on the player of the show, on the session
 		// the click resolved: a navigation a later one overtook settles
 		// elsewhere, and records nothing.
-		landed: (id, sessionId) => landedOn(page.url, resolve('/play/[id]', { id }), sessionId),
+		landed: (id, sessionId) => onPlayer(page, resolve('/play/[id]', { id }), sessionId),
 		// Settles once the navigation settled, rejecting when it failed:
 		// the click records the watch only if it landed on the player.
 		navigateToSession: (id, session, ep, guess, row) =>
