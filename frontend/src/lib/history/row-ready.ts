@@ -1,6 +1,7 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { cardWaits } from './checked-rows.svelte';
+import { createEpisodeReads } from './row-episode';
 import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
 
@@ -40,6 +41,9 @@ export interface ContinueRowReadyDeps {
 	 *  whose offered episode has moved on can then tell an answer
 	 *  (including "nothing found") that is not its own. */
 	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+	/** Drop the episode details the page holds for the card: none is
+	 *  known for it. */
+	forgetEpisode?: (entryId: string) => void;
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
@@ -121,7 +125,8 @@ export interface ContinueRowReadyHandler {
  *      fire's answer, or its failure, or after a fire that asks
  *      nothing (a row waiting, unmatched or gone), is dropped. An ask
  *      the backend could not answer fetches nothing, and is asked
- *      again on the longer pauses until answered, replaced or dropped,
+ *      again on the longer pauses, with the other rows' failed asks in
+ *      one request, until answered, replaced or dropped,
  *      for the row as the page reads it then, while it is in the
  *      history and names the same show. The page read is the one
  *      the answered episode falls on in the matched show's own
@@ -141,36 +146,13 @@ export interface ContinueRowReadyHandler {
  * module under $lib and unit-test the module").
  */
 export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): ContinueRowReadyHandler {
-	// A row is fired more than once — at match release, when the probe
-	// refines the cap, when its row is read again, when a click learns
-	// a cap — and retargeted when what its cap reads changes. On Home a
-	// card waiting for its check starts nothing until the check lands:
-	// the probe's retargets it, and a click's count or a link marks it
-	// checked before it fires the card. Each fire that names a NEW target starts a fetch,
-	// and latest-call-wins: a stale earlier fetch resolving after a
-	// newer one must not overwrite its episode.
-	//
-	// A fire that names the SAME target as the request already in
-	// flight shares it instead. That case is the common one — a later
-	// fire usually names the episode the card already offers — so
-	// restarting there would double the
-	// cold-cache episode traffic for most Continue rows, and would
-	// hand the row's outcome to the newer request: if it failed while
-	// the original succeeded, the catch would write null and discard
-	// the good response as stale.
-	//
-	// The entry is dropped once its request settles, so this shares
-	// in-flight work without becoming a cache — a later re-fire for
-	// the same target issues a fresh request.
-	const inFlight = new Map<string, { target: string; token: object }>();
-	// The target each row's card shows, once its request settled: a
-	// refill applies only to the card still showing its target.
-	const shown = new Map<string, string>();
-	// Rows handed a match: a retarget leaves any other alone.
-	const placed = new Set<string>();
 	// Where the card goes, as the backend answers for the row at the
 	// card's cap, and the pages it reads for it ($lib/history/row-asks).
 	const targetOf = createRowAsks(deps);
+	// Rows handed a match: a retarget leaves any other alone.
+	const placed = new Set<string>();
+	// The card's episode, read for the latest target ($lib/history/row-episode).
+	const reads = createEpisodeReads(deps);
 	// The page after the card's episode, for a card the aired count
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read
@@ -182,47 +164,8 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	);
 	// Read the card's episode, unless that read is already out.
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
-		const { nextEpisode, kitsuPage, floorPage, target } = t;
-		readFloor(match.id, floorPage);
-		if (inFlight.get(entryId)?.target === target) return;
-		const token = {};
-		inFlight.set(entryId, { target, token });
-		// A settled request clears its own entry, but only while it is
-		// still the current one — a superseded request must leave the
-		// newer entry alone.
-		const settle = () => {
-			if (inFlight.get(entryId)?.token === token) inFlight.delete(entryId);
-		};
-		const pick = (eps: KitsuEpisode[]) =>
-			eps.find((e) => e.number === nextEpisode) ??
-			eps.find((e) => e.relative_number === nextEpisode) ??
-			null;
-		// A thumbnail AniList's pacing held back lands later: the card
-		// takes it while it still shows this episode and no newer
-		// request has replaced it.
-		const onRefill = (eps: KitsuEpisode[]) => {
-			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
-			const ep = pick(eps);
-			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
-		};
-		void deps
-			.fetchKitsuEpisodes(match.id, kitsuPage, { onRefill, signal: deps.signal })
-			.then((eps) => {
-				if (inFlight.get(entryId)?.token === token) {
-					settle();
-					shown.set(entryId, target);
-					deps.setEpisode(entryId, pick(eps), nextEpisode);
-				}
-				// The page's dated episodes are evidence of what has aired
-				// whichever card asked for it.
-				deps.notePage?.(match.id, eps);
-			})
-			.catch(() => {
-				if (inFlight.get(entryId)?.token !== token) return;
-				settle();
-				shown.delete(entryId);
-				deps.setEpisode(entryId, null, nextEpisode);
-			});
+		readFloor(match.id, t.floorPage);
+		reads.place(entryId, match, t);
 	};
 	// Whether the card waits before it asks where it goes: for its show's
 	// airing, or for its check.
@@ -233,6 +176,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		playableCount: number | null
 	): void => {
 		deps.setMatch(entryId, match);
+		reads.leave(entryId, match?.id ?? null);
 		if (typeof playableCount === 'number') {
 			deps.setPlayableCount(entryId, playableCount);
 		}
@@ -259,9 +203,8 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		targetOf(entryId, entry, match, playableCount, (t) => {
-			const current = inFlight.get(entryId)?.target ?? shown.get(entryId);
 			readFloor(match.id, t.floorPage);
-			if (t.target === current) return;
+			if (t.target === reads.current(entryId)) return;
 			place(entryId, match, t);
 		});
 	};

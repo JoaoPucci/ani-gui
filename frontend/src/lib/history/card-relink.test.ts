@@ -49,6 +49,22 @@ function home(rows: HistoryEntry[], listed: HistoryEntry[][], over: Partial<Card
 	};
 }
 
+describe('a row read again after a link, its episode moved', () => {
+	it('is told once the cards hold it, and is not matched again', async () => {
+		const moved: [string, string, string | undefined][] = [];
+		const h = home([row('a', '5'), row('b')], [[{ ...row('a', '5'), ep_no: '3' }, row('b', '6')]]);
+		const relink = createCardRelink({
+			...h.deps,
+			// What the cards hold when it is told.
+			moved: (r) => moved.push([r.id, r.ep_no, h.history().find((x) => x.id === r.id)?.ep_no])
+		});
+		await relink.reread();
+		await flush();
+		expect(moved).toEqual([['a', '3', '3']]);
+		expect(h.published).toEqual([['b', '6']]);
+	});
+});
+
 describe('whether a guessed card still stands', () => {
 	it('stands while its link offer does, and nothing is read again', async () => {
 		const h = home([row('a')], []);

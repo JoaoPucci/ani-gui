@@ -464,6 +464,14 @@
 			historyEpisodes = { ...historyEpisodes, [id]: ep };
 			historyEpisodeFor = { ...historyEpisodeFor, [id]: forEpisode };
 		},
+		forgetEpisode: (id) => {
+			const { [id]: _episode, ...episodes } = historyEpisodes;
+			const { [id]: _for, ...fors } = historyEpisodeFor;
+			void _episode;
+			void _for;
+			historyEpisodes = episodes;
+			historyEpisodeFor = fors;
+		},
 		// A held-back still landing: onto the card's own episode, in
 		// place, so the card keeps everything but its image.
 		fillThumbnail: (id, episodeId, thumbnail) => {
@@ -823,6 +831,12 @@
 			const { [id]: _former, ...counts } = historyPlayableCounts;
 			void _former;
 			historyPlayableCounts = counts;
+		},
+		// A row of the same show whose episode moved: its card asks where
+		// it goes, and reads its episode, again.
+		moved: (h) => {
+			const m = historyMatches[h.id];
+			if (m) rowReady(h.id, m, historyPlayableCounts[h.id] ?? null);
 		},
 		// The row linked to another show is checked for it
 		// ($lib/history/linked-check).

@@ -125,6 +125,82 @@ const named = () => card()?.querySelector('.resume-ep-num')?.textContent?.trim()
 const saysUnchecked = () => (card()?.textContent ?? '').includes(m.detail_play_unchecked());
 
 for (const on of [false, true]) {
+	describe(`the Continue cards whose own questions fail, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('are asked again together, in one request on each pause', async () => {
+			switchState(on, 'batched-retry');
+			const shows = ['Show Alpha', 'Show Beta'];
+			// Each request's number of asks, once the cards gave up.
+			let window: number[] | null = null;
+			let failing = true;
+			server.use(
+				...homeHandlers(
+					{
+						history: shows.map((title, i) => ({ ep_no: '3', id: `allanime-${i}`, title }))
+					},
+					[
+						http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+							const { query } = (await request.json()) as { query: string };
+							const i = shows.findIndex((t) => query.startsWith(t));
+							return HttpResponse.json<KitsuAnimeRef[]>(
+								i < 0 ? [] : [kitsuRef(String(i + 1), shows[i], 26)]
+							);
+						}),
+						http.post(`${API_BASE}/api/availability`, () =>
+							HttpResponse.json<AvailabilityResponse>(
+								availabilityAnswer({
+									available: true,
+									episode_count: 26,
+									episode_count_approximate: false
+								})
+							)
+						),
+						// Each show's episode 4, by a title of its own.
+						http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ params }) =>
+							HttpResponse.json<KitsuEpisode[]>([
+								{ ...episode(4), canonical_title: `${shows[Number(params.id) - 1]} four` }
+							])
+						),
+						http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+							const body = (await request.json()) as StepsAsks;
+							window?.push(body.asks.length);
+							if (failing) return errorAnswer(500);
+							return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+						})
+					]
+				)
+			);
+			app = mount(HomePage, { target });
+			const unchecked = (show: string) =>
+				Array.from(target.querySelectorAll('button.resume-card')).some(
+					(b) =>
+						(b.textContent ?? '').includes(show) &&
+						(b.textContent ?? '').includes(m.detail_play_unchecked())
+				);
+			await until(() => shows.every(unchecked), 'both cards to say they could not check');
+			// Past the short waits of the questions already out.
+			await vi.advanceTimersByTimeAsync(4_000);
+			window = [];
+			await vi.advanceTimersByTimeAsync(150_000);
+			// Asked again, the cards' questions go out together: Home's
+			// one question for all of them, and the two cards' own.
+			expect(window.length).toBeGreaterThan(0);
+			expect(window.filter((n) => n !== 2)).toEqual([]);
+			// The cards' own questions were among them: once the backend
+			// answers, each card reads its episode's title.
+			failing = false;
+			await until(
+				() =>
+					shows.every((show) =>
+						Array.from(target.querySelectorAll('button.resume-card')).some((b) =>
+							(b.textContent ?? '').includes(`${show} four`)
+						)
+					),
+				"each card's episode 4 by its title",
+				10_000
+			);
+		});
+	});
+
 	describe(`a Continue card whose question fails once it drew an episode, with the switch ${on ? 'on' : 'off'}`, () => {
 		it("keeps the episode's still, names no episode over it, then names the answer's episode, never over the old one's still, and lands on its own", async () => {
 			switchState(on, 'kept-still');

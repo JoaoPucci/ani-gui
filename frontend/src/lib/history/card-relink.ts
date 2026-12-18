@@ -51,6 +51,9 @@ export interface CardRelinkDeps {
 	forget: (row: string) => void;
 	/** Publishes the row's match. A row whose match failed has none. */
 	publish: (row: string, match: KitsuAnimeRef | null) => void;
+	/** A row read again of the same show, its episode moved. Omitted,
+	 *  none is told. */
+	moved?: (row: HistoryEntry) => void;
 	/** How many removes and clears have landed on the cards. */
 	writes?: () => number;
 }
@@ -123,14 +126,18 @@ export function createCardRelink(deps: CardRelinkDeps): CardRelink {
 		const at = writes();
 		// Matched again only once the read is known to stand.
 		const changed: HistoryEntry[] = [];
+		const moved: HistoryEntry[] = [];
 		const next = await rereadLinked(deps.current(), {
 			list: deps.list,
 			order: deps.order,
-			rematch: (h) => changed.push(h)
+			rematch: (h) => changed.push(h),
+			moved: (h) => moved.push(h)
 		});
 		if (writes() !== at) return readOnce();
 		for (const h of changed) rematch(h);
 		deps.setHistory(next);
+		// Of the same show, its episode moved: told once the cards hold it.
+		for (const h of moved) deps.moved?.(h);
 	};
 
 	const reread = () => {
