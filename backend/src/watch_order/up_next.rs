@@ -92,8 +92,8 @@ impl From<&WatchEntry> for FinaleSelf {
 /// whatever its count, or an entry Kitsu counts as one episode once it
 /// has finished airing. The player decides it the same way, from the
 /// same Kitsu fields (`isSingleVideo` in
-/// `frontend/src/lib/detail/play-label.ts`): it draws no episodes for
-/// one.
+/// `frontend/src/lib/detail/play-label.ts`): it draws no episodes and
+/// takes no step for one.
 #[must_use]
 pub fn single_video(subtype: Option<&str>, episodes: Option<u32>, status: Option<&str>) -> bool {
     subtype == Some("movie") || (episodes == Some(1) && status == Some("finished"))
@@ -101,8 +101,7 @@ pub fn single_video(subtype: Option<&str>, episodes: Option<u32>, status: Option
 
 /// Whether `episode` is the last of an entry that has finished airing.
 /// A single video's is wherever it ends, whatever count Kitsu gives it:
-/// the player plays one as a single video and draws none of its
-/// episodes.
+/// the player takes no step from one.
 #[must_use]
 pub fn is_finale(own: &FinaleSelf, episode: f64) -> bool {
     own.status.as_deref() == Some("finished")
