@@ -37,6 +37,7 @@
  */
 
 import type { CreateSessionResponse, KitsuAnimeRef, PlayArgs, VersionKind } from '$lib/api';
+import { markedEpisode } from './marked-episode';
 import { playArgsFor } from './owned-play';
 
 export interface SwitchShowDeps {
@@ -151,7 +152,11 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// The player is on the pick now: the switch happened, whatever
 	// recording its watch does.
 	try {
-		deps.record({ ...args, episode: String(episode) }, session, episode);
+		deps.record(
+			{ ...args, episode: markedEpisode(args.episode, session.episode, episode) },
+			session,
+			episode
+		);
 	} catch {
 		// Recorded best-effort, as every watch is.
 	}

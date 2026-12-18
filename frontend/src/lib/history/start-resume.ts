@@ -55,6 +55,9 @@ export interface ResumePlayArgs {
 	/** The backend is asked to write no history as the play resolves
 	 *  (`record_later`): its watch is recorded once the player opened. */
 	recordLater?: boolean;
+	/** The episode a watch's mark names ($lib/play/marked-episode), when
+	 *  the mark is for a play whose session named its own. */
+	markedAs?: string;
 }
 
 export interface StartResumeDeps {

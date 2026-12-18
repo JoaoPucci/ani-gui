@@ -1317,7 +1317,8 @@
 				(p) => onProgress(progressLabel(p))
 			);
 		},
-		markWatched: (a) => markWatched(playArgsFor(a)),
+		markWatched: (a) =>
+			markWatched({ ...playArgsFor(a), episode: a.markedAs ?? String(a.episode) }),
 		// Completion is decided against the FULL finite series total
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.

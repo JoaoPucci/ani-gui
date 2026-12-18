@@ -4,6 +4,7 @@
  * the tracker write.
  */
 
+import { markedEpisode } from '$lib/play/marked-episode';
 import { guessBinds } from '$lib/play/play-origin';
 import type { ResumePlayArgs, StartResumeDeps } from './start-resume';
 
@@ -16,14 +17,26 @@ import type { ResumePlayArgs, StartResumeDeps } from './start-resume';
 export function recordResumePlay(
 	deps: Pick<StartResumeDeps, 'markWatched' | 'syncTrackers'>,
 	args: ResumePlayArgs,
-	session: { own_listing?: boolean; line_kept?: boolean; episode_unverified?: boolean },
+	session: {
+		episode?: string;
+		own_listing?: boolean;
+		line_kept?: boolean;
+		episode_unverified?: boolean;
+	},
 	played: number,
 	series: { total: number | null; finished: boolean }
 ): void {
 	const binds = guessBinds(args.guess === true, session) && session.line_kept !== true;
 	// Marked as the episode played: a resolve the request named by a
 	// former tag is kept under it.
-	void deps.markWatched({ ...args, episode: played, guess: !binds }).catch(() => {});
+	void deps
+		.markWatched({
+			...args,
+			episode: played,
+			guess: !binds,
+			markedAs: markedEpisode(String(args.episode), session.episode, played)
+		})
+		.catch(() => {});
 	// Any other guess writes nothing to the user's tracker accounts, nor
 	// does an episode the session could not verify: a row past Kitsu's
 	// count that may be an extra the provider appended.

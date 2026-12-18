@@ -201,6 +201,7 @@
 		runOwnedPlay
 	} from '$lib/play/owned-play';
 	import { openThenRecord } from '$lib/play/record-on-open';
+	import { markedEpisode } from '$lib/play/marked-episode';
 	import { describeExternalLaunchFailure } from '$lib/play/external-launch-copy';
 	import { externalLaunchSuccessToast } from '$lib/play/external-toast';
 	import { externalOpenLabel } from '$lib/play/external-label';
@@ -2905,7 +2906,10 @@
 					// A guess whose play landed on the card's own listing is
 					// recorded and mirrored as a play from the show's page is.
 					const record = playedRecord(
-						{ ...playArgs, episode: String(played) },
+						{
+							...playArgs,
+							episode: markedEpisode(playArgs.episode, outcome.session.episode, played)
+						},
 						as.recordAs,
 						guess,
 						outcome.session

@@ -77,6 +77,7 @@
 		runOwnedPlay
 	} from '$lib/play/owned-play';
 	import { openThenRecord } from '$lib/play/record-on-open';
+	import { markedEpisode } from '$lib/play/marked-episode';
 	import { progressLabel } from '$lib/play/format';
 	import { airingPending, asksAiring, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
@@ -1717,7 +1718,10 @@
 				() =>
 					void recordPlayed(
 						{
-							args: { ...playArgs, episode: String(played) },
+							args: {
+								...playArgs,
+								episode: markedEpisode(playArgs.episode, outcome.session.episode, played)
+							},
 							showId: owner.showId,
 							episode: played,
 							show,
