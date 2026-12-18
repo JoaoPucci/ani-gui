@@ -1,6 +1,6 @@
 //! A play whose caller records the watch itself, once its player has
-//! opened on the stream (`record_later`): the player's switch to the
-//! show the user picked for a card. Its resolve writes no history row,
+//! opened on the stream (`record_later`): every play the renderer opens
+//! its player on. Its resolve writes no history row,
 //! on a fresh resolve or a replay, so a viewer who leaves before the
 //! player opens, or a player that cannot open, leaves the history as it
 //! was. It is still a user waiting, not a warm: it runs at interactive
@@ -58,6 +58,51 @@ async fn a_fresh_resolve_recorded_later_writes_no_history_row() {
         .await
         .expect("plays");
     assert!(row(&state).is_some());
+}
+
+/// Recorded later, the watch is written by the mark-watched the
+/// renderer sends once its player opened: the resolve kept what that
+/// mark reads back, so the row it writes is the one the resolve would
+/// have, with the play's Kitsu id.
+#[tokio::test]
+async fn a_play_recorded_later_is_written_by_its_mark_watched() {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    let td = tempfile::tempdir().expect("td");
+    let state = state(&td);
+    let asked = args(true);
+    play_with_progress(&state, &asked, |_| {})
+        .await
+        .expect("plays");
+    assert_eq!(row(&state), None);
+
+    // What the renderer marks: the play's own arguments.
+    let mark = serde_json::json!({
+        "title": STITCHED,
+        "episode": "5",
+        "mode": "sub",
+        "episode_count": 12,
+        "year": 2026,
+        "subtype": "ONA",
+        "kitsu_id": "77",
+    });
+    let response = crate::api::test_router(std::sync::Arc::new((*state).clone()))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/play/mark-watched")
+                .header("content-type", "application/json")
+                .body(Body::from(mark.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("answered");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let written = row(&state).expect("the mark writes the row");
+    assert_eq!(written.ep_no, "5");
+    assert_eq!(written.kitsu_id.as_deref(), Some("77"));
 }
 
 #[tokio::test]
