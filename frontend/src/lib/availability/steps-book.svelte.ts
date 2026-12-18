@@ -20,10 +20,10 @@
  * after a longer pause ($lib/availability/steps-later), so a page that
  * says so does not stay that way while the viewer presses nothing. One
  * question is out at a time; places that change meanwhile are asked
- * once it answers, or fails. A throw asking, or taking an answer, is a
- * question that failed, and is logged. A failed answer leaves the last
- * one drawn, and an answer for a place older than the one drawn is kept
- * but not drawn.
+ * once it answers, or fails. A throw asking, or keeping an answer, is
+ * taken for a failed answer, and is logged. A failed answer leaves the
+ * last one drawn, and an answer for a place older than the one drawn is
+ * kept but not drawn.
  *
  * The answers a reader gave are kept for it, and a page asking only
  * what that reader has answered before is answered at once, by any
@@ -131,30 +131,11 @@ export class StepsBook {
 	}
 
 	async #send(): Promise<void> {
-		try {
-			await this.#asking();
-		} catch (thrown) {
-			// A throw asking, or taking the answer, is a question that
-			// failed for the place held now: the page says it could not
-			// check, and it is asked again as any failed question is.
-			console.error('steps-book: a question could not be answered', thrown);
-			this.#failed = true;
-			this.#failedFor = this.#wanted;
-		}
-		this.#out = null;
-		this.#later.settled(this.#failed);
-	}
-
-	/** Ask until the place held now is drawn, the question for it
-	 *  failed, or the page has gone. */
-	async #asking(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
-			const against = factsRevision();
-			const steps = await askAll(this.#ask, entries, this.#ended.signal);
+			const steps = await this.#taken(entries, factsRevision());
 			if (this.#ended.signal.aborted) break;
-			keepAll(this.#kept, entries, steps, Date.now(), against);
 			// Drawn, asked for again, or settled, as $lib/availability/
 			// steps-landing has it: an answer for a place since left asks
 			// for the place held now, and none is drawn over a newer one.
@@ -180,6 +161,23 @@ export class StepsBook {
 			// An answer that landed for an older place may answer the one
 			// held now (before the first question, #start has looked).
 			if (this.#takeKept()) break;
+		}
+		this.#out = null;
+		this.#later.settled(this.#failed);
+	}
+
+	/** The answer to `entries`, kept unless the page has gone, or nothing
+	 *  when it failed. A throw asking, or keeping the answer, is an
+	 *  answer that failed, and is logged: the place it was for is said to
+	 *  have failed, or, left since, the place held now is asked. */
+	async #taken(entries: Asks, against: number): Promise<Steps[] | null> {
+		try {
+			const steps = await askAll(this.#ask, entries, this.#ended.signal);
+			if (!this.#ended.signal.aborted) keepAll(this.#kept, entries, steps, Date.now(), against);
+			return steps;
+		} catch (thrown) {
+			console.error('steps-book: an answer could not be taken', thrown);
+			return null;
 		}
 	}
 
