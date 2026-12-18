@@ -41,8 +41,15 @@ import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
 import { isClosedTargetError } from '../lib/cold-launch.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
-import { stopOwnGroup } from '../lib/own-group.cjs';
-import { guardOutput, guardPolicy, guardSpawned, recordAppOutput, recordLaunch } from './policy-guard';
+import { groupEmpty, statFields, stopOwnGroup } from '../lib/own-group.cjs';
+import {
+	expect,
+	guardOutput,
+	guardPolicy,
+	guardSpawned,
+	recordAppOutput,
+	recordLaunch
+} from './policy-guard';
 import { answer } from './stubs';
 
 /** The e2e package (`pnpm run package:e2e`, lib/e2e-package.cjs):
@@ -176,6 +183,101 @@ export function removeAfterExit(dir: string): void {
 		removeScratch(dir);
 		removedProfiles.delete(dir);
 	}, BACKEND_STOP_MS).unref();
+}
+
+/** The backend the app's main process `pid` started: its child running
+ *  the backend binary, once there is one. With desktop-env.spec.ts's
+ *  backendPid, one of the two places a test reads a process's children
+ *  (docs/testing.md): of an app process the test launched, or verified
+ *  as its own, while it runs, and only to wait on the backend
+ *  (profileWriters) or read what it was started with. */
+export function backendOf(pid: number): number | null {
+	const kids = fs
+		.readdirSync(`/proc/${pid}/task`)
+		.flatMap((tid) => {
+			try {
+				return fs.readFileSync(`/proc/${pid}/task/${tid}/children`, 'utf-8').split(' ');
+			} catch {
+				return []; // a thread that ended in between
+			}
+		})
+		.filter(Boolean)
+		.map(Number);
+	return (
+		kids.find((kid) => {
+			try {
+				return path.basename(fs.readlinkSync(`/proc/${kid}/exe`)) === 'ani-gui-backend';
+			} catch {
+				return false;
+			}
+		}) ?? null
+	);
+}
+
+/** The process group `member` leads, or null: one it merely belongs
+ *  to may be someone else's, the test worker's own among them. */
+function groupLed(member: number): number | null {
+	try {
+		const pgrp = statFields(fs.readFileSync(`/proc/${member}/stat`, 'utf8'))?.pgrp;
+		return pgrp === member ? pgrp : null;
+	} catch {
+		return null; // gone already: nothing of it is left to wait for
+	}
+}
+
+/** The process groups that can go on writing into the profile of the
+ *  app whose main process is `pid` after that process has exited: the
+ *  group it leads, which its Chromium helpers share and leave after it,
+ *  and the group its backend leads (lib/backend-spawn.cjs). The app's
+ *  quit asks the backend to stop without waiting for it (main.js
+ *  killBackendTree), and a main process that dies leaves it to notice
+ *  its stdin close; either way it can write while it stops. Read while
+ *  the main process is still the app's, before it is reaped: once it
+ *  has gone nothing leads from it to either, and a backend not yet
+ *  started when this is read is not among them. Ids to wait on
+ *  (removeWhenGone), never to signal. */
+export function profileWriters(pid: number): number[] {
+	const groups = new Set<number>();
+	const main = groupLed(pid);
+	if (main) groups.add(main);
+	let backend: number | null = null;
+	try {
+		backend = backendOf(pid);
+	} catch {
+		// The main process went while its children were read.
+	}
+	const own = backend ? groupLed(backend) : null;
+	if (own) groups.add(own);
+	return [...groups];
+}
+
+/** Removes the scratch profile `dir`, that path alone, once every
+ *  process group in `groups` (profileWriters) has emptied. A recursive
+ *  removal racing a process that still writes there fails with
+ *  ENOTEMPTY: the writer adds an entry to a directory the removal has
+ *  already emptied, and the directory's own removal then finds it. The
+ *  groups are waited for, never signalled. One still not empty after
+ *  BACKEND_STOP_MS means something the app started outlived it by more
+ *  than its backend's own bound to stop: that fails the test, as a soft
+ *  failure so that an error the test is already ending with is still
+ *  the one reported (a stop that refused leaves the app running, and
+ *  so its group), and the profile is left in place, named in it. */
+export async function removeWhenGone(dir: string, groups: Iterable<number>): Promise<void> {
+	const waiting = new Set(groups);
+	const until = Date.now() + BACKEND_STOP_MS;
+	for (;;) {
+		for (const group of waiting) if (groupEmpty(group)) waiting.delete(group);
+		if (waiting.size === 0 || Date.now() >= until) break;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	expect
+		.soft(
+			[...waiting],
+			`process groups still running ${BACKEND_STOP_MS} ms after the app was stopped; ` +
+				`its profile ${dir} is left in place`
+		)
+		.toEqual([]);
+	if (waiting.size === 0) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 /** Launch the packaged app with `env` as its whole environment, as a

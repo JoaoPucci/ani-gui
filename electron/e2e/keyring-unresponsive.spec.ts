@@ -30,8 +30,11 @@ import {
   cardLinesAnswer,
   launchPackagedApp,
   packagedBinary,
+  profileWriters,
   refuseUnstubbed,
   remountFirstPage,
+  removeAfterExit,
+  removeWhenGone,
   routeContext,
   stopApp,
 } from "./launch";
@@ -156,10 +159,24 @@ test("a secret service that never answers keeps neither the window nor the first
     XDG_CURRENT_DESKTOP: "GNOME",
   }).catch((err) => {
     bus.stop();
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // A launch can fail after the app started, its backend then stopping
+    // on its own: removed the way the helper removes a profile it was
+    // given, which never throws over the launch's error.
+    removeAfterExit(tmp);
     throw err;
   });
   const pid = app.process().pid!;
+  const child = app.process();
+  // What can still write into the profile once the app has gone, read
+  // while the app is still unreaped (profileWriters): its own group now,
+  // its backend's once the page is up.
+  const writers: number[] = [];
+  const noteWriters = () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      writers.push(...profileWriters(pid));
+    }
+  };
+  noteWriters();
   try {
     const context = app.context();
     const json = (body: unknown) => ({
@@ -171,6 +188,7 @@ test("a secret service that never answers keeps neither the window nor the first
     // any route: a route reaches only the windows Playwright has
     // finished attaching when it is set (refuseUnstubbed).
     const page = await appWindow(app);
+    noteWriters();
     // First, so it answers only what the stubs below leave; checked
     // empty at the end, for everything asked after the remount.
     const unstubbed = await refuseUnstubbed(page);
@@ -253,13 +271,21 @@ test("a secret service that never answers keeps neither the window nor the first
 
     // The helper still waiting on the keyring goes with the app: once the
     // app has quit, nothing is left in its group, the helper included.
+    noteWriters();
     await app.close();
     await expect.poll(() => groupEmpty(pid), { timeout: 10_000 }).toBe(true);
   } finally {
+    noteWriters();
     // Whatever failed above, the app's own group is stopped (nothing,
-    // once it has exited); the backend stops itself with the app.
-    await stopApp(app);
-    bus.stop();
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // once it has exited); the backend stops itself with the app, and
+    // the profile goes once the groups recorded for both have emptied.
+    // A stop that refuses fails the test, but the rest of the cleanup
+    // still runs.
+    try {
+      await stopApp(app);
+    } finally {
+      bus.stop();
+      await removeWhenGone(tmp, writers);
+    }
   }
 });

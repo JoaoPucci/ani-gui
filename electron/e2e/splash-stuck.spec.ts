@@ -31,6 +31,14 @@
  * own copy of the binary, and only that pid: its own quit stops its
  * backend.
  *
+ * The profile goes only once the process groups recorded for either
+ * process have emptied (removeWhenGone, launch.ts): the group each
+ * leads, which its Chromium helpers share, and the one its backend
+ * leads. Both outlive the main process: the helpers by moments, the
+ * backend by as long as its own stop takes. Their ids are read from
+ * /proc/<pid> while the main process runs (profileWriters), and are
+ * only waited on.
+ *
  * Everything the app could reach is the test's: HOME and the XDG
  * directories are a temporary directory, and the display is the run's
  * own — the private session tools/headless-wayland.sh starts locally,
@@ -43,7 +51,17 @@ import { execFileSync } from 'node:child_process';
 import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchPackagedApp, packagedBinary, splashState, splashWindow, stopApp } from './launch';
+import {
+	backendOf,
+	launchPackagedApp,
+	packagedBinary,
+	profileWriters,
+	removeAfterExit,
+	removeWhenGone,
+	splashState,
+	splashWindow,
+	stopApp
+} from './launch';
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -73,8 +91,9 @@ function packagedWithPage(name: string, page: 'never' | 'late'): string {
 
 /** Launches `binary` on the profile `tmp`. The tests remove the profile
  *  in their own teardown, once the app and anything it restarted have
- *  gone; a launch that never starts has no teardown to reach, so its
- *  profile is removed here. */
+ *  gone and the process groups recorded for them have emptied
+ *  (removeWhenGone); a launch that never starts has no teardown to
+ *  reach, so its profile is handed to the helper's removal here. */
 async function launchOn(
 	env: Parameters<typeof launchPackagedApp>[0],
 	binary: string,
@@ -84,7 +103,11 @@ async function launchOn(
 	try {
 		return await launchPackagedApp(env, { binary, cwd });
 	} catch (err) {
-		fs.rmSync(tmp, { recursive: true, force: true });
+		// A launch can fail after the app started, its backend then
+		// stopping on its own: removed the way the helper removes a
+		// profile it was given, which never throws over the launch's
+		// error.
+		removeAfterExit(tmp);
 		throw err;
 	}
 }
@@ -249,15 +272,30 @@ function ours(pid: number | null | undefined, binary: string): pid is number {
 	}
 }
 
+/** The process groups that can write into the profile once the app
+ *  process `pid` has gone (profileWriters), while it is ours; none
+ *  otherwise. */
+function writersOf(pid: number | null | undefined, binary: string): number[] {
+	return ours(pid, binary) ? profileWriters(pid) : [];
+}
+
 /** Stop the app process `pid`, if it is ours: SIGTERM, which quits it
  *  the normal way (its backend with it), then SIGKILL to the same pid
  *  if it is still there and still ours. Never a group, a child or a
- *  parent. */
-async function stopOurs(pid: number | null | undefined, binary: string) {
-	if (!ours(pid, binary)) return;
+ *  parent. Returns the process groups that can still write into the
+ *  profile after it (writersOf), read again every 100 ms for as long
+ *  as it runs, so a backend it starts while it quits is among them
+ *  unless it started in the last of those intervals. */
+async function stopOurs(pid: number | null | undefined, binary: string): Promise<number[]> {
+	if (!ours(pid, binary)) return [];
+	const writers = new Set(profileWriters(pid));
 	process.kill(pid, 'SIGTERM');
-	for (let i = 0; i < 100 && ours(pid, binary); i++) await new Promise((r) => setTimeout(r, 100));
+	for (let i = 0; i < 100 && ours(pid, binary); i++) {
+		await new Promise((r) => setTimeout(r, 100));
+		for (const group of writersOf(pid, binary)) writers.add(group);
+	}
 	if (ours(pid, binary)) process.kill(pid, 'SIGKILL');
+	return [...writers];
 }
 
 test('a first page that never says it rendered: the splash offers Restart and Quit, and Quit ends the launch revealing nothing', async () => {
@@ -269,12 +307,16 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 	const exited = new Promise<number | null>((resolve) =>
 		app.process().once('exit', (code) => resolve(code))
 	);
+	const writers = writersOf(pid, binary);
 	try {
 		const splash = await splashWindow(app);
 		const seenAt = Date.now();
 		const actions = splash.locator('.actions');
 		await expect(actions).toBeHidden();
 		await expect(actions).toBeVisible({ timeout: 30_000 });
+		// The backend is spawned before the boot waits for its handshake,
+		// long before the stuck state.
+		writers.push(...writersOf(pid, binary));
 		// 15 s from the paint, which was before the splash could be found.
 		expect(Date.now() - seenAt).toBeGreaterThan(12_000);
 		expect(await stuckView(splash)).toEqual({
@@ -350,13 +392,14 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 		await new Promise((r) => setTimeout(r, 3_000));
 		expect(ours(lockHolder(config), binary)).toBe(false);
 	} finally {
+		writers.push(...writersOf(pid, binary));
 		// A stop that refuses (lib/own-group.cjs) fails the test, but the
 		// rest of the cleanup still runs.
 		try {
 			await stopApp(app);
 		} finally {
-			await stopOurs(lockHolder(config), binary);
-			fs.rmSync(tmp, { recursive: true, force: true });
+			writers.push(...(await stopOurs(lockHolder(config), binary)));
+			await removeWhenGone(tmp, writers);
 		}
 	}
 });
@@ -370,12 +413,15 @@ test('the stuck splash is whole in Russian, whose buttons are the widest', async
 	const binary = packagedWithPage('never-ru', 'never');
 	const { tmp, config, env } = profileEnv('ru');
 	const app = await launchOn(env, binary, tmp);
+	const pid = app.process().pid!;
 	const exited = new Promise<number | null>((resolve) =>
 		app.process().once('exit', (code) => resolve(code))
 	);
+	const writers = writersOf(pid, binary);
 	try {
 		const splash = await splashWindow(app);
 		await expect(splash.locator('.actions')).toBeVisible({ timeout: 30_000 });
+		writers.push(...writersOf(pid, binary));
 		await assertReadable(splash, 'ru', 'Запуск идёт дольше обычного.', ['Перезапустить', 'Выйти']);
 		// Neither button lies over the other, on one row or on two.
 		const boxes = await splash.evaluate(() =>
@@ -399,11 +445,12 @@ test('the stuck splash is whole in Russian, whose buttons are the widest', async
 		});
 		expect(await exited).toBe(0);
 	} finally {
+		writers.push(...writersOf(pid, binary));
 		try {
 			await stopApp(app);
 		} finally {
-			await stopOurs(lockHolder(config), binary);
-			fs.rmSync(tmp, { recursive: true, force: true });
+			writers.push(...(await stopOurs(lockHolder(config), binary)));
+			await removeWhenGone(tmp, writers);
 		}
 	}
 });
@@ -418,9 +465,11 @@ test('Restart, in the app’s language, starts the app again: this process exits
 		app.process().once('exit', (code) => resolve(code))
 	);
 	let relaunched: number | null = null;
+	const writers = writersOf(pid, binary);
 	try {
 		const splash = await splashWindow(app);
 		await expect(splash.locator('.actions')).toBeVisible({ timeout: 30_000 });
+		writers.push(...writersOf(pid, binary));
 		expect(await stuckView(splash)).toEqual({
 			line: 'Está demorando mais que o normal.',
 			buttons: ['Reiniciar', 'Sair'],
@@ -446,20 +495,25 @@ test('Restart, in the app’s language, starts the app again: this process exits
 				{ timeout: 15_000 }
 			)
 			.toBe(true);
+		// It leads a process group of its own, which the teardown waits
+		// on for its helpers (profileWriters): Electron's relaunch starts
+		// it so, and a relaunch that did not would leave them unwaited.
+		expect(writersOf(relaunched, binary)).toContain(relaunched);
 		// And keeps it: it did not hand over to the process that was
 		// exiting and quit at once.
 		await new Promise((resolve) => setTimeout(resolve, 5_000));
 		expect(lockHolder(config)).toBe(relaunched);
 		expect(ours(relaunched, binary)).toBe(true);
 	} finally {
-		await stopOurs(relaunched, binary);
+		writers.push(...writersOf(pid, binary));
+		writers.push(...(await stopOurs(relaunched, binary)));
 		try {
 			await stopApp(app);
 		} finally {
 			// A relaunch that took the lock after the poll gave up is still
 			// this test's: the lock in its own profile names it.
-			await stopOurs(lockHolder(config), binary);
-			fs.rmSync(tmp, { recursive: true, force: true });
+			writers.push(...(await stopOurs(lockHolder(config), binary)));
+			await removeWhenGone(tmp, writers);
 		}
 	}
 });
@@ -475,31 +529,6 @@ function startedEnv(pid: number): NodeJS.Dict<string> {
 		if (at > 0) env[e.slice(0, at)] = e.slice(at + 1);
 	}
 	return env;
-}
-
-/** The backend `pid` started: its child running the backend binary, once
- *  there is one. */
-function backendOf(pid: number): number | null {
-	const kids = fs
-		.readdirSync(`/proc/${pid}/task`)
-		.flatMap((tid) => {
-			try {
-				return fs.readFileSync(`/proc/${pid}/task/${tid}/children`, 'utf-8').split(' ');
-			} catch {
-				return []; // a thread that ended in between
-			}
-		})
-		.filter(Boolean)
-		.map(Number);
-	return (
-		kids.find((kid) => {
-			try {
-				return path.basename(fs.readlinkSync(`/proc/${kid}/exe`)) === 'ani-gui-backend';
-			} catch {
-				return false;
-			}
-		}) ?? null
-	);
 }
 
 test('Restart starts the new instance with the user’s desktop environment, in the same directory', async () => {
@@ -531,9 +560,11 @@ test('Restart starts the new instance with the user’s desktop environment, in 
 		app.process().once('exit', (code) => resolve(code))
 	);
 	let relaunched: number | null = null;
+	const writers = writersOf(pid, binary);
 	try {
 		const splash = await splashWindow(app);
 		await expect(splash.locator('.actions')).toBeVisible({ timeout: 30_000 });
+		writers.push(...writersOf(pid, binary));
 		// The condition: this process's own environment is Electron's.
 		const own = await app.evaluate(() => ({ ...process.env }));
 		expect(own.XDG_CURRENT_DESKTOP).toBe('Unity');
@@ -552,6 +583,8 @@ test('Restart starts the new instance with the user’s desktop environment, in 
 			)
 			.toBe(true);
 		expect(fs.readlinkSync(`/proc/${relaunched}/cwd`)).toBe(cwd);
+		// It leads a process group of its own (see the test before).
+		expect(writersOf(relaunched, binary)).toContain(relaunched);
 		let backend: number | null = null;
 		await expect.poll(() => (backend = backendOf(relaunched!)), { timeout: 30_000 }).not.toBeNull();
 		const started = startedEnv(backend!);
@@ -559,12 +592,13 @@ test('Restart starts the new instance with the user’s desktop environment, in 
 		for (const name of injected) expect(started[name], name).toBeUndefined();
 		expect(started.XDG_CONFIG_HOME).toBe(config);
 	} finally {
-		await stopOurs(relaunched, binary);
+		writers.push(...writersOf(pid, binary));
+		writers.push(...(await stopOurs(relaunched, binary)));
 		try {
 			await stopApp(app);
 		} finally {
-			await stopOurs(lockHolder(config), binary);
-			fs.rmSync(tmp, { recursive: true, force: true });
+			writers.push(...(await stopOurs(lockHolder(config), binary)));
+			await removeWhenGone(tmp, writers);
 		}
 	}
 });
@@ -574,9 +608,12 @@ test('a first page that renders after the stuck state hands over as usual: the w
 	const binary = packagedWithPage('late', 'late');
 	const { tmp, env } = profileEnv();
 	const app = await launchOn(env, binary, tmp);
+	const pid = app.process().pid!;
+	const writers = writersOf(pid, binary);
 	try {
 		const splash = await splashWindow(app);
 		await expect(splash.locator('.actions')).toBeVisible({ timeout: 30_000 });
+		writers.push(...writersOf(pid, binary));
 		await expect
 			.poll(async () => JSON.stringify(await windows(app)), { timeout: 30_000 })
 			.toBe(JSON.stringify([{ splash: false, visible: true, onTop: false }]));
@@ -592,10 +629,11 @@ test('a first page that renders after the stuck state hands over as usual: the w
 		});
 		expect(ready).toEqual({ rendered: true, gaveUp: false, beforeReveal: true });
 	} finally {
+		writers.push(...writersOf(pid, binary));
 		try {
 			await stopApp(app);
 		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
+			await removeWhenGone(tmp, writers);
 		}
 	}
 });
