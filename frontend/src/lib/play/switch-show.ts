@@ -69,7 +69,7 @@ import { openThenRecord } from './record-on-open';
 import { playArgsFor } from './owned-play';
 import { playedEpisode } from './played-episode';
 import type { SwitchAudio } from './switch-plan';
-import { switchOpening } from './switch-opening';
+import { placeSent, requestedEpisode, switchOpening } from './switch-opening';
 
 export interface SwitchShowDeps {
 	/** The stream for `args`. Rejects when there is none. */
@@ -176,16 +176,14 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// backend names, or a point kept for the episode past where its
 	// file's later episode begins. Either way the play is asked with that
 	// later episode beside it.
-	let sent: number | undefined;
-	if (own !== null) {
-		const later = deps.openInside(req.to.id, own, {
-			resume: { episode: asked },
-			...(file ? { resume_at: file.at } : {})
-		});
-		if (later !== null && later > asked) sent = later;
-	} else if (file && place > file.episode) {
-		sent = place;
-	}
+	const later =
+		own === null
+			? null
+			: deps.openInside(req.to.id, own, {
+					resume: { episode: asked },
+					...(file ? { resume_at: file.at } : {})
+				});
+	const sent = placeSent(own, later, asked, file, place);
 	const args = playArgsFor({
 		title,
 		episode: asked,
@@ -220,8 +218,7 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// number: what the pick keeps for the first, its own progress there,
 	// stays where it is. The pick's own place was kept as Continue keeps
 	// it, and is followed as Continue's play follows it.
-	const requested =
-		own === null && sent !== undefined && playedEpisode(session, asked) === sent ? sent : asked;
+	const requested = requestedEpisode(own, sent, playedEpisode(session, asked), asked);
 	const episode = deps.played(req.to.id, session, requested);
 	// What the next page takes as it mounts goes first. The point is the
 	// card's episode's: the pick's own episode starts as Continue would.

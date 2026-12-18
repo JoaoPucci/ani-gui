@@ -27,6 +27,34 @@ export function switchOpening(planned: SwitchEpisode, cardEpisode: number): Swit
 	return { place, file, asked: file?.episode ?? place };
 }
 
+/** The episode a switch's play asks to be played beside the file's
+ *  first episode `asked`, if any. The pick's own place sends the later
+ *  episode Continue's keeping named (`later`, read for the pick's own
+ *  place `own`); the card's place sends itself when it lies past where
+ *  its file `file` begins. Nothing else does. */
+export function placeSent(
+	own: number | null,
+	later: number | null,
+	asked: number,
+	file: SwitchOpens | null,
+	place: number
+): number | undefined {
+	if (own !== null) return later !== null && later > asked ? later : undefined;
+	return file !== null && place > file.episode ? place : undefined;
+}
+
+/** The episode a switch's play counts as asked for: the place `sent`
+ *  beside the file's first when the backend played that place itself
+ *  (`played`) for the card's place, else the file's first, `asked`. */
+export function requestedEpisode(
+	own: number | null,
+	sent: number | undefined,
+	played: number,
+	asked: number
+): number {
+	return own === null && sent !== undefined && played === sent ? sent : asked;
+}
+
 /** What the change-show picker's step says of a switch. */
 export interface SwitchStep {
 	/** The pick's own episode it opens, or null for the card's place,

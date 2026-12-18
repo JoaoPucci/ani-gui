@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { switchOpening, switchStep } from './switch-opening';
+import { placeSent, requestedEpisode, switchOpening, switchStep } from './switch-opening';
 
 describe('switchOpening', () => {
 	it("opens the card's episode, or the pick's own further along", () => {
@@ -87,6 +87,82 @@ describe('switchStep', () => {
 					const several = last > asked;
 					expect(step.range).toBe(several ? `${asked}–${last}` : null);
 					expect(step.seconds).toBe(several && own === null ? (opens?.at ?? 0) + seconds : seconds);
+				}
+			)
+		);
+	});
+});
+
+describe('placeSent', () => {
+	const file = { episode: 1, at: 1440 };
+
+	it("sends the later episode Continue's keeping named for the pick's own place, past the one asked", () => {
+		expect(placeSent(2, 2, 1, file, 2)).toBe(2);
+		// Kept for the episode asked, or none kept: nothing beside it.
+		expect(placeSent(2, 1, 1, file, 2)).toBeUndefined();
+		expect(placeSent(2, null, 1, file, 2)).toBeUndefined();
+	});
+
+	it("sends the card's place when it lies past where its file begins", () => {
+		expect(placeSent(null, null, 1, file, 2)).toBe(2);
+		// The file's own first episode, or no file: nothing beside it.
+		expect(placeSent(null, null, 1, file, 1)).toBeUndefined();
+		expect(placeSent(null, null, 2, null, 2)).toBeUndefined();
+	});
+
+	it("never reads the card's file for the pick's own place, nor Continue's keeping for the card's", () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.integer({ min: 1, max: 50 }), { nil: null }),
+				fc.option(fc.integer({ min: 1, max: 50 }), { nil: null }),
+				fc.integer({ min: 1, max: 50 }),
+				fc.option(fc.record({ episode: fc.integer({ min: 1, max: 50 }), at: fc.nat(3000) }), {
+					nil: null
+				}),
+				fc.integer({ min: 1, max: 50 }),
+				(own, later, asked, opens, place) => {
+					const sent = placeSent(own, later, asked, opens, place);
+					if (own !== null) {
+						expect(sent).toBe(later !== null && later > asked ? later : undefined);
+					} else {
+						expect(sent).toBe(opens !== null && place > opens.episode ? place : undefined);
+					}
+					// Whatever is sent lies past the episode asked for, or past
+					// where its file begins.
+					if (sent !== undefined) expect(sent > asked || sent > (opens?.episode ?? 0)).toBe(true);
+				}
+			)
+		);
+	});
+});
+
+describe('requestedEpisode', () => {
+	it("counts the card's place sent beside the file when the backend played that place itself", () => {
+		expect(requestedEpisode(null, 2, 2, 1)).toBe(2);
+	});
+
+	it("counts the file's first otherwise", () => {
+		// The backend played the file's first.
+		expect(requestedEpisode(null, 2, 1, 1)).toBe(1);
+		// Nothing was sent beside it.
+		expect(requestedEpisode(null, undefined, 2, 1)).toBe(1);
+		// The pick's own place is followed as Continue's play follows it.
+		expect(requestedEpisode(3, 2, 2, 1)).toBe(1);
+	});
+
+	it('is the place sent or the episode asked, and the place only for the card', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.integer({ min: 1, max: 50 }), { nil: null }),
+				fc.option(fc.integer({ min: 1, max: 50 }), { nil: undefined }),
+				fc.integer({ min: 1, max: 50 }),
+				fc.integer({ min: 1, max: 50 }),
+				(own, sent, played, asked) => {
+					const requested = requestedEpisode(own, sent, played, asked);
+					expect([sent, asked]).toContain(requested);
+					if (own !== null || sent === undefined || played !== sent) {
+						expect(requested).toBe(asked);
+					}
 				}
 			)
 		);
