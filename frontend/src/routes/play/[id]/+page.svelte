@@ -105,8 +105,8 @@
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery, onPlayer } from '$lib/play/play-url';
-	import { showPlayer } from '$lib/play/player-shown';
+	import { buildPlayQuery } from '$lib/play/play-url';
+	import { playerOpened, showPlayer } from '$lib/play/player-shown';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -2921,7 +2921,11 @@
 						{ replaceState: true }
 					),
 				() =>
-					onPlayer(page, resolve('/play/[id]', { id: owner.showId }), outcome.session.session_id),
+					playerOpened(
+						page,
+						resolve('/play/[id]', { id: owner.showId }),
+						outcome.session.session_id
+					),
 				// Stamp Continue Watching once the player opened on the
 				// episode, and only then. The tracker mirror is
 				// renderer-driven — the backend is stateless — and a guessed
@@ -3050,7 +3054,7 @@
 				),
 			/* eslint-enable svelte/no-navigation-without-resolve */
 			landed: (showId, sessionId) =>
-				onPlayer(page, resolve('/play/[id]', { id: showId }), sessionId),
+				playerOpened(page, resolve('/play/[id]', { id: showId }), sessionId),
 			plan: switchEpisodeOf,
 			isCurrent: () => !gone && here()
 		};

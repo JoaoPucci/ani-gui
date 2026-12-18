@@ -124,7 +124,8 @@
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
-	import { buildPlayQuery, onPlayer } from '$lib/play/play-url';
+	import { buildPlayQuery } from '$lib/play/play-url';
+	import { playerOpened } from '$lib/play/player-shown';
 	import {
 		applyChoice,
 		selectedVersion,
@@ -1711,7 +1712,11 @@
 						resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
 					),
 				() =>
-					onPlayer(page, resolve('/play/[id]', { id: owner.showId }), outcome.session.session_id),
+					playerOpened(
+						page,
+						resolve('/play/[id]', { id: owner.showId }),
+						outcome.session.session_id
+					),
 				// Stamp Continue Watching, once the player opened on the
 				// episode. Completion is decided against the FULL finite
 				// series total (Kitsu's mode-independent count), NOT

@@ -11,6 +11,8 @@
  * (`playerShows`) before it records.
  */
 
+import { onPlayer } from './play-url';
+
 /** How many play pages show each session: a page mounting for a session
  *  as the one before it goes may overlap it. */
 const shown = new Map<string, number>();
@@ -33,4 +35,15 @@ export function showPlayer(sessionId: string): () => void {
 /** Whether a play page shows `sessionId`. */
 export function playerShows(sessionId: string): boolean {
 	return shown.has(sessionId);
+}
+
+/** Whether the player at `path` opened on the session `sessionId`: the
+ *  page landed there with no error page ($lib/play/play-url `onPlayer`),
+ *  and the play page rendered for that session. */
+export function playerOpened(
+	page: { url: URL; error: unknown },
+	path: string,
+	sessionId: string
+): boolean {
+	return onPlayer(page, path, sessionId) && playerShows(sessionId);
 }
