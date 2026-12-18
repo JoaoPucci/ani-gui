@@ -4,8 +4,9 @@
  * write no history (`record_later`), and the page records the watch
  * (mark-watched, and the tracker write) through here, with the
  * navigation that opens the player: a navigation that fails, one a
- * later navigation overtook, or one never made because the viewer moved
- * on, records nothing, and the history stays as it was.
+ * later navigation overtook, one that reached the error page or a play
+ * page that threw as it rendered, or one never made because the viewer
+ * moved on, records nothing, and the history stays as it was.
  */
 
 /** Opens the player with `open`, and calls `record` once it went
