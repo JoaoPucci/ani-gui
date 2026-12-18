@@ -72,7 +72,9 @@ type RowAsk = ((
  *  `then` is not called when the backend could not answer (the ask is
  *  then asked again later, given a `signal`), nor for an answer that
  *  lands after one to a later ask for the same row, or after the row
- *  was dropped: each row's asks are taken in the order they were made. */
+ *  was dropped: each row's asks are taken in the order they were made.
+ *  A `then` that throws has not taken its answer: the throw is logged,
+ *  and the ask is asked again as one that failed. */
 export function createRowAsks(deps: RowAskDeps): RowAsk {
 	// The asks, numbered; each row's latest one answered so far, a
 	// failure included: an answer to an older one, landing after it, is
@@ -106,25 +108,31 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		const made = continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf);
 		const call = ++calls;
 		latest.set(entryId, call);
+		// Asks the row again, as the page reads it now. A row whose ask
+		// this no longer is leaves the rows asked again.
+		const retry = (): void => {
+			// The row as the page reads it now: read again after a link
+			// elsewhere, it is a new object, perhaps further on. Linked to
+			// another show, it is that show's match that fires it.
+			const now = deps.historyById ? deps.historyById.get(entryId) : entry;
+			const mine = latest.get(entryId) === call && deps.present?.(entryId) !== false;
+			if (mine && now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
+				return ask(entryId, now, match, playableCount, then);
+			if (again.get(entryId) === retry) again.delete(entryId);
+		};
 		void together.send(made).then((nextEpisode) => {
 			if ((answered.get(entryId) ?? 0) > call) return;
 			answered.set(entryId, call);
+			// A card that throws as it takes its answer has not taken it:
+			// the ask failed.
+			const failed =
+				nextEpisode === undefined ||
+				!took(() => then(rowTarget(match.id, nextEpisode, { counted, cap })));
 			// Failed, it is asked again later while it stays the row's
 			// latest ask; answered, nothing is.
-			if (nextEpisode === undefined)
-				again.set(entryId, () => {
-					if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
-					// The row as the page reads it now: read again after a
-					// link elsewhere, it is a new object, perhaps further on.
-					// Linked to another show, it is that show's match that fires it.
-					const now = deps.historyById ? deps.historyById.get(entryId) : entry;
-					if (now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
-						ask(entryId, now, match, playableCount, then);
-				});
+			if (failed) again.set(entryId, retry);
 			else again.delete(entryId);
-			together.settled(nextEpisode === undefined);
-			if (nextEpisode === undefined) return;
-			then(rowTarget(match.id, nextEpisode, { counted, cap }));
+			together.settled(failed);
 		});
 	};
 	const drop = (entryId: string): void => {
@@ -134,4 +142,15 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		again.delete(entryId);
 	};
 	return Object.assign(ask, { drop });
+}
+
+/** Runs `take`; whether it ran without a throw, which is logged. */
+function took(take: () => void): boolean {
+	try {
+		take();
+		return true;
+	} catch (thrown) {
+		console.error('row-asks: a card could not take where it goes', thrown);
+		return false;
+	}
 }

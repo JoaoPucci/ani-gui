@@ -5,7 +5,8 @@
  * every card then failed in one steps request. A card asked outside a
  * pause is asked by itself. A card whose ask cannot be made at a pause
  * is asked at the next, and a pause with no card left failing starts
- * the pauses again from the first.
+ * the pauses again from the first. A throw asking, or reading an
+ * answer, answers every card it was for as failed, and is logged.
  */
 
 import type { Steps, StepsAsk } from '$lib/availability/steps';
@@ -49,10 +50,10 @@ export function askedTogether(
 		// again.
 		if (threw || asked.length === 0) settled(threw);
 		if (asked.length === 0) return;
-		void steps(asked.map((a) => a.ask)).then(
-			(answers) => asked.forEach((a, i) => a.answer(answers[i]?.resume.episode)),
-			() => asked.forEach((a) => a.answer(undefined))
-		);
+		void episodesOf(
+			steps,
+			asked.map((a) => a.ask)
+		).then((episodes) => asked.forEach((a, i) => a.answer(episodes[i])));
 	};
 	const later = signal ? new AskedLater(askAgain, signal) : null;
 	const settled = (failed: boolean): void => later?.settled(failed);
@@ -61,10 +62,32 @@ export function askedTogether(
 			const joined = batch;
 			return new Promise((answer) => joined.push({ ask, answer }));
 		}
-		return steps([ask]).then(
-			(answers) => answers[0]?.resume.episode,
-			() => undefined
-		);
+		return episodesOf(steps, [ask]).then((episodes) => episodes[0]);
 	};
 	return { send, settled };
+}
+
+/** The episode `steps` answers for each of `asks`: none for each when
+ *  it could not answer, nor when asking it or reading its answer threw,
+ *  which is logged. */
+function episodesOf(
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>,
+	asks: StepsAsk[]
+): Promise<(number | undefined)[]> {
+	const none = () => asks.map(() => undefined);
+	const broke = (thrown: unknown) => {
+		console.error('asked-together: an answer could not be read', thrown);
+		return none();
+	};
+	try {
+		return steps(asks).then((answers) => {
+			try {
+				return asks.map((_, i) => answers[i]?.resume.episode);
+			} catch (thrown) {
+				return broke(thrown);
+			}
+		}, none);
+	} catch (thrown) {
+		return Promise.resolve(broke(thrown));
+	}
 }

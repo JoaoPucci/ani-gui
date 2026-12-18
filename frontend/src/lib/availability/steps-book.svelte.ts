@@ -20,9 +20,10 @@
  * after a longer pause ($lib/availability/steps-later), so a page that
  * says so does not stay that way while the viewer presses nothing. One
  * question is out at a time; places that change meanwhile are asked
- * once it answers, or fails. A failed answer leaves the last one drawn,
- * and an answer for a place older than the one drawn is kept but not
- * drawn.
+ * once it answers, or fails. A throw asking, or taking an answer, is a
+ * question that failed, and is logged. A failed answer leaves the last
+ * one drawn, and an answer for a place older than the one drawn is kept
+ * but not drawn.
  *
  * The answers a reader gave are kept for it, and a page asking only
  * what that reader has answered before is answered at once, by any
@@ -130,6 +131,23 @@ export class StepsBook {
 	}
 
 	async #send(): Promise<void> {
+		try {
+			await this.#asking();
+		} catch (thrown) {
+			// A throw asking, or taking the answer, is a question that
+			// failed for the place held now: the page says it could not
+			// check, and it is asked again as any failed question is.
+			console.error('steps-book: a question could not be answered', thrown);
+			this.#failed = true;
+			this.#failedFor = this.#wanted;
+		}
+		this.#out = null;
+		this.#later.settled(this.#failed);
+	}
+
+	/** Ask until the place held now is drawn, the question for it
+	 *  failed, or the page has gone. */
+	async #asking(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
@@ -163,8 +181,6 @@ export class StepsBook {
 			// held now (before the first question, #start has looked).
 			if (this.#takeKept()) break;
 		}
-		this.#out = null;
-		this.#later.settled(this.#failed);
 	}
 
 	/** Draw `answer`. Every answer drawn is drawn here, so a lapse is
