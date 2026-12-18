@@ -16,6 +16,7 @@ import { homeHandlers, kitsuRef } from './home-handlers';
 import {
 	forgetNavigationListeners,
 	landAt,
+	landOnErrorAt,
 	startNavigation,
 	startQueryNavigation
 } from './navigation';
@@ -304,6 +305,19 @@ describe('a Continue click records its watch once the player opened', () => {
 		// SvelteKit's goto resolves, too, when a later navigation overtook
 		// it: the page is somewhere else, and the player never opened.
 		vi.mocked(goto).mockImplementationOnce(async () => landAt('/elsewhere'));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+	});
+
+	it('records nothing when the player route failed and its error page shows', async () => {
+		// SvelteKit renders its error page at the player's URL when the
+		// route fails: the navigation lands there, and no player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landOnErrorAt(href));
 		app = mount(HomePage, { target });
 		const stream = await clickAndHoldTheSession();
 

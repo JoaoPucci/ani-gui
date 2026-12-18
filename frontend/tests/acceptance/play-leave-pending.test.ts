@@ -64,6 +64,7 @@ import { m } from '../../src/lib/paraglide/messages';
 import {
 	forgetNavigationListeners,
 	landAt,
+	landOnErrorAt,
 	startNavigation,
 	startQueryNavigation
 } from './navigation';
@@ -936,6 +937,18 @@ describe('play route — an episode switch records its watch once the player ope
 		// SvelteKit's goto resolves, too, when a later navigation overtook
 		// it: the page is somewhere else, and the player never opened.
 		vi.mocked(goto).mockImplementationOnce(async () => landAt(`/anime/${KITSU_ID}`));
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+
+	it('records nothing when the player route failed and its error page shows', async () => {
+		// SvelteKit renders its error page at the player's URL when the
+		// route fails: the navigation lands there, and no player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landOnErrorAt(href));
 		await switchToThree();
 		switchStream()!.dispatch('done', session('session-3'));
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');

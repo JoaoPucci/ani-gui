@@ -19,7 +19,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
-import { landAt } from './navigation';
+import { landAt, landOnErrorAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
@@ -874,6 +874,37 @@ describe('switching to the pick', () => {
 			if (app) unmount(app);
 			app = null;
 			landAt('/elsewhere');
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+		expect(marks).toBe(0);
+		expect(recoveryResume.consume(RIGHT, 2)).toBeNull();
+	});
+
+	it('records nothing, and leaves nothing for a later page, when the player route failed and its error page shows', async () => {
+		// SvelteKit renders its error page at the player's URL when the
+		// route fails: the navigation lands there, and no player opened.
+		let marks = 0;
+		server.use(
+			http.post(`${API_BASE}/api/play/mark-watched`, () => {
+				marks += 1;
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		vi.mocked(goto).mockImplementationOnce(async (href) => {
+			if (app) unmount(app);
+			app = null;
+			landOnErrorAt(href);
 		});
 		pickPlay()!.dispatch(
 			'done',

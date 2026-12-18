@@ -1,4 +1,5 @@
-// A navigation starting, as SvelteKit reports one to a page.
+// A navigation starting, as SvelteKit reports one to a page, and where
+// one lands (`landAt`, `landOnErrorAt`).
 //
 // Every scenario mocks `$app/navigation`, so `beforeNavigate` is a
 // `vi.fn()` that records the callbacks the mounted pages registered.
@@ -11,7 +12,7 @@
 
 import { vi } from 'vitest';
 import { beforeNavigate } from '$app/navigation';
-import { page, setUrl } from './page-state.svelte';
+import { page, setPageError, setUrl } from './page-state.svelte';
 
 function report(nav: unknown): void {
 	for (const [callback] of vi.mocked(beforeNavigate).mock.calls) {
@@ -46,4 +47,11 @@ export function forgetNavigationListeners(): void {
 export function landAt(href: string | URL): void {
 	const next = new URL(String(href), page.url.href);
 	setUrl(next.pathname, Object.fromEntries(next.searchParams));
+}
+
+/** Point the page stub where a `goto` to `href` lands when the route
+ *  there fails: SvelteKit renders its error page at that URL. */
+export function landOnErrorAt(href: string | URL): void {
+	landAt(href);
+	setPageError({ message: 'Internal Error' });
 }
