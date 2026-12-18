@@ -746,6 +746,13 @@ describe('switching to the pick', () => {
 	}
 
 	it('from the picker reloads the player at the same episode and point on the pick', async () => {
+		const marks: Record<string, unknown>[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+				marks.push((await request.json()) as Record<string, unknown>);
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
 		await openPlayer();
 		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
 		videoAt(74);
@@ -760,6 +767,10 @@ describe('switching to the pick', () => {
 		expect(url.searchParams.get('guess')).toBeNull();
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(74);
 		expect(toastStore.items).toEqual([]);
+		// Landed on the pick's player: its watch is recorded, as the pick.
+		await until(() => marks.length > 0, "the pick's watch");
+		expect(marks).toHaveLength(1);
+		expect(marks[0].kitsu_id).toBe(RIGHT);
 	});
 
 	it('does not take a pick the viewer is further along in back to the episode playing', async () => {

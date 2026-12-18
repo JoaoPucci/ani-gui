@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { buildPlayQuery, landedOn } from './play-url';
+import { buildPlayQuery, landedOn, onPlayer } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -112,6 +112,48 @@ describe('landedOn', () => {
 					expect(landedOn(at(href), `/play/${b}`, t)).toBe(a === b && s === t);
 				}
 			)
+		);
+	});
+});
+
+describe('onPlayer', () => {
+	const at = (href: string) => new URL(href, 'http://127.0.0.1:31337');
+
+	it('is the player of the show, on the session, with no error page', () => {
+		expect(onPlayer({ url: at('/play/42?session=s-1'), error: null }, '/play/42', 's-1')).toBe(
+			true
+		);
+	});
+
+	it("is not SvelteKit's error page at the player's URL", () => {
+		expect(
+			onPlayer(
+				{ url: at('/play/42?session=s-1'), error: { message: 'Internal Error' } },
+				'/play/42',
+				's-1'
+			)
+		).toBe(false);
+	});
+
+	it('is not another page, error or not', () => {
+		expect(onPlayer({ url: at('/elsewhere'), error: null }, '/play/42', 's-1')).toBe(false);
+	});
+
+	it('is landedOn, while no error page shows', () => {
+		const href = fc.constantFrom(
+			'/play/42?session=s-1',
+			'/play/42?session=s-2',
+			'/play/7?session=s-1',
+			'/'
+		);
+		const error = fc.option(fc.constant({ message: 'Internal Error' }), { nil: null });
+		fc.assert(
+			fc.property(href, error, (h, e) => {
+				const url = at(h);
+				expect(onPlayer({ url, error: e }, '/play/42', 's-1')).toBe(
+					e === null && landedOn(url, '/play/42', 's-1')
+				);
+			})
 		);
 	});
 });
