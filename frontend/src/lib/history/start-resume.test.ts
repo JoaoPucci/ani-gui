@@ -440,9 +440,9 @@ describe('makeStartResume — an episode left part-way', () => {
 });
 
 describe('makeStartResume — the episode is marked started before its watch is recorded', () => {
-	// The resolve records the watch, so a click that never reaches the
-	// player — navigation cancelled, the app closed — must still leave
-	// the episode marked started, or Continue reads it as finished.
+	// The episode is marked started as it is chosen (a local position,
+	// not a record): a click that never reaches the player — navigation
+	// cancelled, the app closed — records no watch.
 	it('marks the episode it is about to play started before resolving it', async () => {
 		const h = makeHarness({
 			getPlayableCount: () => 12,

@@ -1768,11 +1768,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
 
-    /// `mark-watched` covers the click-reuses-prefetch case: getOrFire
-    /// hands the click subscriber the in-flight prefetch promise, so
-    /// the backend never sees prefetch=false and skips the history
-    /// write. The frontend then follows up with this call to stamp
-    /// Continue Watching from the cached metadata.
+    /// `mark-watched` is the one write of a watch the renderer's player
+    /// opened on: the play resolved with `record_later`, or reused a
+    /// warm, and wrote no history. It records the watch from the cached
+    /// resolution's metadata.
     ///
     /// Three branches matter:
     ///   1. Cache miss — 204, history untouched.
@@ -2053,9 +2052,9 @@ mod tests {
         assert_eq!(marker, "ep:own");
     }
 
-    /// `mark-watched` is the second carrier of the reverse mapping —
-    /// the click handler always fires it after `getOrFire` resolves,
-    /// passing the kitsu_id from the URL it came from. The handler
+    /// `mark-watched` carries the reverse mapping — the page sends it
+    /// once its player opened on the play, passing the kitsu_id from
+    /// the URL it came from. The handler
     /// looks up the cached resolution (which has show_id) and pairs
     /// it with the supplied kitsu_id to write the
     /// allmanga2kitsu mapping. After this call, the home-page strip
