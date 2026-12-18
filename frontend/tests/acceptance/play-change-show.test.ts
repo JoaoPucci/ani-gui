@@ -1464,6 +1464,77 @@ describe('switching to the pick', () => {
 			expect(at).toBe(1500);
 		});
 
+		/** Switches to the pick across its file of 1 and 2, the play of
+		 *  the pick answered and its navigation stubbed by `nav`. The play
+		 *  asked, and the watches marked. */
+		async function switchIntoTheFile(nav: (href: string) => void | Promise<void>) {
+			const marks: string[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+					marks.push(((await request.json()) as { episode: string }).episode);
+					return new HttpResponse(null, { status: 204 });
+				})
+			);
+			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
+			await openPlayer();
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			vi.mocked(goto).mockImplementationOnce(async (href) => {
+				// The route mounts a new page for the pick.
+				if (app) unmount(app);
+				app = null;
+				await nav(String(href));
+			});
+			pickPlay()!.dispatch(
+				'done',
+				JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+			);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+			return { params, marks };
+		}
+		const quiet = async () => {
+			for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+		};
+
+		it("asks the pick's file with the backend writing no history, and records it once the pick's player opened", async () => {
+			let land: (() => void) | null = null;
+			const { params, marks } = await switchIntoTheFile(
+				(href) =>
+					new Promise<void>((r) => {
+						land = () => {
+							openPlayerAt(href);
+							r();
+						};
+					})
+			);
+			expect(params.get('record_later')).toBe('1');
+			expect(params.get('place')).toBe('2');
+			await quiet();
+			expect(marks).toEqual([]);
+			land!();
+			await until(() => marks.length > 0, 'the watch recorded');
+			await quiet();
+			// Once, under the file's episode the play asked for and landed on.
+			expect(marks).toEqual(['1']);
+		});
+
+		for (const [what, at] of [
+			['a later navigation overtook the switch', () => landAt('/elsewhere')],
+			['the player route failed and its error page shows', (href: string) => landOnErrorAt(href)],
+			["the pick's play page threw as it rendered", (href: string) => landAt(href)]
+		] as const) {
+			it(`records nothing, and leaves nothing for a later page, when ${what}`, async () => {
+				const { marks } = await switchIntoTheFile(at);
+				await quiet();
+				expect(marks).toEqual([]);
+				expect(recoveryResume.consume(RIGHT, 1, { covers: 2, split: 1440 })).toBeNull();
+			});
+		}
+
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {
 			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
 			await openPlayer();
