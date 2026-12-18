@@ -1,12 +1,11 @@
 /**
  * The caller's callbacks, as the approximate-cap retry
  * ($lib/history/approximate-retry) calls them. The loop runs detached
- * (`void` on Home), so a throw from any of them is logged here, never
- * left to reject it, and the other rows are still asked. Every one but
- * `fetchAvailability` is guarded here; a fetch that fails is a probe
- * with no answer, which the loop's `probe` returns as `null` and the
- * budget does not charge. Split from the loop for the per-file
- * complexity bar.
+ * (`void` on Home), so a throw from any of them but `fetchAvailability`
+ * is logged here, never left to reject it, and the other rows are still
+ * asked. A fetch that fails is a probe with no answer, which the loop's
+ * `probe` returns as `null` and the budget does not charge. Split from
+ * the loop for the per-file complexity bar.
  */
 
 import type { ApproximateRetryDeps } from './approximate-retry';
