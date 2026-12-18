@@ -20,10 +20,11 @@
  * after a longer pause ($lib/availability/steps-later), so a page that
  * says so does not stay that way while the viewer presses nothing. One
  * question is out at a time; places that change meanwhile are asked
- * once it answers, or fails. A throw asking, or keeping an answer, is
- * taken for a failed answer, and is logged. A failed answer leaves the
- * last one drawn, and an answer for a place older than the one drawn is
- * kept but not drawn.
+ * once it answers, or fails. An answer that is not a list of answers
+ * is a failed one ($lib/availability/steps-kept `askAll`), and so is a
+ * throw asking, or keeping an answer, which is logged. A failed answer
+ * leaves the last one drawn, and an answer for a place older than the
+ * one drawn is kept but not drawn.
  *
  * The answers a reader gave are kept for it, and a page asking only
  * what that reader has answered before is answered at once, by any

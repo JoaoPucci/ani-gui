@@ -102,14 +102,24 @@ export function byViewer(asks: Asks, steps: Steps[]): Record<string, Steps> {
 }
 
 /** What `reader` answers to `asks`: one answer per ask, or nothing
- *  when it failed, answered some other number, or answered with no
- *  list at all — a backend of another version, say. */
+ *  when it failed, answered some other number, answered with no list
+ *  at all, or with a list holding something that is no answer — a
+ *  backend of another version, say. */
 export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promise<Steps[] | null> {
 	// Nobody to ask about is answered asking nobody.
 	if (asks.length === 0) return Promise.resolve([]);
 	const questions = asks.map(([, ask]) => ask);
 	return (signal ? reader(questions, { signal }) : reader(questions)).then(
-		(steps) => (Array.isArray(steps) && steps.length === asks.length ? steps : null),
+		(steps) => (answersAll(steps, asks.length) ? steps : null),
 		() => null
+	);
+}
+
+/** Whether `steps` is a list of `n` answers, each an object. */
+function answersAll(steps: unknown, n: number): steps is Steps[] {
+	return (
+		Array.isArray(steps) &&
+		steps.length === n &&
+		steps.every((one: unknown) => typeof one === 'object' && one !== null)
 	);
 }
