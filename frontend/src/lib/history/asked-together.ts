@@ -44,8 +44,9 @@ export function askedTogether(
 		}
 		const asked = batch;
 		batch = null;
-		// A card not asked keeps the pauses going. Else, nothing failing
-		// left to ask, they start again.
+		// A card whose ask could not be made keeps the pauses going.
+		// Without one, and with nothing failing left to ask, they start
+		// again.
 		if (threw || asked.length === 0) settled(threw);
 		if (asked.length === 0) return;
 		void steps(asked.map((a) => a.ask)).then(
