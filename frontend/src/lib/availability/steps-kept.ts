@@ -52,10 +52,11 @@ export function keepAll(
 	if (!steps || !current(asked)) return;
 	asks.forEach(([, ask], i) => {
 		const key = JSON.stringify(ask);
+		// Read before it is kept: an answer that cannot be read is not.
+		const recheck = steps[i]?.recheck_in;
 		kept.delete(key);
 		kept.set(key, steps[i]);
 		readAt(steps[i], asked);
-		const recheck = steps[i]?.recheck_in;
 		if (typeof recheck === 'number') lapses.set(steps[i], now + recheck * 1000);
 		if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
 	});
@@ -103,8 +104,8 @@ export function byViewer(asks: Asks, steps: Steps[]): Record<string, Steps> {
 
 /** What `reader` answers to `asks`: one answer per ask, or nothing
  *  when it failed, answered some other number, answered with no list
- *  at all, or with a list holding something that is no answer — a
- *  backend of another version, say. */
+ *  at all, or with a list holding something that is no answer
+ *  ({@link isAnswer}) — a backend of another version, say. */
 export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promise<Steps[] | null> {
 	// Nobody to ask about is answered asking nobody.
 	if (asks.length === 0) return Promise.resolve([]);
@@ -115,11 +116,15 @@ export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promis
 	);
 }
 
-/** Whether `steps` is a list of `n` answers, each an object. */
+/** Whether `steps` is a list of `n` answers. */
 function answersAll(steps: unknown, n: number): steps is Steps[] {
-	return (
-		Array.isArray(steps) &&
-		steps.length === n &&
-		steps.every((one: unknown) => typeof one === 'object' && one !== null)
-	);
+	return Array.isArray(steps) && steps.length === n && steps.every(isAnswer);
+}
+
+/** Whether `one` is an answer to a steps ask: an object that names
+ *  where Continue goes, which every page that draws it reads. */
+export function isAnswer(one: unknown): one is Steps {
+	if (typeof one !== 'object' || one === null) return false;
+	const { resume } = one as { resume?: unknown };
+	return typeof resume === 'object' && resume !== null;
 }

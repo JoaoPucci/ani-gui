@@ -5,11 +5,13 @@
  * every card then failed in one steps request. A card asked outside a
  * pause is asked by itself. A card whose ask cannot be made at a pause
  * is asked at the next, and a pause with no card left failing starts
- * the pauses again from the first. A throw asking, or reading an
- * answer, answers every card it was for as failed, and is logged.
+ * the pauses again from the first. An answer that names no episode for
+ * a card ($lib/availability/steps-kept `isAnswer`) answers it as failed,
+ * and so does a throw asking, or reading an answer, which is logged.
  */
 
 import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { isAnswer } from '$lib/availability/steps-kept';
 import { AskedLater } from '$lib/availability/steps-later';
 
 export interface AskedTogether {
@@ -67,9 +69,9 @@ export function askedTogether(
 	return { send, settled };
 }
 
-/** The episode `steps` answers for each of `asks`: none for each when
- *  it could not answer, nor when asking it or reading its answer threw,
- *  which is logged. */
+/** The episode `steps` answers for each of `asks`: none for one its
+ *  answer names none for, none for each when it could not answer, nor
+ *  when asking it or reading its answer threw, which is logged. */
 function episodesOf(
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>,
 	asks: StepsAsk[]
@@ -82,7 +84,7 @@ function episodesOf(
 	try {
 		return steps(asks).then((answers) => {
 			try {
-				return asks.map((_, i) => answers[i]?.resume.episode);
+				return asks.map((_, i) => episodeIn(Array.isArray(answers) ? answers[i] : undefined));
 			} catch (thrown) {
 				return broke(thrown);
 			}
@@ -90,4 +92,12 @@ function episodesOf(
 	} catch (thrown) {
 		return Promise.resolve(broke(thrown));
 	}
+}
+
+/** The episode `one` names for Continue, when it is an answer that
+ *  names one. */
+function episodeIn(one: unknown): number | undefined {
+	if (!isAnswer(one)) return undefined;
+	const { episode } = one.resume as { episode?: unknown };
+	return typeof episode === 'number' ? episode : undefined;
 }
