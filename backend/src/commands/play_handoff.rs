@@ -162,7 +162,7 @@ pub(crate) fn launch_args_for(native: NativeResolved, args: &PlayArgs, cfg: &Con
 }
 
 /// Record the watch a handoff's player started for `args`, as the
-/// embedded play's resolve records its own: under the id the play may
+/// embedded play's mark-watched records its own: under the id the play may
 /// record on the row it landed on — for a guessed Continue card's, the
 /// card's guess, and only on the card's own listing, never over a show
 /// the row records ([`crate::commands::guess_guard`]) — with the note

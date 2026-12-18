@@ -9,9 +9,9 @@
  * and its answer is judged against that claim:
  *
  *   • a success on the same visit is played and current — the page
- *     records the watch and opens the player;
- *   • a success after a move is played but not current — the watch is
- *     still the clicked show's, but no player opens;
+ *     opens the player, and records the watch once it opened;
+ *   • a success after a move is played but not current — no player
+ *     opens, so no watch is recorded;
  *   • a failure on the same visit is worded (which may wait on a cache
  *     lookup) and shown, if the visit is still the same once worded;
  *   • a failure after a move, or one the viewer moved away from while

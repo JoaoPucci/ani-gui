@@ -95,10 +95,9 @@ pub struct PlayArgs {
     /// `true` when the caller records the watch itself once its player
     /// has opened on the stream (mark-watched), so this resolve writes
     /// no history row, fresh or replayed. Unlike [`Self::prefetch`] it
-    /// is still a user waiting on a click, at interactive priority: the
-    /// player's switch to the show the user picked for a card, which a
-    /// viewer may leave, or a player may fail to open, before anything
-    /// was watched.
+    /// is still a user waiting on a click, at interactive priority: every
+    /// play the renderer opens its player on sets it, since a viewer may
+    /// leave, or a player may fail to open, before anything was watched.
     #[serde(
         default,
         deserialize_with = "crate::commands::play_args::deserialize_loose_bool"

@@ -986,8 +986,10 @@ export interface PlayArgs {
 	/** `true` when the caller records the watch itself once its player
 	 *  opened on the stream (mark-watched): the resolve writes no
 	 *  history row, while still running at a click's priority, which a
-	 *  prefetch does not. The player's switch to a picked show sets it,
-	 *  so a viewer who leaves, or a player that cannot open, leaves the
+	 *  prefetch does not. Every play the viewer starts in the app's
+	 *  player sets it — a Continue card, the show page's Play and tiles,
+	 *  the player's episode switch and its switch to a picked show — so
+	 *  a viewer who leaves, or a player that cannot open, leaves the
 	 *  history as it was. */
 	record_later?: boolean;
 	/** Kitsu id of the anime the user is playing. Frontend passes the
