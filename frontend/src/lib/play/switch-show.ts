@@ -62,9 +62,10 @@ export interface SwitchShowDeps {
 		episode: number,
 		row: string | null
 	) => Promise<boolean>;
-	/** Whether the page is on the player of `showId`, on the session
-	 *  `sessionId`: where {@link open} lands, unless a later navigation
-	 *  overtook it ($lib/play/play-url `landedOn`). */
+	/** Whether the player of `showId` opened on the session `sessionId`:
+	 *  where {@link open} lands, unless a later navigation overtook it,
+	 *  the route failed, or no play page rendered for the session
+	 *  ($lib/play/player-shown `playerOpened`). */
 	landed: (showId: string, sessionId: string) => boolean;
 	/** The episode `session` plays, asked for as `requested`: the number
 	 *  it has now, with the positions kept under the old one moved to it

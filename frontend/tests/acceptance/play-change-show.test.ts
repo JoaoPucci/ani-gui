@@ -898,8 +898,10 @@ describe('switching to the pick', () => {
 	});
 
 	it("records nothing, and leaves nothing for a later page, when the pick's play page threw as it rendered", async () => {
-		// The pick's play page threw as it rendered: the navigation lands
-		// on its player's URL with no error page, and no player opened.
+		// The pick's play page threw as it rendered. SvelteKit (2.59.1)
+		// leaves that navigation unsettled; this stub settles it where a
+		// router that did would: on its player's URL with no error page,
+		// and no player opened.
 		let marks = 0;
 		server.use(
 			http.post(`${API_BASE}/api/play/mark-watched`, () => {

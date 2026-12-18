@@ -316,8 +316,10 @@ describe('a Continue click records its watch once the player opened', () => {
 	});
 
 	it('records nothing when the play page threw as it rendered', async () => {
-		// The play page threw as it rendered: the navigation lands on the
-		// player's URL with no error page, and no player opened.
+		// The play page threw as it rendered. SvelteKit (2.59.1) leaves
+		// that navigation unsettled; this stub settles it where a router
+		// that did would: on the player's URL with no error page, and no
+		// player opened.
 		vi.mocked(goto).mockImplementationOnce(async (href) => landAt(href));
 		app = mount(HomePage, { target });
 		const stream = await clickAndHoldTheSession();

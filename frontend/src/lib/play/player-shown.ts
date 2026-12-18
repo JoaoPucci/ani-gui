@@ -2,13 +2,18 @@
  * The sessions a player page is on screen for.
  *
  * A play is recorded only once its player opened on it
- * ($lib/play/record-on-open). Landing on the player's URL is not enough
- * for that: a play page that throws while it renders leaves the URL
- * where the navigation put it, and SvelteKit sets no error for it. So
- * the play page says which session it shows once it has rendered
- * (`showPlayer`, from an effect, which runs only for a page that
- * rendered), and the page that opened the player asks
- * (`playerShows`) before it records.
+ * ($lib/play/record-on-open). Landing on the player's URL says only
+ * where the navigation put the page, not that the play page rendered
+ * there. Today a play page that throws while it renders records
+ * nothing because of the router: SvelteKit (2.59.1, with Svelte
+ * 5.55.5) leaves that navigation unsettled, so its `goto` never
+ * resolves. Nothing else would stop it: the URL is the player's by
+ * then, and with `kit.experimental.handleRenderingErrors` off, as this
+ * app has it, SvelteKit sets no error. So the play page says which
+ * session it shows once it has rendered (`showPlayer`, from an effect,
+ * which runs only for a page that rendered, and before the
+ * navigation's `goto` resolves), and the page that opened the player
+ * asks (`playerOpened`) before it records.
  */
 
 import { onPlayer } from './play-url';

@@ -13,7 +13,8 @@
  *  through and the page `landed` on that player. An open that rejects
  *  or throws records nothing; so does one that settled somewhere else —
  *  SvelteKit's `goto` resolves, too, when a later navigation overtook
- *  it. Whether the player opened. */
+ *  it. One that never settles records nothing either. Whether the
+ *  player opened. */
 export async function openThenRecord(
 	open: () => unknown,
 	landed: () => boolean,

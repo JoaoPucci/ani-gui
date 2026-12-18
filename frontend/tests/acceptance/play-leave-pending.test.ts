@@ -964,8 +964,9 @@ describe('play route — an episode switch records its watch once the player ope
 
 	it('records nothing when the play page threw as it rendered the episode', async () => {
 		// The play page threw as it rendered the episode switched to, and
-		// went: the navigation lands on the player's URL with no error
-		// page, and no player opened on the episode.
+		// went. SvelteKit (2.59.1) leaves that navigation unsettled; this
+		// stub settles it where a router that did would: on the player's
+		// URL with no error page, and no player opened on the episode.
 		vi.mocked(goto).mockImplementationOnce(async (href) => {
 			if (app) unmount(app);
 			app = null;

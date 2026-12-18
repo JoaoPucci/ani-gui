@@ -1326,9 +1326,11 @@
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
-		// Whether the page is on the player of the show, on the session
-		// the click resolved: a navigation a later one overtook settles
-		// elsewhere, and records nothing.
+		// Whether the player of the show opened on the session the click
+		// resolved: a navigation a later one overtook settles elsewhere,
+		// one whose route failed shows the error page, and one whose play
+		// page did not render for the session has none to report it; each
+		// records nothing.
 		landed: (id, sessionId) => playerOpened(page, resolve('/play/[id]', { id }), sessionId),
 		// Settles once the navigation settled, rejecting when it failed:
 		// the click records the watch only if it landed on the player.
