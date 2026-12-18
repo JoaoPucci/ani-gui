@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { playerShows, showPlayer } from './player-shown';
+import { playerOpened, playerShows, showPlayer } from './player-shown';
 
 describe('player-shown', () => {
 	it('shows a session while a page says so, and not after', () => {
@@ -48,5 +48,32 @@ describe('player-shown', () => {
 				for (const o of open) o.leave();
 			})
 		);
+	});
+});
+
+describe('playerOpened', () => {
+	const at = (href: string) => new URL(href, 'http://127.0.0.1:31337');
+	const player = { url: at('/play/42?session=s-1'), error: null };
+
+	it('is the player on the session, rendered for it', () => {
+		const gone = showPlayer('s-1');
+		expect(playerOpened(player, '/play/42', 's-1')).toBe(true);
+		gone();
+	});
+
+	it('is not the player when no play page rendered for the session', () => {
+		expect(playerOpened(player, '/play/42', 's-1')).toBe(false);
+		const other = showPlayer('s-2');
+		expect(playerOpened(player, '/play/42', 's-1')).toBe(false);
+		other();
+	});
+
+	it('is not the error page, nor another page, whatever rendered', () => {
+		const gone = showPlayer('s-1');
+		expect(
+			playerOpened({ ...player, error: { message: 'Internal Error' } }, '/play/42', 's-1')
+		).toBe(false);
+		expect(playerOpened({ url: at('/elsewhere'), error: null }, '/play/42', 's-1')).toBe(false);
+		gone();
 	});
 });

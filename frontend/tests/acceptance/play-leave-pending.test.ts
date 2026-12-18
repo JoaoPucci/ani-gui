@@ -55,6 +55,7 @@ vi.mock('$app/navigation', () => ({
 import { goto } from '$app/navigation';
 import { syncWatchedToTrackers } from '$lib/account/push-watched';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
+import { playerShows } from '../../src/lib/play/player-shown';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { playerVideo, playerVideoInSlot } from './player-video';
@@ -882,6 +883,22 @@ describe('play route — a failed switch away from a failed stream', () => {
 // a tile, Next, Previous, auto-play — resolves with the backend asked to
 // write no history (`record_later`), and the page records the watch,
 // and tells the trackers, once the navigation to the episode landed.
+describe('play route — the page says which session it shows', () => {
+	it('shows its session once it rendered, the next one after a switch, and none once it went', async () => {
+		useShowHandlers(() => new HttpResponse(null, { status: 204 }));
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		expect(playerShows('session-1')).toBe(true);
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-3', episode: '3', kind: 'mp4' });
+		await until(() => playerShows('session-3'), 'the session switched to');
+		expect(playerShows('session-1')).toBe(false);
+		unmount(app);
+		app = null;
+		expect(playerShows('session-3')).toBe(false);
+	});
+});
+
 describe('play route — an episode switch records its watch once the player opened', () => {
 	const switchStream = () =>
 		FakeEventSource.instances.find(
