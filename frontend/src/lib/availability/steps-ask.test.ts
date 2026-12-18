@@ -4,7 +4,15 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
-import { askedAgain, askSteps, ASKED_AGAIN_AFTER, bounded, STEPS_TIMEOUT_MS } from './steps-ask';
+import fc from 'fast-check';
+import {
+	askedAgain,
+	askSteps,
+	ASKED_AGAIN_AFTER,
+	bounded,
+	shaped,
+	STEPS_TIMEOUT_MS
+} from './steps-ask';
 import { fakeSteps } from '../../test/steps-fake';
 
 const api = vi.hoisted(() => ({
@@ -195,7 +203,52 @@ describe('bounded', () => {
 	});
 });
 
+describe('shaped', () => {
+	it('answers only one answer per ask, each naming where Continue goes, and fails anything else', async () => {
+		const answer = fc.record({ resume: fc.record({ episode: fc.nat(), open: fc.boolean() }) });
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 3 }),
+				fc.oneof(fc.jsonValue(), fc.array(fc.oneof(answer, fc.jsonValue()), { maxLength: 4 })),
+				async (n, said) => {
+					const asked = Array.from({ length: n }, (_, i) => ({ cap: 12, last_watched: i + 1 }));
+					const read = shaped(async () => said as unknown as Steps[]);
+					const whole =
+						Array.isArray(said) &&
+						said.length === n &&
+						said.every(
+							(one) =>
+								typeof one === 'object' &&
+								one !== null &&
+								typeof (one as { resume?: unknown }).resume === 'object' &&
+								(one as { resume?: unknown }).resume !== null
+						);
+					if (whole) expect(await read(asked)).toBe(said);
+					else await expect(read(asked)).rejects.toThrow();
+				}
+			)
+		);
+	});
+
+	it('hands the reader what it was handed', async () => {
+		const read = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const signal = new AbortController().signal;
+		await shaped(read)(asks, { signal });
+		expect(read).toHaveBeenCalledWith(asks, { signal });
+	});
+});
+
 describe('askSteps', () => {
+	it('fails an answer that names no Continue, without asking again', async () => {
+		try {
+			api.availabilitySteps.mockResolvedValue([{}] as unknown as Steps[]);
+			await expect(askSteps(asks)).rejects.toThrow();
+			expect(api.availabilitySteps).toHaveBeenCalledTimes(1);
+		} finally {
+			api.availabilitySteps.mockReset();
+		}
+	});
+
 	it('gives each ask of the steps route up once it has waited the bound', async () => {
 		const bound = new AbortController();
 		const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(bound.signal);
