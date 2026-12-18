@@ -409,10 +409,57 @@ describe('StepsBook', () => {
 			await book.settled();
 			expect(book.failed()).toBe(true);
 			expect(logged).toHaveBeenCalledTimes(1);
+			// An action while the reader still throws settles on nothing.
+			expect(await book.when('a')).toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(2);
 			// An action asks again, and is answered once the reader is.
 			throwing = false;
 			expect(await book.when('a')).toMatchObject({ resume: { episode: 6 } });
 			expect(book.failed()).toBe(false);
+			book.end();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('asks for a place the page moves to in the turns after an answer is drawn', async () => {
+		// A page reacts to the answer drawn a few turns on (an effect),
+		// and may hold a new place then: it is asked, not left out because
+		// the question just answered had not yet been put down.
+		for (let turns = 0; turns < 6; turns += 1) {
+			const { ask, asks } = gated();
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			asks[0].answer(true);
+			while (!book.of('a')) await Promise.resolve();
+			for (let t = 0; t < turns; t += 1) await Promise.resolve();
+			book.update({ a: watched(6) });
+			await vi.waitFor(() => expect(asks).toHaveLength(2));
+			book.end();
+		}
+	});
+
+	it('asks for the place the page moved to when the answer for the one it left throws, and says no failure for it', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const asks: { asks: StepsAsk[]; answer: (steps: unknown) => void }[] = [];
+			const ask = vi.fn(
+				(a: StepsAsk[]) =>
+					new Promise<Steps[]>((resolve) =>
+						asks.push({ asks: a, answer: (s) => resolve(s as Steps[]) })
+					)
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			book.update({ a: watched(6) });
+			// The answer for the place left cannot be kept.
+			asks[0].answer([null]);
+			await vi.waitFor(() => expect(asks).toHaveLength(2));
+			expect(asks[1].asks).toEqual([watched(6)]);
+			expect(book.failed()).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			asks[1].answer(fakeSteps(asks[1].asks));
+			expect(await book.when('a')).toMatchObject({ resume: { episode: 7 } });
 			book.end();
 		} finally {
 			logged.mockRestore();
