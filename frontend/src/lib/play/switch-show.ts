@@ -25,8 +25,10 @@
  * recorded once the player opened on the stream, and only then: the
  * resolve asks the backend to write no history (`record_later`), at a
  * click's priority. A stream that cannot
- * be had, or a player that cannot be opened on it, is a failed switch
- * that records nothing and leaves nothing for a later page: the
+ * be had, a player that cannot be opened on it, or a navigation that
+ * settled anywhere but on that player (a later one overtook it, or the
+ * route failed), is a failed switch that records nothing and leaves
+ * nothing for a later page: the
  * episode on screen goes on, and the caller says so. A viewer who left the player while
  * the stream was on its way is not taken back to it, and a switch that
  * failed after they left is abandoned, not failed: nothing is said or

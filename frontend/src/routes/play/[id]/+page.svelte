@@ -2950,7 +2950,8 @@
 			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
 			// Nothing replaced the stream on screen: its error stands —
-			// unless the navigation failed because the viewer went away.
+			// unless the navigation failed, or settled elsewhere, because the
+			// viewer went away.
 			if (!opened && owner.isCurrent()) playerError ??= errorBefore;
 		} finally {
 			switchBusy = false;
