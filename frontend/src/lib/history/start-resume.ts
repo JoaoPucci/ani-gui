@@ -11,13 +11,16 @@
  *   (an exact probed cap as-is; otherwise ONE interactive lookup;
  *   the last watched episode again when it was left part-way, stopped
  *   at the aired count, the schedule asked as busy goes on) → cap
- *   write-back → play resolution → watched + tracker fan-out
- *   (fire-and-forget) → navigate. Busy stays set on
+ *   write-back → play resolution (the backend asked to write no
+ *   history, `recordLater`) → navigate → once the navigation to the
+ *   player landed, watched + tracker fan-out (fire-and-forget). A play
+ *   is recorded only once its player opened. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
- *   reports through onFailure. A click whose navigation claim lapsed
- *   meanwhile (claimNavigation) neither navigates nor reports, and
- *   clears busy; one that lapsed before its play was asked for asks
- *   for none, and records nothing. One that lapsed while settings
+ *   reports through onFailure, and a navigation that fails clears it
+ *   and records nothing. A click whose navigation claim lapsed
+ *   meanwhile (claimNavigation) neither navigates, records nor reports,
+ *   and clears busy; one that lapsed before its play was asked for asks
+ *   for none. One that lapsed while settings
  *   loaded sends no cap lookup either, and one that lapsed by the time
  *   the row was read warms nothing. onFailure gets the claim, to ask
  *   once the failure is worded.
@@ -47,6 +50,9 @@ export interface ResumePlayArgs {
 	title: string;
 	episode: number;
 	mode: 'sub' | 'dub';
+	/** The backend is asked to write no history as the play resolves
+	 *  (`record_later`): its watch is recorded once the player opened. */
+	recordLater?: boolean;
 }
 
 export interface StartResumeDeps {
@@ -128,7 +134,7 @@ export interface StartResumeDeps {
 		episode: number,
 		guess?: boolean,
 		row?: string
-	) => void;
+	) => Promise<void>;
 	/** Claims navigation as the click starts ($lib/navigation/claims).
 	 *  A click whose claim lapsed while it worked — its page left, or a
 	 *  navigation away from it started — opens no player and shows no failure:
@@ -137,8 +143,8 @@ export interface StartResumeDeps {
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept. Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
-	/** Marks `episode` of `kitsuId` started — before the resolve, which
-	 *  records the watch. Omitted, nothing is marked. A local position
+	/** Marks `episode` of `kitsuId` started, before the resolve.
+	 *  Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is
 	 *  neither the history row nor a tracker, and removing the card
 	 *  forgets it (delete-controller.ts), by `row`, the clicked history
@@ -280,7 +286,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 		}
 		deps.markStarted?.(match.id, episode, line);
 		try {
-			const session = await deps.resolvePlay(args, (label) => deps.onProgress(label));
+			const session = await deps.resolvePlay({ ...args, recordLater: true }, (label) =>
+				deps.onProgress(label)
+			);
 			// The episode the session plays, which the request may have
 			// named by a number it no longer carries.
 			const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
@@ -290,6 +298,27 @@ export function makeStartResume(deps: StartResumeDeps): (
 			// A play the backend kept off its line, which records another
 			// show, records nothing there either.
 			const binds = guessBinds(guess, session) && session.line_kept !== true;
+			// The viewer moved on while the session was on its way: a player
+			// opened now would pull them away from wherever they went, and a
+			// play whose player never opened is not recorded.
+			if (!stillHere()) {
+				deps.onProgress(null);
+				deps.onBusy(null);
+				return;
+			}
+			// Recorded only once the player opened on it: a navigation that
+			// fails leaves the history, and the trackers, as they were.
+			const opened = await Promise.resolve()
+				.then(() => deps.navigateToSession(match.id, session, played, guess, line))
+				.then(
+					() => true,
+					() => false
+				);
+			if (!opened) {
+				deps.onProgress(null);
+				deps.onBusy(null);
+				return;
+			}
 			// Marked as the episode played: a resolve the request named by a
 			// former tag is kept under it.
 			void deps.markWatched({ ...args, episode: played, guess: !binds }).catch(() => {});
@@ -299,15 +328,6 @@ export function makeStartResume(deps: StartResumeDeps): (
 			if (binds && !session.episode_unverified) {
 				void deps.syncTrackers(match.id, played, seriesTotal, seriesFinished).catch(() => {});
 			}
-			// The viewer moved on while the session was on its way: the
-			// watch is still theirs, but a player opened now would pull
-			// them away from wherever they went.
-			if (!stillHere()) {
-				deps.onProgress(null);
-				deps.onBusy(null);
-				return;
-			}
-			deps.navigateToSession(match.id, session, played, guess, line);
 		} catch (e) {
 			deps.onProgress(null);
 			// A failure about a page the viewer has moved on from says

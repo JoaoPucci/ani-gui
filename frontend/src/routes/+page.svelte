@@ -1308,7 +1308,9 @@
 				approximate: r?.episode_count_approximate === true
 			})),
 		resolvePlay: (a, onProgress) => {
-			const args = playArgsFor(a);
+			// The backend writes no history as it resolves: the watch is
+			// recorded once the player opened ($lib/history/start-resume).
+			const args = { ...playArgsFor(a), record_later: a.recordLater === true };
 			return getOrFire(
 				makeKey(a.match.id, a.episode, a.mode, args.version, a.row, args.caption, a.cardRow),
 				(emit, signal) => playStream(args, emit, signal),
@@ -1320,17 +1322,18 @@
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
-		navigateToSession: (id, session, ep, guess, row) => {
+		// Settles once the navigation to the player landed, rejecting when
+		// it failed: the click records the watch only then.
+		navigateToSession: (id, session, ep, guess, row) =>
 			/* eslint-disable svelte/no-navigation-without-resolve */
-			void goto(
+			goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
 						withGuess(buildPlayQuery(session as CreateSessionResponse, ep), guess === true),
 						row ?? null
 					)
-			);
-			/* eslint-enable svelte/no-navigation-without-resolve */
-		}
+			)
+		/* eslint-enable svelte/no-navigation-without-resolve */
 	});
 
 	// Hero framing preferences — see $lib/hero/prefs. A choice made in
