@@ -578,4 +578,87 @@ describe('rowWorthRetrying', () => {
 
 		expect(refined).toEqual([['e1', 4]]);
 	});
+
+	it('goes on with the other rows, and asks a row again, when publishing its cap throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { fetchAvailability, probes } = answers(exact(12));
+			const refined: [string, number][] = [];
+			let throwing = true;
+			await expect(
+				retryApproximateCaps([row('a'), row('b')], {
+					fetchAvailability,
+					mode: 'sub',
+					wait: clockless,
+					onRefined: (id, count) => {
+						if (id === 'a' && throwing) {
+							throwing = false;
+							throw new Error('page gone');
+						}
+						refined.push([id, count]);
+					}
+				})
+			).resolves.toBeUndefined();
+			expect(refined).toEqual([
+				['b', 12],
+				['a', 12]
+			]);
+			expect(probes).toEqual(['a', 'b', 'a']);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('asks a row it cannot tell is settled, going on, when the check throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { fetchAvailability } = answers(exact(12));
+			const refined: string[] = [];
+			await expect(
+				retryApproximateCaps([row('a')], {
+					fetchAvailability,
+					mode: 'sub',
+					wait: clockless,
+					shouldRetry: () => {
+						throw new Error('history unreadable');
+					},
+					onRefined: (id) => refined.push(id)
+				})
+			).resolves.toBeUndefined();
+			expect(refined).toEqual(['a']);
+			expect(logged).toHaveBeenCalled();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('goes on, and ends, when the cancellation check or the wait throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			for (const broken of ['cancelled', 'wait'] as const) {
+				logged.mockClear();
+				const { fetchAvailability } = answers(stillApproximate(13), exact(12));
+				const refined: string[] = [];
+				await expect(
+					retryApproximateCaps([row('a')], {
+						fetchAvailability,
+						mode: 'sub',
+						wait: broken === 'wait' ? () => Promise.reject(new Error('timer gone')) : clockless,
+						cancelled:
+							broken === 'cancelled'
+								? () => {
+										throw new Error('route unreadable');
+									}
+								: undefined,
+						onRefined: (id) => refined.push(id)
+					})
+				).resolves.toBeUndefined();
+				expect(refined).toEqual(['a']);
+				expect(logged).toHaveBeenCalled();
+			}
+		} finally {
+			logged.mockRestore();
+		}
+	});
 });

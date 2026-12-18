@@ -297,6 +297,25 @@ describe('refetchOnRefill', () => {
 		expect(apply).toHaveBeenCalledWith('filled');
 	});
 
+	it('settles, saying why once, when applying the refetch throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const apply = vi.fn(() => {
+				throw new Error('page gone');
+			});
+			await expect(
+				refetchOnRefill(
+					{ data: 'empty', refills: [1] },
+					{ waiter: landedWaiter(true), refetch: async () => 'filled', apply }
+				)
+			).resolves.toBeUndefined();
+			expect(apply).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('does nothing for a read that waits on no refill', async () => {
 		const refetch = vi.fn(async () => 'x');
 		const apply = vi.fn();
