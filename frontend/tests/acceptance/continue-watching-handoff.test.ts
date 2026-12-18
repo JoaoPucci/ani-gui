@@ -163,6 +163,9 @@ interface Scenario {
 	named?: Record<string, ReturnType<typeof row>>;
 	/** The resume lookup fails: the hand-off reads answer as the backend does then. */
 	namedFails?: boolean;
+	/** The first show is a film, as Kitsu reads it: its subtype `movie`
+	 *  and the episode count Kitsu gives it (none: null). */
+	firstFilm?: { episodes: number | null };
 }
 
 /**
@@ -214,7 +217,10 @@ function mountHome(s: Scenario) {
 				);
 			}),
 			http.get(`${API_BASE}/api/kitsu/anime/10`, () =>
-				HttpResponse.json<KitsuAnimeRef>(kitsuRef('10', FIRST, 13))
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef('10', FIRST, 13),
+					...(s.firstFilm ? { subtype: 'movie', episode_count: s.firstFilm.episodes } : {})
+				})
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/20`, () =>
 				HttpResponse.json<KitsuAnimeRef>(kitsuRef('20', SECOND, 13))
@@ -509,6 +515,17 @@ describe('Continue Watching after a finale', () => {
 		await new Promise((r) => setTimeout(r, 50));
 		expect(handoffTo('20')).toBeNull();
 	});
+
+	// A film is one video: played through, it has ended, though Kitsu
+	// counts it as three episodes, or gives it no count at all.
+	for (const episodes of [3, null]) {
+		it(`moves a film Kitsu counts as ${episodes ?? 'nothing'} on once it is played through`, async () => {
+			const asked = mountHome({ history: [row('1')], firstFilm: { episodes }, probedCap: 1 });
+			await until(() => handoffTo('20') !== null, 'the card to move on to the next show');
+			expect(resumeFor(FIRST)).toBeNull();
+			expect(asked).toContain('10');
+		});
+	}
 
 	it('moves on in the default order when the settings cannot be read', async () => {
 		mountHome({

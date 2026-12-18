@@ -9,7 +9,9 @@ use super::chain_end::{chain_end_card, player_up_next, ChainEndCard, Finale, Pla
 use super::fixtures::{payload, run};
 use super::run::run_of;
 use super::strategies::franchise_arb;
-use super::up_next::{finale_card, is_finale, up_next_for, FinaleCard, FinaleSelf, UpNext};
+use super::up_next::{
+    finale_card, is_finale, single_video, up_next_for, FinaleCard, FinaleSelf, UpNext,
+};
 use super::{Chain, EntryProgress, Franchise, HistoryRow, WatchEntry, WatchOrder};
 
 use WatchOrder::{Linked, Released};
@@ -40,6 +42,16 @@ fn finished(episodes: Option<u32>) -> FinaleSelf {
     FinaleSelf {
         status: Some("finished".into()),
         episodes,
+        single_video: false,
+    }
+}
+
+/// A finished entry the player treats as a single video, `episodes`
+/// long as Kitsu counts it.
+fn single(episodes: Option<u32>) -> FinaleSelf {
+    FinaleSelf {
+        single_video: true,
+        ..finished(episodes)
     }
 }
 
@@ -73,6 +85,39 @@ fn is_finale_is_the_last_episode_of_an_entry_that_has_finished_airing() {
 }
 
 #[test]
+fn is_finale_is_the_end_of_a_finished_single_video_whatever_kitsu_counts() {
+    // The player takes no step from a single video: its end is the
+    // entry's, at any count Kitsu gives it, or none.
+    for episodes in [Some(1), Some(3), None] {
+        assert!(is_finale(&single(episodes), 1.0), "{episodes:?}");
+    }
+    let airing = FinaleSelf {
+        status: Some("current".into()),
+        ..single(Some(3))
+    };
+    assert!(!is_finale(&airing, 1.0));
+}
+
+#[test]
+fn single_video_is_a_film_or_a_finished_entry_one_episode_long() {
+    assert!(single_video(Some("movie"), Some(3), Some("finished")));
+    assert!(single_video(Some("movie"), None, None));
+    assert!(single_video(Some("movie"), Some(1), Some("current")));
+    assert!(single_video(Some("OVA"), Some(1), Some("finished")));
+    assert!(single_video(None, Some(1), Some("finished")));
+    assert!(!single_video(Some("OVA"), Some(1), Some("current")));
+    assert!(!single_video(Some("TV"), Some(12), Some("finished")));
+    assert!(!single_video(Some("special"), None, Some("finished")));
+}
+
+#[test]
+fn finale_card_names_the_next_entry_at_the_end_of_a_single_video_kitsu_counts_as_several() {
+    let got = card("bleach", "43078", Linked, 1.0, Some(&single(Some(13)))).expect("a card");
+    assert!(matches!(got.up_next, UpNext::One { entry } if entry.id == "46903"));
+    assert!(card("bleach", "43078", Linked, 1.0, Some(&single(None))).is_some());
+}
+
+#[test]
 fn is_finale_has_no_finale_while_the_entry_airs_or_with_no_episode_count() {
     for status in [
         Some("current"),
@@ -84,6 +129,7 @@ fn is_finale_has_no_finale_while_the_entry_airs_or_with_no_episode_count() {
         let own = FinaleSelf {
             status: status.map(Into::into),
             episodes: Some(12),
+            single_video: false,
         };
         assert!(!is_finale(&own, 12.0));
     }
@@ -174,6 +220,7 @@ fn finale_card_decides_the_finale_by_the_players_own_reading_when_it_has_one() {
     let airing = FinaleSelf {
         status: Some("current".into()),
         episodes: Some(14),
+        single_video: false,
     };
     assert!(card("jojo", "46598", Linked, 14.0, Some(&airing)).is_none());
 }
@@ -311,6 +358,7 @@ fn offers_no_franchise_card_where_the_card_names_a_next_title_or_short_of_the_fi
     let unfinished = FinaleSelf {
         status: Some("current".into()),
         episodes: Some(1),
+        single_video: false,
     };
     assert_eq!(end(&chain_data("11", false), Some(&unfinished)), None);
 }
@@ -351,6 +399,7 @@ fn shows_one_card_the_next_title_where_the_finale_names_one_else_the_franchise()
     let unfinished = FinaleSelf {
         status: Some("current".into()),
         episodes: Some(1),
+        single_video: false,
     };
     assert_eq!(
         player_up_next(&f, &[], at("11", Linked, Some(&unfinished))),
@@ -364,18 +413,31 @@ fn order() -> BoxedStrategy<WatchOrder> {
 
 proptest! {
     #[test]
-    fn is_finale_holds_from_the_last_episode_on_and_only_for_a_finished_entry_with_a_count(
+    fn is_finale_holds_for_a_finished_entry_from_its_last_episode_on_or_anywhere_in_a_single_video(
         status in prop::option::of(prop::sample::select(&["finished", "current", "tba"][..])),
         episodes in prop::option::of(1u32..=400),
+        single_video in any::<bool>(),
         episode in 0.0f64..500.0,
         later in 0.0f64..50.0,
     ) {
-        let own = FinaleSelf { status: status.map(Into::into), episodes };
+        let own = FinaleSelf { status: status.map(Into::into), episodes, single_video };
         let got = is_finale(&own, episode);
-        prop_assert_eq!(got, status == Some("finished") && episodes.is_some_and(|n| episode >= f64::from(n)));
+        let at_end = single_video || episodes.is_some_and(|n| episode >= f64::from(n));
+        prop_assert_eq!(got, status == Some("finished") && at_end);
         if got {
             prop_assert!(is_finale(&own, episode + later));
         }
+    }
+
+    #[test]
+    fn single_video_is_any_film_or_a_finished_entry_kitsu_counts_as_one_episode(
+        subtype in prop::option::of(prop::sample::select(&["movie", "TV", "OVA", "ONA", "special", "music"][..])),
+        episodes in prop::option::of(0u32..=40),
+        status in prop::option::of(prop::sample::select(&["finished", "current", "upcoming", "tba"][..])),
+    ) {
+        let got = single_video(subtype, episodes, status);
+        let one_episode_done = episodes == Some(1) && status == Some("finished");
+        prop_assert_eq!(got, subtype == Some("movie") || one_episode_done);
     }
 
     #[test]
@@ -389,7 +451,7 @@ proptest! {
         )),
     ) {
         let id = franchise.anchor.clone();
-        let own = reading.map(|(status, episodes)| FinaleSelf { status: status.map(Into::into), episodes });
+        let own = reading.map(|(status, episodes)| FinaleSelf { status: status.map(Into::into), episodes, single_video: false });
         let episode = f64::from(episode);
         let Some(got) = finale_card(&franchise, &[], &id, order, TODAY, episode, own.as_ref()) else { return Ok(()) };
         let r = run_of(&franchise).expect("a run");

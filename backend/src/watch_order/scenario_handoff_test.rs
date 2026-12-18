@@ -102,6 +102,34 @@ fn shown(view: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// The rail's answer for one played-through row of First Night read as a
+/// film Kitsu counts as `count` episodes, as Home sends it.
+fn film_rail(count: Value) -> Value {
+    let req = json!({
+        "rows": [{
+            "row_id": "p-first",
+            "matched": { "id": "10", "status": "finished", "episode_count": count, "subtype": "movie" },
+            "ep_no": "1",
+            "playable_count": 1,
+            "left_part_way": false,
+        }],
+        "history": [{ "id": "p-first", "kitsu_id": "10" }],
+        "matches": {},
+        "series": {},
+    });
+    let req: RailRequest = serde_json::from_value(req).expect("a rail request");
+    serde_json::to_value(rail_view(&req)).expect("a rail view")
+}
+
+#[test]
+fn a_film_played_through_asks_for_its_series_whatever_kitsu_counts() {
+    // What "moves a film Kitsu counts as … on once it is played through"
+    // sends: a film has ended once its one video has.
+    for count in [json!(3), Value::Null] {
+        assert_eq!(film_rail(count.clone())["asks"]["p-first"], "10", "{count}");
+    }
+}
+
 // ---- the hand-off route ------------------------------------------------
 
 #[test]

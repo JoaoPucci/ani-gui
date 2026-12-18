@@ -366,6 +366,32 @@ async fn the_up_next_route_names_what_follows_the_finale_and_nothing_before_it()
 }
 
 #[tokio::test]
+async fn the_up_next_route_reads_a_finished_film_as_ending_wherever_it_ends() {
+    // The player's own Kitsu detail reads the TV run as a film it counts
+    // as 26 episodes: a single video, whose finale is its end.
+    let td = tempfile::tempdir().expect("td");
+    let state = jojo(&td);
+    seed_detail(
+        &state,
+        "7158",
+        "JoJo no Kimyou na Bouken (TV)",
+        "movie",
+        "2012-10-06",
+        26,
+    );
+    let router = router(state);
+    let (_, got) = call(
+        &router,
+        "POST",
+        "/api/watch-order/7158/up-next",
+        json!({ "today": TODAY, "episode": 1 }),
+    )
+    .await;
+    assert_eq!(got["card"]["kind"], "entry");
+    assert_eq!(got["card"]["card"]["entry"]["id"], "8063");
+}
+
+#[tokio::test]
 async fn the_handoff_route_moves_on_unless_a_row_resumes_the_next_entry() {
     let td = tempfile::tempdir().expect("td");
     let state = jojo(&td);
