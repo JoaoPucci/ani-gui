@@ -945,6 +945,23 @@ describe('play route — an episode switch records its watch once the player ope
 		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
 	});
 
+	it('records nothing when the play page threw as it rendered the episode', async () => {
+		// The play page threw as it rendered the episode switched to, and
+		// went: the navigation lands on the player's URL with no error
+		// page, and no player opened on the episode.
+		vi.mocked(goto).mockImplementationOnce(async (href) => {
+			if (app) unmount(app);
+			app = null;
+			landAt(href);
+		});
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+
 	it('records nothing when the player route failed and its error page shows', async () => {
 		// SvelteKit renders its error page at the player's URL when the
 		// route fails: the navigation lands there, and no player opened.

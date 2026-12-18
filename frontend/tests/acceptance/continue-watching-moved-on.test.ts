@@ -17,6 +17,7 @@ import {
 	forgetNavigationListeners,
 	landAt,
 	landOnErrorAt,
+	openPlayerAt,
 	startNavigation,
 	startQueryNavigation
 } from './navigation';
@@ -45,7 +46,7 @@ vi.mock('$lib/history/start-resume', async (importOriginal) => {
 	return { ...real, makeStartResume };
 });
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async (href: string | URL) => landAt(href)),
+	goto: vi.fn(async (href: string | URL) => openPlayerAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -271,7 +272,7 @@ describe('a Continue click records its watch once the player opened', () => {
 			(href) =>
 				new Promise<void>((r) => {
 					land = () => {
-						landAt(href);
+						openPlayerAt(href);
 						r();
 					};
 				})
@@ -305,6 +306,19 @@ describe('a Continue click records its watch once the player opened', () => {
 		// SvelteKit's goto resolves, too, when a later navigation overtook
 		// it: the page is somewhere else, and the player never opened.
 		vi.mocked(goto).mockImplementationOnce(async () => landAt('/elsewhere'));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+	});
+
+	it('records nothing when the play page threw as it rendered', async () => {
+		// The play page threw as it rendered: the navigation lands on the
+		// player's URL with no error page, and no player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landAt(href));
 		app = mount(HomePage, { target });
 		const stream = await clickAndHoldTheSession();
 

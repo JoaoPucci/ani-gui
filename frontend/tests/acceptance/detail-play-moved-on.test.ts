@@ -17,6 +17,7 @@ import {
 	forgetNavigationListeners,
 	landAt,
 	landOnErrorAt,
+	openPlayerAt,
 	startNavigation,
 	startQueryNavigation
 } from './navigation';
@@ -39,7 +40,7 @@ vi.mock('$lib/account/push-watched', async (importOriginal) => ({
 	syncWatchedToTrackers: vi.fn(async () => {})
 }));
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async (href: string | URL) => landAt(href)),
+	goto: vi.fn(async (href: string | URL) => openPlayerAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -83,7 +84,7 @@ beforeEach(() => {
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
 	vi.mocked(goto).mockReset();
-	vi.mocked(goto).mockImplementation(async (href) => landAt(href));
+	vi.mocked(goto).mockImplementation(async (href) => openPlayerAt(href));
 	vi.mocked(syncWatchedToTrackers).mockClear();
 	marked = 0;
 	markedEpisodes = [];
@@ -292,7 +293,7 @@ describe('detail route — a play records its watch once the player opened', () 
 			(href) =>
 				new Promise<void>((r) => {
 					land = () => {
-						landAt(href);
+						openPlayerAt(href);
 						r();
 					};
 				})
@@ -334,6 +335,18 @@ describe('detail route — a play records its watch once the player opened', () 
 		// SvelteKit's goto resolves, too, when a later navigation overtook
 		// it: the page is somewhere else, and the player never opened.
 		vi.mocked(goto).mockImplementationOnce(async () => landAt('/elsewhere'));
+		const release = await clickHeld();
+		release();
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+
+	it('records nothing when the play page threw as it rendered', async () => {
+		// The play page threw as it rendered: the navigation lands on the
+		// player's URL with no error page, and no player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landAt(href));
 		const release = await clickHeld();
 		release();
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
