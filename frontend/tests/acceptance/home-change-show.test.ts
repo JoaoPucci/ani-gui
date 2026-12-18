@@ -653,7 +653,8 @@ describe('a card whose row moved on, read again by a link of another card', () =
 										id: `gintama-${n}`,
 										number: n,
 										relative_number: n,
-										canonical_title: `Gintama Episode Title ${n}`
+										canonical_title: `Gintama Episode Title ${n}`,
+										thumbnail: { original: `https://t/gintama-${n}.jpg` }
 									})
 								)
 							: []
@@ -665,8 +666,8 @@ describe('a card whose row moved on, read again by a link of another card', () =
 			await openHome();
 			await until(() => titled(6), "Gintama's episode 6 by its title");
 			// A watch of Gintama's episode 7 lands after Home read its
-			// history: a resume's mark, written as the player opened, with
-			// the viewer straight back on Home.
+			// history: a card's play, still resolving as the viewer left
+			// Home and came back, marks its episode once it resolves.
 			backend.rows = backend.rows.map((r) => (r.id === KNOWN ? { ...r, ep_no: '7' } : r));
 			pill(JOJO_CARD)!.click();
 			await until(() => dialog()?.open === true, 'the picker');
@@ -675,6 +676,13 @@ describe('a card whose row moved on, read again by a link of another card', () =
 			// Its episode's title and still are read for the episode it
 			// offers now.
 			await until(() => titled(8), "Gintama's episode 8 by its title");
+			await until(
+				() =>
+					(cell(KNOWN)?.querySelector('.resume-poster img')?.getAttribute('src') ?? '').includes(
+						encodeURIComponent('https://t/gintama-8.jpg')
+					),
+				"Gintama's episode 8 still"
+			);
 		});
 	}
 });

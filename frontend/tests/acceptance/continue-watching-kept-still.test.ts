@@ -131,6 +131,7 @@ for (const on of [false, true]) {
 			const shows = ['Show Alpha', 'Show Beta'];
 			// Each request's number of asks, once the cards gave up.
 			let window: number[] | null = null;
+			let failing = true;
 			server.use(
 				...homeHandlers(
 					{
@@ -153,10 +154,17 @@ for (const on of [false, true]) {
 								})
 							)
 						),
+						// Each show's episode 4, by a title of its own.
+						http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ params }) =>
+							HttpResponse.json<KitsuEpisode[]>([
+								{ ...episode(4), canonical_title: `${shows[Number(params.id) - 1]} four` }
+							])
+						),
 						http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 							const body = (await request.json()) as StepsAsks;
 							window?.push(body.asks.length);
-							return errorAnswer(500);
+							if (failing) return errorAnswer(500);
+							return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
 						})
 					]
 				)
@@ -177,6 +185,19 @@ for (const on of [false, true]) {
 			// one question for all of them, and the two cards' own.
 			expect(window.length).toBeGreaterThan(0);
 			expect(window.filter((n) => n !== 2)).toEqual([]);
+			// The cards' own questions were among them: once the backend
+			// answers, each card reads its episode's title.
+			failing = false;
+			await until(
+				() =>
+					shows.every((show) =>
+						Array.from(target.querySelectorAll('button.resume-card')).some((b) =>
+							(b.textContent ?? '').includes(`${show} four`)
+						)
+					),
+				"each card's episode 4 by its title",
+				10_000
+			);
 		});
 	});
 
