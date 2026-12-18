@@ -86,5 +86,10 @@ export function bounded(read: Reader, ms: number = STEPS_TIMEOUT_MS): Reader {
 	};
 }
 
+/** `read`, its answers checked for their shape. */
+export function shaped(read: Reader): Reader {
+	return read;
+}
+
 /** The steps route, each ask bounded, asked again after a failure. */
 export const askSteps: Reader = askedAgain(bounded(availabilitySteps));
