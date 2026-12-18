@@ -50,6 +50,21 @@ describe('openThenRecord', () => {
 		expect(asked).not.toHaveBeenCalled();
 	});
 
+	it('records nothing while the navigation to the player never settles', async () => {
+		// SvelteKit leaves a navigation unsettled when the play page throws
+		// as it renders: its goto never resolves.
+		const record = vi.fn();
+		const asked = vi.fn(landed);
+		let settled = false;
+		void openThenRecord(() => new Promise<void>(() => {}), asked, record).then(() => {
+			settled = true;
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(settled).toBe(false);
+		expect(asked).not.toHaveBeenCalled();
+		expect(record).not.toHaveBeenCalled();
+	});
+
 	it('records nothing when opening the player throws', async () => {
 		const record = vi.fn();
 		const open = () => {

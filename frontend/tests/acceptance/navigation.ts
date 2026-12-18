@@ -10,7 +10,7 @@
 // The navigation carries `from` and `to` as SvelteKit's does: `from`
 // is the URL on screen, as the page-state stub holds it.
 
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { beforeNavigate } from '$app/navigation';
 import { showPlayer } from '$lib/play/player-shown';
 import { page, setPageError, setUrl } from './page-state.svelte';
@@ -58,6 +58,10 @@ function leaveStubPlayer(): void {
 	stubPlayer?.();
 	stubPlayer = null;
 }
+
+// A scenario's stand-in play page goes with it, so the next scenario
+// starts with none on screen.
+afterEach(leaveStubPlayer);
 
 /** Point the page stub where a `goto` to the player at `href` lands, with
  *  the play page on screen for its session, as it reports once it has
