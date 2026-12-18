@@ -2799,8 +2799,8 @@
 			kitsuId: as.kitsuId,
 			guessRow: as.guessRow,
 			cardRow: as.cardRow,
-			// The guess, apart from the page's id: the resolve records it on
-			// the card's row when the switch lands on that row's listing.
+			// The guess, apart from the page's id: the watch's record carries it
+			// onto the card's row when the switch lands on that row's listing.
 			guessId: as.guessId
 		});
 		// The episode is marked started as it is chosen; its watch is

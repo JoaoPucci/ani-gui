@@ -771,9 +771,10 @@
 			)
 			.then(([h, watchedAt]) => {
 				// Continue Watching ordering: stamped rows on top,
-				// most recently watched first. Rows that resolved but
-				// never reached mark-watched carry no stamp and fall
-				// to the bottom in original file order. The
+				// most recently watched first. Rows with no stamp (a
+				// failed stamp write, or a row an older version wrote
+				// as its play resolved) fall to the bottom in original
+				// file order. The
 				// watched-at endpoint never throws — its catch above
 				// degrades to "treat everything as unstamped," which
 				// just preserves file order for everyone.

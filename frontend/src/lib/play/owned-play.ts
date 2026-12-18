@@ -152,9 +152,9 @@ export function playMode(config: { mode: string } | null | undefined): 'sub' | '
 	return config?.mode === 'dub' ? 'dub' : 'sub';
 }
 
-/** Record a played episode for the clicked show: stamp Continue
- *  Watching (the click may have reused a prefetch, which stamps
- *  nothing; the backend op is idempotent), and mirror the progress to
+/** Record a played episode for the clicked show, once its player
+ *  opened: its watch (mark-watched, the one write of a play resolved
+ *  with `record_later` or reusing a warm), and mirror the progress to
  *  the connected trackers unless the match was a guess whose play did
  *  not land on the card's own listing (`mirror`, from `playedRecord`) or
  *  the episode is one the session could not verify (`unverified`): a

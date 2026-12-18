@@ -130,7 +130,8 @@ pub struct PlayArgs {
     pub guess_row: Option<String>,
     /// The Kitsu id a guessed Continue card guessed for its row, sent
     /// with [`Self::guess_row`] in place of [`Self::kitsu_id`]: the
-    /// play's resolve records it on the row only when the play lands on
+    /// play's record — its resolve's, or the mark-watched of a play
+    /// recorded later — puts it on the row only when the play lands on
     /// that row's own listing ([`Self::resolve_kitsu_id`]). It is never
     /// the play's page — no availability stamp, page record or watch
     /// reads it. `None` for every other play; a value that is not an id

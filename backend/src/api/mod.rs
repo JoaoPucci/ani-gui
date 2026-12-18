@@ -824,11 +824,11 @@ async fn post_play_external(
     Ok(StatusCode::ACCEPTED)
 }
 
-/// Stamp Continue Watching for the just-clicked episode. Frontend
-/// calls this after a click resolves a play, regardless of whether
-/// the play came from cache or a fresh resolve — covers the
-/// `getOrFire` reuse case where the click subscribes to an in-flight
-/// prefetch promise (so the backend never saw `prefetch=false`).
+/// Record the watch of a play the renderer's player opened on. The
+/// renderer resolves such a play with `record_later`, or reuses a warm,
+/// and neither writes history, so this is the one write of its watch:
+/// sent once the navigation to the player settled without failing,
+/// naming the episode the play's resolution was kept under.
 ///
 /// Idempotent: looks up the cache row, writes a history line keyed
 /// on the cached `show_id`, and (when `args.kitsu_id` is supplied)

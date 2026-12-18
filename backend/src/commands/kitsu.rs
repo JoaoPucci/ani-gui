@@ -951,10 +951,10 @@ async fn first_kitsu_match(
 /// Cache-key prefix for the per-show last-watched timestamp. Stamped
 /// on every GUI-driven `mark-watched` call; the home-page Continue
 /// Watching strip sorts by it descending so the user's most recent
-/// play surfaces first regardless of file position. A play that
-/// resolved and never reached mark-watched — the user left before it
-/// fired — has no stamp, so its row falls to the bottom of the strip
-/// (still rendered, just demoted).
+/// play surfaces first regardless of file position. A row with no
+/// stamp — its stamp write failed, or an older version wrote it as the
+/// stream resolved for a play that never reached mark-watched — falls
+/// to the bottom of the strip (still rendered, just demoted).
 const WATCHED_AT_PREFIX: &str = crate::cache::families::WATCHED_AT;
 
 pub(crate) fn watched_at_key(show_id: &str) -> String {
@@ -2173,12 +2173,12 @@ mod tests {
     // most-recently-watched-first we record a per-show_id wall-clock
     // millis timestamp beside it.
     //
-    // A row and its stamp are written by different requests. The row
-    // goes in when the stream resolves; the stamp is written by the
-    // click-side mark-watched handler. So an unstamped row is one that
-    // resolved and never reached mark-watched — the user left before it
-    // fired — or one whose stamp write failed, which is logged and
-    // swallowed because the play itself succeeded.
+    // A play's row and its stamp are written together, once its player
+    // opened: by mark-watched, or by a handoff once its player started.
+    // So an unstamped row is one whose stamp write failed, which is
+    // logged and swallowed because the play itself succeeded, or one an
+    // older version wrote as the stream resolved for a play that never
+    // reached mark-watched.
     //
     // Not the CLI: its history is a different file and nothing imports
     // from it, so no CLI play can reach this ordering at all.

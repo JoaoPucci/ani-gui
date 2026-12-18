@@ -284,10 +284,9 @@ pub(crate) async fn record_watch_requested_at(
 /// ([`crate::history::guard`]).
 ///
 /// `kitsu_id` is the Kitsu id the play may record: the row carries it
-/// now when the cache alone accepts it ([`resolved_id`]), so a play
-/// whose watch is never recorded — the window closed before
-/// mark-watched — still names its show. Otherwise the row keeps the id
-/// it had, and the watch settles it.
+/// now when the cache alone accepts it ([`resolved_id`]), so the row
+/// names its show whether or not a mark-watched follows. Otherwise the
+/// row keeps the id it had, and the watch settles it.
 ///
 /// `then` runs in the guard's step once the row is written, and only
 /// then: what is settled with the row — the card note — is settled
