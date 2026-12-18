@@ -18,8 +18,8 @@
 
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import { AskedLater } from '$lib/availability/steps-later';
 import { resumeCap } from '$lib/detail/episode-caps';
+import { askedTogether } from './asked-together';
 import { continueAsk } from './continue-ask';
 import { stepsCapOf } from './resume-asks';
 import { rowTarget, type RowTarget } from './row-target';
@@ -83,40 +83,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	const again = new Map<string, () => void>();
 	// The failed asks are asked again together, on one set of pauses:
 	// each pause asks every row then failed, in one request.
-	let batch: { ask: StepsAsk; answer: (episode: number | undefined) => void }[] | null = null;
-	const askAgain = () => {
-		batch = [];
-		for (const retry of [...again.values()]) {
-			// A row whose ask cannot be made is not asked; the others are.
-			try {
-				retry();
-			} catch {
-				continue;
-			}
-		}
-		const asked = batch;
-		batch = null;
-		// Nothing failing is left to ask: the pauses start again.
-		if (asked.length === 0) return later?.settled(false);
-		void deps.steps(asked.map((a) => a.ask)).then(
-			(answers) => asked.forEach((a, i) => a.answer(answers[i]?.resume.episode)),
-			() => asked.forEach((a) => a.answer(undefined))
-		);
-	};
-	let later: AskedLater | null = null;
-	const laterFor = (signal: AbortSignal): AskedLater =>
-		(later ??= new AskedLater(askAgain, signal));
-	// One ask's episode: in the pause's request while one is being made.
-	const send = (ask: StepsAsk): Promise<number | undefined> => {
-		if (batch) {
-			const joined = batch;
-			return new Promise((answer) => joined.push({ ask, answer }));
-		}
-		return deps.steps([ask]).then(
-			(answers) => answers[0]?.resume.episode,
-			() => undefined
-		);
-	};
+	const together = askedTogether(deps.steps, () => [...again.values()], deps.signal);
 	const ask = (
 		entryId: string,
 		entry: Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>,
@@ -134,28 +101,28 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		);
 		const call = ++calls;
 		latest.set(entryId, call);
-		void send(
-			continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf)
-		).then((nextEpisode) => {
-			if ((answered.get(entryId) ?? 0) > call) return;
-			answered.set(entryId, call);
-			// Failed, it is asked again later while it stays the row's
-			// latest ask; answered, nothing is.
-			if (nextEpisode === undefined)
-				again.set(entryId, () => {
-					if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
-					// The row as the page reads it now: read again after a
-					// link elsewhere, it is a new object, perhaps further on.
-					// Linked to another show, it is that show's match that fires it.
-					const now = deps.historyById ? deps.historyById.get(entryId) : entry;
-					if (now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
-						ask(entryId, now, match, playableCount, then);
-				});
-			else again.delete(entryId);
-			if (deps.signal) laterFor(deps.signal).settled(nextEpisode === undefined);
-			if (nextEpisode === undefined) return;
-			then(rowTarget(match.id, nextEpisode, { counted, cap }));
-		});
+		void together
+			.send(continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf))
+			.then((nextEpisode) => {
+				if ((answered.get(entryId) ?? 0) > call) return;
+				answered.set(entryId, call);
+				// Failed, it is asked again later while it stays the row's
+				// latest ask; answered, nothing is.
+				if (nextEpisode === undefined)
+					again.set(entryId, () => {
+						if (latest.get(entryId) !== call || deps.present?.(entryId) === false) return;
+						// The row as the page reads it now: read again after a
+						// link elsewhere, it is a new object, perhaps further on.
+						// Linked to another show, it is that show's match that fires it.
+						const now = deps.historyById ? deps.historyById.get(entryId) : entry;
+						if (now && (now.kitsu_id ?? null) === (entry.kitsu_id ?? null))
+							ask(entryId, now, match, playableCount, then);
+					});
+				else again.delete(entryId);
+				together.settled(nextEpisode === undefined);
+				if (nextEpisode === undefined) return;
+				then(rowTarget(match.id, nextEpisode, { counted, cap }));
+			});
 	};
 	const drop = (entryId: string): void => {
 		const call = ++calls;
