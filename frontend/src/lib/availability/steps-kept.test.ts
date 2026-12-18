@@ -95,7 +95,18 @@ describe('askAll', () => {
 			fc.asyncProperty(
 				fc.integer({ min: 1, max: 4 }),
 				fc.nat(),
-				fc.constantFrom<unknown>(null, undefined, 0, 7, '', 'x', true),
+				fc.constantFrom<unknown>(
+					null,
+					undefined,
+					0,
+					7,
+					'',
+					'x',
+					true,
+					{},
+					{ resume: null },
+					{ resume: 6 }
+				),
 				async (n, at, odd) => {
 					const lasts = Array.from({ length: n }, (_, i) => i + 1);
 					const reader = async (a: StepsAsk[]) => {
@@ -107,6 +118,39 @@ describe('askAll', () => {
 				}
 			)
 		);
+	});
+});
+
+describe('askAll, over any list a response can carry', () => {
+	it('answers it only when each of its entries names where Continue goes', async () => {
+		await fc.assert(
+			fc.asyncProperty(fc.array(fc.jsonValue(), { minLength: 1, maxLength: 4 }), async (list) => {
+				const lasts = list.map((_, i) => i + 1);
+				const got = await askAll(async () => list as unknown as Steps[], asks(...lasts));
+				const answers = list.every(
+					(one) =>
+						typeof one === 'object' &&
+						one !== null &&
+						typeof (one as { resume?: unknown }).resume === 'object' &&
+						(one as { resume?: unknown }).resume !== null
+				);
+				expect(got).toBe(answers ? list : null);
+			})
+		);
+	});
+});
+
+describe('keepAll, given an answer that throws as it is read', () => {
+	it('keeps nothing for it', () => {
+		const kept = new Map<string, Steps>();
+		const unreadable = {
+			resume: { episode: 6 },
+			get recheck_in(): never {
+				throw new Error('unreadable');
+			}
+		} as unknown as Steps;
+		expect(() => keepAll(kept, asks(5), [unreadable])).toThrow('unreadable');
+		expect(keptFor(kept, watched(5))).toBeUndefined();
 	});
 });
 

@@ -3,6 +3,7 @@
 // once, never left unanswered, and asked again on the pauses.
 
 import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { askedTogether } from './asked-together';
 
@@ -39,18 +40,62 @@ describe('askedTogether', () => {
 		}
 	});
 
-	it('answers no episode, and says why once, for an answer that names none', async () => {
+	it('answers no episode, saying nothing, for an answer that names none', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			for (const answer of [null, [{}]]) {
-				logged.mockClear();
+			for (const answer of [
+				null,
+				'x',
+				[null],
+				[{}],
+				[{ resume: null }],
+				[{ resume: { episode: '6' } }]
+			]) {
 				const together = askedTogether(
 					() => Promise.resolve(answer as unknown as Steps[]),
 					() => []
 				);
 				await expect(together.send(ask)).resolves.toBeUndefined();
-				expect(logged).toHaveBeenCalledTimes(1);
 			}
+			expect(logged).not.toHaveBeenCalled();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('answers a number or no episode for any answer a response can carry, saying nothing', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await fc.assert(
+				fc.asyncProperty(fc.jsonValue(), async (answer) => {
+					const together = askedTogether(
+						() => Promise.resolve(answer as unknown as Steps[]),
+						() => []
+					);
+					const episode = await together.send(ask);
+					expect(episode === undefined || typeof episode === 'number').toBe(true);
+				})
+			);
+			expect(logged).not.toHaveBeenCalled();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('answers no episode, and says why once, when reading an answer throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const unreadable = {
+				get resume(): never {
+					throw new Error('unreadable');
+				}
+			};
+			const together = askedTogether(
+				() => Promise.resolve([unreadable] as unknown as Steps[]),
+				() => []
+			);
+			await expect(together.send(ask)).resolves.toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(1);
 		} finally {
 			logged.mockRestore();
 		}
