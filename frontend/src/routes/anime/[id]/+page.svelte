@@ -1720,7 +1720,7 @@
 						{
 							args: {
 								...playArgs,
-								episode: markedEpisode(playArgs.episode, outcome.session.episode, played)
+								episode: markedEpisode(playArgs.episode, outcome.session.episode)
 							},
 							showId: owner.showId,
 							episode: played,

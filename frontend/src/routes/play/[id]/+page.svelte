@@ -2908,7 +2908,7 @@
 					const record = playedRecord(
 						{
 							...playArgs,
-							episode: markedEpisode(playArgs.episode, outcome.session.episode, played)
+							episode: markedEpisode(playArgs.episode, outcome.session.episode)
 						},
 						as.recordAs,
 						guess,

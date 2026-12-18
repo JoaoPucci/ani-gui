@@ -153,7 +153,7 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// recording its watch does.
 	try {
 		deps.record(
-			{ ...args, episode: markedEpisode(args.episode, session.episode, episode) },
+			{ ...args, episode: markedEpisode(args.episode, session.episode) },
 			session,
 			episode
 		);

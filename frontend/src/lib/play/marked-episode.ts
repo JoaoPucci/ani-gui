@@ -22,9 +22,8 @@ function namesSame(tag: string, requested: string): boolean {
 }
 
 /** The episode the mark names, for a play asked as `requested` whose
- *  session names the episode it plays as `tag`, read as `played`. */
-export function markedEpisode(requested: string, tag: string | undefined, played: number): string {
-	void played;
+ *  session names the episode it plays as `tag`. */
+export function markedEpisode(requested: string, tag: string | undefined): string {
 	if (tag === undefined || namesSame(tag, requested.trim())) return requested;
 	return tag;
 }

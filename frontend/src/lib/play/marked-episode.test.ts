@@ -8,25 +8,25 @@ import { markedEpisode } from './marked-episode';
 // by that key, so it must name the same one, written the same way.
 describe('markedEpisode', () => {
 	it('names the episode asked for when the session names none', () => {
-		expect(markedEpisode('5', undefined, 5)).toBe('5');
+		expect(markedEpisode('5', undefined)).toBe('5');
 	});
 
 	it('names the episode asked for when the session plays it', () => {
-		expect(markedEpisode('5', '5', 5)).toBe('5');
+		expect(markedEpisode('5', '5')).toBe('5');
 		// The same number, written another way, is the request's key.
-		expect(markedEpisode('12.5', '12.50', 12.5)).toBe('12.5');
+		expect(markedEpisode('12.5', '12.50')).toBe('12.5');
 	});
 
 	it('names the tag a renumbered play landed on', () => {
-		expect(markedEpisode('2.5', '1.5', 1.5)).toBe('1.5');
+		expect(markedEpisode('2.5', '1.5')).toBe('1.5');
 	});
 
 	it('names that tag as the session wrote it, not as a number reads back', () => {
-		expect(markedEpisode('13', '12.50', 12.5)).toBe('12.50');
+		expect(markedEpisode('13', '12.50')).toBe('12.50');
 	});
 
 	it('names a tag that is no number as the session wrote it', () => {
-		expect(markedEpisode('3', 'SP1', 3)).toBe('SP1');
+		expect(markedEpisode('3', 'SP1')).toBe('SP1');
 	});
 
 	it('keys every play the backend keeps under its request by the request, and every other by its tag', () => {
@@ -39,7 +39,7 @@ describe('markedEpisode', () => {
 				const requested = String(asked);
 				const written = String(landed);
 				const tag = written.includes('.') ? written + pad : written;
-				const marked = markedEpisode(requested, tag, landed);
+				const marked = markedEpisode(requested, tag);
 				expect(marked).toBe(asked === landed ? requested : tag);
 			})
 		);

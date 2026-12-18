@@ -34,7 +34,7 @@ export function recordResumePlay(
 			...args,
 			episode: played,
 			guess: !binds,
-			markedAs: markedEpisode(String(args.episode), session.episode, played)
+			markedAs: markedEpisode(String(args.episode), session.episode)
 		})
 		.catch(() => {});
 	// Any other guess writes nothing to the user's tracker accounts, nor
