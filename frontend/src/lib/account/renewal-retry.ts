@@ -87,16 +87,30 @@ export class RenewalRetry {
 	 * The look after a retry. One that throws cannot say whether a
 	 * renewal still waits, and the layout looks again only when an
 	 * account changes, so the next try is scheduled on the backoff
-	 * regardless. A try with nothing expired renews nothing. One whose
-	 * token the tracker refused is asked again, at most every ten
-	 * minutes, for as long as the look keeps throwing.
+	 * regardless. A try with nothing expired renews nothing. A provider
+	 * whose token the tracker refused is asked again on the same
+	 * backoff, ten minutes apart once it reaches its cap, for as long as
+	 * the look keeps throwing. It is logged once, with what scheduling
+	 * threw beside it when that fails too.
 	 */
 	private lookAgain(): void {
 		try {
 			this.sync();
 		} catch (thrown) {
-			console.error('renewal-retry: could not look again after a retry', thrown);
-			if (!this.stopped && this.timer === null) this.schedule();
+			const also = this.scheduleAfterThrow();
+			console.error('renewal-retry: could not look again after a retry', thrown, ...also);
+		}
+	}
+
+	/** Schedule the next try after a look that threw; what scheduling
+	 *  threw in turn, if anything, for the one log line. */
+	private scheduleAfterThrow(): unknown[] {
+		if (this.stopped || this.timer !== null) return [];
+		try {
+			this.schedule();
+			return [];
+		} catch (again) {
+			return [again];
 		}
 	}
 }
