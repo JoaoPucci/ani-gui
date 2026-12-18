@@ -1663,8 +1663,8 @@
 			version,
 			caption: storedCaption(owner.showId)
 		});
-		// The resolve records the watch; mark the episode started first,
-		// so Continue stays on it even if the player never opens.
+		// The episode is marked started as it is chosen; its watch is
+		// recorded only once the player opened on it.
 		markStarted(owner.showId, ep);
 		// LoadingOverlay binds to actionBusy; it stays up until goto
 		// fires (which unmounts this page), until a failure's message is
@@ -1683,46 +1683,50 @@
 			() =>
 				getOrFire(
 					makeKey(owner.showId, ep, mode, version, undefined, playArgs.caption),
-					(emit, signal) => playStream(playArgs, emit, signal),
+					// The backend writes no history as it resolves: the
+					// watch is recorded below, once the player opened.
+					(emit, signal) => playStream({ ...playArgs, record_later: true }, emit, signal),
 					(p) => {
 						actionProgress = progressLabel(p);
 					}
 				),
 			(e) => describePlayFailure(e, owner.showId, mode, ep)
 		);
-		if (outcome.kind === 'played') {
+		// A play the viewer moved on from opens no player, and is not
+		// recorded: only a play whose player opened is.
+		if (outcome.kind === 'played' && outcome.current) {
 			actionNotice = null;
-			// Stamp Continue Watching for the click. A click served from a
-			// finished prefetch (prefetch=true) wrote no history row on
-			// resolving — getOrFire refires a warm still running — so
-			// markWatched, sent now as the session arrives, writes it. The
-			// backend op is idempotent.
-			// Completion is decided against the FULL finite series total
-			// (Kitsu's mode-independent count), NOT episodeCap — in dub
-			// mode the playable cap is only the dubbed slice — and only for a finished series.
 			// The episode the session plays: the request may have named it
 			// by a number it no longer carries.
 			const played = followPlayed(owner.showId, outcome.session, ep);
-			recordPlayed(
-				{
-					args: { ...playArgs, episode: String(played) },
-					showId: owner.showId,
-					episode: played,
-					show,
-					mirror: true,
-					unverified: outcome.session.episode_unverified
-				},
-				{ markWatched, syncTrackers: syncWatchedToTrackers }
+			// `kind` rides along so the player page knows whether to
+			// mount hls.js or a plain `<video src>`. The no-resolve
+			// lint rule only recognises a literal `goto(resolve(...))`.
+			/* eslint-disable svelte/no-navigation-without-resolve */
+			const opened = await goto(
+				resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
+			).then(
+				() => true,
+				() => false
 			);
-			if (outcome.current) {
-				// `kind` rides along so the player page knows whether to
-				// mount hls.js or a plain `<video src>`. The no-resolve
-				// lint rule only recognises a literal `goto(resolve(...))`.
-				/* eslint-disable svelte/no-navigation-without-resolve */
-				void goto(
-					resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
+			/* eslint-enable svelte/no-navigation-without-resolve */
+			if (opened) {
+				// Stamp Continue Watching, once the player opened on the
+				// episode. Completion is decided against the FULL finite
+				// series total (Kitsu's mode-independent count), NOT
+				// episodeCap — in dub mode the playable cap is only the
+				// dubbed slice — and only for a finished series.
+				recordPlayed(
+					{
+						args: { ...playArgs, episode: String(played) },
+						showId: owner.showId,
+						episode: played,
+						show,
+						mirror: true,
+						unverified: outcome.session.episode_unverified
+					},
+					{ markWatched, syncTrackers: syncWatchedToTrackers }
 				);
-				/* eslint-enable svelte/no-navigation-without-resolve */
 				return;
 			}
 		}
