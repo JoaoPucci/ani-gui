@@ -6,12 +6,12 @@
  * pause is asked by itself. A card whose ask cannot be made at a pause
  * is asked at the next, and a pause with no card left failing starts
  * the pauses again from the first. An answer that names no episode for
- * a card ($lib/availability/steps-kept `isAnswer`) answers it as failed,
+ * a card ($lib/availability/steps-shape `isAnswer`) answers it as failed,
  * and so does a throw asking, or reading an answer, which is logged.
  */
 
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import { isAnswer } from '$lib/availability/steps-kept';
+import { isAnswer } from '$lib/availability/steps-shape';
 import { AskedLater } from '$lib/availability/steps-later';
 
 export interface AskedTogether {

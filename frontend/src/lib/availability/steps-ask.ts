@@ -13,13 +13,13 @@
  * and asks again when what it holds changes or the viewer acts, and a
  * page's book also asks it again by itself after a longer pause
  * ($lib/availability/steps-later). An answer that is not one answer
- * per ask, each naming where Continue goes, is no outage: it fails at
- * once, without the short waits (`shaped`).
+ * per ask, each one a page can read, is no outage: it fails at once,
+ * without the short waits (`shaped`).
  */
 
 import { availabilitySteps, type ReadOptions } from '$lib/api';
 import type { Steps, StepsAsk } from './steps';
-import { answersAll } from './steps-kept';
+import { answersAll } from './steps-shape';
 
 /** A steps reader, handed the signal of the page asking: once it is
  *  aborted, the page has gone, and nothing more is asked for it. */
@@ -89,12 +89,12 @@ export function bounded(read: Reader, ms: number = STEPS_TIMEOUT_MS): Reader {
 	};
 }
 
-/** `read`, failing an answer that is not one answer per ask, each
- *  naming where Continue goes ($lib/availability/steps-kept
- *  `answersAll`): a backend of another version, say. Every page reads
- *  where Continue goes, and the player the steps around, off what it
- *  draws, and a reader that acts on the first answer reads it straight
- *  off this one, so none is handed an answer that would throw there. */
+/** `read`, failing an answer that is not one answer per ask, each one
+ *  a page can read ($lib/availability/steps-shape `answersAll`): a
+ *  backend of another version, say. Every page reads where Continue
+ *  goes, and the player the steps around, off what it draws, and a
+ *  reader that acts on the first answer reads it straight off this
+ *  one, so none is handed an answer that would throw there. */
 export function shaped(read: Reader): Reader {
 	return (asks, opts) =>
 		read(asks, opts).then((steps) => {

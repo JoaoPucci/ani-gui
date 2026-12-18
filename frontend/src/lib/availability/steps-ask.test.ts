@@ -13,7 +13,7 @@ import {
 	shaped,
 	STEPS_TIMEOUT_MS
 } from './steps-ask';
-import { isAnswer } from './steps-kept';
+import { isAnswer } from './steps-shape';
 import { fakeSteps } from '../../test/steps-fake';
 
 const api = vi.hoisted(() => ({

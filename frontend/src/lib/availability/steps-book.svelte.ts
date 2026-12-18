@@ -40,11 +40,9 @@
 
 import type { Steps, StepsAsk } from './steps';
 import {
-	askAll,
 	askedBy,
 	byViewer,
 	factsRevision,
-	keepAll,
 	keptBy,
 	keptFor,
 	recall,
@@ -53,6 +51,7 @@ import {
 } from './steps-kept';
 import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
+import { takeAll } from './steps-take';
 import { AskedLater } from './steps-later';
 import { answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
 
@@ -135,7 +134,16 @@ export class StepsBook {
 		while (this.#answer?.key !== this.#wanted) {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
-			const steps = await this.#taken(entries, factsRevision());
+			// A throw taking it is an answer that failed ($lib/availability/
+			// steps-take): the place it was for is said to have failed, or,
+			// left since, the place held now is asked.
+			const steps = await takeAll(
+				this.#ask,
+				this.#kept,
+				entries,
+				this.#ended.signal,
+				factsRevision()
+			);
 			if (this.#ended.signal.aborted) break;
 			// Drawn, asked for again, or settled, as $lib/availability/
 			// steps-landing has it: an answer for a place since left asks
@@ -165,21 +173,6 @@ export class StepsBook {
 		}
 		this.#out = null;
 		this.#later.settled(this.#failed);
-	}
-
-	/** The answer to `entries`, kept unless the page has gone, or nothing
-	 *  when it failed. A throw asking, or keeping the answer, is an
-	 *  answer that failed, and is logged: the place it was for is said to
-	 *  have failed, or, left since, the place held now is asked. */
-	async #taken(entries: Asks, against: number): Promise<Steps[] | null> {
-		try {
-			const steps = await askAll(this.#ask, entries, this.#ended.signal);
-			if (!this.#ended.signal.aborted) keepAll(this.#kept, entries, steps, Date.now(), against);
-			return steps;
-		} catch (thrown) {
-			console.error('steps-book: an answer could not be taken', thrown);
-			return null;
-		}
 	}
 
 	/** Draw `answer`. Every answer drawn is drawn here, so a lapse is
