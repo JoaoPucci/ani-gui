@@ -87,6 +87,8 @@ let numberHeld: Promise<void> | null = null;
 let numberAsked = false;
 let batchHeld: Promise<void> | null = null;
 let batchAsked = false;
+/** The watches recorded: each mark-watched the page sent. */
+let marked = 0;
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
@@ -101,6 +103,7 @@ beforeEach(() => {
 	numberHeld = null;
 	batchHeld = null;
 	batchAsked = false;
+	marked = 0;
 	server.use(
 		...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW }] }, [
 			// The cache the failure message is worded from: the other
@@ -125,7 +128,10 @@ beforeEach(() => {
 			http.post(`${API_BASE}/api/kitsu/search`, () =>
 				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
 			),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+			http.post(`${API_BASE}/api/play/mark-watched`, () => {
+				marked += 1;
+				return new HttpResponse(null, { status: 204 });
+			})
 		])
 	);
 	target = document.createElement('div');
@@ -157,6 +163,12 @@ async function clickOver() {
 	void Promise.allSettled([clicks[clicks.length - 1]]).then(() => (over = true));
 	await until(() => over, 'the Continue click to run to its end');
 	await tick();
+}
+
+/** Gives requests the page might still send time to reach the mock
+ *  server, so a case that expects none can say so. */
+async function settled() {
+	for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
 }
 
 const resumeButton = () =>
@@ -193,6 +205,10 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 		await clickOver();
 
 		expect(goto).not.toHaveBeenCalled();
+		// Only a play whose player opened is recorded: the history stays
+		// as it was.
+		await settled();
+		expect(marked).toBe(0);
 	});
 
 	it('opens no player over a navigation the viewer started meanwhile', async () => {
@@ -207,6 +223,8 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 		// Home is still on screen until that navigation lands; the card
 		// it let go of takes a click again.
 		expect(overlay()).toBeNull();
+		await settled();
+		expect(marked).toBe(0);
 	});
 
 	it('opens the player through a navigation that stays on home', async () => {
@@ -224,6 +242,45 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 
 		stream.dispatch('done', SESSION);
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+	});
+});
+
+// A play is recorded only once its player opened: the resolve writes no
+// history (`record_later`), and the page records the watch once the
+// navigation to the player landed.
+describe('a Continue click records its watch once the player opened', () => {
+	it('asks the backend to write no history as the session resolves', async () => {
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+		expect(new URL(stream.url, API_BASE).searchParams.get('record_later')).toBe('1');
+	});
+
+	it('records the watch once the navigation to the player landed', async () => {
+		let land!: () => void;
+		vi.mocked(goto).mockImplementationOnce(() => new Promise<void>((r) => (land = r)));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+		land();
+		await until(() => marked === 1, 'the watch recorded');
+	});
+
+	it('records nothing when the navigation to the player fails, and lets the card go', async () => {
+		vi.mocked(goto).mockRejectedValueOnce(new Error('navigation failed'));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await clickOver();
+
+		expect(goto).toHaveBeenCalled();
+		await settled();
+		expect(marked).toBe(0);
+		expect(overlay()).toBeNull();
 	});
 });
 
