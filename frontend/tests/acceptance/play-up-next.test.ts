@@ -192,9 +192,12 @@ interface Options {
 	sourceEpisodes?: number;
 	/** Fractional extras the source lists ("12.5"). */
 	extras?: string[];
-	/** Second Arc is a film, as Kitsu reads it: its subtype `movie`,
-	 *  and the episode count Kitsu gives it (none: null). */
-	film?: { episodes: number | null };
+	/** Kitsu's subtype for the entry: none unless set. */
+	subtype?: string;
+	/** The episode count Kitsu gives the entry (none: null): 12 unless set. */
+	kitsuEpisodes?: number | null;
+	/** Holds the player's Kitsu detail of the entry until it settles. */
+	detailHeld?: Promise<void>;
 	autoSkipOp?: boolean;
 	/** The watch history: none unless set. */
 	history?: HistoryRowFixture[];
@@ -267,6 +270,10 @@ function upNextRoute(source: (id: string) => UpNextSource) {
 	});
 }
 
+/** The episode count Kitsu gives Second Arc in `options`. */
+const kitsuCount = (options: Options) =>
+	options.kitsuEpisodes === undefined ? EPISODES : options.kitsuEpisodes;
+
 /** Opens `options.episode` of Second Arc and gives its video a length. */
 async function openEpisode(options: Options = {}) {
 	const fetches = watchPageFetches();
@@ -279,21 +286,28 @@ async function openEpisode(options: Options = {}) {
 				use_custom_player_controls: options.nativeControls !== true
 			})
 		),
-		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-			HttpResponse.json<KitsuAnimeRef>({
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, async () => {
+			await options.detailHeld;
+			return HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, EPISODES),
-				...(options.film ? { subtype: 'movie', episode_count: options.film.episodes } : {}),
+				subtype: options.subtype ?? null,
+				episode_count: kitsuCount(options),
 				status: 'finished'
-			})
-		),
+			});
+		}),
 		upNextRoute(() => ({
 			order: options.order ?? 'linked',
 			franchise: options.franchise === undefined ? franchise() : options.franchise,
 			history: options.history,
 			named: options.named,
-			own: options.film
-				? { status: 'finished', episodes: options.film.episodes, subtype: 'movie' }
-				: undefined
+			own:
+				options.subtype === undefined && options.kitsuEpisodes === undefined
+					? undefined
+					: {
+							status: 'finished',
+							episodes: kitsuCount(options),
+							...(options.subtype ? { subtype: options.subtype } : {})
+						}
 		})),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
@@ -331,7 +345,8 @@ async function openEpisode(options: Options = {}) {
 	});
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
-	await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+	if (options.detailHeld === undefined)
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
 	const video = playerVideo();
 	Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
 	video.dispatchEvent(new Event('loadedmetadata'));
@@ -340,7 +355,9 @@ async function openEpisode(options: Options = {}) {
 	// phase ends, and with it the start veil that holds the pill back.
 	video.dispatchEvent(new Event('playing'));
 	if (options.franchise !== 'held')
-		await fetches.settled('the Up next read, the settings and the skip times');
+		await fetches.settled('the Up next read, the settings and the skip times', {
+			except: (f) => options.detailHeld !== undefined && f.path.includes('/api/kitsu/anime/')
+		});
 	return { video, fetches };
 }
 
@@ -899,15 +916,63 @@ describe('the Up next card at a finale', () => {
 		expect(next!.disabled).toBe(false);
 	});
 
+	it('shows at the end of a film the source lists more episodes of, where the player takes no step', async () => {
+		// The player treats a film as a single video: it draws no
+		// Previous or Next and takes no step at the end, whatever the
+		// counts say. The card is then all that leads on.
+		const { video } = await openEpisode({ subtype: 'movie', sourceEpisodes: 13 });
+		await playToEnd(video);
+		await until(() => card() !== null, 'the card');
+	});
+
 	// A film is one video: its end is the entry's, though Kitsu counts
 	// it as three episodes, or gives it no count at all.
 	for (const episodes of [3, null]) {
 		it(`shows at the end of a film Kitsu counts as ${episodes ?? 'nothing'}, the source as one`, async () => {
-			const { video } = await openEpisode({ film: { episodes }, episode: 1, sourceEpisodes: 1 });
+			const { video } = await openEpisode({
+				subtype: 'movie',
+				kitsuEpisodes: episodes,
+				episode: 1,
+				sourceEpisodes: 1
+			});
 			await playToEnd(video);
 			await until(() => card() !== null, 'the card');
 		});
 	}
+
+	it('shows at the end of a film Kitsu and the source both count as three, and plays nothing further', async () => {
+		// Its finale is its end, and the player takes no step from it:
+		// the card leads on, and auto-play starts no episode 2.
+		const { video } = await openEpisode({
+			subtype: 'movie',
+			kitsuEpisodes: 3,
+			episode: 1,
+			sourceEpisodes: 3,
+			autoPlayNext: true
+		});
+		const from = SilentEventSource.opened.length;
+		await playToEnd(video);
+		await until(() => card() !== null, 'the card');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(playsSince(from)).toEqual([]);
+	});
+
+	it("waits for the details before it shows at a series' finale", async () => {
+		// Before the details are in, the page knows no count: the step
+		// reads as open, and a page that cannot yet tell a single video
+		// from a series does not read the unknown as an end.
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		try {
+			const { video } = await openEpisode({ detailHeld: held });
+			await playToEnd(video);
+			await new Promise((r) => setTimeout(r, 50));
+			expect(card(), 'no card before the details').toBeNull();
+		} finally {
+			release();
+		}
+		await until(() => card() !== null, 'the card once the details are in');
+	});
 
 	it('shows on the episode past the count once nothing in the entry follows', async () => {
 		const { video } = await openEpisode({ sourceEpisodes: 13, episode: 13 });

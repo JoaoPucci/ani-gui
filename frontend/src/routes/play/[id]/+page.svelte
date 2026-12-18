@@ -112,6 +112,7 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
+	import { stepsEnabled, switchRefuses } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -1867,6 +1868,19 @@
 	// this guard predates that and still holds for any page that does.
 	const countsStale = $derived(detail !== null && detail.id !== id);
 	const nextOpen = $derived(stepOpen(hasNext, countsStale, upNextCard !== null));
+	// Whether Previous and Next take a press: what their buttons show,
+	// what their keys go by, and, for Next, whether auto-play moves on
+	// ($lib/play/step-enabled).
+	const enabledSteps = $derived(
+		stepsEnabled({
+			episodic: detail !== null && !singleVideo,
+			previousOpen: hasPrev,
+			nextOpen,
+			switching: switchBusy,
+			previousRefused: switchRefuses(airingIsPending, standingOf(prevEpisodeNum)),
+			nextRefused: switchRefuses(airingIsPending, standingOf(nextEpisodeNum))
+		})
+	);
 	let upNextDismissed = $state(false);
 	let upNextAnnounced = $state(false);
 	$effect(() => {
@@ -1879,7 +1893,11 @@
 	const upNextShown = $derived(
 		upNextShownFor({
 			card: upNextCard !== null,
-			hasNext: nextOpen,
+			// A single video takes no step at its end, whatever the
+			// counts say ($lib/play/step-enabled): the card leads on.
+			// Before the details are in, no count is known and the step
+			// reads as open, so the card waits for them.
+			hasNext: nextOpen && !singleVideo,
 			resumeHolding,
 			dismissed: upNextDismissed,
 			videoFullscreen,
@@ -2712,7 +2730,8 @@
 			currentEpisode: episodeNum,
 			airing,
 			playableCount: playableEpisodeCount,
-			listed: warmListed
+			listed: warmListed,
+			singleVideo
 		});
 		for (const targetEp of targets) {
 			// Built now, not when the warm's slot frees up (see the detail
@@ -2765,7 +2784,7 @@
 		// equally doomed (catalog lag), and so is any episode of a
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
-		if (airingIsPending || deadEnd(standingOf(targetEp)) !== null) return;
+		if (switchRefuses(airingIsPending, standingOf(targetEp))) return;
 		const title = detail.canonical_title;
 		if (!title) return;
 		const mode = audio;
@@ -3148,13 +3167,15 @@
 		void recoverFromStaleStream('manual reload');
 	}
 
+	// The buttons and the `p` / `n` keys alike: a press the button would
+	// turn away is not a pick.
 	function onPrev() {
-		if (!hasPrev) return;
+		if (!enabledSteps.previous) return;
 		comeBackWith();
 		void switchToEpisode(prevEpisodeNum);
 	}
 	function onNext() {
-		if (!nextOpen) return;
+		if (!enabledSteps.next) return;
 		comeBackWith();
 		void switchToEpisode(nextEpisodeNum);
 	}
@@ -3194,7 +3215,8 @@
 			episodeNum,
 			totalEpisodes,
 			extras: extraNums,
-			stepOpen: nextOpen
+			// The step the Next button and `n` take, or none.
+			stepOpen: enabledSteps.next
 		});
 		if (decision.advance) {
 			void switchToEpisode(decision.target);
@@ -4444,7 +4466,7 @@
 							type="button"
 							class="ep-btn"
 							onclick={onPrev}
-							disabled={!hasPrev || switchBusy}
+							disabled={!enabledSteps.previous}
 							aria-label={m.play_episode_nav_previous_aria_label()}
 							title={m.play_episode_nav_previous_aria_label()}
 						>
@@ -4478,7 +4500,7 @@
 							type="button"
 							class="ep-btn"
 							onclick={onNext}
-							disabled={!nextOpen || switchBusy || airingIsPending}
+							disabled={!enabledSteps.next}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={m.play_episode_nav_next_aria_label()}
 						>
@@ -4505,34 +4527,39 @@
 					</div>
 				{/if}
 
-				<button
-					type="button"
-					class="ep-btn ep-toggle"
-					onclick={toggleAutoPlayNext}
-					aria-pressed={autoPlayNext}
-					aria-label={m.play_auto_play_aria_label()}
-					title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
-				>
-					<!-- The "Auto-play" label disambiguates from a skip/next
-					     control. Filled play+forward-bar when on (accent
-					     background); outlined and faded when off. -->
-					<svg class="ep-btn-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-						{#if autoPlayNext}
-							<path d="M5 4l9 8-9 8V4z" fill="currentColor" />
-							<rect x="16" y="4" width="2.5" height="16" rx="1" fill="currentColor" />
-						{:else}
-							<path
-								d="M5 4l9 8-9 8V4zm12 0v16"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.25"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/>
-						{/if}
-					</svg>
-					<span class="ep-btn-label">{m.play_auto_play_label()}</span>
-				</button>
+				{#if !singleVideo}
+					<!-- Auto-play decides the step at an episode's end, and a
+					     single video takes none: the switch is left out, the
+					     stored setting kept for the next series. -->
+					<button
+						type="button"
+						class="ep-btn ep-toggle"
+						onclick={toggleAutoPlayNext}
+						aria-pressed={autoPlayNext}
+						aria-label={m.play_auto_play_aria_label()}
+						title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
+					>
+						<!-- The "Auto-play" label disambiguates from a skip/next
+						     control. Filled play+forward-bar when on (accent
+						     background); outlined and faded when off. -->
+						<svg class="ep-btn-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							{#if autoPlayNext}
+								<path d="M5 4l9 8-9 8V4z" fill="currentColor" />
+								<rect x="16" y="4" width="2.5" height="16" rx="1" fill="currentColor" />
+							{:else}
+								<path
+									d="M5 4l9 8-9 8V4zm12 0v16"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.25"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							{/if}
+						</svg>
+						<span class="ep-btn-label">{m.play_auto_play_label()}</span>
+					</button>
+				{/if}
 
 				<div class="more-wrap">
 					<button

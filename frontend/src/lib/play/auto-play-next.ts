@@ -22,7 +22,7 @@ export interface AutoPlayInput {
 	extras?: readonly number[];
 	/** The episode was handed to another player. */
 	handedOff?: boolean;
-	/** The player's next-episode step is open (`stepOpen`); open unless said. */
+	/** The player's Next takes a step ($lib/play/step-enabled); open unless said. */
 	stepOpen?: boolean;
 }
 

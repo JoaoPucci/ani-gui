@@ -941,6 +941,43 @@
       }
     },
     {
+      "name": "the Up next card at a finale > shows at the end of a film the source lists more episodes of, where the player takes no step · up-next 42 ep 12",
+      "route": "up-next",
+      "id": "42",
+      "order": "linked",
+      "franchise": "29efb968e91f",
+      "resumes": {},
+      "episode": 12.0,
+      "own": {
+        "status": "finished",
+        "episodes": 12,
+        "subtype": "movie"
+      },
+      "answer": {
+        "card": {
+          "card": {
+            "entry": {
+              "cover": null,
+              "episodes": 12,
+              "id": "50",
+              "poster": null,
+              "progress": {
+                "kind": "none"
+              },
+              "start": "2014-01-01",
+              "status": "finished",
+              "subtype": "TV",
+              "title": "Saga: Final Arc",
+              "unaired": false
+            },
+            "kind": "one"
+          },
+          "kind": "entry"
+        },
+        "history": true
+      }
+    },
+    {
       "name": "the Up next card at a finale > shows at the end of a film Kitsu counts as 3, the source as one · up-next 42 ep 1",
       "route": "up-next",
       "id": "42",
