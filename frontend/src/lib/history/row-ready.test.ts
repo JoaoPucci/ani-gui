@@ -1646,6 +1646,7 @@ describe("makeContinueRowReadyHandler — the rows' pauses, after one that asked
 
 	it('asks the other rows, and goes on asking, when one row cannot be asked again', async () => {
 		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const rows = ['h1', 'h2', 'h3'].map((id, i) => makeEntry(id, '5', `Show ${i}`));
 			const spy = makeSpy(rows, () => Promise.resolve([makeKitsuEpisode(6)]));
@@ -1677,7 +1678,13 @@ describe("makeContinueRowReadyHandler — the rows' pauses, after one that asked
 			await vi.advanceTimersByTimeAsync(0);
 			expect(requests).toEqual([1, 1, 1, 1]);
 			expect(spy.calls.setEpisode.map(([id]) => id).sort()).toEqual(['h2', 'h3']);
+			// The row whose cap could not be read is asked at the next pause.
+			broken = false;
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(requests).toEqual([1, 1, 1, 1, 1]);
+			expect(spy.calls.setEpisode.map(([id]) => id).sort()).toEqual(['h1', 'h2', 'h3']);
 		} finally {
+			logged.mockRestore();
 			vi.useRealTimers();
 		}
 	});
