@@ -40,6 +40,11 @@ vi.mock('$lib/api', async (importOriginal) => {
 vi.mock('$lib/play/owned-play', async (importOriginal) =>
 	(await import('./owned-plays')).trackOwnedPlays(await importOriginal())
 );
+// The trackers a watch is sent to, as the page tells them.
+vi.mock('$lib/account/push-watched', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/account/push-watched')>()),
+	syncWatchedToTrackers: vi.fn(async () => {})
+}));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
 	invalidateAll: vi.fn(async () => {}),
@@ -48,6 +53,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import { goto } from '$app/navigation';
+import { syncWatchedToTrackers } from '$lib/account/push-watched';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -97,13 +103,18 @@ type GlobalLike = { EventSource?: typeof FakeEventSource };
 const g = globalThis as unknown as GlobalLike;
 
 let target: HTMLElement;
+/** The watches recorded: each mark-watched the page sent. */
+let marked = 0;
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
-	vi.mocked(goto).mockClear();
+	vi.mocked(goto).mockReset();
+	vi.mocked(goto).mockImplementation(async () => {});
+	vi.mocked(syncWatchedToTrackers).mockClear();
+	marked = 0;
 	seen.evictions.length = 0;
 	ownedPlays.length = 0;
 	forgetNavigationListeners();
@@ -134,6 +145,12 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
  *  awaits that promise and registered its wait before this one, so the
  *  turn it runs in — up to a navigation, or the switch a recovery
  *  would start — is over by the time this resumes. */
+/** Gives requests the page might still send time to reach the mock
+ *  server, so a case that expects none can say so. */
+async function settled() {
+	for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+}
+
 async function actedOn(answers: Promise<unknown>[], what: string) {
 	await until(() => answers.length > 0, what);
 	await Promise.allSettled([answers[answers.length - 1]]);
@@ -198,7 +215,10 @@ function useShowHandlers(evict: () => Promise<Response> | Response) {
 				})
 			)
 		),
-		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => {
+			marked += 1;
+			return new HttpResponse(null, { status: 204 });
+		}),
 		http.post(`${API_BASE}/api/play/cache/evict`, evict),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
@@ -273,6 +293,10 @@ describe('play route — a page that has gone sends nobody back to it', () => {
 		await actedOn(ownedPlays, "the switch's answer");
 
 		expect(goto).not.toHaveBeenCalled();
+		// Only a play whose player opened is recorded.
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
 	});
 
 	it('switching episodes marks the next one started before its session lands', async () => {
@@ -353,6 +377,9 @@ describe('play route — a navigation the viewer started is theirs', () => {
 		await actedOn(ownedPlays, "the switch's answer");
 
 		expect(goto).not.toHaveBeenCalled();
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
 	});
 });
 
@@ -835,5 +862,56 @@ describe('play route — a failed switch away from a failed stream', () => {
 
 		expect(reload()).not.toBeNull();
 		expect(target.querySelector('.player-error-detail')?.textContent).toBe(shown);
+		// The player never opened on episode 3: nothing is recorded.
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+	});
+});
+
+// A play is recorded only once its player opened: an episode switch —
+// a tile, Next, Previous, auto-play — resolves with the backend asked to
+// write no history (`record_later`), and the page records the watch,
+// and tells the trackers, once the navigation to the episode landed.
+describe('play route — an episode switch records its watch once the player opened', () => {
+	const switchStream = () =>
+		FakeEventSource.instances.find(
+			(i) => i.url.includes('episode=3') && !i.url.includes('prefetch=1')
+		);
+
+	async function switchToThree() {
+		useShowHandlers(() => new HttpResponse(null, { status: 204 }));
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await until(
+			() => target.querySelector('li[data-ep-num="3"] button') !== null,
+			'the episode strip'
+		);
+		(target.querySelector('li[data-ep-num="3"] button') as HTMLButtonElement).click();
+		await until(() => switchStream() !== undefined, "the switch's session request");
+	}
+
+	it('asks the backend to write no history as the session resolves', async () => {
+		await switchToThree();
+		expect(new URL(switchStream()!.url, API_BASE).searchParams.get('record_later')).toBe('1');
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+	});
+
+	it('records the watch once the navigation to the episode landed', async () => {
+		let land!: () => void;
+		vi.mocked(goto).mockImplementationOnce(() => new Promise<void>((r) => (land = r)));
+		await switchToThree();
+		switchStream()!.dispatch('done', session('session-3'));
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
+		land();
+		await until(() => marked === 1, 'the watch recorded');
+		await until(
+			() => vi.mocked(syncWatchedToTrackers).mock.calls.length === 1,
+			'the trackers told'
+		);
 	});
 });

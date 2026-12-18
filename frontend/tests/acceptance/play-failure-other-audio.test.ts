@@ -738,7 +738,7 @@ describe('a play for one show that answers after the page moved on', () => {
 		});
 	}
 
-	it("play, to another show: a success records the first show's watch and stays put", async () => {
+	it('play, to another show: a success records nothing and stays put', async () => {
 		useHandlers({ cached: {}, playable_episode_counts: {} });
 		const marked = useOtherShowAndRecord();
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-move', episode: '1', kind: 'mp4' });
@@ -753,12 +753,11 @@ describe('a play for one show that answers after the page moved on', () => {
 			},
 			['done', SESSION]
 		);
-		await until(() => marked.length > 0, 'the watch record');
-		expect(marked[marked.length - 1]).toMatchObject({ kitsu_id: KITSU_ID, episode: '2' });
-		await until(() => vi.mocked(syncWatchedToTrackers).mock.calls.length > 0, 'the mirror');
-		expect(vi.mocked(syncWatchedToTrackers).mock.calls[0][0]).toBe(KITSU_ID);
 		await playJudged();
 		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(marked).toEqual([]);
+		expect(vi.mocked(syncWatchedToTrackers)).not.toHaveBeenCalled();
 	});
 
 	it('play, away and back: a success from the earlier visit opens no player', async () => {
