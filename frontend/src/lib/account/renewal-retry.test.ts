@@ -194,4 +194,28 @@ describe('RenewalRetry when a retry fails outright', () => {
 			logged.mockRestore();
 		}
 	});
+
+	it('says once that it could not schedule the next try when the timer throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let set = 0;
+			const fns: (() => void)[] = [];
+			const r = new RenewalRetry({
+				needsRetry: () => true,
+				retry: async () => {},
+				setTimer: (fn) => {
+					set += 1;
+					if (set > 1) throw new Error('timers gone');
+					fns.push(fn);
+				},
+				clearTimer: () => {}
+			});
+			r.sync();
+			fns[0]();
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
 });
