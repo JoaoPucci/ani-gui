@@ -106,6 +106,7 @@
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery, onPlayer } from '$lib/play/play-url';
+	import { showPlayer } from '$lib/play/player-shown';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -295,6 +296,9 @@
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
 	const sessionId = $derived(page.url.searchParams.get('session') ?? '');
+	// The page shows this session once it has rendered: the page that
+	// opened it records the play only then ($lib/play/player-shown).
+	$effect(() => showPlayer(sessionId));
 	// A guessed session's slip, its ⋯ entry and the picker they open
 	// ($lib/history/in-place-link.svelte.ts): "Is this the show you
 	// meant?". The player stays where it is through a pick until the
