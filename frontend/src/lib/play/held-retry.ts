@@ -6,8 +6,11 @@
  * and the media would run out before the engine was asked again, with
  * nothing shown. So the timer watches the runway while it waits, and
  * fires once the margin is about to go or the delay is up, whichever
- * comes first. A runway that cannot be read fires it at once, and a
- * fire that throws is logged: nothing escapes the timer.
+ * comes first. A runway that cannot be read fires it at its first
+ * look, and a fire that throws is logged: nothing escapes the timer.
+ * (A runway that never can be read shortens every hold to that first
+ * look, half a second at most: asked early, the engine still has media
+ * in hand, where a full delay could leave it with none.)
  */
 
 /** How often a pending retry looks at the runway. */

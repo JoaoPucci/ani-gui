@@ -69,9 +69,20 @@ export class RenewalRetry {
 	private fire(): void {
 		this.timer = null;
 		this.running = true;
-		void this.deps.retry().finally(() => {
+		void retried(this.deps).then(() => {
 			this.running = false;
 			this.sync();
 		});
+	}
+}
+
+/** Run the retry from its timer, with nobody to catch for it: a retry
+ *  that throws or rejects is logged, and the next one is scheduled on
+ *  the backoff as for any renewal the tracker did not answer. */
+async function retried(deps: RenewalRetryDeps): Promise<void> {
+	try {
+		await deps.retry();
+	} catch (thrown) {
+		console.error('renewal-retry: a renewal could not be retried', thrown);
 	}
 }

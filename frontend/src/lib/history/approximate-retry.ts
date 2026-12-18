@@ -1,5 +1,5 @@
 import type { KitsuAnimeRef } from '$lib/api';
-import { cancelled, published, skip, waited } from './approximate-retry-calls';
+import { cancelled, modeOf, published, skip, waited } from './approximate-retry-calls';
 
 /**
  * Second chance for a Continue Watching cap the scraper gate refused.
@@ -245,7 +245,7 @@ async function probe(
 	row: ApproximateRow
 ): Promise<{ count: number | null; approximate: boolean; refused: boolean } | null> {
 	try {
-		const mode = deps.modeFor ? deps.modeFor(row.match.id, deps.mode) : deps.mode;
+		const mode = modeOf(deps, row.match.id);
 		const r = await deps.fetchAvailability(row.match, mode);
 		if (!r) return null;
 		return {
