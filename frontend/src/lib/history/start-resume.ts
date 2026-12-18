@@ -12,8 +12,9 @@
  *   the last watched episode again when it was left part-way, stopped
  *   at the aired count, the schedule asked as busy goes on) → cap
  *   write-back → play resolution (the backend asked to write no
- *   history, `recordLater`) → navigate → once the navigation to the
- *   player landed, watched + tracker fan-out (fire-and-forget). A play
+ *   history, `recordLater`) → navigate → once the navigation landed on
+ *   the player of that session (`landed`), watched + tracker fan-out
+ *   (fire-and-forget). A play
  *   is recorded only once its player opened. Busy stays set on
  *   success — navigation unmounts the page; failure clears busy and
  *   reports through onFailure, and a navigation that fails clears it

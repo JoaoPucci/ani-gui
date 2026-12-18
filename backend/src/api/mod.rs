@@ -827,8 +827,8 @@ async fn post_play_external(
 /// Record the watch of a play the renderer's player opened on. The
 /// renderer resolves such a play with `record_later`, or reuses a warm,
 /// and neither writes history, so this is the one write of its watch:
-/// sent once the navigation to the player settled without failing,
-/// naming the episode the play's resolution was kept under.
+/// sent once the navigation landed on the player of that play's
+/// session, naming the episode the play's resolution was kept under.
 ///
 /// Idempotent: looks up the cache row, writes a history line keyed
 /// on the cached `show_id`, and (when `args.kitsu_id` is supplied)

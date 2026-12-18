@@ -1325,9 +1325,12 @@
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
-		// Settles once the navigation to the player landed, rejecting when
-		// it failed: the click records the watch only then.
+		// Whether the page is on the player of the show, on the session
+		// the click resolved: a navigation a later one overtook settles
+		// elsewhere, and records nothing.
 		landed: (id, sessionId) => landedOn(page.url, resolve('/play/[id]', { id }), sessionId),
+		// Settles once the navigation settled, rejecting when it failed:
+		// the click records the watch only if it landed on the player.
 		navigateToSession: (id, session, ep, guess, row) =>
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			goto(

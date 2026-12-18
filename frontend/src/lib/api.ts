@@ -1094,8 +1094,8 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
  *  its Continue Watching stamp and, when the backend accepts it, its
  *  Kitsu id. A play the app's own player opens resolves with
  *  `record_later` (or reuses a warm, which records nothing), so this is
- *  the one write of its watch, sent once the navigation to the player
- *  settled without failing. `args.episode` names the episode the
+ *  the one write of its watch, sent once the navigation landed on the
+ *  player of that play's session. `args.episode` names the episode the
  *  resolution was kept under ($lib/play/marked-episode). Best-effort:
  *  caller should `void markWatched(...).catch(()=>{})`. */
 export function markWatched(args: PlayArgs): Promise<void> {
