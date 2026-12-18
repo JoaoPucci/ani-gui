@@ -138,3 +138,30 @@ describe('RenewalRetry', () => {
 		expect(timers).toHaveLength(1);
 	});
 });
+
+describe('RenewalRetry when a retry fails outright', () => {
+	for (const how of ['rejects', 'throws'] as const) {
+		it(`backs off and tries again, said once, when the retry ${how}`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const timers: { fn: () => void; ms: number }[] = [];
+				const r = new RenewalRetry({
+					needsRetry: () => true,
+					retry: () => {
+						if (how === 'throws') throw new Error('store gone');
+						return Promise.reject(new Error('offline'));
+					},
+					setTimer: (fn, ms) => timers.push({ fn, ms }),
+					clearTimer: () => {}
+				});
+				r.sync();
+				expect(() => timers[0].fn()).not.toThrow();
+				await new Promise<void>((resolve) => setTimeout(resolve, 0));
+				expect(timers.map((t) => t.ms)).toEqual([30_000, 60_000]);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+	}
+});

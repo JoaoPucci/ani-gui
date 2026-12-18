@@ -65,7 +65,7 @@ describe('scheduleHeldRetry', () => {
 		expect(fire).toHaveBeenCalledTimes(1);
 	});
 
-	it('fires at once, said once, when the runway cannot be read', () => {
+	it('fires at its first look, said once, when the runway cannot be read', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const fire = vi.fn();
