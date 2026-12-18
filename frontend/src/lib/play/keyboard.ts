@@ -20,6 +20,11 @@
  *   f / F             → toggle fullscreen
  *   m / M             → toggle mute
  *
+ * `n` and `p` go by the answer the Next and Previous buttons are
+ * enabled by: the page's handlers for keys and buttons alike read it
+ * ($lib/play/step-enabled), so a key never does what its button would
+ * turn away.
+ *
  * Suppression rules (return null, let the browser handle the key):
  *
  *   - Focus is in a text-entry field (`INPUT`, `TEXTAREA`,
