@@ -552,10 +552,10 @@ describe('retryApproximateCaps', () => {
 		}
 	});
 
-	it("asks in the default audio, said once, when a show's audio cannot be read", async () => {
+	it('does not ask about a show whose audio cannot be read, saying why each time', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			const { fetchAvailability, modes } = answers(exact(12));
+			const { fetchAvailability, modes, probes } = answers(exact(12));
 			const refined: string[] = [];
 			await retryApproximateCaps([row('a'), row('b')], {
 				fetchAvailability,
@@ -567,9 +567,13 @@ describe('retryApproximateCaps', () => {
 				},
 				onRefined: (id) => refined.push(id)
 			});
-			expect(refined).toEqual(['a', 'b']);
-			expect(modes).toEqual(['dub', 'sub']);
-			expect(logged).toHaveBeenCalledTimes(1);
+			// Asked in another audio, a count would be published as
+			// confirmed for a show it may not fit.
+			expect(refined).toEqual(['b']);
+			expect(probes).toEqual(['b']);
+			expect(modes).toEqual(['sub']);
+			expect(logged).toHaveBeenCalled();
+			for (const [said] of logged.mock.calls) expect(said).toMatch(/audio could not be read/);
 		} finally {
 			logged.mockRestore();
 		}

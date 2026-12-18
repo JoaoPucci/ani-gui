@@ -282,7 +282,7 @@ describe('waitWhileWanted', () => {
 });
 
 describe('waitWhileWanted when it cannot look', () => {
-	it('ends, said once, when whether the write is still wanted cannot be read', async () => {
+	it('keeps to its deadline, said once, when whether the write is still wanted cannot be read', async () => {
 		vi.useFakeTimers();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
@@ -299,7 +299,11 @@ describe('waitWhileWanted when it cannot look', () => {
 			}).then(() => {
 				done = true;
 			});
-			await vi.advanceTimersByTimeAsync(1000);
+			// Sent early, the write would be refused again, spending an
+			// attempt and the tracker's budget.
+			await vi.advanceTimersByTimeAsync(9999);
+			expect(done).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
 			expect(done).toBe(true);
 			expect(logged).toHaveBeenCalledTimes(1);
 		} finally {

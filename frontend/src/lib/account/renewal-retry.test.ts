@@ -164,4 +164,31 @@ describe('RenewalRetry when a retry fails outright', () => {
 			}
 		});
 	}
+
+	it('lets nothing out, said once, when looking again after a retry throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let looks = 0;
+			const timers: { fn: () => void; ms: number }[] = [];
+			const r = new RenewalRetry({
+				needsRetry: () => {
+					looks += 1;
+					if (looks === 2) throw new Error('store gone');
+					return true;
+				},
+				retry: async () => {},
+				setTimer: (fn, ms) => timers.push({ fn, ms }),
+				clearTimer: () => {}
+			});
+			r.sync();
+			timers[0].fn();
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
+			// The next look schedules again.
+			r.sync();
+			expect(timers.map((t) => t.ms)).toEqual([30_000, 60_000]);
+		} finally {
+			logged.mockRestore();
+		}
+	});
 });
