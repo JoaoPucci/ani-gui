@@ -39,6 +39,7 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn()
 }));
 
+import { goto } from '$app/navigation';
 import PlayRoute from './PlayRoute.svelte';
 import {
 	__resetApiBaseForTests,
@@ -510,6 +511,26 @@ describe('the player, a dub caught as the original audio', () => {
 		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught_found()), {
 			timeout: 8000
 		});
+		expect(played).toEqual([{ episode: '1', mode: 'dub' }]);
+	});
+
+	it('offers the look again when the dub it found never opened on the player', async () => {
+		// The look's navigation goes nowhere: the player stays on the
+		// session the dub was caught in, and the dub's never opened. The
+		// slip says no more than it knows, and the look can be taken again.
+		launchedWith(true);
+		const played = backend({ noDub: [], check: 'caught' });
+		await openEpisodeOne(true);
+
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+		const navigations = vi.mocked(goto).mock.calls.length;
+		vi.mocked(goto).mockImplementationOnce(async () => {});
+		slipButton(m.play_dub_caught_look())!.click();
+		await vi.waitFor(() => expect(vi.mocked(goto).mock.calls.length).toBe(navigations + 1), {
+			timeout: 8000
+		});
+		await vi.waitFor(() => expect(slipButton(m.play_dub_caught_look())).not.toBeNull());
+		expect(slipText()).toBe(m.play_dub_caught());
 		expect(played).toEqual([{ episode: '1', mode: 'dub' }]);
 	});
 

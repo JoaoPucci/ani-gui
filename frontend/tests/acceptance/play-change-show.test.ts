@@ -1497,7 +1497,7 @@ describe('switching to the pick', () => {
 			return { params, marks };
 		}
 		const quiet = async () => {
-			for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+			for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
 		};
 
 		it("asks the pick's file with the backend writing no history, and records it once the pick's player opened", async () => {

@@ -984,6 +984,23 @@ describe('the Up next card at a finale', () => {
 		await until(() => card() !== null, 'the card');
 	});
 
+	it("shows at a film's end while where the episode goes is still unanswered", async () => {
+		// A film takes no step whatever the answer says, so its end is
+		// the entry's without it: the card does not wait for the steps
+		// question, as a series' last episode does. (An extra no other
+		// case lists makes the question one the page has not had
+		// answered before.)
+		const { video, releaseSteps } = await openEpisode({
+			subtype: 'movie',
+			sourceEpisodes: 13,
+			steps: 'held',
+			extras: ['0.5']
+		});
+		await playToEnd(video);
+		await until(() => card() !== null, 'the card, the steps still held');
+		releaseSteps();
+	});
+
 	// A film is one video: its end is the entry's, though Kitsu counts
 	// it as three episodes, or gives it no count at all.
 	for (const episodes of [3, null]) {
