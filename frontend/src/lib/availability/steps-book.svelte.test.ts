@@ -27,9 +27,10 @@ function gated() {
 
 const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
 
-/** An answer that throws as it is read. */
+/** An answer, naming where Continue goes, that throws as it is read. */
 function unreadable(): object {
 	return {
+		resume: { episode: 6 },
 		get recheck_in(): never {
 			throw new Error('unreadable');
 		}
