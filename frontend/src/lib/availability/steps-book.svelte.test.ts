@@ -27,6 +27,15 @@ function gated() {
 
 const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
 
+/** An answer that throws as it is read. */
+function unreadable(): object {
+	return {
+		get recheck_in(): never {
+			throw new Error('unreadable');
+		}
+	};
+}
+
 describe('StepsBook', () => {
 	it('draws nothing for a viewer until the backend answers, then its answer', async () => {
 		const { ask, asks } = gated();
@@ -366,11 +375,11 @@ describe('StepsBook', () => {
 		}
 	});
 
-	it('takes an answer it cannot keep for a failed one: says so, logs it once, and asks again after the pause', async () => {
-		// A list holding something that is no answer cannot be kept. The
-		// question must not stay out for good, which would leave the page
-		// and every action on it waiting, nor escape as a rejection nobody
-		// handles.
+	it('takes a list holding no answer for a failed one: says so, and asks again after the pause', async () => {
+		// A list holding something that is no answer is a failed answer,
+		// as one that is no list is. The question must not stay out for
+		// good, which would leave the page and every action on it waiting,
+		// nor escape as a rejection nobody handles.
 		vi.useFakeTimers();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
@@ -383,12 +392,12 @@ describe('StepsBook', () => {
 			await vi.advanceTimersByTimeAsync(0);
 			expect(book.failed()).toBe(true);
 			expect(book.now('a')).toBeUndefined();
-			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged).not.toHaveBeenCalled();
 			await vi.advanceTimersByTimeAsync(5_000);
 			expect(ask).toHaveBeenCalledTimes(2);
 			expect(book.now('a')?.resume.episode).toBe(6);
 			expect(book.failed()).toBe(false);
-			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged).not.toHaveBeenCalled();
 			book.end();
 		} finally {
 			logged.mockRestore();
@@ -453,7 +462,7 @@ describe('StepsBook', () => {
 			book.update({ a: watched(5) });
 			book.update({ a: watched(6) });
 			// The answer for the place left cannot be kept.
-			asks[0].answer([null]);
+			asks[0].answer([unreadable()]);
 			await vi.waitFor(() => expect(asks).toHaveLength(2));
 			expect(asks[1].asks).toEqual([watched(6)]);
 			expect(book.failed()).toBe(false);
