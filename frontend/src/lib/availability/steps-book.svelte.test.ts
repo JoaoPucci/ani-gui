@@ -366,6 +366,59 @@ describe('StepsBook', () => {
 		}
 	});
 
+	it('takes an answer it cannot keep for a failed one: says so, logs it once, and asks again after the pause', async () => {
+		// A list holding something that is no answer cannot be kept. The
+		// question must not stay out for good, which would leave the page
+		// and every action on it waiting, nor escape as a rejection nobody
+		// handles.
+		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const answers: unknown[] = [[null]];
+			const ask = vi.fn(async (a: StepsAsk[]) =>
+				answers.length > 0 ? (answers.shift() as Steps[]) : fakeSteps(a)
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.failed()).toBe(true);
+			expect(book.now('a')).toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(book.now('a')?.resume.episode).toBe(6);
+			expect(book.failed()).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			book.end();
+		} finally {
+			logged.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	it('takes a reader that throws as it is asked for a failed ask, and settles an action on nothing', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let throwing = true;
+			const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+				if (throwing) throw new Error('unreadable');
+				return Promise.resolve(fakeSteps(a));
+			});
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await book.settled();
+			expect(book.failed()).toBe(true);
+			expect(logged).toHaveBeenCalledTimes(1);
+			// An action asks again, and is answered once the reader is.
+			throwing = false;
+			expect(await book.when('a')).toMatchObject({ resume: { episode: 6 } });
+			expect(book.failed()).toBe(false);
+			book.end();
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('pauses from the first again once a place is drawn from what was kept', async () => {
 		vi.useFakeTimers();
 		try {
