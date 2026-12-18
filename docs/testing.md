@@ -273,13 +273,22 @@ again once the backend has had time to stop, or as the test worker
 exits if that comes first. A launch that never starts has its profile
 removed at once. `smoke.spec.ts` checks that the profile is gone after
 the app quits. Two specs manage their profile themselves, removing it
-in their own teardown and, if the launch fails, at once: the keyring
-spec, whose profile also holds its session bus, and the splash-stuck
-spec, whose restarted app outlives the launch. `terminal-closed.spec.ts`
-launches through `spawnPackagedApp`, which takes no profile: the spec
-looks at the profile after the app has exited (for the single-instance
-lock) and only then hands it to the helper's `removeAfterExit`. A worker
-that is killed before its app exits leaves the profile behind.
+in their own teardown and, if the launch fails, through the helper's
+`removeAfterExit`: the keyring spec, whose profile also holds its
+session bus, and the splash-stuck spec, whose restarted app outlives
+the launch. Their teardown removes the profile once the process groups
+it recorded for each app have emptied (`removeWhenGone` in
+`electron/e2e/launch.ts`): the group the app's main process leads,
+which its Chromium helpers share, and the group its backend leads.
+Both outlive the main process, and a recursive removal that races one
+of them fails with `ENOTEMPTY`. The ids are read while the main
+process runs (`profileWriters`), and only waited on; a group still
+occupied after the backend's bound to stop fails the test and leaves
+the profile in place. `terminal-closed.spec.ts` launches through
+`spawnPackagedApp`, which takes no profile: the spec looks at the
+profile after the app has exited (for the single-instance lock) and
+only then hands it to the helper's `removeAfterExit`. A worker that is
+killed before its app exits leaves the profile behind.
 
 The Node tests that make temporary directories (`electron/lib/`,
 `tests/tools/`, `tests/complexity/`) remove them in their own
@@ -335,7 +344,12 @@ outside that group and stops itself when the app's end of its stdin
 closes. No test or tool picks a process out of the process table — by
 name, path, command line, environment, or parent: a test that walked
 from a relaunched app to its parent once signalled the user's service
-manager and ended the desktop session. `tests/arch/own_processes.sh`
+manager and ended the desktop session. One reading comes close and is
+the exception: the backend is found as the child of an app process the
+test launched or verified as its own, running the backend binary,
+while that process runs (`backendOf` in `electron/e2e/launch.ts`, and
+`desktop-env.spec.ts`), and is only waited on or read, never
+signalled. `tests/arch/own_processes.sh`
 catches the usual spellings of such a selection (the selecting tools,
 the parent-pid field's name, listings of `/proc`); its header lists
 what it cannot see.
