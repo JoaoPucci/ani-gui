@@ -92,9 +92,9 @@ export function bounded(read: Reader, ms: number = STEPS_TIMEOUT_MS): Reader {
 /** `read`, failing an answer that is not one answer per ask, each
  *  naming where Continue goes ($lib/availability/steps-kept
  *  `answersAll`): a backend of another version, say. Every page reads
- *  where Continue goes off what it draws, and a reader that acts on the
- *  first answer reads it straight off this one, so none is handed an
- *  answer that would throw there. */
+ *  where Continue goes, and the player the steps around, off what it
+ *  draws, and a reader that acts on the first answer reads it straight
+ *  off this one, so none is handed an answer that would throw there. */
 export function shaped(read: Reader): Reader {
 	return (asks, opts) =>
 		read(asks, opts).then((steps) => {
@@ -105,5 +105,5 @@ export function shaped(read: Reader): Reader {
 
 /** The steps route, each ask bounded, asked again after a failure, and
  *  an answer of the wrong shape failed: it is no outage, so it is not
- *  asked again. */
+ *  asked again on the short waits. */
 export const askSteps: Reader = shaped(askedAgain(bounded(availabilitySteps)));
