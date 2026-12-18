@@ -73,6 +73,7 @@ function makeHarness(overrides: Partial<StartResumeDeps> = {}): Harness {
 			.mockImplementation(async () => {
 				log.push('nav-session');
 			}),
+		landed: vi.fn<NonNullable<StartResumeDeps['landed']>>().mockReturnValue(true),
 		...overrides
 	};
 	return { deps, log, busyLog, counts, failures };
@@ -1206,6 +1207,21 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 				.mockRejectedValue(new Error('navigation failed'))
 		});
 		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
+		expect(h.deps.markWatched).not.toHaveBeenCalled();
+		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
+		expect(h.busyLog).toEqual(['k1', null]);
+		expect(h.failures).toEqual([]);
+	});
+
+	it('records nothing when a later navigation overtook the one to the player, and lets the card go', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the player never opened on the session.
+		const h = makeHarness({
+			landed: vi.fn<NonNullable<StartResumeDeps['landed']>>().mockReturnValue(false)
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
+		expect(h.deps.navigateToSession).toHaveBeenCalled();
+		expect(h.deps.landed).toHaveBeenCalledWith('k1', 's1');
 		expect(h.deps.markWatched).not.toHaveBeenCalled();
 		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
 		expect(h.busyLog).toEqual(['k1', null]);

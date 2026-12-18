@@ -140,6 +140,10 @@ export interface StartResumeDeps {
 		guess?: boolean,
 		row?: string
 	) => Promise<void>;
+	/** Whether the page is on the player of `kitsuId`, on the session
+	 *  `sessionId`: where {@link navigateToSession} lands, unless a later
+	 *  navigation overtook it ($lib/play/play-url `landedOn`). */
+	landed: (kitsuId: string, sessionId: string) => boolean;
 	/** Claims navigation as the click starts ($lib/navigation/claims).
 	 *  A click whose claim lapsed while it worked — its page left, or a
 	 *  navigation away from it started — opens no player and shows no failure:
@@ -306,9 +310,11 @@ export function makeStartResume(deps: StartResumeDeps): (
 			// named by a number it no longer carries.
 			const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
 			// Recorded only once the player opened on it: a navigation that
-			// fails leaves the history, and the trackers, as they were.
+			// fails, or that a later one overtook, leaves the history, and the
+			// trackers, as they were.
 			const opened = await openThenRecord(
 				() => deps.navigateToSession(match.id, session, played, guess, line),
+				() => deps.landed(match.id, session.session_id),
 				() =>
 					recordResumePlay(deps, args, session, played, {
 						total: seriesTotal,

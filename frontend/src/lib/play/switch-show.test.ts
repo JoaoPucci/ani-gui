@@ -57,6 +57,7 @@ function deps(over: Partial<SwitchShowDeps> = {}) {
 		carryRate: vi.fn(),
 		forget: vi.fn(() => void calls.push('forget')),
 		plan: vi.fn(async () => null),
+		landed: vi.fn(() => true),
 		isCurrent: () => true,
 		...over
 	};
@@ -154,6 +155,24 @@ describe('switching to the picked show', () => {
 			isCurrent: () => here
 		});
 		expect(await switchShow(d, request())).toBe('abandoned');
+		expect(d.record).not.toHaveBeenCalled();
+		expect(d.forget).toHaveBeenCalledWith(RIGHT.id, CARD);
+	});
+
+	it('abandons, recording nothing, a switch whose navigation a later one overtook', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page never landed on the pick's player.
+		let here = true;
+		const { d } = deps({
+			open: vi.fn(async () => {
+				here = false;
+				return true;
+			}),
+			landed: vi.fn(() => false),
+			isCurrent: () => here
+		});
+		expect(await switchShow(d, request())).toBe('abandoned');
+		expect(d.landed).toHaveBeenCalledWith(RIGHT.id, SESSION.session_id);
 		expect(d.record).not.toHaveBeenCalled();
 		expect(d.forget).toHaveBeenCalledWith(RIGHT.id, CARD);
 	});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery } from './play-url';
+import fc from 'fast-check';
+import { buildPlayQuery, landedOn } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -73,5 +74,44 @@ describe('buildPlayQuery', () => {
 		const q = buildPlayQuery(baseSession(), 1);
 		expect(q).not.toContain('q=');
 		expect(q).not.toContain('md=');
+	});
+});
+
+describe('landedOn', () => {
+	const at = (href: string) => new URL(href, 'http://127.0.0.1:31337');
+
+	it('is the player of the show, on the session', () => {
+		expect(landedOn(at('/play/42?session=s-1&episode=3&kind=hls'), '/play/42', 's-1')).toBe(true);
+	});
+
+	it('is not the player of another session of the show', () => {
+		expect(landedOn(at('/play/42?session=s-2&episode=3'), '/play/42', 's-1')).toBe(false);
+	});
+
+	it("is not another show's player on the same session", () => {
+		expect(landedOn(at('/play/7?session=s-1'), '/play/42', 's-1')).toBe(false);
+	});
+
+	it('is not a page that is no player', () => {
+		expect(landedOn(at('/anime/42?session=s-1'), '/play/42', 's-1')).toBe(false);
+		expect(landedOn(at('/'), '/play/42', 's-1')).toBe(false);
+	});
+
+	it('is where a navigation to the player built from the session lands, and nowhere else', () => {
+		const id = fc.stringMatching(/^[0-9]{1,6}$/);
+		const sessionId = fc.stringMatching(/^[A-Za-z0-9_-]{1,12}$/);
+		fc.assert(
+			fc.property(
+				id,
+				id,
+				sessionId,
+				sessionId,
+				fc.integer({ min: 1, max: 2000 }),
+				(a, b, s, t, ep) => {
+					const href = `/play/${a}` + buildPlayQuery(baseSession({ session_id: s }), ep);
+					expect(landedOn(at(href), `/play/${b}`, t)).toBe(a === b && s === t);
+				}
+			)
+		);
 	});
 });

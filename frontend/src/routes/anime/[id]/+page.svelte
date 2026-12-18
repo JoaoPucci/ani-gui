@@ -1710,6 +1710,7 @@
 					goto(
 						resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
 					),
+				() => true,
 				// Stamp Continue Watching, once the player opened on the
 				// episode. Completion is decided against the FULL finite
 				// series total (Kitsu's mode-independent count), NOT

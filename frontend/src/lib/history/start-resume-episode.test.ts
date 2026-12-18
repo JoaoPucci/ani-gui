@@ -68,6 +68,7 @@ async function clickPlays(o: {
 		markWatched: async () => {},
 		syncTrackers: async () => {},
 		navigateToSession: async () => {},
+		landed: () => true,
 		...o.deps
 	};
 	await makeStartResume(deps)(

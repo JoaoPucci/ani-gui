@@ -6,6 +6,12 @@
  */
 import type { CreateSessionResponse } from '$lib/api';
 
+/** Whether `url` is the player at `path` on the session `sessionId`:
+ *  where a navigation to that session's player lands. */
+export function landedOn(url: URL, path: string, sessionId: string): boolean {
+	return url.pathname === path && url.searchParams.get('session') === sessionId;
+}
+
 /**
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,

@@ -1326,6 +1326,7 @@
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
 		// Settles once the navigation to the player landed, rejecting when
 		// it failed: the click records the watch only then.
+		landed: () => true,
 		navigateToSession: (id, session, ep, guess, row) =>
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			goto(

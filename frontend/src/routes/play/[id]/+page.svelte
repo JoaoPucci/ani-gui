@@ -2916,6 +2916,7 @@
 							withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
 						{ replaceState: true }
 					),
+				() => true,
 				// Stamp Continue Watching once the player opened on the
 				// episode, and only then. The tracker mirror is
 				// renderer-driven — the backend is stateless — and a guessed
@@ -3042,6 +3043,7 @@
 					() => false
 				),
 			/* eslint-enable svelte/no-navigation-without-resolve */
+			landed: () => true,
 			plan: switchEpisodeOf,
 			isCurrent: () => !gone && here()
 		};
