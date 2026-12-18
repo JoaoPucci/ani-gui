@@ -200,6 +200,7 @@
 		recordPlayed,
 		runOwnedPlay
 	} from '$lib/play/owned-play';
+	import { openThenRecord } from '$lib/play/record-on-open';
 	import { describeExternalLaunchFailure } from '$lib/play/external-launch-copy';
 	import { externalLaunchSuccessToast } from '$lib/play/external-toast';
 	import { externalOpenLabel } from '$lib/play/external-label';
@@ -2888,46 +2889,44 @@
 			// landed: the next stream attaches there, and starts its
 			// resume hold if it has a point, before `finally` clears the
 			// flag. A navigation that fails is not a failed play.
-			const opened = await goto(
-				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
-				{ replaceState: true }
-			).then(
-				() => true,
+			const opened = await openThenRecord(
+				() =>
+					goto(
+						resolve('/play/[id]', { id: owner.showId }) +
+							withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
+						{ replaceState: true }
+					),
+				// Stamp Continue Watching once the player opened on the
+				// episode, and only then. The tracker mirror is
+				// renderer-driven — the backend is stateless — and a guessed
+				// match writes nothing to the user's trackers unless its play
+				// landed on the card's own listing.
 				() => {
-					// Nothing replaced the stream on screen: its error stands —
-					// unless the rejection came from the viewer navigating away.
-					if (owner.isCurrent()) playerError ??= errorBefore;
-					return false;
+					// A guess whose play landed on the card's own listing is
+					// recorded and mirrored as a play from the show's page is.
+					const record = playedRecord(
+						{ ...playArgs, episode: String(played) },
+						as.recordAs,
+						guess,
+						outcome.session
+					);
+					void recordPlayed(
+						{
+							args: record.args,
+							showId: owner.showId,
+							episode: played,
+							show,
+							mirror: record.mirror && as.mirrors,
+							unverified: outcome.session.episode_unverified
+						},
+						{ markWatched, syncTrackers: syncWatchedToTrackers }
+					);
 				}
 			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
-			// Stamp Continue Watching once the player opened on the
-			// episode, and only then. The tracker mirror is
-			// renderer-driven — the backend is stateless — and a guessed
-			// match writes nothing to the user's trackers unless its play
-			// landed on the card's own listing.
-			if (opened) {
-				// A guess whose play landed on the card's own listing is
-				// recorded and mirrored as a play from the show's page is.
-				const record = playedRecord(
-					{ ...playArgs, episode: String(played) },
-					as.recordAs,
-					guess,
-					outcome.session
-				);
-				recordPlayed(
-					{
-						args: record.args,
-						showId: owner.showId,
-						episode: played,
-						show,
-						mirror: record.mirror && as.mirrors,
-						unverified: outcome.session.episode_unverified
-					},
-					{ markWatched, syncTrackers: syncWatchedToTrackers }
-				);
-			}
+			// Nothing replaced the stream on screen: its error stands —
+			// unless the navigation failed because the viewer went away.
+			if (!opened && owner.isCurrent()) playerError ??= errorBefore;
 		} finally {
 			switchBusy = false;
 			switchTarget = null;

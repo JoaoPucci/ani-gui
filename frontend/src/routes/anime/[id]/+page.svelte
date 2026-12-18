@@ -76,6 +76,7 @@
 		recordPlayed,
 		runOwnedPlay
 	} from '$lib/play/owned-play';
+	import { openThenRecord } from '$lib/play/record-on-open';
 	import { progressLabel } from '$lib/play/format';
 	import { airingPending, asksAiring, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
@@ -1703,32 +1704,31 @@
 			// mount hls.js or a plain `<video src>`. The no-resolve
 			// lint rule only recognises a literal `goto(resolve(...))`.
 			/* eslint-disable svelte/no-navigation-without-resolve */
-			const opened = await goto(
-				resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
-			).then(
-				() => true,
-				() => false
-			);
-			/* eslint-enable svelte/no-navigation-without-resolve */
-			if (opened) {
+			const opened = await openThenRecord(
+				() =>
+					goto(
+						resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
+					),
 				// Stamp Continue Watching, once the player opened on the
 				// episode. Completion is decided against the FULL finite
 				// series total (Kitsu's mode-independent count), NOT
 				// episodeCap — in dub mode the playable cap is only the
 				// dubbed slice — and only for a finished series.
-				recordPlayed(
-					{
-						args: { ...playArgs, episode: String(played) },
-						showId: owner.showId,
-						episode: played,
-						show,
-						mirror: true,
-						unverified: outcome.session.episode_unverified
-					},
-					{ markWatched, syncTrackers: syncWatchedToTrackers }
-				);
-				return;
-			}
+				() =>
+					void recordPlayed(
+						{
+							args: { ...playArgs, episode: String(played) },
+							showId: owner.showId,
+							episode: played,
+							show,
+							mirror: true,
+							unverified: outcome.session.episode_unverified
+						},
+						{ markWatched, syncTrackers: syncWatchedToTrackers }
+					)
+			);
+			/* eslint-enable svelte/no-navigation-without-resolve */
+			if (opened) return;
 		}
 		actionBusy = false;
 		actionProgress = null;

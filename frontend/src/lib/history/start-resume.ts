@@ -33,7 +33,9 @@ import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
-import { guessBinds, guessRow } from '$lib/play/play-origin';
+import { guessRow } from '$lib/play/play-origin';
+import { openThenRecord } from '$lib/play/record-on-open';
+import { recordResumePlay } from './resume-record';
 
 export interface ResumePlayArgs {
 	/** Whether the card's match is only a guess (row-trust.ts): the
@@ -292,12 +294,6 @@ export function makeStartResume(deps: StartResumeDeps): (
 			// The episode the session plays, which the request may have
 			// named by a number it no longer carries.
 			const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
-			// A guess whose play landed on the card's own listing names the
-			// show the row has been playing: it is recorded, and reaches the
-			// trackers, as a play of the show's own page would be.
-			// A play the backend kept off its line, which records another
-			// show, records nothing there either.
-			const binds = guessBinds(guess, session) && session.line_kept !== true;
 			// The viewer moved on while the session was on its way: a player
 			// opened now would pull them away from wherever they went, and a
 			// play whose player never opened is not recorded.
@@ -308,25 +304,17 @@ export function makeStartResume(deps: StartResumeDeps): (
 			}
 			// Recorded only once the player opened on it: a navigation that
 			// fails leaves the history, and the trackers, as they were.
-			const opened = await Promise.resolve()
-				.then(() => deps.navigateToSession(match.id, session, played, guess, line))
-				.then(
-					() => true,
-					() => false
-				);
+			const opened = await openThenRecord(
+				() => deps.navigateToSession(match.id, session, played, guess, line),
+				() =>
+					recordResumePlay(deps, args, session, played, {
+						total: seriesTotal,
+						finished: seriesFinished
+					})
+			);
 			if (!opened) {
 				deps.onProgress(null);
 				deps.onBusy(null);
-				return;
-			}
-			// Marked as the episode played: a resolve the request named by a
-			// former tag is kept under it.
-			void deps.markWatched({ ...args, episode: played, guess: !binds }).catch(() => {});
-			// Any other guess writes nothing to the user's tracker accounts,
-			// nor does an episode the session could not verify: a row past
-			// Kitsu's count that may be an extra the provider appended.
-			if (binds && !session.episode_unverified) {
-				void deps.syncTrackers(match.id, played, seriesTotal, seriesFinished).catch(() => {});
 			}
 		} catch (e) {
 			deps.onProgress(null);
