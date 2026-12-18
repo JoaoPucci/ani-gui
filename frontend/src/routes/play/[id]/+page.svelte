@@ -2801,8 +2801,8 @@
 			// the card's row when the switch lands on that row's listing.
 			guessId: as.guessId
 		});
-		// The resolve records the watch; mark the episode started first,
-		// so Continue stays on it even if its stream never attaches.
+		// The episode is marked started as it is chosen; its watch is
+		// recorded only once the player opened on it.
 		markStarted(owner.showId, targetEp, undefined, row);
 		switchesStarted += 1;
 		switchBusy = true;
@@ -2831,7 +2831,9 @@
 							playArgs.caption,
 							playArgs.card_row
 						),
-						(emit, signal) => playStream(playArgs, emit, signal),
+						// The backend writes no history as it resolves: the
+						// watch is recorded below, once the player opened.
+						(emit, signal) => playStream({ ...playArgs, record_later: true }, emit, signal),
 						(p) => {
 							switchProgress = progressLabel(p);
 						}
@@ -2869,37 +2871,12 @@
 				hasAutoRetried = false;
 				stallMachine.reset();
 			}
-			// Stamp Continue Watching — see the equivalent block in
-			// /anime/[id] for the rationale (getOrFire reuse). The watch
-			// is the clicked show's even when the viewer has moved on.
-			// The tracker mirror is renderer-driven — the backend is
-			// stateless — and a guessed match writes nothing to the
-			// user's trackers unless its play landed on the card's own
-			// listing.
+			// The player on screen belongs to another visit: leave it. Its
+			// player never opens on this play, so nothing is recorded.
+			if (!outcome.current) return;
 			// The episode the session plays: the request may have named it
 			// by a number it no longer carries.
 			const played = followPlayed(owner.showId, outcome.session, targetEp);
-			// A guess whose play landed on the card's own listing is recorded
-			// and mirrored as a play from the show's page is.
-			const record = playedRecord(
-				{ ...playArgs, episode: String(played) },
-				as.recordAs,
-				guess,
-				outcome.session
-			);
-			recordPlayed(
-				{
-					args: record.args,
-					showId: owner.showId,
-					episode: played,
-					show,
-					mirror: record.mirror && as.mirrors,
-					unverified: outcome.session.episode_unverified
-				},
-				{ markWatched, syncTrackers: syncWatchedToTrackers }
-			);
-			// The player on screen belongs to another visit: leave it.
-			if (!outcome.current) return;
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			// goto navigates within the same route, so the page doesn't
 			// fully unmount — `$effect` above re-fires with the new
@@ -2911,16 +2888,46 @@
 			// landed: the next stream attaches there, and starts its
 			// resume hold if it has a point, before `finally` clears the
 			// flag. A navigation that fails is not a failed play.
-			await goto(
+			const opened = await goto(
 				resolve('/play/[id]', { id: owner.showId }) +
 					withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
 				{ replaceState: true }
-			).catch(() => {
-				// Nothing replaced the stream on screen: its error stands —
-				// unless the rejection came from the viewer navigating away.
-				if (owner.isCurrent()) playerError ??= errorBefore;
-			});
+			).then(
+				() => true,
+				() => {
+					// Nothing replaced the stream on screen: its error stands —
+					// unless the rejection came from the viewer navigating away.
+					if (owner.isCurrent()) playerError ??= errorBefore;
+					return false;
+				}
+			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
+			// Stamp Continue Watching once the player opened on the
+			// episode, and only then. The tracker mirror is
+			// renderer-driven — the backend is stateless — and a guessed
+			// match writes nothing to the user's trackers unless its play
+			// landed on the card's own listing.
+			if (opened) {
+				// A guess whose play landed on the card's own listing is
+				// recorded and mirrored as a play from the show's page is.
+				const record = playedRecord(
+					{ ...playArgs, episode: String(played) },
+					as.recordAs,
+					guess,
+					outcome.session
+				);
+				recordPlayed(
+					{
+						args: record.args,
+						showId: owner.showId,
+						episode: played,
+						show,
+						mirror: record.mirror && as.mirrors,
+						unverified: outcome.session.episode_unverified
+					},
+					{ markWatched, syncTrackers: syncWatchedToTrackers }
+				);
+			}
 		} finally {
 			switchBusy = false;
 			switchTarget = null;
