@@ -13,7 +13,12 @@ import { mount, tick, unmount } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { homeHandlers, kitsuRef } from './home-handlers';
-import { forgetNavigationListeners, startNavigation, startQueryNavigation } from './navigation';
+import {
+	forgetNavigationListeners,
+	landAt,
+	startNavigation,
+	startQueryNavigation
+} from './navigation';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -39,7 +44,7 @@ vi.mock('$lib/history/start-resume', async (importOriginal) => {
 	return { ...real, makeStartResume };
 });
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => landAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -261,7 +266,15 @@ describe('a Continue click records its watch once the player opened', () => {
 
 	it('records the watch once the navigation to the player landed', async () => {
 		let land!: () => void;
-		vi.mocked(goto).mockImplementationOnce(() => new Promise<void>((r) => (land = r)));
+		vi.mocked(goto).mockImplementationOnce(
+			(href) =>
+				new Promise<void>((r) => {
+					land = () => {
+						landAt(href);
+						r();
+					};
+				})
+		);
 		app = mount(HomePage, { target });
 		const stream = await clickAndHoldTheSession();
 
@@ -285,6 +298,19 @@ describe('a Continue click records its watch once the player opened', () => {
 		await settled();
 		expect(marked).toBe(0);
 		expect(overlay()).toBeNull();
+	});
+
+	it('records nothing when a later navigation overtook the one to the player', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page is somewhere else, and the player never opened.
+		vi.mocked(goto).mockImplementationOnce(async () => landAt('/elsewhere'));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
 	});
 
 	it('marks the watch under the tag a renumbered play landed on, as the session wrote it', async () => {

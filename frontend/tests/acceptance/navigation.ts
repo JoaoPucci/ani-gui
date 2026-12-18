@@ -11,7 +11,7 @@
 
 import { vi } from 'vitest';
 import { beforeNavigate } from '$app/navigation';
-import { page } from './page-state.svelte';
+import { page, setUrl } from './page-state.svelte';
 
 function report(nav: unknown): void {
 	for (const [callback] of vi.mocked(beforeNavigate).mock.calls) {
@@ -39,4 +39,11 @@ export function startQueryNavigation(query: Record<string, string> = {}): void {
 /** Forget the pages earlier scenarios mounted. */
 export function forgetNavigationListeners(): void {
 	vi.mocked(beforeNavigate).mockClear();
+}
+
+/** Point the page stub where a `goto` to `href` lands, as SvelteKit has
+ *  by the time that `goto` resolves. */
+export function landAt(href: string | URL): void {
+	const next = new URL(String(href), page.url.href);
+	setUrl(next.pathname, Object.fromEntries(next.searchParams));
 }

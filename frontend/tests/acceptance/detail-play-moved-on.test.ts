@@ -13,7 +13,12 @@ import { mount, tick, unmount } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page, setParams } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
-import { forgetNavigationListeners, startNavigation, startQueryNavigation } from './navigation';
+import {
+	forgetNavigationListeners,
+	landAt,
+	startNavigation,
+	startQueryNavigation
+} from './navigation';
 import { ownedPlays } from './owned-plays';
 
 vi.mock('$app/state', () => ({
@@ -33,7 +38,7 @@ vi.mock('$lib/account/push-watched', async (importOriginal) => ({
 	syncWatchedToTrackers: vi.fn(async () => {})
 }));
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => landAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -77,7 +82,7 @@ beforeEach(() => {
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
 	vi.mocked(goto).mockReset();
-	vi.mocked(goto).mockImplementation(async () => {});
+	vi.mocked(goto).mockImplementation(async (href) => landAt(href));
 	vi.mocked(syncWatchedToTrackers).mockClear();
 	marked = 0;
 	markedEpisodes = [];
@@ -282,7 +287,15 @@ describe('detail route — a play records its watch once the player opened', () 
 
 	it('records the watch once the navigation to the player landed', async () => {
 		let land!: () => void;
-		vi.mocked(goto).mockImplementationOnce(() => new Promise<void>((r) => (land = r)));
+		vi.mocked(goto).mockImplementationOnce(
+			(href) =>
+				new Promise<void>((r) => {
+					land = () => {
+						landAt(href);
+						r();
+					};
+				})
+		);
 		const release = await clickHeld();
 		release();
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
@@ -314,6 +327,18 @@ describe('detail route — a play records its watch once the player opened', () 
 		release();
 		await until(() => marked === 1, 'the watch recorded');
 		expect(markedEpisodes).toEqual([String(CLICKED)]);
+	});
+
+	it('records nothing when a later navigation overtook the one to the player', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page is somewhere else, and the player never opened.
+		vi.mocked(goto).mockImplementationOnce(async () => landAt('/elsewhere'));
+		const release = await clickHeld();
+		release();
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+		expect(syncWatchedToTrackers).not.toHaveBeenCalled();
 	});
 
 	it('records nothing when the navigation to the player fails, and lets the page go', async () => {
