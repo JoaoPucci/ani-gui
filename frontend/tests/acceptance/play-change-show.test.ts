@@ -769,6 +769,7 @@ describe('switching to the pick', () => {
 		expect(toastStore.items).toEqual([]);
 		// Landed on the pick's player: its watch is recorded, as the pick.
 		await until(() => marks.length > 0, "the pick's watch");
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 		expect(marks).toHaveLength(1);
 		expect(marks[0].kitsu_id).toBe(RIGHT);
 	});
