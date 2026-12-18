@@ -10,6 +10,15 @@ describe('isAnswer', () => {
 
 	it('takes what the backend answers, around the episode playing or not', () => {
 		expect(isAnswer({ resume: { episode: 6 } })).toBe(true);
+		// At the first episode the step back names episode 0, shut.
+		expect(
+			isAnswer({
+				resume: { episode: 1 },
+				around: { previous: { episode: 0, open: false }, next: { episode: 2, open: true } }
+			})
+		).toBe(true);
+		// Never sent (an answer with no steps around leaves `around` out),
+		// and read as none if it were.
 		expect(isAnswer({ resume: { episode: 6 }, around: null })).toBe(true);
 		expect(
 			isAnswer({ resume: { episode: 6.5 }, around: { previous: step(5), next: step(7) } })
