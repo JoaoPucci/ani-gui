@@ -962,8 +962,8 @@ pub(crate) fn watched_at_key(show_id: &str) -> String {
 }
 
 /// Read the millis-since-epoch wall-clock timestamp for the last
-/// marked-watched play of `show_id`. Returns `None` for a show whose
-/// plays never reached mark-watched, and for one never played.
+/// marked-watched play of `show_id`. Returns `None` for a show no
+/// recorded watch stamped, and for one never played.
 pub fn watched_at_get(state: &AppState, show_id: &str) -> Result<Option<i64>> {
     let body = meta_cache_get(&state.cache_pool, &watched_at_key(show_id))?;
     Ok(body.and_then(|s| s.parse::<i64>().ok()))

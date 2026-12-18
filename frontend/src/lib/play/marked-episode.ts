@@ -10,8 +10,10 @@
  * would name a row that does not exist, and the watch would be lost.
  */
 
-/** A tag written as a decimal number, the way the backend's `f64`
- *  parse reads one. */
+/** A tag written as a decimal number. The backend's `f64` parse also
+ *  reads "inf" and "nan", and tells -0 from 0; neither matters here, as
+ *  the pages ask by `String(number)` and the backend writes tags it
+ *  normalised from the provider's numbers. */
 const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /** Whether `tag` names the episode `requested` names: the same text, or
