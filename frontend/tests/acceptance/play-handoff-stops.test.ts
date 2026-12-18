@@ -716,28 +716,69 @@ describe('play route — an episode handed to another player stays stopped here'
 	// disabled, it is not a pick. Taken as one, it ended the handoff as
 	// the next stream attached, and that stream played here, behind the
 	// other player.
+	//
+	// The handoff comes first: its entries are held for as long as a
+	// switch is on its way ($lib/play/handoff-open), so no handoff can
+	// start mid-switch. What holds the buttons after it is a switch that
+	// is not yet a pick: a click on an episode past the remembered count,
+	// which asks the provider again before it picks anything.
 	for (const [key, button] of [
 		['n', nextButton],
 		['p', previousButton]
 	] as const) {
 		it(`the ${key} key, while a switch holds its button, picks nothing`, async () => {
-			const hls = await mountPlayingHls(() => {}, '2');
+			let release: () => void = () => {};
+			const asked = new Promise<void>((r) => {
+				release = r;
+			});
+			onTestFinished(() => release());
+			let rechecks = 0;
+			const hls = await mountPlayingHls(
+				() =>
+					server.use(
+						// The remembered count stops at 4; asking again past it
+						// waits for the test, then says the same.
+						http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+							const body = (await request.json()) as { bypass_cache?: boolean };
+							if (body.bypass_cache) {
+								rechecks += 1;
+								await asked;
+							}
+							return HttpResponse.json<AvailabilityResponse>(
+								availabilityAnswer({
+									available: true,
+									episode_count: 4,
+									extra_episodes: [],
+									episode_count_approximate: false
+								})
+							);
+						})
+					),
+				'2'
+			);
 			hls.deliverManifest(LEVELS);
 			await settle();
-			// A switch to episode 3 starts here, then the episode is handed
-			// to Syncplay while the switch is on its way.
-			await until(() => nextButton()?.disabled === false, 'Next enabled');
-			nextButton()!.click();
-			await until(() => button()?.disabled === true, 'the button held by the switch');
+			await until(() => button()?.disabled === false, 'the button enabled');
 			await handTo(m.play_hamburger_syncplay_label());
+			// Episode 5 is past the count: its click holds the switch while
+			// the provider is asked again.
+			const capped = () =>
+				target.querySelector<HTMLButtonElement>('li[data-ep-num="5"] button.ep-card-recheck');
+			await until(() => capped() !== null, 'the episode past the count');
+			capped()!.click();
+			await until(() => rechecks > 0, 'the provider asked again');
+			await until(() => button()?.disabled === true, 'the button held by the switch');
 			const opened = FakeEventSource.instances.length;
 			press(key);
 			await settle();
 			expect(FakeEventSource.instances.length, 'no switch started').toBe(opened);
 
-			// The switch lands behind the handoff: its stream waits for
-			// the viewer, as it would with no key pressed.
-			setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '3', kind: 'hls' });
+			// The provider says the same: the switch ends without a pick,
+			// and a stream attaching after it waits for the viewer, as it
+			// would with no key pressed.
+			release();
+			await until(() => button()?.disabled === false, 'the switch to end');
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '2', kind: 'hls' });
 			await until(() => hlsInstances().length > 1, 'the next engine');
 			const next = hlsInstances()[hlsInstances().length - 1];
 			next.deliverManifest(LEVELS);
