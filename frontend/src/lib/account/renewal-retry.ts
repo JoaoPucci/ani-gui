@@ -73,14 +73,12 @@ export class RenewalRetry {
 	private fire(): void {
 		this.timer = null;
 		this.running = true;
-		void retried(this.deps)
-			.then(() => {
-				this.running = false;
-				this.lookAgain();
-			})
-			.catch((thrown: unknown) => {
-				console.error('renewal-retry: the next retry could not be scheduled', thrown);
-			});
+		// Neither can reject: `retried` logs a failed retry, and
+		// `lookAgain` a failed look and what scheduling threw after it.
+		void retried(this.deps).then(() => {
+			this.running = false;
+			this.lookAgain();
+		});
 	}
 
 	/**
