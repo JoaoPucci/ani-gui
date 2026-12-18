@@ -943,18 +943,23 @@ describe('the Up next card at a finale', () => {
 	it('shows at the end of a film Kitsu and the source both count as three, and plays nothing further', async () => {
 		// Its finale is its end, and the player takes no step from it:
 		// the card leads on, and auto-play starts no episode 2.
-		const { video } = await openEpisode({
+		const { video, fetches } = await openEpisode({
 			subtype: 'movie',
 			kitsuEpisodes: 3,
 			episode: 1,
 			sourceEpisodes: 3,
 			autoPlayNext: true
 		});
-		const from = SilentEventSource.opened.length;
+		const before = fetches.sent.length;
+		const streamsBefore = SilentEventSource.opened.length;
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');
-		await new Promise((r) => setTimeout(r, 50));
-		expect(playsSince(from)).toEqual([]);
+		await fetches.settled('anything the end set off');
+		expect(fetches.sent.slice(before).filter((f) => f.path.startsWith('/api/play'))).toEqual([]);
+		expect(playsSince(streamsBefore)).toEqual([]);
+		// A switch holds the player busy, a cached stream or not.
+		expect(target.querySelector('section.player-frame.player-busy')).toBeNull();
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
 	});
 
 	it("waits for the details before it shows at a series' finale", async () => {
