@@ -73,6 +73,9 @@ pub struct FinaleSelf {
     pub status: Option<String>,
     /// Its episode count.
     pub episodes: Option<u32>,
+    /// The player treats the entry as a single video ([`single_video`],
+    /// read from Kitsu's own count).
+    pub single_video: bool,
 }
 
 impl From<&WatchEntry> for FinaleSelf {
@@ -80,15 +83,29 @@ impl From<&WatchEntry> for FinaleSelf {
         Self {
             status: e.status.clone(),
             episodes: e.episodes,
+            single_video: single_video(e.subtype.as_deref(), e.episodes, e.status.as_deref()),
         }
     }
 }
 
+/// Whether the player treats an entry as a single video: a film,
+/// whatever its count, or an entry Kitsu counts as one episode once it
+/// has finished airing. The player decides it the same way, from the
+/// same Kitsu fields (`isSingleVideo` in
+/// `frontend/src/lib/detail/play-label.ts`): it draws no episodes and
+/// takes no step for one.
+#[must_use]
+pub fn single_video(subtype: Option<&str>, episodes: Option<u32>, status: Option<&str>) -> bool {
+    subtype == Some("movie") || (episodes == Some(1) && status == Some("finished"))
+}
+
 /// Whether `episode` is the last of an entry that has finished airing.
+/// A single video's is wherever it ends, whatever count Kitsu gives it:
+/// the player takes no step from one.
 #[must_use]
 pub fn is_finale(own: &FinaleSelf, episode: f64) -> bool {
     own.status.as_deref() == Some("finished")
-        && own.episodes.is_some_and(|n| episode >= f64::from(n))
+        && (own.single_video || own.episodes.is_some_and(|n| episode >= f64::from(n)))
 }
 
 /// What the card shows: the next entries, and their progress for the

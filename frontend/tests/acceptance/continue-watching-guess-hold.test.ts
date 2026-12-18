@@ -19,6 +19,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
+import { openPlayerAt } from './navigation';
 import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
@@ -268,6 +269,9 @@ async function playFromHome(
 	setUrl('/');
 	app = mount(HomePage, { target });
 	await until(() => card() !== null, 'the Continue card');
+	// Home's navigation lands on the player, which opens on the session:
+	// Home records the watch only then.
+	vi.mocked(goto).mockImplementationOnce(async (href) => openPlayerAt(href));
 	card()!.click();
 	await until(() => FakeEventSource.instances.length > 0, "the card's play");
 	FakeEventSource.instances[0].dispatch(

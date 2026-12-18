@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { detailWarmTargets, planWarm, playPageWarmTargets } from './warm-plan';
 import type { AiringStatus } from '$lib/detail/episode-airing';
@@ -55,7 +56,8 @@ describe('playPageWarmTargets', () => {
 				next: null,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([]);
 	});
@@ -69,7 +71,8 @@ describe('playPageWarmTargets', () => {
 					next: 3,
 					airing: aired(12),
 					playableCount: null,
-					listed
+					listed,
+					singleVideo: false
 				})
 			).toEqual([]);
 			expect(
@@ -79,11 +82,56 @@ describe('playPageWarmTargets', () => {
 					next: 3,
 					airing: aired(12),
 					playableCount: null,
-					listed
+					listed,
+					singleVideo: false
 				})
 			).toEqual([]);
 		}
 	});
+	it('a single video warms nothing, in either mode', () => {
+		// The player takes no step from a single video, so nothing on its
+		// page reaches another episode.
+		for (const cacheResolutions of [true, false]) {
+			expect(
+				playPageWarmTargets({
+					cacheResolutions,
+					visible: [1, 2, 3],
+					next: 2,
+					airing: aired(3),
+					playableCount: 3,
+					listed: true,
+					singleVideo: true
+				})
+			).toEqual([]);
+		}
+	});
+
+	it('a single video warms nothing, whatever else the page knows', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.array(fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }), { maxLength: 8 }),
+				fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),
+				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+				fc.constantFrom(true, false, null),
+				(cacheResolutions, visible, next, airedCount, playableCount, listed) => {
+					expect(
+						playPageWarmTargets({
+							cacheResolutions,
+							visible,
+							next,
+							airing: airedCount === null ? null : aired(airedCount),
+							playableCount,
+							listed,
+							singleVideo: true
+						})
+					).toEqual([]);
+				}
+			)
+		);
+	});
+
 	it('narrows to the validated next episode when caching is off', () => {
 		expect(
 			playPageWarmTargets({
@@ -92,7 +140,8 @@ describe('playPageWarmTargets', () => {
 				next: 2,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([2]);
 	});
@@ -107,7 +156,8 @@ describe('playPageWarmTargets', () => {
 				next: 6,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([6]);
 	});
@@ -120,7 +170,8 @@ describe('playPageWarmTargets', () => {
 				next: 4,
 				airing: aired(3),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([]);
 		expect(
@@ -130,7 +181,8 @@ describe('playPageWarmTargets', () => {
 				next: 4,
 				airing: aired(12),
 				playableCount: 3,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([]);
 	});
@@ -145,7 +197,8 @@ describe('playPageWarmTargets', () => {
 				next: 2,
 				airing: aired(4),
 				playableCount: 3,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([1, 2]);
 	});
@@ -158,7 +211,8 @@ describe('playPageWarmTargets', () => {
 				next: 3,
 				airing: null,
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([3]);
 	});
@@ -277,7 +331,8 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 				next: 8,
 				airing: aired(12),
 				playableCount: 12,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([8]);
 	});
@@ -293,7 +348,8 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 				next: 12.2,
 				airing: aired(13),
 				playableCount: 13,
-				listed: true
+				listed: true,
+				singleVideo: false
 			})
 		).toEqual([12.2]);
 	});

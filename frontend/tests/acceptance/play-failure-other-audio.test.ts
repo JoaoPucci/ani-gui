@@ -630,9 +630,10 @@ describe('a play for one show that answers after the page moved on', () => {
 	// SvelteKit reuses the route's component when a Similar-title link
 	// leads to another show, and across a round trip back. A play the
 	// viewer started for the first show can answer while the page is on
-	// the second, or on the first again by a later visit. Its watch is
-	// still the first show's; anything else it would do — an overlay, a
-	// navigation into the player — is about a visit the viewer left.
+	// the second, or on the first again by a later visit. It is about a
+	// visit the viewer left: it opens no player, shows no overlay, and,
+	// since only a play whose player opened is recorded, records no
+	// watch and tells no tracker.
 	const OTHER_ID = '777';
 	const OTHER_TITLE = 'Another Show';
 	const SESSION = wire<CreateSessionResponse>(
@@ -711,23 +712,17 @@ describe('a play for one show that answers after the page moved on', () => {
 		['to another show', toOther],
 		['away and back', roundTrip]
 	] as const) {
-		it(`detail, ${how}: a success records the first show's watch and opens no player`, async () => {
+		it(`detail, ${how}: a success records nothing and opens no player`, async () => {
 			useHandlers({ cached: {}, playable_episode_counts: {} });
 			const marked = useOtherShowAndRecord();
 			app = mount(DetailPage, { target });
 			await clickMoveAndAnswer(5, moveTo, ['done', SESSION]);
-			await until(() => marked.length > 0, 'the watch record');
-			expect(marked[marked.length - 1]).toMatchObject({
-				kitsu_id: KITSU_ID,
-				title: TITLE,
-				episode: '5',
-				episode_count: 12
-			});
-			await until(() => vi.mocked(syncWatchedToTrackers).mock.calls.length > 0, 'the mirror');
-			expect(vi.mocked(syncWatchedToTrackers).mock.calls[0].slice(0, 3)).toEqual([KITSU_ID, 5, 12]);
 			await playJudged();
 			expect(vi.mocked(goto)).not.toHaveBeenCalled();
 			await until(() => playButton() !== null && !playButton()!.disabled, 'Play to be usable');
+			await new Promise((r) => setTimeout(r, 50));
+			expect(marked).toEqual([]);
+			expect(vi.mocked(syncWatchedToTrackers)).not.toHaveBeenCalled();
 		});
 
 		it(`detail, ${how}: a failure says nothing on the page the viewer is on`, async () => {
@@ -743,7 +738,7 @@ describe('a play for one show that answers after the page moved on', () => {
 		});
 	}
 
-	it("play, to another show: a success records the first show's watch and stays put", async () => {
+	it('play, to another show: a success records nothing and stays put', async () => {
 		useHandlers({ cached: {}, playable_episode_counts: {} });
 		const marked = useOtherShowAndRecord();
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-move', episode: '1', kind: 'mp4' });
@@ -758,12 +753,11 @@ describe('a play for one show that answers after the page moved on', () => {
 			},
 			['done', SESSION]
 		);
-		await until(() => marked.length > 0, 'the watch record');
-		expect(marked[marked.length - 1]).toMatchObject({ kitsu_id: KITSU_ID, episode: '2' });
-		await until(() => vi.mocked(syncWatchedToTrackers).mock.calls.length > 0, 'the mirror');
-		expect(vi.mocked(syncWatchedToTrackers).mock.calls[0][0]).toBe(KITSU_ID);
 		await playJudged();
 		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(marked).toEqual([]);
+		expect(vi.mocked(syncWatchedToTrackers)).not.toHaveBeenCalled();
 	});
 
 	it('play, away and back: a success from the earlier visit opens no player', async () => {

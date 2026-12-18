@@ -14,6 +14,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
+import { landAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
 import { playerVideo, playerVideoInSlot } from './player-video';
 import { m } from '../../src/lib/paraglide/messages';
@@ -24,7 +25,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => landAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -223,7 +224,7 @@ describe('play route — a captions pick and the warmed next episode', () => {
 		// Let the answer settle the warm before the click, as any real
 		// click comes after it.
 		await new Promise((r) => setTimeout(r, 0));
-		const opened = FakeEventSource.instances.length;
+		const asked = warmsOf('4').length;
 		await until(() => nextButton() !== null && !nextButton()!.disabled, 'the Next button');
 		nextButton()!.click();
 		// The switch played a session without asking for one: the warm
@@ -231,7 +232,9 @@ describe('play route — a captions pick and the warmed next episode', () => {
 		// unanswered.
 		await until(() => watched.includes('4'), 'the switch to the next episode');
 		expect(before.closed).toBe(true);
-		expect(FakeEventSource.instances.length).toBe(opened);
+		// Nothing more is asked for episode 4. (Landed on it, the player
+		// goes on to warm episode 5, as it does after any switch.)
+		expect(warmsOf('4').length).toBe(asked);
 	});
 
 	it('leaves the warms running when the pick is the language already remembered', async () => {

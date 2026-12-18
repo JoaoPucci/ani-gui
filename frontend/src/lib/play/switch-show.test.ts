@@ -61,6 +61,7 @@ function deps(over: Partial<SwitchShowDeps> = {}) {
 			calls.push('inside');
 			return null;
 		}),
+		landed: vi.fn(() => true),
 		isCurrent: () => true,
 		...over
 	};
@@ -190,6 +191,24 @@ describe('switching to the picked show', () => {
 		expect(d.forget).toHaveBeenCalledWith(RIGHT.id, CARD);
 	});
 
+	it('abandons, recording nothing, a switch whose navigation a later one overtook', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page never landed on the pick's player.
+		let here = true;
+		const { d } = deps({
+			open: vi.fn(async () => {
+				here = false;
+				return true;
+			}),
+			landed: vi.fn(() => false),
+			isCurrent: () => here
+		});
+		expect(await switchShow(d, request())).toBe('abandoned');
+		expect(d.landed).toHaveBeenCalledWith(RIGHT.id, SESSION.session_id);
+		expect(d.record).not.toHaveBeenCalled();
+		expect(d.forget).toHaveBeenCalledWith(RIGHT.id, CARD);
+	});
+
 	it('fails at once for a show with no title to ask by', async () => {
 		const { d, calls } = deps();
 		expect(await switchShow(d, request({ to: ref('4013', null) }))).toBe('failed');
@@ -228,14 +247,31 @@ describe('switching to the picked show', () => {
 	it('follows the episode the session says it plays, for the record, the point and the player', async () => {
 		// The resolve may name the episode by the number it has now: a
 		// recap renumbered from 24.5 to 12.5.
-		const { d } = deps({ played: vi.fn(() => 12.5) });
+		const renumbered = { ...SESSION, episode: '12.5' };
+		const { d } = deps({
+			resolve: vi.fn(async () => renumbered),
+			played: vi.fn(() => 12.5)
+		});
 		await switchShow(d, request({ episode: 24.5 }));
-		expect(d.played).toHaveBeenCalledWith(RIGHT.id, SESSION, 24.5);
+		expect(d.played).toHaveBeenCalledWith(RIGHT.id, renumbered, 24.5);
 		expect((vi.mocked(d.record).mock.calls[0][0] as PlayArgs).episode).toBe('12.5');
 		// The trackers hear the episode played too.
 		expect(vi.mocked(d.record).mock.calls[0][2]).toBe(12.5);
 		expect(d.carry).toHaveBeenCalledWith(RIGHT.id, 12.5, 14.5);
-		expect(d.open).toHaveBeenCalledWith(RIGHT.id, SESSION, 12.5, CARD);
+		expect(d.open).toHaveBeenCalledWith(RIGHT.id, renumbered, 12.5, CARD);
+	});
+
+	it('marks the watch under the tag the session names, as it wrote it', async () => {
+		// The backend keeps a play that landed on another tag under that
+		// tag, written as the session names it, and the mark reads the
+		// watch back by it: "12.50" read back as a number would find no row.
+		const { d } = deps({
+			resolve: vi.fn(async () => ({ ...SESSION, episode: '12.50' })),
+			played: vi.fn(() => 12.5)
+		});
+		await switchShow(d, request({ episode: 13 }));
+		expect((vi.mocked(d.record).mock.calls[0][0] as PlayArgs).episode).toBe('12.50');
+		expect(vi.mocked(d.record).mock.calls[0][2]).toBe(12.5);
 	});
 
 	it('keeps the playback speed for the next player', async () => {

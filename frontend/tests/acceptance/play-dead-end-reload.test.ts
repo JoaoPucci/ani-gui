@@ -104,7 +104,12 @@ const NOTHING_CACHED: CacheAnswer = { cached: {}, playable_episode_counts: {} };
 interface Scenario {
 	mode?: 'sub' | 'dub';
 	/** The provider's answer for the chosen audio. */
-	availability: { available: boolean; episode_count: number | null; versions?: VersionInfo[] };
+	availability: {
+		available: boolean;
+		episode_count: number | null;
+		versions?: VersionInfo[];
+		extra_episodes?: string[];
+	};
 	/** The cache's answer for the other audio. */
 	other?: CacheAnswer;
 	/** The schedule's aired count; `null` for a finished show. */
@@ -147,7 +152,7 @@ function useHandlers(s: Scenario): Seen {
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, () =>
 			HttpResponse.json<AvailabilityResponse>(
-				availabilityAnswer({ ...s.availability, extra_episodes: [] })
+				availabilityAnswer({ extra_episodes: [], ...s.availability })
 			)
 		),
 		http.post(`${API_BASE}/api/availability/batch`, async ({ request }) => {
@@ -477,5 +482,89 @@ describe('play route — the player-error overlay offers Reload only where it ca
 		// No play is described here: a resolve sent anyway fails the
 		// scenario through the acceptance guard.
 		expectDeadEnd();
+	});
+});
+
+// The switch every step goes through refuses an episode no play can
+// reach: any episode of a show the provider no longer lists in the
+// chosen audio, as the episode tiles show, and one past the playable
+// count. Previous and Next say so too, rather than staying enabled for
+// a press that goes nowhere, and their keys go by the same answer. The
+// keys' half here only checks nothing starts, which the switch's own
+// refusal already ensured: what a refused key used to do on top of that
+// is held in play-handoff-stops.test.ts.
+describe('play route — Previous and Next toward an episode no play can reach', () => {
+	const stepButton = (label: string) =>
+		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+	const press = (key: string) =>
+		document.body.dispatchEvent(
+			new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+		);
+
+	it('are disabled, and their keys start nothing', async () => {
+		useHandlers({ availability: { available: false, episode_count: null } });
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '2', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		const previous = stepButton(m.play_episode_nav_previous_aria_label());
+		const next = stepButton(m.play_episode_nav_next_aria_label());
+		expect(previous?.disabled).toBe(true);
+		expect(next?.disabled).toBe(true);
+
+		press('p');
+		press('n');
+		await new Promise((r) => setTimeout(r, 30));
+		// No switch: no play is described here, and a resolve sent anyway
+		// fails the scenario through the acceptance guard.
+		expect(target.querySelector('section.player-frame.player-busy')).toBeNull();
+	});
+
+	it('past the playable count, Previous is disabled when its episode is past it too', async () => {
+		useHandlers({ availability: { available: true, episode_count: 7 } });
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '10', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		// Episode 9 is past the count of 7, as the one on screen is.
+		expect(stepButton(m.play_episode_nav_previous_aria_label())?.disabled).toBe(true);
+		expect(stepButton(m.play_episode_nav_next_aria_label())?.disabled).toBe(true);
+	});
+
+	it('past the playable count, Next is disabled toward a listed extra past it too', async () => {
+		// Next's range lets a listed extra through whatever the count:
+		// from 8.2, the next is its sibling 8.5, which the switch refuses
+		// as past the count of 7.
+		useHandlers({
+			availability: { available: true, episode_count: 7, extra_episodes: ['8.2', '8.5'] }
+		});
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '8.2', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		const next = stepButton(m.play_episode_nav_next_aria_label());
+		expect(next?.textContent).toContain('8.5');
+		expect(next?.disabled).toBe(true);
+	});
+
+	it('past the playable count, Previous stays enabled when its episode is within it', async () => {
+		useHandlers({ availability: { available: true, episode_count: 7 } });
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '8', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		expect(stepButton(m.play_episode_nav_previous_aria_label())?.disabled).toBe(false);
 	});
 });

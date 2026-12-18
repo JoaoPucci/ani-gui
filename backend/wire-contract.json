@@ -468,7 +468,8 @@
       "accepts": [
         "episode_count",
         "id",
-        "status"
+        "status",
+        "subtype"
       ],
       "requires": [
         "id"

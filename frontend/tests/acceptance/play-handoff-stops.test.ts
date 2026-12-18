@@ -301,10 +301,10 @@ function bufferedTo(video: HTMLVideoElement, end: number, at: number) {
 	video.currentTime = at;
 }
 
-async function mountPlayingHls(overrides: () => void = () => {}): Promise<FakeHlsT> {
+async function mountPlayingHls(overrides: () => void = () => {}, episode = '1'): Promise<FakeHlsT> {
 	useShowHandlers();
 	overrides();
-	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'hls' });
+	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode, kind: 'hls' });
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
 	const video = playerVideo();
@@ -355,6 +355,17 @@ async function handTo(label: string) {
 	await until(() => engine.stopLoadCalls > stopsBefore, `the handoff to ${label}`);
 }
 const handToExternal = () => handTo(externalOpenLabel('mpv'));
+
+/** A key pressed on the page, as the player's shortcuts hear it. */
+function press(key: string) {
+	document.body.dispatchEvent(
+		new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+	);
+}
+const stepButton = (label: string) =>
+	target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const nextButton = () => stepButton(m.play_episode_nav_next_aria_label());
+const previousButton = () => stepButton(m.play_episode_nav_previous_aria_label());
 
 describe('play route — an episode handed to another player stays stopped here', () => {
 	for (const [what, label] of [
@@ -700,4 +711,134 @@ describe('play route — an episode handed to another player stays stopped here'
 		await reloadOrResolve(before);
 		expect(resolves()).toBe(before);
 	});
+
+	// A step key goes by its button: pressed while the button is
+	// disabled, it is not a pick. Taken as one, it ended the handoff as
+	// the next stream attached, and that stream played here, behind the
+	// other player.
+	//
+	// The handoff comes first: its entries are held for as long as a
+	// switch is on its way ($lib/play/handoff-open), so no handoff can
+	// start mid-switch. What holds the buttons after it is a switch that
+	// is not yet a pick: a click on an episode past the remembered count,
+	// which asks the provider again before it picks anything.
+	for (const [key, button] of [
+		['n', nextButton],
+		['p', previousButton]
+	] as const) {
+		it(`the ${key} key, while a switch holds its button, picks nothing`, async () => {
+			let release: () => void = () => {};
+			const asked = new Promise<void>((r) => {
+				release = r;
+			});
+			onTestFinished(() => release());
+			let rechecks = 0;
+			const hls = await mountPlayingHls(
+				() =>
+					server.use(
+						// The remembered count stops at 4; asking again past it
+						// waits for the test, then says the same.
+						http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+							const body = (await request.json()) as { bypass_cache?: boolean };
+							if (body.bypass_cache) {
+								rechecks += 1;
+								await asked;
+							}
+							return HttpResponse.json<AvailabilityResponse>(
+								availabilityAnswer({
+									available: true,
+									episode_count: 4,
+									extra_episodes: [],
+									episode_count_approximate: false
+								})
+							);
+						})
+					),
+				'2'
+			);
+			hls.deliverManifest(LEVELS);
+			await settle();
+			await until(() => button()?.disabled === false, 'the button enabled');
+			await handTo(m.play_hamburger_syncplay_label());
+			// Episode 5 is past the count: its click holds the switch while
+			// the provider is asked again.
+			const capped = () =>
+				target.querySelector<HTMLButtonElement>('li[data-ep-num="5"] button.ep-card-recheck');
+			await until(() => capped() !== null, 'the episode past the count');
+			capped()!.click();
+			await until(() => rechecks > 0, 'the provider asked again');
+			await until(() => button()?.disabled === true, 'the button held by the switch');
+			const opened = FakeEventSource.instances.length;
+			press(key);
+			await settle();
+			expect(FakeEventSource.instances.length, 'no switch started').toBe(opened);
+
+			// The provider says the same: the switch ends without a pick,
+			// and a stream attaching after it waits for the viewer, as it
+			// would with no key pressed.
+			release();
+			await until(() => button()?.disabled === false, 'the switch to end');
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '2', kind: 'hls' });
+			await until(() => hlsInstances().length > 1, 'the next engine');
+			const next = hlsInstances()[hlsInstances().length - 1];
+			next.deliverManifest(LEVELS);
+			await settle();
+			expect(next.startLoadCalls).toBe(0);
+			expect(playerVideo().autoplay).toBe(false);
+		});
+	}
+
+	// The switch refuses every episode while what has aired is read, so
+	// both steps are held then, not only Next.
+	for (const [key, button] of [
+		['n', nextButton],
+		['p', previousButton]
+	] as const) {
+		it(`the ${key} key, while what has aired is still being read, picks nothing`, async () => {
+			let release: () => void = () => {};
+			const aired = new Promise<void>((r) => {
+				release = r;
+			});
+			onTestFinished(() => release());
+			const hls = await mountPlayingHls(
+				() =>
+					server.use(
+						http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+							HttpResponse.json<KitsuAnimeRef>({
+								...kitsuRef(KITSU_ID, TITLE, 12),
+								status: 'current'
+							})
+						),
+						http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
+							await aired;
+							return HttpResponse.json<AiringStatus>({
+								aired: 12,
+								next_episode: null,
+								next_airing_at: null,
+								upcoming: []
+							});
+						})
+					),
+				'2'
+			);
+			hls.deliverManifest(LEVELS);
+			await settle();
+			await handToExternal();
+			expect(button()?.disabled, 'held while what has aired is read').toBe(true);
+			const opened = FakeEventSource.instances.length;
+			press(key);
+			await settle();
+			expect(FakeEventSource.instances.length, 'no switch started').toBe(opened);
+
+			// A stream attaching now waits for the viewer, as it would with
+			// no key pressed.
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '2', kind: 'hls' });
+			await until(() => hlsInstances().length > 1, 'the next engine');
+			const next = hlsInstances()[hlsInstances().length - 1];
+			next.deliverManifest(LEVELS);
+			await settle();
+			expect(next.startLoadCalls).toBe(0);
+			expect(playerVideo().autoplay).toBe(false);
+		});
+	}
 });

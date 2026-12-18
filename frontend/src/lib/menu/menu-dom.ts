@@ -117,15 +117,16 @@ export function focusAfter(el: Element): void {
 
 /** After the menu's items changed while it was open: when the item
  *  focus was on (`was`, from `focusedIndex` before the change) went
- *  with the change, focus moves to the item now at its place, the last
- *  one, or the menu's button when none is left. */
+ *  with the change, or went disabled, focus moves to the item now at
+ *  its place, the last one, or the menu's button when none is left. */
 export function refocusMenu(
 	menu: HTMLElement | null,
 	was: number | null,
 	anchor: HTMLElement | null
 ): void {
 	const items = menuItems(menu);
-	const stillIn = !!menu && menu.contains(document.activeElement);
+	const active = document.activeElement;
+	const stillIn = !!menu && menu.contains(active) && !(active as HTMLButtonElement).disabled;
 	const to = refocusAfterChange(was, stillIn, items.length);
 	if (to === 'anchor') anchor?.focus();
 	else if (to !== null) items[to].focus();

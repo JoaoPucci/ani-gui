@@ -17,6 +17,7 @@ import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
+import { openPlayerAt } from './navigation';
 import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { availabilityAnswer, episodeAnswer, sessionAnswer, wire } from '../answers';
 import { playerVideo, playerVideoInSlot } from './player-video';
@@ -1049,6 +1050,9 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		);
 		app = mount(HomePage, { target });
 		await until(() => resumeButton() !== null, 'the resolved Continue card');
+		// The navigation lands on the player, which opens on the session:
+		// the watch is recorded only then.
+		vi.mocked(goto).mockImplementationOnce(async (href) => openPlayerAt(href));
 		resumeButton()!.click();
 		await until(
 			() => FakeEventSource.instances.some((s) => s.url.includes('/api/play/stream')),

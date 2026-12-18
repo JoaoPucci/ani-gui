@@ -13,7 +13,14 @@ import { mount, tick, unmount } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { homeHandlers, kitsuRef } from './home-handlers';
-import { forgetNavigationListeners, startNavigation, startQueryNavigation } from './navigation';
+import {
+	forgetNavigationListeners,
+	landAt,
+	landOnErrorAt,
+	openPlayerAt,
+	startNavigation,
+	startQueryNavigation
+} from './navigation';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -39,7 +46,7 @@ vi.mock('$lib/history/start-resume', async (importOriginal) => {
 	return { ...real, makeStartResume };
 });
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (href: string | URL) => openPlayerAt(href)),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -106,9 +113,14 @@ let numberHeld: Promise<void> | null = null;
 let numberAsked = false;
 let batchHeld: Promise<void> | null = null;
 let batchAsked = false;
+/** The watches recorded: each mark-watched the page sent. */
+let marked = 0;
+/** The episode each mark-watched named. */
+let markedEpisodes: string[] = [];
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
+	markedEpisodes = [];
 	vi.mocked(goto).mockClear();
 	clicks.length = 0;
 	forgetNavigationListeners();
@@ -120,6 +132,7 @@ beforeEach(() => {
 	numberHeld = null;
 	batchHeld = null;
 	batchAsked = false;
+	marked = 0;
 	server.use(
 		...homeHandlers({ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW }] }, [
 			// The cache the failure message is worded from: the other
@@ -144,7 +157,11 @@ beforeEach(() => {
 			http.post(`${API_BASE}/api/kitsu/search`, () =>
 				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
 			),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+				marked += 1;
+				markedEpisodes.push(((await request.json()) as { episode: string }).episode);
+				return new HttpResponse(null, { status: 204 });
+			})
 		])
 	);
 	target = document.createElement('div');
@@ -176,6 +193,12 @@ async function clickOver() {
 	void Promise.allSettled([clicks[clicks.length - 1]]).then(() => (over = true));
 	await until(() => over, 'the Continue click to run to its end');
 	await tick();
+}
+
+/** Gives requests the page might still send time to reach the mock
+ *  server, so a case that expects none can say so. */
+async function settled() {
+	for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
 }
 
 const resumeButton = () =>
@@ -212,6 +235,10 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 		await clickOver();
 
 		expect(goto).not.toHaveBeenCalled();
+		// Only a play whose player opened is recorded: the history stays
+		// as it was.
+		await settled();
+		expect(marked).toBe(0);
 	});
 
 	it('opens no player over a navigation the viewer started meanwhile', async () => {
@@ -226,6 +253,8 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 		// Home is still on screen until that navigation lands; the card
 		// it let go of takes a click again.
 		expect(overlay()).toBeNull();
+		await settled();
+		expect(marked).toBe(0);
 	});
 
 	it('opens the player through a navigation that stays on home', async () => {
@@ -269,6 +298,115 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 		const episode = Number(url.searchParams.get('episode'));
 		expect(episode).toBe(22);
 		await until(() => answeredAtOnce(episode), 'the answer for the player to be in');
+	});
+});
+
+// A play is recorded only once its player opened: the resolve writes no
+// history (`record_later`), and the page records the watch once the
+// navigation to the player landed.
+describe('a Continue click records its watch once the player opened', () => {
+	it('asks the backend to write no history as the session resolves', async () => {
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+		expect(new URL(stream.url, API_BASE).searchParams.get('record_later')).toBe('1');
+	});
+
+	it('records the watch once the navigation to the player landed', async () => {
+		let land!: () => void;
+		vi.mocked(goto).mockImplementationOnce(
+			(href) =>
+				new Promise<void>((r) => {
+					land = () => {
+						openPlayerAt(href);
+						r();
+					};
+				})
+		);
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+		land();
+		await until(() => marked === 1, 'the watch recorded');
+	});
+
+	it('records nothing when the navigation to the player fails, and lets the card go', async () => {
+		vi.mocked(goto).mockRejectedValueOnce(new Error('navigation failed'));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await clickOver();
+
+		expect(goto).toHaveBeenCalled();
+		await settled();
+		expect(marked).toBe(0);
+		expect(overlay()).toBeNull();
+	});
+
+	it('records nothing when a later navigation overtook the one to the player', async () => {
+		// SvelteKit's goto resolves, too, when a later navigation overtook
+		// it: the page is somewhere else, and the player never opened.
+		vi.mocked(goto).mockImplementationOnce(async () => landAt('/elsewhere'));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+	});
+
+	it('records nothing when the play page threw as it rendered', async () => {
+		// The play page threw as it rendered. SvelteKit (2.59.1) leaves
+		// that navigation unsettled; this stub settles it where a router
+		// that did would: on the player's URL with no error page, and no
+		// player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landAt(href));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+	});
+
+	it('records nothing when the player route failed and its error page shows', async () => {
+		// SvelteKit renders its error page at the player's URL when the
+		// route fails: the navigation lands there, and no player opened.
+		vi.mocked(goto).mockImplementationOnce(async (href) => landOnErrorAt(href));
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await settled();
+		expect(marked).toBe(0);
+	});
+
+	it('marks the watch under the tag a renumbered play landed on, as the session wrote it', async () => {
+		// The backend keeps a play that landed on another tag under that
+		// tag, written as the session names it; the mark reads the watch
+		// back by it. Read back as a number ("9.5"), it would find no row.
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-1',
+					media_url: `${API_BASE}/s/s-1/file.mp4`,
+					media_kind: 'mp4',
+					episode: '9.50'
+				})
+			)
+		);
+		await until(() => marked === 1, 'the watch recorded');
+		expect(markedEpisodes).toEqual(['9.50']);
 	});
 });
 

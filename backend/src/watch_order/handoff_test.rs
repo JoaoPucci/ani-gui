@@ -12,7 +12,7 @@ use super::handoff::{
 };
 use super::run::run_of;
 use super::strategies::franchise_arb;
-use super::up_next::{is_finale, up_next_for, FinaleSelf, UpNext};
+use super::up_next::{is_finale, single_video, up_next_for, FinaleSelf, UpNext};
 use super::{Chain, Franchise, WatchEntry, WatchOrder};
 use crate::offer::resume::history_episode;
 
@@ -25,6 +25,7 @@ fn finished(episodes: Option<u32>) -> HandoffMatch {
         id: "43078".into(),
         status: Some("finished".into()),
         episode_count: episodes,
+        subtype: None,
     }
 }
 
@@ -54,6 +55,29 @@ fn asks_for_the_series_of_a_finale_played_through_by_the_rows_match() {
         ask(Some(finished(Some(13))), "14", None, false).as_deref(),
         Some("43078")
     );
+}
+
+#[test]
+fn asks_for_the_series_of_a_finished_single_video_played_through_whatever_kitsu_counts() {
+    let film = |episodes| HandoffMatch {
+        subtype: Some("movie".into()),
+        ..finished(episodes)
+    };
+    for episodes in [Some(3), None] {
+        assert_eq!(
+            ask(Some(film(episodes)), "1", None, false).as_deref(),
+            Some("43078"),
+            "{episodes:?}"
+        );
+    }
+    // An entry one episode long, whose source lists more: the player
+    // takes no step past its one episode.
+    assert_eq!(
+        ask(Some(finished(Some(1))), "1", Some(3), false).as_deref(),
+        Some("43078")
+    );
+    // Left part-way, it still offers itself.
+    assert_eq!(ask(Some(film(Some(3))), "1", None, true), None);
 }
 
 #[test]
@@ -347,14 +371,16 @@ proptest! {
     fn asks_only_where_the_entry_is_at_its_finale_and_was_not_left_part_way(
         status in prop::option::of(prop::sample::select(&["finished", "current", "tba"][..])),
         episodes in prop::option::of(1u32..=30),
+        subtype in prop::option::of(prop::sample::select(&["movie", "TV", "OVA"][..])),
         ep in prop_oneof![(0u32..=32).prop_map(|n| n.to_string()), prop::sample::select(&["", "3.5", "12.5", "x", "-1", "1-12"][..]).prop_map(String::from)],
         part_way in any::<bool>(),
         playable in prop::option::of(1u32..=32),
     ) {
-        let matched = HandoffMatch { id: "7".into(), status: status.map(Into::into), episode_count: episodes };
+        let matched = HandoffMatch { id: "7".into(), status: status.map(Into::into), episode_count: episodes, subtype: subtype.map(Into::into) };
         let got = ask(Some(matched), &ep, playable, part_way);
         let last = episodes.map(|n| n.max(playable.unwrap_or(0)));
-        let own = FinaleSelf { status: status.map(Into::into), episodes: last };
+        // The single video is read from Kitsu's own count, not the last step.
+        let own = FinaleSelf { status: status.map(Into::into), episodes: last, single_video: single_video(subtype, episodes, status) };
         let at_finale = history_episode(&ep).is_some_and(|n| is_finale(&own, n));
         prop_assert_eq!(got, (at_finale && !part_way).then(|| "7".to_string()));
     }
