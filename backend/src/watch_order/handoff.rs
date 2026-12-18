@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::progress::history_episode;
-use super::up_next::{drawn_run, is_finale, up_next_for, FinaleSelf, UpNext};
+use super::up_next::{drawn_run, is_finale, single_video, up_next_for, FinaleSelf, UpNext};
 use super::{Franchise, WatchEntry, WatchOrder};
 
 /// A Continue card moved on: the entry played through, and the one after.
@@ -33,6 +33,9 @@ pub struct HandoffMatch {
     pub status: Option<String>,
     /// Its episode count.
     pub episode_count: Option<u32>,
+    /// Kitsu's subtype (`movie`, `TV`, …), where Home sends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtype: Option<String>,
 }
 
 /// One Continue row as the hand-off's ask reads it.
@@ -70,6 +73,12 @@ pub fn handoff_ask(row: &AskRow) -> Option<String> {
     let own = FinaleSelf {
         status: matched.status.clone(),
         episodes: last,
+        // Read from Kitsu's own count, not the player's last step.
+        single_video: single_video(
+            matched.subtype.as_deref(),
+            matched.episode_count,
+            matched.status.as_deref(),
+        ),
     };
     if !is_finale(&own, episode) || row.left_part_way {
         return None;

@@ -2327,6 +2327,9 @@ export interface HandoffMatch {
 	id: string;
 	status?: string | null;
 	episode_count?: number | null;
+	/** Kitsu's subtype: with the count and status, whether the player
+	 *  treats the entry as a single video. */
+	subtype?: string | null;
 }
 
 /** One Continue row as the hand-off's ask reads it. */

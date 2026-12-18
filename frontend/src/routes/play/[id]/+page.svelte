@@ -104,6 +104,7 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
+	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { playerOpened, showPlayer } from '$lib/play/player-shown';
@@ -160,7 +161,7 @@
 		type DrillMenu
 	} from '$lib/play/drill-menu';
 	import { plainKey } from '$lib/play/menu-arrow';
-	import { onMenuTabOrType, stepMenuFocus } from '$lib/menu/menu-dom';
+	import { focusedIndex, onMenuTabOrType, refocusMenu, stepMenuFocus } from '$lib/menu/menu-dom';
 	import { playerSession } from '$lib/play/quality-session';
 	import { recoveryResume } from '$lib/play/resume-after-recovery';
 	import { stallMachine } from '$lib/play/stall-machine';
@@ -962,8 +963,8 @@
 
 	// Hamburger / kebab overflow menu inside the custom controls
 	// bar. Mirrors Chromium's native pattern: Download, Playback
-	// speed, Picture in picture. Open state is component-local;
-	// closes on outside click or Escape.
+	// speed, Quality, Picture in picture, and Watch together. Open
+	// state is component-local; closes on outside click or Escape.
 	// Its state and focus moves are $lib/play/drill-menu's; this is the
 	// glue that applies them.
 	type PcList = 'speed' | 'quality';
@@ -3275,9 +3276,50 @@
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
+	/** What the external player and Watch together hand is known: the
+	 *  show's title and the settings their handlers read. */
+	const playerHandoffReady = $derived(!!detail?.canonical_title && config !== null);
+	/** What a download hands is known: the show, and what has aired, which
+	 *  caps the episodes it offers. */
+	const downloadReady = $derived(detail !== null && !airingIsPending);
+	// Whether each entry that hands the episode on screen elsewhere takes
+	// a press ($lib/play/handoff-open): what its item renders, and what
+	// its handler goes by.
+	const externalOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: externalBusy, ready: playerHandoffReady })
+	);
+	const syncplayOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: syncplayBusy, ready: playerHandoffReady })
+	);
+	const downloadOpen = $derived(
+		handoffOpen({ switching: switchBusy, launching: false, ready: downloadReady })
+	);
+	// The handoff items open and close under a menu that is open (a
+	// switch starting from auto-play, say): focus on one the rule closes
+	// moves to the item now at its place, or the menu's button when none
+	// is left ($lib/menu/menu-dom), rather than staying on a disabled
+	// item or falling out of the menu. Read before the items redraw.
+	const handoffShape = $derived(`${externalOpen}:${syncplayOpen}:${downloadOpen}`);
+	const HANDOFF_MENUS = [
+		{ id: 'np-more-menu', anchor: () => moreAnchor },
+		{ id: 'pc-overflow-menu', anchor: () => pcMenuAnchor }
+	];
+	let handoffFocusWas: (number | null)[] = [];
+	$effect.pre(() => {
+		void handoffShape;
+		handoffFocusWas = HANDOFF_MENUS.map((menu) => focusedIndex(document.getElementById(menu.id)));
+	});
+	$effect(() => {
+		void handoffShape;
+		HANDOFF_MENUS.forEach((menu, i) =>
+			refocusMenu(document.getElementById(menu.id), handoffFocusWas[i], untrack(menu.anchor))
+		);
+	});
 
-	// Overflow menu (the "..." button) housing the secondary actions
-	// "Open in …" (the external player) + Download. They were demoted from the np-actions
+	// Overflow menu (the "..." button) housing the secondary actions:
+	// Change show (when a link is offered), "Open in …" (the external
+	// player), Download, Watch together, and Quality while the custom
+	// controls are off. They were demoted from the np-actions
 	// row to declutter — the primary controls are now ep-nav +
 	// auto-play, with everything else one click deeper.
 	// Its state and focus moves are $lib/play/drill-menu's; this is the
@@ -3405,6 +3447,7 @@
 		};
 	});
 	async function onOpenExternal() {
+		if (!externalOpen) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3484,6 +3527,7 @@
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
 	async function onSyncplay() {
+		if (!syncplayOpen) return;
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
 		// The show, audio and episode this launch is for, read once: a
@@ -3560,10 +3604,13 @@
 		.catch(() => {});
 
 	function onDownload() {
-		// Same pending guard as switches/tiles: with airing still in
-		// flight the modal's cap would fall back to the announced
+		// The rule every entry that hands the episode on screen elsewhere
+		// goes by ($lib/play/handoff-open): none while a switch is
+		// replacing that episode, and none until `downloadReady` — the
+		// same pending guard as switches/tiles, since with airing still
+		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
-		if (!detail || airingIsPending) return;
+		if (!detail || !downloadOpen) return;
 		const mode = audio;
 		downloadArgs = buildDownloadArgs({
 			detail,
@@ -4038,8 +4085,9 @@
 						</button>
 
 						<!-- Hamburger / kebab menu — Download, Playback
-						     speed, Picture in picture. Mirrors
-						     Chromium's native overflow menu. -->
+						     speed, Quality, Picture in picture, Watch
+						     together. Mirrors Chromium's native overflow
+						     menu. -->
 						<div class="pc-menu-wrap">
 							<button
 								type="button"
@@ -4142,6 +4190,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
+											disabled={!downloadOpen}
 											onclick={() => {
 												closePcMenu();
 												onDownload();
@@ -4287,7 +4336,7 @@
 											type="button"
 											class="pc-menu-item"
 											role="menuitem"
-											disabled={syncplayBusy}
+											disabled={!syncplayOpen}
 											onclick={() => {
 												closePcMenu();
 												void onSyncplay();
@@ -4688,7 +4737,7 @@
 											closeMore();
 											void onOpenExternal();
 										}}
-										disabled={switchBusy || externalBusy}
+										disabled={!externalOpen}
 									>
 										<svg
 											class="more-icon"
@@ -4721,7 +4770,7 @@
 											closeMore();
 											onDownload();
 										}}
-										disabled={switchBusy}
+										disabled={!downloadOpen}
 									>
 										<svg
 											class="more-icon"
@@ -4753,7 +4802,7 @@
 										type="button"
 										class="more-item"
 										role="menuitem"
-										disabled={syncplayBusy}
+										disabled={!syncplayOpen}
 										onclick={() => {
 											closeMore();
 											void onSyncplay();
@@ -6165,10 +6214,16 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.pc-menu-item:hover,
+	.pc-menu-item:hover:not(:disabled),
 	.pc-menu-item:focus-visible {
 		background: rgba(255, 255, 255, 0.1);
 		outline: none;
+	}
+	/* Greyed as the ⋯ menu's items are: Watch together and Download
+	   wait out an episode switch ($lib/play/handoff-open). */
+	.pc-menu-item:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.pc-menu-item svg {
 		flex-shrink: 0;
