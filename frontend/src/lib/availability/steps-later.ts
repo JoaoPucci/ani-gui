@@ -10,7 +10,9 @@
  * first once one is answered.
  * Nothing is asked once the page has gone. A Continue card's own
  * question, the one its still is read from, is asked again the same way,
- * the cards' together in one request on each pause ($lib/history/row-asks).
+ * the cards' together in one request on each pause, the pauses starting
+ * again too when a pause finds no card left failing
+ * ($lib/history/asked-together).
  */
 
 import { wait } from './steps-ask';
