@@ -1,0 +1,61 @@
+/**
+ * Whether the player's Previous and Next take a press: the one answer
+ * the buttons render as enabled or disabled, their keys (`p` and `n`,
+ * $lib/play/keyboard) go by, and auto-play at the end of an episode
+ * reads for Next. A key never does what its button would turn away,
+ * and auto-play never takes a step Next would not.
+ *
+ * A step is taken only on an entry known to be one of several
+ * episodes (`episodic`): not on one the player treats as a single
+ * video, whose buttons it does not draw, nor before the show's details
+ * are in, when that cannot be told. It needs somewhere to go: an
+ * episode before this one for Previous, and for Next an episode after
+ * it within what the page allows (`stepOpen`,
+ * $lib/play/up-next-window). Either is held back
+ * while an episode switch is on its way, as the switch takes one at a
+ * time, and for as long as the switch would refuse the episode it goes
+ * to ({@link switchRefuses}).
+ */
+
+import { deadEnd, type EpisodeStanding } from './reload-offer';
+
+/** Whether the episode switch, the one every play path on the player
+ *  goes through, refuses an episode standing as `standing`: while what
+ *  has aired is still being read, since until then the page cannot
+ *  tell an episode that has aired from one that has not; and for an
+ *  episode no play can reach — of a show the provider no longer lists
+ *  in the chosen audio, unaired, or past the playable count
+ *  ($lib/play/reload-offer). */
+export function switchRefuses(airingPending: boolean, standing: EpisodeStanding): boolean {
+	return airingPending || deadEnd(standing) !== null;
+}
+
+/** What the play page knows when it decides. */
+export interface StepFacts {
+	/** The page knows the entry to be one of several episodes: its
+	 *  details are in, and the player does not treat it as a single
+	 *  video. */
+	readonly episodic: boolean;
+	/** There is an episode before this one to go to. */
+	readonly previousOpen: boolean;
+	/** There is an episode after this one to go to (`stepOpen`). */
+	readonly nextOpen: boolean;
+	/** An episode switch is on its way. */
+	readonly switching: boolean;
+	/** The switch would refuse the episode Previous goes to. */
+	readonly previousRefused: boolean;
+	/** The switch would refuse the episode Next goes to. */
+	readonly nextRefused: boolean;
+}
+
+export interface StepsEnabled {
+	readonly previous: boolean;
+	readonly next: boolean;
+}
+
+export function stepsEnabled(facts: StepFacts): StepsEnabled {
+	return {
+		previous: facts.episodic && facts.previousOpen && !facts.switching && !facts.previousRefused,
+		next: facts.episodic && facts.nextOpen && !facts.switching && !facts.nextRefused
+	};
+}

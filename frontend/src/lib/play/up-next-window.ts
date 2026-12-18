@@ -31,7 +31,8 @@ export interface UpNextState {
 	 *  the franchise. */
 	readonly card: boolean;
 	/** The player's own next-episode step is open (`stepOpen`): not the
-	 *  entry's end. */
+	 *  entry's end. A single video takes no step, so the play page reads
+	 *  one as the entry's end once its details say so. */
 	readonly hasNext: boolean;
 	readonly resumeHolding: boolean;
 	readonly dismissed: boolean;
