@@ -89,6 +89,25 @@ describe('askAll', () => {
 		expect(await askAll(async () => undefined as unknown as Steps[], asks(3))).toBeNull();
 		expect(await askAll(async () => 'x' as unknown as Steps[], asks(3))).toBeNull();
 	});
+
+	it('answers nothing for a list holding something that is no answer', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 4 }),
+				fc.nat(),
+				fc.constantFrom<unknown>(null, undefined, 0, 7, '', 'x', true),
+				async (n, at, odd) => {
+					const lasts = Array.from({ length: n }, (_, i) => i + 1);
+					const reader = async (a: StepsAsk[]) => {
+						const answers: unknown[] = fakeSteps(a);
+						answers[at % n] = odd;
+						return answers as Steps[];
+					};
+					expect(await askAll(reader, asks(...lasts))).toBeNull();
+				}
+			)
+		);
+	});
 });
 
 describe('askAll and keepAll, with nothing to ask or nothing answered', () => {

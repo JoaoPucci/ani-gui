@@ -466,6 +466,30 @@ describe('StepsBook', () => {
 		}
 	});
 
+	it('takes a list holding no answer, read while what the sources keep changed, for a failed one', async () => {
+		// Read against facts since moved, an answer is not kept, so
+		// nothing reads it before it would be drawn: a list holding
+		// something that is no answer must fail there too, not leave the
+		// question out for good.
+		let first = true;
+		const ask = vi.fn(async (a: StepsAsk[]): Promise<Steps[]> => {
+			if (!first) return fakeSteps(a);
+			first = false;
+			factsSeen(`moved-${Math.random()}`);
+			factsSeen(`moved-${Math.random()}`);
+			return [null] as unknown as Steps[];
+		});
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		await book.settled();
+		expect(book.failed()).toBe(true);
+		expect(book.now('a')).toBeUndefined();
+		book.update({ a: watched(6) });
+		expect(await book.when('a')).toMatchObject({ resume: { episode: 7 } });
+		expect(ask).toHaveBeenCalledTimes(2);
+		book.end();
+	});
+
 	it('pauses from the first again once a place is drawn from what was kept', async () => {
 		vi.useFakeTimers();
 		try {
