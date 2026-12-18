@@ -138,3 +138,84 @@ describe('RenewalRetry', () => {
 		expect(timers).toHaveLength(1);
 	});
 });
+
+describe('RenewalRetry when a retry fails outright', () => {
+	for (const how of ['rejects', 'throws'] as const) {
+		it(`backs off and tries again, said once, when the retry ${how}`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const timers: { fn: () => void; ms: number }[] = [];
+				const r = new RenewalRetry({
+					needsRetry: () => true,
+					retry: () => {
+						if (how === 'throws') throw new Error('store gone');
+						return Promise.reject(new Error('offline'));
+					},
+					setTimer: (fn, ms) => timers.push({ fn, ms }),
+					clearTimer: () => {}
+				});
+				r.sync();
+				expect(() => timers[0].fn()).not.toThrow();
+				await new Promise<void>((resolve) => setTimeout(resolve, 0));
+				expect(timers.map((t) => t.ms)).toEqual([30_000, 60_000]);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+	}
+
+	it('schedules the next try on its backoff, said once, when looking again after a retry throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let looks = 0;
+			const retry = vi.fn(async () => {});
+			const timers: { fn: () => void; ms: number }[] = [];
+			const r = new RenewalRetry({
+				needsRetry: () => {
+					looks += 1;
+					if (looks === 2) throw new Error('store gone');
+					return true;
+				},
+				retry,
+				setTimer: (fn, ms) => timers.push({ fn, ms }),
+				clearTimer: () => {}
+			});
+			r.sync();
+			timers[0].fn();
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
+			// Scheduled without another look from the layout, which comes
+			// only with an account change.
+			expect(timers.map((t) => t.ms)).toEqual([30_000, 60_000]);
+			timers[1].fn();
+			expect(retry).toHaveBeenCalledTimes(2);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('says once that it could not schedule the next try when the timer throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let set = 0;
+			const fns: (() => void)[] = [];
+			const r = new RenewalRetry({
+				needsRetry: () => true,
+				retry: async () => {},
+				setTimer: (fn) => {
+					set += 1;
+					if (set > 1) throw new Error('timers gone');
+					fns.push(fn);
+				},
+				clearTimer: () => {}
+			});
+			r.sync();
+			fns[0]();
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});

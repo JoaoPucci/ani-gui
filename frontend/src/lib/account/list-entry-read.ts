@@ -47,9 +47,22 @@ export function readFailureNotice(outcome: ReadOutcome): string | null {
 	return envelope?.kind === 'rate_limited' ? describeError(envelope) : m.detail_list_rate_limited();
 }
 
-/** Run the read to an outcome, retrying on the plan in `read-retry`. */
+/** Run the read to an outcome, retrying on the plan in `read-retry`.
+ *  The show page starts it with nobody to catch for it: a throw from
+ *  the wait or the currency check, rather than from the read itself,
+ *  is logged and ends the read failed, so the control leaves its
+ *  loading look. */
 export async function readEntryWithRetry(deps: ReadDeps): Promise<ReadOutcome> {
 	const failures: ReadFailure[] = [];
+	try {
+		return await readUntilOutcome(deps, failures);
+	} catch (thrown) {
+		console.error('list-entry-read: the read could not go on', thrown);
+		return { kind: 'failed', last: failures.at(-1) ?? classifyReadFailure(thrown) };
+	}
+}
+
+async function readUntilOutcome(deps: ReadDeps, failures: ReadFailure[]): Promise<ReadOutcome> {
 	for (;;) {
 		try {
 			const views = await deps.readAll();

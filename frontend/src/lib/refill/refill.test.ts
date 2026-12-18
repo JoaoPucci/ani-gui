@@ -276,6 +276,28 @@ describe('RefillWaiter', () => {
 		expect(await new RefillWaiter(wait, noSleep).landed([])).toBe(false);
 		expect(calls).toHaveLength(0);
 	});
+
+	it('waits a moment of its own between failed waits when its pause fails, said once', async () => {
+		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { wait, calls } = manualWait();
+			const waiter = new RefillWaiter(wait, () => Promise.reject(new Error('timer gone')));
+			const landed = waiter.landed([1]);
+			await vi.advanceTimersByTimeAsync(0);
+			calls[0].reject(new Error('offline'));
+			await vi.advanceTimersByTimeAsync(FAILURE_BACKOFF_MS - 1);
+			expect(calls).toHaveLength(1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(calls).toHaveLength(2);
+			calls[1].resolve([{ ticket: 1, landed: true }]);
+			expect(await landed).toBe(true);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe('refetchOnRefill', () => {
@@ -295,6 +317,25 @@ describe('refetchOnRefill', () => {
 		);
 		expect(refetch).toHaveBeenCalledTimes(1);
 		expect(apply).toHaveBeenCalledWith('filled');
+	});
+
+	it('settles, saying why once, when applying the refetch throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const apply = vi.fn(() => {
+				throw new Error('page gone');
+			});
+			await expect(
+				refetchOnRefill(
+					{ data: 'empty', refills: [1] },
+					{ waiter: landedWaiter(true), refetch: async () => 'filled', apply }
+				)
+			).resolves.toBeUndefined();
+			expect(apply).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	it('does nothing for a read that waits on no refill', async () => {

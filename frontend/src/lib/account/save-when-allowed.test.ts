@@ -280,3 +280,35 @@ describe('waitWhileWanted', () => {
 		expect(done).toBe(true);
 	});
 });
+
+describe('waitWhileWanted when it cannot look', () => {
+	it('keeps to its deadline, said once, when whether the write is still wanted cannot be read', async () => {
+		vi.useFakeTimers();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let done = false;
+			void waitWhileWanted(10_000, {
+				after: (ms, tick) => {
+					const h = setTimeout(() => tick(), ms);
+					return () => clearTimeout(h);
+				},
+				now: () => Date.now(),
+				stillWanted: () => {
+					throw new Error('page gone');
+				}
+			}).then(() => {
+				done = true;
+			});
+			// Sent early, the write would be refused again, spending an
+			// attempt and the tracker's budget.
+			await vi.advanceTimersByTimeAsync(9999);
+			expect(done).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(done).toBe(true);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+});

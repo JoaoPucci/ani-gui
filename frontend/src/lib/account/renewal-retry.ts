@@ -56,8 +56,7 @@ export class RenewalRetry {
 			return;
 		}
 		if (this.timer !== null || this.running) return;
-		this.timer = this.deps.setTimer(() => this.fire(), retryDelayMs(this.attempt));
-		this.attempt += 1;
+		this.schedule();
 	}
 
 	/** Stop for good: the pending retry is cancelled and none follows. */
@@ -66,12 +65,61 @@ export class RenewalRetry {
 		this.sync();
 	}
 
+	private schedule(): void {
+		this.timer = this.deps.setTimer(() => this.fire(), retryDelayMs(this.attempt));
+		this.attempt += 1;
+	}
+
 	private fire(): void {
 		this.timer = null;
 		this.running = true;
-		void this.deps.retry().finally(() => {
+		// Neither can reject: `retried` logs a failed retry, and
+		// `lookAgain` a failed look and what scheduling threw after it.
+		void retried(this.deps).then(() => {
 			this.running = false;
-			this.sync();
+			this.lookAgain();
 		});
+	}
+
+	/**
+	 * The look after a retry. One that throws cannot say whether a
+	 * renewal still waits, and the layout looks again only when an
+	 * account changes, so the next try is scheduled on the backoff
+	 * regardless. A try with nothing expired renews nothing. A provider
+	 * whose token the tracker refused is asked again on the same
+	 * backoff, ten minutes apart once it reaches its cap, for as long as
+	 * the look keeps throwing. It is logged once, with what scheduling
+	 * threw beside it when that fails too.
+	 */
+	private lookAgain(): void {
+		try {
+			this.sync();
+		} catch (thrown) {
+			const also = this.scheduleAfterThrow();
+			console.error('renewal-retry: could not look again after a retry', thrown, ...also);
+		}
+	}
+
+	/** Schedule the next try after a look that threw; what scheduling
+	 *  threw in turn, if anything, for the one log line. */
+	private scheduleAfterThrow(): unknown[] {
+		if (this.stopped || this.timer !== null) return [];
+		try {
+			this.schedule();
+			return [];
+		} catch (again) {
+			return [again];
+		}
+	}
+}
+
+/** Run the retry from its timer, with nobody to catch for it: a retry
+ *  that throws or rejects is logged, and the next one is scheduled on
+ *  the backoff as for any renewal the tracker did not answer. */
+async function retried(deps: RenewalRetryDeps): Promise<void> {
+	try {
+		await deps.retry();
+	} catch (thrown) {
+		console.error('renewal-retry: a renewal could not be retried', thrown);
 	}
 }
