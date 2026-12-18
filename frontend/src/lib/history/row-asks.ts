@@ -86,10 +86,18 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	let batch: { ask: StepsAsk; answer: (episode: number | undefined) => void }[] | null = null;
 	const askAgain = () => {
 		batch = [];
-		for (const retry of [...again.values()]) retry();
+		for (const retry of [...again.values()]) {
+			// A row whose ask cannot be made is not asked; the others are.
+			try {
+				retry();
+			} catch {
+				continue;
+			}
+		}
 		const asked = batch;
 		batch = null;
-		if (asked.length === 0) return;
+		// Nothing failing is left to ask: the pauses start again.
+		if (asked.length === 0) return later?.settled(false);
 		void deps.steps(asked.map((a) => a.ask)).then(
 			(answers) => asked.forEach((a, i) => a.answer(answers[i]?.resume.episode)),
 			() => asked.forEach((a) => a.answer(undefined))
