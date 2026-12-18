@@ -794,6 +794,25 @@ describe('makeStartResume (after the viewer moved on)', () => {
 		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
 	});
 
+	it('moves no kept position once the claim lapsed while its session was on its way', async () => {
+		// Following the episode a session plays moves the positions kept
+		// under the number it was asked by; a session no player opens on
+		// is not followed, as the show page and the player leave theirs.
+		const c = claimed();
+		const h = makeHarness({
+			claimNavigation: c.claimNavigation,
+			followPlayed: vi.fn<NonNullable<StartResumeDeps['followPlayed']>>().mockReturnValue(12.5),
+			resolvePlay: vi
+				.fn<NonNullable<StartResumeDeps['resolvePlay']>>()
+				.mockImplementation(async () => {
+					c.lapse();
+					return { session_id: 's1', episode: '12.5' };
+				})
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '3', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(h.deps.followPlayed).not.toHaveBeenCalled();
+	});
+
 	it('shows no failure once the claim lapsed, and lets the card go', async () => {
 		const c = claimed();
 		const h = makeHarness({
