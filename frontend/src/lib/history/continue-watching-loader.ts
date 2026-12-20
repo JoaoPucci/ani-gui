@@ -1,7 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
-import { probeRow, rowMode, settledRow } from './row-probe';
+import { probeRow, rowMode, settledProbe } from './row-probe';
 import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
@@ -216,7 +216,7 @@ export async function loadContinueWatchingState(
 			// A probe that throws costs the row its probe, and gives it up
 			// ($lib/history/row-probe): the row is counted done all the
 			// same, so the load still settles.
-			await settledRow(job.entry.id, () => checkRow(job), deps, signal);
+			await settledProbe(job.entry.id, () => checkRow(job), deps, signal);
 			pendingProbes--;
 			maybeFinishLoad();
 		}

@@ -43,7 +43,7 @@ export function rowMode(
  *  the load: a callback that throws costs the row its probe and nothing
  *  else, logged, and its card waits for the row's check no longer: the
  *  row is given up, while the page is still there to draw it. */
-export function settledRow(
+export function settledProbe(
 	row: string,
 	check: () => Promise<void>,
 	deps: Pick<ContinueWatchingLoaderDeps, 'shouldProbe' | 'onRowFailed'>,
