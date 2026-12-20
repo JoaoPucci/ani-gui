@@ -54,9 +54,10 @@ export type WriteChain = ReturnType<typeof createWriteChain>;
 /** How long a Settings page's first read waits for the writes still
  *  out, and those held back before them, before it reads anyway. A
  *  write reads the launch's mode first, which waits up to three seconds
- *  for the flags (backend `flags::store::SETTLE_LIMIT`), so this waits
- *  past that: a write made in the first seconds after a launch lands
- *  before the page reads. */
+ *  for the flags (backend `flags::store::SETTLE_LIMIT`). The window opens
+ *  once they are decided (electron/lib/launch-flags.cjs), so that wait
+ *  is spent only when it opened without them; this waits past it all
+ *  the same, so a write made then lands before the page reads. */
 export const READ_WAIT_MS = 5000;
 
 // One chain for every settings write of the run (the app runs one

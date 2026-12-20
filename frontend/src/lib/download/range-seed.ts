@@ -6,9 +6,9 @@
  * write the inputs, and reports each time the viewer types in them.
  *
  * Only the latest ask's answer is written, while the dialog is still in
- * Range and the viewer has typed nothing since it was asked: typing,
- * even the value an input already held, is the viewer's choice, and a
- * dialog closed and opened again asks afresh. An ask that could not be
+ * Range and the viewer has typed nothing since it was asked: typing is
+ * the viewer's choice, and a dialog closed and opened again asks
+ * afresh. An ask that could not be
  * answered writes the range the dialog knows without asking (`opening`)
  * on the same terms, the fallback the dialog had before it asked. Each
  * ask is handed a signal of its own, aborted
@@ -20,7 +20,7 @@
  * It also says whether an ask is out (`state`), so the dialog names no
  * range meanwhile: one it showed then could be taken back by the
  * answer, and a confirm made meanwhile would send it. An ask ends
- * `answered` once its answer is written, `unchecked` once the range the
+ * `answered` once its answer is handed to the dialog to write, `unchecked` once the range the
  * dialog knows is written in its place, and `idle` when the viewer
  * typed, the dialog left Range or closed, or nothing was written.
  */

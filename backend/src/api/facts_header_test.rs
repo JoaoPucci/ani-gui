@@ -3,7 +3,7 @@
 //! writer of it moves the count: a hole noted or dropped, a file kept
 //! as holding two episodes, or its own alone, or forgotten, a file's
 //! length measured or dropped, a page of Kitsu's episodes kept with the
-//! switch on, the cache cleared, and a Settings save that changes the
+//! switch on (or before the launch's flags are decided), the cache cleared, and a Settings save that changes the
 //! list of sources switched off. A card's check that notes a hole is covered beside
 //! the other card checks (`availability_by_number_test`).
 //!
@@ -295,10 +295,10 @@ async fn a_page_kept_before_the_flags_are_decided_is_not_held_for_them() {
     );
 }
 
-/// Only the steps route with the switch on reads Kitsu's lengths, so
-/// only then does a page of Kitsu's episodes kept move the count: with
-/// it off, every page the catalogue reads leaves the renderer's steps
-/// answers standing, as before.
+/// Only the steps route with the switch on reads Kitsu's lengths, so,
+/// once the launch's flags are decided, only then does a page of Kitsu's
+/// episodes kept move the count: with it off, every page the catalogue
+/// reads leaves the renderer's steps answers standing, as before.
 #[tokio::test]
 async fn a_page_of_kitsus_episodes_moves_the_count_only_with_the_switch_on() {
     let kitsu = kitsu().await;

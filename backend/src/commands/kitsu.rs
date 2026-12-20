@@ -310,7 +310,10 @@ pub(crate) async fn page_moves_facts(state: &AppState) -> bool {
 /// kept while they are still being decided moves the count whatever the
 /// mode turns out to be. Waiting would hold the page up to three seconds
 /// ([`crate::flags::store::SETTLE_LIMIT`]) past its fetch; a count moved
-/// for nothing costs the renderer a re-read of its steps answers.
+/// for nothing costs the renderer a re-read of its steps answers. The
+/// window opens once the flags are decided (electron/lib/launch-flags.cjs),
+/// so a renderer's read meets undecided flags only when the window opened
+/// without them.
 async fn page_moves_facts_now(state: &AppState) -> bool {
     !state.flags.is_settled() || page_moves_facts(state).await
 }
