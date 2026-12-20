@@ -69,6 +69,24 @@ describe("a guessed card's pill", () => {
 		expect(rows.givenUp('row')).toBe(true);
 	});
 
+	it('leaves a check sent after the press its own whole bound', async () => {
+		// The press bounds the wait for a check not sent yet; once it is
+		// sent, the card's check is bounded from then, as any card's is, so
+		// the card does not say it could not check while its check is
+		// still within its time.
+		const { rows, bounds } = rowsBoundByHand();
+		void pillRead('row', deps(rows, undefined));
+		await settle();
+		expect(bounds).toHaveLength(1);
+		rows.start('row');
+		expect(bounds).toHaveLength(2);
+		// The press's bound passing gives nothing up: it was replaced.
+		bounds[0]();
+		expect(rows.givenUp('row')).toBe(false);
+		bounds[1]();
+		expect(rows.givenUp('row')).toBe(true);
+	});
+
 	it('keeps the bound of a check already sent, starting none of its own', async () => {
 		const { rows, bounds } = rowsBoundByHand();
 		rows.start('row');
