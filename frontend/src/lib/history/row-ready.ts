@@ -1,5 +1,5 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
-import { createFloorReads, rowTarget, type RowTarget } from './row-target';
+import { createFloorReads, pickEpisode, rowTarget, type RowTarget } from './row-target';
 import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueRowReadyDeps {
@@ -163,16 +163,12 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const settle = () => {
 			if (inFlight.get(entryId)?.token === token) inFlight.delete(entryId);
 		};
-		const pick = (eps: KitsuEpisode[]) =>
-			eps.find((e) => e.number === nextEpisode) ??
-			eps.find((e) => e.relative_number === nextEpisode) ??
-			null;
 		// A thumbnail AniList's pacing held back lands later: the card
 		// takes it while it still shows this episode and no newer
 		// request has replaced it.
 		const onRefill = (eps: KitsuEpisode[]) => {
 			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
-			const ep = pick(eps);
+			const ep = pickEpisode(eps, nextEpisode);
 			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
 		};
 		// Nobody holds the read: a step that throws as it lands or fails is
@@ -193,7 +189,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
 				shown.set(entryId, target);
-				deps.setEpisode(entryId, pick(eps), nextEpisode);
+				deps.setEpisode(entryId, pickEpisode(eps, nextEpisode), nextEpisode);
 			});
 			// The page's dated episodes are evidence of what has aired
 			// whichever card asked for it.
