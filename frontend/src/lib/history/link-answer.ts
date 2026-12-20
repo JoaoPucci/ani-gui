@@ -13,9 +13,15 @@
  * and the surface reads its history again, or on the player its line.
  * A failed link says why: in the picker while the viewer stayed, else
  * in a notice.
+ *
+ * The page holds no promise of the link, so each answer is settled
+ * (`settledAnswer`, `settledFailure`): a step of it that throws is
+ * logged once, a saved link still answers as saved, and a failed one
+ * as failed.
  */
 
 import type { KitsuAnimeRef, LinkOutcome } from '$lib/api';
+import { settleOnThrow } from '$lib/settle-on-throw';
 import { carryAudio } from './carry-audio';
 import { linkedNotice, linkFailure } from './link-notices';
 import type { LinkOffer } from './link-offer';
@@ -66,5 +72,22 @@ function landed(a: LinkAsked): void {
 export function linkFailed(error: unknown, a: LinkAsked): false {
 	if (a.stayed()) a.session.error = linkFailure(error);
 	else a.deps.notify({ kind: 'error', message: linkFailure(error) });
+	return false;
+}
+
+/** {@link linkAnswered}, a step that throws logged: the link still
+ *  answers as it saved, since it is not a failed link. */
+export async function settledAnswer(outcome: LinkOutcome, a: LinkAsked): Promise<boolean> {
+	let saved = outcome.overtaken !== true;
+	await settleOnThrow('link: a saved link could not be answered', () => {
+		saved = linkAnswered(outcome, a);
+	});
+	return saved;
+}
+
+/** {@link linkFailed}, a step that throws logged: the link still
+ *  answers failed. */
+export async function settledFailure(error: unknown, a: LinkAsked): Promise<false> {
+	await settleOnThrow('link: a failed link could not be said', () => linkFailed(error, a));
 	return false;
 }
