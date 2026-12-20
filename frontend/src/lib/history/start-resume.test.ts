@@ -1590,14 +1590,32 @@ describe('makeStartResume — a callback that throws', () => {
 		expect(logged).toHaveLength(1);
 	});
 
-	it('settles, said once, when wording a failed play throws', async () => {
-		const { h, logged } = await run({
+	it('says the click could not be answered, said once, when wording a failed play throws', async () => {
+		const { h, unanswered, logged } = await run({
 			resolvePlay: async () => {
 				throw new Error('down');
 			},
 			onFailure: boom
 		});
 		expect(h.busyLog.at(-1)).toBeNull();
+		// The failure was never put on screen: the viewer is told something.
+		expect(unanswered).toBe(1);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('says nothing to a viewer who moved on while a failed play was worded', async () => {
+		let here = true;
+		const { unanswered, logged } = await run({
+			claimNavigation: () => () => here,
+			resolvePlay: async () => {
+				throw new Error('down');
+			},
+			onFailure: async () => {
+				here = false;
+				throw new Error('the page could not take it');
+			}
+		});
+		expect(unanswered).toBe(0);
 		expect(logged).toHaveLength(1);
 	});
 
