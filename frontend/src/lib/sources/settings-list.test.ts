@@ -431,6 +431,8 @@ describe('a step of the list that throws', () => {
 		});
 		await expect(t.c.checkNow('a')).resolves.toBeUndefined();
 		expect(t.last().checking).toEqual([]);
+		// The press is answered: it could not check.
+		expect(t.last().said).toEqual({ kind: 'unchecked', name: 'name-a', n: 1 });
 		expect(logged).toHaveBeenCalledTimes(1);
 		// And the row can be checked again.
 		now.mockRestore();
@@ -471,6 +473,14 @@ describe('a step of the list that throws', () => {
 		});
 		await expect(t.c.checkOn()).resolves.toBeUndefined();
 		expect(t.last().checking).toEqual([]);
+		// Each source is answered for: the one whose answer could not be
+		// taken could not be checked.
+		const said = t.last().said;
+		expect(said?.kind).toBe('all');
+		expect(said?.kind === 'all' && said.told.map((x) => x.kind).sort()).toEqual([
+			'reachable',
+			'unchecked'
+		]);
 		expect(logged).toHaveBeenCalledTimes(1);
 	});
 

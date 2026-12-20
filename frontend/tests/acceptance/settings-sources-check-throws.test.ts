@@ -17,6 +17,7 @@ import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { appConfig } from './home-handlers';
 import { appInfoAnswer } from '../answers';
+import { m } from '../../src/lib/paraglide/messages';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -120,14 +121,15 @@ const rowOf = (id: string) =>
 	(section()?.querySelector(`[data-source="${id}"]`) ?? null) as HTMLElement | null;
 const checkOf = (id: string) =>
 	(rowOf(id)?.querySelector('button') ?? null) as HTMLButtonElement | null;
+const said = () => section()?.querySelector('[role="status"]')?.textContent ?? '';
 const checkOn = () =>
 	(section()?.querySelector('[data-testid="sources-check-on"]') ??
 		null) as HTMLButtonElement | null;
 
 describe('a source check whose answer cannot be taken', () => {
-	for (const [what, press, busy] of [
-		["a row's own Check", () => checkOf('second'), () => checkOf('second')],
-		['"Check now"', () => checkOn(), () => checkOn()]
+	for (const [what, press, busy, asked] of [
+		["a row's own Check", () => checkOf('second'), () => checkOf('second'), 'Source second'],
+		['"Check now"', () => checkOn(), () => checkOn(), 'Source first']
 	] as const) {
 		it(`frees ${what} again, logged once, nothing escaping`, async () => {
 			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -144,6 +146,8 @@ describe('a source check whose answer cannot be taken', () => {
 				await vi.waitFor(() => expect(busy()?.getAttribute('aria-busy')).toBe('false'), {
 					timeout: 3000
 				});
+				// The press is answered: the source could not be checked.
+				expect(said()).toContain(m.settings_sources_check_said_unchecked({ name: asked }));
 				// A second press asks the source again.
 				press()!.click();
 				await vi.waitFor(() => expect(checks).toHaveLength(2), { timeout: 3000 });
