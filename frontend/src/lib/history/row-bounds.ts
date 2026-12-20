@@ -48,6 +48,8 @@ export class RowBounds {
 		if (this.#ended || this.#started.has(row)) return;
 		const token = {};
 		this.#started.set(row, token);
+		// Marked first: an `after` may run its bound at once.
+		if (fromPress) this.#pressed.add(row);
 		const cancel = this.#after(() => {
 			// A bound since dropped, the row taken back from it.
 			if (this.#started.get(row) !== token) return;
@@ -56,7 +58,6 @@ export class RowBounds {
 			passed();
 		});
 		if (cancel) this.#cancels.set(row, cancel);
-		if (fromPress) this.#pressed.add(row);
 	}
 
 	/** Whether `row`'s bound is running and was started by a press. */

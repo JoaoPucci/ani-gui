@@ -63,8 +63,9 @@ export class CheckedRows {
 	 *  sent while only a press's bound runs ({@link pressed}) is bounded
 	 *  from its send instead. */
 	start(row: string): void {
-		// The press's bound gives way to the check's own.
-		if (this.#bounds.pressedOnly(row)) this.#bounds.drop(row);
+		// The press's bound gives way to the check's own, unless the row
+		// is given up already.
+		if (this.#bounds.pressedOnly(row) && !this.#givenUp.has(row)) this.#bounds.drop(row);
 		this.#bound(row, false);
 	}
 
