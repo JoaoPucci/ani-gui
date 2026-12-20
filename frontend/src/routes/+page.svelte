@@ -145,6 +145,7 @@
 	import { createRowTrust } from '$lib/history/row-trust';
 	import { guessedId, recordableId, withGuess, withRow } from '$lib/play/play-origin';
 	import { failedResumeGuess, openCardLink as runOpenCardLink } from '$lib/history/open-card-link';
+	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { sortByWatchedAt } from '$lib/history/sort';
 	import { dedupeHistoryByKitsuId } from '$lib/history/dedupe';
 	import { CardLines } from '$lib/history/card-lines.svelte';
@@ -491,7 +492,12 @@
 	// its match, its probe, a retried probe. Those reads can answer out
 	// of order: the latest asked counts.
 	const rowNumberNow = latestReads((id: string) => historyNumber(id, { signal: pageReads.signal }));
-	async function readRowAgain(id: string) {
+	/** Home holds no promise of the read: a step that throws is logged,
+	 *  and the card keeps what it has ($lib/settle-on-throw). */
+	function readRowAgain(id: string) {
+		return settleOnThrow('home: a row could not be read again', () => readRowOnce(id));
+	}
+	async function readRowOnce(id: string) {
 		const kitsuId = historyMatches[id]?.id;
 		const next = await refreshedRows(
 			id,

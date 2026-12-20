@@ -2,6 +2,8 @@ import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
 import { probeRow } from './row-probe';
+import { settleOnThrow } from '$lib/settle-on-throw';
+import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
 	matches: Record<string, KitsuAnimeRef | null>;
@@ -204,39 +206,42 @@ export async function loadContinueWatchingState(
 			}
 			const job = queue.shift();
 			if (!job) break;
-			const configured = await modePromise;
-			// Turned away while it waited: its card keeps what it has.
-			if (deps.shouldProbe && !deps.shouldProbe(job.entry.id)) {
-				pendingProbes--;
-				maybeFinishLoad();
-				continue;
-			}
-			const mode = deps.modeFor ? deps.modeFor(job.match.id, configured) : configured;
-			// `approximate`: whether the count came from the search hit
-			// rather than the detail fetch, forwarded explicitly (see
-			// finalizeRow). The page is told when the check is sent, for
-			// a page that measures it.
-			const { count, approximate } = await probeRow(
-				deps.fetchAvailability,
-				job.match,
-				mode,
-				signal,
-				job.entry.id,
-				deps.onRowSent
-			);
-			// Refine only when the probe actually knows something: the
-			// card already released at match time with the episode_count
-			// fallback, so a countless probe would just re-trigger the
-			// row's episode fetch for an identical cap.
-			if (typeof count === 'number') {
-				finalizeRow(job.entry.id, job.match, count, approximate);
-				unconfirmed.record(job.entry.id, job.match, approximate);
-			}
-			// The page is gone: nobody waits on the row's check.
-			if (!signal.aborted) deps.onRowChecked?.(job.entry.id, job.match);
+			// Home holds no promise of the load: a callback that throws for
+			// this row costs the row its probe and nothing else, logged, and
+			// the row is counted done so the load still settles.
+			await settleOnThrow('continue watching: a row could not be probed', () => checkRow(job));
 			pendingProbes--;
 			maybeFinishLoad();
 		}
+	};
+
+	const checkRow = async (job: { entry: HistoryEntry; match: KitsuAnimeRef }) => {
+		const configured = await modePromise;
+		// Turned away while it waited: its card keeps what it has.
+		if (deps.shouldProbe && !deps.shouldProbe(job.entry.id)) return;
+		const mode = deps.modeFor ? deps.modeFor(job.match.id, configured) : configured;
+		// `approximate`: whether the count came from the search hit
+		// rather than the detail fetch, forwarded explicitly (see
+		// finalizeRow). The page is told when the check is sent, for
+		// a page that measures it.
+		const { count, approximate } = await probeRow(
+			deps.fetchAvailability,
+			job.match,
+			mode,
+			signal,
+			job.entry.id,
+			deps.onRowSent
+		);
+		// Refine only when the probe actually knows something: the
+		// card already released at match time with the episode_count
+		// fallback, so a countless probe would just re-trigger the
+		// row's episode fetch for an identical cap.
+		if (typeof count === 'number') {
+			finalizeRow(job.entry.id, job.match, count, approximate);
+			unconfirmed.record(job.entry.id, job.match, approximate);
+		}
+		// The page is gone: nobody waits on the row's check.
+		if (!signal.aborted) deps.onRowChecked?.(job.entry.id, job.match);
 	};
 
 	let workersActive = 0;
@@ -256,29 +261,23 @@ export async function loadContinueWatchingState(
 	};
 
 	history.forEach((entry) => {
-		deps
-			.resolveMatch(entry)
-			.then((match) => {
-				if (!match) {
-					finalizeRow(entry.id, null, null, false);
-				} else {
-					// Release the card now — the Kitsu match is everything
-					// a card needs to render and take a click.
-					// Release-time: no probe has run, so there is no
-					// count and therefore nothing approximate about it.
-					finalizeRow(entry.id, match, null, false);
-					pendingProbes++;
-					queue.push({ entry, match });
-					ensureWorkers();
-				}
-			})
-			.catch(() => {
-				finalizeRow(entry.id, null, null, false);
-			})
-			.finally(() => {
+		releaseRow(deps.resolveMatch(entry), {
+			matched: (match) => {
+				// Release the card now — the Kitsu match is everything
+				// a card needs to render and take a click.
+				// Release-time: no probe has run, so there is no
+				// count and therefore nothing approximate about it.
+				finalizeRow(entry.id, match, null, false);
+				pendingProbes++;
+				queue.push({ entry, match });
+				ensureWorkers();
+			},
+			unmatched: () => finalizeRow(entry.id, null, null, false),
+			done: () => {
 				matchesPending--;
 				maybeFinishLoad();
-			});
+			}
+		});
 	});
 
 	if (history.length === 0) drainResolve();

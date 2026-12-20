@@ -96,6 +96,7 @@
 		type CapGateRefresh
 	} from '$lib/detail/cap-gate-probe';
 	import { recheckEpisode } from '$lib/detail/recheck-episode';
+	import { recheckFailed, recheckStillGated } from '$lib/detail/recheck-outcome';
 	import {
 		createAvailabilityWriteback,
 		type AvailabilityPatch
@@ -1744,6 +1745,15 @@
 		jumpAim = null;
 		applyAvailabilityPatch(writeback.refresh(refresh));
 	}
+	/** What the player owns for a recheck of `episode` that did not
+	 *  clear it ($lib/detail/recheck-outcome). */
+	const recheckPage = (episode: number) => ({
+		letGo: () => (switchBusy = false),
+		tellFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
+		tellStillGated: () =>
+			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, episode) }),
+		writeBack: applyCapGateRefresh
+	});
 	const capGate = createCapGateProbe({
 		probe: async (signal) => {
 			const d = detail;
@@ -1779,20 +1789,9 @@
 			comeBackWith();
 			void switchToEpisode(episode, undefined, recheckAsk);
 		},
-		onStillGated: (_episode, refresh) => {
-			applyCapGateRefresh(refresh);
-			switchBusy = false;
-			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, _episode) });
-		},
-		onFailed: (_episode, refresh) => {
-			// The player is let go of and the viewer told first, so a
-			// refresh that throws as it is applied leaves neither undone.
-			switchBusy = false;
-			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
-			// An unconfirmed answer still settled whether the show is
-			// listed, even though it settled nothing about this episode.
-			if (refresh) applyCapGateRefresh(refresh);
-		},
+		// In the order $lib/detail/recheck-outcome sets.
+		onStillGated: (episode, refresh) => recheckStillGated(refresh, recheckPage(episode)),
+		onFailed: (episode, refresh) => recheckFailed(refresh, recheckPage(episode)),
 		// The player is on another show now. Release it and say
 		// nothing — a message here would be about a title they left.
 		onSuperseded: () => {

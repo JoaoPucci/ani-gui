@@ -37,6 +37,18 @@ vi.mock('$lib/detail/unaired-click', async (importOriginal) => {
 	};
 	return { ...real, runUnairedClick };
 });
+// A case can break the schedule check, once, to see the click let the
+// page go when a step it waits on throws.
+const brokenCheck = vi.hoisted(() => ({ thrown: null as Error | null }));
+vi.mock('$lib/detail/unaired-recheck', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/detail/unaired-recheck')>();
+	const check: typeof real.unairedRecheck.check = (subject, deps) => {
+		const thrown = brokenCheck.thrown;
+		brokenCheck.thrown = null;
+		return thrown ? Promise.reject(thrown) : real.unairedRecheck.check(subject, deps);
+	};
+	return { ...real, unairedRecheck: { check } };
+});
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
 	invalidateAll: vi.fn(async () => {}),
@@ -156,6 +168,7 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	vi.mocked(goto).mockClear();
 	unairedClicks.length = 0;
+	brokenCheck.thrown = null;
 	forgetNavigationListeners();
 	target = document.createElement('div');
 	document.body.appendChild(target);
@@ -348,5 +361,57 @@ describe('a navigation the viewer starts while the check is out', () => {
 		expect(pageFetches.sent.filter((r) => r.path === '/api/play' && !r.body.prefetch)).toEqual([]);
 		expect(playedEpisode(3)).toBe(false);
 		expect(goto).not.toHaveBeenCalled();
+	});
+});
+
+// Both routes raise their block before the check and count on the click
+// to take it down: a check that throws must not leave it up for good.
+describe('a check that throws', () => {
+	const recheckFailed = () =>
+		toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+	afterEach(() => {
+		for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+		vi.restoreAllMocks();
+	});
+
+	it('on the detail route, lets the page go and says the check failed, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		setParams({ id: '7008' });
+		serve('7008', { airsOnRefresh: true });
+		app = mount(DetailPage, { target });
+		await until(() => tile(3)?.classList.contains('ep-tile-unaired') === true, 'tile 3 unaired');
+
+		const thrown = new Error('the check threw');
+		brokenCheck.thrown = thrown;
+		tile(3)!.click();
+
+		await until(() => unairedClicks.length > 0, 'an unaired click');
+		await Promise.allSettled(unairedClicks);
+		await until(() => target.querySelector('[role="status"].backdrop') === null, 'the page let go');
+		await until(recheckFailed, 'the check-failed notice');
+		expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+		expect(playedEpisode(3)).toBe(false);
+	});
+
+	it('on the play route, lets the player go and says the check failed, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		setParams({ id: '7009' });
+		setUrl('/play/7009', { episode: '1' });
+		serve('7009', { airsOnRefresh: true });
+		app = mount(PlayPage, { target });
+		await until(() => tile(3)?.classList.contains('ep-card-unaired') === true, 'card 3 unaired');
+
+		const thrown = new Error('the check threw');
+		brokenCheck.thrown = thrown;
+		tile(3)!.click();
+
+		await until(() => unairedClicks.length > 0, 'an unaired click');
+		await Promise.allSettled(unairedClicks);
+		await until(recheckFailed, 'the check-failed notice');
+		await until(
+			() => target.querySelector('[role="status"].backdrop') === null,
+			'the player let go'
+		);
+		expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
 	});
 });

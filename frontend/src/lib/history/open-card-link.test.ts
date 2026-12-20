@@ -1,6 +1,6 @@
 // Opening Home's picker for a guessed Continue card.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	failedResumeGuess,
 	openCardLink,
@@ -174,6 +174,50 @@ describe('openCardLink', () => {
 		};
 		expect(await openCardLink('row-1', '42', episode, deps)).toBe('gone');
 		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
+});
+
+describe('openCardLink, nobody holding its promise', () => {
+	afterEach(() => vi.restoreAllMocks());
+	const boom = new Error('boom');
+	const throws = () => {
+		throw boom;
+	};
+
+	/** A world whose `name` dep throws. */
+	function throwing(name: keyof OpenCardLinkDeps | 'episode') {
+		const { deps, log } = world(true);
+		const said = deps.checkFailed;
+		const broken: OpenCardLinkDeps = {
+			...deps,
+			checkFailed: () => {
+				said();
+				if (name === 'checkFailed') throw boom;
+			}
+		};
+		if (name === 'stillGuessed') broken.stillGuessed = async () => throws();
+		else if (name !== 'checkFailed' && name !== 'episode') broken[name] = throws;
+		const episode = name === 'episode' ? throws : () => 3;
+		return { deps: broken, log, episode };
+	}
+
+	for (const name of ['busy', 'dismissFailure', 'stillGuessed', 'episode', 'start'] as const) {
+		it(`says the card could not be checked when ${name} throws, logged once`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const { deps, log, episode } = throwing(name);
+			expect(await openCardLink('row-1', '42', episode, deps)).toBe('unread');
+			expect(log.filter((l) => l === 'check-failed')).toHaveLength(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		});
+	}
+
+	it('says it once when saying so throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { deps, log, episode } = throwing('checkFailed');
+		expect(await openCardLink(null, '42', episode, deps)).toBe('unread');
+		expect(log.filter((l) => l === 'check-failed')).toHaveLength(1);
+		expect(logged).toHaveBeenCalledTimes(1);
 	});
 });
 

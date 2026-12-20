@@ -22,6 +22,8 @@
  * still on the page, the overlay, the check, the notice and the picker.
  */
 
+import { settleOnThrow } from '$lib/settle-on-throw';
+
 /** What the check answered: still guessed, no longer, or unknown. */
 export type CardCheck = boolean | 'unread';
 
@@ -51,6 +53,37 @@ export async function openCardLink(
 	 *  about the card answers, if one is; the one a failed play asked
 	 *  for, from that play's overlay. Null names none: where the card's
 	 *  Continue goes could not be asked. */
+	episodeNow: () => number | null | Promise<number | null>,
+	deps: OpenCardLinkDeps
+): Promise<CardLinkOpening> {
+	// Home holds no promise of the opening: a step that throws is logged
+	// and says the card could not be checked, unless saying so is what
+	// threw or was already tried.
+	let told = false;
+	const telling: OpenCardLinkDeps = {
+		...deps,
+		checkFailed: () => {
+			told = true;
+			deps.checkFailed();
+		}
+	};
+	let opening: CardLinkOpening = 'unread';
+	await settleOnThrow(
+		"home: a card's picker could not be opened",
+		async () => {
+			opening = await openingOf(row, matchId, episodeNow, telling);
+		},
+		() => {
+			opening = 'unread';
+			if (!told) deps.checkFailed();
+		}
+	);
+	return opening;
+}
+
+async function openingOf(
+	row: string | null,
+	matchId: string,
 	episodeNow: () => number | null | Promise<number | null>,
 	deps: OpenCardLinkDeps
 ): Promise<CardLinkOpening> {

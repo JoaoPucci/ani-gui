@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { loadContinueWatchingState } from './continue-watching-loader';
 import { probeScope } from '$lib/availability/probe-scope';
@@ -759,5 +759,81 @@ describe("a row's check landing", () => {
 			),
 			{ numRuns: 50 }
 		);
+	});
+});
+
+// Home starts the load without holding its promise and waits on it for
+// the second pass over the rows whose count it could not vouch for. A
+// throw from one of Home's callbacks must cost only that row: logged
+// once, the load still settling, nothing escaping.
+describe('loadContinueWatchingState, a callback that throws', () => {
+	const boom = new Error('boom');
+	afterEach(() => vi.restoreAllMocks());
+
+	/** Runs `act`, failing on any rejection nobody handled meanwhile. */
+	async function nothingEscapes<T>(act: () => Promise<T>): Promise<T> {
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			const result = await act();
+			await new Promise((r) => setTimeout(r, 0));
+			expect(escaped).toEqual([]);
+			return result;
+		} finally {
+			process.off('unhandledRejection', note);
+		}
+	}
+
+	const broken = makeEntry('hist-broken', '1', 'Broken');
+	const fine = makeEntry('hist-fine', '1', 'Fine');
+	const matchOf = (entry: HistoryEntry) =>
+		Promise.resolve(makeMatch(entry.id === broken.id ? 'k-broken' : 'k-fine', 12));
+
+	for (const step of ['onRowReady', 'shouldProbe', 'modeFor'] as const) {
+		it(`settles the load when ${step} throws for a probed row, logged once, the other rows probed`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const probed: string[] = [];
+			const deps: ContinueWatchingLoaderDeps = {
+				resolveMatch: matchOf,
+				fetchAvailability: async (match) => {
+					probed.push(match.id);
+					return { episode_count: 12 };
+				},
+				getMode: subMode,
+				shouldProbe: (id) => {
+					if (step === 'shouldProbe' && id === broken.id) throw boom;
+					return true;
+				},
+				modeFor: (kitsuId, fallback) => {
+					if (step === 'modeFor' && kitsuId === 'k-broken') throw boom;
+					return fallback;
+				},
+				onRowReady: (id, _match, count) => {
+					if (step === 'onRowReady' && id === broken.id && count !== null) throw boom;
+				}
+			};
+			const state = await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+			expect(probed).toContain('k-fine');
+			expect(state.matches[fine.id]?.id).toBe('k-fine');
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		});
+	}
+
+	it('settles the load when releasing a matched row throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			onRowReady: (id) => {
+				if (id === broken.id) throw boom;
+			}
+		};
+		const state = await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(state.matches[fine.id]?.id).toBe('k-fine');
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toContain(boom);
 	});
 });

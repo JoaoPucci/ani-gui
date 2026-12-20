@@ -1,7 +1,7 @@
 // The link session of a surface that stays where it is — the player
 // of a guessed session, Home's cards — against fake app dependencies.
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { m } from '$lib/paraglide/messages';
@@ -176,6 +176,29 @@ describe('"Yes" on the player', () => {
 		expect(s.offer?.saved).toBe(GUESS.id);
 	});
 
+	it('settles when reading the line again throws after the save, logged once', async () => {
+		// The player holds no promise of "Yes": a step after the save that
+		// throws must not reject, nor say the saved answer failed.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake(true);
+		f.deps.refresh = () => {
+			throw boom;
+		};
+		const s = new InPlaceLinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS.id);
+		try {
+			await expect(s.answerYes()).resolves.toBeUndefined();
+			expect(f.rows[0].kitsu_id).toBe(GUESS.id);
+			expect(f.notices).toEqual([]);
+			expect(s.busy).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('writes on the line what a pick of the show playing writes, wherever the play landed', async () => {
 		// The user is believed: the JoJo 2000 line, played as the 2012
 		// series on the 2012 listing, records the 2012 series on Yes, as
@@ -265,6 +288,32 @@ describe('a pick of another show on the player', () => {
 		// The confirmation is the slip's: no notice.
 		expect(f.notices).toEqual([]);
 		expect(f.refreshed).toBe(1);
+	});
+
+	it('answers saved when reading the line again throws after the save, logged once', async () => {
+		// The player switches only on a pick that answers saved, and holds
+		// no promise of it: the read after the save that throws must not
+		// reject.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake(true);
+		f.deps.refresh = () => {
+			throw boom;
+		};
+		const s = new InPlaceLinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS.id);
+		await s.start(2);
+		s.choose({ ref: RIGHT, current: false, warnings: [] });
+		try {
+			await expect(s.confirm()).resolves.toBe(true);
+			expect(f.rows[0].kitsu_id).toBe(RIGHT.id);
+			expect(s.slip).toBe('linked');
+			expect(s.busy).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	it('keeps the ⋯ entry to change the show again, the one playing still named as such', async () => {

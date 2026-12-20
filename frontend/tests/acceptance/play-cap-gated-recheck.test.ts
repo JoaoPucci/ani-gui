@@ -34,8 +34,30 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn()
 }));
 
+// A case can break, once, the write-back of a recheck's answer.
+const broken = vi.hoisted(() => ({ refresh: null as Error | null }));
+vi.mock('$lib/detail/availability-writeback', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/detail/availability-writeback')>();
+	return {
+		...real,
+		createAvailabilityWriteback: (...args: Parameters<typeof real.createAvailabilityWriteback>) => {
+			const writeback = real.createAvailabilityWriteback(...args);
+			return {
+				...writeback,
+				refresh: (...r: Parameters<typeof writeback.refresh>) => {
+					const thrown = broken.refresh;
+					broken.refresh = null;
+					if (thrown) throw thrown;
+					return writeback.refresh(...r);
+				}
+			};
+		}
+	};
+});
+
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { goto } from '$app/navigation';
 import { forgetNavigationListeners, startNavigation } from './navigation';
 
@@ -63,6 +85,7 @@ let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
+	broken.refresh = null;
 	vi.mocked(goto).mockClear();
 	forgetNavigationListeners();
 	setParams({ id: KITSU_ID });
@@ -633,5 +656,105 @@ describe('play route — a navigation the viewer starts while a dimmed episode i
 		).toEqual([]);
 		expect(played.filter((p) => p.episode === String(AIRED) && !p.prefetch)).toEqual([]);
 		expect(goto).not.toHaveBeenCalled();
+	});
+});
+
+// The player raises its block for the recheck and counts on the outcome
+// to take it down and say what came of it.
+describe('play route — a recheck whose write-back throws', () => {
+	let probes = 0;
+	beforeEach(() => {
+		probes = 0;
+		for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+	});
+	afterEach(() => {
+		for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+		vi.restoreAllMocks();
+	});
+
+	/** `recheck`: what the recheck's answer settles. Unconfirmed settles
+	 *  that the show is listed and nothing about the episode; short
+	 *  confirms a count that still hides it. */
+	function serve(recheck: 'unconfirmed' | 'short') {
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'current' })
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: AIRED,
+					next_episode: AIRED + 1,
+					next_airing_at: null,
+					upcoming: []
+				})
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(12))
+			),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				probes += 1;
+				const { bypass_cache } = (await request.json()) as { bypass_cache?: boolean };
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: CACHED_COUNT,
+						extra_episodes: [],
+						episode_count_approximate: bypass_cache === true && recheck === 'unconfirmed'
+					})
+				);
+			}),
+			http.post(`${API_BASE}/api/play`, () =>
+				HttpResponse.json<CreateSessionResponse>(
+					sessionAnswer({
+						session_id: 'session-1',
+						media_url: `${API_BASE}/s/session-1/master.m3u8`,
+						media_kind: 'hls'
+					})
+				)
+			),
+			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
+		);
+	}
+
+	/** Click the dimmed card with the write-back broken; resolve once the
+	 *  throw is logged and the player let go. */
+	async function clickWithBrokenWriteback() {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		app = mount(PlayPage, { target });
+		await until(() => card(AIRED) !== null, `the card for episode ${AIRED}`);
+		await until(() => probes > 0, 'the page-load availability lookup');
+
+		const thrown = new Error('the refresh cannot be written');
+		broken.refresh = thrown;
+		card(AIRED)!.click();
+
+		const logs = () => logged.mock.calls.filter((c) => c.includes(thrown));
+		await until(() => logs().length > 0, 'the throw logged');
+		await until(
+			() => target.querySelector('[role="status"].backdrop') === null,
+			'the player let go'
+		);
+		return logs;
+	}
+
+	it('says the recheck failed once, and lets the player go, logged once', async () => {
+		serve('unconfirmed');
+		const logs = await clickWithBrokenWriteback();
+		const told = toastStore.items.filter((t) => t.message === m.detail_ep_recheck_failed());
+		expect(told).toHaveLength(1);
+		expect(logs()).toHaveLength(1);
+	});
+
+	it('says only that the recheck failed when writing back a still-short count throws', async () => {
+		// The still-short handler writes back before its notice, so a
+		// throwing write-back reaches the failure handler with nothing
+		// said yet. Telling first there would say both.
+		serve('short');
+		const logs = await clickWithBrokenWriteback();
+		expect(toastStore.items.map((t) => t.message)).toEqual([m.detail_ep_recheck_failed()]);
+		expect(logs()).toHaveLength(1);
 	});
 });
