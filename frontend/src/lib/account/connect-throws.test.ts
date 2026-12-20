@@ -124,7 +124,7 @@ describe('a sign-in whose step throws', () => {
 		await expect(
 			connectProvider(
 				'anilist',
-				deps(flow({ openOAuth: async () => ({ ok: false, reason: 'denied' }) as never }), {
+				deps(flow({ openOAuth: async () => ({ ok: false, kind: 'denied' }) }), {
 					pushToast: () => {
 						throw thrown;
 					}
@@ -143,7 +143,6 @@ describe('a sign-in whose step throws', () => {
 				fc.constantFrom<keyof ConnectActionStore | 'seed' | 'toast'>(
 					'setConnected',
 					'setError',
-					'setDisconnected',
 					'reread',
 					'seed',
 					'toast'
@@ -156,7 +155,7 @@ describe('a sign-in whose step throws', () => {
 						const thrown = new Error(`${step} threw`);
 						const f = flow(
 							outcome === 'refused'
-								? { openOAuth: async () => ({ ok: false, reason: 'denied' }) as never }
+								? { openOAuth: async () => ({ ok: false, kind: 'denied' }) }
 								: outcome === 'rejected'
 									? { openOAuth: () => Promise.reject(new Error('ipc gone')) }
 									: {}
