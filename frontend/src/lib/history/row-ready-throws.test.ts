@@ -72,6 +72,41 @@ describe("a card's episode read whose step throws", () => {
 		await settle();
 		await settle();
 		expect(shown).toEqual(['ep-2']);
-		expect(logged.mock.calls.filter((c) => c.includes(thrown)).length).toBeGreaterThanOrEqual(1);
+		expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+	});
+
+	it("logs a note of the floor's page that throws, once, and does not read that page again", async () => {
+		// Watched 20 of the 20 out: the card offers 20 from page 1, and
+		// page 2 is read for whether 21 is dated as out. Noting page 2
+		// throws: the read itself answered, so a retarget does not ask it
+		// again.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const thrown = new Error('noting the floor threw');
+		const twenty = episodeAnswer({ id: 'ep-20', number: 20, relative_number: 20, thumbnail: null });
+		const next = episodeAnswer({ id: 'ep-21', number: 21, relative_number: 21, thumbnail: null });
+		const at20: HistoryEntry = { id: 'row-1', ep_no: '20', title: 'Show' };
+		const show: KitsuAnimeRef = kitsuRefAnswer({ id: 'k1', episode_count: 24, status: 'current' });
+		const pages: number[] = [];
+		const shown: (string | null)[] = [];
+		const { handler } = ready({
+			historyById: new Map([[at20.id, at20]]),
+			airingFor: () => ({ aired: 20, next_episode: 21, next_airing_at: null, upcoming: [] }),
+			fetchKitsuEpisodes: async (_id, page) => {
+				pages.push(page);
+				return page === 2 ? [next] : [twenty];
+			},
+			setEpisode: (_id, e) => shown.push(e?.id ?? null),
+			notePage: (_id, eps) => {
+				if (eps.includes(next)) throw thrown;
+			}
+		});
+		handler(at20.id, show, null);
+		await settle();
+		await settle();
+		expect(shown).toEqual(['ep-20']);
+		expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+		handler.retarget(at20.id, show, null);
+		await settle();
+		expect(pages.sort()).toEqual([1, 2]);
 	});
 });
