@@ -3,7 +3,7 @@
  * became of a write. The page starts a typed value's write, a switch's
  * save and a type change without holding their promise, and may be
  * gone by the time a write is told: a telling that throws is logged
- * here, and so is a write the page started that rejects.
+ * here, and so is a type change the page started that rejects.
  * Split from settings-saves.ts for the per-file complexity bar.
  */
 
