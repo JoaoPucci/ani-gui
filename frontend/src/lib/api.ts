@@ -861,10 +861,10 @@ export interface CardLinesBody {
 /** The line each card stands for, by row id. */
 export function historyCardLines(
 	rows: CardLineRow[],
-	signal?: AbortSignal
+	opts: ReadOptions = {}
 ): Promise<Record<string, CardLine>> {
 	const body: CardLinesBody = { rows };
-	return postJson<Record<string, CardLine>>('/api/history/card-lines', body, { signal });
+	return postJson<Record<string, CardLine>>('/api/history/card-lines', body, opts);
 }
 
 /** What a surface knows of a card's line, for its question. */

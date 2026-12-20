@@ -23,18 +23,16 @@
  * card does not show. A pill's click names the line the card was drawn
  * with, and has no line when the answer it waited for names another.
  * One question is out at a time; rows that change meanwhile are asked
- * once it answers. A failed answer leaves the last one drawn, and so
- * does one that does not come within Home's history wait (`#bounded`).
+ * once it answers. A failed answer leaves the last one drawn. A click
+ * waits as long as Home's history wait at most (`settled`), then goes on
+ * with no line; the ask runs on, and its answer is drawn when it comes.
  */
 
 import type { CardLine, CardLineRow } from '$lib/api';
 import { HISTORY_WAIT_MS } from '$lib/home/rows';
 
-/** Ask the backend for the rows' lines; the signal cancels the ask. */
-export type AskCardLines = (
-	rows: CardLineRow[],
-	signal?: AbortSignal
-) => Promise<Record<string, CardLine>>;
+/** Ask the backend for the rows' lines. */
+type AskCardLines = (rows: CardLineRow[]) => Promise<Record<string, CardLine>>;
 
 export class CardLines {
 	#ask: AskCardLines;
@@ -67,7 +65,7 @@ export class CardLines {
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
 			const key = this.#wanted;
-			const lines = await this.#bounded(this.#rows);
+			const lines = await this.#asked(this.#rows);
 			this.#failed = lines === null;
 			if (lines === null) break;
 			this.#answer = { key, lines };
@@ -76,33 +74,16 @@ export class CardLines {
 		for (const done of this.#waiters.splice(0)) done();
 	}
 
-	/**
-	 * One ask, as long as Home's history wait (HISTORY_WAIT_MS, how long
-	 * the rows wait for the history read) at most: a click waits on it,
-	 * the resume's with its loading overlay up. Past the wait the ask is
-	 * cancelled and counts as failed, as one that failed does; an answer
-	 * it still gives is dropped. Null for a failed ask. Never rejects.
-	 */
-	#bounded(rows: CardLineRow[]): Promise<Record<string, CardLine> | null> {
-		const cancel = new AbortController();
-		let asked: Promise<Record<string, CardLine>>;
+	/** One ask; null for a failed one. Never rejects: an ask that throws
+	 *  as it starts is logged, and would otherwise leave the question out
+	 *  for good. */
+	#asked(rows: CardLineRow[]): Promise<Record<string, CardLine> | null> {
 		try {
-			asked = this.#ask(rows, cancel.signal);
+			return this.#ask(rows).catch(() => null);
 		} catch (thrown) {
 			console.error('home: the card lines could not be asked:', thrown);
 			return Promise.resolve(null);
 		}
-		return new Promise((resolve) => {
-			const wait = setTimeout(() => {
-				cancel.abort();
-				resolve(null);
-			}, HISTORY_WAIT_MS);
-			const done = (lines: Record<string, CardLine> | null) => {
-				clearTimeout(wait);
-				resolve(lines);
-			};
-			asked.then(done, () => done(null));
-		});
 	}
 
 	#current(id: string): CardLine | undefined {
@@ -131,10 +112,22 @@ export class CardLines {
 
 	/** Settles once no question is out, asking once more when the last
 	 *  answer failed: `clickLineOf` then answers for the rows as they
-	 *  are, or, when that failed too, with no line. */
+	 *  are, or, when that failed too, with no line. A click waits on it,
+	 *  the resume's with its loading overlay up and every card held, so
+	 *  it settles after Home's history wait (HISTORY_WAIT_MS, how long the
+	 *  rows wait for the history read) at the latest, with the question
+	 *  still out: `clickLineOf` then has no line. */
 	settled(): Promise<void> {
 		if (this.#failed) this.#start();
 		if (!this.#out) return Promise.resolve();
-		return new Promise((resolve) => this.#waiters.push(resolve));
+		return new Promise((resolve) => {
+			const done = () => {
+				clearTimeout(wait);
+				this.#waiters = this.#waiters.filter((w) => w !== done);
+				resolve();
+			};
+			const wait = setTimeout(done, HISTORY_WAIT_MS);
+			this.#waiters.push(done);
+		});
 	}
 }

@@ -1199,7 +1199,9 @@
 	// guess, or a line the user named a show for, which can be changed
 	// again — as the backend answers from the rows as they are matched
 	// ($lib/history/card-lines.svelte.ts).
-	const cardLines = new CardLines(historyCardLines);
+	// Asked under the page visit's signal, as Home's other reads: one
+	// still out when Home is left is cancelled.
+	const cardLines = new CardLines((rows) => historyCardLines(rows, { signal: pageReads.signal }));
 	$effect(() => {
 		cardLines.update(
 			(history ?? []).map((h) => ({
