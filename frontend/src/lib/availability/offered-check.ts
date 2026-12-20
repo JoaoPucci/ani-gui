@@ -58,10 +58,10 @@ export async function checkOffered(
 			// once more is over all the same (refetchOnRefill never rejects).
 			apply: (again) => tell(asAvailability(again, deps.kinds)),
 			signal: opts.signal
-		}).then(() => endQuietly(opts.onRefillEnd));
+		}).then(() => endSafely(opts.onRefillEnd));
 	} else {
 		if (served.refills.length > 0) deps.waiter.letGo(served.refills);
-		endQuietly(opts.onRefillEnd);
+		endSafely(opts.onRefillEnd);
 	}
 	return asAvailability(served.data, deps.kinds);
 }
@@ -69,7 +69,7 @@ export async function checkOffered(
 /** Tell the page the read once more is over. A page that cannot take
  *  it has nothing more coming: the answer it was given stands, and the
  *  throw is logged, since nobody waits on this to catch it. */
-function endQuietly(end: (() => void) | undefined): void {
+function endSafely(end: (() => void) | undefined): void {
 	try {
 		end?.();
 	} catch (thrown) {
