@@ -483,27 +483,33 @@ for (const on of [false, true]) {
 
 		it('downloads in the audio the Settings name, though the dialog opened before they landed', async () => {
 			// The dialog opens at once, in the audio the page reads before its
-			// Settings land; once they turn the page to dub, what it starts is
-			// the dub, as the page now reads.
+			// Settings land. Once they turn the page to dub, the dialog waits
+			// for the dub's check, naming no count and Start download busy,
+			// and what it then starts is the dub, as the page now reads.
 			switchState(on, 'audio-download-sent');
 			const late = serveLateDub(on);
 			app = mount(DetailPage, { target });
 			await late.ready();
 			downloadButton()!.click();
 			await tick();
-			expect(target.querySelector('[role="dialog"]')).not.toBeNull();
+			const dialog = () => target.querySelector<HTMLElement>('[role="dialog"]');
+			expect(dialog()).not.toBeNull();
 			await late.changeAudio();
-			const before = downloadStore.items.length;
 			const confirm = () =>
-				Array.from(target.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((b) =>
 					words(b).includes(m.download_button_confirm())
 				) ?? null;
+			// The dub's check is out.
+			expect(words(dialog())).toContain(m.download_range_checking());
+			expect(confirm()!.disabled).toBe(true);
+			expect(confirm()!.getAttribute('aria-busy')).toBe('true');
+			const before = downloadStore.items.length;
+			late.end();
 			await until(() => confirm()?.disabled === false, 'Start download to enable');
 			confirm()!.click();
 			await until(() => downloadStore.items.length > before, 'the download');
 			expect(downloadStore.items.at(-1)!.mode).toBe('dub');
 			for (const item of [...downloadStore.items]) downloadStore.cancel(item.id);
-			late.end();
 		});
 
 		it('opens Download at once while the row Play goes on from is read again', async () => {
