@@ -21,7 +21,7 @@
 import type { SourceRow } from '$lib/api';
 import { waited } from './check-steps';
 import { offAfter } from './source-rows';
-import { drawSwitched } from './settled';
+import { drawSwitched, markWaiting } from './settled';
 import { createHeldQueue } from '$lib/settings/held-queue';
 
 /** What the switches are run with. */
@@ -126,13 +126,15 @@ export function createSwitches(host: SwitchesHost) {
 		await save(id, on, press);
 	}
 
+	// A mark that throws is logged (`./settled`): the press is decided
+	// and saved all the same.
 	function hold(id: string): void {
 		held.add(id);
-		host.waiting([...held]);
+		markWaiting(host, [...held]);
 	}
 
 	function unhold(id: string): void {
-		if (held.delete(id)) host.waiting([...held]);
+		if (held.delete(id)) markWaiting(host, [...held]);
 	}
 
 	function toggle(id: string): Promise<void> {

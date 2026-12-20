@@ -67,3 +67,14 @@ export function drawSwitched(
 		console.error('sources: a pressed switch could not be drawn', thrown);
 	}
 }
+
+/** Draw `ids` as the switches pressed off that wait: a mark that throws
+ *  is logged, and the presses are decided and saved all the same
+ *  (`./switches`). */
+export function markWaiting(host: Pick<SwitchesHost, 'waiting'>, ids: string[]): void {
+	try {
+		host.waiting(ids);
+	} catch (thrown) {
+		console.error('sources: a waiting switch could not be drawn', thrown);
+	}
+}
