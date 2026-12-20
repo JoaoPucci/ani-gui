@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
-import { kitsuRefAnswer } from '$lib/testing/wire-answers';
-import { pageOf, rowTarget } from './row-target';
+import { episodeAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { pageOf, pickEpisode, rowTarget } from './row-target';
 
 // The episode a Continue card offers and the Kitsu pages it reads.
 
@@ -145,6 +145,36 @@ describe('rowTarget', () => {
 					expect(t.floorPage).toBeNull();
 				}
 			)
+		);
+	});
+});
+
+describe('pickEpisode', () => {
+	const ep = (id: string, number: number | null, relative: number | null) =>
+		episodeAnswer({ id, number, relative_number: relative, thumbnail: null });
+
+	it('takes the episode by its number before one by its number in its season', () => {
+		const eps = [ep('season-2-ep-1', 13, 1), ep('ep-1', 1, 1)];
+		expect(pickEpisode(eps, 1)?.id).toBe('ep-1');
+		expect(pickEpisode([ep('season-2-ep-1', 13, 1)], 1)?.id).toBe('season-2-ep-1');
+		expect(pickEpisode([ep('ep-2', 2, 2)], 1)).toBeNull();
+	});
+
+	it('answers an episode the page has under that number, or null (property)', () => {
+		const anEp = fc.record({
+			number: fc.option(fc.integer({ min: 1, max: 30 })),
+			relative: fc.option(fc.integer({ min: 1, max: 30 }))
+		});
+		fc.assert(
+			fc.property(fc.array(anEp, { maxLength: 8 }), fc.integer({ min: 1, max: 30 }), (rows, n) => {
+				const eps = rows.map((r, i) => ep(`e${i}`, r.number, r.relative));
+				const picked = pickEpisode(eps, n);
+				const byNumber = eps.some((e) => e.number === n);
+				const bySeason = eps.some((e) => e.relative_number === n);
+				if (!byNumber && !bySeason) return picked === null;
+				if (byNumber) return picked?.number === n;
+				return picked?.relative_number === n;
+			})
 		);
 	});
 });
