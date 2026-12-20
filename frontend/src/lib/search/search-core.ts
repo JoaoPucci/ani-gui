@@ -15,7 +15,7 @@ import { configOnce } from './config-once';
 import { checkpointAt, type Settled } from './resume';
 import { searchTurns } from './turns';
 import { settleOnThrow } from '$lib/settle-on-throw';
-import { unstartedSettle } from './launch-settle';
+import { unloadedSettle, unstartedSettle } from './launch-settle';
 
 export interface SearchRunnerDeps {
 	/** One page of the Kitsu search in `order`, starting at `offset`.
@@ -161,11 +161,7 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 					if (s.target) reached(s, false);
 				}
 			},
-			(error) => {
-				if (s === state.search && state.phase.kind === 'loading-more') {
-					setPhase({ kind: 'failed', error });
-				}
-			}
+			...unloadedSettle(s, state, setPhase, reached)
 		);
 
 	/**
