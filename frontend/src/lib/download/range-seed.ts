@@ -85,17 +85,23 @@ export function rangeSeed({
 			out = new AbortController();
 			const mine = latest;
 			state('asking');
-			// Nothing holds the ask: a callback of the dialog's that throws
-			// is logged.
+			// Nothing holds the ask: an opener that rejects is an ask that
+			// could not be answered, and a callback of the dialog's that
+			// throws is logged.
 			void open(max, out.signal)
+				.catch(() => null)
 				.then((range) => {
 					if (mine !== latest) return;
 					if (!inRange()) return state('idle');
 					// An ask that could not be answered falls back to what the
 					// dialog knows.
 					const written = range ?? opening?.(max);
-					if (written) apply(written);
-					state(written === undefined ? 'idle' : range ? 'answered' : 'unchecked');
+					// The ask is over even when the dialog could not take it.
+					try {
+						if (written) apply(written);
+					} finally {
+						state(written === undefined ? 'idle' : range ? 'answered' : 'unchecked');
+					}
 				})
 				.catch((thrown) => console.error('range seed: the range could not be written', thrown));
 		},
