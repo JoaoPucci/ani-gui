@@ -1,7 +1,8 @@
 /**
  * How a sign-in that did not simply succeed settles the provider: one
- * whose bridge call rejected, one abandoned by a cancel, and one the
- * flow answered with a failure. Split from connect-action.ts, which
+ * that cannot say whether it landed (its bridge call rejected, or a step
+ * of it threw), one abandoned by a cancel, and one the flow answered
+ * with a failure. Split from connect-action.ts, which
  * runs the sign-in and its cancel, for the per-file complexity bar.
  */
 

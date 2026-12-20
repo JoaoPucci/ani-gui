@@ -31,7 +31,7 @@ export async function noticeUnlessLanded(o: LandedNoticeOptions): Promise<void> 
 	try {
 		applied = await o.reread();
 	} catch (thrown) {
-		console.error('account: the saved sign-in could not be read again:', thrown);
+		console.error('account: the saved sign-in could not be read again after an action:', thrown);
 	}
 	o.clearTimer(timer);
 	const landed = applied && o.landed();

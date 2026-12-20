@@ -67,7 +67,8 @@ export interface CancelConnectDeps {
 const attempts = new Map<Provider, Attempt>();
 
 /** Whether a sign-in has settled the provider: signed in, or put back
- *  and told. A throw after that says nothing more. */
+ *  (its notice may still be on its way). A throw after that says
+ *  nothing more. */
 interface SignInRun {
 	settled: boolean;
 }
@@ -78,8 +79,8 @@ interface SignInRun {
  * page starts it from a click and holds no promise of it: a step that
  * throws (the store taking the outcome, a notice, the list seeded) is
  * logged, and a sign-in that had not settled the provider is put back
- * where the click found it, while it still holds the provider, and
- * says it failed.
+ * where the click found it and says it failed unless the disk shows the
+ * sign-in landed, unless a newer sign-in holds the provider by then.
  */
 export async function connectProvider(provider: Provider, deps: ConnectActionDeps): Promise<void> {
 	const attempt: Attempt = {

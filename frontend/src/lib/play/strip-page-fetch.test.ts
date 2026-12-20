@@ -82,7 +82,7 @@ describe('a strip read whose failure handling throws', () => {
 		expect(logged).toHaveBeenCalledTimes(1);
 	});
 
-	it('shows the note when asking whether the read is current throws', async () => {
+	it('shows the note when asking the pager whether the read completed throws', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { f, seen } = strip({ read: async () => [1, 2] });
 		f.pager.completed = boom('completed');

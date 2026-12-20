@@ -288,7 +288,7 @@ describe('an account action whose step throws', () => {
 		return async () => ({ ok: true, code: 'code', state: asked });
 	}
 
-	it('a sign-in whose taking throws before it saved comes back to Sign in and says it failed', async () => {
+	it('a sign-in the keychain refused, whose failure state throws as it is taken, comes back to Sign in and says it failed', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		installBridge({});
 		await open();
