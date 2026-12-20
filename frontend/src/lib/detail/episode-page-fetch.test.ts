@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import {
 	fetchEpisodePage,
@@ -56,6 +56,7 @@ function page(opts: {
 	const landed: EpisodePageLanding<number>[] = [];
 	const warmed: number[] = [];
 	const asked: number[] = [];
+	const failures: unknown[] = [];
 	const read: EpisodePageRead<number> = {
 		uiPageSize: UI,
 		kitsuPageSize: KITSU,
@@ -67,9 +68,10 @@ function page(opts: {
 		episodeNumber: (n) => n,
 		setLoading: (l) => loading.push(l),
 		land: (l) => landed.push(l),
+		failed: (thrown) => failures.push(thrown),
 		warm: (p) => warmed.push(p)
 	};
-	return { read, loading, landed, warmed, asked };
+	return { read, loading, landed, warmed, asked, failures };
 }
 
 const range = (from: number, to: number) =>
@@ -177,5 +179,72 @@ describe('fetchEpisodePage', () => {
 		await Promise.race([done, new Promise((r) => setTimeout(r, 20))]);
 		expect(p.landed).toEqual([]);
 		expect(p.loading).toEqual([true]);
+	});
+});
+
+describe('fetchEpisodePage — a throw nobody holds', () => {
+	// The pages start the read with `void`: a step that throws is
+	// settled here, logged once, and never rejects.
+	afterEach(() => vi.restoreAllMocks());
+	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
+	it('says the read failed when landing it throws, and lets loading go', async () => {
+		const logged = quiet();
+		const p = page({});
+		const thrown = new Error('the failure cannot be worded');
+		p.read.land = () => {
+			throw thrown;
+		};
+		await expect(fetchEpisodePage(1, p.read)).resolves.toBeUndefined();
+		expect(p.failures).toEqual([thrown]);
+		expect(p.loading).toEqual([true, false]);
+		expect(p.warmed).toEqual([]);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toContain(thrown);
+	});
+
+	it('says nothing more when warming the neighbours throws once the grid landed', async () => {
+		const logged = quiet();
+		const p = page({});
+		p.read.warm = () => {
+			throw new Error('the warm cannot start');
+		};
+		await fetchEpisodePage(1, p.read);
+		expect(p.landed).toHaveLength(1);
+		expect(p.failures).toEqual([]);
+		expect(p.loading).toEqual([true, false]);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says nothing for a throw once the viewer left the show', async () => {
+		quiet();
+		const v = visit({ endOnSettle: true });
+		const p = page({ visit: v });
+		p.read.episodeNumber = () => {
+			throw new Error('late');
+		};
+		await fetchEpisodePage(1, p.read);
+		expect(p.failures).toEqual([]);
+	});
+
+	it('never rejects; a throw before the grid landed is said exactly once', async () => {
+		await fc.assert(
+			fc.asyncProperty(fc.constantFrom('episodeNumber', 'land', 'warm', 'none'), async (step) => {
+				const logged = quiet();
+				const p = page({});
+				const thrown = new Error(step);
+				if (step !== 'none') {
+					(p.read as unknown as Record<string, () => never>)[step] = () => {
+						throw thrown;
+					};
+				}
+				await fetchEpisodePage(1, p.read);
+				const before = step === 'episodeNumber' || step === 'land';
+				expect(p.failures).toEqual(before ? [thrown] : []);
+				expect(p.loading.at(-1)).toBe(false);
+				expect(logged).toHaveBeenCalledTimes(step === 'none' ? 0 : 1);
+				logged.mockRestore();
+			})
+		);
 	});
 });

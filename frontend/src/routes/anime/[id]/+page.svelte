@@ -816,6 +816,7 @@
 				episodesPage = landing.page;
 				episodesError = landing.failed ? describeError(landing.reason) : null;
 			},
+			failed: (thrown) => (episodesError = describeError(thrown)),
 			warm: prefetchAdjacent
 		});
 	}

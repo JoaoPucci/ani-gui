@@ -81,6 +81,11 @@ export interface StartResumeDeps {
 		 *  the card's own row, which may not be the line. */
 		lineUnread?: boolean
 	) => void | Promise<void>;
+	/** Says the click failed, worded without any lookup: for a step that
+	 *  threw outside the play's own failure, or a failure whose wording
+	 *  threw. `error` is the play's own failure when there was one, or
+	 *  else the throw. Omitted, nothing is said. */
+	failed?: (title: string, error: unknown) => void;
 	/** Awaits the page's shared settings load (resolveResumeSettings). */
 	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
 	/** The audio the clicked show plays in, given the settings' mode as

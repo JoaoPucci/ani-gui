@@ -79,3 +79,24 @@ async function readUntilOutcome(deps: ReadDeps, failures: ReadFailure[]): Promis
 		}
 	}
 }
+
+/** Where a read's outcome goes on the show page. */
+export interface EntryReadSink {
+	/** The read answered: the entry to edit from, or null for none. */
+	answered(entry: EntryView | null): void;
+	/** The read failed: the editor leaves its loading look, disabled,
+	 *  with `notice` beside it, if any. */
+	failed(notice: string | null): void;
+}
+
+/** Apply a read's `outcome` to the page. A quiet read (a reconcile
+ *  after a write) that failed changes nothing. */
+export async function applyReadOutcome(
+	outcome: ReadOutcome,
+	quiet: boolean,
+	sink: EntryReadSink
+): Promise<void> {
+	if (outcome.kind === 'superseded') return;
+	if (outcome.kind === 'ok') return sink.answered(outcome.entry);
+	if (!quiet) sink.failed(readFailureNotice(outcome));
+}

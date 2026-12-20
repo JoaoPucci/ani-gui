@@ -62,6 +62,9 @@ export interface EpisodePageRead<E> {
 	episodeNumber: (episode: E) => number;
 	setLoading: (loading: boolean) => void;
 	land: (landing: EpisodePageLanding<E>) => void;
+	/** Say the read failed, for a step of it that threw before the grid
+	 *  landed (`thrown`). */
+	failed: (thrown: unknown) => void;
 	/** Warm the pages around UI page `page`. */
 	warm: (page: number) => void;
 }
