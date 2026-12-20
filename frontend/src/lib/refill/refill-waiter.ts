@@ -5,6 +5,7 @@
  * backend. Split from `./refill` so each file stays inside the CRAP
  * gate's per-file bar.
  */
+import { paused, realSleep } from './refill-pause';
 import { settle, type Listener } from './refill-settle';
 
 /** One ticket's end, as the wait route reports it. */
@@ -19,8 +20,6 @@ export type WaitRefills = (tickets: number[], signal: AbortSignal) => Promise<Re
 
 /** How a waiter sleeps between failed waits; injectable for tests. */
 export type Sleep = (ms: number) => Promise<void>;
-
-const realSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Failed waits in a row before the waiter gives every page up. */
 export const MAX_FAILURES = 3;
@@ -118,7 +117,7 @@ export class RefillWaiter {
 						for (const l of [...this.listeners]) l.done(false);
 						break;
 					}
-					await this.sleep(FAILURE_BACKOFF_MS);
+					await paused(this.sleep, FAILURE_BACKOFF_MS);
 				} finally {
 					if (this.inFlight === controller) {
 						this.inFlight = null;

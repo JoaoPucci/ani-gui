@@ -83,11 +83,12 @@ export async function refetchOnRefill<T>(
 		return;
 	}
 	if (opts.signal?.aborted) return;
+	// Started without anyone to catch it: an apply that throws is
+	// logged, and the page keeps what it has.
 	try {
 		opts.apply(data);
-	} catch {
-		// A page that cannot take the answer keeps what it has; nothing
-		// escapes to the callers that fire this and forget it.
+	} catch (thrown) {
+		console.error('refill: the refetch could not be applied', thrown);
 	}
 }
 

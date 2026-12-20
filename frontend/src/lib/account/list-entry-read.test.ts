@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AccountApiError } from './api';
 import {
 	readEntryWithRetry,
@@ -214,4 +214,39 @@ describe('readFailureNotice', () => {
 			)
 		).toBe(m.detail_list_rate_limited());
 	});
+});
+
+describe('readEntryWithRetry when its own deps throw', () => {
+	const cases: [string, ReadDeps][] = [
+		[
+			'the wait between attempts fails',
+			{
+				readAll: () => Promise.reject(new Error('offline')),
+				isCurrent: () => true,
+				sleep: () => Promise.reject(new Error('timer gone'))
+			}
+		],
+		[
+			'whether the read is still wanted cannot be told',
+			{
+				readAll: () => Promise.resolve([null]),
+				isCurrent: () => {
+					throw new Error('page gone');
+				},
+				sleep: async () => {}
+			}
+		]
+	];
+	for (const [when, deps] of cases) {
+		it(`ends failed, said once, when ${when}`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const outcome = await readEntryWithRetry(deps);
+				expect(outcome.kind).toBe('failed');
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+	}
 });

@@ -1,4 +1,5 @@
 import type { KitsuAnimeRef } from '$lib/api';
+import { cancelled, modeOf, published, skip, waited } from './approximate-retry-calls';
 
 /**
  * Second chance for a Continue Watching cap the scraper gate refused.
@@ -158,14 +159,14 @@ export async function retryApproximateCaps(
 	const queue = rows.map((row) => ({ row, attempts: 0, waits: 0 }));
 
 	while (queue.length > 0) {
-		if (deps.cancelled?.()) return;
+		if (cancelled(deps)) return;
 		const job = queue.shift();
 		if (!job) break;
 		if (skip(deps, job.row.entryId)) continue;
 
-		await deps.wait(backoff[Math.min(job.waits, backoff.length - 1)]);
+		await waited(deps, backoff[Math.min(job.waits, backoff.length - 1)]);
 		job.waits++;
-		if (deps.cancelled?.()) return;
+		if (cancelled(deps)) return;
 		// Again, on the way out. The later steps are half a minute and
 		// a minute long, and a click landing in that window pins an
 		// exact cap through its own interactive lookup — which is the
@@ -181,7 +182,7 @@ export async function retryApproximateCaps(
 		// cancellation cannot see — and publishing there sends
 		// rowReady after Kitsu episodes for a deleted entry, through a
 		// historyById map that is never rebuilt after the first load.
-		if (deps.cancelled?.()) return;
+		if (cancelled(deps)) return;
 		if (skip(deps, job.row.entryId)) continue;
 		// The budget counts ANSWERS. A refusal is not one — nobody
 		// asked the provider anything — and neither is a probe that never
@@ -205,8 +206,9 @@ export async function retryApproximateCaps(
 		// the absence of a cap — writing it would overwrite the card's
 		// match.episode_count fallback with nothing.
 		if (answer && answer.count != null && !answer.approximate) {
-			deps.onRefined(job.row.entryId, answer.count, false);
-			continue;
+			// Published, the row is done; a publish that threw is an
+			// attempt that failed, asked again while the budget lasts.
+			if (published(deps, job.row.entryId, answer.count)) continue;
 		}
 
 		if (job.attempts < maxAttempts && job.waits < maxWaits) queue.push(job);
@@ -238,17 +240,13 @@ export function rowWorthRetrying(
 	return liveHistoryIds.has(entryId) && approximateCaps[entryId] !== false;
 }
 
-/** The caller's click-settled check, absent-means-retry. */
-function skip(deps: ApproximateRetryDeps, entryId: string): boolean {
-	return deps.shouldRetry ? !deps.shouldRetry(entryId) : false;
-}
-
 async function probe(
 	deps: ApproximateRetryDeps,
 	row: ApproximateRow
 ): Promise<{ count: number | null; approximate: boolean; refused: boolean } | null> {
 	try {
-		const mode = deps.modeFor ? deps.modeFor(row.match.id, deps.mode) : deps.mode;
+		const mode = modeOf(deps, row.match.id);
+		if (mode === null) return null;
 		const r = await deps.fetchAvailability(row.match, mode);
 		if (!r) return null;
 		return {
