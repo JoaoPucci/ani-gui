@@ -1619,6 +1619,20 @@ describe('makeStartResume — a callback that throws', () => {
 		expect(logged).toHaveLength(1);
 	});
 
+	it('says the click could not be answered once, when saying so throws', async () => {
+		// Where Continue goes could not be asked: the click says so itself,
+		// and a notice that throws is not said a second time.
+		const onUnanswered = vi.fn(boom);
+		const { logged } = await run({
+			steps: async () => {
+				throw new Error('down');
+			},
+			onUnanswered
+		});
+		expect(onUnanswered).toHaveBeenCalledTimes(1);
+		expect(logged).toHaveLength(1);
+	});
+
 	it('logs every throw on one line when freeing the card throws too', async () => {
 		const { logged } = await run({
 			stepsCap: boom,
