@@ -18,6 +18,7 @@ import { createKindChange, type AskCommand } from './kind-change';
 import { createLocaleSaves } from './locale-saves';
 import { createPageChanges } from './page-changes';
 import type { HeldWrites } from './pending-writes';
+import { tellFailed } from './save-telling';
 import { saveSourcesOff } from './sources-off-save';
 import { createTypedWrite } from './typed-write';
 import { READ_WAIT_MS, within, type WriteChain, type WriteHooks } from './write-chain';
@@ -95,14 +96,9 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 		}
 	}
 
-	// A failure told to a page that may be gone: a telling that throws is
-	// logged, since the writes that tell it are started with `void`.
+	// A failure told to a page that may be gone ($lib/settings/save-telling).
 	function tell(action: ErrorAction, error: unknown): void {
-		try {
-			deps.failed(action, error);
-		} catch (thrown) {
-			console.error('settings: a failed save could not be told', thrown, error);
-		}
+		tellFailed(deps.failed, action, error);
 	}
 
 	// The page holds `next`, and what differs from what it held is its
