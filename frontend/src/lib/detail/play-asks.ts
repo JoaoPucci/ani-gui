@@ -12,9 +12,9 @@
  * name another episode (Kitsu counts 12, the source 10: watched to 10,
  * Kitsu's count leads on to 11 where the source's says Replay 10), and
  * Play, Download and Change wait for the check to come back anyway: the
- * first two are drawn once it is, and a click on them that waited for
- * the history row goes nowhere while another check is out; Change is
- * shut until then. So no question is asked before then, and the book
+ * first two are drawn once it is, and a Play click that waited for the
+ * history row goes nowhere while another check is out (Download waits
+ * for neither, naming no episode); Change is shut until then. So no question is asked before then, and the book
  * holds no place: for a show with history Play reads a plain "Play",
  * busy, as it does while any answer is out. A count the check's later
  * reading changes is asked again, as any change is.
