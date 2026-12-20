@@ -19,7 +19,10 @@ export function describedOr(
 	error: unknown,
 	plain: () => string = () => m.errors_reason_generic()
 ): string {
-	void what;
-	void plain;
-	return describe(error);
+	try {
+		return describe(error);
+	} catch (thrown) {
+		console.error(`${what}:`, thrown);
+		return plain();
+	}
 }

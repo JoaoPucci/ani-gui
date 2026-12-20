@@ -26,6 +26,7 @@
 	import { failed, landed, type ErrorBlock } from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
+	import { describedOr } from '$lib/described-or';
 	import { createKindChange } from '$lib/settings/kind-change';
 	import {
 		createStandardLookup,
@@ -87,6 +88,13 @@
 		{ key: 'ru', label: 'Русский', available: true }
 	];
 
+	// A failure's words, in the catch that shows it: plain ones when
+	// wording it throws, so the failure still shows ($lib/described-or).
+	const settingsFailure = (e: unknown) =>
+		describedOr('settings: a failure could not be worded', describeSettingsFailure, e);
+	const clearFailure = (e: unknown) =>
+		describedOr('settings: a failed clear could not be worded', describeError, e);
+
 	// The page's reads, cancelled when it goes; nothing they answer
 	// after reaches it ($lib/navigation/visit).
 	const reads = beginVisit();
@@ -98,7 +106,7 @@
 				cfg = c;
 				savedOrder = c.watch_order;
 			})
-			.catch((e) => (loadError = describeSettingsFailure(e)));
+			.catch((e) => (loadError = settingsFailure(e)));
 		void reads
 			.keep(appInfo({ signal: reads.signal }))
 			.then((i) => (info = i))
@@ -128,7 +136,7 @@
 			savedAt = Date.now();
 			errorBlock = landed(errorBlock, 'save');
 		} catch (e) {
-			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
+			errorBlock = failed(errorBlock, 'save', settingsFailure(e));
 		}
 	}
 	function persistDebounced(next: Config) {
@@ -194,7 +202,7 @@
 		externalPlayerCommandAfterKindChange,
 		() => cfg,
 		persist,
-		(e) => (errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e)))
+		(e) => (errorBlock = failed(errorBlock, 'save', settingsFailure(e)))
 	);
 	function setExternalPlayerKind(kind: ExternalPlayerKind) {
 		void changeKind(kind);
@@ -300,7 +308,7 @@
 			cleared = true;
 			setTimeout(() => (cleared = false), 2400);
 		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_history', describeError(e));
+			errorBlock = failed(errorBlock, 'clear_history', clearFailure(e));
 		} finally {
 			clearing = false;
 		}
@@ -314,7 +322,7 @@
 			imagesCleared = true;
 			setTimeout(() => (imagesCleared = false), 2400);
 		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_images', describeError(e));
+			errorBlock = failed(errorBlock, 'clear_images', clearFailure(e));
 		} finally {
 			clearingImages = false;
 		}

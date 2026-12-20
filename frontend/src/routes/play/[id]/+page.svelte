@@ -187,6 +187,7 @@
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
+	import { describedOr } from '$lib/described-or';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
 	import {
 		deadEnd,
@@ -2661,7 +2662,9 @@
 				}
 			})
 			.catch((e) => {
-				detailError = m.play_error_load_failed({ reason: describeError(e) });
+				detailError = m.play_error_load_failed({
+					reason: describedOr('player: a failed read could not be worded', describeError, e)
+				});
 			});
 
 		// Open the ep grid at the page containing the current episode

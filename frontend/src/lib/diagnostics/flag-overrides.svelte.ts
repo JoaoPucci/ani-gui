@@ -18,6 +18,7 @@ import {
 	type FlagChoice,
 	type FlagOverridesState
 } from './flag-overrides';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface PanelDeps {
 	/** Read the view. */
@@ -66,6 +67,19 @@ export class FlagOverridePanel {
 		if (choice === choiceOf(row)) return;
 		this.busy = true;
 		this.failed = false;
+		// The page holds no promise of the choice: a throw putting the
+		// radios back is logged, the save is said to have failed, and the
+		// choices are let go all the same.
+		await settleOnThrow(
+			'flag overrides: a choice could not be settled',
+			() => this.#save(row, choice),
+			() => (this.failed = true)
+		);
+		this.busy = false;
+	}
+
+	/** Save `choice` for `row` and show what the backend answers. */
+	async #save(row: FlagOverrideRow, choice: FlagChoice): Promise<void> {
 		try {
 			const view: unknown = await this.#deps.send(row.name, valueOf(choice));
 			// An answer with no list of flags is no answer the backend
@@ -76,6 +90,5 @@ export class FlagOverridePanel {
 			this.failed = true;
 			this.#reset();
 		}
-		this.busy = false;
 	}
 }
