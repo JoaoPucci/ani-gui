@@ -67,12 +67,13 @@ export async function checkOffered(
 }
 
 /** Tell the page the read once more is over. A page that cannot take
- *  it has nothing more coming: the answer it was given stands. */
+ *  it has nothing more coming: the answer it was given stands, and the
+ *  throw is logged, since nobody waits on this to catch it. */
 function endQuietly(end: (() => void) | undefined): void {
 	try {
 		end?.();
-	} catch {
-		/* nothing more comes of it */
+	} catch (thrown) {
+		console.error('offered-check: the page could not be told the read is over', thrown);
 	}
 }
 
