@@ -67,14 +67,18 @@
 	import { subtypeLabel } from '$lib/search/subtype-label';
 	import { ratingLabel } from '$lib/rating';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
-	import { describeError } from '$lib/play/error-copy';
+	import { describeError, describePlayFailure as playFailureCopy } from '$lib/play/error-copy';
+	import { settleOnThrow } from '$lib/settle-on-throw';
+	import { settlePlay, wordedOrPlain } from '$lib/play/play-settle';
+	import { recheckFailed, recheckStillGated } from '$lib/detail/recheck-outcome';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
 	import {
 		claimPlay,
 		playArgsFor,
 		playMode,
 		recordPlayed,
-		runOwnedPlay
+		runOwnedPlay,
+		type PlayOwner
 	} from '$lib/play/owned-play';
 	import { openThenRecord } from '$lib/play/record-on-open';
 	import { markedEpisode } from '$lib/play/marked-episode';
@@ -388,6 +392,16 @@
 		// The re-probe paid for a listing: the resume row is read again.
 		resumeRefresh.again();
 	}
+	const recheckPage = {
+		letGo: () => {
+			actionBusy = false;
+			actionProgress = null;
+		},
+		tellFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
+		tellStillGated: () =>
+			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() }),
+		writeBack: applyCapGateRefresh
+	};
 	const capGate = createCapGateProbe({
 		probe: async (signal) => {
 			const d = detail;
@@ -422,20 +436,9 @@
 			// Overlay stays up; startPlay owns it from here.
 			void startPlay(episode);
 		},
-		onStillGated: (_episode, refresh) => {
-			applyCapGateRefresh(refresh);
-			actionBusy = false;
-			actionProgress = null;
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
-		},
-		onFailed: (_episode, refresh) => {
-			// An unconfirmed answer still settled whether the show is
-			// listed, even though it settled nothing about this episode.
-			if (refresh) applyCapGateRefresh(refresh);
-			actionBusy = false;
-			actionProgress = null;
-			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
-		},
+		// In the order $lib/detail/recheck-outcome sets.
+		onStillGated: (_episode, refresh) => recheckStillGated(refresh, recheckPage),
+		onFailed: (_episode, refresh) => recheckFailed(refresh, recheckPage),
 		// The user is on another show now. Let the page go, say
 		// nothing — a message here would be about a title they left.
 		onSuperseded: () => {
@@ -1508,11 +1511,22 @@
 		mode: string,
 		episode: number
 	): Promise<string> {
-		return describePlayFailureFromCache(
-			e,
-			{ kitsuId, mode, episode },
-			{ noResults: m.detail_error_play_no_results }
+		// A lookup that throws still words the play's own failure, without
+		// the other audio's answer.
+		return wordedOrPlain(
+			() =>
+				describePlayFailureFromCache(
+					e,
+					{ kitsuId, mode, episode },
+					{ noResults: m.detail_error_play_no_results }
+				),
+			() => wordFailure(e)
 		);
+	}
+	/** The same copy without the other audio's answer, for a play that
+	 *  threw before its failure was worded. */
+	function wordFailure(e: unknown): string {
+		return playFailureCopy(e, { otherAudio: null, noResults: m.detail_error_play_no_results });
 	}
 
 	// The watch-order strip, its place in the masthead eyebrow, and what
@@ -1639,7 +1653,30 @@
 		}
 	});
 
-	async function startPlay(ep: number) {
+	function startPlay(ep: number) {
+		// The show and visit this play is for, taken at the click
+		// ($lib/play/owned-play): a late answer is judged against them,
+		// and records the show the viewer clicked.
+		const here = navigationClaims.claim();
+		const owner = claimPlay(
+			id,
+			() => visit,
+			() => gone || !here()
+		);
+		// Nobody holds the play's promise, and it may hold the overlay (a
+		// recheck that cleared hands its own over): $lib/play/play-settle.
+		return settlePlay(ep, () => playFor(owner, ep), {
+			letGo: () => {
+				actionBusy = false;
+				actionProgress = null;
+			},
+			isCurrent: owner.isCurrent,
+			showFailure: (episode, message) => (playFailure = { episode, message }),
+			word: wordFailure
+		});
+	}
+
+	async function playFor(owner: PlayOwner, ep: number) {
 		const title = playTitle();
 		if (!title) {
 			notify(m.detail_notify_no_title());
@@ -1647,15 +1684,6 @@
 		}
 		const mode = audio;
 		const version = versionChoice;
-		// The show and visit this play is for, and its request, taken at
-		// the click ($lib/play/owned-play): a late answer is judged
-		// against them, and records the show the viewer clicked.
-		const here = navigationClaims.claim();
-		const owner = claimPlay(
-			id,
-			() => visit,
-			() => gone || !here()
-		);
 		const show = detail;
 		const playArgs = playArgsFor({
 			title,
@@ -1814,7 +1842,13 @@
 	// under the busy overlay.
 	let changeButton = $state<HTMLButtonElement | null>(null);
 
-	async function onPlay() {
+	/** Nobody holds a press's promise: a step that throws is logged, and
+	 *  the press does nothing ($lib/settle-on-throw). The wait lets go of
+	 *  its own busy look, and the play settles its own. */
+	function onPlay() {
+		return settleOnThrow('show page: Play could not start', playPressed);
+	}
+	async function playPressed() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (nothingAiredYet || airingIsPending) return;
@@ -1834,7 +1868,10 @@
 		})
 		.catch(() => {});
 
-	async function onDownload() {
+	function onDownload() {
+		return settleOnThrow('show page: Download could not start', downloadPressed);
+	}
+	async function downloadPressed() {
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;

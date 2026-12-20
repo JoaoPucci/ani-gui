@@ -1,7 +1,8 @@
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
 import type { AvailabilityResponse, VersionInfo } from '$lib/api';
-import { beyondPlayable } from './episode-caps';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
+import { settleThrown, triedOutcomes, type SettleOutcome } from './cap-gate-settle';
+import { judgeAnswer } from './cap-gate-answer';
 
 /**
  * Re-asking availability when a user clicks a cap-gated episode tile.
@@ -163,40 +164,6 @@ export interface CapGateProbeDeps {
 	onSuperseded: (episode: number) => void;
 }
 
-/**
- * Which parts of an answer a route may write. Four fields, three
- * different reasons to trust them.
- *
- * The verdict always. It comes from the search, which either found
- * the show or did not; an incomplete search is reported upstream as
- * a failure, so a `false` here was established rather than assumed.
- *
- * The extras whenever the per-show fetch answered. That fetch is
- * what lists them, so `approximate` — which means precisely that it
- * did not answer — is the only thing that makes the empty list a
- * "could not look" rather than a "there are none". A delisted show
- * genuinely has none, and a show whose episodes are all non-integer
- * has a real list alongside a null count. The show's versions are the
- * same fetch's, and go with the extras.
- *
- * The count whenever it is confirmed — including when there is no
- * number. A count that can read one high must not replace a real
- * cap, so an unconfirmed one is withheld. But a CONFIRMED answer
- * without a number is itself a fact: The provider has the show delisted,
- * or its whole episode list is non-integer tags. That is a cap of
- * zero, not an absent cap — null is the routes' word for "unknown",
- * which `beyondPlayable` reads as unbounded.
- */
-function refreshFrom(answer: CapGateAnswer): CapGateRefresh {
-	return {
-		available: answer.available,
-		...(answer.refused === true ? { refused: true } : {}),
-		count: answer.approximate ? null : (answer.count ?? 0),
-		extraEpisodes: answer.approximate ? null : answer.extraEpisodes,
-		versions: answer.approximate ? null : answer.versions
-	};
-}
-
 export function createCapGateProbe(deps: CapGateProbeDeps): {
 	request: (episode: number) => void;
 	isProbing: (episode: number) => boolean;
@@ -214,6 +181,51 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 	 *  to the tile the user pressed rather than to the whole strip. */
 	const waiting = new Set<number>();
 
+	/** The lookup answering for `asked`: the one in flight when it asks
+	 *  the same question, else a new one. Throws when it cannot start. */
+	function lookupFor(asked: string): Promise<CapGateAnswer | null> {
+		// Joined only while it asks the same question: the lookup
+		// fixed its show and audio when it started, so a click after
+		// the context moved — settings landing on dub — asks again
+		// rather than taking the other audio's answer, which would
+		// pass the check the answer is judged by, since the page is
+		// still on the context that click asked in. The lookup it replaces is
+		// stopped, as a supersede stops it: its answer is about a
+		// context the page has left, and once replaced nothing but
+		// leaving the page would stop it. Cleared as soon as the
+		// request settles, so a click after this one gets a current
+		// answer instead of joining a lookup that has already
+		// finished.
+		if (pending?.context !== asked) {
+			run?.end();
+			// Stopped, so not to be joined, even if the new one fails to
+			// start.
+			pending = null;
+			const own = probeScope.begin();
+			run = own;
+			let probed: Promise<CapGateAnswer | null>;
+			try {
+				probed = deps.probe(own.signal);
+			} catch (thrown) {
+				// Nothing is in flight under the run it began.
+				own.end();
+				run = null;
+				throw thrown;
+			}
+			const mine = {
+				context: asked,
+				answer: probed.finally(() => {
+					// Only its own: a lookup superseded and replaced must
+					// not clear the one that replaced it.
+					if (pending === mine) pending = null;
+					if (run === own) run = null;
+				})
+			};
+			pending = mine;
+		}
+		return pending.answer;
+	}
+
 	return {
 		isProbing: (episode) => waiting.has(episode),
 		supersede: () => {
@@ -226,81 +238,43 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 		request: (episode) => {
 			if (waiting.has(episode)) return;
 			waiting.add(episode);
-			// What this question is about. Compared again when the answer
-			// lands: an episode number means a different episode on a
-			// different strip, and a sub count says nothing about dub,
-			// so applying an answer across either change plays the wrong
-			// thing.
-			const asked = deps.currentContext();
-			// Joined only while it asks the same question: the lookup
-			// fixed its show and audio when it started, so a click after
-			// the context moved — settings landing on dub — asks again
-			// rather than taking the other audio's answer, which would
-			// pass the check below, since the page is still on the
-			// context that click asked in. The lookup it replaces is
-			// stopped, as a supersede stops it: its answer is about a
-			// context the page has left, and once replaced nothing but
-			// leaving the page would stop it. Cleared as soon as the
-			// request settles, so a click after this one gets a current
-			// answer instead of joining a lookup that has already
-			// finished.
-			if (pending?.context !== asked) {
-				run?.end();
-				const own = probeScope.begin();
-				run = own;
-				const mine = {
-					context: asked,
-					answer: deps.probe(own.signal).finally(() => {
-						// Only its own: a lookup superseded and replaced must
-						// not clear the one that replaced it.
-						if (pending === mine) pending = null;
-						if (run === own) run = null;
-					})
-				};
-				pending = mine;
+			// The page holds no promise of the recheck and has raised its
+			// overlay for it: a throw anywhere below still lets the page go
+			// ($lib/detail/cap-gate-settle).
+			const tried = new Set<SettleOutcome>();
+			const told = triedOutcomes(deps, tried);
+			let asked: string;
+			let answer: Promise<CapGateAnswer | null>;
+			try {
+				// What this question is about. Compared again when the answer
+				// lands: an episode number means a different episode on a
+				// different strip, and a sub count says nothing about dub,
+				// so applying an answer across either change plays the wrong
+				// thing.
+				asked = deps.currentContext();
+				answer = lookupFor(asked);
+			} catch (thrown) {
+				// Nothing went out: the click was just made, so the viewer is
+				// still there to be told.
+				waiting.delete(episode);
+				settleThrown(told, episode, tried, thrown, () => true);
+				return;
 			}
-			void pending.answer
-				.then((answer) => {
-					if (deps.currentContext() !== asked) return deps.onSuperseded(episode);
-					if (answer == null) return deps.onFailed(episode, null);
-					const refresh = refreshFrom(answer);
-					// An unconfirmed answer means the per-show fetch did
-					// not respond — and that fetch is the thing that would
-					// have said whether this episode is there. So it is
-					// not a catalogue verdict, however low the search-hit
-					// count reads. It still carries what the SEARCH
-					// established.
-					//
-					// The null check is redundant behind `approximate` —
-					// nothing else produces a null cap — but it is what
-					// narrows the type for the comparisons below, and it
-					// keeps the two from drifting apart.
-					if (answer.approximate || refresh.count == null) {
-						return deps.onFailed(episode, refresh);
-					}
-					// `beyondPlayable` decides the rest, rather than a
-					// fresh comparison: the rule that dimmed the tile has
-					// to be the rule that un-dims it, half-episode
-					// floor-compare included.
-					//
-					// The refresh goes back either way. A confirmed count
-					// SHORTER than what the page is showing is news:
-					// The provider pulls episodes and corrects metadata, and
-					// until the strip hears about it every tile between
-					// the two caps stays enabled on a number that is no
-					// longer true.
-					if (beyondPlayable(episode, refresh.count)) {
-						return deps.onStillGated(episode, refresh);
-					}
-					deps.onCleared(episode, refresh.count, refresh);
-				})
-				// Same guard on the failure path: an error toast about a
-				// title the user has already left is noise attached to
-				// something they are no longer doing.
-				.catch(() =>
-					deps.currentContext() !== asked
-						? deps.onSuperseded(episode)
-						: deps.onFailed(episode, null)
+			void answer
+				.then(
+					(found) => judgeAnswer(told, episode, asked, found),
+					// Same guard on the failure path: an error toast about a
+					// title the user has already left is noise attached to
+					// something they are no longer doing.
+					() =>
+						deps.currentContext() !== asked
+							? told.onSuperseded(episode)
+							: told.onFailed(episode, null)
+				)
+				// An outcome that threw, or a context that could not be read:
+				// logged, and the page let go all the same.
+				.catch((thrown) =>
+					settleThrown(told, episode, tried, thrown, () => deps.currentContext() === asked)
 				)
 				// Released on every path. A rejection that left the tile
 				// marked would swallow its later clicks as duplicates and

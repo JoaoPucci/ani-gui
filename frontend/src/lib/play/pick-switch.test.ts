@@ -1,6 +1,6 @@
 // "Switch to it now": the lifecycle around the switch on the player.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KitsuAnimeRef } from '$lib/api';
 import type { AudioMode } from './audio-choice';
 import type { SwitchOutcome, SwitchRequest } from './switch-show';
@@ -192,5 +192,84 @@ describe('switchToPick', () => {
 		release('switched');
 		expect(await first).toBe('switched');
 		expect(w.requests.length).toBe(1);
+	});
+});
+
+// The player starts the switch without holding its promise. A step
+// around the switch that throws — one the switch's own catch does not
+// cover — must still free the lock, leave nothing carried, say the
+// switch failed while the viewer is on it and play on, logged once.
+describe('switchToPick, a step around the switch that throws', () => {
+	const boom = new Error('boom');
+	const throws = () => {
+		throw boom;
+	};
+	afterEach(() => vi.restoreAllMocks());
+
+	it('settles when claiming the player throws: frees the lock, says so, plays on', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const w = world({ claim: throws });
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.busy).toBe(false);
+		expect(w.carried).toBeNull();
+		expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toContain(boom);
+	});
+
+	it('frees the lock when handing the audio back throws, and a switch that went through says nothing', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const w = world({ takeAudio: throws });
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('switched');
+		expect(w.busy).toBe(false);
+		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says a failed switch failed and plays on when handing the audio back throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const w = world({ takeAudio: throws }, 'failed');
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.busy).toBe(false);
+		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says so and plays on when reading the stored audio throws, the lock never taken', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const w = world({ storedAudio: throws });
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.busyLog).toEqual([]);
+		expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says nothing and plays nothing on for a switch the viewer left, when a step after it throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const w = world({ takeAudio: throws }, 'abandoned');
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('abandoned');
+		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		expect(w.busy).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says it failed once when saying so throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let said = 0;
+		const w = world(
+			{
+				failed: () => {
+					said += 1;
+					throw boom;
+				}
+			},
+			'failed'
+		);
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(said).toBe(1);
+		// The episode on screen still plays on.
+		expect(w.log).toContain('resume');
+		expect(w.busy).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
 	});
 });

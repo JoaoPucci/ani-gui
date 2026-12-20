@@ -18,7 +18,8 @@
  * line the user named a show for ($lib/history/picked-offer.ts).
  */
 
-import type { ReadOptions } from '$lib/api';
+import type { LinkOutcome, ReadOptions } from '$lib/api';
+import { settleOnThrow } from '$lib/settle-on-throw';
 import { linkAnswered, linkFailed } from './link-answer';
 import { LinkPicker } from './link-picker.svelte';
 import { guessedGroup, type LinkDeps } from './link-offer';
@@ -181,15 +182,25 @@ export class LinkSession extends LinkPicker {
 			stayed,
 			onSurface
 		};
+		let outcome: LinkOutcome;
 		try {
 			const rows = this.group ?? (await guessedGroup(this.#deps, offer));
-			const outcome = await this.#deps.link(offer.entry.id, rows, chosen.ref.id);
-			// $lib/history/link-answer.ts: an overtaken link saved nothing.
-			return linkAnswered(outcome, asked);
+			outcome = await this.#deps.link(offer.entry.id, rows, chosen.ref.id);
 		} catch (e) {
-			return linkFailed(e, asked);
-		} finally {
 			this.busy = false;
+			// The page holds no promise of the link: a failure path that
+			// throws is logged, and the link still answers failed.
+			await settleOnThrow('link: a failed link could not be said', () => linkFailed(e, asked));
+			return false;
 		}
+		this.busy = false;
+		// $lib/history/link-answer.ts: an overtaken link saved nothing. A
+		// step after the save that throws is logged, and the link still
+		// answers as it saved: it is not a failed link.
+		let saved = outcome.overtaken !== true;
+		await settleOnThrow('link: a saved link could not be answered', () => {
+			saved = linkAnswered(outcome, asked);
+		});
+		return saved;
 	}
 }

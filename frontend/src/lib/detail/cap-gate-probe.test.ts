@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import {
 	capGateAnswerFrom,
 	createCapGateProbe,
 	type CapGateAnswer,
+	type CapGateProbeDeps,
 	type CapGateRefresh
 } from './cap-gate-probe';
 
@@ -697,5 +698,211 @@ describe('createCapGateProbe — a superseded recheck', () => {
 		// The lookup that replaced it is still the one a supersede stops.
 		gate.supersede();
 		expect(calls[1]?.aborted).toBe(true);
+	});
+});
+
+// The show page starts a recheck from a tile's click and holds no
+// promise of it: the page raises its overlay first and counts on one
+// of the outcomes to let it go. A throw anywhere in the recheck — the
+// lookup failing to start, the context unreadable, an outcome that
+// throws — must still let the page go, be logged once, and escape
+// nowhere.
+describe('createCapGateProbe — a throw nobody can catch', () => {
+	const boom = new Error('boom');
+	afterEach(() => vi.restoreAllMocks());
+
+	/** A recheck whose deps a case breaks; what each outcome was told. */
+	function broken(over: Partial<CapGateProbeDeps> = {}) {
+		const told: string[] = [];
+		const probes: number[] = [];
+		const answer: CapGateAnswer = {
+			count: 7,
+			approximate: false,
+			available: true,
+			extraEpisodes: [],
+			versions: []
+		};
+		const gate = createCapGateProbe({
+			probe: async () => {
+				probes.push(probes.length + 1);
+				return answer;
+			},
+			currentContext: () => 'show-a:sub',
+			onCleared: (episode) => told.push(`cleared:${episode}`),
+			onStillGated: (episode) => told.push(`still:${episode}`),
+			onFailed: (episode) => told.push(`failed:${episode}`),
+			onSuperseded: (episode) => told.push(`superseded:${episode}`),
+			...over
+		});
+		return { gate, told, probes };
+	}
+
+	/** Runs `act`, failing on any rejection nobody handled meanwhile. */
+	async function nothingEscapes(act: () => void | Promise<void>) {
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			await act();
+			await flush();
+			await flush();
+		} finally {
+			process.off('unhandledRejection', note);
+		}
+		expect(escaped).toEqual([]);
+	}
+
+	it('lets the page go, saying the recheck failed, when the lookup throws as it starts', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let starts = 0;
+		const { gate, told } = broken({
+			probe: () => {
+				starts += 1;
+				if (starts === 1) throw boom;
+				return Promise.resolve(null);
+			}
+		});
+		await nothingEscapes(() => expect(() => gate.request(5)).not.toThrow());
+		expect(told).toEqual(['failed:5']);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toContain(boom);
+		// The tile is free: a later click asks again.
+		expect(gate.isProbing(5)).toBe(false);
+		gate.request(5);
+		await flush();
+		expect(starts).toBe(2);
+	});
+
+	it('lets the page go, saying the recheck failed, when the context cannot be read at the click', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { gate, told } = broken({
+			currentContext: () => {
+				throw boom;
+			}
+		});
+		await nothingEscapes(() => expect(() => gate.request(5)).not.toThrow());
+		expect(told).toEqual(['failed:5']);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	for (const outcome of ['onCleared', 'onStillGated'] as const) {
+		it(`says the recheck failed when ${outcome} throws, logged once`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const { gate, told } = broken({
+				[outcome]: () => {
+					throw boom;
+				},
+				probe: async () => ({
+					count: outcome === 'onCleared' ? 7 : 3,
+					approximate: false,
+					available: true,
+					extraEpisodes: [],
+					versions: []
+				})
+			});
+			await nothingEscapes(() => gate.request(5));
+			expect(told).toEqual(['failed:5']);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		});
+	}
+
+	it('lets the page go without a word when saying the recheck failed throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failed: number[] = [];
+		const { gate, told } = broken({
+			probe: async () => null,
+			onFailed: (episode) => {
+				failed.push(episode);
+				throw boom;
+			}
+		});
+		await nothingEscapes(() => gate.request(5));
+		// Said once: a notice that threw is not said again.
+		expect(failed).toEqual([5]);
+		expect(told).toEqual(['superseded:5']);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('logs a let-go that throws once, and nothing escapes', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let context = 'show-a:sub';
+		const { gate, told } = broken({
+			probe: async () => {
+				context = 'show-b:sub';
+				return null;
+			},
+			currentContext: () => context,
+			onSuperseded: () => {
+				throw boom;
+			}
+		});
+		await nothingEscapes(() => gate.request(5));
+		// The viewer left: nothing is said about the show behind them.
+		expect(told).toEqual([]);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('lets the page go without a word when the context cannot be read as the answer lands', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let reads = 0;
+		const { gate, told } = broken({
+			currentContext: () => {
+				reads += 1;
+				if (reads > 1) throw boom;
+				return 'show-a:sub';
+			}
+		});
+		await nothingEscapes(() => gate.request(5));
+		expect(told).toEqual(['superseded:5']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks afresh after a lookup that threw as it started replaced one', async () => {
+		// The lookup it was to replace was stopped: a click back in that
+		// lookup's context must not join it.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let context = 'show-a:sub';
+		const signals: AbortSignal[] = [];
+		const { gate, told } = broken({
+			currentContext: () => context,
+			probe: (signal) => {
+				if (context === 'show-b:sub') throw boom;
+				signals.push(signal!);
+				return new Promise<CapGateAnswer | null>(() => {});
+			}
+		});
+		gate.request(5);
+		context = 'show-b:sub';
+		gate.request(6);
+		context = 'show-a:sub';
+		gate.request(7);
+		await flush();
+		expect(signals).toHaveLength(2);
+		expect(signals[0].aborted).toBe(true);
+		expect(signals[1].aborted).toBe(false);
+		expect(told).toEqual(['failed:6']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets the page go without a word when the context cannot be read as a failed lookup lands', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let reads = 0;
+		const { gate, told } = broken({
+			probe: async () => {
+				throw new Error('probe failed');
+			},
+			currentContext: () => {
+				reads += 1;
+				if (reads > 1) throw boom;
+				return 'show-a:sub';
+			}
+		});
+		await nothingEscapes(() => gate.request(5));
+		expect(told).toEqual(['superseded:5']);
+		expect(logged).toHaveBeenCalledTimes(1);
 	});
 });
