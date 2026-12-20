@@ -246,6 +246,49 @@ describe('rangeSeed — whether the range is still being asked for', () => {
 		}
 	});
 
+	it('says the ask ended though the dialog could not take its answer', async () => {
+		// Start download waits while an ask is out: one that never says it
+		// ended would hold it busy for good.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { open, out } = held();
+			const states: string[] = [];
+			const deps = {
+				inRange: () => true,
+				apply: () => {
+					throw new Error('the dialog is gone');
+				},
+				open,
+				state: (s: string) => states.push(s)
+			};
+			const seed = rangeSeed(deps);
+			seed.ask(12);
+			out[0]({ start: 1, end: 12 });
+			await settle();
+			expect(states).toEqual(['asking', 'answered']);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('reads an opener that rejects as an ask that could not be answered', async () => {
+		const apply = vi.fn();
+		const states: string[] = [];
+		const deps = {
+			inRange: () => true,
+			apply,
+			open: () => Promise.reject(new Error('no backend')),
+			opening: known,
+			state: (s: string) => states.push(s)
+		};
+		const seed = rangeSeed(deps);
+		seed.ask(12);
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 12 }]]);
+		expect(states).toEqual(['asking', 'unchecked']);
+	});
+
 	it('says an ask replaced by another is out still, and only the last ends', async () => {
 		const { seed, out, states } = seeded();
 		seed.ask(12);
