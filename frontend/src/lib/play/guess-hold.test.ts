@@ -226,7 +226,7 @@ describe('followSettle, a callback that throws', () => {
 		}
 	});
 
-	it('logs a wait that throws before it starts, once, and asks once the hold passes', () => {
+	it('logs a wait that throws before it starts, once, and asks once the hold passes', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const h = harness();
@@ -238,6 +238,8 @@ describe('followSettle, a callback that throws', () => {
 				quiet = followSettle(reading, h.deps, new AbortController().signal);
 			}).not.toThrow();
 			expect(quiet).toBe('holding');
+			await new Promise((r) => setTimeout(r, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
 			h.pass();
 			expect(h.changes).toEqual(['asks']);
 		} finally {

@@ -249,13 +249,18 @@ describe('actWhenHeld, a step that throws', () => {
 		}
 	});
 
-	it('acts on nothing when the ask throws or rejects, logged, its busy look ended', async () => {
-		for (const later of [
-			() => {
-				throw new Error('no backend');
-			},
-			() => Promise.reject(new Error('no backend'))
-		]) {
+	it('acts on no answer when the ask throws (logged) or rejects, its busy look ended', async () => {
+		for (const [later, logs] of [
+			[
+				() => {
+					throw new Error('no backend');
+				},
+				1
+			],
+			// A rejection is the ask failing, as steps-click reads it: not
+			// logged.
+			[() => Promise.reject(new Error('no backend')), 0]
+		] as const) {
 			const logged = spied();
 			try {
 				const act = vi.fn();
@@ -270,7 +275,7 @@ describe('actWhenHeld, a step that throws', () => {
 				await flush();
 				expect(end).toHaveBeenCalledTimes(1);
 				expect(act.mock.calls).toEqual([[undefined]]);
-				expect(logged.mock.calls.length).toBeLessThanOrEqual(1);
+				expect(logged).toHaveBeenCalledTimes(logs);
 			} finally {
 				logged.mockRestore();
 			}
