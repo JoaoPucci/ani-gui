@@ -8,6 +8,21 @@
 
 import type { ErrorAction } from './error-block';
 
+/** Tell the page a save landed (`told`); a telling that throws is
+ *  logged, and the save still landed: it is not a failed one. */
+export function tellLanded(told: () => void): void {
+	try {
+		told();
+	} catch (thrown) {
+		console.error('settings: a landed save could not be told', thrown);
+	}
+}
+
+/** What logs a write the page started with `void` that rejected. */
+export function loggedAs(what: string): (thrown: unknown) => void {
+	return (thrown) => console.error(what, thrown);
+}
+
 /** Tell `failed` that a save made by `action` failed; a telling that
  *  throws is logged with the failure it was telling. */
 export function tellFailed(

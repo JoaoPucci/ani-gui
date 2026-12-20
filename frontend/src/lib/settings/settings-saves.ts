@@ -18,7 +18,7 @@ import { createKindChange, type AskCommand } from './kind-change';
 import { createLocaleSaves } from './locale-saves';
 import { createPageChanges } from './page-changes';
 import type { HeldWrites } from './pending-writes';
-import { tellFailed } from './save-telling';
+import { loggedAs, tellFailed, tellLanded } from './save-telling';
 import { saveSourcesOff } from './sources-off-save';
 import { createTypedWrite } from './typed-write';
 import { READ_WAIT_MS, within, type WriteChain, type WriteHooks } from './write-chain';
@@ -75,8 +75,9 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 	async function send(actions?: ErrorAction[]): Promise<boolean> {
 		// The changes the write carries: those made before it is built.
 		let at = changes.stamp();
+		let sent: Config;
 		try {
-			const sent = await deps.save(
+			sent = await deps.save(
 				(stored) => {
 					const cfg = deps.read();
 					if (!cfg) throw new Error('the settings were not read');
@@ -88,12 +89,12 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 					landed: (sent) => changes.landed(sent, deps.read() ?? sent)
 				}
 			);
-			done(sent, actions);
-			return true;
 		} catch (e) {
 			tell('save', e);
 			return false;
 		}
+		tellLanded(() => done(sent, actions));
+		return true;
 	}
 
 	// A failure told to a page that may be gone ($lib/settings/save-telling).
@@ -182,7 +183,7 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 		setLocale,
 		/** The player type picked. */
 		setKind(kind: ExternalPlayerKind): void {
-			void changeKind(kind);
+			void changeKind(kind).catch(loggedAs('settings: the player type could not be changed'));
 		},
 		/** The page closes. */
 		close(): void {
