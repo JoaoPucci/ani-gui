@@ -170,7 +170,9 @@ describe('a click whose callbacks throw', () => {
 		for (const answer of [4, Promise.resolve(4)]) {
 			const unanswered = vi.fn();
 			const calls = await logs(async () => {
-				await expect(actOnAnswer(answer, boom, unanswered)).resolves.toBeUndefined();
+				await expect(
+					Promise.resolve(actOnAnswer(answer, boom, unanswered))
+				).resolves.toBeUndefined();
 			});
 			expect(unanswered).toHaveBeenCalledTimes(1);
 			expect(calls).toHaveLength(1);
@@ -187,7 +189,9 @@ describe('a click whose callbacks throw', () => {
 		for (const answer of [NOT_ANSWERED, Promise.resolve(NOT_ANSWERED)] as const) {
 			const act = vi.fn();
 			const calls = await logs(async () => {
-				await expect(actOnAnswer<number>(answer, act, boom)).resolves.toBeUndefined();
+				await expect(
+					Promise.resolve(actOnAnswer<number>(answer, act, boom))
+				).resolves.toBeUndefined();
 			});
 			expect(act).not.toHaveBeenCalled();
 			expect(calls).toHaveLength(1);
