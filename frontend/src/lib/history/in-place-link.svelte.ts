@@ -204,7 +204,14 @@ export class InPlaceLinkSession extends LinkSession {
 		this.choose({ ref: offer.current, current: true, warnings: [] });
 		await this.confirm();
 		// The picker that shows a link's error is closed: say it here.
-		if (this.error) this.#notify({ kind: 'error', message: this.error });
+		const error = this.error;
+		// The player holds no promise of "Yes": a notice that throws is
+		// logged.
+		if (error) {
+			await settleOnThrow('link: a failed save could not be told', () =>
+				this.#notify({ kind: 'error', message: error })
+			);
+		}
 	}
 
 	/** Save the pick; whether it was saved, so a switch follows only a

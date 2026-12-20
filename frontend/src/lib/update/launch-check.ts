@@ -5,6 +5,7 @@
  */
 import type { Config } from '$lib/api';
 import type { ReleaseInfo } from './release-parse';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface LaunchCheckDeps {
 	/** The settings; a read that fails counts pre-releases in. */
@@ -15,7 +16,16 @@ export interface LaunchCheckDeps {
 	available: (release: ReleaseInfo | null) => void;
 }
 
-export async function checkOnLaunch(deps: LaunchCheckDeps): Promise<void> {
-	const c = await deps.settings().catch(() => null);
-	deps.available(await deps.check(c?.update_include_prereleases ?? true));
+/** Run the check; a step that throws is logged, and the badge stays as
+ *  it was. Always resolves. */
+export function checkOnLaunch(deps: LaunchCheckDeps): Promise<void> {
+	return settleOnThrow('update: the launch check could not finish', async () => {
+		let c: Config | null = null;
+		try {
+			c = await deps.settings();
+		} catch {
+			// Unread settings count pre-releases in, as the setting's default.
+		}
+		deps.available(await deps.check(c?.update_include_prereleases ?? true));
+	});
 }

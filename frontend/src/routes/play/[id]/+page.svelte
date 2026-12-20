@@ -135,6 +135,7 @@
 	import { switchEpisodeAsk } from '$lib/play/switch-plan';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
+	import { fetchStripPage } from '$lib/play/strip-page-fetch';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
 	import {
 		exhaustedStallOverlayMessage,
@@ -2008,41 +2009,37 @@
 	// the pager asks for and reports back how they went.
 	const stripPager = new StripPager(UI_PAGE_SIZE);
 
+	// One read of the strip ($lib/play/strip-page-fetch): the page hands
+	// it the read, the pager, and where the outcome goes.
 	async function fetchEpisodesPage(page: number, gen: number, opts: { initial?: boolean } = {}) {
 		if (!id) return;
 		// A show left meanwhile answers nothing here, not even a failure.
 		const reads = showReads;
-		episodesLoading = true;
-		try {
-			const start = (page - 1) * UI_PAGE_SIZE + 1;
-			const end = page * UI_PAGE_SIZE;
-			const merged = (
-				await reads.keep(Promise.all(kitsuPagesForUiPage(page).map(getKitsuPage)))
-			).flat();
-			if (!stripPager.completed(gen)) return;
-			rawWindowed = merged.filter((ep) => {
-				const n = ep.number ?? ep.relative_number ?? -1;
-				return n >= start && n <= end;
-			});
-			episodesPage = page;
-			episodesError = null;
-			void prefetchAdjacent(page);
-		} catch (e) {
-			const failure = stripPager.failed(gen);
-			if (failure.retry.fetch) {
-				// The failure recovered an episode change its fetch had
-				// absorbed; the retry supersedes the error.
-				void fetchEpisodesPage(failure.retry.page, failure.retry.gen);
-				return;
-			}
-			if (!failure.surface) return;
-			if (opts.initial) rawWindowed = [];
-			episodesError = describeError(e);
-		} finally {
-			// A superseded fetch's settling must not clear the flag out
-			// from under the fetch that superseded it.
-			if (stripPager.isCurrent(gen)) episodesLoading = false;
-		}
+		const start = (page - 1) * UI_PAGE_SIZE + 1;
+		const end = page * UI_PAGE_SIZE;
+		await fetchStripPage<KitsuEpisode>({
+			gen,
+			initial: opts.initial ?? false,
+			pager: stripPager,
+			read: async () =>
+				(await reads.keep(Promise.all(kitsuPagesForUiPage(page).map(getKitsuPage)))).flat(),
+			land: (merged) => {
+				rawWindowed = merged.filter((ep) => {
+					const n = ep.number ?? ep.relative_number ?? -1;
+					return n >= start && n <= end;
+				});
+				episodesPage = page;
+				episodesError = null;
+				void prefetchAdjacent(page);
+			},
+			retry: (p, g) => void fetchEpisodesPage(p, g),
+			fail: (words, initial) => {
+				if (initial) rawWindowed = [];
+				episodesError = words;
+			},
+			describe: describeError,
+			setLoading: (loading) => (episodesLoading = loading)
+		});
 	}
 
 	function prefetchAdjacent(uiPage: number) {

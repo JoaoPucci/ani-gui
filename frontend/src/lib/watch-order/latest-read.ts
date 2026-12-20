@@ -17,6 +17,8 @@
  * callers map a failure to a value of their own (the watch-order loader
  * to its own data).
  */
+import { settleOnThrow } from '$lib/settle-on-throw';
+
 export interface LatestRead<T> {
 	/** Start a read, superseding (and cancelling) any still out; the shown value is null until it answers. */
 	start(read: (signal: AbortSignal) => Promise<T>): void;
@@ -43,7 +45,10 @@ export function latestRead<T>(show: (value: T | null) => void): LatestRead<T> {
 		const visit = new AbortController();
 		current = visit;
 		if (blank) show(null);
-		void read(visit.signal).then((value) => {
+		// Nobody holds the read: one that rejects, against the contract
+		// above, or a drawing that throws, is logged.
+		void settleOnThrow('watch order: a read could not be shown', async () => {
+			const value = await read(visit.signal);
 			if (mine === latest) show(value);
 		});
 	};

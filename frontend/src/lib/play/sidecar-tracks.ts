@@ -14,6 +14,7 @@
  * exercised by the acceptance test on the mounted page.
  */
 
+import { settleOnThrow } from '$lib/settle-on-throw';
 import { distinctLabel } from './caption-engine';
 import { plainCaptions } from './caption-plain';
 import type { CaptionSync } from './caption-sync-tracks';
@@ -206,7 +207,10 @@ export function armSidecarTracks(
 	const controller = new AbortController();
 	let detach: (() => void) | null = null;
 	let unwait: (() => void) | null = null;
-	void fetchSidecarTracks(mediaUrl, sessionId, controller.signal).then((tracks) => {
+	// Nobody holds the listing: a step that throws as it lands is logged,
+	// and the session plays on without its sidecar tracks.
+	void settleOnThrow('player: the sidecar tracks could not be armed', async () => {
+		const tracks = await fetchSidecarTracks(mediaUrl, sessionId, controller.signal);
 		if (controller.signal.aborted || tracks.length === 0) return;
 		unwait = (sync ?? plainCaptions(video)).whenReady(() => {
 			detach = attachSidecarTracks(video, tracks, locale, remembered, sync);
