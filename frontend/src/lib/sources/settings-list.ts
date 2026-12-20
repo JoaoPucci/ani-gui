@@ -145,7 +145,8 @@ export function createSourcesControl(deps: SourcesDeps) {
 	}
 
 	/** Ask `id`'s site once, and keep what it said. A step that throws
-	 *  ends the check all the same, logged, and it found nothing. */
+	 *  ends the check all the same, logged, and the source could not be
+	 *  checked. */
 	async function probe(id: string): Promise<Told | null> {
 		const row = view.rows.find((r) => r.id === id);
 		if (!row || view.checking.includes(id)) return null;
@@ -154,6 +155,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 			'sources: a check could not be settled',
 			async () => {
 				found = await probed(row);
+			},
+			() => {
+				found = { kind: 'unchecked', name: row.name };
 			},
 			() => {
 				if (view.checking.includes(id)) set({ checking: view.checking.filter((x) => x !== id) });
