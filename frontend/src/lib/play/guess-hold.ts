@@ -81,20 +81,29 @@ export function followSettle(
 	};
 	const stop = (deps.after ?? wallClock)(HOLD_MS, () => move('asks'));
 	signal.addEventListener('abort', stop, { once: true });
+	// The guess is recorded as the show whatever moving the slip does.
 	const settled = () => {
 		if (signal.aborted || quiet === 'settled') return;
-		move('settled');
-		deps.settled();
+		try {
+			move('settled');
+		} finally {
+			deps.settled();
+		}
 	};
-	void deps.landed([settle.ticket], signal).then(async (landed) => {
-		if (signal.aborted) return stop();
-		// Landed or not, what is known now decides: it reads the card's
-		// row as it stands, which the viewer may have linked meanwhile.
-		const known = deps.known ? await deps.known().catch(() => false) : landed;
-		stop();
-		if (known) settled();
-		else move('asks');
-	});
+	// Nothing holds this promise: a wait that rejects, or a callback that
+	// throws, is logged, and the hold, if still running, asks as it ends.
+	void deps
+		.landed([settle.ticket], signal)
+		.then(async (landed) => {
+			if (signal.aborted) return stop();
+			// Landed or not, what is known now decides: it reads the card's
+			// row as it stands, which the viewer may have linked meanwhile.
+			const known = deps.known ? await deps.known().catch(() => false) : landed;
+			stop();
+			if (known) settled();
+			else move('asks');
+		})
+		.catch((thrown) => console.error('guess hold: the settle could not be followed', thrown));
 	return 'holding';
 }
 
