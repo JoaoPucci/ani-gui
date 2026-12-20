@@ -18,7 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams } from './page-state.svelte';
@@ -480,18 +480,19 @@ for (const on of [false, true]) {
 			late.end();
 		});
 
-		it('drops a Download click that waited on the row while the audio changed', async () => {
+		it('opens Download at once while the row Play goes on from is read again', async () => {
+			// Download shows no episode of Play's on this page, so it waits
+			// neither for the row nor for where Play goes.
 			switchState(on, 'audio-download');
 			const late = serveLateDub(on);
 			app = mount(DetailPage, { target });
 			await late.ready();
 			const before = toastStore.items.length;
 			downloadButton()!.click();
+			await tick();
+			expect(target.querySelector('[role="dialog"]')).not.toBeNull();
 			await late.changeAudio();
-			// The click no longer has a count to act on: it opens nothing,
-			// and says nothing failed.
 			expect(toastStore.items.slice(before).map((t) => t.message)).toEqual([]);
-			expect(target.querySelector('[role="dialog"]')).toBeNull();
 			late.end();
 		});
 	});
