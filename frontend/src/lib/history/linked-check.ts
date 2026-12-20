@@ -49,27 +49,92 @@ export interface LinkedCheckDeps {
 	failed: (row: string) => void;
 }
 
-/** Check `row`, just linked to `match`. */
+/** Check `row`, just linked to `match`. Home starts it with `void`: a
+ *  callback that throws gives a row still linked to `match` up, on a
+ *  page still there, so its card says it could not check, and is
+ *  logged once. Nothing escapes. */
 export function makeLinkedCheck(
 	deps: LinkedCheckDeps
 ): (row: string, match: KitsuAnimeRef | null) => Promise<void> {
 	return async (row, match) => {
-		deps.forget(row);
-		deps.publish(row, match, match?.episode_count ?? null, true);
-		if (!match) {
-			deps.checked(row, null);
-			return;
+		try {
+			await check(deps, row, match);
+		} catch (thrown) {
+			settleThrown(deps, row, match, thrown);
 		}
-		const mode = await deps.mode(match.id).catch(() => 'sub' as const);
-		const probed = await deps
-			.fetch(match, mode, deps.signal, () => {
-				if (deps.current(row, match)) deps.sent(row);
-			})
-			.catch(() => null);
-		if (deps.signal.aborted || !deps.current(row, match)) return;
-		const count = probed?.episode_count ?? null;
-		if (typeof count === 'number')
-			deps.publish(row, match, count, probed?.episode_count_approximate === true);
-		deps.checked(row, match);
 	};
+}
+
+async function check(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef | null) {
+	deps.forget(row);
+	deps.publish(row, match, match?.episode_count ?? null, true);
+	if (!match) {
+		deps.checked(row, null);
+		return;
+	}
+	const mode = (await orNull(() => deps.mode(match.id))) ?? 'sub';
+	const probed = await orNull(() =>
+		deps.fetch(match, mode, deps.signal, () => markSent(deps, row, match))
+	);
+	if (deps.signal.aborted || !deps.current(row, match)) return;
+	const count = probed?.episode_count ?? null;
+	if (typeof count === 'number')
+		deps.publish(row, match, count, probed?.episode_count_approximate === true);
+	deps.checked(row, match);
+}
+
+/** What `read` answers, or null when it rejects or throws. */
+async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
+	try {
+		return await read();
+	} catch {
+		return null;
+	}
+}
+
+/** The probe of a row still linked to `match` is sent: its bound runs.
+ *  A callback that throws here leaves the probe going; the row, with no
+ *  bound to give it up, is given up now, and its check landing takes it
+ *  back. */
+function markSent(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef) {
+	try {
+		if (deps.current(row, match)) deps.sent(row);
+	} catch (thrown) {
+		settleThrown(deps, row, match, thrown);
+	}
+}
+
+/** Settle a check `thrown` broke off: a row still linked to `match`, on
+ *  a page still there, is given up, and every throw is logged on one
+ *  line. One that cannot say whether the row is still linked is taken
+ *  as linked: a card left drawn as checking is the worse of the two. */
+function settleThrown(
+	deps: LinkedCheckDeps,
+	row: string,
+	match: KitsuAnimeRef | null,
+	thrown: unknown
+): void {
+	const also: unknown[] = [];
+	if (!deps.signal.aborted && stillLinked(deps, row, match, also)) {
+		try {
+			deps.failed(row);
+		} catch (again) {
+			also.push(again);
+		}
+	}
+	console.error('linked-check: the linked row could not be checked', thrown, ...also);
+}
+
+function stillLinked(
+	deps: LinkedCheckDeps,
+	row: string,
+	match: KitsuAnimeRef | null,
+	thrown: unknown[]
+): boolean {
+	try {
+		return deps.current(row, match);
+	} catch (again) {
+		thrown.push(again);
+		return true;
+	}
 }
