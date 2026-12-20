@@ -43,7 +43,7 @@ import { toastStore } from '../../src/lib/toasts/store.svelte';
 import type { PersistedAccount, Provider } from '../../src/lib/account/types';
 
 import type { AuthUrlResponse } from '../../src/lib/account/api';
-import type { ListEntry } from '../../src/lib/account/types';
+import type { ListEntry, Tokens, UserProfile } from '../../src/lib/account/types';
 import type { AvailabilityBatchResponse, KitsuAnimeRef } from '../../src/lib/api';
 import { errorAnswer } from '../answers';
 const SIGN_IN_FAILED = 'Sign-in failed. Try again.';
@@ -250,5 +250,109 @@ describe('an account action whose bridge call fails', () => {
 		expect(accountStore.accountChanging.anilist).toBe(false);
 		expect(card('anilist').dataset.state).toBe('connected');
 		expect(toastTexts()).toEqual([CLEAR_FAILED]);
+	});
+});
+
+// A step of the action that throws (the store taking the sign-in, or
+// the disconnect) is the same doubt as a call that fails: the app does
+// not know what landed. The click holds no promise, so before the guard
+// the throw escaped and the card stayed on "Signing in…", or the
+// account stayed mid-change, until a restart.
+describe('an account action whose step throws', () => {
+	function signInAnswers() {
+		let asked = '';
+		server.use(
+			http.post(`${API_BASE}/api/account/auth-url/:provider`, async ({ request }) => {
+				asked = ((await request.json()) as { state: string }).state;
+				return HttpResponse.json<AuthUrlResponse>({
+					url: 'https://anilist.co/api/v2/oauth/authorize'
+				});
+			}),
+			http.post(`${API_BASE}/api/account/exchange-code/:provider`, () =>
+				HttpResponse.json<Tokens>({
+					access_token: SAVED.access_token,
+					refresh_token: null,
+					expires_at_epoch_s: SAVED.expires_at_epoch_s
+				})
+			),
+			http.post(`${API_BASE}/api/account/me/:provider`, () =>
+				HttpResponse.json<UserProfile>({
+					provider: 'anilist',
+					stats: null,
+					user_id: SAVED.user_id,
+					username: SAVED.username,
+					avatar_url: null
+				})
+			)
+		);
+		return async () => ({ ok: true, code: 'code', state: asked });
+	}
+
+	it('a sign-in whose taking throws before it saved comes back to Sign in and says it failed', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		installBridge({});
+		await open();
+		const openOAuth = signInAnswers();
+		installBridge({ openOAuth });
+		// The keychain refuses the save, so the disk does not hold it.
+		(window as unknown as { aniGui: { account: { setToken: unknown } } }).aniGui.account.setToken =
+			async () => ({ ok: false, kind: 'keyring_unavailable' });
+		const take = vi.spyOn(accountStore, 'setError').mockImplementationOnce(() => {
+			throw new Error('taking the failure threw');
+		});
+
+		button('anilist', 'Sign in').click();
+		await settle();
+
+		expect(take).toHaveBeenCalled();
+		expect(card('anilist').dataset.state).toBe('disconnected');
+		expect(buttonLabels('anilist')).toEqual(['Sign in']);
+		expect(toastTexts()).toEqual([SIGN_IN_FAILED]);
+		expect(logged).toHaveBeenCalled();
+		take.mockRestore();
+	});
+
+	it('a sign-in whose taking throws after it saved ends signed in, with no failure notice', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		installBridge({});
+		await open();
+		const openOAuth = signInAnswers();
+		installBridge({ openOAuth });
+		(window as unknown as { aniGui: { account: { setToken: unknown } } }).aniGui.account.setToken =
+			async (provider: Provider, payload: PersistedAccount) => {
+				disk[provider] = payload;
+				return { ok: true };
+			};
+		const take = vi.spyOn(accountStore, 'setConnected').mockImplementationOnce(() => {
+			throw new Error('taking the sign-in threw');
+		});
+
+		button('anilist', 'Sign in').click();
+		await settle();
+
+		expect(take).toHaveBeenCalled();
+		expect(card('anilist').dataset.state).toBe('connected');
+		expect(toastTexts()).toEqual([]);
+		take.mockRestore();
+	});
+
+	it('a disconnect whose last step throws leaves the change and says the clear failed', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		disk.anilist = SAVED;
+		installBridge({});
+		await open();
+		expect(card('anilist').dataset.state).toBe('connected');
+		const drop = vi.spyOn(accountStore, 'setDisconnected').mockImplementationOnce(() => {
+			throw new Error('taking the disconnect threw');
+		});
+
+		button('anilist', 'Disconnect').click();
+		await settle();
+
+		expect(drop).toHaveBeenCalled();
+		expect(accountStore.accountChanging.anilist).toBe(false);
+		expect(card('anilist').dataset.state).not.toBe('connecting');
+		expect(toastTexts()).toEqual([CLEAR_FAILED]);
+		drop.mockRestore();
 	});
 });
