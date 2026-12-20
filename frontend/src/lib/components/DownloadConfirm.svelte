@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
@@ -155,20 +156,19 @@
 		if (mode !== 'range') seed.drop();
 	});
 	// The episodes offered being checked again (`countPending`): Range
-	// lets go of what it holds, and asks afresh once they are in. Only a
-	// change of it acts, and only in Range of an open dialog.
-	let pendingBefore = false;
-	$effect(() => {
-		const pending = countPending;
-		untrack(() => {
-			if (pending === pendingBefore) return;
-			pendingBefore = pending;
-			if (!open || mode !== 'range') return;
-			if (!pending) return seed.ask(maxEpisode);
+	// lets go of what it holds, and asks afresh once they are in
+	// ($lib/download/pending-range).
+	const onPending = followPending(false, {
+		ask: () => seed.ask(maxEpisode),
+		letGo: () => {
 			seed.drop();
 			startEp = null;
 			endEp = null;
-		});
+		}
+	});
+	$effect(() => {
+		const pending = countPending;
+		untrack(() => onPending(pending, open && mode === 'range'));
 	});
 	onDestroy(() => seed.drop());
 
