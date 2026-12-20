@@ -94,9 +94,14 @@ export class CheckedRows {
 		this.#bounds.delete(row);
 	}
 
-	/** `row`'s check is given up before its bound: it could not be made. */
+	/** `row`'s check is given up before its bound, as could not be made:
+	 *  its card says so, and every wait on it ends. Nothing for a row
+	 *  whose check landed, or once the page has gone. Its check landing,
+	 *  or the row being forgotten, takes it back, as for a bound's. */
 	giveUp(row: string): void {
-		void row;
+		if (this.#ended || this.#rows.has(row)) return;
+		this.#givenUp.add(row);
+		this.#settle(row);
 	}
 
 	/** Whether `row`'s check has been out past its bound, and is still. */
