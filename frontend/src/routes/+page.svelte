@@ -198,6 +198,7 @@
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
+	import { pillRead } from '$lib/history/pill-read';
 	import { makeLinkedCheck } from '$lib/history/linked-check';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
@@ -780,16 +781,14 @@
 			);
 		};
 		// The card's question is asked once its show's check lands
-		// ($lib/history/checked-rows.svelte), and is in the book once the
-		// page has handed it the asks it reads now.
+		// ($lib/history/pill-read).
 		const read = () =>
-			Promise.all([
-				cardLines.settled(),
-				checkedRows
-					.when(entryId)
-					.then(tick)
-					.then(() => cardSteps.when(entryId))
-			]).then(([, steps]) => steps?.resume.episode);
+			pillRead(entryId, {
+				linesSettled: () => cardLines.settled(),
+				rows: checkedRows,
+				tick,
+				steps: (row) => cardSteps.when(row)
+			});
 		void actOnAnswer(
 			answerForClick(undefined, read, here, () => pillWait.begin(entryId)),
 			opens,
