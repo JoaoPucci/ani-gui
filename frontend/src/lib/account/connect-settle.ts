@@ -86,8 +86,10 @@ export function settleFailed(
 			r.reason === 'encryption_unavailable'
 				? m.account_persist_error_keychain_unavailable()
 				: m.account_connect_error_unknown();
-		deps.store.setError(provider, message);
+		// Told first: the notice is what a throw taking the state would
+		// otherwise cost.
 		deps.pushToast({ kind: 'error', message });
+		deps.store.setError(provider, message);
 		return;
 	}
 	deps.pushToast({ kind: 'error', message: connectFailureMessage(r) });
