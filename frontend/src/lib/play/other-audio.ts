@@ -40,10 +40,11 @@ export type OtherAudioRead = (ask: OtherAudioAsk, opts?: ReadOptions) => Promise
  *  message without the answer. The lookup is a local read; the longest
  *  it waits on is the launch's flags, three seconds at most (backend
  *  `flags::store::SETTLE_LIMIT`), which the route reads the mode
- *  behind. The window opens once the flags are decided
- *  (electron/lib/launch-flags.cjs), so that wait is spent only when it
- *  opened without them, its read of them having failed; an answer then
- *  still lands, and this bounds a sidecar that stopped answering. */
+ *  behind. The lookup follows an answer that read the mode already
+ *  (the play's, or the availability check's), so the flags are decided
+ *  by then and that wait is not spent; this outlasts it all the same,
+ *  as the steps question's bound does ($lib/availability/steps-ask
+ *  `STEPS_TIMEOUT_MS`), and bounds a sidecar that stopped answering. */
 const LOOKUP_TIMEOUT_MS = 5000;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
