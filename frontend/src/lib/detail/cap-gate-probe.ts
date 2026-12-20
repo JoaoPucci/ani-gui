@@ -198,6 +198,9 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 		// finished.
 		if (pending?.context !== asked) {
 			run?.end();
+			// Stopped, so not to be joined, even if the new one fails to
+			// start.
+			pending = null;
 			const own = probeScope.begin();
 			run = own;
 			let probed: Promise<CapGateAnswer | null>;

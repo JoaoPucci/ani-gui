@@ -1510,11 +1510,16 @@
 		mode: string,
 		episode: number
 	): Promise<string> {
+		// A lookup that throws still words the play's own failure, without
+		// the other audio's answer.
 		return describePlayFailureFromCache(
 			e,
 			{ kitsuId, mode, episode },
 			{ noResults: m.detail_error_play_no_results }
-		);
+		).catch((again: unknown) => {
+			console.error('show page: the failure could not be worded with the other audio:', again);
+			return wordFailure(e);
+		});
 	}
 	/** The same copy without the other audio's answer, for a play that
 	 *  threw before its failure was worded. */
@@ -1837,7 +1842,13 @@
 	// under the busy overlay.
 	let changeButton = $state<HTMLButtonElement | null>(null);
 
-	async function onPlay() {
+	/** Nobody holds a press's promise: a step that throws is logged, and
+	 *  the press does nothing ($lib/settle-on-throw). The wait lets go of
+	 *  its own busy look, and the play settles its own. */
+	function onPlay() {
+		return settleOnThrow('show page: Play could not start', playPressed);
+	}
+	async function playPressed() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (nothingAiredYet || airingIsPending) return;
@@ -1857,7 +1868,10 @@
 		})
 		.catch(() => {});
 
-	async function onDownload() {
+	function onDownload() {
+		return settleOnThrow('show page: Download could not start', downloadPressed);
+	}
+	async function downloadPressed() {
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;

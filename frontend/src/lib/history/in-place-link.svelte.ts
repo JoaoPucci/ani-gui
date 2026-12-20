@@ -33,9 +33,10 @@
  * page is on screen hears of it from the app ($lib/history/link-deps.ts).
  */
 
-import type { KitsuAnimeRef, ReadOptions } from '$lib/api';
+import type { KitsuAnimeRef, LinkCandidate, ReadOptions } from '$lib/api';
+import { settleOnThrow } from '$lib/settle-on-throw';
 import { LinkSession, type LinkNotice, type LinkSessionDeps } from './link-session.svelte';
-import type { LinkDeps } from './link-offer';
+import type { LinkDeps, LinkOffer } from './link-offer';
 import { keptOnArrival, KeptPicks } from './kept-pick';
 import type { OfferSurface, SurfaceFind } from './picked-offer';
 import { playerNotify } from './link-notices';
@@ -213,12 +214,23 @@ export class InPlaceLinkSession extends LinkSession {
 		const offered = this.offer;
 		const arrival = this.arrivals;
 		if (!(await super.confirm()) || !offered || !chosen) return false;
+		// The surface holds no promise of the pick: a step after the save
+		// that throws is logged, and the pick still answers saved.
+		await settleOnThrow(
+			'link: a saved pick could not be followed',
+			this.#followed.bind(this, offered, chosen, arrival)
+		);
+		return true;
+	}
+
+	/** What a saved pick changes on the surface. */
+	#followed(offered: LinkOffer, chosen: LinkCandidate, arrival: number): void {
 		// The surface moved on to another card meanwhile: the pick is
 		// saved for its own card, whose sessions keep the way to change it
 		// again, and the new card's session is left as it is.
 		if (arrival !== this.arrivals) {
 			if (this.#inPlayer) notePick(offered.entry.id);
-			return true;
+			return;
 		}
 		// Another show: what plays is still the one before, and the slip
 		// says so.
@@ -232,7 +244,6 @@ export class InPlaceLinkSession extends LinkSession {
 			this.offer = { entry: offered.entry, current: offered.current, saved: chosen.ref.id };
 		}
 		if (chosen.ref.id !== this.#page) this.#refresh();
-		return true;
 	}
 }
 
