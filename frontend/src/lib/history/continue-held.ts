@@ -27,7 +27,14 @@ import {
 	type OfferedEpisodes
 } from '$lib/availability/episode-offer';
 import { joinsInCopy, joinStartingAt } from '$lib/availability/episode-joins';
-import { asked, couldNotCheck, idle, settleThrown, type HeldRun } from './continue-held-settle';
+import {
+	asked,
+	couldNotCheck,
+	idle,
+	settleThrown,
+	stillCurrent,
+	type HeldRun
+} from './continue-held-settle';
 
 /** What a show's check said past its count. */
 export interface ShowOffer {
@@ -143,7 +150,7 @@ async function checkOnce(episode: number, deps: CheckHeldDeps, run: HeldRun): Pr
 	const got = await asked(deps.ask);
 	const answer = got !== null && establishesNothing(got) ? null : got;
 	idle(deps, run);
-	if (deps.isCurrent?.() === false) return false;
+	if (!stillCurrent(deps)) return false;
 	if (answer === null) {
 		couldNotCheck(deps, run);
 		return false;

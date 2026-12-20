@@ -22,8 +22,8 @@ export type ClickAnswer<T> = T | typeof NOT_ANSWERED;
  *  longer holds the page. Started from a click nothing catches: a busy
  *  marker or end that throws is logged and the click still answered, a
  *  hold check that throws is logged and gives nothing (acting on a page
- *  the click may have left is the worse), and an ask that throws reads
- *  as one that failed. */
+ *  the click may have left is the worse), and an ask that throws is
+ *  logged and read as one that failed. */
 export function answerForClick<T>(
 	known: T | undefined,
 	later: () => Promise<T | undefined>,
@@ -87,12 +87,13 @@ function logged<R>(step: () => R, what: string): R | undefined {
 	}
 }
 
-/** `later`'s promise, or a rejected one when it throws before handing
- *  one back. */
+/** `later`'s promise, or a rejected one, logged, when it throws before
+ *  handing one back. */
 function asked<T>(later: () => Promise<T>): Promise<T> {
 	try {
 		return later();
 	} catch (thrown) {
+		console.error('steps-click: the ask could not be sent', thrown);
 		return Promise.reject(thrown);
 	}
 }

@@ -51,8 +51,8 @@ export interface LinkedCheckDeps {
 
 /** Check `row`, just linked to `match`. Home starts it with `void`: a
  *  callback that throws gives a row still linked to `match` up, on a
- *  page still there, so its card says it could not check, and is
- *  logged once. Nothing escapes. */
+ *  page still there, so its card says it could not check. Each throw
+ *  is logged once, and nothing escapes. */
 export function makeLinkedCheck(
 	deps: LinkedCheckDeps
 ): (row: string, match: KitsuAnimeRef | null) => Promise<void> {
@@ -83,13 +83,17 @@ async function check(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef | 
 	deps.checked(row, match);
 }
 
-/** What `read` answers, or null when it rejects or throws. */
-async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
+/** What `read` answers, or null when it rejects or throws; a throw
+ *  before it hands back a promise is logged. */
+function orNull<T>(read: () => Promise<T>): Promise<T | null> {
+	let pending: Promise<T>;
 	try {
-		return await read();
-	} catch {
-		return null;
+		pending = read();
+	} catch (thrown) {
+		console.error('linked-check: a read for the linked row could not be sent', thrown);
+		return Promise.resolve(null);
 	}
+	return pending.catch(() => null);
 }
 
 /** The probe of a row still linked to `match` is sent: its bound runs.

@@ -19,12 +19,28 @@ export interface HeldRun {
 }
 
 /** The answer `deps.ask` gives, or null for a check that failed: one
- *  that rejects, or that throws before it hands back a promise. */
-export async function asked<T>(ask: () => Promise<T>): Promise<T | null> {
+ *  that rejects, or that throws before it hands back a promise, which
+ *  is logged. */
+export function asked<T>(ask: () => Promise<T>): Promise<T | null> {
+	let pending: Promise<T>;
 	try {
-		return await ask();
-	} catch {
-		return null;
+		pending = ask();
+	} catch (thrown) {
+		console.error('continue-held: the check could not be sent', thrown);
+		return Promise.resolve(null);
+	}
+	return pending.catch(() => null);
+}
+
+/** Whether the viewer is still where the click was made. One that
+ *  cannot be read is taken as gone, logged: a notice would land on
+ *  whatever page they moved to. */
+export function stillCurrent(deps: CheckHeldDeps): boolean {
+	try {
+		return deps.isCurrent?.() !== false;
+	} catch (thrown) {
+		console.error('continue-held: whether the viewer is still there could not be read', thrown);
+		return false;
 	}
 }
 
