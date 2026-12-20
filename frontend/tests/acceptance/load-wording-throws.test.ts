@@ -199,4 +199,33 @@ describe('a show read that fails, whose wording throws', () => {
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 		expect(escaped).toEqual([]);
 	});
+
+	it("the show page's episode grid says its page could not be read", async () => {
+		// The show reads; the grid's episodes do not, and wording that
+		// failure throws.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>(kitsuRef(KITSU_ID, 'Grid Show', 12))
+			),
+			http.post(`${API_BASE}/api/availability`, () =>
+				errorAnswer(502, { kind: 'network', key: 'error.network', detail: 'down' })
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				errorAnswer(502, { kind: 'metadata', key: 'error.metadata.source', detail: MARK })
+			)
+		);
+		const thrown = new Error('the wording threw');
+		broken.wording = thrown;
+		app = mount(DetailPage, { target });
+		await until(
+			() =>
+				target.querySelector('.ep-grid-foot-warn')?.textContent?.trim() ===
+				m.detail_episodes_error_message(),
+			'the grid failure'
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+		expect(escaped).toEqual([]);
+	});
 });
