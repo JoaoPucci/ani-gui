@@ -65,20 +65,45 @@ export async function finishFile(
 	file: FinishedFile,
 	deps: FinishedFileDeps
 ): Promise<number | null> {
-	if (file.covers === null) return null;
-	if (deps.forget) forgetHeld(file.showId, file.episode, file.covers, deps.forget);
+	const covers = file.covers;
+	if (covers === null) return null;
+	// The player holds no promise of this: a callback that throws before
+	// handing back its promise is logged, and finishing goes on as it
+	// would have had the step failed.
+	const forget = deps.forget;
+	if (forget) logged(() => forgetHeld(file.showId, file.episode, covers, forget));
 	// How far the file goes, as its session said: the backend records
 	// the watch by the file the play served, not by another source's.
-	const marked = await deps.finished({ ...file.args, covers: file.covers }).then(
+	const marked = await asked(() => deps.finished({ ...file.args, covers })).then(
 		(answer) => answer.marked,
 		() => null
 	);
 	if (marked !== null && file.mirror) {
-		await deps
-			.syncTrackers(file.showId, marked, file.seriesTotal, file.seriesFinished)
-			.catch(() => {});
+		await asked(() =>
+			deps.syncTrackers(file.showId, marked, file.seriesTotal, file.seriesFinished)
+		).catch(() => {});
 	}
 	return marked;
+}
+
+/** Runs `step`, logging what it throws. */
+function logged(step: () => void): void {
+	try {
+		step();
+	} catch (thrown) {
+		console.error('finished file: a step could not be taken', thrown);
+	}
+}
+
+/** `ask`'s promise, or a rejected one, logged, when it throws before
+ *  handing one back. */
+function asked<T>(ask: () => Promise<T>): Promise<T> {
+	try {
+		return ask();
+	} catch (thrown) {
+		console.error('finished file: a request could not be sent', thrown);
+		return Promise.reject(thrown);
+	}
 }
 
 /** The file the player has playing, as it knows it. */
