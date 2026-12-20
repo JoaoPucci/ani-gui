@@ -510,12 +510,14 @@
 			});
 		},
 		onFailed: (_episode, refresh) => {
-			// An unconfirmed answer still settled whether the show is
-			// listed, even though it settled nothing about this episode.
-			if (refresh) applyCapGateRefresh(refresh);
+			// The page is let go of and the viewer told first, so a
+			// refresh that throws as it is applied leaves neither undone.
 			actionBusy = false;
 			actionProgress = null;
 			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
+			// An unconfirmed answer still settled whether the show is
+			// listed, even though it settled nothing about this episode.
+			if (refresh) applyCapGateRefresh(refresh);
 		},
 		// The user is on another show now. Let the page go, say
 		// nothing — a message here would be about a title they left.

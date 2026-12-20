@@ -17,9 +17,38 @@ export interface RecheckDeps {
 	failed(): void;
 }
 
-/** Check `episode` again, unless another action holds the page. */
+/** Check `episode` again, unless another action holds the page.
+ *  Started from a click nothing catches, so nothing escapes: when
+ *  holding the page or sending the check throws, the page is let go
+ *  of and the viewer told, and when whether the page is held cannot
+ *  be read the viewer is told and nothing is let go of, since another
+ *  action may hold it. Every throw is logged on one line. */
 export function recheckEpisode(episode: number, deps: RecheckDeps): void {
-	if (deps.isBusy()) return;
-	deps.hold();
-	deps.request(episode);
+	let busy: boolean;
+	try {
+		busy = deps.isBusy();
+	} catch (thrown) {
+		settle(thrown, [() => deps.failed()]);
+		return;
+	}
+	if (busy) return;
+	try {
+		deps.hold();
+		deps.request(episode);
+	} catch (thrown) {
+		settle(thrown, [() => deps.release(), () => deps.failed()]);
+	}
+}
+
+/** Run each of `steps`, then log `thrown` with whatever they threw. */
+function settle(thrown: unknown, steps: (() => void)[]): void {
+	const also: unknown[] = [];
+	for (const step of steps) {
+		try {
+			step();
+		} catch (again) {
+			also.push(again);
+		}
+	}
+	console.error('recheck-episode: the episode could not be checked again', thrown, ...also);
 }

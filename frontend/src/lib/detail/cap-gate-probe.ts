@@ -214,59 +214,83 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 		request: (episode) => {
 			if (waiting.has(episode)) return;
 			waiting.add(episode);
-			// What this question is about. Compared again when the answer
-			// lands: an episode number means a different episode on a
-			// different strip, and a sub count says nothing about dub,
-			// so applying an answer across either change plays the wrong
-			// thing.
-			const asked = deps.currentContext();
-			// Joined only while it asks the same question: the lookup
-			// fixed its show and audio when it started, so a click after
-			// the context moved — settings landing on dub — asks again
-			// rather than taking the other audio's answer, which would
-			// pass the check below, since the page is still on the
-			// context that click asked in. The lookup it replaces is
-			// stopped, as a supersede stops it: its answer is about a
-			// context the page has left, and once replaced nothing but
-			// leaving the page would stop it. Cleared as soon as the
-			// request settles, so a click after this one gets a current
-			// answer instead of joining a lookup that has already
-			// finished.
-			if (pending?.context !== asked) {
-				run?.end();
-				const own = probeScope.begin();
-				run = own;
-				const mine = {
-					context: asked,
-					answer: deps.probe(own.signal).finally(() => {
-						// Only its own: a lookup superseded and replaced must
-						// not clear the one that replaced it.
-						if (pending === mine) pending = null;
-						if (run === own) run = null;
-					})
-				};
-				pending = mine;
+			try {
+				ask(episode);
+			} catch (thrown) {
+				// The check never went out: the tile is not left marked
+				// as being checked, which would swallow its next click.
+				// The throw is the caller's, who held the page for it.
+				waiting.delete(episode);
+				throw thrown;
 			}
-			void pending.answer
-				.then((answer) => {
-					if (deps.currentContext() !== asked) return deps.onSuperseded(episode);
-					const verdict = verdictFor(episode, answer);
-					if (verdict.kind === 'failed') return deps.onFailed(episode, verdict.refresh);
-					if (verdict.kind === 'still-gated') return deps.onStillGated(episode, verdict.refresh);
-					deps.onCleared(episode, verdict.count, verdict.refresh);
-				})
-				// Same guard on the failure path: an error toast about a
-				// title the user has already left is noise attached to
-				// something they are no longer doing.
-				.catch(() =>
-					deps.currentContext() !== asked
-						? deps.onSuperseded(episode)
-						: deps.onFailed(episode, null)
-				)
-				// Released on every path. A rejection that left the tile
-				// marked would swallow its later clicks as duplicates and
-				// wedge it shut for good.
-				.finally(() => waiting.delete(episode));
 		}
 	};
+
+	/** Send the check `request` marked `episode` waiting on. */
+	function ask(episode: number): void {
+		// What this question is about. Compared again when the answer
+		// lands: an episode number means a different episode on a
+		// different strip, and a sub count says nothing about dub,
+		// so applying an answer across either change plays the wrong
+		// thing.
+		const asked = deps.currentContext();
+		// Joined only while it asks the same question: the lookup
+		// fixed its show and audio when it started, so a click after
+		// the context moved — settings landing on dub — asks again
+		// rather than taking the other audio's answer, which would
+		// pass the check below, since the page is still on the
+		// context that click asked in. The lookup it replaces is
+		// stopped, as a supersede stops it: its answer is about a
+		// context the page has left, and once replaced nothing but
+		// leaving the page would stop it. Cleared as soon as the
+		// request settles, so a click after this one gets a current
+		// answer instead of joining a lookup that has already
+		// finished.
+		if (pending?.context !== asked) {
+			run?.end();
+			const own = probeScope.begin();
+			run = own;
+			const mine = {
+				context: asked,
+				answer: deps.probe(own.signal).finally(() => {
+					// Only its own: a lookup superseded and replaced must
+					// not clear the one that replaced it.
+					if (pending === mine) pending = null;
+					if (run === own) run = null;
+				})
+			};
+			pending = mine;
+		}
+		void pending.answer
+			.then((answer) => {
+				if (deps.currentContext() !== asked) return deps.onSuperseded(episode);
+				const verdict = verdictFor(episode, answer);
+				if (verdict.kind === 'failed') return deps.onFailed(episode, verdict.refresh);
+				if (verdict.kind === 'still-gated') return deps.onStillGated(episode, verdict.refresh);
+				deps.onCleared(episode, verdict.count, verdict.refresh);
+			})
+			// Same guard on the failure path: an error toast about a
+			// title the user has already left is noise attached to
+			// something they are no longer doing.
+			.catch(() =>
+				deps.currentContext() !== asked ? deps.onSuperseded(episode) : deps.onFailed(episode, null)
+			)
+			// A callback that threw while the answer was settled, or
+			// a context that could not be read: the page is let go of,
+			// as for an answer about a page it left, since whether the
+			// viewer is still there is not known. Logged on one line.
+			.catch((thrown) => {
+				const also: unknown[] = [];
+				try {
+					deps.onSuperseded(episode);
+				} catch (again) {
+					also.push(again);
+				}
+				console.error('cap-gate-probe: the check could not be settled', thrown, ...also);
+			})
+			// Released on every path. A rejection that left the tile
+			// marked would swallow its later clicks as duplicates and
+			// wedge it shut for good.
+			.finally(() => waiting.delete(episode));
+	}
 }
