@@ -29,6 +29,7 @@
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { rereadLinked } from './reread-linked';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface CardRelinkDeps {
 	/** Whether a link offer still stands for `row`, shown as `matchId`;
@@ -104,7 +105,24 @@ export function createCardRelink(deps: CardRelinkDeps): CardRelink {
 			deps.settled.delete(h.id);
 			deps.publish(h.id, match);
 		};
-		void deps.resolveMatch(h).then(settle, () => settle(null));
+		// Nobody holds the match: a match that fails, or throws as it
+		// starts, leaves the row unmatched, and a throw as it lands is
+		// logged, the row no longer leaving the show it was.
+		void settleOnThrow(
+			'card relink: a rematched card could not be settled',
+			async () => {
+				let match: KitsuAnimeRef | null;
+				try {
+					match = await deps.resolveMatch(h);
+				} catch {
+					match = null;
+				}
+				settle(match);
+			},
+			() => {
+				if (count(h.id) === ask) leaving.delete(h.id);
+			}
+		);
 	};
 
 	const writes = deps.writes ?? (() => 0);
