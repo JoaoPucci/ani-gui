@@ -118,6 +118,67 @@ describe('a sign-in whose step throws', () => {
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 	});
 
+	it('says nothing when taking the sign-in throws but the disk holds it', async () => {
+		// The flow saved the sign-in before the store threw taking it: the
+		// disk knows it landed, as it does for a bridge call that rejects.
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const saved: PersistedAccount = {
+			...NEW_TOKENS,
+			...PROFILE
+		};
+		(globalThis as { window?: unknown }).window = {
+			aniGui: { account: { getToken: async () => ({ ok: true, payload: saved }) } }
+		};
+		await connectProvider('anilist', deps(flow(), {}, { setConnected: new Error('taking threw') }));
+		expect(toasts).toEqual([]);
+		expect(accountStore.byProvider.anilist.kind).toBe('connected');
+	});
+
+	it('leaves a newer sign-in alone, and says nothing, when an older one throws', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const gate = () => {
+			let open!: () => void;
+			const opened = new Promise<void>((r) => (open = r));
+			return { open, opened };
+		};
+		const older = gate();
+		const newer = gate();
+		const olderToasts: string[] = [];
+		const signingOlder = connectProvider(
+			'anilist',
+			deps(
+				flow({
+					openOAuth: async () => {
+						await older.opened;
+						return { ok: true, code: 'code', state: 'st' };
+					}
+				}),
+				{ pushToast: (t) => String(olderToasts.push(t.message)) },
+				{ setConnected: new Error('taking threw') }
+			)
+		);
+		await settle();
+		const signingNewer = connectProvider(
+			'anilist',
+			deps(
+				flow({
+					openOAuth: async () => {
+						await newer.opened;
+						return { ok: false, kind: 'denied' };
+					}
+				})
+			)
+		);
+		await settle();
+		older.open();
+		await signingOlder;
+		expect(olderToasts).toEqual([]);
+		expect(accountStore.byProvider.anilist.kind).toBe('connecting');
+		newer.open();
+		await signingNewer;
+		expect(accountStore.byProvider.anilist.kind).not.toBe('connecting');
+	});
+
 	it('is put back, logged once, when the notice of a refused sign-in throws', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const thrown = new Error('the notice threw');
