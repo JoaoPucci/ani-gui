@@ -268,6 +268,23 @@ describe('checkHeldAgain', () => {
 			expect(h.log).toEqual(['busy', 'unchecked']);
 		});
 
+		it('says nothing to a viewer who left once the check came back, when leaving the busy look throws', async () => {
+			// The notice is the page's global toast: it would land on the page
+			// they went to.
+			for (const isCurrent of [() => false, boom]) {
+				const h = deps(async () => answer({ episode_count: 10, offered: none }));
+				const onBusy = (busy: boolean) => {
+					if (!busy) boom();
+					h.log.push('busy');
+				};
+				expect(await settles({ ...h.deps, onBusy, isCurrent })).toEqual({
+					result: false,
+					logged: 1
+				});
+				expect(h.log).toEqual(['busy']);
+			}
+		});
+
 		it('takes the viewer as gone when asking whether they are still there throws', async () => {
 			// The notice would land on whatever page they moved to.
 			const h = deps(async () => answer({ episode_count: 10, offered: none }));
