@@ -48,7 +48,8 @@ export async function refreshExpiredAccounts(
  * One provider's renewal in `refreshExpiredAccounts`. Nobody holds the
  * refresh's promise (the hydrate, the renewal toast's Try again), so a
  * step that throws is logged and costs only this provider. A renewal
- * that threw before it came to anything failed, and is said as one.
+ * that threw before it came to anything failed, and is said as one,
+ * unless the sign-in it was for has moved on meanwhile.
  */
 function refreshOne(
 	deps: RefreshExpiredDeps,
@@ -56,9 +57,13 @@ function refreshOne(
 	provider: Provider
 ): Promise<void> {
 	let outcome: RefreshOutcome | null = null;
+	// The sign-in the renewal is for: one that moved on (a disconnect, a
+	// new sign-in) is not told of the old one's failure.
+	let atStart: number | null = null;
 	return settleOnThrow(
 		'account: a sign-in could not be renewed',
 		async () => {
+			atStart = deps.generation(provider);
 			if (deps.changing(provider)) return;
 			// expiredRefreshable already guaranteed the `expired` kind (and a
 			// refresh token) on this same snapshot, so the narrow is safe.
@@ -68,7 +73,10 @@ function refreshOne(
 			if (outcome.kind === 'failed') deps.onRenewalFailed?.(provider, outcome.failure);
 		},
 		() => {
-			if (outcome === null) deps.onRenewalFailed?.(provider, 'unknown');
+			if (outcome !== null) return;
+			if (atStart === null || deps.generation(provider) === atStart) {
+				deps.onRenewalFailed?.(provider, 'unknown');
+			}
 		}
 	);
 }
