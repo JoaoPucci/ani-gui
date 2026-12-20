@@ -2,6 +2,7 @@ import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
 	matches: Record<string, KitsuAnimeRef | null>;
@@ -237,40 +238,23 @@ export async function loadContinueWatchingState(
 	};
 
 	history.forEach((entry) => {
-		deps
-			.resolveMatch(entry)
-			.then(
-				(match) => {
-					if (!match) {
-						finalizeRow(entry.id, null, null, false);
-					} else {
-						// Release the card now — the Kitsu match is everything
-						// a card needs to render and take a click.
-						// Release-time: no probe has run, so there is no
-						// count and therefore nothing approximate about it.
-						finalizeRow(entry.id, match, null, false);
-						pendingProbes++;
-						queue.push({ entry, match });
-						ensureWorkers();
-					}
-				},
-				() => finalizeRow(entry.id, null, null, false)
-			)
-			// A release that threw leaves the row unmatched, as a match
-			// that failed does, logged; a second throw goes on that line.
-			.catch((thrown) =>
-				settleOnThrow(
-					'continue watching: a row could not be released',
-					() => {
-						throw thrown;
-					},
-					() => finalizeRow(entry.id, null, null, false)
-				)
-			)
-			.finally(() => {
+		releaseRow(deps.resolveMatch(entry), {
+			matched: (match) => {
+				// Release the card now — the Kitsu match is everything
+				// a card needs to render and take a click.
+				// Release-time: no probe has run, so there is no
+				// count and therefore nothing approximate about it.
+				finalizeRow(entry.id, match, null, false);
+				pendingProbes++;
+				queue.push({ entry, match });
+				ensureWorkers();
+			},
+			unmatched: () => finalizeRow(entry.id, null, null, false),
+			done: () => {
 				matchesPending--;
 				maybeFinishLoad();
-			});
+			}
+		});
 	});
 
 	if (history.length === 0) drainResolve();
