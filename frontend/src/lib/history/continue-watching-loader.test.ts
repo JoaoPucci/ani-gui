@@ -879,6 +879,28 @@ describe('loadContinueWatchingState, a callback that throws', () => {
 		expect(logged.mock.calls[0]).toEqual(expect.arrayContaining([boom, again]));
 	});
 
+	it('gives up no row matched again since its probe began, whose own check answers for it', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let linked = false;
+		const failed: string[] = [];
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			shouldProbe: (id) => !(linked && id === broken.id),
+			onRowReady: (id, _match, count) => {
+				if (id === broken.id && count !== null) {
+					// The viewer links the card as the probe's answer lands.
+					linked = true;
+					throw boom;
+				}
+			},
+			onRowFailed: (id) => failed.push(id)
+		};
+		await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(failed).toEqual([]);
+	});
+
 	it('gives up no row of a page that is gone', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const leave = new AbortController();
