@@ -2,8 +2,9 @@
  * The settling of Settings' "Streaming sources" list
  * (`./settings-list`): the page starts its load, each switch, a row's
  * own check and "Check now" with `void`, holding no promise of them, so
- * a step that throws is logged once here and nothing rejects. Split
- * from the control for the per-file complexity bar.
+ * a step that throws is logged once here and nothing rejects; a
+ * pressed switch is saved whatever drawing it does. Split from the
+ * control and its switches for the per-file complexity bar.
  */
 
 import type { SourceRow } from '$lib/api';
@@ -50,4 +51,14 @@ export async function settledCheck(
 		release
 	);
 	return found;
+}
+
+/** Draw a pressed switch: a draw that throws is logged, and the press
+ *  is saved all the same (`./switches`). */
+export function drawLogged(draw: () => void): void {
+	try {
+		draw();
+	} catch (thrown) {
+		console.error('sources: a pressed switch could not be drawn', thrown);
+	}
 }
