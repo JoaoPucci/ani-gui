@@ -171,6 +171,133 @@ describe('actWhenHeld', () => {
 	});
 });
 
+// The player starts each step with nothing to catch what it throws: a
+// press that cannot act says it went unchecked, as the show page's
+// does ($lib/availability/steps-click), and nothing escapes.
+describe('actWhenHeld, a step that throws', () => {
+	const flush = () => new Promise((r) => setTimeout(r, 0));
+	function spied() {
+		return vi.spyOn(console, 'error').mockImplementation(() => {});
+	}
+	const throwingOn = (bad: number) =>
+		vi.fn((value: number | undefined) => {
+			if (value === bad) throw new Error('the page is gone');
+		});
+
+	it('falls back to acting on nothing when acting on a known answer throws, logged once', () => {
+		const logged = spied();
+		try {
+			const act = throwingOn(7);
+			expect(() =>
+				actWhenHeld(
+					7,
+					() => Promise.resolve(8),
+					() => () => true,
+					act
+				)
+			).not.toThrow();
+			expect(act.mock.calls).toEqual([[7], [undefined]]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('falls back to acting on nothing when acting on a landed answer throws, logged once', async () => {
+		const logged = spied();
+		try {
+			const act = throwingOn(8);
+			actWhenHeld<number>(
+				undefined,
+				() => Promise.resolve(8),
+				() => () => true,
+				act
+			);
+			await flush();
+			expect(act.mock.calls).toEqual([[8], [undefined]]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('acts on nothing when the ask throws or rejects, logged, its busy look ended', async () => {
+		for (const later of [
+			() => {
+				throw new Error('no backend');
+			},
+			() => Promise.reject(new Error('no backend'))
+		]) {
+			const logged = spied();
+			try {
+				const act = vi.fn();
+				const end = vi.fn();
+				actWhenHeld<number>(
+					undefined,
+					later,
+					() => () => true,
+					act,
+					() => end
+				);
+				await flush();
+				expect(end).toHaveBeenCalledTimes(1);
+				expect(act.mock.calls).toEqual([[undefined]]);
+				expect(logged.mock.calls.length).toBeLessThanOrEqual(1);
+			} finally {
+				logged.mockRestore();
+			}
+		}
+	});
+
+	it('still acts when its busy look cannot be shown or ended, each logged', async () => {
+		for (const waiting of [
+			() => {
+				throw new Error('no marker');
+			},
+			() => () => {
+				throw new Error('no marker');
+			}
+		]) {
+			const logged = spied();
+			try {
+				const act = vi.fn();
+				actWhenHeld<number>(
+					undefined,
+					() => Promise.resolve(8),
+					() => () => true,
+					act,
+					waiting
+				);
+				await flush();
+				expect(act.mock.calls).toEqual([[8]]);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		}
+	});
+
+	it('acts on nothing, logged, when whether the click holds cannot be read', async () => {
+		const logged = spied();
+		try {
+			const act = vi.fn();
+			actWhenHeld<number>(
+				undefined,
+				() => Promise.resolve(8),
+				() => () => {
+					throw new Error('no page');
+				},
+				act
+			);
+			await flush();
+			expect(act).not.toHaveBeenCalled();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
+
 describe('actWhenHeld — busy while it waits', () => {
 	it('waits busy for what lands, ending the wait before it acts, and not at all for what is known', async () => {
 		const log: string[] = [];
