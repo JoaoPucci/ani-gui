@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
 import { createAutoPlayToggle } from './auto-play-toggle';
@@ -195,3 +195,47 @@ async function until(check: () => boolean) {
 	for (let i = 0; i < 200 && !check(); i += 1) await tick();
 	expect(check()).toBe(true);
 }
+
+// The page starts a press with `void`: a callback of the page's that
+// throws is logged once, and nothing escapes.
+describe('the auto-play switch, a callback that throws', () => {
+	it('logs a press whose new value cannot be shown once, and nothing escapes', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const press = createAutoPlayToggle({
+				show: () => {
+					throw new Error('cannot draw');
+				},
+				save: async (value) => ({ auto_play_next: value }) as Config,
+				failed: () => {},
+				stored: async () => false
+			});
+			await expect(press(false)).resolves.toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs a failed save whose telling throws once, the switch back first', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let shown = false;
+			const press = createAutoPlayToggle({
+				show: (v) => (shown = v),
+				save: async () => {
+					throw new Error('refused');
+				},
+				failed: () => {
+					throw new Error('the page is gone');
+				},
+				stored: async () => false
+			});
+			await expect(press(false)).resolves.toBeUndefined();
+			expect(shown).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
