@@ -45,7 +45,9 @@
 		 *  All and Range then name no count, Range's inputs hold nothing
 		 *  and take nothing, and Start download waits, as while Range's
 		 *  own opening range is out; the count that check brings could
-		 *  take back one named before it. Range asks afresh once it is in. */
+		 *  take back one named before it. Once it is in, Range asks afresh,
+		 *  unless the count it brings resets the dialog to its opening
+		 *  state. */
 		countPending?: boolean;
 		onClose: () => void;
 	}
