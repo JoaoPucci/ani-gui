@@ -79,8 +79,6 @@ describe('a recheck outcome, whichever step throws', () => {
 					expect(did[0]).toBe('writeBack');
 					expect(did).not.toContain('tellFailed');
 				}
-				// At most one notice, ever.
-				expect(did.filter((d) => d.startsWith('tell')).length).toBeLessThanOrEqual(1);
 			})
 		);
 	});

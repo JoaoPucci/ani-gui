@@ -82,20 +82,23 @@ describe('settlePlay', () => {
 				fc.integer({ min: 1, max: 2000 }),
 				async (throws, current, ep) => {
 					const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-					const { p, did, shown } = page(current);
-					await settlePlay(
-						ep,
-						async () => {
-							if (throws) throw new Error('broke');
-						},
-						p
-					);
-					expect(did.includes('letGo')).toBe(throws);
-					expect(shown).toEqual(
-						throws && current ? [{ episode: ep, message: 'worded: broke' }] : []
-					);
-					expect(logged).toHaveBeenCalledTimes(throws ? 1 : 0);
-					logged.mockRestore();
+					try {
+						const { p, did, shown } = page(current);
+						await settlePlay(
+							ep,
+							async () => {
+								if (throws) throw new Error('broke');
+							},
+							p
+						);
+						expect(did.includes('letGo')).toBe(throws);
+						expect(shown).toEqual(
+							throws && current ? [{ episode: ep, message: 'worded: broke' }] : []
+						);
+						expect(logged).toHaveBeenCalledTimes(throws ? 1 : 0);
+					} finally {
+						logged.mockRestore();
+					}
 				}
 			)
 		);
@@ -135,16 +138,19 @@ describe('wordedOrPlain', () => {
 				fc.string(),
 				async (worded, plain) => {
 					const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-					const got = await wordedOrPlain(
-						async () => {
-							if (worded === null) throw new Error('broke');
-							return worded;
-						},
-						() => plain
-					);
-					expect(got).toBe(worded ?? plain);
-					expect(logged).toHaveBeenCalledTimes(worded === null ? 1 : 0);
-					logged.mockRestore();
+					try {
+						const got = await wordedOrPlain(
+							async () => {
+								if (worded === null) throw new Error('broke');
+								return worded;
+							},
+							() => plain
+						);
+						expect(got).toBe(worded ?? plain);
+						expect(logged).toHaveBeenCalledTimes(worded === null ? 1 : 0);
+					} finally {
+						logged.mockRestore();
+					}
 				}
 			)
 		);
