@@ -1,8 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
-import { probeRow } from './row-probe';
-import { settleOnThrow } from '$lib/settle-on-throw';
+import { probeRow, rowMode, settledRow } from './row-probe';
 import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
@@ -214,32 +213,12 @@ export async function loadContinueWatchingState(
 			}
 			const job = queue.shift();
 			if (!job) break;
-			// Home holds no promise of the load: a callback that throws for
-			// this row costs the row its probe and nothing else, logged, and
-			// the row is counted done so the load still settles. Its card
-			// waits for the row's check no longer: the row is given up, while
-			// the page is still there to draw it.
-			await settleOnThrow(
-				'continue watching: a row could not be probed',
-				() => checkRow(job),
-				() => {
-					if (!signal.aborted && stillProbed(job.entry.id)) deps.onRowFailed?.(job.entry.id);
-				}
-			);
+			// A probe that throws costs the row its probe, and gives it up
+			// ($lib/history/row-probe): the row is counted done all the
+			// same, so the load still settles.
+			await settledRow(job.entry.id, () => checkRow(job), deps, signal);
 			pendingProbes--;
 			maybeFinishLoad();
-		}
-	};
-
-	// Whether a row whose probe threw is still the load's to give up: a
-	// row matched again since has its own check out, which answers for
-	// it. When that cannot be read, it is the load's, and its card is not
-	// left waiting.
-	const stillProbed = (entryId: string): boolean => {
-		try {
-			return deps.shouldProbe?.(entryId) ?? true;
-		} catch {
-			return true;
 		}
 	};
 
@@ -247,7 +226,7 @@ export async function loadContinueWatchingState(
 		const configured = await modePromise;
 		// Turned away while it waited: its card keeps what it has.
 		if (deps.shouldProbe && !deps.shouldProbe(job.entry.id)) return;
-		const mode = deps.modeFor ? deps.modeFor(job.match.id, configured) : configured;
+		const mode = rowMode(deps, job.match, configured);
 		// `approximate`: whether the count came from the search hit
 		// rather than the detail fetch, forwarded explicitly (see
 		// finalizeRow). The page is told when the check is sent, for
