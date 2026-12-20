@@ -12,17 +12,23 @@ import type { StartResumeDeps } from './start-resume';
 /** `make`'s click, settled when it throws. A run that took the busy
  *  look clears its progress and busy look if it still holds them and,
  *  while the viewer is still there, says the click could not be
- *  answered, unless its failure was already put on screen; every throw
- *  is logged on one line. A run that never took it touches nothing of
- *  another's. */
+ *  answered, unless it already said so or its failure surface settled
+ *  (what that said, or chose not to, stands); every throw is logged on
+ *  one line. A run that never took it touches nothing of another's. */
 export function settledOnThrow<A extends unknown[]>(
 	deps: StartResumeDeps,
 	make: (deps: StartResumeDeps) => (...args: A) => Promise<void>
 ): (...args: A) => Promise<void> {
 	return async (...args) => {
-		const run: ResumeRun = { took: false, busy: false, worded: false, stillHere: () => true };
-		// The claim the click itself takes; with none to take, it holds.
+		const run: ResumeRun = {
+			took: false,
+			busy: false,
+			told: false,
+			worded: false,
+			stillHere: () => true
+		};
 		const claim = deps.claimNavigation;
+		const unanswered = deps.onUnanswered;
 		const tracked: StartResumeDeps = {
 			...deps,
 			onBusy: (id) => {
@@ -34,6 +40,13 @@ export function settledOnThrow<A extends unknown[]>(
 				await deps.onFailure(...failure);
 				run.worded = true;
 			},
+			// Counted as said once tried: a notice that threw is not said again.
+			onUnanswered:
+				unanswered &&
+				(() => {
+					run.told = true;
+					unanswered();
+				}),
 			claimNavigation: claim && (() => (run.stillHere = claim()))
 		};
 		try {
@@ -51,21 +64,25 @@ interface ResumeRun {
 	took: boolean;
 	/** It holds the busy look still. */
 	busy: boolean;
-	/** Its failure was put on screen. */
+	/** It tried saying it could not be answered. */
+	told: boolean;
+	/** Its failure surface settled: what that said, or chose not to,
+	 *  stands. */
 	worded: boolean;
-	/** Whether the viewer is still where the click was made. */
+	/** Whether the viewer is still where the click was made: the claim
+	 *  the click takes, or, with none to take, always. */
 	stillHere: () => boolean;
 }
 
 /** Clear what the click still holds, then say it could not be answered
- *  while the viewer is still there and nothing else was said; what each
- *  step threw. */
+ *  while the viewer is still there, unless it already tried to or its
+ *  failure surface settled; what each step threw. */
 function freed(deps: StartResumeDeps, run: ResumeRun): unknown[] {
 	const thrown: unknown[] = [];
 	const steps = [
 		() => run.busy && deps.onProgress(null),
 		() => run.busy && deps.onBusy(null),
-		() => !run.worded && run.stillHere() && deps.onUnanswered?.()
+		() => !run.told && !run.worded && run.stillHere() && deps.onUnanswered?.()
 	];
 	for (const step of steps) {
 		try {
