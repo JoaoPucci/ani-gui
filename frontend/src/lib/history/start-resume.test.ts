@@ -1525,3 +1525,88 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 		);
 	});
 });
+
+describe('makeStartResume — a callback that throws', () => {
+	// Home starts a Continue click with nothing to catch for it (the card's
+	// click, a held card's play, the no-dub fallback): a throw must not
+	// escape, nor leave the card busy, which would block every Continue
+	// card until Home is left. A run that set the busy look ends it, tells
+	// the viewer the click could not be answered while they are still
+	// there, and the throw is logged once.
+	const boom = () => {
+		throw new Error('the page could not take it');
+	};
+	async function run(
+		overrides: Partial<StartResumeDeps>
+	): Promise<{ h: Harness; unanswered: number; logged: unknown[][] }> {
+		let unanswered = 0;
+		const h = makeHarness({ onUnanswered: () => (unanswered += 1), ...overrides });
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await expect(
+				makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false)
+			).resolves.toBeUndefined();
+			return { h, unanswered, logged: logged.mock.calls };
+		} finally {
+			logged.mockRestore();
+		}
+	}
+
+	it('frees the card and says so when a callback asked before the play throws', async () => {
+		for (const overrides of [
+			{ stepsCap: boom },
+			{ versionOf: boom },
+			{ leftPartWay: boom },
+			{ modeFor: boom },
+			{ openInside: boom },
+			{ getSettings: async () => boom() }
+		] satisfies Partial<StartResumeDeps>[]) {
+			const { h, unanswered, logged } = await run(overrides);
+			expect(h.busyLog.at(-1)).toBeNull();
+			expect(unanswered).toBe(1);
+			expect(logged).toHaveLength(1);
+			expect(h.deps.resolvePlay).not.toHaveBeenCalled();
+		}
+	});
+
+	it('says nothing to a viewer who moved on, and still frees the card', async () => {
+		let here = true;
+		const { h, unanswered, logged } = await run({
+			claimNavigation: () => () => here,
+			stepsCap: () => {
+				here = false;
+				return boom();
+			}
+		});
+		expect(h.busyLog.at(-1)).toBeNull();
+		expect(unanswered).toBe(0);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('touches no busy look it never set', async () => {
+		const { h, unanswered, logged } = await run({ isBusy: boom });
+		expect(h.busyLog).toEqual([]);
+		expect(unanswered).toBe(0);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('settles, said once, when wording a failed play throws', async () => {
+		const { h, logged } = await run({
+			resolvePlay: async () => {
+				throw new Error('down');
+			},
+			onFailure: boom
+		});
+		expect(h.busyLog.at(-1)).toBeNull();
+		expect(logged).toHaveLength(1);
+	});
+
+	it('logs every throw on one line when freeing the card throws too', async () => {
+		const { logged } = await run({
+			stepsCap: boom,
+			onUnanswered: boom
+		});
+		expect(logged).toHaveLength(1);
+		expect(logged[0]).toHaveLength(3);
+	});
+});
