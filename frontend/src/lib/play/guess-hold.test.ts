@@ -434,6 +434,33 @@ describe('following the session a play opened', () => {
 		expect(third).not.toHaveBeenCalled();
 	});
 
+	it('logs a due record asked for again whose telling throws once, and nothing escapes', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+			const first = harness();
+			followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+			await first.land(true);
+			// The player opened on it again, the record still due, and the
+			// page's callback throws as it is told.
+			followSession(
+				's-1',
+				{
+					...harness().deps,
+					known: async () => true,
+					settled: () => {
+						throw new Error('the page is gone');
+					}
+				},
+				new AbortController().signal
+			);
+			await new Promise((r) => setTimeout(r, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('a due record is asked for again only once what is known still settles the guess', async () => {
 		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
 		const first = harness();
