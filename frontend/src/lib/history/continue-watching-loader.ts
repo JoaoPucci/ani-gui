@@ -88,6 +88,10 @@ export interface ContinueWatchingLoaderDeps {
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
+	/** Fired once for a row whose probe threw before its check was said
+	 *  to land: its card waits for that check no longer. Not fired once
+	 *  the load's signal aborted. */
+	onRowFailed?: (entryId: string) => void;
 	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
 	 * backend's `warm` path spaces equivalent probes by 500ms while
