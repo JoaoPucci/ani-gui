@@ -16,7 +16,7 @@
  *   visit's `keep` never settles once the visit ended, and a read
  *   `keep` settled just before is dropped after the await; the loading
  *   flag is then the next show's read's to clear.
- * - The pages start a read with `void`, so nobody holds its promise. A
+ * - The page starts a read with `void`, so nobody holds its promise. A
  *   step that throws before the grid landed (working out where it
  *   lands, the landing itself) says the read failed, while the visit
  *   lasts; one after it landed (the warm) says nothing more. Logged

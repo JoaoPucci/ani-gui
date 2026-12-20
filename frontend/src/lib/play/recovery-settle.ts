@@ -6,7 +6,7 @@
  * The recovery takes the failed stream's error off screen as it
  * begins, and every way it ends puts the error back unless a fresh
  * switch took the stream over (and the error with it,
- * $lib/play/episode-switch). A step that throws in between would skip
+ * $lib/play/episode-switch) or the viewer left. A step that throws in between would skip
  * that: a failed stream left with no error and no Reload, and the
  * throw rejecting unhandled.
  *
