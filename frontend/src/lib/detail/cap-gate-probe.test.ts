@@ -669,6 +669,37 @@ describe('createCapGateProbe — a callback that throws', () => {
 		expect(gate.isProbing(5)).toBe(false);
 	});
 
+	it('does not join a stopped lookup when the one replacing it could not start', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let context = 'show-a:sub';
+		let throws = false;
+		const signals: (AbortSignal | undefined)[] = [];
+		const { gate } = gateWith(
+			(signal?: AbortSignal) => {
+				signals.push(signal);
+				if (throws) throw new Error('probe threw');
+				return new Promise<never>(() => {});
+			},
+			{ currentContext: () => context }
+		);
+
+		gate.request(5);
+		// Another audio: the first lookup is stopped, and its
+		// replacement cannot start.
+		context = 'show-a:dub';
+		throws = true;
+		gate.request(6);
+		expect(signals[0]?.aborted).toBe(true);
+
+		// Back on the first audio, a click asks afresh rather than
+		// joining the lookup that was stopped, which would only say
+		// it failed.
+		context = 'show-a:sub';
+		throws = false;
+		gate.request(7);
+		expect(signals).toHaveLength(3);
+	});
+
 	it('tells the viewer once when the failure callback throws on an unconfirmed answer', async () => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const d = deferredProbe();

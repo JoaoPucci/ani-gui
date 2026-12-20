@@ -43,7 +43,6 @@ vi.mock('../../src/lib/detail/cap-gate-probe', async (importOriginal) => {
 				currentContext: () => {
 					if (trip.context) {
 						trip.context = false;
-						trip.refresh = false;
 						throw new Error('context unreadable');
 					}
 					return deps.currentContext();
@@ -95,6 +94,7 @@ let error: MockInstance<typeof console.error>;
 
 beforeEach(() => {
 	trip.context = false;
+	trip.refresh = false;
 	__resetApiBaseForTests(API_BASE);
 	vi.mocked(goto).mockClear();
 	forgetNavigationListeners();
@@ -228,9 +228,10 @@ describe('play route — a check again that throws', () => {
 	});
 
 	it('lets the player go and says so once when settling an unconfirmed check throws', async () => {
-		useBackend(true);
+		const { probes } = useBackend(true);
 		app = mount(PlayPage, { target });
 		await vi.waitFor(() => expect(card(AIRED)).not.toBeNull(), { timeout: 8000 });
+		await vi.waitFor(() => expect(probes.length).toBeGreaterThan(0), { timeout: 8000 });
 
 		trip.refresh = true;
 		card(AIRED)!.click();
