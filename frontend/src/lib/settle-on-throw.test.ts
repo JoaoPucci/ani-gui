@@ -71,25 +71,52 @@ describe('settleOnThrow', () => {
 		expect(logged.mock.calls[0]).toContain(again);
 	});
 
-	it('never rejects, and settles and logs once exactly when the flow threw', async () => {
+	it('runs every settle step in order, even past one that throws, all logged on one line', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const order: string[] = [];
+		const first = new Error('the flow');
+		const again = new Error('a step');
+		await settleOnThrow(
+			'flow',
+			() => {
+				throw first;
+			},
+			() => {
+				order.push('one');
+				throw again;
+			},
+			() => {
+				order.push('two');
+			}
+		);
+		expect(order).toEqual(['one', 'two']);
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toEqual(expect.arrayContaining([first, again]));
+	});
+
+	it('never rejects, and runs every step and logs once exactly when the flow threw', async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				fc.constantFrom('resolves', 'throws', 'rejects'),
-				fc.boolean(),
+				fc.array(fc.boolean(), { maxLength: 4 }),
 				fc.anything(),
-				async (flow, settleThrows, value) => {
+				async (flow, stepsThrow, value) => {
 					const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 					let settled = 0;
 					const run = () => {
 						if (flow === 'throws') throw value;
 						return flow === 'rejects' ? Promise.reject(value) : Promise.resolve(value);
 					};
-					await settleOnThrow('flow', run, () => {
-						settled += 1;
-						if (settleThrows) throw value;
-					});
+					await settleOnThrow(
+						'flow',
+						run,
+						...stepsThrow.map((throws) => () => {
+							settled += 1;
+							if (throws) throw value;
+						})
+					);
 					const threw = flow !== 'resolves';
-					expect(settled).toBe(threw ? 1 : 0);
+					expect(settled).toBe(threw ? stepsThrow.length : 0);
 					expect(logged).toHaveBeenCalledTimes(threw ? 1 : 0);
 					logged.mockRestore();
 				}

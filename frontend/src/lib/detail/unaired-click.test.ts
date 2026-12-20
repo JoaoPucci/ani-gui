@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
 
 import { runUnairedClick, type UnairedClickDeps } from './unaired-click';
@@ -227,5 +227,104 @@ describe('planUnairedClick — properties', () => {
 				expect(planUnairedClick(o, beyond) === 'none').toBe(o === 'superseded');
 			})
 		);
+	});
+});
+
+// Both routes start the click without holding its promise, and the
+// click raises the page's block before it asks: a throw in a step it
+// takes must still let the block go, say the check failed while the
+// viewer is still there, be logged once, and escape nowhere.
+describe('runUnairedClick, nobody holding its promise', () => {
+	const boom = new Error('boom');
+	const throws = () => {
+		throw boom;
+	};
+	afterEach(() => vi.restoreAllMocks());
+
+	for (const step of ['apply', 'isAired', 'beyondPlayable'] as const) {
+		it(`lets the block go and says the check failed when ${step} throws, logged once`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const r = route({ airsOnRefresh: true });
+			r.deps[step] = throws;
+			await expect(runUnairedClick(r.deps)).resolves.toBe('failed');
+			expect(r.isBusy()).toBe(false);
+			expect(r.log.filter((l) => l === 'failed')).toHaveLength(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		});
+	}
+
+	it('lets the block go and says the check failed when the check itself rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = route();
+		r.deps.recheck = { check: async () => throws() };
+		await expect(runUnairedClick(r.deps)).resolves.toBe('failed');
+		expect(r.isBusy()).toBe(false);
+		expect(r.log).toEqual(['release', 'failed']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets go but says nothing when the viewer left before the throw', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = route();
+		r.deps.recheck = {
+			check: async () => {
+				r.leave();
+				throw boom;
+			}
+		};
+		await runUnairedClick(r.deps);
+		expect(r.isBusy()).toBe(false);
+		expect(r.log).toEqual(['release']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves another action's block alone", async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = route();
+		r.deps.recheck = {
+			check: async () => {
+				r.takeOver('Loading…');
+				throw boom;
+			}
+		};
+		await runUnairedClick(r.deps);
+		expect(r.caption()).toBe('Loading…');
+		expect(r.log).not.toContain('release');
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says it failed only once when saying so throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = route({ fails: true });
+		let said = 0;
+		r.deps.notifyFailed = () => {
+			said += 1;
+			throw boom;
+		};
+		await expect(runUnairedClick(r.deps)).resolves.toBe('failed');
+		expect(said).toBe(1);
+		expect(r.isBusy()).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says the check failed, holding nothing, when the busy check throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = route();
+		r.deps.isBusy = throws;
+		await expect(runUnairedClick(r.deps)).resolves.toBe('failed');
+		expect(r.log).toEqual(['failed']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it("lets the block go when its caption cannot be read: it may be this click's", async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = route();
+		r.deps.recheck = { check: async () => throws() };
+		r.deps.heldCaption = throws;
+		await runUnairedClick(r.deps);
+		expect(r.isBusy()).toBe(false);
+		expect(r.log).toEqual(['release', 'failed']);
+		expect(logged).toHaveBeenCalledTimes(1);
 	});
 });

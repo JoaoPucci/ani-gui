@@ -14,14 +14,14 @@
 export async function settleOnThrow(
 	what: string,
 	run: () => unknown,
-	settle: (thrown: unknown) => void = () => {}
+	...steps: ((thrown: unknown) => void)[]
 ): Promise<void> {
 	try {
 		await run();
 	} catch (thrown) {
 		const also: unknown[] = [];
 		try {
-			settle(thrown);
+			steps[0]?.(thrown);
 		} catch (again) {
 			also.push(again);
 		}
