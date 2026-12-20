@@ -1,8 +1,23 @@
 /**
- * Settling a stale-stream recovery on the player.
+ * Settling a stale-stream recovery on the player: the automatic retry
+ * of a stream that failed mid-play, and the Reload on its error. Both
+ * start it with `void` and hold no promise of it.
  *
- * Red stub: the body runs as the page ran it, and a throw is passed on.
+ * The recovery takes the failed stream's error off screen as it
+ * begins, and every way it ends puts the error back unless a fresh
+ * switch took the stream over (and the error with it,
+ * $lib/play/episode-switch). A step that throws in between would skip
+ * that: a failed stream left with no error and no Reload, and the
+ * throw rejecting unhandled.
+ *
+ * `runRecovery` runs the recovery's body through settleOnThrow. The
+ * body reports when the error went off screen, with what puts it back
+ * and its claim on the visit, and when a switch took over. A throw in
+ * between puts the error back while the viewer is still on the visit.
+ * Logged once; never rejects.
  */
+
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 /** What the recovery's body reports as it goes. */
 export interface Recovery {
@@ -14,11 +29,28 @@ export interface Recovery {
 	handedOver(): void;
 }
 
-/** Run a recovery. */
-export async function runRecovery(
+/** Run a recovery (see the module notes). `putBack` puts the failed
+ *  stream's error back on screen. */
+export function runRecovery(
 	body: (r: Recovery) => Promise<void>,
 	putBack: (error: string) => void
 ): Promise<void> {
-	void putBack;
-	await body({ cleared: () => {}, handedOver: () => {} });
+	let restore: string | null = null;
+	let here = () => true;
+	const r: Recovery = {
+		cleared: (error, claim) => {
+			restore = error;
+			here = claim;
+		},
+		handedOver: () => {
+			restore = null;
+		}
+	};
+	return settleOnThrow(
+		'player: the stream recovery could not be settled',
+		() => body(r),
+		() => {
+			if (restore !== null && here()) putBack(restore);
+		}
+	);
 }

@@ -188,6 +188,7 @@
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError, describePlayFailure } from '$lib/play/error-copy';
 	import { runEpisodeSwitch, type EpisodeSwitch } from '$lib/play/episode-switch';
+	import { runRecovery, type Recovery } from '$lib/play/recovery-settle';
 	import { wordedOrPlain } from '$lib/play/play-settle';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
 	import {
@@ -3103,8 +3104,20 @@
 	 *  Two entry points: the auto-retry path (gated by
 	 *  shouldAttemptStaleStreamRetry) and the manual Reload button on
 	 *  the player-error overlay. Both share the same eviction +
-	 *  re-resolve flow. */
-	async function recoverFromStaleStream(reason: string) {
+	 *  re-resolve flow.
+	 *
+	 *  Nobody holds the recovery's promise, so $lib/play/recovery-settle
+	 *  settles a throw in it: the failed stream's error comes back, with
+	 *  its Reload, while the viewer is still on the visit. Never
+	 *  rejects. */
+	function recoverFromStaleStream(reason: string): Promise<void> {
+		return runRecovery(
+			(r) => recover(reason, r),
+			(error) => (playerError ??= error)
+		);
+	}
+
+	async function recover(reason: string, r: Recovery) {
 		if (!detail) return;
 		// A switch or re-check holds the switch lock: Reload waits for it.
 		// A switch replaces the stream, and one that fails, like a
@@ -3133,6 +3146,7 @@
 		// into a blank frame. The user keeps the Reload button to try
 		// again once the metadata lands.
 		playerError = null;
+		r.cleared(restore, owner.isCurrent);
 		// The session swap restarts the element at zero; remember the
 		// place so the fresh attach can seek back, and tell the user
 		// what the upcoming loading overlay is (silence here is what
@@ -3207,6 +3221,7 @@
 		// back out only for another show, which the viewer leaving has
 		// already turned away above.)
 		const switchesBefore = switchesStarted;
+		r.handedOver();
 		await switchToEpisode(episodeNum);
 		if (switchesStarted === switchesBefore) playerError ??= restore;
 	}
