@@ -171,3 +171,53 @@ describe('a press whose switch cannot be drawn', () => {
 		}
 	});
 });
+
+describe('a press whose waiting cannot be drawn', () => {
+	it('is still decided and saved once the save before it lands, each throw logged', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let rows = ['a', 'b', 'c'].map((id) => ({ id, on: true, locked: false }) as SourceRow);
+			let stored: string[] = [];
+			const saves: { off: string[]; release: () => void }[] = [];
+			const switches = createSwitches({
+				rows: () => rows,
+				draw: (next) => (rows = next),
+				nudge: () => {},
+				waiting: () => {
+					throw new Error('the page is gone');
+				},
+				saveOff: (off) =>
+					new Promise<void>((resolve) =>
+						saves.push({
+							off,
+							release: () => {
+								stored = off;
+								resolve();
+							}
+						})
+					),
+				storedOff: () => stored,
+				failed: () => {},
+				reread: async () => true
+			});
+			void switches.toggle('a');
+			// Pressed off while a's save is out: b waits, and drawing that
+			// it waits throws.
+			const b = switches.toggle('b');
+			await turns();
+			saves[0].release();
+			await vi.waitFor(() => expect(saves).toHaveLength(2));
+			saves[1].release();
+			await expect(b).resolves.toBeUndefined();
+			await switches.drained();
+			expect(stored).toEqual(['a', 'b']);
+			// Marked waiting, then no longer: each throw logged.
+			expect(logged).toHaveBeenCalledTimes(2);
+			expect(
+				logged.mock.calls.every((c) => String(c[0]).startsWith('sources: a waiting switch'))
+			).toBe(true);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
