@@ -184,4 +184,123 @@ describe('checkHeldAgain', () => {
 		expect(await checkHeldAgain(5, { ...h.deps, isCurrent: () => false })).toBe(false);
 		expect(h.log).toEqual(['busy', 'idle']);
 	});
+
+	describe('a callback that throws', () => {
+		// Home starts the check with `void`: nothing may escape it. The card
+		// leaves its busy look, the viewer is told it could not be checked,
+		// and the throw is said once.
+		const boom = () => {
+			throw new Error('the page could not take it');
+		};
+		async function settles(
+			deps: Parameters<typeof checkHeldAgain>[1],
+			episode = 5
+		): Promise<{ result: boolean; logged: number }> {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const result = await checkHeldAgain(episode, deps);
+				return { result, logged: logged.mock.calls.length };
+			} finally {
+				logged.mockRestore();
+			}
+		}
+
+		it('says it could not be checked when keeping the answer throws', async () => {
+			const h = deps(async () => answer({ episode_count: 10, offered: none }));
+			const play = vi.fn();
+			expect(await settles({ ...h.deps, record: boom, play })).toEqual({
+				result: false,
+				logged: 1
+			});
+			expect(play).not.toHaveBeenCalled();
+			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
+		});
+
+		it('says it could not be checked when playing the card throws', async () => {
+			const h = deps(async () => answer({ episode_count: 10, offered: none }));
+			expect(await settles({ ...h.deps, play: boom })).toEqual({ result: false, logged: 1 });
+			expect(h.log).toEqual(['busy', 'idle', 'record:10', 'unchecked']);
+		});
+
+		it('says it could not be checked when saying it is still held throws', async () => {
+			const h = deps(async () => answer());
+			expect(await settles({ ...h.deps, stillHeld: boom })).toEqual({
+				result: false,
+				logged: 1
+			});
+			expect(h.log).toEqual(['busy', 'idle', 'record:4', 'unchecked']);
+		});
+
+		it('says nothing more when saying it could not be checked throws', async () => {
+			const h = deps(async () => {
+				throw new Error('down');
+			});
+			const couldNotCheck = vi.fn(boom);
+			expect(await settles({ ...h.deps, couldNotCheck })).toEqual({
+				result: false,
+				logged: 1
+			});
+			expect(couldNotCheck).toHaveBeenCalledTimes(1);
+			expect(h.log).toEqual(['busy', 'idle']);
+		});
+
+		it('asks nothing, and leaves the busy look, when marking the card busy throws', async () => {
+			const ask = vi.fn(async () => answer());
+			const h = deps(ask);
+			const onBusy = (busy: boolean) => {
+				if (busy) boom();
+				h.log.push('idle');
+			};
+			expect(await settles({ ...h.deps, onBusy })).toEqual({ result: false, logged: 1 });
+			expect(ask).not.toHaveBeenCalled();
+			expect(h.log).toEqual(['idle', 'unchecked']);
+		});
+
+		it('says it could not be checked when leaving the busy look throws', async () => {
+			const h = deps(async () => answer({ episode_count: 10, offered: none }));
+			const onBusy = vi.fn((busy: boolean) => {
+				if (!busy) boom();
+				h.log.push('busy');
+			});
+			expect(await settles({ ...h.deps, onBusy })).toEqual({ result: false, logged: 1 });
+			// Asked to leave it once: a second try would throw again.
+			expect(onBusy.mock.calls).toEqual([[true], [false]]);
+			expect(h.log).toEqual(['busy', 'unchecked']);
+		});
+
+		it('says it could not be checked when asking whether the viewer is still there throws', async () => {
+			const h = deps(async () => answer({ episode_count: 10, offered: none }));
+			expect(await settles({ ...h.deps, isCurrent: boom })).toEqual({
+				result: false,
+				logged: 1
+			});
+			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
+		});
+
+		it('reads a check that throws before it is sent as a check that failed', async () => {
+			const h = deps(boom);
+			expect(await settles(h.deps)).toEqual({ result: false, logged: 0 });
+			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
+		});
+
+		it('logs every throw on the one line when settling throws too', async () => {
+			const h = deps(async () => answer());
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				await expect(
+					checkHeldAgain(5, {
+						...h.deps,
+						stillHeld: boom,
+						couldNotCheck: () => {
+							throw new Error('the notice could not be shown');
+						}
+					})
+				).resolves.toBe(false);
+				expect(logged).toHaveBeenCalledTimes(1);
+				expect(logged.mock.calls[0]).toHaveLength(3);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+	});
 });
