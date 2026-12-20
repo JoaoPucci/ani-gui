@@ -499,10 +499,26 @@ for (const on of [false, true]) {
 				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((b) =>
 					words(b).includes(m.download_button_confirm())
 				) ?? null;
-			// The dub's check is out.
+			// The dub's check is out: the dialog names no count, on All or in
+			// Range, and Range's inputs hold nothing and take nothing.
 			expect(words(dialog())).toContain(m.download_range_checking());
 			expect(confirm()!.disabled).toBe(true);
 			expect(confirm()!.getAttribute('aria-busy')).toBe('true');
+			expect(dialog()!.querySelector('.dl-mode-num')).toBeNull();
+			Array.from(dialog()!.querySelectorAll<HTMLButtonElement>('button'))
+				.find((b) => words(b).includes(m.download_mode_range()))!
+				.click();
+			await pause(50);
+			expect(words(dialog())).toContain(m.download_range_checking());
+			expect(dialog()!.querySelector('.dl-mode-num')).toBeNull();
+			expect(words(dialog())).not.toContain(m.download_range_of({ total: 12 }));
+			expect(words(dialog())).not.toContain(m.download_range_max_prefix({ max: 12 }));
+			for (const label of [m.download_range_from_aria_label(), m.download_range_to_aria_label()]) {
+				const input = dialog()!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+				expect(input.value).toBe('');
+				expect(input.disabled).toBe(true);
+			}
+			expect(confirm()!.disabled).toBe(true);
 			const before = downloadStore.items.length;
 			late.end();
 			await until(() => confirm()?.disabled === false, 'Start download to enable');
