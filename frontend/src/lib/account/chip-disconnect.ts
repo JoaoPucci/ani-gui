@@ -48,11 +48,13 @@ export interface ChipDisconnectCallbacks {
 /**
  * Disconnect `provider`. The chip and the page start it from a click
  * and hold no promise of it: a step that throws is logged, and a
- * disconnect that had not settled the provider leaves its account
- * change in the error state a failed clear sets, and says the clear
- * failed. The words are the page's own (the same messages its
- * callbacks hand over), taken here in case handing them over is what
- * threw.
+ * disconnect that had not settled the provider cannot say whether the
+ * clear landed (a store that throws taking the outcome does so after
+ * it), so it is settled as one whose bridge call rejected: it leaves
+ * its account change in the error state a failed clear sets, and the
+ * disk decides whether the clear is said to have failed. The words are
+ * the page's own (the same messages its callbacks hand over), taken
+ * here in case handing them over is what threw.
  */
 export async function handleChipDisconnect(
 	provider: Provider,
@@ -61,17 +63,20 @@ export async function handleChipDisconnect(
 	cb: ChipDisconnectCallbacks
 ): Promise<void> {
 	const run = { settled: false };
+	let unsettled = false;
 	await settleOnThrow(
 		'account: a disconnect could not be settled',
 		() => disconnect(provider, prev, deps, cb, run),
+		() => (unsettled = !run.settled),
 		() => {
-			if (!run.settled) cb.setError(provider, m.account_connect_error_unknown());
-		},
-		() => {
-			if (!run.settled)
-				cb.pushToast({ kind: 'error', message: m.account_disconnect_error_token_clear() });
+			if (unsettled) cb.setError(provider, m.account_connect_error_unknown());
 		}
 	);
+	if (unsettled) {
+		await settleOnThrow('account: a disconnect that threw could not be told', () =>
+			tellUnlessCleared(provider, cb, m.account_disconnect_error_token_clear)
+		);
+	}
 }
 
 async function disconnect(
@@ -90,8 +95,11 @@ async function disconnect(
 			dropProviderCache: deps.dropProviderCache
 		});
 	} catch {
-		await settleRejected(provider, cb);
+		cb.setError(provider, cb.unknownErrorMessage());
+		// Settled once the change is left: what the disk then says is told
+		// by the notice, which a throw does not repeat.
 		run.settled = true;
+		await tellUnlessCleared(provider, cb, cb.tokenClearFailedMessage);
 		return;
 	}
 	if (r.kind === 'token_clear_failed') {
@@ -104,14 +112,17 @@ async function disconnect(
 	run.settled = true;
 }
 
-/** The clear's bridge call rejected: leave the change in the error
- *  state, read the disk, and say the clear failed unless it landed. */
-async function settleRejected(provider: Provider, cb: ChipDisconnectCallbacks): Promise<void> {
-	cb.setError(provider, cb.unknownErrorMessage());
+/** Read the disk, and say the clear failed, in `message`'s words,
+ *  unless it shows the clear landed. */
+async function tellUnlessCleared(
+	provider: Provider,
+	cb: ChipDisconnectCallbacks,
+	message: () => string
+): Promise<void> {
 	await noticeUnlessLanded({
 		reread: () => cb.reread(provider),
 		landed: () => cb.stateOf(provider).kind === 'disconnected',
-		push: () => cb.pushToast({ kind: 'error', message: cb.tokenClearFailedMessage() }),
+		push: () => cb.pushToast({ kind: 'error', message: message() }),
 		dismiss: cb.dismissToast,
 		waitMs: KEYRING_WAIT_MS,
 		...realTimers
