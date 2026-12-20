@@ -119,10 +119,20 @@ export interface LookForDub {
 /** "Look for the dub": the show's kept sessions forgotten, then the
  *  dub again at the moment on screen, found;
  *  none anywhere, the subtitled version there, not found; any other
- *  failure, back to the caught slip, the episode still playing. */
+ *  failure, back to the caught slip, the episode still playing. Never
+ *  rejects. */
 export async function lookForDub(page: LookForDub): Promise<DubSlip> {
-	const at = page.at();
-	page.forget();
+	let at: number;
+	// The player holds no promise of the look, its slip drawn as looking:
+	// a step of the page's that throws goes back to the caught slip,
+	// asking nothing, logged.
+	try {
+		at = page.at();
+		page.forget();
+	} catch (thrown) {
+		console.error('dub look: the look could not start', thrown);
+		return 'caught';
+	}
 	try {
 		await page.play('dub', at);
 		return 'found';
