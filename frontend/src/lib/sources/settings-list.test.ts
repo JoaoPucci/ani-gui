@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
@@ -243,13 +243,17 @@ describe('the list on the page', () => {
 	});
 
 	it('a switch after one whose telling threw still saves', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const t = control([row('a'), row('b'), row('c')]);
 		await t.c.load();
 		t.deps.saveOff.mockRejectedValueOnce(new Error('refused'));
 		t.deps.failed.mockImplementationOnce(() => {
 			throw new Error('the page is gone');
 		});
-		await expect(t.c.toggle('a')).rejects.toThrow('the page is gone');
+		// The page holds no promise of a press: the throw is logged once.
+		await expect(t.c.toggle('a')).resolves.toBeUndefined();
+		expect(logged).toHaveBeenCalledTimes(1);
+		logged.mockRestore();
 		await t.c.toggle('b');
 		expect(t.deps.saveOff).toHaveBeenCalledTimes(2);
 	});
@@ -398,10 +402,102 @@ describe('a check beside the rest of the list', () => {
 		t.deps.failed.mockImplementationOnce(() => {
 			throw new Error('the page is gone');
 		});
-		await expect(t.c.toggle('b')).rejects.toThrow('the page is gone');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await expect(t.c.toggle('b')).resolves.toBeUndefined();
+		logged.mockRestore();
+		// The rows are read again after the save whatever telling it did:
+		// the switch drawn as pressed goes back to what the backend kept.
+		expect(t.deps.read).toHaveBeenCalledTimes(2);
+		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(true);
 		// The backend kept b on; the next read says so.
 		await t.c.checkOn();
 		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(true);
+	});
+});
+
+// The page starts each of these with `void`, holding no promise: a step
+// that throws must end the check it began, logged once, and nothing
+// escapes.
+describe('a step of the list that throws', () => {
+	afterEach(() => vi.restoreAllMocks());
+	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
+	it("ends a row's check whose answer cannot be taken, logged once", async () => {
+		const logged = quiet();
+		const t = control([row('a', { on: false })]);
+		await t.c.load();
+		const now = vi.spyOn(t.deps, 'now').mockImplementation(() => {
+			throw new Error('no clock');
+		});
+		await expect(t.c.checkNow('a')).resolves.toBeUndefined();
+		expect(t.last().checking).toEqual([]);
+		expect(logged).toHaveBeenCalledTimes(1);
+		// And the row can be checked again.
+		now.mockRestore();
+		await t.c.checkNow('a');
+		expect(t.deps.check).toHaveBeenCalledTimes(2);
+	});
+
+	it('ends a check whose busy look cannot be drawn, logged once', async () => {
+		const logged = quiet();
+		const t = control([row('a', { on: false })]);
+		await t.c.load();
+		const show = t.deps.show;
+		let broke = false;
+		t.deps.show = (view) => {
+			const shown = show(view);
+			if (!broke && view.checking.includes('a')) {
+				broke = true;
+				throw new Error('cannot draw');
+			}
+			return shown;
+		};
+		const c = createSourcesControl(t.deps);
+		await c.load();
+		await expect(c.checkNow('a')).resolves.toBeUndefined();
+		expect(t.last().checking).toEqual([]);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('ends every check of "Check now" when one answer cannot be taken, each throw logged once', async () => {
+		const logged = quiet();
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		let calls = 0;
+		vi.spyOn(t.deps, 'now').mockImplementation(() => {
+			calls += 1;
+			if (calls === 1) throw new Error('no clock');
+			return 1_000;
+		});
+		await expect(t.c.checkOn()).resolves.toBeUndefined();
+		expect(t.last().checking).toEqual([]);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('logs a load whose rows cannot be drawn once, and nothing escapes', async () => {
+		const logged = quiet();
+		const t = control([row('a')]);
+		t.deps.show = () => {
+			throw new Error('cannot draw');
+		};
+		const c = createSourcesControl(t.deps);
+		await expect(c.load()).resolves.toBeUndefined();
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('logs a press whose locked line cannot be drawn once, and nothing escapes', async () => {
+		const logged = quiet();
+		const t = control([row('a', { locked: true }), row('b', { on: false })]);
+		const show = t.deps.show;
+		t.deps.show = (view) => {
+			const shown = show(view);
+			if (view.nudged) throw new Error('cannot draw');
+			return shown;
+		};
+		const c = createSourcesControl(t.deps);
+		await c.load();
+		await expect(c.toggle('a')).resolves.toBeUndefined();
+		expect(logged).toHaveBeenCalledTimes(1);
 	});
 });
 
