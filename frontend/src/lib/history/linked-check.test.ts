@@ -53,7 +53,8 @@ function harness(linked: () => KitsuAnimeRef | null = () => null) {
 		checked: vi.fn((row: string, m: KitsuAnimeRef | null) =>
 			events.push(`checked ${row} ${m?.id ?? null}`)
 		),
-		current: vi.fn((_row: string, m: KitsuAnimeRef | null) => (linked() ?? current) === m)
+		current: vi.fn((_row: string, m: KitsuAnimeRef | null) => (linked() ?? current) === m),
+		failed: vi.fn((row: string) => events.push(`failed ${row}`))
 	} satisfies LinkedCheckDeps;
 	return {
 		deps,

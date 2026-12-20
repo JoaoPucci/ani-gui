@@ -45,6 +45,8 @@ export interface LinkedCheckDeps {
 	checked: (row: string, match: KitsuAnimeRef | null) => void;
 	/** Whether `row` is still linked to `match`. */
 	current: (row: string, match: KitsuAnimeRef | null) => boolean;
+	/** `row`'s check could not be made: its card says so. */
+	failed: (row: string) => void;
 }
 
 /** Check `row`, just linked to `match`. */

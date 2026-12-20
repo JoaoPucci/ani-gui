@@ -809,7 +809,8 @@
 			publish: (row, m, count, approximate) => publishLoaderCap(row, m, count, approximate),
 			sent: (row) => checkedRows.start(row),
 			checked: (row, m) => (m ? rowChecked(row, m) : checkedRows.mark(row)),
-			current: (row, m) => lastLinked.get(row) === m
+			current: (row, m) => lastLinked.get(row) === m,
+			failed: (row) => checkedRows.giveUp(row)
 		})(id, match);
 	}
 	const relink = createCardRelink({

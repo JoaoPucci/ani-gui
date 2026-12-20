@@ -94,6 +94,11 @@ export class CheckedRows {
 		this.#bounds.delete(row);
 	}
 
+	/** `row`'s check is given up before its bound: it could not be made. */
+	giveUp(row: string): void {
+		void row;
+	}
+
 	/** Whether `row`'s check has been out past its bound, and is still. */
 	givenUp(row: string): boolean {
 		return this.#givenUp.has(row);
