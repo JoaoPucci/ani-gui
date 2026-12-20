@@ -37,7 +37,9 @@ export function settlePlay(
 /** The failure worded by `lookup`, or, when the lookup throws, by
  *  `plain`: a play's own failure is said even when the lookup that adds
  *  to its copy breaks. The lookup's throw is logged; never rejects
- *  unless `plain` throws. */
+ *  unless `plain` throws. The show page's plays and the player's
+ *  episode switches ($lib/play/episode-switch) word their failures
+ *  through it. */
 export async function wordedOrPlain(
 	lookup: () => Promise<string>,
 	plain: () => string
@@ -45,7 +47,7 @@ export async function wordedOrPlain(
 	try {
 		return await lookup();
 	} catch (again) {
-		console.error('show page: the failure could not be worded with the other audio:', again);
+		console.error('play: the failure could not be worded with the other audio:', again);
 		return plain();
 	}
 }

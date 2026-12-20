@@ -1,11 +1,24 @@
 /**
  * Settling an episode switch on the player: a tile, Previous or Next,
  * auto-play, a recheck that cleared, a Reload's fresh resolve. The
- * page starts it with `void` and holds no promise of it.
+ * page starts it with `void` and holds no promise of it, so a step
+ * that throws — building the request, marking the episode started,
+ * wording a failure, following the episode the session played, the
+ * record once the player opened — is nobody's to catch there.
  *
- * Red stub: the body runs as the page ran it, the lock let go however
- * it ends, and a throw passed on.
+ * The page hands the switch's body to `runEpisodeSwitch`, and the body
+ * reports what it holds and how far it came through the
+ * `EpisodeSwitch` it is given. The lock is let go however the body
+ * ends. A throw is logged once and never passed on. Unless the player
+ * already opened on the switch's session, or the viewer left the
+ * visit, it shows the failure a failed play shows, once, and the
+ * stream still on screen gets its error back.
+ *
+ * The page is an adapter: it hands in its lock, its error, its
+ * failure overlay and the switch itself.
  */
+
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 /** What the page owns for a switch. */
 export interface EpisodeSwitchPage {
@@ -40,15 +53,29 @@ export interface EpisodeSwitch {
 	unreplaced(): void;
 }
 
-/** Run the switch to `episode`. */
-export async function runEpisodeSwitch(
+/** Run the switch to `episode` (see the module notes). Never rejects. */
+export function runEpisodeSwitch(
 	episode: number,
 	body: (sw: EpisodeSwitch) => Promise<void>,
 	page: EpisodeSwitchPage
 ): Promise<void> {
 	let held = false;
+	let opened = false;
+	let told = false;
+	let restored = false;
 	let errorBefore: string | null = null;
+	// Until the switch claims the visit, nothing has been awaited: the
+	// viewer who started it is still there.
 	let here = () => true;
+	const tell = (message: string) => {
+		told = true;
+		page.showFailure(episode, message);
+	};
+	const putBack = () => {
+		if (restored) return;
+		restored = true;
+		page.putBackError(errorBefore);
+	};
 	const sw: EpisodeSwitch = {
 		hold: (claim) => {
 			here = claim;
@@ -57,17 +84,31 @@ export async function runEpisodeSwitch(
 			errorBefore = page.takeError();
 		},
 		failed: (message) => {
-			page.showFailure(episode, message);
-			page.putBackError(errorBefore);
+			tell(message);
+			putBack();
 		},
-		landed: (opened) => opened,
+		landed: (o) => (opened = o),
 		unreplaced: () => {
-			if (here()) page.putBackError(errorBefore);
+			if (here()) putBack();
 		}
 	};
-	try {
-		await body(sw);
-	} finally {
-		if (held) page.letGo();
-	}
+	// The switch is the viewer's to hear about until its player opened,
+	// or they left.
+	const theirs = () => !opened && here();
+	return settleOnThrow(
+		'player: the episode switch could not be settled',
+		async () => {
+			try {
+				await body(sw);
+			} finally {
+				if (held) page.letGo();
+			}
+		},
+		(thrown) => {
+			if (!told && theirs()) tell(page.word(thrown));
+		},
+		() => {
+			if (held && theirs()) putBack();
+		}
+	);
 }
