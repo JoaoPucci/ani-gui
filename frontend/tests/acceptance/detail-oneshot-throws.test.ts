@@ -30,8 +30,7 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
-// The step each case breaks, armed by the case: the start of a recheck's
-// lookup, and the wording of a play's failure.
+// The step each case breaks, armed by the case and consumed once.
 const broken = vi.hoisted(() => ({
 	begin: null as Error | null,
 	wording: null as Error | null,
@@ -101,7 +100,6 @@ vi.mock('$lib/download/build-args', async (importOriginal) => {
 		buildDownloadArgs: (...args: Parameters<typeof real.buildDownloadArgs>) => {
 			const thrown = broken.downloadArgs;
 			broken.downloadArgs = null;
-			broken.refresh = null;
 			if (thrown) throw thrown;
 			return real.buildDownloadArgs(...args);
 		}
@@ -167,6 +165,7 @@ beforeEach(() => {
 	broken.followed = null;
 	broken.resumeEpisode = null;
 	broken.downloadArgs = null;
+	broken.refresh = null;
 	probes = 0;
 	forgetNavigationListeners();
 	setParams({ id: KITSU_ID });
@@ -197,7 +196,10 @@ const failure = () => target.querySelector('[role="alertdialog"]');
 const tile = (n: number) =>
 	(target.querySelector(`li[data-ep-num="${n}"] button`) as HTMLButtonElement | null) ?? null;
 
-function serve(plays: 'fail' | 'open' = 'fail') {
+/** `recheck`: what a recheck's answer settles. Unconfirmed settles that
+ *  the show is listed and nothing about the episode; short confirms a
+ *  count that still hides it. */
+function serve(plays: 'fail' | 'open' = 'fail', recheck: 'unconfirmed' | 'short' = 'unconfirmed') {
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -219,15 +221,13 @@ function serve(plays: 'fail' | 'open' = 'fail') {
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			probes += 1;
-			// A recheck's answer comes back unconfirmed: it settles that the
-			// show is listed, and nothing about the episode.
 			const { bypass_cache } = (await request.json()) as { bypass_cache?: boolean };
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
 					episode_count: CACHED_COUNT,
 					extra_episodes: [],
-					episode_count_approximate: bypass_cache === true
+					episode_count_approximate: bypass_cache === true && recheck === 'unconfirmed'
 				})
 			);
 		}),
@@ -267,6 +267,26 @@ describe('detail route — a throw in an action nobody holds', () => {
 		await until(() => overlay() === null, 'the page to let go of the recheck');
 		const told = toastStore.items.filter((t) => t.message === m.detail_ep_recheck_failed());
 		expect(told).toHaveLength(1);
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+	});
+
+	it('says only that the recheck failed when writing back a still-short count throws', async () => {
+		// The still-short handler writes back before its notice, so a
+		// throwing write-back reaches the failure handler with nothing
+		// said yet. Telling first there would say both.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		serve('fail', 'short');
+		app = mount(DetailPage, { target });
+		await until(() => tile(AIRED) !== null, `the tile for episode ${AIRED}`);
+		await until(() => probes > 0, 'the page-load availability lookup');
+
+		const thrown = new Error('the refresh cannot be written');
+		broken.refresh = thrown;
+		tile(AIRED)!.click();
+
+		await until(() => logsOf(logged, thrown).length > 0, 'the throw logged');
+		await until(() => overlay() === null, 'the page to let go of the recheck');
+		expect(toastStore.items.map((t) => t.message)).toEqual([m.detail_ep_recheck_failed()]);
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 	});
 
