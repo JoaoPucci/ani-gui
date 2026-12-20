@@ -14,10 +14,11 @@
  * Play, Download and Change wait for the check to come back anyway: the
  * first two are drawn once it is, and a Play click that waited for the
  * history row goes nowhere while another check is out (Download waits
- * for neither, naming no episode); Change is shut until then. So no question is asked before then, and the book
- * holds no place: for a show with history Play reads a plain "Play",
- * busy, as it does while any answer is out. A count the check's later
- * reading changes is asked again, as any change is.
+ * for neither, naming no episode); Change is shut until then. So no
+ * question is asked before then, and the book holds no place: for a
+ * show with history Play reads a plain "Play", busy, as it does while
+ * any answer is out. A count the check's later reading changes is asked
+ * again, as any change is.
  */
 
 import type { StepsAsk } from '$lib/availability/steps';
