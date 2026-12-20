@@ -189,6 +189,7 @@
 	import { describeError, describePlayFailure } from '$lib/play/error-copy';
 	import { runEpisodeSwitch, type EpisodeSwitch } from '$lib/play/episode-switch';
 	import { runRecovery, type Recovery } from '$lib/play/recovery-settle';
+	import { launchHandoff } from '$lib/play/handoff-launch';
 	import { wordedOrPlain } from '$lib/play/play-settle';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
 	import {
@@ -3492,10 +3493,10 @@
 			document.removeEventListener('keydown', onKey);
 		};
 	});
-	async function onOpenExternal() {
-		if (!externalOpen) return;
+	function onOpenExternal(): Promise<void> {
+		if (!externalOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return;
+		if (!title || !config) return Promise.resolve();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
@@ -3506,65 +3507,59 @@
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
 		const as = playingAs;
-		// The visit it is for ($lib/play/owned-play): a failure that lands
-		// after the viewer moved on (another show, or away and back) is
-		// not shown to them, and asks the cache nothing.
-		const owner = claimPlay(
-			id,
-			() => visit,
-			() => gone
-		);
-		// Stop the embedded video, and anything that would start it
-		// again, so the user isn't watching two instances at once. The
-		// notice/launch flow continues regardless; if the external
-		// player fails to start, the user plays the embedded one again
-		// (Space, a click) and it comes back.
-		stopForHandoff();
-		externalBusy = true;
-		try {
-			const outcome = await runOwnedPlay(
-				owner,
-				() =>
-					playExternal(
-						handoffArgs({
-							title,
-							episode: ep,
-							kitsuId: as.kitsuId ?? '',
-							guessRow: as.guessRow,
-							cardRow: as.cardRow,
-							guessId: as.guessId,
-							config: { mode },
-							detail,
-							version: storedChoice(id),
-							caption: storedCaption(id)
-						})
-					),
-				// Body text is shaped by describeExternalLaunchFailure so
-				// the spawn case names the binary and the resolve-step
-				// branches reuse describePlayFailure copy.
-				async (e) => describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch))
-			);
-			if (outcome.kind === 'played') {
-				// Success surfaces as a bottom-right toast (4s auto-dismiss
-				// owned by the toast store), naming the player from
-				// cfg.external_player_kind. The window really opened, so the
-				// toast is shown whatever page the viewer is on.
+		// Nobody holds the launch's promise: $lib/play/handoff-launch
+		// settles a throw in it. The video is stopped, and anything that
+		// would start it again, so the user isn't watching two instances
+		// at once; if the external player fails to start, the user plays
+		// the embedded one again (Space, a click) and it comes back.
+		return launchHandoff('external player', {
+			// The visit it is for ($lib/play/owned-play): a failure that
+			// lands after the viewer moved on (another show, or away and
+			// back) is not shown to them, and asks the cache nothing.
+			owner: claimPlay(
+				id,
+				() => visit,
+				() => gone
+			),
+			stop: stopForHandoff,
+			setBusy: (busy) => (externalBusy = busy),
+			launch: () =>
+				playExternal(
+					handoffArgs({
+						title,
+						episode: ep,
+						kitsuId: as.kitsuId ?? '',
+						guessRow: as.guessRow,
+						cardRow: as.cardRow,
+						guessId: as.guessId,
+						config: { mode },
+						detail,
+						version: storedChoice(id),
+						caption: storedCaption(id)
+					})
+				),
+			// Body text is shaped by describeExternalLaunchFailure so the
+			// spawn case names the binary and the resolve-step branches
+			// reuse describePlayFailure copy.
+			word: async (e) => describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch)),
+			plain: (e) => describeExternalLaunchFailure(e, null),
+			// Success surfaces as a bottom-right toast (4s auto-dismiss
+			// owned by the toast store), naming the player from
+			// cfg.external_player_kind. The window really opened, so the
+			// toast is shown whatever page the viewer is on.
+			played: () =>
 				toastStore.push(
 					externalLaunchSuccessToast({
 						episode: ep,
 						kind: cfg.external_player_kind,
 						isSingleVideo: singleVideo
 					})
-				);
-			} else if (outcome.kind === 'failed') {
-				// The ErrorOverlay modal, so the user can't miss it — the
-				// player_spawn_failed case (the configured binary isn't on
-				// PATH) was easy to scroll past as an inline notice.
-				externalError = { episode: ep, message: outcome.message };
-			}
-		} finally {
-			externalBusy = false;
-		}
+				),
+			// The ErrorOverlay modal, so the user can't miss it — the
+			// player_spawn_failed case (the configured binary isn't on
+			// PATH) was easy to scroll past as an inline notice.
+			failed: (message) => (externalError = { episode: ep, message })
+		});
 	}
 
 	// Hand the currently-playing episode off to the user's locally-
@@ -3572,10 +3567,10 @@
 	// backend route is `/api/play/syncplay` and the success toast +
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
-	async function onSyncplay() {
-		if (!syncplayOpen) return;
+	function onSyncplay(): Promise<void> {
+		if (!syncplayOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return;
+		if (!title || !config) return Promise.resolve();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
@@ -3585,52 +3580,47 @@
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
 		const as = playingAs;
-		// The visit it is for ($lib/play/owned-play): a failure that lands
-		// after the viewer moved on is not shown to them.
-		const owner = claimPlay(
-			id,
-			() => visit,
-			() => gone
-		);
 		// Same handoff as the external flow: Syncplay opens its own
 		// player window, so two instances would otherwise stack audio.
-		stopForHandoff();
-		syncplayBusy = true;
-		try {
-			const outcome = await runOwnedPlay(
-				owner,
-				() =>
-					playSyncplay(
-						handoffArgs({
-							title,
-							episode: ep,
-							kitsuId: as.kitsuId ?? '',
-							guessRow: as.guessRow,
-							cardRow: as.cardRow,
-							guessId: as.guessId,
-							config: { mode },
-							detail,
-							version: storedChoice(id),
-							caption: storedCaption(id)
-						})
-					),
-				async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch))
-			);
-			if (outcome.kind === 'played') {
-				toastStore.push(syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo }));
-			} else if (outcome.kind === 'failed') {
-				// Same routing as onOpenExternal. `isSpawnFailure` drives
-				// whether the modal renders the "Get Syncplay" install link —
-				// only when the binary itself was the problem.
-				syncplayError = {
+		return launchHandoff('syncplay', {
+			// The visit it is for ($lib/play/owned-play): a failure that
+			// lands after the viewer moved on is not shown to them.
+			owner: claimPlay(
+				id,
+				() => visit,
+				() => gone
+			),
+			stop: stopForHandoff,
+			setBusy: (busy) => (syncplayBusy = busy),
+			launch: () =>
+				playSyncplay(
+					handoffArgs({
+						title,
+						episode: ep,
+						kitsuId: as.kitsuId ?? '',
+						guessRow: as.guessRow,
+						cardRow: as.cardRow,
+						guessId: as.guessId,
+						config: { mode },
+						detail,
+						version: storedChoice(id),
+						caption: storedCaption(id)
+					})
+				),
+			word: async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch)),
+			plain: (e) => describeSyncplayLaunchFailure(e, null),
+			played: () =>
+				toastStore.push(syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo })),
+			// Same routing as onOpenExternal. `isSpawnFailure` drives
+			// whether the modal renders the "Get Syncplay" install link —
+			// only when the binary itself was the problem.
+			failed: (message, error) =>
+				(syncplayError = {
 					episode: ep,
-					message: outcome.message,
-					isSpawnFailure: isSyncplaySpawnFailure(outcome.error)
-				};
-			}
-		} finally {
-			syncplayBusy = false;
-		}
+					message,
+					isSpawnFailure: isSyncplaySpawnFailure(error)
+				})
+		});
 	}
 
 	// Download flow — opens the DownloadConfirm modal. The modal lets
