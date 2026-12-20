@@ -37,9 +37,12 @@ export interface OtherAudioQuery {
 export type OtherAudioRead = (ask: OtherAudioAsk, opts?: ReadOptions) => Promise<OtherAudioAnswer>;
 
 /** How long a failure surface waits on the cache before showing its
- *  message without the answer. The lookup is a local read, so this
- *  only bounds a sidecar that stopped answering. */
-const LOOKUP_TIMEOUT_MS = 2000;
+ *  message without the answer. The lookup is a local read; the longest
+ *  it waits on is the launch's flags, three seconds at most (backend
+ *  `flags::store::SETTLE_LIMIT`), which the route reads the mode
+ *  behind. So this bounds a sidecar that stopped answering, and an
+ *  answer in the first seconds after a launch still lands. */
+const LOOKUP_TIMEOUT_MS = 5000;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 	return new Promise((resolve, reject) => {
