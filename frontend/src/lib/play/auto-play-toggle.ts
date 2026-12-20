@@ -13,6 +13,7 @@
  */
 
 import type { Config } from '$lib/api';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface AutoPlayToggleDeps {
 	/** Show `value` on the switch, and hold it as the page's setting. */
@@ -30,8 +31,13 @@ export function createAutoPlayToggle(deps: AutoPlayToggleDeps) {
 	// The value stored, as far as this page has seen.
 	let stored: boolean | undefined;
 	/** The switch pressed while it shows `current`. Settles once its
-	 *  save has landed or failed. */
-	return async (current: boolean): Promise<void> => {
+	 *  save has landed or failed. The page holds no promise of a press:
+	 *  a callback of its that throws is logged once, and it never
+	 *  rejects. */
+	return (current: boolean): Promise<void> =>
+		settleOnThrow('auto-play switch: the press could not be settled', () => pressed(current));
+
+	async function pressed(current: boolean): Promise<void> {
 		const mine = ++latest;
 		if (stored === undefined) stored = current;
 		const next = !current;
@@ -49,5 +55,5 @@ export function createAutoPlayToggle(deps: AutoPlayToggleDeps) {
 			deps.show(stored);
 			deps.failed();
 		}
-	};
+	}
 }
