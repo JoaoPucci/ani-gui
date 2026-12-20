@@ -91,18 +91,24 @@ export function followSession(
  *  known; omitted, the settle that landed stands. Not once `signal`
  *  aborted. */
 function recordAgain(unverified: boolean, deps: SessionDeps, signal: AbortSignal): void {
-	if (!deps.known) return deps.settled(unverified);
-	// Nothing holds this promise: a callback that throws as it is told
-	// is logged.
-	void deps
-		.known()
-		.then(
-			(still) => {
-				if (still && !signal.aborted) deps.settled(unverified);
-			},
-			() => {}
-		)
-		.catch((thrown) => console.error('guess session: a due record could not be asked for', thrown));
+	// Nothing holds this ask: a callback that throws, at once or as it
+	// is told, is logged, and the player still follows the session.
+	const failed = (thrown: unknown) =>
+		console.error('guess session: a due record could not be asked for', thrown);
+	try {
+		if (!deps.known) return deps.settled(unverified);
+		void deps
+			.known()
+			.then(
+				(still) => {
+					if (still && !signal.aborted) deps.settled(unverified);
+				},
+				() => {}
+			)
+			.catch(failed);
+	} catch (thrown) {
+		failed(thrown);
+	}
 }
 
 /** Note that the record the settle of `sessionId` asked for is made. */

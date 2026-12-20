@@ -74,26 +74,28 @@ export function followSettle(
 	if (settle.state === 'settled') return 'settled';
 	if (settle.state === 'ask' || settle.ticket === undefined) return 'asks';
 	let quiet: Quiet = 'holding';
+	// Nothing holds a move: the page's change that throws is logged.
 	const move = (to: Quiet) => {
 		if (signal.aborted || quiet === to || quiet === 'settled') return;
 		quiet = to;
-		deps.change(to);
+		try {
+			deps.change(to);
+		} catch (thrown) {
+			console.error('guess hold: the slip could not be moved', thrown);
+		}
 	};
 	const stop = (deps.after ?? wallClock)(HOLD_MS, () => move('asks'));
 	signal.addEventListener('abort', stop, { once: true });
 	// The guess is recorded as the show whatever moving the slip does.
 	const settled = () => {
 		if (signal.aborted || quiet === 'settled') return;
-		try {
-			move('settled');
-		} finally {
-			deps.settled();
-		}
+		move('settled');
+		deps.settled();
 	};
 	// Nothing holds this promise: a wait that rejects, or a callback that
 	// throws, is logged, and the hold, if still running, asks as it ends.
-	void deps
-		.landed([settle.ticket], signal)
+	const tickets = [settle.ticket];
+	void waitFor(() => deps.landed(tickets, signal))
 		.then(async (landed) => {
 			if (signal.aborted) return stop();
 			// Landed or not, what is known now decides: it reads the card's
@@ -105,6 +107,16 @@ export function followSettle(
 		})
 		.catch((thrown) => console.error('guess hold: the settle could not be followed', thrown));
 	return 'holding';
+}
+
+/** What `wait` returns, or a promise that rejects with what it threw
+ *  before returning one. */
+function waitFor<T>(wait: () => Promise<T>): Promise<T> {
+	try {
+		return wait();
+	} catch (thrown) {
+		return Promise.reject(thrown);
+	}
 }
 
 /** `fn` once `ms` pass on the wall clock, and what cancels it. */
