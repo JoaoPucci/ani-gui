@@ -15,7 +15,7 @@
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import { afterCheck, newerHealth, toCheck, withFlips } from './check-steps';
 import { createSwitches } from './switches';
-import { settleOnThrow } from '$lib/settle-on-throw';
+import { settledCheck, settledPresses } from './settled';
 
 // The row's words live beside the control; the page and the tests
 // read them here too.
@@ -150,20 +150,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 	async function probe(id: string): Promise<Told | null> {
 		const row = view.rows.find((r) => r.id === id);
 		if (!row || view.checking.includes(id)) return null;
-		let found: Told | null = null;
-		await settleOnThrow(
-			'sources: a check could not be settled',
-			async () => {
-				found = await probed(row);
-			},
-			() => {
-				found = { kind: 'unchecked', name: row.name };
-			},
-			() => {
-				if (view.checking.includes(id)) set({ checking: view.checking.filter((x) => x !== id) });
-			}
-		);
-		return found;
+		return settledCheck(row, probed, () => {
+			if (view.checking.includes(id)) set({ checking: view.checking.filter((x) => x !== id) });
+		});
 	}
 
 	async function probed(row: SourceRow): Promise<Told | null> {
@@ -198,14 +187,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 	}
 
 	// The page starts each with `void`, holding no promise: a throw is
-	// logged once, and nothing rejects.
+	// logged once, and nothing rejects (`./settled`).
 	return {
-		load: () => settleOnThrow('sources: the list could not be loaded', load),
-		toggle: (id: string) =>
-			settleOnThrow('sources: a switch could not be settled', () => switches.toggle(id)),
-		checkNow: (id: string) =>
-			settleOnThrow('sources: a check could not be settled', () => checkNow(id)),
-		checkOn: () => settleOnThrow('sources: "Check now" could not be settled', checkOn),
+		...settledPresses({ load, toggle: switches.toggle, checkNow, checkOn }),
 		pending: switches.pending,
 		drained: switches.drained
 	};

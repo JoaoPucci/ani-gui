@@ -1,0 +1,53 @@
+/**
+ * The settling of Settings' "Streaming sources" list
+ * (`./settings-list`): the page starts its load, each switch, a row's
+ * own check and "Check now" with `void`, holding no promise of them, so
+ * a step that throws is logged once here and nothing rejects. Split
+ * from the control for the per-file complexity bar.
+ */
+
+import type { SourceRow } from '$lib/api';
+import { settleOnThrow } from '$lib/settle-on-throw';
+import type { Told } from './settings-list';
+
+/** What the page presses, as the control runs them. */
+export interface Presses {
+	load(): Promise<void>;
+	toggle(id: string): Promise<void>;
+	checkNow(id: string): Promise<void>;
+	checkOn(): Promise<void>;
+}
+
+/** `presses`, each of which never rejects: a throw is logged once. */
+export function settledPresses(presses: Presses): Presses {
+	return {
+		load: () => settleOnThrow('sources: the list could not be loaded', presses.load),
+		toggle: (id) =>
+			settleOnThrow('sources: a switch could not be settled', () => presses.toggle(id)),
+		checkNow: (id) =>
+			settleOnThrow('sources: a check could not be settled', () => presses.checkNow(id)),
+		checkOn: () => settleOnThrow('sources: "Check now" could not be settled', presses.checkOn)
+	};
+}
+
+/** What `check` found of `row`. A step that throws ends the check all
+ *  the same, logged, `release` taking the source out of the ones being
+ *  asked, and the source could not be checked. */
+export async function settledCheck(
+	row: SourceRow,
+	check: (row: SourceRow) => Promise<Told | null>,
+	release: () => void
+): Promise<Told | null> {
+	let found: Told | null = null;
+	await settleOnThrow(
+		'sources: a check could not be settled',
+		async () => {
+			found = await check(row);
+		},
+		() => {
+			found = { kind: 'unchecked', name: row.name };
+		},
+		release
+	);
+	return found;
+}
