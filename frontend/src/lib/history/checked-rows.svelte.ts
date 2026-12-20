@@ -17,9 +17,10 @@
  * keeps its artwork and the show it names ($lib/history/look-book) —
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
- * way. A row waits for its check a bound from when it is sent, or from
- * its pill pressed before then ($lib/history/pill-read)
- * ($lib/availability/check-bound, which says what it covers): past it
+ * way. A row waits for its check a bound from when it is sent
+ * ($lib/availability/check-bound, which says what it covers), and a pill
+ * pressed before then bounds the wait from the press until the check is
+ * sent ($lib/history/pill-read): past either
  * the row is given up, and its card says it could not check, its
  * artwork kept, until the check lands. The show page bounds its own
  * lookup with the same class, its one row the lookup. The card's click
@@ -46,10 +47,15 @@ export class CheckedRows {
 	// The cancellers of the bounds still running, never rendered from.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	readonly #bounds = new Map<string, () => void>();
+	// The rows whose bound a pill's press started, its check not sent yet,
+	// never rendered from.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	readonly #pressed = new Set<string>();
 	#ended = false;
 
 	/** `after` runs a row's bound: by default, `CHECK_BOUND_MS` from
-	 *  when the row's check is sent ($lib/availability/check-bound). */
+	 *  when the row's check is sent, or its pill pressed before that
+	 *  ($lib/availability/check-bound). */
 	constructor(
 		after: AfterBound = (fn) => {
 			const timer = setTimeout(fn, CHECK_BOUND_MS);
@@ -68,9 +74,32 @@ export class CheckedRows {
 	}
 
 	/** `row` begins to wait for its check: past the bound with its check
-	 *  still out, it is given up. Once for each row. */
+	 *  still out, it is given up. Once for each row, except that a check
+	 *  sent while only a press's bound runs ({@link pressed}) is bounded
+	 *  from its send instead. */
 	start(row: string): void {
-		if (this.#ended || this.#rows.has(row) || this.#started.has(row)) return;
+		if (this.#pressed.has(row) && !this.#givenUp.has(row)) {
+			// The press's bound gives way to the check's own.
+			this.#pressed.delete(row);
+			this.#started.delete(row);
+			this.#bounds.get(row)?.();
+			this.#bounds.delete(row);
+		}
+		this.#bound(row);
+	}
+
+	/** A pill was pressed on `row`, whose wait goes on until its check
+	 *  lands: a row whose check is not sent yet is bounded from the press,
+	 *  until the check is sent ({@link start}). Nothing for a row already
+	 *  bounded or checked. */
+	pressed(row: string): void {
+		if (this.#bound(row)) this.#pressed.add(row);
+	}
+
+	// Starts `row`'s bound, unless the page has gone, its check landed or
+	// a bound already ran for it; says whether it started one.
+	#bound(row: string): boolean {
+		if (this.#ended || this.#rows.has(row) || this.#started.has(row)) return false;
 		const token = {};
 		this.#started.set(row, token);
 		const cancel = this.#after(() => {
@@ -82,12 +111,14 @@ export class CheckedRows {
 			this.#settle(row);
 		});
 		if (cancel) this.#bounds.set(row, cancel);
+		return true;
 	}
 
 	/** `row` is to be checked anew, linked to another show say: it is
 	 *  unchecked, not given up, its bound cancelled, and it is bounded
 	 *  again once its new check is sent. A wait on it goes on waiting. */
 	forget(row: string): void {
+		this.#pressed.delete(row);
 		this.#rows.delete(row);
 		this.#givenUp.delete(row);
 		this.#started.delete(row);
@@ -122,6 +153,7 @@ export class CheckedRows {
 
 	/** `row`'s check landed, given up or not: every wait on it ends. */
 	mark(row: string): void {
+		this.#pressed.delete(row);
 		this.#rows.add(row);
 		this.#givenUp.delete(row);
 		this.#bounds.get(row)?.();
