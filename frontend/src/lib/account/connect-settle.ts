@@ -14,14 +14,9 @@ import { noticeUnlessLanded, realTimers } from './landed-notice';
 import type { Provider, ProviderState } from './types';
 import type { ConnectActionDeps, ConnectActionStore } from './connect-action';
 
-/** A bridge call rejected: put the provider back, read the disk, and
- *  say the sign-in failed unless the disk shows it landed. */
-export async function settleRejected(
-	provider: Provider,
-	prev: ProviderState,
-	deps: ConnectActionDeps
-): Promise<void> {
-	restore(deps.store, provider, prev);
+/** Read the disk, and say the sign-in failed unless it shows it landed.
+ *  A keyring slow to answer does not hold the notice back. */
+export async function tellUnlessLanded(provider: Provider, deps: ConnectActionDeps): Promise<void> {
 	await noticeUnlessLanded({
 		reread: () => deps.store.reread(provider),
 		landed: () => deps.store.byProvider[provider].kind === 'connected',
@@ -30,6 +25,22 @@ export async function settleRejected(
 		waitMs: KEYRING_WAIT_MS,
 		...realTimers
 	});
+}
+
+/** A sign-in that cannot say whether it landed (a bridge call rejected,
+ *  a step threw): put the provider back where the click found it, then
+ *  learn from the disk, seeding a sign-in found there. `restored` is
+ *  told once the provider is back. */
+export async function settleUnknown(
+	provider: Provider,
+	prev: ProviderState,
+	deps: ConnectActionDeps,
+	restored: () => void = () => {}
+): Promise<void> {
+	restore(deps.store, provider, prev);
+	restored();
+	await tellUnlessLanded(provider, deps);
+	await seedIfConnected(provider, deps);
 }
 
 /**

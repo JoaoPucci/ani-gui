@@ -14,6 +14,11 @@
  * disk shows it landed. A keyring slow to answer the read does not
  * hold the notice back (`landed-notice`).
  *
+ * A step of the sign-in that throws before the provider is settled
+ * (the store taking the outcome, say, after the flow saved it) leaves the
+ * same doubt, and is settled the same way, unless a newer sign-in holds
+ * the provider by then.
+ *
  * A cancel whose bridge call rejects still cancels: the sign-in it was
  * for is abandoned and the provider put back. The abandoned sign-in
  * saves nothing from then on. A save it had already sent is learned
@@ -24,7 +29,7 @@
 import { m } from '$lib/paraglide/messages';
 import { connectAccount, type ConnectFlowDeps, type ConnectFlowResult } from './connect-flow';
 import { guarded, restore, type Attempt } from './connect-attempt';
-import { seedIfConnected, settleAbandoned, settleFailed, settleRejected } from './connect-settle';
+import { settleAbandoned, settleFailed, settleUnknown } from './connect-settle';
 import type { PersistedAccount, Provider, ProviderState } from './types';
 import { settleOnThrow } from '$lib/settle-on-throw';
 
@@ -83,11 +88,17 @@ export async function connectProvider(provider: Provider, deps: ConnectActionDep
 		saveSent: false
 	};
 	const run: SignInRun = { settled: false };
+	const threw = { unsettled: false };
 	await settleOnThrow(
 		'account: a sign-in could not be settled',
 		() => signIn(provider, deps, attempt, run),
-		() => settleThrown(provider, deps, attempt, run)
+		() => (threw.unsettled = !run.settled)
 	);
+	if (threw.unsettled) {
+		await settleOnThrow('account: a sign-in that threw could not be settled', () =>
+			settleThrown(provider, deps, attempt)
+		);
+	}
 }
 
 async function signIn(
@@ -114,12 +125,9 @@ async function signIn(
 		);
 		return;
 	}
-	if (r === null) {
-		await settleRejected(provider, attempt.prev, deps);
-		run.settled = true;
-		await seedIfConnected(provider, deps);
-		return;
-	}
+	// Settled once the provider is back: what the disk then says is told
+	// by the notice, which a throw does not repeat.
+	if (r === null) return settleUnknown(provider, attempt.prev, deps, () => (run.settled = true));
 	if (r.kind === 'connected') {
 		deps.store.setConnected(provider, r.account);
 		run.settled = true;
@@ -129,24 +137,25 @@ async function signIn(
 		return;
 	}
 	restore(deps.store, provider, attempt.prev);
-	settleFailed(provider, r, deps);
+	// Settled once the provider is back: a notice that throws is logged,
+	// not taken for a sign-in that cannot say whether it landed.
 	run.settled = true;
+	settleFailed(provider, r, deps);
 }
 
-/** A step of the sign-in threw before it settled the provider. */
-function settleThrown(
+/** A step of the sign-in threw before it settled the provider. It
+ *  cannot say whether the sign-in landed (the flow may have saved it), so
+ *  it is settled as a rejected one: put back, and told from the disk.
+ *  A newer sign-in that holds the provider owns its state and its
+ *  notices, and is left alone. */
+async function settleThrown(
 	provider: Provider,
 	deps: ConnectActionDeps,
-	attempt: Attempt,
-	run: SignInRun
-): void {
-	if (run.settled) return;
+	attempt: Attempt
+): Promise<void> {
 	if (attempts.get(provider) === attempt) attempts.delete(provider);
-	// A newer sign-in holds the provider: its `connecting` is its own.
-	if (!attempts.has(provider) && deps.store.byProvider[provider].kind === 'connecting') {
-		restore(deps.store, provider, attempt.prev);
-	}
-	deps.pushToast({ kind: 'error', message: m.account_connect_error_unknown() });
+	if (attempts.has(provider)) return;
+	await settleUnknown(provider, attempt.prev, deps);
 }
 
 /**

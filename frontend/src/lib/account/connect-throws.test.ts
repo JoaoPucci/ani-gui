@@ -3,7 +3,8 @@
 // taking the outcome, a notice, the list seeded after a sign-in) is
 // logged once and nothing rejects. A sign-in that had not settled the
 // provider leaves `connecting`, put back where the click found it, and
-// says it failed; one that settled says nothing more. A disconnect
+// says it failed unless the disk shows it landed; one that settled says
+// nothing more. A disconnect
 // that had not settled leaves its account change, in the error state a
 // failed clear sets, and says the clear failed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
