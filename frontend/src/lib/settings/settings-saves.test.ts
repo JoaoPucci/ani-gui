@@ -354,6 +354,23 @@ describe('a save the page cannot follow', () => {
 		}
 	});
 
+	it("answers a switch's save that landed though telling it threw, logged once, and tells no failure", async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page();
+			p.breaks.landed = true;
+			const saved = p.saves.saveOff(['a'], true);
+			await vi.waitFor(() => expect(p.puts).toHaveLength(1));
+			p.puts[0].release();
+			await expect(saved).resolves.toBeUndefined();
+			expect(p.stored().sources_off).toEqual(['a']);
+			expect(p.failures).toEqual([]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('logs a type change the page cannot take once, and nothing rejects', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {

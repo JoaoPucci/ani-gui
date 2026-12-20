@@ -221,3 +221,51 @@ describe('a press whose waiting cannot be drawn', () => {
 		}
 	});
 });
+
+describe('a waiting press refused as locked whose saying so throws', () => {
+	it('leaves no switch drawn as pressed, the throw logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			let rows = [
+				{ id: 'a', on: true, locked: false },
+				{ id: 'b', on: false, locked: false }
+			] as SourceRow[];
+			let stored: string[] = ['b'];
+			const saves: { off: string[]; release: () => void }[] = [];
+			const switches = createSwitches({
+				rows: () => rows,
+				draw: (next) => (rows = next),
+				nudge: () => {
+					throw new Error('the page is gone');
+				},
+				waiting: () => {},
+				saveOff: (off) =>
+					new Promise<void>((resolve) =>
+						saves.push({
+							off,
+							release: () => {
+								stored = off;
+								resolve();
+							}
+						})
+					),
+				storedOff: () => stored,
+				failed: () => {},
+				reread: async () => true
+			});
+			// b pressed on, its save out, then pressed off: that press waits.
+			void switches.toggle('b');
+			const off = switches.toggle('b');
+			await turns();
+			// The rows read after the save say b may not be switched off.
+			rows = rows.map((r) => (r.id === 'b' ? { ...r, locked: true } : r));
+			saves[0].release();
+			await off.catch(() => {});
+			await switches.drained();
+			expect(switches.flips).toEqual({});
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
