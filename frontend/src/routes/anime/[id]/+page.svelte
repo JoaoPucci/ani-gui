@@ -86,6 +86,7 @@
 		createCapGateProbe,
 		type CapGateRefresh
 	} from '$lib/detail/cap-gate-probe';
+	import { recheckEpisode } from '$lib/detail/recheck-episode';
 	import {
 		createAvailabilityWriteback,
 		type AvailabilityPatch
@@ -136,7 +137,12 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';
-	import { actOnAnswer, answerForClick, NOT_ANSWERED } from '$lib/availability/steps-click';
+	import {
+		actOnAnswer,
+		answerForClick,
+		clickTarget,
+		NOT_ANSWERED
+	} from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
@@ -504,12 +510,14 @@
 			});
 		},
 		onFailed: (_episode, refresh) => {
-			// An unconfirmed answer still settled whether the show is
-			// listed, even though it settled nothing about this episode.
-			if (refresh) applyCapGateRefresh(refresh);
+			// The page is let go of and the viewer told first, so a
+			// refresh that throws as it is applied leaves neither undone.
 			actionBusy = false;
 			actionProgress = null;
 			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
+			// An unconfirmed answer still settled whether the show is
+			// listed, even though it settled nothing about this episode.
+			if (refresh) applyCapGateRefresh(refresh);
 		},
 		// The user is on another show now. Let the page go, say
 		// nothing — a message here would be about a title they left.
@@ -575,11 +583,20 @@
 
 	/** Tile click for an episode the cap is currently hiding. */
 	function onRecheckEpisode(n: number) {
-		if (actionBusy) return;
-		actionBusy = true;
-		actions.started();
-		actionProgress = m.detail_ep_recheck_busy();
-		capGate.request(n);
+		recheckEpisode(n, {
+			isBusy: () => actionBusy,
+			hold: () => {
+				actionBusy = true;
+				actions.started();
+				actionProgress = m.detail_ep_recheck_busy();
+			},
+			request: (episode) => capGate.request(episode),
+			release: () => {
+				actionBusy = false;
+				actionProgress = null;
+			},
+			failed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		});
 	}
 
 	// Non-integer episode tags the provider has streamable (recap /
@@ -1817,13 +1834,15 @@
 	 *  `NOT_ANSWERED` when it could not be asked, and nothing for a click
 	 *  that no longer holds the page ($lib/availability/steps-click). */
 	function playTarget(control: 'play' | 'download' | 'change', holds: () => boolean) {
-		pageSteps.update(playAsks(playKnown, stepsAsk));
-		return answerForClick(
-			pageSteps.now('page')?.resume.episode,
-			() => pageSteps.when('page').then((steps) => steps?.resume.episode),
-			holds,
-			() => clickWait.begin(control)
-		);
+		return clickTarget(() => {
+			pageSteps.update(playAsks(playKnown, stepsAsk));
+			return answerForClick(
+				pageSteps.now('page')?.resume.episode,
+				() => pageSteps.when('page').then((steps) => steps?.resume.episode),
+				holds,
+				() => clickWait.begin(control)
+			);
+		});
 	}
 	/** A click that needed where Play goes, which could not be asked: it
 	 *  says so, and the next click asks again. */

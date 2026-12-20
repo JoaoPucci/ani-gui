@@ -224,3 +224,49 @@ describe('shownFrom', () => {
 		expect(shownFrom(null)).toBe(UNANSWERED);
 	});
 });
+
+describe('OfferEpisode, when a callback of the surface throws', () => {
+	// The picker's session awaits the ask as it opens and as an offer
+	// arrives, from a page that starts it with `void`: a throw names no
+	// episode, as a question that could not be asked does, and is said
+	// once. An answer to the question before is not read as this one's.
+	const boom = () => {
+		throw new Error('the page could not take it');
+	};
+
+	it('names no episode, asks nothing more, and says why once', async () => {
+		for (const make of [
+			(ask: (a: StepsAsk[]) => Promise<Steps[]>) => new OfferEpisode(ask, boom),
+			(ask: (a: StepsAsk[]) => Promise<Steps[]>) => new OfferEpisode(ask, undefined, boom)
+		]) {
+			const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const episode = make(ask);
+				await expect(episode.ask(offer(28))).resolves.toBeUndefined();
+				expect(ask).not.toHaveBeenCalled();
+				expect(episode.now(null)).toBeUndefined();
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		}
+	});
+
+	it('reads no answer to the question before as this one', async () => {
+		let breaks = false;
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask, undefined, () => (breaks ? boom() : false));
+		await episode.ask(offer(28));
+		expect(episode.now(null)).toBe(5);
+		breaks = true;
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await episode.ask(offer(12));
+			expect(episode.now(null)).toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});

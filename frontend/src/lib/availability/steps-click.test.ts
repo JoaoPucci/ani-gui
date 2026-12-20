@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { actOnAnswer, answerForClick, NOT_ANSWERED } from './steps-click';
+import { actOnAnswer, answerForClick, clickTarget, NOT_ANSWERED } from './steps-click';
 
 /** A wait the case watches: how many began, and how many ended. */
 function watched() {
@@ -145,5 +145,139 @@ describe('actOnAnswer', () => {
 		await actOnAnswer(Promise.resolve(null), act, unanswered);
 		expect(act.mock.calls).toEqual([[8]]);
 		expect(unanswered).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a click whose callbacks throw', () => {
+	// Home's pill and the show page's Change start these with `void`, and
+	// Play and Download from a click handler: nothing may escape. A click
+	// whose action throws is said to be unanswered instead, and each
+	// throw is logged once.
+	const boom = () => {
+		throw new Error('the page could not take it');
+	};
+	async function logs(run: () => unknown): Promise<unknown[][]> {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await run();
+			return logged.mock.calls;
+		} finally {
+			logged.mockRestore();
+		}
+	}
+
+	it('says it is unanswered when acting on an answer throws, in its turn or once it lands', async () => {
+		for (const answer of [4, Promise.resolve(4)]) {
+			const unanswered = vi.fn();
+			const calls = await logs(async () => {
+				await expect(
+					Promise.resolve(actOnAnswer(answer, boom, unanswered))
+				).resolves.toBeUndefined();
+			});
+			expect(unanswered).toHaveBeenCalledTimes(1);
+			expect(calls).toHaveLength(1);
+		}
+	});
+
+	it('says every throw on one line when saying it is unanswered throws too', async () => {
+		const calls = await logs(() => actOnAnswer(4, boom, boom));
+		expect(calls).toHaveLength(1);
+		expect(calls[0]).toHaveLength(3);
+	});
+
+	it('settles, said once, when saying it is unanswered throws', async () => {
+		for (const answer of [NOT_ANSWERED, Promise.resolve(NOT_ANSWERED)] as const) {
+			const act = vi.fn();
+			const calls = await logs(async () => {
+				await expect(
+					Promise.resolve(actOnAnswer<number>(answer, act, boom))
+				).resolves.toBeUndefined();
+			});
+			expect(act).not.toHaveBeenCalled();
+			expect(calls).toHaveLength(1);
+		}
+	});
+
+	it('acts on nothing, said once, for an answer that rejects', async () => {
+		const act = vi.fn();
+		const unanswered = vi.fn();
+		const calls = await logs(async () => {
+			await expect(
+				actOnAnswer<number>(Promise.reject(new Error('lost')), act, unanswered)
+			).resolves.toBeUndefined();
+		});
+		expect(act).not.toHaveBeenCalled();
+		expect(unanswered).not.toHaveBeenCalled();
+		expect(calls).toHaveLength(1);
+	});
+
+	it('still answers, said once, when marking the click busy throws', async () => {
+		let answer: unknown;
+		const calls = await logs(async () => {
+			answer = await answerForClick<number>(
+				undefined,
+				async () => 7,
+				() => true,
+				boom
+			);
+		});
+		expect(answer).toBe(7);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('still answers, said once, when ending the busy look throws', async () => {
+		let answer: unknown;
+		const calls = await logs(async () => {
+			answer = await answerForClick<number>(
+				undefined,
+				async () => 7,
+				() => true,
+				() => boom
+			);
+		});
+		expect(answer).toBe(7);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('gives nothing, said once, when asking whether the click still holds the page throws', async () => {
+		let answer: unknown = 'unset';
+		const calls = await logs(async () => {
+			answer = await answerForClick<number>(undefined, async () => 7, boom);
+		});
+		expect(answer).toBeNull();
+		expect(calls).toHaveLength(1);
+	});
+
+	it('reads an ask that throws before it is sent as one that failed, said once', async () => {
+		let answer: unknown;
+		const calls = await logs(async () => {
+			answer = await answerForClick<number>(undefined, boom, () => true);
+		});
+		expect(answer).toBe(NOT_ANSWERED);
+		expect(calls).toHaveLength(1);
+	});
+});
+
+describe('clickTarget', () => {
+	// The show page works out what Play, Download and Change act on from
+	// the page (the steps book handed its asks) before answerForClick's
+	// own guards: a throw there is the click going unanswered.
+	it('is what the page worked out', async () => {
+		expect(clickTarget(() => 4)).toBe(4);
+		await expect(clickTarget(() => Promise.resolve(5))).resolves.toBe(5);
+	});
+
+	it('is unanswered, said once, when working it out throws', () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			expect(
+				clickTarget<number>(() => {
+					throw new Error('the page could not take it');
+				})
+			).toBe(NOT_ANSWERED);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 });

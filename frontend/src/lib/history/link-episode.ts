@@ -56,10 +56,20 @@ export class OfferEpisode {
 	 *  left part-way, as the card asks it — settling once that is
 	 *  answered. */
 	ask(offer: LinkOffer | null): Promise<void> {
-		if (offer) {
-			const show = offer.current.id;
-			const last = parseHistoryEpisode(offer.entry.ep_no);
-			this.#steps.update({
+		if (offer) this.#steps.update(this.#question(offer));
+		return this.#steps.settled();
+	}
+
+	/** The question for `offer`. A surface callback that throws asks
+	 *  nothing, so the picker names no episode, as when the question
+	 *  could not be asked, and nothing of the question before is read as
+	 *  this one's; it is logged, since the session's callers catch
+	 *  nothing. */
+	#question(offer: LinkOffer): Record<string, StepsAsk> {
+		const show = offer.current.id;
+		const last = parseHistoryEpisode(offer.entry.ep_no);
+		try {
+			return {
 				offer: {
 					cap: offer.current.episode_count,
 					last_watched: last,
@@ -67,9 +77,11 @@ export class OfferEpisode {
 					kitsu_id: show,
 					...this.#stepsAs?.(show)
 				}
-			});
+			};
+		} catch (thrown) {
+			console.error("link-episode: where the card's Continue goes could not be asked", thrown);
+			return {};
 		}
-		return this.#steps.settled();
 	}
 
 	/** The episode the picker names: `shown`, the one the surface named,

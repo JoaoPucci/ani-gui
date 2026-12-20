@@ -53,7 +53,8 @@ function harness(linked: () => KitsuAnimeRef | null = () => null) {
 		checked: vi.fn((row: string, m: KitsuAnimeRef | null) =>
 			events.push(`checked ${row} ${m?.id ?? null}`)
 		),
-		current: vi.fn((_row: string, m: KitsuAnimeRef | null) => (linked() ?? current) === m)
+		current: vi.fn((_row: string, m: KitsuAnimeRef | null) => (linked() ?? current) === m),
+		failed: vi.fn((row: string) => events.push(`failed ${row}`))
 	} satisfies LinkedCheckDeps;
 	return {
 		deps,
@@ -124,6 +125,144 @@ describe('makeLinkedCheck', () => {
 		expect(h.events[2]).toBe('fetch sub');
 		h.answer(null);
 		await done;
+	});
+
+	describe('a callback that throws', () => {
+		// Home starts the check with `void`: nothing may escape it. A row
+		// still linked to the show is given up, so its card says it could
+		// not check rather than stay drawn as checking, and the throw is
+		// said once.
+		const boom = () => {
+			throw new Error('the page could not take it');
+		};
+		async function logs(run: () => Promise<void>): Promise<number> {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				await expect(run()).resolves.toBeUndefined();
+				return logged.mock.calls.length;
+			} finally {
+				logged.mockRestore();
+			}
+		}
+
+		it('gives the row up when taking it back to unchecked throws', async () => {
+			const m = show('1');
+			const h = harness(() => m);
+			h.deps.forget.mockImplementationOnce(boom);
+			expect(await logs(() => makeLinkedCheck(h.deps)('row', m))).toBe(1);
+			expect(h.events).toEqual(['failed row']);
+			expect(h.deps.fetch).not.toHaveBeenCalled();
+		});
+
+		it('gives the row up when drawing it as the linked show throws', async () => {
+			const m = show('1');
+			const h = harness(() => m);
+			h.deps.publish.mockImplementationOnce(boom);
+			expect(await logs(() => makeLinkedCheck(h.deps)('row', m))).toBe(1);
+			expect(h.events).toEqual(['forget row', 'failed row']);
+		});
+
+		it('gives a row linked to no show up when checking it throws', async () => {
+			const h = harness(() => null);
+			h.deps.checked.mockImplementationOnce(boom);
+			expect(await logs(() => makeLinkedCheck(h.deps)('row', null))).toBe(1);
+			expect(h.events).toEqual(['forget row', 'publish row null null true', 'failed row']);
+		});
+
+		it("probes in the Settings audio when reading the show's own throws, said once", async () => {
+			const h = harness();
+			h.deps.mode.mockImplementationOnce(boom);
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const done = makeLinkedCheck(h.deps)('row', show('7'));
+				await flush();
+				expect(h.events[2]).toBe('fetch sub');
+				h.answer({ episode_count: 10 });
+				await done;
+				expect(h.events.slice(4)).toEqual(['publish row 7 10 false', 'checked row 7']);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+
+		it('checks the row at the count it drew when the probe throws before it is sent, said once', async () => {
+			const h = harness();
+			h.deps.fetch.mockImplementationOnce(boom);
+			expect(await logs(() => makeLinkedCheck(h.deps)('row', show('1')))).toBe(1);
+			expect(h.events.slice(2)).toEqual(['checked row 1']);
+		});
+
+		it('gives the row up while its probe is out when saying it was sent throws, and checks it once it lands', async () => {
+			const h = harness();
+			h.deps.sent.mockImplementationOnce(boom);
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const done = makeLinkedCheck(h.deps)('row', show('1'));
+				await flush();
+				// No bound runs for a check never marked sent: given up now.
+				expect(h.events.slice(2)).toEqual(['fetch sub', 'failed row']);
+				h.answer({ episode_count: 10 });
+				await expect(done).resolves.toBeUndefined();
+				expect(h.events.slice(4)).toEqual(['publish row 1 10 false', 'checked row 1']);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+
+		it('gives the row up when asking whether it is still linked throws', async () => {
+			const h = harness();
+			// Answered once, as the probe is sent; it throws after the probe.
+			h.deps.current.mockImplementationOnce(() => true).mockImplementation(boom);
+			const done = makeLinkedCheck(h.deps)('row', show('1'));
+			await flush();
+			h.answer({ episode_count: 10 });
+			expect(await logs(() => done)).toBe(1);
+			expect(h.events.slice(2)).toEqual(['fetch sub', 'sent row', 'failed row']);
+		});
+
+		it('gives the row up when drawing its count or checking it throws', async () => {
+			for (const breaks of ['publish', 'checked'] as const) {
+				const h = harness();
+				const done = makeLinkedCheck(h.deps)('row', show('1'));
+				await flush();
+				h.deps[breaks].mockImplementationOnce(boom);
+				h.answer({ episode_count: 10 });
+				expect(await logs(() => done)).toBe(1);
+				expect(h.events.at(-1)).toBe('failed row');
+			}
+		});
+
+		it('gives up no row linked to another show since, nor any once the page has gone', async () => {
+			const elsewhere = show('2');
+			const relinked = harness(() => elsewhere);
+			relinked.deps.forget.mockImplementationOnce(boom);
+			expect(await logs(() => makeLinkedCheck(relinked.deps)('row', show('1')))).toBe(1);
+			expect(relinked.deps.failed).not.toHaveBeenCalled();
+
+			const m = show('1');
+			const left = harness(() => m);
+			left.controller.abort();
+			left.deps.forget.mockImplementationOnce(boom);
+			expect(await logs(() => makeLinkedCheck(left.deps)('row', m))).toBe(1);
+			expect(left.deps.failed).not.toHaveBeenCalled();
+		});
+
+		it('says every throw on the one line when giving the row up throws too', async () => {
+			const m = show('1');
+			const h = harness(() => m);
+			h.deps.forget.mockImplementationOnce(boom);
+			h.deps.failed.mockImplementationOnce(boom);
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				await expect(makeLinkedCheck(h.deps)('row', m)).resolves.toBeUndefined();
+				expect(logged).toHaveBeenCalledTimes(1);
+				expect(logged.mock.calls[0]).toHaveLength(3);
+			} finally {
+				logged.mockRestore();
+			}
+		});
 	});
 
 	it('checks a row linked to no show at once, probing nothing', async () => {
