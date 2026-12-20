@@ -96,7 +96,8 @@ function useHandlers(
 	other: CacheAnswer | 'fails',
 	probeAvailable = false,
 	subtype: string | null = null,
-	unsettled?: UnsettledReason
+	unsettled?: UnsettledReason,
+	otherAfterMs = 0
 ): Asked {
 	const asked: Asked = { batch: [], probeModes: [], warms: 0 };
 	server.use(
@@ -139,6 +140,7 @@ function useHandlers(
 					cached: {},
 					playable_episode_counts: {}
 				});
+			if (otherAfterMs > 0) await new Promise((r) => setTimeout(r, otherAfterMs));
 			if (other === 'fails') return new HttpResponse(null, { status: 500 });
 			return HttpResponse.json<AvailabilityBatchResponse>(other);
 		}),
@@ -210,6 +212,23 @@ describe('detail — the unavailable notice and the other audio', () => {
 			expect(asked.warms, 'nothing warms the cache for the notice').toBe(0);
 		});
 	}
+});
+
+describe('detail — the other audio answered in the first seconds after a launch', () => {
+	it("names the other audio when its answer waited out the launch's flags", async () => {
+		// The backend reads the other audio in the launch's mode, which
+		// waits up to three seconds for the flags to be decided
+		// (backend/src/flags/store.rs SETTLE_LIMIT): an answer given just
+		// past that is still the one the notice names.
+		const LAUNCH_FLAGS_WAIT_MS = 3000;
+		useHandlers('dub', HAS, false, null, undefined, LAUNCH_FLAGS_WAIT_MS + 500);
+		app = mount(DetailPage, { target });
+		await until(() => notice() !== null, 'the unavailable notice');
+		await until(
+			() => (notice() ?? '').includes(m.detail_unavailable_in_dub_message()),
+			'the notice to name the other audio'
+		);
+	});
 });
 
 describe('detail — a title the provider refused by name', () => {
