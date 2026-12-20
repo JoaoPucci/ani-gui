@@ -10,7 +10,7 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
@@ -42,9 +42,10 @@
 		thisRange?: string | null;
 		/** The episodes the dialog may offer are being checked again: the
 		 *  show page's check of an audio its late Settings turned it to.
-		 *  All and Range then name no count, and Start download waits, as
-		 *  while Range's own opening range is out; the count that check
-		 *  brings could take back one named before it. */
+		 *  All and Range then name no count, Range's inputs hold nothing
+		 *  and take nothing, and Start download waits, as while Range's
+		 *  own opening range is out; the count that check brings could
+		 *  take back one named before it. Range asks afresh once it is in. */
 		countPending?: boolean;
 		onClose: () => void;
 	}
@@ -79,7 +80,9 @@
 	// nothing and Start download waits: a range shown then could be taken
 	// back by the answer.
 	const seed = rangeSeed({
-		inRange: () => mode === 'range',
+		// No answer is written while the episodes offered are being checked
+		// again: Range asks afresh once they are in.
+		inRange: () => mode === 'range' && !countPending,
 		apply: (range) => {
 			startEp = range.start;
 			endEp = range.end;
@@ -148,6 +151,22 @@
 	// written only in Range, and every way back into Range asks afresh.
 	$effect(() => {
 		if (mode !== 'range') seed.drop();
+	});
+	// The episodes offered being checked again (`countPending`): Range
+	// lets go of what it holds, and asks afresh once they are in. Only a
+	// change of it acts, and only in Range of an open dialog.
+	let pendingBefore = false;
+	$effect(() => {
+		const pending = countPending;
+		untrack(() => {
+			if (pending === pendingBefore) return;
+			pendingBefore = pending;
+			if (!open || mode !== 'range') return;
+			if (!pending) return seed.ask(maxEpisode);
+			seed.drop();
+			startEp = null;
+			endEp = null;
+		});
 	});
 	onDestroy(() => seed.drop());
 
@@ -332,7 +351,7 @@
 								onclick={() => maxEpisode && (mode = 'all')}
 							>
 								{m.download_mode_all()}
-								{#if maxEpisode}
+								{#if maxEpisode && !countPending}
 									<span class="dl-mode-num">{maxEpisode}</span>
 								{/if}
 							</button>
@@ -358,7 +377,7 @@
 								onclick={() => maxEpisode && (mode = 'all')}
 							>
 								{m.download_mode_all()}
-								{#if maxEpisode}
+								{#if maxEpisode && !countPending}
 									<span class="dl-mode-num">{maxEpisode}</span>
 								{/if}
 							</button>
@@ -399,6 +418,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
+							disabled={countPending}
 							oninput={seed.typed}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
@@ -411,11 +431,14 @@
 							min={Math.floor(Number(startEp))}
 							max={rangeMax}
 							bind:value={endEp}
+							disabled={countPending}
 							oninput={seed.typed}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
-						{#if maxEpisode}
+						{#if countPending}
+							<!-- No count while the episodes offered are checked again. -->
+						{:else if maxEpisode}
 							<span class="dl-range-total">
 								{m.download_range_of({ total: maxEpisode })}
 								{#if hasGap && announcedEpisode != null}
