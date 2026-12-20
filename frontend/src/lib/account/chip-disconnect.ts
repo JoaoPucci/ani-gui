@@ -19,6 +19,8 @@ import type { DisconnectFlowDeps, DisconnectResult } from './connect-flow';
 import type { Provider, ProviderState } from './types';
 import { KEYRING_WAIT_MS } from './keyring-wait';
 import { noticeUnlessLanded, realTimers } from './landed-notice';
+import { m } from '$lib/paraglide/messages';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ChipDisconnectDeps extends DisconnectFlowDeps {
 	disconnectAccount: (
@@ -43,11 +45,41 @@ export interface ChipDisconnectCallbacks {
 	stateOf(provider: Provider): ProviderState;
 }
 
+/**
+ * Disconnect `provider`. The chip and the page start it from a click
+ * and hold no promise of it: a step that throws is logged, and a
+ * disconnect that had not settled the provider leaves its account
+ * change in the error state a failed clear sets, and says the clear
+ * failed. The words are the page's own (the same messages its
+ * callbacks hand over), taken here in case handing them over is what
+ * threw.
+ */
 export async function handleChipDisconnect(
 	provider: Provider,
 	prev: ProviderState,
 	deps: ChipDisconnectDeps,
 	cb: ChipDisconnectCallbacks
+): Promise<void> {
+	const run = { settled: false };
+	await settleOnThrow(
+		'account: a disconnect could not be settled',
+		() => disconnect(provider, prev, deps, cb, run),
+		() => {
+			if (!run.settled) cb.setError(provider, m.account_connect_error_unknown());
+		},
+		() => {
+			if (!run.settled)
+				cb.pushToast({ kind: 'error', message: m.account_disconnect_error_token_clear() });
+		}
+	);
+}
+
+async function disconnect(
+	provider: Provider,
+	prev: ProviderState,
+	deps: ChipDisconnectDeps,
+	cb: ChipDisconnectCallbacks,
+	run: { settled: boolean }
 ): Promise<void> {
 	let r: DisconnectResult;
 	try {
@@ -58,14 +90,18 @@ export async function handleChipDisconnect(
 			dropProviderCache: deps.dropProviderCache
 		});
 	} catch {
-		return settleRejected(provider, cb);
+		await settleRejected(provider, cb);
+		run.settled = true;
+		return;
 	}
 	if (r.kind === 'token_clear_failed') {
 		cb.setError(provider, cb.unknownErrorMessage());
 		cb.pushToast({ kind: 'error', message: cb.tokenClearFailedMessage() });
+		run.settled = true;
 		return;
 	}
 	cb.setDisconnected(provider);
+	run.settled = true;
 }
 
 /** The clear's bridge call rejected: leave the change in the error
