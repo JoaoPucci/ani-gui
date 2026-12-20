@@ -815,7 +815,13 @@
 			land: (landing) => {
 				rawWindowed = landing.rows;
 				episodesPage = landing.page;
-				episodesError = landing.failed ? describeError(landing.reason) : null;
+				episodesError = landing.failed
+					? describedOr(
+							'show page: a failed episode page could not be worded',
+							describeError,
+							landing.reason
+						)
+					: null;
 			},
 			warm: prefetchAdjacent
 		});
