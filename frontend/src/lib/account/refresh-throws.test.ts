@@ -6,7 +6,7 @@
 // a renewal that failed, and is said as one.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { refreshExpiredAccounts, type RefreshExpiredDeps } from './refresh-flow';
+import { refreshExpiredAccounts, type RefreshExpiredDeps } from './refresh-expired';
 import type { Provider, ProviderState } from './types';
 import type { RenewalFailure } from './renewal-failure';
 
