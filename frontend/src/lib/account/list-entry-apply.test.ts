@@ -88,6 +88,19 @@ describe('applyReadOutcome', () => {
 		expect(did).toEqual(['failed']);
 	});
 
+	it('changes nothing more for a quiet read whose answer throws', async () => {
+		quiet();
+		const did: string[] = [];
+		const s: EntryReadSink = {
+			answered: () => {
+				throw new Error('the entry cannot be shown');
+			},
+			failed: () => did.push('failed')
+		};
+		await applyReadOutcome({ kind: 'ok', entry: null }, true, s);
+		expect(did).toEqual([]);
+	});
+
 	it('never rejects, and a loud read always leaves loading', async () => {
 		await fc.assert(
 			fc.asyncProperty(fc.boolean(), fc.boolean(), async (quietRead, wordingThrows) => {
