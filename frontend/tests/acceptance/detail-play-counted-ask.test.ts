@@ -45,6 +45,7 @@ import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
+import { downloadStore } from '../../src/lib/download/store.svelte';
 
 import type {
 	AvailabilityResponse,
@@ -477,6 +478,31 @@ for (const on of [false, true]) {
 			// and says nothing failed.
 			expect(toastStore.items.slice(before).map((t) => t.message)).toEqual([]);
 			expect(vi.mocked(goto)).not.toHaveBeenCalled();
+			late.end();
+		});
+
+		it('downloads in the audio the Settings name, though the dialog opened before they landed', async () => {
+			// The dialog opens at once, in the audio the page reads before its
+			// Settings land; once they turn the page to dub, what it starts is
+			// the dub, as the page now reads.
+			switchState(on, 'audio-download-sent');
+			const late = serveLateDub(on);
+			app = mount(DetailPage, { target });
+			await late.ready();
+			downloadButton()!.click();
+			await tick();
+			expect(target.querySelector('[role="dialog"]')).not.toBeNull();
+			await late.changeAudio();
+			const before = downloadStore.items.length;
+			const confirm = () =>
+				Array.from(target.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) =>
+					words(b).includes(m.download_button_confirm())
+				) ?? null;
+			await until(() => confirm()?.disabled === false, 'Start download to enable');
+			confirm()!.click();
+			await until(() => downloadStore.items.length > before, 'the download');
+			expect(downloadStore.items.at(-1)!.mode).toBe('dub');
+			for (const item of [...downloadStore.items]) downloadStore.cancel(item.id);
 			late.end();
 		});
 
