@@ -83,9 +83,9 @@ export function makeKeptFetchAvailability(
 	};
 }
 
-/** Hand `answer` to `keep`. Home's retry and its first pass run with
- *  nobody to catch for them: a keep that throws is logged, and the
- *  answer still goes to the caller, since its count came back. */
+/** Hand `answer` to `keep`. Home's callers read a rejected fetch as a
+ *  check with no answer, so a keep that throws would drop a count that
+ *  came back: it is logged, and the answer still goes to the caller. */
 function kept(
 	keep: (kitsuId: string, answer: AvailabilityResponse) => void,
 	kitsuId: string,

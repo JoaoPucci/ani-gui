@@ -200,9 +200,9 @@ describe('makeKeptFetchAvailability', () => {
 	});
 
 	it('hands the answer on, saying why once, when keeping it throws', async () => {
-		// The retry on Home and its first pass run with nobody to catch
-		// for them: an answer that came back is still the count the row
-		// asked for, whether or not the page could keep what it said.
+		// Home's callers read a rejected fetch as a check with no answer:
+		// an answer that came back is still the count the row asked for,
+		// whether or not the page could keep what it said.
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const answer = availabilityAnswer({ available: true, episode_count: 4 });

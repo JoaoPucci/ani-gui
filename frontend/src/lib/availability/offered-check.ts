@@ -67,8 +67,8 @@ export async function checkOffered(
 }
 
 /** Tell the page the read once more is over. A page that cannot take
- *  it has nothing more coming: the answer it was given stands, and the
- *  throw is logged, since nobody waits on this to catch it. */
+ *  it has nothing more coming: the throw is logged, so it neither
+ *  escapes the detached read nor costs the caller its answer. */
 function endSafely(end: (() => void) | undefined): void {
 	try {
 		end?.();
