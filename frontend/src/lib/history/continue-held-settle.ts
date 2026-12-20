@@ -16,6 +16,8 @@ export interface HeldRun {
 	idle: boolean;
 	/** The viewer was told it could not be checked. */
 	told: boolean;
+	/** The check came back: the viewer may have moved on since the click. */
+	answered: boolean;
 }
 
 /** The answer `deps.ask` gives, or null for a check that failed: one
@@ -61,8 +63,21 @@ export function couldNotCheck(deps: CheckHeldDeps, run: HeldRun): void {
 export function settleThrown(deps: CheckHeldDeps, run: HeldRun, thrown: unknown): void {
 	const also: unknown[] = [];
 	if (!run.idle) attempt(() => idle(deps, run), also);
-	if (!run.told) attempt(() => couldNotCheck(deps, run), also);
+	// Once the check came back, only a viewer still there is told: the
+	// notice is global. One whose presence cannot be read is taken as gone.
+	if (!run.told && (!run.answered || here(deps, also))) {
+		attempt(() => couldNotCheck(deps, run), also);
+	}
 	console.error('continue-held: the card could not be checked again', thrown, ...also);
+}
+
+function here(deps: CheckHeldDeps, thrown: unknown[]): boolean {
+	try {
+		return deps.isCurrent?.() !== false;
+	} catch (again) {
+		thrown.push(again);
+		return false;
+	}
 }
 
 function attempt(step: () => void, thrown: unknown[]): void {

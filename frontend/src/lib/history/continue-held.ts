@@ -136,7 +136,7 @@ export interface CheckHeldDeps {
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
 	// Started with `void` on Home: a callback that throws settles the
 	// check as one that could not be made ($lib/history/continue-held-settle).
-	const run: HeldRun = { idle: false, told: false };
+	const run: HeldRun = { idle: false, told: false, answered: false };
 	try {
 		return await checkOnce(episode, deps, run);
 	} catch (thrown) {
@@ -148,6 +148,7 @@ export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Prom
 async function checkOnce(episode: number, deps: CheckHeldDeps, run: HeldRun): Promise<boolean> {
 	deps.onBusy(true);
 	const got = await asked(deps.ask);
+	run.answered = true;
 	const answer = got !== null && establishesNothing(got) ? null : got;
 	idle(deps, run);
 	if (!stillCurrent(deps)) return false;
