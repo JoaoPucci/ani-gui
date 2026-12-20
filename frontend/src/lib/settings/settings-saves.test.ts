@@ -37,6 +37,8 @@ function page(
 	const failures: ErrorAction[] = [];
 	const reloads: string[] = [];
 	let kindAnswer: (command: string) => void = () => {};
+	// What of the page's own the case breaks, once set.
+	const breaks = { landed: false, write: false };
 	const save = (change: (stored: Config) => Config, hooks?: WriteHooks) =>
 		changeInTurn(
 			chain,
@@ -57,8 +59,14 @@ function page(
 		);
 	const saves = createSettingsSaves({
 		read: () => cfg,
-		write: (next) => (cfg = next),
-		landed: (sent, actions) => landed.push({ sent, actions }),
+		write: (next) => {
+			if (breaks.write) throw new Error('the page is gone');
+			cfg = next;
+		},
+		landed: (sent, actions) => {
+			if (breaks.landed) throw new Error('the page is gone');
+			landed.push({ sent, actions });
+		},
 		failed: (action) => {
 			// `untold`: a page gone mid-render, whose error block cannot be
 			// drawn.
@@ -79,6 +87,7 @@ function page(
 	});
 	return {
 		saves,
+		breaks,
 		puts,
 		landed,
 		failures,
@@ -319,6 +328,40 @@ describe('a failed save the page cannot be told of', () => {
 			p.saves.setKind('vlc');
 			await tick();
 			p.answerKind(undefined as unknown as string);
+			await tick();
+			await tick();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
+
+describe('a save the page cannot follow', () => {
+	it('answers a change that landed though telling it threw, logged once, and tells no failure', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page();
+			p.breaks.landed = true;
+			const saved = p.saves.persist(settings({ auto_play_next: true }));
+			await vi.waitFor(() => expect(p.puts).toHaveLength(1));
+			p.puts[0].release();
+			await expect(saved).resolves.toBe(true);
+			expect(p.failures).toEqual([]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs a type change the page cannot take once, and nothing rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page();
+			p.saves.setKind('vlc');
+			await tick();
+			p.breaks.write = true;
+			p.answerKind('vlc');
 			await tick();
 			await tick();
 			expect(logged).toHaveBeenCalledTimes(1);
