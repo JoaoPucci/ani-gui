@@ -5,8 +5,12 @@
  * gone, or once the viewer started something else since
  * (`pageActions`). Known at once, it is the click's in its own turn, as
  * before. A click on the show page or Home reads its answer through
- * $lib/availability/steps-click, which says when it could not be had.
+ * $lib/availability/steps-click, which says when it could not be had;
+ * the player's steps read theirs through {@link actWhenHeld}, which
+ * settles them the same way.
  */
+
+import { actOnAnswer, answerForClick, clickTarget } from '$lib/availability/steps-click';
 
 /** What a page reads to tell whether a click still holds it. */
 export interface PageHold {
@@ -71,7 +75,14 @@ export function pageActions(page: PageHold): PageActions {
 /** Act on `known` at once, in this turn. Without it, a click made now
  *  (`click`, from {@link pageActions}) acts on what `later` answers,
  *  only while that click still holds the page, `waiting` begun until
- *  then (the control shows it is busy) and ended before it acts. */
+ *  then (the control shows it is busy) and ended before it acts.
+ *
+ *  Started from a click nothing catches, it settles as the show page's
+ *  clicks do ($lib/availability/steps-click): each throw is logged once
+ *  and nothing escapes; an ask that throws or rejects is acted on as no
+ *  answer, an `act` that throws acts again on no answer, so the press
+ *  says it could not check, and a hold that cannot be read acts on
+ *  nothing. */
 export function actWhenHeld<T>(
 	known: T | undefined,
 	later: () => Promise<T | undefined>,
@@ -79,11 +90,32 @@ export function actWhenHeld<T>(
 	act: (value: T | undefined) => void,
 	waiting?: () => () => void
 ): void {
-	if (known !== undefined) return act(known);
-	const holds = click();
-	const end = waiting?.();
-	void later().then((value) => {
-		end?.();
-		if (holds()) act(value);
+	let holds: () => boolean = () => true;
+	const answer = clickTarget(() => {
+		if (known !== undefined) return known;
+		holds = click();
+		return answerForClick(known, later, holds, waiting);
 	});
+	// Whether the click holds is read again as it acts: two waiting on
+	// one answer (a step and auto-play) each read it in their own turn,
+	// so the one that acts first passes the other over. A click that
+	// began to act, and threw, held: it says it could not check.
+	let acting = false;
+	const held = (value: T | undefined) => {
+		if (!acting && !stillHolds(holds)) return;
+		acting = true;
+		act(value);
+	};
+	void actOnAnswer(answer, held, () => held(undefined));
+}
+
+/** Whether `holds`; not, logged, when that cannot be read: acting on a
+ *  page the click may have left is the worse. */
+function stillHolds(holds: () => boolean): boolean {
+	try {
+		return holds();
+	} catch (thrown) {
+		console.error('held: whether the click still holds the page could not be read', thrown);
+		return false;
+	}
 }
