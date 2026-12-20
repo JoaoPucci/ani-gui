@@ -821,6 +821,85 @@ describe('loadContinueWatchingState, a callback that throws', () => {
 		});
 	}
 
+	// A card waits for its row's check before it names an episode
+	// ($lib/history/checked-rows.svelte): a row whose probe threw before
+	// its check was said to land would leave its card waiting, with no
+	// bound running when the throw came before the check was sent.
+	for (const step of ['shouldProbe', 'modeFor', 'onRowReady', 'onRowChecked'] as const) {
+		it(`gives up the row whose ${step} throws, once, and checks the others`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const failed: string[] = [];
+			const checked: string[] = [];
+			const deps: ContinueWatchingLoaderDeps = {
+				resolveMatch: matchOf,
+				fetchAvailability: async () => ({ episode_count: 12 }),
+				getMode: subMode,
+				shouldProbe: (id) => {
+					if (step === 'shouldProbe' && id === broken.id) throw boom;
+					return true;
+				},
+				modeFor: (kitsuId, fallback) => {
+					if (step === 'modeFor' && kitsuId === 'k-broken') throw boom;
+					return fallback;
+				},
+				onRowReady: (id, _match, count) => {
+					if (step === 'onRowReady' && id === broken.id && count !== null) throw boom;
+				},
+				onRowChecked: (id) => {
+					if (step === 'onRowChecked' && id === broken.id) throw boom;
+					checked.push(id);
+				},
+				onRowFailed: (id) => failed.push(id)
+			};
+			await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+			expect(failed).toEqual([broken.id]);
+			expect(checked).toEqual([fine.id]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		});
+	}
+
+	it('logs a give-up that throws on the line of the throw it follows', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const again = new Error('again');
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			modeFor: (kitsuId, fallback) => {
+				if (kitsuId === 'k-broken') throw boom;
+				return fallback;
+			},
+			onRowFailed: () => {
+				throw again;
+			}
+		};
+		const state = await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(state.matches[fine.id]?.id).toBe('k-fine');
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toEqual(expect.arrayContaining([boom, again]));
+	});
+
+	it('gives up no row of a page that is gone', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const leave = new AbortController();
+		const failed: string[] = [];
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			signal: leave.signal,
+			onRowReady: (id, _match, count) => {
+				if (id === broken.id && count !== null) {
+					leave.abort();
+					throw boom;
+				}
+			},
+			onRowFailed: (id) => failed.push(id)
+		};
+		await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(failed).toEqual([]);
+	});
+
 	it('settles the load when releasing a matched row throws, logged once', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const deps: ContinueWatchingLoaderDeps = {
