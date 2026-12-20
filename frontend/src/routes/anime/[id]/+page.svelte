@@ -136,7 +136,12 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';
-	import { actOnAnswer, answerForClick, NOT_ANSWERED } from '$lib/availability/steps-click';
+	import {
+		actOnAnswer,
+		answerForClick,
+		clickTarget,
+		NOT_ANSWERED
+	} from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
@@ -1817,13 +1822,15 @@
 	 *  `NOT_ANSWERED` when it could not be asked, and nothing for a click
 	 *  that no longer holds the page ($lib/availability/steps-click). */
 	function playTarget(control: 'play' | 'download' | 'change', holds: () => boolean) {
-		pageSteps.update(playAsks(playKnown, stepsAsk));
-		return answerForClick(
-			pageSteps.now('page')?.resume.episode,
-			() => pageSteps.when('page').then((steps) => steps?.resume.episode),
-			holds,
-			() => clickWait.begin(control)
-		);
+		return clickTarget(() => {
+			pageSteps.update(playAsks(playKnown, stepsAsk));
+			return answerForClick(
+				pageSteps.now('page')?.resume.episode,
+				() => pageSteps.when('page').then((steps) => steps?.resume.episode),
+				holds,
+				() => clickWait.begin(control)
+			);
+		});
 	}
 	/** A click that needed where Play goes, which could not be asked: it
 	 *  says so, and the next click asks again. */

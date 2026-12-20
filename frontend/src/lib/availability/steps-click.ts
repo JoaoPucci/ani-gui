@@ -40,6 +40,13 @@ export function answerForClick<T>(
 	return asked(later).then(landed, () => landed(undefined));
 }
 
+/** What a click acts on, as `read` works it out from the page. */
+export function clickTarget<T>(
+	read: () => ClickAnswer<T> | Promise<ClickAnswer<T> | null>
+): ClickAnswer<T> | Promise<ClickAnswer<T> | null> {
+	return read();
+}
+
 /** Act on what {@link answerForClick} gave: `act` on an answer,
  *  `unanswered` when none could be had, at once, in this turn, when it
  *  was known; nothing for a click that no longer holds the page. An
