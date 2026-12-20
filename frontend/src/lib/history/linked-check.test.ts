@@ -169,21 +169,27 @@ describe('makeLinkedCheck', () => {
 			expect(h.events).toEqual(['forget row', 'publish row null null true', 'failed row']);
 		});
 
-		it("probes in the Settings audio when reading the show's own throws", async () => {
+		it("probes in the Settings audio when reading the show's own throws, said once", async () => {
 			const h = harness();
 			h.deps.mode.mockImplementationOnce(boom);
-			const done = makeLinkedCheck(h.deps)('row', show('7'));
-			await flush();
-			expect(h.events[2]).toBe('fetch sub');
-			h.answer({ episode_count: 10 });
-			await done;
-			expect(h.events.slice(4)).toEqual(['publish row 7 10 false', 'checked row 7']);
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const done = makeLinkedCheck(h.deps)('row', show('7'));
+				await flush();
+				expect(h.events[2]).toBe('fetch sub');
+				h.answer({ episode_count: 10 });
+				await done;
+				expect(h.events.slice(4)).toEqual(['publish row 7 10 false', 'checked row 7']);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
 		});
 
-		it('checks the row at the count it drew when the probe throws before it is sent', async () => {
+		it('checks the row at the count it drew when the probe throws before it is sent, said once', async () => {
 			const h = harness();
 			h.deps.fetch.mockImplementationOnce(boom);
-			expect(await logs(() => makeLinkedCheck(h.deps)('row', show('1')))).toBe(0);
+			expect(await logs(() => makeLinkedCheck(h.deps)('row', show('1')))).toBe(1);
 			expect(h.events.slice(2)).toEqual(['checked row 1']);
 		});
 

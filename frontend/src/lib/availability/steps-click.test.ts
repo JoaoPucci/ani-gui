@@ -248,12 +248,12 @@ describe('a click whose callbacks throw', () => {
 		expect(calls).toHaveLength(1);
 	});
 
-	it('reads an ask that throws before it is sent as one that failed', async () => {
+	it('reads an ask that throws before it is sent as one that failed, said once', async () => {
 		let answer: unknown;
 		const calls = await logs(async () => {
 			answer = await answerForClick<number>(undefined, boom, () => true);
 		});
 		expect(answer).toBe(NOT_ANSWERED);
-		expect(calls).toHaveLength(0);
+		expect(calls).toHaveLength(1);
 	});
 });

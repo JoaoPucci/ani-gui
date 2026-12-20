@@ -268,18 +268,19 @@ describe('checkHeldAgain', () => {
 			expect(h.log).toEqual(['busy', 'unchecked']);
 		});
 
-		it('says it could not be checked when asking whether the viewer is still there throws', async () => {
+		it('takes the viewer as gone when asking whether they are still there throws', async () => {
+			// The notice would land on whatever page they moved to.
 			const h = deps(async () => answer({ episode_count: 10, offered: none }));
 			expect(await settles({ ...h.deps, isCurrent: boom })).toEqual({
 				result: false,
 				logged: 1
 			});
-			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
+			expect(h.log).toEqual(['busy', 'idle']);
 		});
 
-		it('reads a check that throws before it is sent as a check that failed', async () => {
+		it('reads a check that throws before it is sent as a check that failed, said once', async () => {
 			const h = deps(boom);
-			expect(await settles(h.deps)).toEqual({ result: false, logged: 0 });
+			expect(await settles(h.deps)).toEqual({ result: false, logged: 1 });
 			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
 		});
 
