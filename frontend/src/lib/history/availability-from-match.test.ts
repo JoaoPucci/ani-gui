@@ -198,6 +198,25 @@ describe('makeKeptFetchAvailability', () => {
 		await expect(makeKeptFetchAvailability(ipc, keep)(makeMatch(), 'sub')).rejects.toThrow('down');
 		expect(keep).not.toHaveBeenCalled();
 	});
+
+	it('hands the answer on, saying why once, when keeping it throws', async () => {
+		// The retry on Home and its first pass run with nobody to catch
+		// for them: an answer that came back is still the count the row
+		// asked for, whether or not the page could keep what it said.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const answer = availabilityAnswer({ available: true, episode_count: 4 });
+			const ipc = vi.fn<Parameters<typeof makeFetchAvailability>[0]>().mockResolvedValue(answer);
+			const keep = vi.fn(() => {
+				throw new Error('the page could not keep it');
+			});
+			await expect(makeKeptFetchAvailability(ipc, keep)(makeMatch(), 'sub')).resolves.toBe(answer);
+			expect(keep).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
 });
 
 describe('makeInteractiveCount', () => {
