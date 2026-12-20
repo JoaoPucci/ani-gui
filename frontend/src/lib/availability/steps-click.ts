@@ -40,11 +40,18 @@ export function answerForClick<T>(
 	return asked(later).then(landed, () => landed(undefined));
 }
 
-/** What a click acts on, as `read` works it out from the page. */
+/** What a click acts on, as `read` works it out from the page; a throw
+ *  there is the click going unanswered, logged, since the click handler
+ *  that awaits it, or the `void` that starts it, catches nothing. */
 export function clickTarget<T>(
 	read: () => ClickAnswer<T> | Promise<ClickAnswer<T> | null>
 ): ClickAnswer<T> | Promise<ClickAnswer<T> | null> {
-	return read();
+	try {
+		return read();
+	} catch (thrown) {
+		console.error('steps-click: what the click acts on could not be worked out', thrown);
+		return NOT_ANSWERED;
+	}
 }
 
 /** Act on what {@link answerForClick} gave: `act` on an answer,
