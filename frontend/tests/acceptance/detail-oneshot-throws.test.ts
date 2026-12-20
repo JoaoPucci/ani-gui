@@ -37,7 +37,8 @@ const broken = vi.hoisted(() => ({
 	wording: null as Error | null,
 	followed: null as Error | null,
 	resumeEpisode: null as Error | null,
-	downloadArgs: null as Error | null
+	downloadArgs: null as Error | null,
+	refresh: null as Error | null
 }));
 vi.mock('$lib/availability/probe-scope', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/probe-scope')>();
@@ -100,8 +101,29 @@ vi.mock('$lib/download/build-args', async (importOriginal) => {
 		buildDownloadArgs: (...args: Parameters<typeof real.buildDownloadArgs>) => {
 			const thrown = broken.downloadArgs;
 			broken.downloadArgs = null;
+			broken.refresh = null;
 			if (thrown) throw thrown;
 			return real.buildDownloadArgs(...args);
+		}
+	};
+});
+
+vi.mock('$lib/detail/availability-writeback', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/detail/availability-writeback')>();
+	return {
+		...real,
+		// The refresh a recheck's answer writes back.
+		createAvailabilityWriteback: (...args: Parameters<typeof real.createAvailabilityWriteback>) => {
+			const writeback = real.createAvailabilityWriteback(...args);
+			return {
+				...writeback,
+				refresh: (...r: Parameters<typeof writeback.refresh>) => {
+					const thrown = broken.refresh;
+					broken.refresh = null;
+					if (thrown) throw thrown;
+					return writeback.refresh(...r);
+				}
+			};
 		}
 	};
 });
@@ -195,14 +217,17 @@ function serve(plays: 'fail' | 'open' = 'fail') {
 		),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
-		http.post(`${API_BASE}/api/availability`, () => {
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			probes += 1;
+			// A recheck's answer comes back unconfirmed: it settles that the
+			// show is listed, and nothing about the episode.
+			const { bypass_cache } = (await request.json()) as { bypass_cache?: boolean };
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
 					episode_count: CACHED_COUNT,
 					extra_episodes: [],
-					episode_count_approximate: false
+					episode_count_approximate: bypass_cache === true
 				})
 			);
 		}),
@@ -227,6 +252,24 @@ const logsOf = (logged: { mock: { calls: unknown[][] } }, thrown: Error) =>
 	logged.mock.calls.filter((call) => call.includes(thrown));
 
 describe('detail route — a throw in an action nobody holds', () => {
+	it('says the recheck failed once when writing back its unconfirmed answer throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		serve();
+		app = mount(DetailPage, { target });
+		await until(() => tile(AIRED) !== null, `the tile for episode ${AIRED}`);
+		await until(() => probes > 0, 'the page-load availability lookup');
+
+		const thrown = new Error('the refresh cannot be written');
+		broken.refresh = thrown;
+		tile(AIRED)!.click();
+
+		await until(() => logsOf(logged, thrown).length > 0, 'the throw logged');
+		await until(() => overlay() === null, 'the page to let go of the recheck');
+		const told = toastStore.items.filter((t) => t.message === m.detail_ep_recheck_failed());
+		expect(told).toHaveLength(1);
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+	});
+
 	it('lets the page go and says the recheck failed when its lookup cannot start', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		serve();
