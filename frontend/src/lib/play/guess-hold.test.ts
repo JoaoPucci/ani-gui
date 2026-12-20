@@ -150,6 +150,61 @@ describe('followSettle', () => {
 	});
 });
 
+// The player follows the settle with nothing holding its promise: a
+// callback of the page's that throws, or a wait that rejects, is logged
+// once, and the guess still settles when it did.
+describe('followSettle, a callback that throws', () => {
+	const flush = () => new Promise((r) => setTimeout(r, 0));
+
+	it('records the guess as the show when moving the slip to settled throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const h = harness();
+			h.deps.change = (quiet) => {
+				if (quiet === 'settled') throw new Error('cannot draw');
+			};
+			followSettle(reading, h.deps, new AbortController().signal);
+			await h.land(true);
+			await flush();
+			expect(h.deps.settled).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs a move to asking that throws once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const h = harness();
+			h.deps.change = () => {
+				throw new Error('cannot draw');
+			};
+			followSettle(reading, h.deps, new AbortController().signal);
+			await h.land(false);
+			await flush();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs a wait that rejects once, and asks once the hold passes', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const h = harness();
+			h.deps.landed = () => Promise.reject(new Error('the wait broke'));
+			followSettle(reading, h.deps, new AbortController().signal);
+			await flush();
+			expect(logged).toHaveBeenCalledTimes(1);
+			h.pass();
+			expect(h.changes).toEqual(['asks']);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
+
 describe('a read that ends unlanded, and what is known then', () => {
 	/** `harness`, with what is known answered by the test. */
 	function knowing() {
