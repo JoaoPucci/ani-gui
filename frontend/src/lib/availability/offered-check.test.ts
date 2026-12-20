@@ -188,7 +188,7 @@ describe('checkOffered', () => {
 		expect(onRefill).not.toHaveBeenCalled();
 	});
 
-	it('says the read once more is over, and lets nothing escape, when handing it on throws', async () => {
+	it('says the read once more is over, and lets nothing escape, when handing it on throws, said once', async () => {
 		const h = harness([
 			{ data: offer(8, true), refills: [7] },
 			{ data: offer(12, false), refills: [] }
@@ -196,6 +196,7 @@ describe('checkOffered', () => {
 		const escaped: unknown[] = [];
 		const onEscape = (reason: unknown) => escaped.push(reason);
 		process.on('unhandledRejection', onEscape);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const over = vi.fn();
 			await checkOffered(
@@ -213,18 +214,21 @@ describe('checkOffered', () => {
 			await vi.waitFor(() => expect(over).toHaveBeenCalledTimes(1));
 			await new Promise((r) => setTimeout(r, 20));
 			expect(escaped).toEqual([]);
+			expect(logged).toHaveBeenCalledTimes(1);
 		} finally {
+			logged.mockRestore();
 			process.off('unhandledRejection', onEscape);
 		}
 	});
 
-	it('lets nothing escape when being told the read once more is over throws', async () => {
+	it('lets nothing escape when being told the read once more is over throws, said once each time', async () => {
 		const ending = () => {
 			throw new Error('the page is gone');
 		};
 		const escaped: unknown[] = [];
 		const onEscape = (reason: unknown) => escaped.push(reason);
 		process.on('unhandledRejection', onEscape);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			// After a read once more.
 			const h = harness([
@@ -240,6 +244,7 @@ describe('checkOffered', () => {
 			h.land();
 			await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1));
 			await new Promise((r) => setTimeout(r, 20));
+			expect(logged).toHaveBeenCalledTimes(1);
 			// With nothing to read once more: the answer still comes back.
 			const plain = harness([{ data: offer(4, false), refills: [] }]);
 			await expect(
@@ -249,8 +254,10 @@ describe('checkOffered', () => {
 					plain.deps
 				)
 			).resolves.toMatchObject({ episode_count: 4 });
+			expect(logged).toHaveBeenCalledTimes(2);
 			expect(escaped).toEqual([]);
 		} finally {
+			logged.mockRestore();
 			process.off('unhandledRejection', onEscape);
 		}
 	});
