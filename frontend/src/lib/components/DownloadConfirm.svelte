@@ -167,6 +167,9 @@
 	// valid, the inline error row's message when not. A range still being
 	// asked for is neither: it is not shown yet.
 	const asking = $derived(mode === 'range' && rangeAsking);
+	// Range with an input empty names no range: neither the eyebrow nor
+	// the hint counts one, and the error row says what is missing.
+	const rangeWhole = $derived(startEp !== null && endEp !== null);
 	const rangeError = $derived(
 		asking ? null : rangeErrorFor({ mode, startEp, endEp, rangeMax, maxEpisode })
 	);
@@ -256,10 +259,12 @@
 								? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
 								: asking
 									? m.download_range_checking()
-									: m.download_eyebrow_value_range({
-											start: Math.floor(Number(startEp)),
-											end: Math.floor(Number(endEp))
-										})}
+									: !rangeWhole
+										? m.download_mode_range()
+										: m.download_eyebrow_value_range({
+												start: Math.floor(Number(startEp)),
+												end: Math.floor(Number(endEp))
+											})}
 					</span>
 				</p>
 				<h2 id="dl-confirm-title" class="dl-title">{args.title}</h2>
@@ -442,6 +447,8 @@
 						{/if}
 					{:else if asking}
 						<span role="status">{m.download_range_checking()}</span>
+					{:else if !rangeWhole}
+						<!-- The error row says what is missing. -->
 					{:else if rangeUnchecked}
 						<span role="status">{m.download_range_unchecked()}</span>
 						· {m.download_hint_range({ count: rangeCount })}
