@@ -171,6 +171,26 @@ describe('lookForDub', () => {
 		expect(plays).toEqual([['dub', 12]]);
 	});
 
+	// The player starts the look with `void`, its slip drawn as looking:
+	// a step of the page's that throws goes back to the caught slip,
+	// logged once, rather than leave the slip looking for good.
+	for (const step of ['at', 'forget'] as const) {
+		it(`goes back to the caught slip, asking nothing, when reading ${step === 'at' ? 'the moment on screen' : 'what to forget'} throws, logged once`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const { deps, plays } = page(12);
+				deps[step] = () => {
+					throw new Error('refused');
+				};
+				await expect(lookForDub(deps)).resolves.toBe('caught');
+				expect(plays).toEqual([]);
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
+	}
+
 	it('a subtitled version that fails to play goes back to the caught slip', async () => {
 		const { deps, plays } = page(12, { kind: 'no_dub' }, { kind: 'timeout' });
 		await expect(lookForDub(deps)).resolves.toBe('caught');

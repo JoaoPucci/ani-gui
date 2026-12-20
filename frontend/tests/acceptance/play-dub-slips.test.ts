@@ -39,6 +39,21 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn()
 }));
 
+// Forgetting the show's kept sessions, broken once when a case arms it.
+const broken = vi.hoisted(() => ({ forget: null as Error | null }));
+vi.mock('$lib/play/play-cache', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/play/play-cache')>();
+	return {
+		...real,
+		clearForShow: (...args: Parameters<typeof real.clearForShow>) => {
+			const thrown = broken.forget;
+			broken.forget = null;
+			if (thrown) throw thrown;
+			return real.clearForShow(...args);
+		}
+	};
+});
+
 import { goto } from '$app/navigation';
 import PlayRoute from './PlayRoute.svelte';
 import {
@@ -499,6 +514,36 @@ describe('the player, a dub caught as the original audio', () => {
 		});
 		// The dub, then the subtitles, each asked with the later episode.
 		expect(places.slice(before)).toEqual([2, 2]);
+	});
+
+	it('offers the look again, logged once, when forgetting the kept sessions throws', async () => {
+		// The player starts the look holding no promise of it, the slip
+		// drawn as looking: a step that throws must not leave it so.
+		launchedWith(true);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			const played = backend({ noDub: [], check: 'caught' });
+			await openEpisodeOne(true);
+			await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+			const thrown = new Error('the sessions could not be forgotten');
+			broken.forget = thrown;
+			slipButton(m.play_dub_caught_look())!.click();
+			await vi.waitFor(() => expect(logged.mock.calls.some((c) => c.includes(thrown))).toBe(true), {
+				timeout: 8000
+			});
+			await vi.waitFor(() => expect(slipButton(m.play_dub_caught_look())).not.toBeNull());
+			expect(slipText()).toBe(m.play_dub_caught());
+			expect(played).toEqual([]);
+			await new Promise((r) => setTimeout(r, 50));
+			expect(escaped).toEqual([]);
+			expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+		} finally {
+			process.off('unhandledRejection', note);
+			logged.mockRestore();
+		}
 	});
 
 	it('says the dub plays now when the look finds one', async () => {
