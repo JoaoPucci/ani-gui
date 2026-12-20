@@ -1,8 +1,10 @@
 /**
  * A click that checks an episode again ($lib/detail/cap-gate-probe): a
- * tile the remembered count dims, or a hole Play names. The page is
+ * tile the remembered count dims or a hole Play names on the show
+ * page, a card or a step past the count on the player. The page is
  * held under its overlay while the check is out, and the check's
- * answer lets it go.
+ * answer lets it go; the check settles its own throws, so this one
+ * settles the page's.
  */
 export interface RecheckDeps {
 	/** Whether another long action holds the page. */

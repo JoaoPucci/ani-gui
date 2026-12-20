@@ -95,6 +95,7 @@
 		createCapGateProbe,
 		type CapGateRefresh
 	} from '$lib/detail/cap-gate-probe';
+	import { recheckEpisode } from '$lib/detail/recheck-episode';
 	import {
 		createAvailabilityWriteback,
 		type AvailabilityPatch
@@ -1860,16 +1861,26 @@
 
 	/** Tile click, or a step, for an episode the cap is currently hiding. */
 	function onRecheckEpisode(n: number, ask: SwitchAsk = {}) {
-		if (switchBusy) return;
-		recheckAsk = ask;
-		switchBusy = true;
-		actions.started();
-		// Set, not cleared. `switchToEpisode` leaves its last caption
-		// behind — its finally only resets `switchBusy` — so without
-		// this the block raised for a provider lookup would read as a
-		// provider tick from whatever ran before it.
-		switchProgress = m.detail_ep_recheck_busy();
-		capGate.request(n);
+		// Started from a click, or a step nothing catches: a throw lets
+		// the player go and says so ($lib/detail/recheck-episode).
+		recheckEpisode(n, {
+			isBusy: () => switchBusy,
+			hold: () => {
+				recheckAsk = ask;
+				switchBusy = true;
+				actions.started();
+				// Set, not cleared. `switchToEpisode` leaves its last caption
+				// behind — its finally only resets `switchBusy` — so without
+				// this the block raised for a provider lookup would read as a
+				// provider tick from whatever ran before it.
+				switchProgress = m.detail_ep_recheck_busy();
+			},
+			request: (episode) => capGate.request(episode),
+			release: () => {
+				switchBusy = false;
+			},
+			failed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		});
 	}
 	// True once the availability probe settled (result or error). The
 	// strip warm waits on it — until then the playable cap is null and
