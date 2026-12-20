@@ -90,7 +90,8 @@ export interface ContinueWatchingLoaderDeps {
 	onRowSent?: (entryId: string) => void;
 	/** Fired once for a row whose probe threw before its check was said
 	 *  to land: its card waits for that check no longer. Not fired once
-	 *  the load's signal aborted. */
+	 *  the load's signal aborted, nor for a row `shouldProbe` turns away
+	 *  by then. */
 	onRowFailed?: (entryId: string) => void;
 	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
@@ -148,6 +149,9 @@ export interface ContinueWatchingLoaderDeps {
  *     fires with (null, null).
  *   - getMode rejects → defaults to `sub`, same fallback the page
  *     uses today.
+ *   - one of the page's callbacks throws while a row is probed → the
+ *     throw is logged, the row is given up (onRowFailed), and the
+ *     other rows go on.
  *   - probe rejects or returns null/null-count → no second
  *     onRowReady, only onRowChecked; per-card cap keeps the
  *     match.episode_count fallback
@@ -212,10 +216,30 @@ export async function loadContinueWatchingState(
 			if (!job) break;
 			// Home holds no promise of the load: a callback that throws for
 			// this row costs the row its probe and nothing else, logged, and
-			// the row is counted done so the load still settles.
-			await settleOnThrow('continue watching: a row could not be probed', () => checkRow(job));
+			// the row is counted done so the load still settles. Its card
+			// waits for the row's check no longer: the row is given up, while
+			// the page is still there to draw it.
+			await settleOnThrow(
+				'continue watching: a row could not be probed',
+				() => checkRow(job),
+				() => {
+					if (!signal.aborted && stillProbed(job.entry.id)) deps.onRowFailed?.(job.entry.id);
+				}
+			);
 			pendingProbes--;
 			maybeFinishLoad();
+		}
+	};
+
+	// Whether a row whose probe threw is still the load's to give up: a
+	// row matched again since has its own check out, which answers for
+	// it. When that cannot be read, it is the load's, and its card is not
+	// left waiting.
+	const stillProbed = (entryId: string): boolean => {
+		try {
+			return deps.shouldProbe?.(entryId) ?? true;
+		} catch {
+			return true;
 		}
 	};
 

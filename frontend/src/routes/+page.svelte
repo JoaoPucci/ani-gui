@@ -1046,7 +1046,9 @@
 					// a bound ($lib/history/checked-rows.svelte).
 					onRowSent: (id) => {
 						if (fromLoad(id)) checkedRows.start(id);
-					}
+					},
+					// A row whose probe threw: its card waits for it no longer.
+					onRowFailed: (id) => checkedRows.giveUp(id)
 				}).then(async (state) => {
 					// Second chance for the rows the scraper gate refused.
 					// Their cap is the search hit's count, which runs high
