@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { actOnAnswer, answerForClick, NOT_ANSWERED } from './steps-click';
+import { actOnAnswer, answerForClick, clickTarget, NOT_ANSWERED } from './steps-click';
 
 /** A wait the case watches: how many began, and how many ended. */
 function watched() {
@@ -255,5 +255,29 @@ describe('a click whose callbacks throw', () => {
 		});
 		expect(answer).toBe(NOT_ANSWERED);
 		expect(calls).toHaveLength(1);
+	});
+});
+
+describe('clickTarget', () => {
+	// The show page works out what Play, Download and Change act on from
+	// the page (the steps book handed its asks) before answerForClick's
+	// own guards: a throw there is the click going unanswered.
+	it('is what the page worked out', async () => {
+		expect(clickTarget(() => 4)).toBe(4);
+		await expect(clickTarget(() => Promise.resolve(5))).resolves.toBe(5);
+	});
+
+	it('is unanswered, said once, when working it out throws', () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			expect(
+				clickTarget<number>(() => {
+					throw new Error('the page could not take it');
+				})
+			).toBe(NOT_ANSWERED);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 });
