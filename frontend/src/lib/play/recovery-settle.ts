@@ -35,22 +35,22 @@ export function runRecovery(
 	body: (r: Recovery) => Promise<void>,
 	putBack: (error: string) => void
 ): Promise<void> {
-	let restore: string | null = null;
-	let here = () => true;
+	// The error off screen, and the recovery's claim, while nothing
+	// has taken the stream over.
+	let off: { restore: string; here: () => boolean } | null = null;
 	const r: Recovery = {
-		cleared: (error, claim) => {
-			restore = error;
-			here = claim;
+		cleared: (restore, here) => {
+			off = { restore, here };
 		},
 		handedOver: () => {
-			restore = null;
+			off = null;
 		}
 	};
 	return settleOnThrow(
 		'player: the stream recovery could not be settled',
 		() => body(r),
 		() => {
-			if (restore !== null && here()) putBack(restore);
+			if (off?.here()) putBack(off.restore);
 		}
 	);
 }
