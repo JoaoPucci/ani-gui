@@ -41,6 +41,7 @@ import { guessRow } from '$lib/play/play-origin';
 import { copyAsked } from './copy-asked';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
+import { settledOnThrow } from './start-resume-guard';
 
 export interface ResumePlayArgs {
 	/** Whether the card's match is only a guess (row-trust.ts): the
@@ -225,6 +226,25 @@ export interface StartResumeDeps {
 }
 
 export function makeStartResume(deps: StartResumeDeps): (
+	entry: HistoryEntry,
+	match: KitsuAnimeRef,
+	seriesTotal: number | null,
+	seriesFinished: boolean,
+	/** The line the card stands for, when it is another row than the
+	 *  one it shows ($lib/history/card-lines.svelte.ts): the play is a guess of
+	 *  that line, from the shown row's progress. Home hands it while it may
+	 *  still be asking; `null` when it could not be read. */
+	cardRow?: string | null | Promise<string | null>,
+	/** The audio the viewer took for this click: the subtitles, for an
+	 *  episode with no dub ($lib/play/no-dub). Omitted, the show's. */
+	modeAsked?: 'sub' | 'dub'
+) => Promise<void> {
+	// Started with nothing to catch for it: a throw frees the card
+	// ($lib/history/start-resume-guard).
+	return settledOnThrow(deps, resumeWith);
+}
+
+function resumeWith(deps: StartResumeDeps): (
 	entry: HistoryEntry,
 	match: KitsuAnimeRef,
 	seriesTotal: number | null,
