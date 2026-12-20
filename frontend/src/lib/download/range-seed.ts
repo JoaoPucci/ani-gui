@@ -16,11 +16,22 @@
  * the viewer types, or the dialog leaves Range, closes or goes
  * (`drop`). So a failed one is not asked again for an answer nothing
  * would take.
+ *
+ * It also says whether an ask is out (`state`), so the dialog names no
+ * range meanwhile: one it showed then could be taken back by the
+ * answer, and a confirm made meanwhile would send it. An ask ends
+ * `answered` once its answer is written, `unchecked` once the range the
+ * dialog knows is written in its place, and `idle` when the viewer
+ * typed, the dialog left Range or closed, or nothing was written.
  */
 
 import { rangeOnEnter } from './default-range';
 
 export type Range = { start: number; end: number };
+
+/** Whether the opening range is being asked for, and how the last ask
+ *  ended. */
+export type SeedState = 'asking' | 'answered' | 'unchecked' | 'idle';
 
 export interface RangeSeedDeps {
 	/** Whether the dialog is in Range now. */
@@ -33,6 +44,8 @@ export interface RangeSeedDeps {
 	/** The range the dialog knows for a count without asking, written
 	 *  when the ask could not be answered. Omitted, nothing is. */
 	opening?: (max: number | null) => Range;
+	/** Hears each time whether an ask is out changes, and how it ended. */
+	state?: (state: SeedState) => void;
 }
 
 export interface RangeSeed {
@@ -50,31 +63,39 @@ export function rangeSeed({
 	inRange,
 	apply,
 	open = (max, signal) => rangeOnEnter(max, undefined, signal),
-	opening
+	opening,
+	state = () => {}
 }: RangeSeedDeps): RangeSeed {
 	// The asks and the typing, counted: an answer is written only while
 	// nothing came after its ask. Not state: nothing draws it.
 	let latest = 0;
 	// The ask still out's signal.
 	let out = new AbortController();
-	const drop = () => {
+	const cancel = () => {
 		latest += 1;
 		out.abort();
 	};
+	const drop = () => {
+		cancel();
+		state('idle');
+	};
 	return {
 		ask(max) {
-			drop();
+			cancel();
 			out = new AbortController();
 			const mine = latest;
+			state('asking');
 			// Nothing holds the ask: a callback of the dialog's that throws
 			// is logged.
 			void open(max, out.signal)
 				.then((range) => {
-					if (mine !== latest || !inRange()) return;
+					if (mine !== latest) return;
+					if (!inRange()) return state('idle');
 					// An ask that could not be answered falls back to what the
 					// dialog knows.
 					const written = range ?? opening?.(max);
 					if (written) apply(written);
+					state(written === undefined ? 'idle' : range ? 'answered' : 'unchecked');
 				})
 				.catch((thrown) => console.error('range seed: the range could not be written', thrown));
 		},
