@@ -102,8 +102,15 @@ export class CardLines {
 	}
 
 	/** The line a click on the card showing the row `id` acts on, once
-	 *  `settled`. */
+	 *  `settled`. It never rejects: a click may return before reading
+	 *  it, so a line that cannot be read is none, as a failed answer
+	 *  gives, logged. */
 	clickLineSettled(id: string): Promise<string | null> {
-		return this.settled().then(() => this.clickLineOf(id));
+		return this.settled()
+			.then(() => this.clickLineOf(id))
+			.catch((thrown) => {
+				console.error("card-lines: the card's line could not be read", thrown);
+				return null;
+			});
 	}
 }
