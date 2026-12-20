@@ -1,0 +1,163 @@
+// Acceptance: a show that cannot be read, whose failure's wording
+// throws, still shows that it could not be read.
+//
+// The show page and the player read the show as they open and word a
+// failed read in the read's catch. A throw while wording left the page
+// on its loading look with nothing said, and rejected out of a read
+// nobody holds. Each case breaks the wording of the read's own failure
+// once and asks that the page says the show could not be read, in plain
+// words, with the throw logged once and nothing escaping.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams, setUrl } from './page-state.svelte';
+import { appConfig } from './home-handlers';
+import { forgetNavigationListeners } from './navigation';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+vi.mock('$lib/account/push-watched', () => ({
+	syncWatchedToTrackers: vi.fn(async () => {})
+}));
+// Wording the show read's failure (it carries MARK) throws once.
+const MARK = 'the show read failed';
+const broken = vi.hoisted(() => ({ wording: null as Error | null }));
+vi.mock('$lib/play/error-copy', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/play/error-copy')>();
+	return {
+		...real,
+		describeError: (...a: Parameters<typeof real.describeError>) => {
+			const e = a[0] as { detail?: unknown } | null;
+			const thrown = broken.wording;
+			if (thrown && e?.detail === 'the show read failed') {
+				broken.wording = null;
+				throw thrown;
+			}
+			return real.describeError(...a);
+		}
+	};
+});
+
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import PlayPage from '../../src/routes/play/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { m } from '../../src/lib/paraglide/messages';
+
+import type { Config, HistoryRowByKitsu, KitsuAnimeRef, KitsuEpisode } from '../../src/lib/api';
+import { errorAnswer } from '../answers';
+
+const KITSU_ID = '42';
+
+type EsHandler = (ev: MessageEvent) => void;
+class FakeEventSource {
+	url: string;
+	listeners: Record<string, EsHandler[]> = {};
+	constructor(url: string) {
+		this.url = url;
+	}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.listeners[name] ??= []).push(handler);
+	}
+	close() {}
+}
+type GlobalLike = { EventSource?: typeof FakeEventSource };
+const g = globalThis as unknown as GlobalLike;
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+let escaped: unknown[];
+const note = (e: unknown) => escaped.push(e);
+
+beforeEach(() => {
+	window.localStorage.clear();
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	g.EventSource = FakeEventSource;
+	broken.wording = null;
+	escaped = [];
+	process.on('unhandledRejection', note);
+	forgetNavigationListeners();
+	setParams({ id: KITSU_ID });
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			errorAnswer(502, { kind: 'metadata', key: 'error.metadata.source', detail: MARK })
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>(null)
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([]))
+	);
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	process.off('unhandledRejection', note);
+	if (app) unmount(app);
+	app = null;
+	delete g.EventSource;
+	target.remove();
+	vi.restoreAllMocks();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+const logsOf = (logged: { mock: { calls: unknown[][] } }, thrown: Error) =>
+	logged.mock.calls.filter((call) => call.includes(thrown));
+
+describe('a show read that fails, whose wording throws', () => {
+	it('the show page says the show could not be read, in plain words', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const thrown = new Error('the wording threw');
+		broken.wording = thrown;
+		app = mount(DetailPage, { target });
+		const alert = () => target.querySelector('[role="alert"]');
+		await until(() => alert()?.querySelector('.state-detail') != null, 'the load failure');
+		expect(alert()!.querySelector('.state-headline')?.textContent?.trim()).toBe(
+			m.detail_error_load_headline()
+		);
+		expect(alert()!.querySelector('.state-detail')?.textContent?.trim()).toBe(
+			m.errors_reason_generic()
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+		expect(escaped).toEqual([]);
+	});
+
+	it('the player says the show could not be read, in plain words', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		setUrl(`/play/${KITSU_ID}`, { episode: '3' });
+		const thrown = new Error('the wording threw');
+		broken.wording = thrown;
+		app = mount(PlayPage, { target });
+		const said = m.play_error_load_failed({ reason: m.errors_reason_generic() });
+		await until(
+			() => target.querySelector('.player-empty')?.textContent?.trim() === said,
+			'the load failure'
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+		expect(escaped).toEqual([]);
+	});
+});
