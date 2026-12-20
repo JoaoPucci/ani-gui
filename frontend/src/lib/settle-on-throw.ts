@@ -6,8 +6,9 @@
  * up, a busy flag left set.
  *
  * `settleOnThrow` runs the flow and, when it throws (before its first
- * await or after), hands the throw to `settle`, which puts the page
- * back. The throw, and anything `settle` throws in turn, are logged on
+ * await or after), hands the throw to each of `steps` in order, which
+ * put the page back; a step that throws does not stop the ones after
+ * it. The throw, and anything the steps throw in turn, are logged on
  * one console.error line under `what`, and the returned promise always
  * resolves.
  */
@@ -20,10 +21,12 @@ export async function settleOnThrow(
 		await run();
 	} catch (thrown) {
 		const also: unknown[] = [];
-		try {
-			steps[0]?.(thrown);
-		} catch (again) {
-			also.push(again);
+		for (const step of steps) {
+			try {
+				step(thrown);
+			} catch (again) {
+				also.push(again);
+			}
 		}
 		console.error(`${what}:`, thrown, ...also);
 	}

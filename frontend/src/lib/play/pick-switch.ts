@@ -24,6 +24,8 @@
 import type { KitsuAnimeRef, VersionKind } from '$lib/api';
 import type { AudioMode } from './audio-choice';
 import type { SwitchOutcome, SwitchRequest } from './switch-show';
+import { settleOnThrow } from '$lib/settle-on-throw';
+import { newPickRun, settleSteps, trackedDeps } from './pick-switch-settle';
 
 /** The show picked for the card, while the player still plays the one
  *  before. */
@@ -70,12 +72,32 @@ export interface PickSwitchDeps {
 }
 
 /** Switch to `pick`; what came of it, or `skipped` when there was no
- *  pick or the lock was held. */
+ *  pick or the lock was held.
+ *
+ *  The player holds no promise of the switch: a step around it that
+ *  throws frees the lock and hands the audio back if the switch still
+ *  holds them, and says the switch failed and plays on — unless the
+ *  switch went through, was left, or already said so — logged once
+ *  ($lib/play/pick-switch-settle). */
 export async function switchToPick(
 	pick: Pick | null,
 	deps: PickSwitchDeps
 ): Promise<SwitchOutcome | 'skipped'> {
-	if (!pick || deps.busy()) return 'skipped';
+	if (!pick) return 'skipped';
+	const run = newPickRun();
+	let result: SwitchOutcome | 'skipped' = 'failed';
+	await settleOnThrow(
+		'pick switch: the switch could not be settled',
+		async () => {
+			result = await switched(pick, trackedDeps(deps, run));
+		},
+		...settleSteps(pick, deps, run, (outcome) => (result = outcome))
+	);
+	return result;
+}
+
+async function switched(pick: Pick, deps: PickSwitchDeps): Promise<SwitchOutcome | 'skipped'> {
+	if (deps.busy()) return 'skipped';
 	const playback = deps.playback();
 	deps.pause();
 	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();

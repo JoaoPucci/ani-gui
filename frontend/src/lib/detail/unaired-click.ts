@@ -25,6 +25,7 @@ import {
 	type UnairedRecheckOutcome,
 	type UnairedRecheckSubject
 } from './unaired-recheck';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 /** The controller's surface the click needs — the app-wide one unless
  *  a test hands in its own. */
@@ -70,13 +71,80 @@ export interface UnairedClickDeps<T> {
 }
 
 /** Run one click. Resolves to what was done — `ignored` when the page
- *  was busy or had no show. */
+ *  was busy or had no show.
+ *
+ *  The routes hold no promise of the click: a step that throws — the
+ *  check, or one of the route's callbacks — lets the block go while it
+ *  is still this click's (or its caption cannot be read), and says the
+ *  check failed unless the click already acted on an answer or the
+ *  viewer left; logged once, and the click resolves `failed`. */
 export async function runUnairedClick<T>(
 	deps: UnairedClickDeps<T>
+): Promise<UnairedClickPlan | 'ignored'> {
+	const click: ClickRun = { held: false, released: false, acted: false, here: () => true };
+	const tracked: UnairedClickDeps<T> = {
+		...deps,
+		hold: (caption) => {
+			click.held = true;
+			deps.hold(caption);
+		},
+		release: () => {
+			click.released = true;
+			deps.release();
+		}
+	};
+	let result: UnairedClickPlan | 'ignored' = 'failed';
+	await settleOnThrow(
+		'unaired click: the check could not be settled',
+		async () => {
+			result = await clicked(tracked, click);
+		},
+		() => {
+			result = 'failed';
+		},
+		() => releaseIfOurs(deps, click),
+		() => {
+			if (!click.acted && click.here()) deps.notifyFailed();
+		}
+	);
+	return result;
+}
+
+/** What a click had done when it threw. */
+interface ClickRun {
+	/** It raised the block. */
+	held: boolean;
+	/** It let the block go, or tried to. */
+	released: boolean;
+	/** It acted on the answer, or tried to. */
+	acted: boolean;
+	/** Whether the viewer is still where the click was made. */
+	here: () => boolean;
+}
+
+/** Let go of the block the click raised and has not let go of, unless
+ *  another action's caption is on it now. A caption that cannot be read
+ *  may be the click's, so the block goes; the throw is the caller's to
+ *  log. */
+function releaseIfOurs<T>(deps: UnairedClickDeps<T>, click: ClickRun): void {
+	if (!click.held || click.released) return;
+	let ours = true;
+	try {
+		ours = deps.heldCaption() === deps.caption;
+	} finally {
+		if (ours) deps.release();
+	}
+}
+
+async function clicked<T>(
+	deps: UnairedClickDeps<T>,
+	click: ClickRun
 ): Promise<UnairedClickPlan | 'ignored'> {
 	const show = deps.show;
 	if (deps.isBusy() || !show) return 'ignored';
 	const page = Math.ceil(deps.episode / deps.kitsuPageSize);
+	const asked = deps.currentContext();
+	click.here = () => deps.currentContext() === asked;
 	deps.hold(deps.caption);
 	const outcome = await (deps.recheck ?? unairedRecheck).check<T>(
 		{ show, page },
@@ -91,6 +159,7 @@ export async function runUnairedClick<T>(
 	const plan = planUnairedClick(outcome, deps.beyondPlayable());
 	if (plan === 'none' && deps.heldCaption() !== deps.caption) return plan;
 	deps.release();
+	click.acted = true;
 	if (plan === 'play') deps.play();
 	else if (plan === 'recheck-provider') deps.recheckProvider();
 	else if (plan === 'still-unaired') deps.notifyStillUnaired();
