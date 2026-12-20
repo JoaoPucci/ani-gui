@@ -362,3 +362,41 @@ describe('an account action whose step throws', () => {
 		drop.mockRestore();
 	});
 });
+
+// The layout and the Accounts page start the hydrate at launch and hold
+// no promise of it. A step that throws applying one provider's saved
+// sign-in costs that provider its read, logged once, and the others are
+// applied; before the guard the throw rejected out of the hydrate.
+describe('the hydrate at launch whose step throws for one provider', () => {
+	it('applies the other sign-ins, logs once, and nothing escapes', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		const thrown = new Error('applying the sign-in threw');
+		const bump = accountStore.bumpGeneration.bind(accountStore);
+		let armed = true;
+		const apply = vi.spyOn(accountStore, 'bumpGeneration').mockImplementation((p: Provider) => {
+			if (armed && p === 'anilist') {
+				armed = false;
+				throw thrown;
+			}
+			bump(p);
+		});
+		try {
+			disk.anilist = SAVED;
+			disk.mal = { ...SAVED, username: 'mal-user' };
+			installBridge({});
+			await open();
+			expect(card('mal').dataset.state).toBe('connected');
+			expect(card('anilist').dataset.state).not.toBe('connecting');
+			expect(accountStore.readsSettled).toBe(true);
+			expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+			expect(escaped).toEqual([]);
+		} finally {
+			apply.mockRestore();
+			process.off('unhandledRejection', note);
+			logged.mockRestore();
+		}
+	});
+});

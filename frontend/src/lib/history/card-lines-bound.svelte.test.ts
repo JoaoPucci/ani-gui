@@ -74,7 +74,7 @@ describe('a card line that never answers', () => {
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
 
-	it('draws nothing from an answer for rows that changed meanwhile', async () => {
+	it('takes the answer for the rows as they are over a late one for rows that changed', async () => {
 		let late!: (l: Record<string, CardLine>) => void;
 		const ask = vi
 			.fn<(rows: CardLineRow[]) => Promise<Record<string, CardLine>>>()
