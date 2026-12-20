@@ -106,12 +106,7 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import {
-		beyondOffered,
-		downloadOpening,
-		heldTop,
-		playableTop
-	} from '$lib/availability/episode-offer';
+	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
 		joinedRange,
@@ -141,12 +136,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';
-	import {
-		actOnAnswer,
-		answerForClick,
-		clickTarget,
-		NOT_ANSWERED
-	} from '$lib/availability/steps-click';
+	import { actOnAnswer, answerForClick, clickTarget } from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
@@ -1840,14 +1830,14 @@
 
 	/** The control whose click waits for where Play goes, shown busy
 	 *  meanwhile. */
-	const clickWait = new ClickWait<'play' | 'download' | 'change'>();
+	const clickWait = new ClickWait<'play' | 'change'>();
 	/** Hero CTA target, for a click on `control` made now (`holds`): the
 	 *  backend's answer for the page as it is now, the kept position read
 	 *  again — at once when that is answered, so the click acts in its own
 	 *  turn as it always did, else once it is, the control busy meanwhile;
 	 *  `NOT_ANSWERED` when it could not be asked, and nothing for a click
 	 *  that no longer holds the page ($lib/availability/steps-click). */
-	function playTarget(control: 'play' | 'download' | 'change', holds: () => boolean) {
+	function playTarget(control: 'play' | 'change', holds: () => boolean) {
 		return clickTarget(() => {
 			pageSteps.update(playAsks(playKnown, stepsAsk));
 			return answerForClick(
@@ -2210,31 +2200,16 @@
 	function onDownload() {
 		return settleOnThrow('show page: Download could not start', downloadPressed);
 	}
-	async function downloadPressed() {
-		if (!detail || nothingAiredYet || airingIsPending) return;
-		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
+	function downloadPressed() {
 		// As Play's: nothing to act on while a check is out.
 		if (!detail || nothingAiredYet || airingIsPending || !playKnown) return;
-		// The dialog here hides "This episode": the episode Play names
-		// reaches it but shows nowhere, since it opens on All, or on
-		// Range, which names nothing until its opening range lands. So
-		// where Play goes not being known opens it from the first episode
-		// rather than not at all.
-		// Once the question failed, the dialog opens at once rather than
-		// wait for it again. The click counts either way: a click still
-		// waiting is passed over.
-		const holds = actions.click();
-		const target = pageSteps.failed() ? NOT_ANSWERED : playTarget('download', holds);
-		await actOnAnswer(target, openDownload, () => openDownload(1));
-	}
-	/** Download's click, once it knows the episode the dialog opens on. */
-	function openDownload(named: number) {
-		if (!detail || nothingAiredYet || airingIsPending) return;
-		// Play may name an episode held back, past the last that plays or
-		// in a hole: the dialog opens within its window, on an episode
-		// that plays ($lib/availability/episode-offer).
-		const episode = downloadOpening(named, playableEpisodeCount, offered, downloadTop);
-		const mode = audio;
+		// The dialog here hides "This episode": it opens on All, or on
+		// Range, which asks for its own opening range and waits on that
+		// ($lib/download/range-seed). No episode of Play's shows in it, so
+		// the click opens it at once rather than wait for where Play goes.
+		// The click counts: a Play or Change click still waiting is passed
+		// over.
+		actions.click();
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
 		// what the backend picker compares against the provider's planned
@@ -2243,8 +2218,8 @@
 		// `availableEpisodes` prop.
 		downloadArgs = buildDownloadArgs({
 			detail,
-			episode,
-			mode,
+			episode: 1,
+			mode: audio,
 			quality,
 			kitsuId: id,
 			version: versionChoice,
@@ -2530,7 +2505,6 @@
 									class="btn btn-outline"
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
-									aria-busy={clickWait.is('download') ? 'true' : undefined}
 									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">↓</span>
