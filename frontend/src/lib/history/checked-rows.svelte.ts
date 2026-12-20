@@ -17,7 +17,8 @@
  * keeps its artwork and the show it names ($lib/history/look-book) —
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
- * way. A row waits for its check a bound from when it is sent
+ * way. A row waits for its check a bound from when it is sent, or from
+ * its pill pressed before then ($lib/history/pill-read)
  * ($lib/availability/check-bound, which says what it covers): past it
  * the row is given up, and its card says it could not check, its
  * artwork kept, until the check lands. The show page bounds its own
