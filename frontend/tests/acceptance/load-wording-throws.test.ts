@@ -14,7 +14,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
-import { appConfig } from './home-handlers';
+import { appConfig, kitsuRef } from './home-handlers';
 import { forgetNavigationListeners } from './navigation';
 
 vi.mock('$app/state', () => ({
@@ -158,6 +158,42 @@ describe('a show read that fails, whose wording throws', () => {
 					(p) => p.textContent?.trim() === said
 				),
 			'the load failure'
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+		expect(escaped).toEqual([]);
+	});
+
+	it("the player's episode strip says its page could not be read, in plain words", async () => {
+		// The show reads; the strip's episodes do not, and wording that
+		// failure throws.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'Strip Show', 12),
+					// No count to pad the strip with: what it shows is what it read.
+					episode_count: null
+				})
+			),
+			http.post(`${API_BASE}/api/availability`, () =>
+				errorAnswer(502, { kind: 'network', key: 'error.network', detail: 'down' })
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				errorAnswer(502, { kind: 'metadata', key: 'error.metadata.source', detail: MARK })
+			)
+		);
+		setUrl(`/play/${KITSU_ID}`, { episode: '3' });
+		const thrown = new Error('the wording threw');
+		broken.wording = thrown;
+		app = mount(PlayPage, { target });
+		const said = m.play_episodes_error_message({ reason: m.errors_reason_generic() });
+		await until(
+			() =>
+				Array.from(target.querySelectorAll('.ep-list-empty')).some(
+					(p) => p.textContent?.trim() === said
+				),
+			'the strip failure'
 		);
 		await new Promise((r) => setTimeout(r, 50));
 		expect(logsOf(logged, thrown)).toHaveLength(1);
