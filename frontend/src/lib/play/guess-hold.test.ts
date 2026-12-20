@@ -8,7 +8,8 @@ import {
 	followSession,
 	guessSettleOf,
 	noteGuessSettle,
-	noteRecorded
+	noteRecorded,
+	type SessionDeps
 } from './guess-session';
 import { HOLD_MS, followSettle, type Quiet, type QuietDeps } from './guess-hold';
 
@@ -184,6 +185,61 @@ describe('followSettle, a callback that throws', () => {
 			await h.land(false);
 			await flush();
 			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs both when moving the slip to settled and recording the guess each throw', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const h = harness();
+			const moving = new Error('cannot draw');
+			h.deps.change = (quiet) => {
+				if (quiet === 'settled') throw moving;
+			};
+			h.deps.settled = () => {
+				throw new Error('cannot record');
+			};
+			followSettle(reading, h.deps, new AbortController().signal);
+			await h.land(true);
+			await flush();
+			expect(logged).toHaveBeenCalledTimes(2);
+			expect(logged.mock.calls.some((c) => c.includes(moving))).toBe(true);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs a move to asking that throws as the hold passes, once, and nothing escapes', () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const h = harness();
+			h.deps.change = () => {
+				throw new Error('cannot draw');
+			};
+			followSettle(reading, h.deps, new AbortController().signal);
+			expect(() => h.pass()).not.toThrow();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('logs a wait that throws before it starts, once, and asks once the hold passes', () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const h = harness();
+			h.deps.landed = () => {
+				throw new Error('no wait');
+			};
+			let quiet: Quiet | undefined;
+			expect(() => {
+				quiet = followSettle(reading, h.deps, new AbortController().signal);
+			}).not.toThrow();
+			expect(quiet).toBe('holding');
+			h.pass();
+			expect(h.changes).toEqual(['asks']);
 		} finally {
 			logged.mockRestore();
 		}
@@ -458,6 +514,44 @@ describe('following the session a play opened', () => {
 			expect(logged).toHaveBeenCalledTimes(1);
 		} finally {
 			logged.mockRestore();
+		}
+	});
+
+	it('logs a due record asked for again whose ask or telling throws at once, and nothing escapes', async () => {
+		const brokenDeps: Partial<SessionDeps>[] = [
+			{
+				known: () => {
+					throw new Error('no row');
+				}
+			},
+			{
+				settled: () => {
+					throw new Error('the page is gone');
+				}
+			}
+		];
+		for (const [i, broken] of brokenDeps.entries()) {
+			const id = `s-due-${i}`;
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				noteGuessSettle({ session_id: id, guess_settle: reading });
+				const first = harness();
+				followSession(id, { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+				await first.land(true);
+				// The record still due, the player opened on it again.
+				let quiet: Quiet | undefined;
+				expect(() => {
+					quiet = followSession(
+						id,
+						{ ...harness().deps, settled: vi.fn(), ...broken },
+						new AbortController().signal
+					);
+				}).not.toThrow();
+				expect(quiet).toBe('settled');
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
 		}
 	});
 
