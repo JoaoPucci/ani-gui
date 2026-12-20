@@ -78,9 +78,24 @@ export function makeKeptFetchAvailability(
 	const fetch = makeFetchAvailability(checkAvailabilityFn, opts);
 	return async (match, mode, signal, onSent) => {
 		const answer = await fetch(match, mode, signal, onSent);
-		keep(match.id, answer);
+		kept(keep, match.id, answer);
 		return answer;
 	};
+}
+
+/** Hand `answer` to `keep`. Home's retry and its first pass run with
+ *  nobody to catch for them: a keep that throws is logged, and the
+ *  answer still goes to the caller, since its count came back. */
+function kept(
+	keep: (kitsuId: string, answer: AvailabilityResponse) => void,
+	kitsuId: string,
+	answer: AvailabilityResponse
+): void {
+	try {
+		keep(kitsuId, answer);
+	} catch (thrown) {
+		console.error('availability-from-match: an answer could not be kept', thrown);
+	}
 }
 
 /**
