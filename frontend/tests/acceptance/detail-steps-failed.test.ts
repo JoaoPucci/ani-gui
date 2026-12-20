@@ -12,8 +12,9 @@
 // - once it failed, Play says it could not check, and a click asks
 //   again and says so again if that fails too; once the backend
 //   answers, the click plays the episode it names;
-// - Download opens its dialog anyway: on the show page the episode only
-//   seeds the dialog, which opens on the whole listed range.
+// - Download opens its dialog anyway, and without waiting: on the show
+//   page the dialog shows no episode of Play's, opening on the whole
+//   listed range, and Range asks for its own.
 //
 // A backend that takes the question and never answers is given up once
 // each ask has waited its bound, and the page then reads as above.
@@ -288,24 +289,6 @@ for (const on of [false, true]) {
 			show.release();
 			await until(() => show.plays.length > 0, 'the play');
 			expect(show.plays).toEqual(['6']);
-		});
-
-		it('shows Download busy while its click waits for where Play goes', async () => {
-			switchState(on, 'download-busy');
-			const show = serve(39, 5);
-			show.state.holding = true;
-			show.state.failing = false;
-			app = mount(DetailPage, { target });
-			await until(
-				() => buttonWith(m.detail_download_button())?.disabled === false && show.state.asked > 0,
-				'Download offered'
-			);
-			buttonWith(m.detail_download_button())!.click();
-			await tick();
-			expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).toBe('true');
-			show.release();
-			await until(() => target.querySelector('[role="dialog"]') !== null, 'the download dialog');
-			expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).not.toBe('true');
 		});
 
 		// The dialog shows no episode of Play's on the show page: it opens on

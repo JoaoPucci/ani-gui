@@ -187,22 +187,6 @@ describe('detail route — a Play click waiting for where it goes', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
-	it('opens no download dialog once a navigation away started during the wait', async () => {
-		const show = serve(24);
-		app = mount(DetailPage, { target });
-		const download = () =>
-			Array.from(target.querySelectorAll('button')).find((b) =>
-				(b.textContent ?? '').includes(m.detail_download_button())
-			) ?? null;
-		await until(() => download() !== null && show.asked() > 0, 'the Download button');
-		download()!.click();
-		startNavigation();
-		show.release();
-		await new Promise((r) => setTimeout(r, 100));
-		await tick();
-		expect(target.querySelector('[role="dialog"]')).toBeNull();
-	});
-
 	it('starts nothing once the viewer started another play during the wait', async () => {
 		// Play waits; the viewer picks episode 3 from the list meanwhile,
 		// which plays at once. Play's answer landing after is the viewer's
