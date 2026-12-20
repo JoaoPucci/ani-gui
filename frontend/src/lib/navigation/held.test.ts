@@ -171,6 +171,34 @@ describe('actWhenHeld', () => {
 	});
 });
 
+describe('actWhenHeld, two waiting on one answer', () => {
+	it('the one that acts first passes the other over, each reading its hold as it acts', async () => {
+		const { actions } = (() => {
+			const actions = pageActions({
+				visit: () => 1,
+				gone: () => false,
+				claim: () => () => true
+			});
+			return { actions };
+		})();
+		let land!: (v: number) => void;
+		const answer = new Promise<number>((r) => (land = r));
+		const step = vi.fn(() => actions.started());
+		const automatic = vi.fn();
+		actWhenHeld<number>(
+			undefined,
+			() => answer,
+			() => actions.click(),
+			step
+		);
+		actWhenHeld<number>(undefined, () => answer, actions.automatic, automatic);
+		land(8);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(step).toHaveBeenCalledExactlyOnceWith(8);
+		expect(automatic).not.toHaveBeenCalled();
+	});
+});
+
 // The player starts each step with nothing to catch what it throws: a
 // press that cannot act says it went unchecked, as the show page's
 // does ($lib/availability/steps-click), and nothing escapes.
