@@ -1,8 +1,9 @@
 /**
  * How Settings' saves ($lib/settings/settings-saves) tell the page what
- * became of a write. The page starts a typed value's write and a type
- * change with `void`, holding no promise of them, and may be gone by
- * the time a write is told: a telling that throws is logged here.
+ * became of a write. The page starts a typed value's write, a switch's
+ * save and a type change without holding their promise, and may be
+ * gone by the time a write is told: a telling that throws is logged
+ * here, and so is a write the page started that rejects.
  * Split from settings-saves.ts for the per-file complexity bar.
  */
 

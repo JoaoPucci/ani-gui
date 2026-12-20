@@ -64,9 +64,12 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 	// nothing ($lib/settings/locale-picks).
 	let left = false;
 
+	// A save landed, a switch's included: told to a page that may be
+	// gone, a telling that throws is logged, and the save still landed
+	// ($lib/settings/save-telling).
 	function done(sent: Config, actions?: ErrorAction[]): void {
 		storedLocale = sent.locale;
-		deps.landed(sent, actions);
+		tellLanded(() => deps.landed(sent, actions));
 	}
 
 	// Send the page's changes, as the page holds them at the write's
@@ -93,7 +96,7 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 			tell('save', e);
 			return false;
 		}
-		tellLanded(() => done(sent, actions));
+		done(sent, actions);
 		return true;
 	}
 

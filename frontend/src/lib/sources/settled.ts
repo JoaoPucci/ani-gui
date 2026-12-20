@@ -78,3 +78,14 @@ export function markWaiting(host: Pick<SwitchesHost, 'waiting'>, ids: string[]):
 		console.error('sources: a waiting switch could not be drawn', thrown);
 	}
 }
+
+/** Say why a waiting press of the locked switch did not move: a saying
+ *  that throws is logged, and the press is let go all the same
+ *  (`./switches`). */
+export function markLocked(host: Pick<SwitchesHost, 'nudge'>): void {
+	try {
+		host.nudge();
+	} catch (thrown) {
+		console.error('sources: a locked switch could not be said', thrown);
+	}
+}

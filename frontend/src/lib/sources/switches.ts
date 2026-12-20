@@ -21,7 +21,7 @@
 import type { SourceRow } from '$lib/api';
 import { waited } from './check-steps';
 import { offAfter } from './source-rows';
-import { drawSwitched, markWaiting } from './settled';
+import { drawSwitched, markLocked, markWaiting } from './settled';
 import { createHeldQueue } from '$lib/settings/held-queue';
 
 /** What the switches are run with. */
@@ -117,7 +117,7 @@ export function createSwitches(host: SwitchesHost) {
 		// lifted: the backend decides, and refuses a list that leaves no
 		// source on.
 		if (outcome === 'locked' && unread) outcome = 'switch';
-		if (outcome === 'locked') host.nudge();
+		if (outcome === 'locked') markLocked(host);
 		if (outcome !== 'switch') {
 			delete flips[id];
 			return;
