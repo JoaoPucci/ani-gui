@@ -79,6 +79,52 @@ describe('finishFile', () => {
 	});
 });
 
+// The player finishes a file with `void finishFile(...)`: its doc says
+// it never rejects, so a callback that throws before handing back its
+// promise is logged once, and the rest of finishing goes on.
+describe('finishFile, a callback that throws', () => {
+	const boom = () => {
+		throw new Error('boom');
+	};
+
+	it('still tells the backend when forgetting a place throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const finished = vi.fn(async () => ({ marked: 2 }));
+			const syncTrackers = vi.fn(async () => {});
+			await expect(finishFile(file(), { finished, syncTrackers, forget: boom })).resolves.toBe(2);
+			expect(finished).toHaveBeenCalledTimes(1);
+			expect(syncTrackers).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('records nothing when telling the backend throws as it is asked, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const syncTrackers = vi.fn(async () => {});
+			await expect(finishFile(file(), { finished: boom, syncTrackers })).resolves.toBeNull();
+			expect(syncTrackers).not.toHaveBeenCalled();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('keeps the episode recorded when the trackers throw as they are asked, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const finished = vi.fn(async () => ({ marked: 2 }));
+			await expect(finishFile(file(), { finished, syncTrackers: boom })).resolves.toBe(2);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
+
 describe('finishedFileOf', () => {
 	const show = kitsuRefAnswer({
 		canonical_title: 'Gintama',
