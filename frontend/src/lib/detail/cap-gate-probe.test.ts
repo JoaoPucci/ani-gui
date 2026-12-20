@@ -860,4 +860,49 @@ describe('createCapGateProbe — a throw nobody can catch', () => {
 		expect(told).toEqual(['superseded:5']);
 		expect(logged).toHaveBeenCalledTimes(1);
 	});
+
+	it('asks afresh after a lookup that threw as it started replaced one', async () => {
+		// The lookup it was to replace was stopped: a click back in that
+		// lookup's context must not join it.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let context = 'show-a:sub';
+		const signals: AbortSignal[] = [];
+		const { gate, told } = broken({
+			currentContext: () => context,
+			probe: (signal) => {
+				if (context === 'show-b:sub') throw boom;
+				signals.push(signal!);
+				return new Promise<CapGateAnswer | null>(() => {});
+			}
+		});
+		gate.request(5);
+		context = 'show-b:sub';
+		gate.request(6);
+		context = 'show-a:sub';
+		gate.request(7);
+		await flush();
+		expect(signals).toHaveLength(2);
+		expect(signals[0].aborted).toBe(true);
+		expect(signals[1].aborted).toBe(false);
+		expect(told).toEqual(['failed:6']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets the page go without a word when the context cannot be read as a failed lookup lands', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let reads = 0;
+		const { gate, told } = broken({
+			probe: async () => {
+				throw new Error('probe failed');
+			},
+			currentContext: () => {
+				reads += 1;
+				if (reads > 1) throw boom;
+				return 'show-a:sub';
+			}
+		});
+		await nothingEscapes(() => gate.request(5));
+		expect(told).toEqual(['superseded:5']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
 });

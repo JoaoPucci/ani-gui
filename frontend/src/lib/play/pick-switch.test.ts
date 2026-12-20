@@ -267,6 +267,8 @@ describe('switchToPick, a step around the switch that throws', () => {
 		);
 		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
 		expect(said).toBe(1);
+		// The episode on screen still plays on.
+		expect(w.log).toContain('resume');
 		expect(w.busy).toBe(false);
 		expect(logged).toHaveBeenCalledTimes(1);
 	});

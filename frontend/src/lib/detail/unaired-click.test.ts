@@ -327,4 +327,20 @@ describe('runUnairedClick, nobody holding its promise', () => {
 		expect(r.log).toEqual(['release', 'failed']);
 		expect(logged).toHaveBeenCalledTimes(1);
 	});
+
+	for (const [step, opts] of [
+		['play', { airsOnRefresh: true }],
+		['recheckProvider', { airsOnRefresh: true, beyondPlayable: true }],
+		['notifyStillUnaired', {}]
+	] as const) {
+		it(`says nothing more when acting on the answer throws (${step}), logged once`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const r = route(opts);
+			r.deps[step] = throws;
+			await expect(runUnairedClick(r.deps)).resolves.toBe('failed');
+			expect(r.isBusy()).toBe(false);
+			expect(r.log).not.toContain('failed');
+			expect(logged).toHaveBeenCalledTimes(1);
+		});
+	}
 });

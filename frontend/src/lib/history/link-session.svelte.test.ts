@@ -263,6 +263,59 @@ describe('LinkSession', () => {
 		expect(f.pages).toEqual([[RIGHT.id, null]]);
 	});
 
+	it('answers a saved link as saved when saying so throws, logged once', async () => {
+		// The page holds no promise of the link: a step after the save that
+		// throws must not reject, nor report as failed a link that saved.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake({
+			notify: () => {
+				throw boom;
+			}
+		});
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		await s.search('gintama');
+		s.choose(s.candidates![0]);
+		try {
+			await expect(s.confirm()).resolves.toBe(true);
+			expect(f.rows[0].kitsu_id).toBe(RIGHT.id);
+			expect(s.error).toBeNull();
+			expect(s.busy).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('answers a failed link as failed when saying so throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		let reads = 0;
+		const f = fake({
+			link: async () => Promise.reject(new Error('down')),
+			here: () => {
+				reads += 1;
+				if (reads > 1) throw boom;
+				return f.path;
+			}
+		});
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		s.choose(s.candidates![0]);
+		try {
+			await expect(s.confirm()).resolves.toBe(false);
+			expect(s.busy).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it("offers to change again a row the user named a show for, recording the page's show", async () => {
 		const f = fake();
 		f.rows = [{ ...CARD, kitsu_id: RIGHT.id, named: true }];

@@ -16,7 +16,7 @@ import { mount, unmount } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page, setParams } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
-import { forgetNavigationListeners } from './navigation';
+import { forgetNavigationListeners, startNavigation } from './navigation';
 import { m } from '../../src/lib/paraglide/messages';
 
 vi.mock('$app/state', () => ({
@@ -32,7 +32,13 @@ vi.mock('$app/navigation', () => ({
 }));
 // The step each case breaks, armed by the case: the start of a recheck's
 // lookup, and the wording of a play's failure.
-const broken = vi.hoisted(() => ({ begin: null as Error | null, wording: null as Error | null }));
+const broken = vi.hoisted(() => ({
+	begin: null as Error | null,
+	wording: null as Error | null,
+	followed: null as Error | null,
+	resumeEpisode: null as Error | null,
+	downloadArgs: null as Error | null
+}));
 vi.mock('$lib/availability/probe-scope', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/probe-scope')>();
 	return {
@@ -59,6 +65,47 @@ vi.mock('$lib/play/other-audio', async (importOriginal) => {
 	};
 });
 
+vi.mock('$lib/play/played-episode', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/play/played-episode')>();
+	return {
+		...real,
+		// The viewer leaves as the play lands, and the next step throws.
+		followPlayed: (...args: Parameters<typeof real.followPlayed>) => {
+			const thrown = broken.followed;
+			broken.followed = null;
+			if (thrown) {
+				startNavigation();
+				throw thrown;
+			}
+			return real.followPlayed(...args);
+		}
+	};
+});
+vi.mock('$lib/play/next-episode', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/play/next-episode')>();
+	return {
+		...real,
+		pickResumeEpisode: (...args: Parameters<typeof real.pickResumeEpisode>) => {
+			const thrown = broken.resumeEpisode;
+			broken.resumeEpisode = null;
+			if (thrown) throw thrown;
+			return real.pickResumeEpisode(...args);
+		}
+	};
+});
+vi.mock('$lib/download/build-args', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/download/build-args')>();
+	return {
+		...real,
+		buildDownloadArgs: (...args: Parameters<typeof real.buildDownloadArgs>) => {
+			const thrown = broken.downloadArgs;
+			broken.downloadArgs = null;
+			if (thrown) throw thrown;
+			return real.buildDownloadArgs(...args);
+		}
+	};
+});
+
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -68,11 +115,12 @@ import type {
 	AiringStatus,
 	AvailabilityResponse,
 	Config,
+	CreateSessionResponse,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode
 } from '../../src/lib/api';
-import { availabilityAnswer, errorAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer, sessionAnswer } from '../answers';
 
 const KITSU_ID = '42';
 const TITLE = 'Ongoing Show';
@@ -94,6 +142,9 @@ beforeEach(() => {
 	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 	broken.begin = null;
 	broken.wording = null;
+	broken.followed = null;
+	broken.resumeEpisode = null;
+	broken.downloadArgs = null;
 	probes = 0;
 	forgetNavigationListeners();
 	setParams({ id: KITSU_ID });
@@ -124,7 +175,7 @@ const failure = () => target.querySelector('[role="alertdialog"]');
 const tile = (n: number) =>
 	(target.querySelector(`li[data-ep-num="${n}"] button`) as HTMLButtonElement | null) ?? null;
 
-function serve() {
+function serve(plays: 'fail' | 'open' = 'fail') {
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -155,10 +206,19 @@ function serve() {
 				})
 			);
 		}),
-		// Every play fails: the source is down.
+		// Every play fails, the source down, or opens a session.
 		http.post(`${API_BASE}/api/play`, () =>
-			errorAnswer(503, { kind: 'upstream', status: 503, key: 'error.network.upstream' })
-		)
+			plays === 'fail'
+				? errorAnswer(503, { kind: 'upstream', status: 503, key: 'error.network.upstream' })
+				: HttpResponse.json<CreateSessionResponse>(
+						sessionAnswer({
+							session_id: 'session-1',
+							media_url: `${API_BASE}/s/session-1/master.m3u8`,
+							media_kind: 'hls'
+						})
+					)
+		),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
 	);
 }
 
@@ -186,7 +246,7 @@ describe('detail route — a throw in an action nobody holds', () => {
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 	});
 
-	it('lets the page go and shows the failure when wording a failed play throws', async () => {
+	it("lets the page go and shows the play's own failure when its wording's lookup throws", async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		serve();
 		app = mount(DetailPage, { target });
@@ -198,7 +258,59 @@ describe('detail route — a throw in an action nobody holds', () => {
 
 		await until(() => failure() !== null, 'the play failure overlay');
 		expect(overlay()).toBeNull();
-		expect(failure()?.textContent).toContain(m.play_play_failure_generic());
+		// The play's own error, worded without the other audio's answer:
+		// the source is down.
+		expect(failure()?.textContent).toContain(m.play_play_failure_source_down());
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 	});
+
+	it('lets the page go and shows nothing when the viewer left as the play threw', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		serve('open');
+		app = mount(DetailPage, { target });
+		await until(() => tile(PLAYABLE) !== null, `the tile for episode ${PLAYABLE}`);
+
+		const thrown = new Error('the play could not be followed');
+		broken.followed = thrown;
+		tile(PLAYABLE)!.click();
+
+		await until(() => logsOf(logged, thrown).length > 0, 'the throw logged');
+		await until(() => overlay() === null, 'the page let go');
+		expect(failure()).toBeNull();
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+	});
+
+	for (const [what, button, arm] of [
+		['Play', 'btn-glass', () => (broken.resumeEpisode = new Error('the episode cannot be named'))],
+		[
+			'Download',
+			'btn-outline',
+			() => (broken.downloadArgs = new Error('the download cannot be built'))
+		]
+	] as const) {
+		it(`logs a ${what} press whose step throws once, and nothing escapes`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const escaped: unknown[] = [];
+			const note = (e: unknown) => escaped.push(e);
+			process.on('unhandledRejection', note);
+			try {
+				serve();
+				app = mount(DetailPage, { target });
+				const press = () =>
+					target.querySelector<HTMLButtonElement>(`.btn.${button}:not([disabled])`);
+				await until(() => press() !== null, `the ${what} button`);
+
+				const thrown = arm();
+				press()!.click();
+
+				await until(() => logsOf(logged, thrown).length > 0, 'the throw logged');
+				await new Promise((r) => setTimeout(r, 50));
+				expect(escaped).toEqual([]);
+				expect(logsOf(logged, thrown)).toHaveLength(1);
+				expect(overlay()).toBeNull();
+			} finally {
+				process.off('unhandledRejection', note);
+			}
+		});
+	}
 });

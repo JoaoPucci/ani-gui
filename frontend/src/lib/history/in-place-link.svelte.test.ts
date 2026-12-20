@@ -1,7 +1,7 @@
 // The link session of a surface that stays where it is — the player
 // of a guessed session, Home's cards — against fake app dependencies.
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import type { LinkNotice } from './link-session.svelte';
@@ -138,6 +138,29 @@ describe('"Yes" on the player', () => {
 		expect(f.refreshed).toBe(1);
 		// The ⋯ entry still changes the show, and asks nothing.
 		expect(s.offer?.saved).toBe(GUESS.id);
+	});
+
+	it('settles when reading the line again throws after the save, logged once', async () => {
+		// The player holds no promise of "Yes": a step after the save that
+		// throws must not reject, nor say the saved answer failed.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake(true);
+		f.deps.refresh = () => {
+			throw boom;
+		};
+		const s = new InPlaceLinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS.id);
+		try {
+			await expect(s.answerYes()).resolves.toBeUndefined();
+			expect(f.rows[0].kitsu_id).toBe(GUESS.id);
+			expect(f.notices).toEqual([]);
+			expect(s.busy).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	it('writes on the line what a pick of the show playing writes, wherever the play landed', async () => {
