@@ -140,3 +140,34 @@ describe('a press that waited, with the rows unread after the save before it', (
 		expect(stored).toEqual(['b']);
 	});
 });
+
+describe('a press whose switch cannot be drawn', () => {
+	it('is still saved, the throw logged once, and leaves no switch drawn as pressed', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const rows = ['a', 'b'].map((id) => ({ id, on: true, locked: false }) as SourceRow);
+			let stored: string[] = [];
+			const switches = createSwitches({
+				rows: () => rows,
+				draw: () => {
+					throw new Error('the page is gone');
+				},
+				nudge: () => {},
+				waiting: () => {},
+				saveOff: async (off) => {
+					stored = off;
+				},
+				storedOff: () => stored,
+				failed: () => {},
+				reread: async () => true
+			});
+			await expect(switches.toggle('a')).resolves.toBeUndefined();
+			await switches.drained();
+			expect(stored).toEqual(['a']);
+			expect(switches.flips).toEqual({});
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
