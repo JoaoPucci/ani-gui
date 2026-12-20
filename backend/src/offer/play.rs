@@ -13,10 +13,9 @@
 //! and [`AniError::EpisodeUnavailable`] when every source asked said it
 //! does not have the episode.
 //!
-//! What a source with a list of its own remembers of a show there
-//! (hianime's, [`crate::sources::registry::hianime::memory`]) is read inside
-//! that source, behind [`crate::sources::Source`]: nothing here reads
-//! it.
+//! What a source with a list of its own remembers of a show there is
+//! read inside that source, behind [`crate::sources::Source`]: nothing
+//! here reads it.
 
 use std::path::Path;
 use std::sync::Arc;
