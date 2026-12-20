@@ -195,7 +195,7 @@
 	import { downloadDefaultDir as downloadDefaultDirApi } from '$lib/api';
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
-	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -2188,7 +2188,14 @@
 	const downloadTop = $derived(
 		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
 	);
-	let downloadArgs = $state<DownloadArgs | null>(null);
+	// The args Download built at its click. The dialog is handed them with
+	// the audio and quality the page reads now, so one opened before the
+	// Settings land starts what they name, not what the page read at the
+	// click ($lib/download/build-args `withPageChoice`).
+	let builtDownloadArgs = $state<DownloadArgs | null>(null);
+	const downloadArgs = $derived(
+		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+	);
 	let downloadDefaultDir = $state('');
 	void pageReads
 		.keep(downloadDefaultDirApi({ signal: pageReads.signal }))
@@ -2210,17 +2217,16 @@
 		// The click counts: a Play or Change click still waiting is passed
 		// over.
 		actions.click();
-		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
 		// what the backend picker compares against the provider's planned
 		// `episodeCount`. The modal's range cap (the provider's released-
 		// so-far count) is a separate concern, passed via DownloadConfirm's
 		// `availableEpisodes` prop.
-		downloadArgs = buildDownloadArgs({
+		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: 1,
 			mode: audio,
-			quality,
+			quality: downloadQuality(config),
 			kitsuId: id,
 			version: versionChoice,
 			caption: storedCaption(id)
