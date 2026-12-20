@@ -511,8 +511,8 @@ for (const on of [false, true]) {
 			await pause(50);
 			expect(words(dialog())).toContain(m.download_range_checking());
 			expect(dialog()!.querySelector('.dl-mode-num')).toBeNull();
-			expect(words(dialog())).not.toContain(m.download_range_of({ total: 12 }));
-			expect(words(dialog())).not.toContain(m.download_range_max_prefix({ max: 12 }));
+			// No total, whether "of N" or "max N".
+			expect(dialog()!.querySelector('.dl-range-total')).toBeNull();
 			for (const label of [m.download_range_from_aria_label(), m.download_range_to_aria_label()]) {
 				const input = dialog()!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 				expect(input.value).toBe('');
