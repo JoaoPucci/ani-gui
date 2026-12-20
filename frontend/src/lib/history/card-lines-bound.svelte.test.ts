@@ -2,10 +2,11 @@
 // `settled`): the resume click with its loading overlay up and every
 // card disabled, the pill before its picker. An answer that never
 // came held both for good, and every later click behind them. The wait
-// is bounded by Home's history wait (HISTORY_WAIT_MS, how long the rows
-// wait for the history read): past it the ask counts as failed, its
-// request is cancelled, and a click goes on with no line, as after a
-// failed ask.
+// a click makes is bounded by Home's history wait (HISTORY_WAIT_MS, how
+// long the rows wait for the history read): past it the click goes on
+// with no line, as after a failed ask. Only the click gives up: the ask
+// runs on, and an answer it gives later is drawn, so a slow answer still
+// brings the cards' pills.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { CardLine, CardLineRow } from '$lib/api';
@@ -22,14 +23,10 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-/** An ask that never answers, noting the signal it was handed. */
+/** An ask that never answers. */
 function hung() {
-	const signals: (AbortSignal | undefined)[] = [];
-	const ask = vi.fn((_rows: CardLineRow[], signal?: AbortSignal) => {
-		signals.push(signal);
-		return new Promise<Record<string, CardLine>>(() => {});
-	});
-	return { ask, signals };
+	const ask = vi.fn(() => new Promise<Record<string, CardLine>>(() => {}));
+	return { ask };
 }
 
 describe('a card line that never answers', () => {
@@ -46,44 +43,51 @@ describe('a card line that never answers', () => {
 		expect(lines.clickLineOf(ROW.id)).toBeNull();
 	});
 
-	it('cancels the request it gave up on', async () => {
-		const { ask, signals } = hung();
-		const lines = new CardLines(ask);
+	it('draws a slow answer nobody clicked for, pill included', async () => {
+		// The ask Home sends as it draws waits behind the other reads on
+		// its lane: a late answer still lands.
+		let late!: (l: Record<string, CardLine>) => void;
+		const lines = new CardLines(() => new Promise((r) => (late = r)));
 		lines.update([ROW]);
-		expect(signals[0]?.aborted).toBe(false);
-		await vi.advanceTimersByTimeAsync(HISTORY_WAIT_MS);
-		expect(signals[0]?.aborted).toBe(true);
-	});
-
-	it('asks again on the next click, and acts on an answer that comes', async () => {
-		let answer = false;
-		const ask = vi.fn((rows: CardLineRow[]) =>
-			answer ? Promise.resolve(cardLines(rows)) : new Promise<Record<string, CardLine>>(() => {})
-		);
-		const lines = new CardLines(ask);
-		lines.update([ROW]);
-		await vi.advanceTimersByTimeAsync(HISTORY_WAIT_MS);
-		answer = true;
-		await lines.settled();
-		expect(ask).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(HISTORY_WAIT_MS * 3);
+		late({ [ROW.id]: { line: ROW.id, correctable: true } });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(lines.correctable(ROW.id)).toBe(true);
 		expect(lines.clickLineOf(ROW.id)).toBe(ROW.id);
 	});
 
-	it('draws nothing from an answer that lands after it gave up', async () => {
+	it('acts on the answer when it comes inside a later click’s wait', async () => {
+		let late!: (l: Record<string, CardLine>) => void;
+		const ask = vi.fn(() => new Promise<Record<string, CardLine>>((r) => (late = r)));
+		const lines = new CardLines(ask);
+		lines.update([ROW]);
+		let gaveUp = false;
+		void lines.settled().then(() => (gaveUp = true));
+		await vi.advanceTimersByTimeAsync(HISTORY_WAIT_MS);
+		expect(gaveUp).toBe(true);
+		let line: string | null | undefined;
+		void lines.settled().then(() => (line = lines.clickLineOf(ROW.id)));
+		late(cardLines([ROW]));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(line).toBe(ROW.id);
+		// The one ask, still out when the first click gave up.
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
+	it('draws nothing from an answer for rows that changed meanwhile', async () => {
 		let late!: (l: Record<string, CardLine>) => void;
 		const ask = vi
-			.fn<(rows: CardLineRow[], signal?: AbortSignal) => Promise<Record<string, CardLine>>>()
+			.fn<(rows: CardLineRow[]) => Promise<Record<string, CardLine>>>()
 			.mockImplementationOnce(() => new Promise((r) => (late = r)))
 			.mockImplementation((rows) => Promise.resolve(cardLines(rows)));
 		const lines = new CardLines(ask);
 		lines.update([ROW]);
 		await vi.advanceTimersByTimeAsync(HISTORY_WAIT_MS);
 		lines.update([OTHER]);
-		await lines.settled();
 		late({ [ROW.id]: { line: 'stale', correctable: true } });
-		await vi.advanceTimersByTimeAsync(0);
-		expect(lines.lineOf(ROW.id)).toBe(ROW.id);
+		await lines.settled();
 		expect(lines.clickLineOf(OTHER.id)).toBe(OTHER.id);
+		expect(lines.lineOf(ROW.id)).toBe(ROW.id);
 	});
 
 	it('settles a click, logged once, when the ask throws as it starts', async () => {
