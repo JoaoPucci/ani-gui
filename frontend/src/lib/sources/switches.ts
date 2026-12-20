@@ -21,7 +21,7 @@
 import type { SourceRow } from '$lib/api';
 import { waited } from './check-steps';
 import { offAfter } from './source-rows';
-import { drawLogged } from './settled';
+import { drawSwitched } from './settled';
 import { createHeldQueue } from '$lib/settings/held-queue';
 
 /** What the switches are run with. */
@@ -104,7 +104,7 @@ export function createSwitches(host: SwitchesHost) {
 	// it lands.
 	function flip(id: string, on: boolean): void {
 		flips[id] = on;
-		drawLogged(() => host.draw(host.rows().map((r) => (r.id === id ? { ...r, on } : r))));
+		drawSwitched(host, id, on);
 	}
 
 	/** A press that waited, decided on the rows the saves before it

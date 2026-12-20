@@ -10,6 +10,7 @@
 import type { SourceRow } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import type { Told } from './settings-list';
+import type { SwitchesHost } from './switches';
 
 /** What the page presses, as the control runs them. */
 export interface Presses {
@@ -53,11 +54,15 @@ export async function settledCheck(
 	return found;
 }
 
-/** Draw a pressed switch: a draw that throws is logged, and the press
- *  is saved all the same (`./switches`). */
-export function drawLogged(draw: () => void): void {
+/** Draw `id`'s switch pressed `on`: a draw that throws is logged, and
+ *  the press is saved all the same (`./switches`). */
+export function drawSwitched(
+	host: Pick<SwitchesHost, 'rows' | 'draw'>,
+	id: string,
+	on: boolean
+): void {
 	try {
-		draw();
+		host.draw(host.rows().map((r) => (r.id === id ? { ...r, on } : r)));
 	} catch (thrown) {
 		console.error('sources: a pressed switch could not be drawn', thrown);
 	}
