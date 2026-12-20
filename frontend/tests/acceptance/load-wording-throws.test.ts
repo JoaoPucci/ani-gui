@@ -153,7 +153,10 @@ describe('a show read that fails, whose wording throws', () => {
 		app = mount(PlayPage, { target });
 		const said = m.play_error_load_failed({ reason: m.errors_reason_generic() });
 		await until(
-			() => target.querySelector('.player-empty')?.textContent?.trim() === said,
+			() =>
+				Array.from(target.querySelectorAll('.player-empty')).some(
+					(p) => p.textContent?.trim() === said
+				),
 			'the load failure'
 		);
 		await new Promise((r) => setTimeout(r, 50));
