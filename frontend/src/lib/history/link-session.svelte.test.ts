@@ -230,6 +230,30 @@ describe('LinkSession', () => {
 		expect(s.candidates?.map((c) => c.ref.id)).toEqual([RIGHT.id]);
 	});
 
+	it('says the opening candidates could not be read when working out the episode throws, logged once', async () => {
+		// The page starts the opening and holds no promise of it: a throw
+		// would leave the picker open on a list that never loads.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake({
+			leftPartWay: () => {
+				throw boom;
+			}
+		});
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		try {
+			await expect(s.start()).resolves.toBeUndefined();
+			expect(s.open).toBe(true);
+			expect(s.candidates?.map((c) => [c.ref.id, c.current])).toEqual([[GUESS, true]]);
+			expect(s.failed).toBe(true);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('says nothing and goes nowhere when a correction asked later saved first', async () => {
 		const f = fake({
 			link: async (_card, _rows, kitsuId) => ({ kitsu_id: kitsuId, linked: [], overtaken: true })

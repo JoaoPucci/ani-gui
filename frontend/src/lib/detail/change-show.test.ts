@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openChangeShow, type ChangeShowDeps } from './change-show';
 
 function deps(
@@ -68,5 +68,68 @@ describe('openChangeShow', () => {
 		});
 		await openChangeShow(d);
 		expect(d.open).not.toHaveBeenCalled();
+	});
+
+	describe('a press nobody holds the promise of', () => {
+		afterEach(() => vi.restoreAllMocks());
+
+		const boom = new Error('boom');
+		const cases: [string, Partial<ChangeShowDeps>][] = [
+			[
+				'a readiness check that throws',
+				{
+					playKnown: () => {
+						throw boom;
+					}
+				}
+			],
+			[
+				'a refresh check that throws',
+				{
+					refreshing: () => {
+						throw boom;
+					}
+				}
+			],
+			[
+				'a wait that rejects',
+				{
+					refreshing: () => true,
+					rowSettled: async () => {
+						throw boom;
+					}
+				}
+			],
+			[
+				'a wait that throws before it waits',
+				{
+					refreshing: () => true,
+					rowSettled: () => {
+						throw boom;
+					}
+				}
+			]
+		];
+		for (const [what, over] of cases) {
+			it(`settles on ${what}, logged once, opening nothing`, async () => {
+				const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+				const d = deps(over);
+				await expect(openChangeShow(d)).resolves.toBeUndefined();
+				expect(d.open).not.toHaveBeenCalled();
+				expect(logged).toHaveBeenCalledTimes(1);
+				expect(logged.mock.calls[0]).toContain(boom);
+			});
+		}
+
+		it('settles when opening the picker throws, logged once', async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const d = deps();
+			d.open.mockImplementation(() => {
+				throw boom;
+			});
+			await expect(openChangeShow(d)).resolves.toBeUndefined();
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		});
 	});
 });
