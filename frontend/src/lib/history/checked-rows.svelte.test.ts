@@ -271,6 +271,63 @@ describe('CheckedRows.forget', () => {
 	});
 });
 
+describe('CheckedRows.giveUp', () => {
+	it('gives a row up at once, ending its waits, before any bound', async () => {
+		const b = bounds();
+		const rows = new CheckedRows(b.after);
+		const waited = rows.when('a');
+		rows.giveUp('a');
+		expect(rows.givenUp('a')).toBe(true);
+		await waited;
+		expect(b.due).toHaveLength(0);
+	});
+
+	it('gives up no row whose check landed, and none once the page has gone', () => {
+		const rows = new CheckedRows(bounds().after);
+		rows.mark('a');
+		rows.giveUp('a');
+		expect(rows.givenUp('a')).toBe(false);
+		rows.end();
+		rows.giveUp('b');
+		expect(rows.givenUp('b')).toBe(false);
+	});
+
+	it('takes a row given up as checked once its check lands, and as unchecked once forgotten', () => {
+		const rows = new CheckedRows(bounds().after);
+		rows.giveUp('a');
+		rows.mark('a');
+		expect(rows.givenUp('a')).toBe(false);
+		expect(rows.has('a')).toBe(true);
+		rows.forget('a');
+		rows.giveUp('a');
+		rows.forget('a');
+		expect(rows.givenUp('a')).toBe(false);
+	});
+
+	it('leaves a row given up exactly when its check has not landed and the page is still there', () => {
+		const step = fc.oneof(
+			fc.constant('mark' as const),
+			fc.constant('forget' as const),
+			fc.constant('start' as const),
+			fc.constant('end' as const)
+		);
+		fc.assert(
+			fc.property(fc.array(step, { maxLength: 8 }), (steps) => {
+				const rows = new CheckedRows(bounds().after);
+				let ended = false;
+				for (const s of steps) {
+					if (s === 'end') {
+						ended = true;
+						rows.end();
+					} else rows[s]('a');
+				}
+				rows.giveUp('a');
+				expect(rows.givenUp('a')).toBe(!ended && !rows.has('a'));
+			})
+		);
+	});
+});
+
 describe('CheckedRows', () => {
 	it('knows a row once its check landed, and no other', () => {
 		const rows = new CheckedRows();
