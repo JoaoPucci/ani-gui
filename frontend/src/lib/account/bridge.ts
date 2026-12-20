@@ -150,9 +150,17 @@ export async function cancelOAuth(): Promise<boolean> {
 	return b.cancelOAuth();
 }
 
-/** Open an https URL in the OS browser. Returns whether the call succeeded. */
+/** Open an https URL in the OS browser. Returns whether the call
+ *  succeeded. Never rejects: its callers start it from a click and hold
+ *  no promise of it, so an IPC call that fails is logged and answers
+ *  false. */
 export async function openExternal(url: string): Promise<boolean> {
 	const fn = (typeof window !== 'undefined' ? window : undefined)?.aniGui?.openExternal;
 	if (!fn) return false;
-	return fn(url);
+	try {
+		return await fn(url);
+	} catch (e) {
+		console.error('account: the link could not be opened:', e);
+		return false;
+	}
 }

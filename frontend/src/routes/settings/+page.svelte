@@ -27,6 +27,7 @@
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
 	import { describedOr } from '$lib/described-or';
+	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { createKindChange } from '$lib/settings/kind-change';
 	import {
 		createStandardLookup,
@@ -211,7 +212,13 @@
 		if (!cfg) return;
 		persistDebounced({ ...cfg, external_player_custom_args: value });
 	}
-	async function browseExternalPlayer() {
+	// The pickers are the desktop shell's, over IPC: a call that fails is
+	// logged, and the setting is left as it was.
+	const browseExternalPlayer = () =>
+		settleOnThrow('settings: the file picker could not open', pickExternalPlayer);
+	const browseSyncplayBinary = () =>
+		settleOnThrow('settings: the file picker could not open', pickSyncplayBinary);
+	async function pickExternalPlayer() {
 		// Native file picker provided by the Electron preload (main.js
 		// `ani-gui:pick-file`). Useful on Windows where mpv.exe is
 		// often installed outside %PATH%, but also handy on Linux for
@@ -238,8 +245,8 @@
 		if (!cfg) return;
 		persistDebounced({ ...cfg, syncplay_binary: value });
 	}
-	async function browseSyncplayBinary() {
-		// Same Electron pick-file path as browseExternalPlayer; Syncplay
+	async function pickSyncplayBinary() {
+		// Same Electron pick-file path as pickExternalPlayer; Syncplay
 		// on Windows often sits in `C:\Program Files\Syncplay\` outside
 		// %PATH%, and the macOS .app inner exec is awkward to type by
 		// hand. Useful on Linux too for AppImage-based installs.
