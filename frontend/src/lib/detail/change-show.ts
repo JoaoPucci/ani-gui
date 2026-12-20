@@ -8,6 +8,8 @@
  * show page's component so the order is tested on its own.
  */
 
+import { settleOnThrow } from '$lib/settle-on-throw';
+
 export interface ChangeShowDeps {
 	/** Whether the page has what Play reads before it names an episode. */
 	playKnown: () => boolean;
@@ -21,8 +23,14 @@ export interface ChangeShowDeps {
 }
 
 /** Open the picker for a press of Change, or nothing when the page is
- *  not ready for it or the press no longer holds the page. */
-export async function openChangeShow(deps: ChangeShowDeps): Promise<void> {
+ *  not ready for it or the press no longer holds the page. The page
+ *  holds no promise of the press, so a step that throws is logged and
+ *  the press opens nothing; the wait lets go of its own busy look. */
+export function openChangeShow(deps: ChangeShowDeps): Promise<void> {
+	return settleOnThrow('change show: the picker could not be opened', () => opened(deps));
+}
+
+async function opened(deps: ChangeShowDeps): Promise<void> {
 	if (!deps.playKnown()) return;
 	if (deps.refreshing() && !(await deps.rowSettled())) return;
 	// What Play reads can be asked for again while the row is read.

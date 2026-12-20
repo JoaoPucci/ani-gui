@@ -14,7 +14,14 @@
 import { continueEpisode } from '$lib/play/next-episode';
 import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
-import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
+import { settleOnThrow } from '$lib/settle-on-throw';
+import {
+	failedLoad,
+	loadCandidates,
+	searchCandidates,
+	type LinkDeps,
+	type LinkOffer
+} from './link-offer';
 
 export class LinkPicker {
 	offer = $state<LinkOffer | null>(null);
@@ -85,8 +92,14 @@ export class LinkPicker {
 		this.failed = false;
 		this.candidates = null;
 		const query = ++this.#query;
-		const episode = this.#episodeNumber(offer);
-		const found = await this.kept((opts) => loadCandidates(this.#pickerDeps, offer, episode, opts));
+		let found = failedLoad(offer);
+		// The page holds no promise of the opening: a step that throws is
+		// logged, and the picker says its candidates could not be read, as
+		// a load that failed does, rather than load for good.
+		await settleOnThrow('link picker: the candidates could not be loaded', async () => {
+			const episode = this.#episodeNumber(offer);
+			found = await this.kept((opts) => loadCandidates(this.#pickerDeps, offer, episode, opts));
+		});
 		if (query !== this.#query || this.offer !== offer) return;
 		this.candidates = found.candidates;
 		this.failed = found.failed;

@@ -67,14 +67,16 @@
 	import { subtypeLabel } from '$lib/search/subtype-label';
 	import { ratingLabel } from '$lib/rating';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
-	import { describeError } from '$lib/play/error-copy';
+	import { describeError, describePlayFailure as playFailureCopy } from '$lib/play/error-copy';
+	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
 	import {
 		claimPlay,
 		playArgsFor,
 		playMode,
 		recordPlayed,
-		runOwnedPlay
+		runOwnedPlay,
+		type PlayOwner
 	} from '$lib/play/owned-play';
 	import { openThenRecord } from '$lib/play/record-on-open';
 	import { markedEpisode } from '$lib/play/marked-episode';
@@ -1514,6 +1516,11 @@
 			{ noResults: m.detail_error_play_no_results }
 		);
 	}
+	/** The same copy without the other audio's answer, for a play that
+	 *  threw before its failure was worded. */
+	function wordFailure(e: unknown): string {
+		return playFailureCopy(e, { otherAudio: null, noResults: m.detail_error_play_no_results });
+	}
 
 	// The watch-order strip, its place in the masthead eyebrow, and what
 	// "Similar titles" leaves out, all the backend's answer
@@ -1639,7 +1646,32 @@
 		}
 	});
 
-	async function startPlay(ep: number) {
+	function startPlay(ep: number) {
+		// The show and visit this play is for, taken at the click
+		// ($lib/play/owned-play): a late answer is judged against them,
+		// and records the show the viewer clicked.
+		const here = navigationClaims.claim();
+		const owner = claimPlay(
+			id,
+			() => visit,
+			() => gone || !here()
+		);
+		// Nobody holds the play's promise, and it may hold the overlay (a
+		// recheck that cleared hands its own over): a step that throws
+		// takes the overlay down and, while the viewer is still on the
+		// visit, says the play failed ($lib/settle-on-throw).
+		return settleOnThrow(
+			'show page: the play could not be settled',
+			() => playFor(owner, ep),
+			(thrown) => {
+				actionBusy = false;
+				actionProgress = null;
+				if (owner.isCurrent()) playFailure = { episode: ep, message: wordFailure(thrown) };
+			}
+		);
+	}
+
+	async function playFor(owner: PlayOwner, ep: number) {
 		const title = playTitle();
 		if (!title) {
 			notify(m.detail_notify_no_title());
@@ -1647,15 +1679,6 @@
 		}
 		const mode = audio;
 		const version = versionChoice;
-		// The show and visit this play is for, and its request, taken at
-		// the click ($lib/play/owned-play): a late answer is judged
-		// against them, and records the show the viewer clicked.
-		const here = navigationClaims.claim();
-		const owner = claimPlay(
-			id,
-			() => visit,
-			() => gone || !here()
-		);
 		const show = detail;
 		const playArgs = playArgsFor({
 			title,

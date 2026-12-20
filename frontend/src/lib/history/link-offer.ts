@@ -80,8 +80,14 @@ export async function loadCandidates(
 		const found = await deps.candidates(request(offer, episode, null), ...readOpts(opts ?? {}));
 		return { candidates: found, failed: false };
 	} catch {
-		return { candidates: [{ ref: offer.current, current: true, warnings: [] }], failed: true };
+		return failedLoad(offer);
 	}
+}
+
+/** What an opening whose candidates could not be read shows: the
+ *  offer's own show alone, and the failure. */
+export function failedLoad(offer: LinkOffer): { candidates: LinkCandidate[]; failed: boolean } {
+	return { candidates: [{ ref: offer.current, current: true, warnings: [] }], failed: true };
 }
 
 /** The candidates a typed search answers with. Its failure is the
