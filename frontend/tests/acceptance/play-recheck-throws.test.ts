@@ -8,7 +8,9 @@
 // switch was refused as busy.
 //
 // The page's steps do not throw on their own, so this wraps the
-// context read the click asks in.
+// check's callbacks the page hands in: the context read the click
+// asks in, and the refresh an unconfirmed answer hands the failure
+// callback.
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -19,11 +21,20 @@ import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { m } from '../../src/lib/paraglide/messages';
 
-/** Whether the next context read throws. */
-const trip = vi.hoisted(() => ({ context: false }));
+/** What the wrapped callbacks do: throw on the next context read, or
+ *  hand the failure callback a refresh that throws when read. */
+const trip = vi.hoisted(() => ({ context: false, refresh: false }));
 
 vi.mock('../../src/lib/detail/cap-gate-probe', async (importOriginal) => {
 	const real = await importOriginal<typeof import('../../src/lib/detail/cap-gate-probe')>();
+	const poisoned = new Proxy(
+		{},
+		{
+			get() {
+				throw new Error('refresh unreadable');
+			}
+		}
+	) as Parameters<Parameters<typeof real.createCapGateProbe>[0]['onFailed']>[1];
 	return {
 		...real,
 		createCapGateProbe: (deps: Parameters<typeof real.createCapGateProbe>[0]) =>
@@ -32,9 +43,15 @@ vi.mock('../../src/lib/detail/cap-gate-probe', async (importOriginal) => {
 				currentContext: () => {
 					if (trip.context) {
 						trip.context = false;
+						trip.refresh = false;
 						throw new Error('context unreadable');
 					}
 					return deps.currentContext();
+				},
+				onFailed: (episode, refresh) => {
+					if (!trip.refresh || refresh === null) return deps.onFailed(episode, refresh);
+					trip.refresh = false;
+					return deps.onFailed(episode, poisoned);
 				}
 			})
 	};
@@ -117,59 +134,67 @@ function kitsuEpisodes(count: number): KitsuEpisode[] {
 	}));
 }
 
+/** A backend for a show whose fifth episode is past the remembered
+ *  count; asked directly, the provider has it, unconfirmed when
+ *  `unconfirmed`. */
+function useBackend(unconfirmed: boolean) {
+	const probes: { bypass_cache?: boolean }[] = [];
+	const played: { episode?: string; prefetch?: boolean }[] = [];
+
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, 'Ongoing Show', 12),
+				status: 'current'
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired: AIRED,
+				next_episode: AIRED + 1,
+				next_airing_at: null,
+				upcoming: []
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(12))
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+			const body = (await request.json()) as { bypass_cache?: boolean };
+			probes.push(body);
+			// The remembered count is four; asked directly, the
+			// provider has the fifth.
+			return HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({
+					available: true,
+					episode_count: body.bypass_cache ? AIRED : AIRED - 1,
+					extra_episodes: [],
+					episode_count_approximate: body.bypass_cache === true && unconfirmed
+				})
+			);
+		}),
+		http.post(`${API_BASE}/api/play`, async ({ request }) => {
+			const body = (await request.json()) as { episode?: string; prefetch?: boolean };
+			played.push(body);
+			return HttpResponse.json<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 'session-1',
+					media_url: `${API_BASE}/s/session-1/master.m3u8`,
+					media_kind: 'hls'
+				})
+			);
+		}),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
+	);
+	return { probes, played };
+}
+
 describe('play route — a check again that throws', () => {
 	it('lets the player go and says so when a dimmed card cannot send its check, and the card checks again', async () => {
-		const probes: { bypass_cache?: boolean }[] = [];
-		const played: { episode?: string; prefetch?: boolean }[] = [];
-
-		server.use(
-			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
-			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-				HttpResponse.json<KitsuAnimeRef>({
-					...kitsuRef(KITSU_ID, 'Ongoing Show', 12),
-					status: 'current'
-				})
-			),
-			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
-				HttpResponse.json<AiringStatus>({
-					aired: AIRED,
-					next_episode: AIRED + 1,
-					next_airing_at: null,
-					upcoming: []
-				})
-			),
-			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
-				HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(12))
-			),
-			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
-				const body = (await request.json()) as { bypass_cache?: boolean };
-				probes.push(body);
-				// The remembered count is four; asked directly, the
-				// provider has the fifth.
-				return HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({
-						available: true,
-						episode_count: body.bypass_cache ? AIRED : AIRED - 1,
-						extra_episodes: [],
-						episode_count_approximate: false
-					})
-				);
-			}),
-			http.post(`${API_BASE}/api/play`, async ({ request }) => {
-				const body = (await request.json()) as { episode?: string; prefetch?: boolean };
-				played.push(body);
-				return HttpResponse.json<CreateSessionResponse>(
-					sessionAnswer({
-						session_id: 'session-1',
-						media_url: `${API_BASE}/s/session-1/master.m3u8`,
-						media_kind: 'hls'
-					})
-				);
-			}),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
-			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
-		);
+		const { probes, played } = useBackend(false);
 
 		app = mount(PlayPage, { target });
 		await vi.waitFor(() => expect(card(AIRED)).not.toBeNull(), { timeout: 8000 });
@@ -200,5 +225,25 @@ describe('play route — a check again that throws', () => {
 			() => expect(played.some((p) => p.episode === String(AIRED) && !p.prefetch)).toBe(true),
 			{ timeout: 8000 }
 		);
+	});
+
+	it('lets the player go and says so once when settling an unconfirmed check throws', async () => {
+		useBackend(true);
+		app = mount(PlayPage, { target });
+		await vi.waitFor(() => expect(card(AIRED)).not.toBeNull(), { timeout: 8000 });
+
+		trip.refresh = true;
+		card(AIRED)!.click();
+
+		await vi.waitFor(() => expect(toasts()).toContain(m.detail_ep_recheck_failed()), {
+			timeout: 8000
+		});
+		await vi.waitFor(() => expect(overlay()).toBeNull(), { timeout: 8000 });
+		expect(toasts().filter((t) => t === m.detail_ep_recheck_failed())).toHaveLength(1);
+		expect(
+			error.mock.calls.filter((call) =>
+				call.some((arg) => arg instanceof Error && arg.message === 'refresh unreadable')
+			)
+		).toHaveLength(1);
 	});
 });
