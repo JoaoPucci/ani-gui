@@ -3171,6 +3171,7 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadTop}
 	showThisEpisode={false}
+	countPending={!playKnown}
 	onClose={() => (downloadModalOpen = false)}
 />
 

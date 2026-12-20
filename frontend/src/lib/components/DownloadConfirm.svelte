@@ -40,6 +40,12 @@
 		 *  holds more than one ("1–2", $lib/play/playing-unit), which
 		 *  "This episode" downloads as the one file. */
 		thisRange?: string | null;
+		/** The episodes the dialog may offer are being checked again: the
+		 *  show page's check of an audio its late Settings turned it to.
+		 *  All and Range then name no count, and Start download waits, as
+		 *  while Range's own opening range is out; the count that check
+		 *  brings could take back one named before it. */
+		countPending?: boolean;
 		onClose: () => void;
 	}
 	let {
@@ -49,6 +55,7 @@
 		availableEpisodes = null,
 		showThisEpisode = true,
 		thisRange = null,
+		countPending = false,
 		onClose
 	}: Props = $props();
 
@@ -166,7 +173,9 @@
 	// Range validation lives in $lib/download/range-error: null when
 	// valid, the inline error row's message when not. A range still being
 	// asked for is neither: it is not shown yet.
-	const asking = $derived(mode === 'range' && rangeAsking);
+	// So is anything the dialog would name while the episodes it offers are
+	// being checked again (`countPending`).
+	const asking = $derived((countPending && mode !== 'this') || (mode === 'range' && rangeAsking));
 	// Range with an input empty names no range: neither the eyebrow nor
 	// the hint counts one, and the error row says what is missing.
 	const rangeWhole = $derived(startEp !== null && endEp !== null);
@@ -255,10 +264,10 @@
 							? thisRange
 								? m.download_eyebrow_value_this_range({ range: thisRange })
 								: m.download_eyebrow_value_this({ episode: args.episode })
-							: mode === 'all'
-								? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
-								: asking
-									? m.download_range_checking()
+							: asking
+								? m.download_range_checking()
+								: mode === 'all'
+									? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
 									: !rangeWhole
 										? m.download_mode_range()
 										: m.download_eyebrow_value_range({
@@ -432,6 +441,8 @@
 						{thisRange
 							? m.download_hint_this_range({ range: thisRange })
 							: m.download_hint_this({ episode: args.episode })}
+					{:else if asking}
+						<span role="status">{m.download_range_checking()}</span>
 					{:else if mode === 'all'}
 						{#if maxEpisode}
 							{hasGap
@@ -445,8 +456,6 @@
 						{:else}
 							{m.download_hint_all_unknown()}
 						{/if}
-					{:else if asking}
-						<span role="status">{m.download_range_checking()}</span>
 					{:else if !rangeWhole}
 						<!-- The error row says what is missing. -->
 					{:else if rangeUnchecked}
