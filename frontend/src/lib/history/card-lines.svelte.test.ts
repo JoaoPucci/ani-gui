@@ -218,3 +218,32 @@ describe('CardLines, an answer not the shape expected', () => {
 		expect(lines.clickLineOf(PLAYED)).toBeNull();
 	});
 });
+
+describe('CardLines.clickLineSettled', () => {
+	// A Continue click hands this promise to a click that may return
+	// before reading it (another resume busy): it never rejects. A line
+	// that cannot be read is none, as a failed answer gives, said once.
+	it('is the line once the answer is in', async () => {
+		const { ask, asks } = gated();
+		const lines = new CardLines(ask);
+		lines.update(rows('7158'));
+		const line = lines.clickLineSettled(PLAYED);
+		asks[0].answer(true);
+		await expect(line).resolves.toBe(CARD);
+	});
+
+	it('is none, said once, when reading the line throws', async () => {
+		const { ask } = gated();
+		const lines = new CardLines(ask);
+		vi.spyOn(lines, 'clickLineOf').mockImplementation(() => {
+			throw new Error('the rows could not be read');
+		});
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await expect(lines.clickLineSettled(PLAYED)).resolves.toBeNull();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+});
