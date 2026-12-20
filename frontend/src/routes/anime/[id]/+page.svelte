@@ -86,6 +86,7 @@
 		createCapGateProbe,
 		type CapGateRefresh
 	} from '$lib/detail/cap-gate-probe';
+	import { recheckEpisode } from '$lib/detail/recheck-episode';
 	import {
 		createAvailabilityWriteback,
 		type AvailabilityPatch
@@ -580,11 +581,20 @@
 
 	/** Tile click for an episode the cap is currently hiding. */
 	function onRecheckEpisode(n: number) {
-		if (actionBusy) return;
-		actionBusy = true;
-		actions.started();
-		actionProgress = m.detail_ep_recheck_busy();
-		capGate.request(n);
+		recheckEpisode(n, {
+			isBusy: () => actionBusy,
+			hold: () => {
+				actionBusy = true;
+				actions.started();
+				actionProgress = m.detail_ep_recheck_busy();
+			},
+			request: (episode) => capGate.request(episode),
+			release: () => {
+				actionBusy = false;
+				actionProgress = null;
+			},
+			failed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		});
 	}
 
 	// Non-integer episode tags the provider has streamable (recap /
