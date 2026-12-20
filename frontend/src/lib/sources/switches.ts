@@ -89,11 +89,13 @@ export function createSwitches(host: SwitchesHost) {
 		} finally {
 			// Written, refused, or told to a page that is gone: the reads
 			// that follow are what the backend kept, unless the switch was
-			// pressed again meanwhile, to either side.
+			// pressed again meanwhile, to either side. Read whatever telling
+			// a failure did, so a switch drawn as pressed goes back to what
+			// the backend kept.
 			if (lastPress[id] === press) delete flips[id];
 			writes += 1;
+			unread = !(await host.reread());
 		}
-		unread = !(await host.reread());
 	}
 
 	function flip(id: string, on: boolean): void {

@@ -15,6 +15,7 @@
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import { afterCheck, newerHealth, toCheck, withFlips } from './check-steps';
 import { createSwitches } from './switches';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 // The row's words live beside the control; the page and the tests
 // read them here too.
@@ -143,10 +144,26 @@ export function createSourcesControl(deps: SourcesDeps) {
 		}
 	}
 
-	/** Ask `id`'s site once, and keep what it said. */
+	/** Ask `id`'s site once, and keep what it said. A step that throws
+	 *  ends the check all the same, logged, and it found nothing. */
 	async function probe(id: string): Promise<Told | null> {
 		const row = view.rows.find((r) => r.id === id);
 		if (!row || view.checking.includes(id)) return null;
+		let found: Told | null = null;
+		await settleOnThrow(
+			'sources: a check could not be settled',
+			async () => {
+				found = await probed(row);
+			},
+			() => {
+				if (view.checking.includes(id)) set({ checking: view.checking.filter((x) => x !== id) });
+			}
+		);
+		return found;
+	}
+
+	async function probed(row: SourceRow): Promise<Told | null> {
+		const id = row.id;
 		set({ checking: [...view.checking, id] });
 		const asked = switches.writes();
 		const answer = await deps.check(id).catch(() => null);
@@ -176,11 +193,15 @@ export function createSourcesControl(deps: SourcesDeps) {
 		set({ said: { kind: 'all', told: found.filter((t) => t !== null), n: ++spoken } });
 	}
 
+	// The page starts each with `void`, holding no promise: a throw is
+	// logged once, and nothing rejects.
 	return {
-		load,
-		toggle: switches.toggle,
-		checkNow,
-		checkOn,
+		load: () => settleOnThrow('sources: the list could not be loaded', load),
+		toggle: (id: string) =>
+			settleOnThrow('sources: a switch could not be settled', () => switches.toggle(id)),
+		checkNow: (id: string) =>
+			settleOnThrow('sources: a check could not be settled', () => checkNow(id)),
+		checkOn: () => settleOnThrow('sources: "Check now" could not be settled', checkOn),
 		pending: switches.pending,
 		drained: switches.drained
 	};
