@@ -306,6 +306,15 @@ pub(crate) async fn page_moves_facts(state: &AppState) -> bool {
     )
 }
 
+/// [`page_moves_facts`], without waiting for the launch's flags: a page
+/// kept while they are still being decided moves the count whatever the
+/// mode turns out to be. Waiting would hold the page up to three seconds
+/// ([`crate::flags::store::SETTLE_LIMIT`]) past its fetch; a count moved
+/// for nothing costs the renderer a re-read of its steps answers.
+async fn page_moves_facts_now(state: &AppState) -> bool {
+    !state.flags.is_settled() || page_moves_facts(state).await
+}
+
 /// Ask Kitsu for a page of episodes and keep its episodes under
 /// `key`. What is kept is the episodes alone, as it always was.
 async fn episodes_page_fresh(
@@ -322,9 +331,9 @@ async fn episodes_page_fresh(
         let settled = super::show_settled::held_settled(&state.cache_pool, anime_id);
         let ttl = crate::cache::ttl::show_row_ttl(settled).as_secs();
         // The steps route reads Kitsu's lengths from the pages kept:
-        // counted once written ([`page_moves_facts`]).
+        // counted once written ([`page_moves_facts_now`]).
         if meta_cache_put(&state.cache_pool, key, &body, ttl).is_ok()
-            && page_moves_facts(state).await
+            && page_moves_facts_now(state).await
         {
             crate::sources::kept_revision::moved();
         }

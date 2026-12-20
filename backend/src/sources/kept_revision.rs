@@ -2,7 +2,8 @@
 //! has changed in this process: a hole noted or dropped, or a file's
 //! length measured or dropped ([`super::notes`]), a file found holding
 //! two episodes or its own alone, or forgotten ([`super::joins`]), a
-//! page of Kitsu's episodes kept with the switch on, a Settings save
+//! page of Kitsu's episodes kept with the switch on (or before the
+//! launch's flags are decided, rather than wait), a Settings save
 //! that changes the list of sources switched off, and the cache
 //! cleared, each counted once it is written. Every API response the gate lets
 //! through says it ([`crate::api::FACTS_HEADER`]), so the renderer
