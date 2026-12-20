@@ -27,6 +27,7 @@ import {
 	type OfferedEpisodes
 } from '$lib/availability/episode-offer';
 import { joinsInCopy, joinStartingAt } from '$lib/availability/episode-joins';
+import { asked, couldNotCheck, idle, settleThrown, type HeldRun } from './continue-held-settle';
 
 /** What a show's check said past its count. */
 export interface ShowOffer {
@@ -126,13 +127,25 @@ export interface CheckHeldDeps {
  *  check that holds the episode back only because the source that has
  *  it did not answer; what it did establish is kept. */
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
+	// Started with `void` on Home: a callback that throws settles the
+	// check as one that could not be made ($lib/history/continue-held-settle).
+	const run: HeldRun = { idle: false, told: false };
+	try {
+		return await checkOnce(episode, deps, run);
+	} catch (thrown) {
+		settleThrown(deps, run, thrown);
+		return false;
+	}
+}
+
+async function checkOnce(episode: number, deps: CheckHeldDeps, run: HeldRun): Promise<boolean> {
 	deps.onBusy(true);
-	const asked = await deps.ask().catch(() => null);
-	const answer = asked !== null && establishesNothing(asked) ? null : asked;
-	deps.onBusy(false);
+	const got = await asked(deps.ask);
+	const answer = got !== null && establishesNothing(got) ? null : got;
+	idle(deps, run);
 	if (deps.isCurrent?.() === false) return false;
 	if (answer === null) {
-		deps.couldNotCheck();
+		couldNotCheck(deps, run);
 		return false;
 	}
 	deps.record(answer);
@@ -140,7 +153,7 @@ export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Prom
 	if (back) deps.play();
 	// Held only because the source that has it did not answer: nobody
 	// said whether it can be played.
-	else if (unreached(episode, answer.unreachable)) deps.couldNotCheck();
+	else if (unreached(episode, answer.unreachable)) couldNotCheck(deps, run);
 	else deps.stillHeld();
 	return back;
 }

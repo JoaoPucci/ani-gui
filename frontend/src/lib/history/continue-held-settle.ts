@@ -1,0 +1,58 @@
+/**
+ * How a held card's check again ($lib/history/continue-held
+ * `checkHeldAgain`) settles when one of the page's callbacks throws.
+ * Home starts the check with `void`, so nothing may escape it: the card
+ * leaves its busy look, the viewer is told it could not be checked, and
+ * the throw is logged once. Split from the check for the per-file
+ * complexity bar.
+ */
+
+import type { CheckHeldDeps } from './continue-held';
+
+/** What a check has done so far, so settling neither repeats a step a
+ *  callback already took nor skips one it never reached. */
+export interface HeldRun {
+	/** The card was asked to leave its busy look. */
+	idle: boolean;
+	/** The viewer was told it could not be checked. */
+	told: boolean;
+}
+
+/** The answer `deps.ask` gives, or null for a check that failed: one
+ *  that rejects, or that throws before it hands back a promise. */
+export async function asked<T>(ask: () => Promise<T>): Promise<T | null> {
+	try {
+		return await ask();
+	} catch {
+		return null;
+	}
+}
+
+/** Ask the card to leave its busy look, once. */
+export function idle(deps: CheckHeldDeps, run: HeldRun): void {
+	run.idle = true;
+	deps.onBusy(false);
+}
+
+/** Tell the viewer the episode could not be checked, once. */
+export function couldNotCheck(deps: CheckHeldDeps, run: HeldRun): void {
+	run.told = true;
+	deps.couldNotCheck();
+}
+
+/** Settle a check `thrown` broke off: the steps it had not taken yet,
+ *  each tried once, and one log line with every throw. */
+export function settleThrown(deps: CheckHeldDeps, run: HeldRun, thrown: unknown): void {
+	const also: unknown[] = [];
+	if (!run.idle) attempt(() => idle(deps, run), also);
+	if (!run.told) attempt(() => couldNotCheck(deps, run), also);
+	console.error('continue-held: the card could not be checked again', thrown, ...also);
+}
+
+function attempt(step: () => void, thrown: unknown[]): void {
+	try {
+		step();
+	} catch (again) {
+		thrown.push(again);
+	}
+}
