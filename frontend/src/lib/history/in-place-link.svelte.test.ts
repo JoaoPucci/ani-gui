@@ -254,6 +254,32 @@ describe('a pick of another show on the player', () => {
 		expect(f.refreshed).toBe(1);
 	});
 
+	it('answers saved when reading the line again throws after the save, logged once', async () => {
+		// The player switches only on a pick that answers saved, and holds
+		// no promise of it: the read after the save that throws must not
+		// reject.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake(true);
+		f.deps.refresh = () => {
+			throw boom;
+		};
+		const s = new InPlaceLinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS.id);
+		await s.start(2);
+		s.choose({ ref: RIGHT, current: false, warnings: [] });
+		try {
+			await expect(s.confirm()).resolves.toBe(true);
+			expect(f.rows[0].kitsu_id).toBe(RIGHT.id);
+			expect(s.slip).toBe('linked');
+			expect(s.busy).toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0]).toContain(boom);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('keeps the ⋯ entry to change the show again, the one playing still named as such', async () => {
 		const f = fake(true);
 		const s = new InPlaceLinkSession(f.deps);

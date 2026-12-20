@@ -248,6 +248,29 @@ describe('LinkSession', () => {
 		expect(f.refreshed).toBe(1);
 	});
 
+	it('answers an overtaken link as unsaved when reading the line again throws, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const f = fake({
+			link: async (_card, _rows, kitsuId) => ({ kitsu_id: kitsuId, linked: [], overtaken: true }),
+			refresh: () => {
+				throw boom;
+			}
+		});
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		await s.search('gintama');
+		s.choose(s.candidates![0]);
+		try {
+			await expect(s.confirm()).resolves.toBe(false);
+			expect(f.notices).toEqual([]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('links to another show and goes there', async () => {
 		const f = fake();
 		const s = new LinkSession(f.deps);
