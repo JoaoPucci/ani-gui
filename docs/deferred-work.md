@@ -868,26 +868,27 @@ starting it, and delete it when you find it done.
   Two things waited on a second provider: the catalogue union, and a
   provider order and switch in settings. Behind the `video_sources`
   switch, which every build ships off, the sources list has the union
-  and the switch but not the order ([`sources.md`](./sources.md)): it
-  asks megaplay, zokoanime and hianime and unites their answers, so a
-  show one of them lacks plays from another, Settings switches each
-  source on or off, and their order is fixed in code. On the released
-  path both still wait. The union there: asking the next provider when
-  the first answers a miss, so a show one catalogue lacks plays from
-  the other instead of being hidden. An answered miss ends the walk,
-  and the measurement that gates the union was never made: a miss
-  costs a full walk — every alias searched, up to five candidates the
-  entry's titles admit probed per alias, and with a count up to five
-  refused ones besides — so the union makes every genuinely absent
-  show cost one walk per provider, and what a provider tolerates at
-  that rate is unknown; in September 2026 hianime carried every
-  request as the only working provider without visible pushback, and a
-  breaker learns after the block, not before. And the order and
-  switch: with one provider there is nothing to order, and the union
-  should come first, so that putting a provider first is a preference
-  rather than a way of shrinking the catalogue to one site. The
-  cache's read rule already copes with a provider the app no longer
-  walks — a row naming it is not served, and re-probes.
+  and the switch but not an order a viewer sets
+  ([`sources.md`](./sources.md#the-sources)). It asks megaplay,
+  zokoanime and hianime and unites their answers, so a show one of
+  them lacks plays from another. Settings switches each source on or
+  off. Their order is fixed in code. On the released path both still
+  wait. The union there: asking the next provider when the first
+  answers a miss, so a show one catalogue lacks plays from the other
+  instead of being hidden. An answered miss ends the walk, and the
+  measurement that gates the union was never made: a miss costs a full
+  walk — every alias searched, up to five candidates the entry's
+  titles admit probed per alias, and with a count up to five refused
+  ones besides — so the union makes every genuinely absent show cost
+  one walk per provider, and what a provider tolerates at that rate is
+  unknown; in September 2026 hianime carried every request as the only
+  working provider without visible pushback, and a breaker learns
+  after the block, not before. And the order and switch: with one
+  provider there is nothing to order, and the union should come first,
+  so that putting a provider first is a preference rather than a way
+  of shrinking the catalogue to one site. The cache's read rule
+  already copes with a provider the app no longer walks — a row naming
+  it is not served, and re-probes.
 
   Two things a grep will not surface: only the zokoanime embed pages
   carry the MyAnimeList id in their path, so a cross-check against
