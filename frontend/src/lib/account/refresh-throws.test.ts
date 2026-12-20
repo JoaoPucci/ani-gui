@@ -78,6 +78,26 @@ describe('a renewal whose step throws', () => {
 		expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
 	});
 
+	it('tells no failure of a newer sign-in when a renewal that throws was overtaken', async () => {
+		// The save's end throws after a disconnect or a new sign-in landed
+		// while the save was out: the failure is the old sign-in's, and
+		// refreshAccount keeps such a failure from the new one.
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let generation = 0;
+		const { d, failed } = deps({
+			generation: () => generation,
+			persistAccount: async (p) => {
+				if (p === 'mal') generation += 1;
+				return { ok: true };
+			},
+			ownWrite: (p) => () => {
+				if (p === 'mal') throw new Error('ending the save threw');
+			}
+		});
+		await expect(refreshExpiredAccounts(d)).resolves.toBeUndefined();
+		expect(failed).toEqual([]);
+	});
+
 	it('never rejects, and a throw costs only its own provider (property)', async () => {
 		const providers: Provider[] = ['anilist', 'mal', 'inhouse'];
 		await fc.assert(
