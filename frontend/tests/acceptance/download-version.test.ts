@@ -323,9 +323,15 @@ describe('detail route — the range a download opens on', () => {
 		flushSync();
 		expect(rangeInputs()).toEqual(kept);
 		if (kept.includes('')) {
-			// One input left empty: the range is not whole, and says so.
+			// One input left empty: the range is not whole, and says so. It
+			// names no range anywhere meanwhile: not "1–0" in the eyebrow,
+			// nor a count of episodes in the hint.
 			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(true);
 			expect(dialog()!.textContent).toContain(m.download_range_error_not_a_number());
+			const eyebrow = dialog()!.querySelector('.dl-eyebrow-value')?.textContent?.trim();
+			expect(eyebrow).toBe(m.download_mode_range());
+			for (const count of [0, 1, 2])
+				expect(dialog()!.textContent).not.toContain(m.download_hint_range({ count }));
 			return;
 		}
 		const dl = await confirmDownload();
