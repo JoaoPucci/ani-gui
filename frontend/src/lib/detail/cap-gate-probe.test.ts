@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import {
 	capGateAnswerFrom,
@@ -601,6 +601,115 @@ describe('createCapGateProbe', () => {
 		// The shared request is only shared while it is in flight; a
 		// click after it settled deserves a current answer.
 		expect(d.calls).toHaveLength(2);
+	});
+});
+
+describe('createCapGateProbe — a callback that throws', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	/** The harness's gate, its callbacks swapped for `over`. */
+	function gateWith(
+		probe: () => Promise<CapGateAnswer | null>,
+		over: Partial<Parameters<typeof createCapGateProbe>[0]>
+	) {
+		const superseded: number[] = [];
+		const failed: number[] = [];
+		const gate = createCapGateProbe({
+			probe,
+			currentContext: () => 'show-a:sub',
+			onCleared: () => {},
+			onStillGated: () => {},
+			onFailed: (episode) => failed.push(episode),
+			onSuperseded: (episode) => superseded.push(episode),
+			...over
+		});
+		return { gate, superseded, failed };
+	}
+
+	it('leaves no marker behind a click whose context cannot be read, so the next click asks', () => {
+		const d = deferredProbe();
+		let unreadable = true;
+		const { gate } = gateWith(d.probe, {
+			currentContext: () => {
+				if (unreadable) throw new Error('context unreadable');
+				return 'show-a:sub';
+			}
+		});
+
+		// The throw is the page's to settle: it held the page for this
+		// click and lets it go.
+		expect(() => gate.request(5)).toThrow('context unreadable');
+		expect(gate.isProbing(5)).toBe(false);
+
+		unreadable = false;
+		gate.request(5);
+		expect(d.calls).toHaveLength(1);
+		expect(gate.isProbing(5)).toBe(true);
+	});
+
+	it('lets the page go, logged once, when the failure callback throws', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const { gate, superseded } = gateWith(d.probe, {
+			onFailed: () => {
+				throw new Error('onFailed threw');
+			}
+		});
+
+		gate.request(5);
+		d.fail();
+		await flush();
+
+		expect(superseded).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('lets the page go when the context cannot be read as the answer lands', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		let reads = 0;
+		const { gate, superseded, failed } = gateWith(d.probe, {
+			currentContext: () => {
+				reads += 1;
+				if (reads > 1) throw new Error('context unreadable');
+				return 'show-a:sub';
+			}
+		});
+
+		gate.request(5);
+		d.release(9);
+		await flush();
+
+		// Nothing can be said about a page whose context is unknown: the
+		// viewer may have left it.
+		expect(failed).toEqual([]);
+		expect(superseded).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('logs a release that throws too, on the same line', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const { gate } = gateWith(d.probe, {
+			onFailed: () => {
+				throw new Error('onFailed threw');
+			},
+			onSuperseded: () => {
+				throw new Error('onSuperseded threw');
+			}
+		});
+
+		gate.request(5);
+		d.fail();
+		await flush();
+
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(error.mock.calls[0]).toHaveLength(3);
+		expect(gate.isProbing(5)).toBe(false);
 	});
 });
 
