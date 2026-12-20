@@ -90,8 +90,18 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 			done(sent, actions);
 			return true;
 		} catch (e) {
-			deps.failed('save', e);
+			tell('save', e);
 			return false;
+		}
+	}
+
+	// A failure told to a page that may be gone: a telling that throws is
+	// logged, since the writes that tell it are started with `void`.
+	function tell(action: ErrorAction, error: unknown): void {
+		try {
+			deps.failed(action, error);
+		} catch (thrown) {
+			console.error('settings: a failed save could not be told', thrown, error);
 		}
 	}
 
@@ -139,7 +149,7 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 		deps.askKind,
 		deps.read,
 		(next) => persist(next, ['save', 'save_kind']).then(() => {}),
-		(e) => deps.failed('save_kind', e),
+		(e) => tell('save_kind', e),
 		() => deps.pending.report()
 	);
 	// A close waits for a change still asked about or saving. Leaving

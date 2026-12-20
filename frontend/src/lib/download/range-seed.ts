@@ -66,13 +66,17 @@ export function rangeSeed({
 			drop();
 			out = new AbortController();
 			const mine = latest;
-			void open(max, out.signal).then((range) => {
-				if (mine !== latest || !inRange()) return;
-				// An ask that could not be answered falls back to what the
-				// dialog knows.
-				const written = range ?? opening?.(max);
-				if (written) apply(written);
-			});
+			// Nothing holds the ask: a callback of the dialog's that throws
+			// is logged.
+			void open(max, out.signal)
+				.then((range) => {
+					if (mine !== latest || !inRange()) return;
+					// An ask that could not be answered falls back to what the
+					// dialog knows.
+					const written = range ?? opening?.(max);
+					if (written) apply(written);
+				})
+				.catch((thrown) => console.error('range seed: the range could not be written', thrown));
 		},
 		typed: drop,
 		drop

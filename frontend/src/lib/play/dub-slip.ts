@@ -15,16 +15,19 @@ import {
 
 /** Waits on what the check of `session` found, through `read`, and
  *  calls `onCaught` once when it caught the dub. The returned stop
- *  ends the wait: a session the page left says nothing. */
+ *  ends the wait: a session the page left says nothing. Nothing holds
+ *  the wait: an `onCaught` that throws is logged. */
 export function watchDubCheck(
 	session: string,
 	read: DubCheckRead,
 	onCaught: () => void
 ): () => void {
 	const stop = new AbortController();
-	void dubCheckFound(session, read, stop.signal).then((found) => {
-		if (!stop.signal.aborted && slipAfterCheck(found) === 'caught') onCaught();
-	});
+	void dubCheckFound(session, read, stop.signal)
+		.then((found) => {
+			if (!stop.signal.aborted && slipAfterCheck(found) === 'caught') onCaught();
+		})
+		.catch((thrown) => console.error('dub slip: the slip could not be opened', thrown));
 	return () => stop.abort();
 }
 
