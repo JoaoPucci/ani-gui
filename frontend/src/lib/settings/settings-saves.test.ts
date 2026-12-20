@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
 import type { ErrorAction } from './error-block';
@@ -21,7 +21,10 @@ const settings = (over: Partial<Config> = {}) =>
 
 /** A Settings page over a backend of its own, whose writes are each
  *  held until released, landing or refused. */
-function page(start: Config = settings(), { typedMs }: { typedMs?: number } = { typedMs: 20 }) {
+function page(
+	start: Config = settings(),
+	{ typedMs, untold }: { typedMs?: number; untold?: boolean } = { typedMs: 20 }
+) {
 	let stored = start;
 	let cfg: Config | null = start;
 	const puts: { body: Config; release: (ok?: boolean) => void }[] = [];
@@ -56,7 +59,12 @@ function page(start: Config = settings(), { typedMs }: { typedMs?: number } = { 
 		read: () => cfg,
 		write: (next) => (cfg = next),
 		landed: (sent, actions) => landed.push({ sent, actions }),
-		failed: (action) => failures.push(action),
+		failed: (action) => {
+			// `untold`: a page gone mid-render, whose error block cannot be
+			// drawn.
+			if (untold) throw new Error('the page is gone');
+			failures.push(action);
+		},
 		save,
 		chain: () => chain,
 		pending,
@@ -268,5 +276,54 @@ describe("the Settings page's saves", () => {
 		expect(p.puts).toHaveLength(0);
 		await until(() => p.puts.length === 1);
 		expect(p.puts[0].body.image_cache_cap_mb).toBe(600);
+	});
+});
+
+// The page starts a typed value's write and a type change with `void`,
+// holding no promise of them: a failure the page cannot be told of is
+// logged once, and nothing rejects.
+describe('a failed save the page cannot be told of', () => {
+	it('is logged once for a typed value, and nothing rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page(settings(), { typedMs: 5, untold: true });
+			p.saves.typed(settings({ external_player: 'vlc' }));
+			await vi.waitFor(() => expect(p.puts).toHaveLength(1));
+			p.puts[0].release(false);
+			await tick();
+			await tick();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('answers a change that did not land, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page(settings(), { untold: true });
+			const saved = p.saves.persist(settings({ auto_play_next: true }));
+			await vi.waitFor(() => expect(p.puts).toHaveLength(1));
+			p.puts[0].release(false);
+			await expect(saved).resolves.toBe(false);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('is logged once for a type change the backend could not answer, and nothing rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page(settings(), { untold: true });
+			p.saves.setKind('vlc');
+			await tick();
+			p.answerKind(undefined as unknown as string);
+			await tick();
+			await tick();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 });

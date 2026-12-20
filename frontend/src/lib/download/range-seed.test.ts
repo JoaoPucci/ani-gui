@@ -18,6 +18,26 @@ function held() {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('rangeSeed', () => {
+	it('logs a dialog callback that throws as the answer is written once, and nothing rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { open, out } = held();
+			const seed = rangeSeed({
+				inRange: () => true,
+				apply: () => {
+					throw new Error('the dialog is gone');
+				},
+				open
+			});
+			seed.ask(12);
+			out[0]({ start: 1, end: 12 });
+			await settle();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('writes the answer to the latest ask while the dialog is in Range', async () => {
 		const { open, out } = held();
 		const apply = vi.fn();

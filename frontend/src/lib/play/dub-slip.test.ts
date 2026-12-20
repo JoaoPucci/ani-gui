@@ -46,6 +46,21 @@ describe('dubSlipSaid', () => {
 });
 
 describe('watchDubCheck', () => {
+	it('logs a page callback that throws as the slip opens once, and nothing rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const caught = vi.fn(() => {
+				throw new Error('the page is gone');
+			});
+			watchDubCheck('s1', answering('caught'), caught);
+			await vi.waitFor(() => expect(caught).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 0));
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it('opens the slip once when the check caught the dub', async () => {
 		const caught = vi.fn();
 		watchDubCheck('s1', answering('checking', 'caught'), caught);
