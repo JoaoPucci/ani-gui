@@ -12,9 +12,9 @@
 //
 // The page's steps do not throw on their own, so this wraps the
 // check's callbacks the page hands in: the context read the click
-// asks in, and the refresh the failure callback applies. Each case
-// checks the overlay closes, the viewer is told once, the throw is
-// logged, and the next click checks again.
+// asks in, and the refresh an unconfirmed answer hands the failure
+// callback. Each case checks the overlay closes, the viewer is told
+// once, the throw is logged, and the next click checks again.
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -52,8 +52,10 @@ vi.mock('../../src/lib/detail/cap-gate-probe', async (importOriginal) => {
 					}
 					return deps.currentContext();
 				},
+				// Only a refresh there is: an unconfirmed answer hands the
+				// failure callback what its search established.
 				onFailed: (episode, refresh) => {
-					if (!trip.refresh) return deps.onFailed(episode, refresh);
+					if (!trip.refresh || refresh === null) return deps.onFailed(episode, refresh);
 					trip.refresh = false;
 					return deps.onFailed(episode, poisoned);
 				}
@@ -76,7 +78,7 @@ import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
-import { availabilityAnswer, errorAnswer } from '../answers';
+import { availabilityAnswer } from '../answers';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 import type {
@@ -163,10 +165,14 @@ function episodes(upto: number): KitsuEpisode[] {
 }
 
 /** A backend for a show watched to `watched`, its checks answered by
- *  `answer`; a check again fails outright when `checkFails`. */
+ *  `answer`, a check again by `checked` when given. */
 function useBackend(
 	answer: () => ShowOffer | AvailabilityResponse,
-	opts: { watched?: number; aired?: number | null; checkFails?: boolean } = {}
+	opts: {
+		watched?: number;
+		aired?: number | null;
+		checked?: () => ShowOffer | AvailabilityResponse;
+	} = {}
 ) {
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
@@ -178,7 +184,8 @@ function useBackend(
 		),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const body = (await request.json()) as { bypass_cache?: boolean };
-			if (body.bypass_cache === true && opts.checkFails) return errorAnswer(500);
+			if (body.bypass_cache === true && opts.checked)
+				return HttpResponse.json<ShowOffer | AvailabilityResponse>(opts.checked());
 			return HttpResponse.json<ShowOffer | AvailabilityResponse>(answer());
 		}),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
@@ -283,6 +290,7 @@ describe('show page — a check again that throws', () => {
 			timeout: 5000
 		});
 		await vi.waitFor(() => expect(overlay()).toBeNull(), { timeout: 5000 });
+		expect(toasts().filter((t) => t === m.detail_ep_recheck_failed())).toHaveLength(1);
 		expect(logged('context unreadable')).toHaveLength(1);
 		expect(checksAgain()).toHaveLength(0);
 
@@ -291,14 +299,26 @@ describe('show page — a check again that throws', () => {
 		await vi.waitFor(() => expect(overlay()).toBeNull(), { timeout: 5000 });
 	});
 
-	it('lets the page go and says so when settling a failed check throws', async () => {
-		launchWithSources();
-		useBackend(offer, { watched: 4, checkFails: true });
+	it('lets the page go and says so once when settling an unconfirmed check throws', async () => {
+		const released = (approximate: boolean) => () =>
+			availabilityAnswer({
+				available: true,
+				episode_count: 4,
+				extra_episodes: [],
+				episode_count_approximate: approximate
+			});
+		// The check comes back unconfirmed: it settles nothing about the
+		// episode, and hands back what its search established.
+		useBackend(released(false), { aired: 5, checked: released(true) });
 		app = mount(DetailPage, { target });
-		await vi.waitFor(() => expect(playButton(5)).toBeDefined(), { timeout: 5000 });
+		await vi.waitFor(() => expect(tile(5)).not.toBeNull(), { timeout: 5000 });
+		await vi.waitFor(
+			() => expect(fetches.sent.some((r) => r.path === '/api/availability')).toBe(true),
+			{ timeout: 5000 }
+		);
 
 		trip.refresh = true;
-		playButton(5)!.click();
+		tile(5)!.click();
 
 		await vi.waitFor(() => expect(toasts()).toContain(m.detail_ep_recheck_failed()), {
 			timeout: 5000

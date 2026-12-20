@@ -611,7 +611,7 @@ describe('createCapGateProbe — a callback that throws', () => {
 
 	/** The harness's gate, its callbacks swapped for `over`. */
 	function gateWith(
-		probe: () => Promise<CapGateAnswer | null>,
+		probe: (signal?: AbortSignal) => Promise<CapGateAnswer | null>,
 		over: Partial<Parameters<typeof createCapGateProbe>[0]>
 	) {
 		const superseded: number[] = [];
@@ -628,25 +628,89 @@ describe('createCapGateProbe — a callback that throws', () => {
 		return { gate, superseded, failed };
 	}
 
-	it('leaves no marker behind a click whose context cannot be read, so the next click asks', () => {
+	it('says so, logged once, and leaves no marker behind a click whose context cannot be read, so the next click asks', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const d = deferredProbe();
 		let unreadable = true;
-		const { gate } = gateWith(d.probe, {
+		const { gate, failed, superseded } = gateWith(d.probe, {
 			currentContext: () => {
 				if (unreadable) throw new Error('context unreadable');
 				return 'show-a:sub';
 			}
 		});
 
-		// The throw is the page's to settle: it held the page for this
-		// click and lets it go.
-		expect(() => gate.request(5)).toThrow('context unreadable');
+		// Settled here, for every page that asks: the click was just
+		// made, so the viewer is there to be told.
+		expect(() => gate.request(5)).not.toThrow();
+		expect(failed).toEqual([5]);
+		expect(superseded).toEqual([]);
+		expect(error).toHaveBeenCalledTimes(1);
 		expect(gate.isProbing(5)).toBe(false);
 
 		unreadable = false;
 		gate.request(5);
 		expect(d.calls).toHaveLength(1);
 		expect(gate.isProbing(5)).toBe(true);
+	});
+
+	it('ends the run of a lookup that cannot start, and says so', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let signal: AbortSignal | undefined;
+		const { gate, failed } = gateWith((s?: AbortSignal) => {
+			signal = s;
+			throw new Error('probe threw');
+		}, {});
+
+		expect(() => gate.request(5)).not.toThrow();
+
+		expect(signal?.aborted).toBe(true);
+		expect(failed).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('tells the viewer once when the failure callback throws on an unconfirmed answer', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const failed: (CapGateRefresh | null)[] = [];
+		const { gate, superseded } = gateWith(d.probe, {
+			onFailed: (_episode, refresh) => {
+				failed.push(refresh);
+				throw new Error('onFailed threw');
+			}
+		});
+
+		gate.request(5);
+		// Unconfirmed: the failure callback is handed what the search
+		// established.
+		d.release(9, true);
+		await flush();
+
+		// Not asked again with nothing: it was already asked, and the
+		// viewer may already have been told.
+		expect(failed).toHaveLength(1);
+		expect(failed[0]).not.toBeNull();
+		expect(superseded).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('tells the viewer when the still-gated callback throws, logged once', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const { gate, failed, superseded } = gateWith(d.probe, {
+			onStillGated: () => {
+				throw new Error('onStillGated threw');
+			}
+		});
+
+		gate.request(5);
+		d.release(4);
+		await flush();
+
+		expect(failed).toEqual([5]);
+		expect(superseded).toEqual([]);
+		expect(error).toHaveBeenCalledTimes(1);
 	});
 
 	it('lets the page go, logged once, when the failure callback throws', async () => {
