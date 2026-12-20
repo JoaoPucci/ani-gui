@@ -12,7 +12,8 @@ import {
 	createWriteChain,
 	saveLanded,
 	settingsWrites,
-	within
+	within,
+	READ_WAIT_MS
 } from './write-chain';
 import { failed } from './error-block';
 
@@ -319,6 +320,28 @@ describe('a wait with a bound', () => {
 		fail();
 		await waited;
 		expect(done).toBe(true);
+	});
+
+	it("a Settings page's first read waits out a write held for the launch's flags", async () => {
+		// A save reads the launch's mode first (PUT /api/settings), which
+		// waits up to three seconds for the flags to be decided
+		// (backend/src/flags/store.rs SETTLE_LIMIT). A page that read
+		// before a save made in the first seconds after a launch landed
+		// would draw what the save replaced, and its next save would send
+		// it back.
+		vi.useFakeTimers();
+		const LAUNCH_FLAGS_WAIT_MS = 3000;
+		let landed = false;
+		const save = new Promise<void>((r) =>
+			setTimeout(() => {
+				landed = true;
+				r();
+			}, LAUNCH_FLAGS_WAIT_MS + 500)
+		);
+		const read = within(save, READ_WAIT_MS).then(() => landed);
+		await vi.advanceTimersByTimeAsync(LAUNCH_FLAGS_WAIT_MS + 500);
+		expect(await read).toBe(true);
+		expect(READ_WAIT_MS).toBeLessThanOrEqual(5000);
 	});
 
 	it('settles after the bound when what it waits for hangs', async () => {
