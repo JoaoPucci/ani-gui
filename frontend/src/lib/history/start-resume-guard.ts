@@ -12,9 +12,10 @@ import type { StartResumeDeps } from './start-resume';
 /** `make`'s click, settled when it throws. A run that took the busy
  *  look clears its progress and busy look if it still holds them and,
  *  while the viewer is still there, says the click could not be
- *  answered, unless it already said so or its failure surface settled
- *  (what that said, or chose not to, stands); every throw is logged on
- *  one line. A run that never took it touches nothing of another's. */
+ *  answered, unless it already tried to say so or its failure surface
+ *  settled (what that said, or chose not to, stands); every throw is
+ *  logged on one line. A run that never took it touches nothing of
+ *  another's. */
 export function settledOnThrow<A extends unknown[]>(
 	deps: StartResumeDeps,
 	make: (deps: StartResumeDeps) => (...args: A) => Promise<void>
