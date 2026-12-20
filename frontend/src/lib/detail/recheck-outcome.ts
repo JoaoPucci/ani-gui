@@ -4,8 +4,10 @@
  * the player. Each page passes in what it owns and stays an adapter.
  *
  * The order is the point. The gate settles a throw from an outcome by
- * saying the recheck failed, unless the failure was already tried —
- * so a failure must tell the viewer before anything that can throw,
+ * saying the recheck failed while the viewer is still on the show,
+ * unless the failure was already tried, and otherwise lets the page go
+ * without a word — so a failure must tell the viewer before anything
+ * that can throw,
  * and a still-short answer must not tell before its write-back, or a
  * throwing write-back would add the failure notice to its own.
  */
