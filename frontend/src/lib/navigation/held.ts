@@ -78,12 +78,14 @@ export function pageActions(page: PageHold): PageActions {
  *  then (the control shows it is busy) and ended before it acts.
  *
  *  Started from a click nothing catches, it settles as the show page's
- *  clicks do ($lib/availability/steps-click): each throw is logged once
- *  and nothing escapes; an ask that throws or rejects is acted on as no
- *  answer, an `act` that throws acts again on no answer, so the press
- *  says it could not check, and a hold that cannot be read acts on
- *  nothing. */
-export function actWhenHeld<T>(
+ *  clicks do ($lib/availability/steps-click): nothing escapes. An ask
+ *  that throws (logged) or rejects is acted on as no answer; a click
+ *  that cannot be counted (logged) acts at once on no answer; an `act`
+ *  that throws (logged) acts again on no answer, so the press says it
+ *  could not check; a hold that cannot be read as the answer lands
+ *  (logged) acts on nothing. An answer is never `null`: steps-click reads
+ *  `null` as a click that no longer holds. */
+export function actWhenHeld<T extends NonNullable<unknown>>(
 	known: T | undefined,
 	later: () => Promise<T | undefined>,
 	click: () => () => boolean,
