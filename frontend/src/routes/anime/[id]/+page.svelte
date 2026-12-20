@@ -69,6 +69,8 @@
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
 	import { describeError, describePlayFailure as playFailureCopy } from '$lib/play/error-copy';
 	import { settleOnThrow } from '$lib/settle-on-throw';
+	import { settlePlay, wordedOrPlain } from '$lib/play/play-settle';
+	import { recheckFailed, recheckStillGated } from '$lib/detail/recheck-outcome';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
 	import {
 		claimPlay,
@@ -390,6 +392,16 @@
 		// The re-probe paid for a listing: the resume row is read again.
 		resumeRefresh.again();
 	}
+	const recheckPage = {
+		letGo: () => {
+			actionBusy = false;
+			actionProgress = null;
+		},
+		tellFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
+		tellStillGated: () =>
+			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() }),
+		writeBack: applyCapGateRefresh
+	};
 	const capGate = createCapGateProbe({
 		probe: async (signal) => {
 			const d = detail;
@@ -424,22 +436,9 @@
 			// Overlay stays up; startPlay owns it from here.
 			void startPlay(episode);
 		},
-		onStillGated: (_episode, refresh) => {
-			applyCapGateRefresh(refresh);
-			actionBusy = false;
-			actionProgress = null;
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
-		},
-		onFailed: (_episode, refresh) => {
-			actionBusy = false;
-			actionProgress = null;
-			// Told before the refresh below, which can throw: the gate
-			// does not try a failure twice, so a notice after it is lost.
-			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
-			// An unconfirmed answer still settled whether the show is
-			// listed, even though it settled nothing about this episode.
-			if (refresh) applyCapGateRefresh(refresh);
-		},
+		// In the order $lib/detail/recheck-outcome sets.
+		onStillGated: (_episode, refresh) => recheckStillGated(refresh, recheckPage),
+		onFailed: (_episode, refresh) => recheckFailed(refresh, recheckPage),
 		// The user is on another show now. Let the page go, say
 		// nothing — a message here would be about a title they left.
 		onSuperseded: () => {
@@ -1514,14 +1513,15 @@
 	): Promise<string> {
 		// A lookup that throws still words the play's own failure, without
 		// the other audio's answer.
-		return describePlayFailureFromCache(
-			e,
-			{ kitsuId, mode, episode },
-			{ noResults: m.detail_error_play_no_results }
-		).catch((again: unknown) => {
-			console.error('show page: the failure could not be worded with the other audio:', again);
-			return wordFailure(e);
-		});
+		return wordedOrPlain(
+			() =>
+				describePlayFailureFromCache(
+					e,
+					{ kitsuId, mode, episode },
+					{ noResults: m.detail_error_play_no_results }
+				),
+			() => wordFailure(e)
+		);
 	}
 	/** The same copy without the other audio's answer, for a play that
 	 *  threw before its failure was worded. */
@@ -1664,18 +1664,16 @@
 			() => gone || !here()
 		);
 		// Nobody holds the play's promise, and it may hold the overlay (a
-		// recheck that cleared hands its own over): a step that throws
-		// takes the overlay down and, while the viewer is still on the
-		// visit, says the play failed ($lib/settle-on-throw).
-		return settleOnThrow(
-			'show page: the play could not be settled',
-			() => playFor(owner, ep),
-			(thrown) => {
+		// recheck that cleared hands its own over): $lib/play/play-settle.
+		return settlePlay(ep, () => playFor(owner, ep), {
+			letGo: () => {
 				actionBusy = false;
 				actionProgress = null;
-				if (owner.isCurrent()) playFailure = { episode: ep, message: wordFailure(thrown) };
-			}
-		);
+			},
+			isCurrent: owner.isCurrent,
+			showFailure: (episode, message) => (playFailure = { episode, message }),
+			word: wordFailure
+		});
 	}
 
 	async function playFor(owner: PlayOwner, ep: number) {

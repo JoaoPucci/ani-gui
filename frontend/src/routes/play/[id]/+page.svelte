@@ -80,6 +80,7 @@
 		createCapGateProbe,
 		type CapGateRefresh
 	} from '$lib/detail/cap-gate-probe';
+	import { recheckFailed, recheckStillGated } from '$lib/detail/recheck-outcome';
 	import {
 		createAvailabilityWriteback,
 		type AvailabilityPatch
@@ -1519,6 +1520,13 @@
 	function applyCapGateRefresh(refresh: CapGateRefresh) {
 		applyAvailabilityPatch(writeback.refresh(refresh));
 	}
+	const recheckPage = {
+		letGo: () => (switchBusy = false),
+		tellFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
+		tellStillGated: () =>
+			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() }),
+		writeBack: applyCapGateRefresh
+	};
 	const capGate = createCapGateProbe({
 		probe: async (signal) => {
 			const d = detail;
@@ -1554,20 +1562,9 @@
 			comeBackWith();
 			void switchToEpisode(episode);
 		},
-		onStillGated: (_episode, refresh) => {
-			applyCapGateRefresh(refresh);
-			switchBusy = false;
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
-		},
-		onFailed: (_episode, refresh) => {
-			switchBusy = false;
-			// Told before the refresh below, which can throw: the gate
-			// does not try a failure twice, so a notice after it is lost.
-			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
-			// An unconfirmed answer still settled whether the show is
-			// listed, even though it settled nothing about this episode.
-			if (refresh) applyCapGateRefresh(refresh);
-		},
+		// In the order $lib/detail/recheck-outcome sets.
+		onStillGated: (_episode, refresh) => recheckStillGated(refresh, recheckPage),
+		onFailed: (_episode, refresh) => recheckFailed(refresh, recheckPage),
 		// The player is on another show now. Release it and say
 		// nothing — a message here would be about a title they left.
 		onSuperseded: () => {
