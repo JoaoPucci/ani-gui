@@ -692,7 +692,7 @@
 			match.status === 'finished',
 			// The line the card stands for as the rows are now; null when
 			// it could not be read.
-			cardLines.settled().then(() => cardLines.clickLineOf(entry.id)),
+			cardLines.clickLineSettled(entry.id),
 			mode
 		);
 	}

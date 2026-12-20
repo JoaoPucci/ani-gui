@@ -100,4 +100,10 @@ export class CardLines {
 		if (!this.#out) return Promise.resolve();
 		return new Promise((resolve) => this.#waiters.push(resolve));
 	}
+
+	/** The line a click on the card showing the row `id` acts on, once
+	 *  `settled`. */
+	clickLineSettled(id: string): Promise<string | null> {
+		return this.settled().then(() => this.clickLineOf(id));
+	}
 }
