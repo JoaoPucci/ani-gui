@@ -3,7 +3,12 @@ import { m } from '$lib/paraglide/messages';
 import { getLocale, overwriteGetLocale } from '$lib/paraglide/runtime';
 import { rangeError } from './range-error';
 
-const range = (startEp: number, endEp: number, maxEpisode: number | null, rangeMax = 200) => ({
+const range = (
+	startEp: number | null,
+	endEp: number | null,
+	maxEpisode: number | null,
+	rangeMax = 200
+) => ({
 	mode: 'range' as const,
 	startEp,
 	endEp,
@@ -38,6 +43,11 @@ describe('rangeError', () => {
 		);
 		expect(rangeError(range(2, 13, 12))).toBe(m.download_range_error_end_over_max({ max: '12' }));
 		expect(rangeError(range(5, 2, 12))).toBe(m.download_range_error_end_before_start());
+	});
+
+	it('reads an empty input, which Svelte binds as null, as not a number', () => {
+		expect(rangeError(range(null, 4, 12))).toBe(m.download_range_error_not_a_number());
+		expect(rangeError(range(1, null, 12))).toBe(m.download_range_error_not_a_number());
 	});
 
 	it('names the cap instead of a count when the count is unknown', () => {
