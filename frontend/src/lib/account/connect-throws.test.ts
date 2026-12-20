@@ -6,7 +6,8 @@
 // says it failed unless the disk shows it landed; one that settled says
 // nothing more. A disconnect
 // that had not settled leaves its account change, in the error state a
-// failed clear sets, and says the clear failed.
+// failed clear sets, and says the clear failed unless the disk shows it
+// landed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { m } from '$lib/paraglide/messages';
@@ -14,6 +15,7 @@ import { accountStore } from './store.svelte';
 import { connectProvider, type ConnectActionDeps, type ConnectActionStore } from './connect-action';
 import { handleChipDisconnect, type ChipDisconnectDeps } from './chip-disconnect';
 import { noticeUnlessLanded } from './landed-notice';
+import { KEYRING_WAIT_MS } from './keyring-wait';
 import type { ConnectFlowDeps } from './connect-flow';
 import type { PersistedAccount, Provider, ProviderState } from './types';
 
@@ -87,6 +89,13 @@ afterEach(() => {
 	(globalThis as { window?: unknown }).window = undefined;
 	vi.restoreAllMocks();
 });
+
+/** The keychain holds `saved` for every provider. */
+function diskHolds(saved: PersistedAccount) {
+	(globalThis as { window?: unknown }).window = {
+		aniGui: { account: { getToken: async () => ({ ok: true, payload: saved }) } }
+	};
+}
 
 const settle = async () => {
 	for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -294,7 +303,9 @@ const CONNECTED: PersistedAccount = {
 };
 
 describe('a disconnect whose step throws', () => {
-	it('leaves its account change and says the clear failed when taking the outcome throws', async () => {
+	it('ends signed out, with no notice, when taking the outcome throws after the clear landed', async () => {
+		// The disk no longer holds the sign-in: the clear landed, and
+		// saying it failed would be false.
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const thrown = new Error('taking the outcome threw');
 		accountStore.setConnected('anilist', CONNECTED);
@@ -307,25 +318,68 @@ describe('a disconnect whose step throws', () => {
 			)
 		).resolves.toBeUndefined();
 		expect(accountStore.accountChanging.anilist).toBe(false);
-		expect(accountStore.byProvider.anilist.kind).toBe('error');
-		expect(toasts).toEqual([m.account_disconnect_error_token_clear()]);
+		expect(accountStore.byProvider.anilist.kind).toBe('disconnected');
+		expect(toasts).toEqual([]);
 		expect(logsOf(logged, thrown)).toHaveLength(1);
+	});
+
+	it('says the clear failed when taking the outcome throws and the disk still holds the sign-in', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		diskHolds(CONNECTED);
+		accountStore.setConnected('anilist', CONNECTED);
+		await handleChipDisconnect(
+			'anilist',
+			accountStore.byProvider.anilist,
+			disconnectDeps(Promise.resolve({ kind: 'ok' })),
+			disconnectCb({ setDisconnected: new Error('taking the outcome threw') })
+		);
+		expect(accountStore.accountChanging.anilist).toBe(false);
+		expect(toasts).toEqual([m.account_disconnect_error_token_clear()]);
+	});
+
+	it('says the clear failed once when its notice throws after it was shown', async () => {
+		// The bridge call rejected; the disk is slow, so the notice shows
+		// before the read lands; taking it down then throws.
+		vi.useFakeTimers();
+		try {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			accountStore.setConnected('anilist', CONNECTED);
+			const cb = disconnectCb();
+			cb.reread = () => new Promise<boolean>((r) => setTimeout(() => r(true), 3 * KEYRING_WAIT_MS));
+			cb.stateOf = () => ({ kind: 'disconnected' }) as ProviderState;
+			cb.dismissToast = () => {
+				throw new Error('taking the notice down threw');
+			};
+			const done = handleChipDisconnect(
+				'anilist',
+				accountStore.byProvider.anilist,
+				disconnectDeps(Promise.reject(new Error('ipc gone'))),
+				cb
+			);
+			await vi.advanceTimersByTimeAsync(4 * KEYRING_WAIT_MS);
+			await done;
+			expect(toasts).toHaveLength(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('leaves its account change when wording a failed clear throws', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const thrown = new Error('the wording threw');
+		diskHolds(CONNECTED);
 		accountStore.setConnected('anilist', CONNECTED);
 		await expect(
 			handleChipDisconnect(
 				'anilist',
 				accountStore.byProvider.anilist,
 				disconnectDeps(Promise.resolve({ kind: 'token_clear_failed' })),
-				disconnectCb({ unknownErrorMessage: thrown })
+				disconnectCb({ unknownErrorMessage: thrown, tokenClearFailedMessage: thrown })
 			)
 		).resolves.toBeUndefined();
 		expect(accountStore.accountChanging.anilist).toBe(false);
-		expect(accountStore.byProvider.anilist.kind).toBe('error');
+		// The disk still holds the sign-in, and the card shows it.
+		expect(accountStore.byProvider.anilist.kind).toBe('connected');
 		expect(toasts).toEqual([m.account_disconnect_error_token_clear()]);
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 	});

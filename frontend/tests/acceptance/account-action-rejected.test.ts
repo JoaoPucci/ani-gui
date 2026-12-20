@@ -336,10 +336,15 @@ describe('an account action whose step throws', () => {
 		take.mockRestore();
 	});
 
-	it('a disconnect whose last step throws leaves the change and says the clear failed', async () => {
+	it('a disconnect whose last step throws after the clear landed ends signed out, with no notice', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		disk.anilist = SAVED;
-		installBridge({});
+		installBridge({
+			clearToken: async (provider) => {
+				delete disk[provider];
+				return { ok: true };
+			}
+		});
 		await open();
 		expect(card('anilist').dataset.state).toBe('connected');
 		const drop = vi.spyOn(accountStore, 'setDisconnected').mockImplementationOnce(() => {
@@ -351,8 +356,9 @@ describe('an account action whose step throws', () => {
 
 		expect(drop).toHaveBeenCalled();
 		expect(accountStore.accountChanging.anilist).toBe(false);
-		expect(card('anilist').dataset.state).not.toBe('connecting');
-		expect(toastTexts()).toEqual([CLEAR_FAILED]);
+		expect(card('anilist').dataset.state).toBe('disconnected');
+		expect(buttonLabels('anilist')).toEqual(['Sign in']);
+		expect(toastTexts()).toEqual([]);
 		drop.mockRestore();
 	});
 });
