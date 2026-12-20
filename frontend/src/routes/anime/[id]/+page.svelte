@@ -431,12 +431,14 @@
 			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
 		},
 		onFailed: (_episode, refresh) => {
+			actionBusy = false;
+			actionProgress = null;
+			// Told before the refresh below, which can throw: the gate
+			// does not try a failure twice, so a notice after it is lost.
+			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 			// An unconfirmed answer still settled whether the show is
 			// listed, even though it settled nothing about this episode.
 			if (refresh) applyCapGateRefresh(refresh);
-			actionBusy = false;
-			actionProgress = null;
-			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 		},
 		// The user is on another show now. Let the page go, say
 		// nothing — a message here would be about a title they left.
