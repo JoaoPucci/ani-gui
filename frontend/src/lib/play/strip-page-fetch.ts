@@ -38,12 +38,15 @@ export interface StripPageFetch<E> {
  * Read one page of the strip. A step that throws is logged and the
  * call resolves: a current strip stops loading, and a read that failed
  * shows the strip's failure note, in plain words when wording it (or
- * the pager's answer about it) throws.
+ * the pager's answer about it) throws. Rows read that cannot be landed
+ * show the note in plain words too.
  */
 export function fetchStripPage<E>(f: StripPageFetch<E>): Promise<void> {
-	// Set while a failed read is being answered: a throw then still owes
-	// the strip its note.
-	let failing = false;
+	// Set while a failed read is answered, or the rows read are landed: a
+	// throw then still owes the strip its note, as the read's own catch
+	// did when it held the landing. A strip with no rows and no note
+	// reads as still loading.
+	let owed = false;
 	const current = () => f.pager.isCurrent(f.gen);
 	return settleOnThrow(
 		'player: an episode page could not be settled',
@@ -54,13 +57,15 @@ export function fetchStripPage<E>(f: StripPageFetch<E>): Promise<void> {
 				try {
 					rows = await f.read();
 				} catch (e) {
-					failing = true;
+					owed = true;
 					answerFailure(f, e);
-					failing = false;
+					owed = false;
 					return;
 				}
+				owed = true;
 				if (!f.pager.completed(f.gen)) return;
 				f.land(rows);
+				owed = false;
 			} finally {
 				// A superseded read's settling must not clear the flag out
 				// from under the read that superseded it.
@@ -68,7 +73,7 @@ export function fetchStripPage<E>(f: StripPageFetch<E>): Promise<void> {
 			}
 		},
 		() => {
-			if (failing && current()) f.fail(m.errors_reason_generic(), f.initial);
+			if (owed && current()) f.fail(m.errors_reason_generic(), f.initial);
 		}
 	);
 }
