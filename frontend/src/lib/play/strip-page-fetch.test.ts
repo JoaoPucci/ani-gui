@@ -71,6 +71,25 @@ describe('a strip read whose failure handling throws', () => {
 		expect(seen.loading).toEqual([true]);
 	});
 
+	it('shows the note, in plain words, when landing the rows it read throws', async () => {
+		// As the read's catch did before the read moved here: a strip
+		// with no rows and no note reads as still loading.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { f, seen } = strip({ read: async () => [1, 2], land: boom('land'), initial: true });
+		await expect(fetchStripPage(f)).resolves.toBeUndefined();
+		expect(seen.notes).toEqual([m.errors_reason_generic()]);
+		expect(seen.loading.at(-1)).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows the note when asking whether the read is current throws', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { f, seen } = strip({ read: async () => [1, 2] });
+		f.pager.completed = boom('completed');
+		await fetchStripPage(f);
+		expect(seen.notes).toEqual([m.errors_reason_generic()]);
+	});
+
 	it('never rejects, and never leaves a current strip loading (property)', async () => {
 		await fc.assert(
 			fc.asyncProperty(
@@ -92,6 +111,10 @@ describe('a strip read whose failure handling throws', () => {
 						if (broken === 'fail') f.fail = boom('fail');
 						await expect(fetchStripPage(f)).resolves.toBeUndefined();
 						expect(seen.loading.at(-1)).toBe(false);
+						// A read that failed, or rows that could not be landed,
+						// leave the strip its note.
+						if ((readFails || broken === 'land') && broken !== 'fail')
+							expect(seen.notes.length).toBeGreaterThan(0);
 					} finally {
 						logged.mockRestore();
 					}
