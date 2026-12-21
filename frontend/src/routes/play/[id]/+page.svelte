@@ -1900,6 +1900,13 @@
 	// ($lib/download/check-wait).
 	const downloadCheckWait = new CheckWait();
 	onDestroy(() => downloadCheckWait.end());
+	// How long it waits on a read of Kitsu's list, as long.
+	const downloadListWait = new CheckWait();
+	onDestroy(() => downloadListWait.end());
+	$effect(() => {
+		const over = !episodesLoading;
+		untrack(() => downloadListWait.settled(over));
+	});
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from an
 	// earlier lookup — `showListed` keeps an earlier answer in the same
@@ -4369,12 +4376,12 @@
 	const downloadCountAwaited = $derived(
 		countStillOut({
 			settled: !downloadCheck.moving,
-			count: downloadLast ?? detail?.episode_count ?? null,
+			count: downloadLast,
 			list: {
 				landed: rawWindowed !== null,
 				failed: episodesError !== null,
 				loading: episodesLoading,
-				givenUp: false
+				givenUp: downloadListWait.givenUp
 			}
 		})
 	);

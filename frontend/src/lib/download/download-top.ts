@@ -22,11 +22,12 @@ export interface KnownEpisodes {
 
 /** The last episode to offer: the source's count, or where no check
  *  counted the show that of Kitsu's list, when the list is whole
- *  ($lib/detail/listed-episodes). Neither goes past what has aired. A
- *  list that holds no episodes counts none: the show has no count, not a
- *  count of 0. Null when nothing counts the show: the dialog then goes
- *  by the announced total. */
+ *  ($lib/detail/listed-episodes), else the announced total. None goes
+ *  past what has aired, and with none of them what has aired is the
+ *  count. A list that holds no episodes counts none: the show has no
+ *  count, not a count of 0. Null when nothing counts the show. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	const { playable, rows, cap, airing } = known;
-	return airedCap(playable ?? (listedEpisodes({ rows, cap }) || null), airing);
+	const { playable, rows, announced, cap, airing } = known;
+	const count = playable ?? (listedEpisodes({ rows, cap }) || announced);
+	return airedCap(count, airing);
 }

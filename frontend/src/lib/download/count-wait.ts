@@ -24,7 +24,8 @@ export function countStillOut(page: {
 }): boolean {
 	const { settled, count, list } = page;
 	if (!settled) return true;
-	return count === null && (list.failed ? list.loading : !list.landed);
+	if (count !== null || list.givenUp) return false;
+	return list.failed ? list.loading : !list.landed;
 }
 
 /** Whether the check of the show's episodes came to nothing: it is over
