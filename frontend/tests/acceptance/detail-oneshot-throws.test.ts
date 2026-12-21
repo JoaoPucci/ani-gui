@@ -37,8 +37,22 @@ const broken = vi.hoisted(() => ({
 	followed: null as Error | null,
 	resumeEpisode: null as Error | null,
 	downloadArgs: null as Error | null,
-	refresh: null as Error | null
+	refresh: null as Error | null,
+	gridSettle: null as Error | null
 }));
+vi.mock('$lib/history/url-deeplink', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/history/url-deeplink')>();
+	return {
+		...real,
+		// Where an episode grid read lands, worked out once its pages answered.
+		settleEpisodeFetch: (...args: Parameters<typeof real.settleEpisodeFetch>) => {
+			const thrown = broken.gridSettle;
+			broken.gridSettle = null;
+			if (thrown) throw thrown;
+			return real.settleEpisodeFetch(...args);
+		}
+	};
+});
 vi.mock('$lib/availability/probe-scope', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/probe-scope')>();
 	return {
@@ -166,6 +180,7 @@ beforeEach(() => {
 	broken.resumeEpisode = null;
 	broken.downloadArgs = null;
 	broken.refresh = null;
+	broken.gridSettle = null;
 	probes = 0;
 	forgetNavigationListeners();
 	setParams({ id: KITSU_ID });
@@ -376,4 +391,27 @@ describe('detail route — a throw in an action nobody holds', () => {
 			}
 		});
 	}
+});
+
+describe('detail route — a throw in an episode grid read nobody holds', () => {
+	it('says the read failed, with its Try again, logged once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			serve();
+			const thrown = new Error('the read cannot land');
+			broken.gridSettle = thrown;
+			app = mount(DetailPage, { target });
+
+			await until(() => target.querySelector('.ep-grid-retry') !== null, 'the grid failure note');
+			await until(() => logsOf(logged, thrown).length > 0, 'the throw logged');
+			await new Promise((r) => setTimeout(r, 50));
+			expect(escaped).toEqual([]);
+			expect(logsOf(logged, thrown)).toHaveLength(1);
+		} finally {
+			process.off('unhandledRejection', note);
+		}
+	});
 });

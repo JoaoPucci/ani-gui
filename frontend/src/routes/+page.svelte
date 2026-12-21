@@ -20,7 +20,8 @@
 	import { heroParallaxTransform } from '$lib/motion/parallax';
 	import { reducedMotion } from '$lib/motion/reduced-motion.svelte';
 	import { createAnimationGate, shiftedSurvivorIds } from '$lib/history/animation-gate';
-	import { describeError } from '$lib/play/error-copy';
+	import { describeError, describePlayFailure } from '$lib/play/error-copy';
+	import { wordedOrPlain } from '$lib/play/play-settle';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
 	import { progressLabel } from '$lib/play/format';
 
@@ -1261,11 +1262,17 @@
 		// comes from the availability cache for the show and episode
 		// the resume asked for.
 		onFailure: async (title, e, args, isCurrent, lineUnread) => {
-			const message = await describePlayFailureFromCache(e, {
-				kitsuId: args.match.id,
-				mode: args.mode,
-				episode: args.episode
-			});
+			// The play's own failure is said even when the lookup that adds
+			// the other audio to its copy throws.
+			const message = await wordedOrPlain(
+				() =>
+					describePlayFailureFromCache(e, {
+						kitsuId: args.match.id,
+						mode: args.mode,
+						episode: args.episode
+					}),
+				() => describePlayFailure(e, { otherAudio: null })
+			);
 			// Moved on while the message was worded: it is about a click
 			// the viewer left behind.
 			if (isCurrent?.() === false) return;
@@ -1287,6 +1294,15 @@
 			if (guess === null) return;
 			resumeFailure = { title, message, guess };
 		},
+		// A click that threw before its failure was reported, or while
+		// reporting it: the failure worded without any lookup, and no pick
+		// offered.
+		failed: (title, e) =>
+			(resumeFailure = {
+				title,
+				message: describePlayFailure(e, { otherAudio: null }),
+				guess: undefined
+			}),
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
 		// A show with its own audio plays in it.
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),

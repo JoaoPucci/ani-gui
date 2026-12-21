@@ -37,6 +37,8 @@ import { settledRow } from './settled-row';
 import { guessRow } from '$lib/play/play-origin';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
+import { settleOnThrow } from '$lib/settle-on-throw';
+import { newResumeRun, resumeSettleSteps, trackedResumeDeps } from './start-resume-settle';
 
 export interface ResumePlayArgs {
 	/** Whether the card's match is only a guess (row-trust.ts): the
@@ -81,6 +83,11 @@ export interface StartResumeDeps {
 		 *  the card's own row, which may not be the line. */
 		lineUnread?: boolean
 	) => void | Promise<void>;
+	/** Says the click failed, worded without any lookup: for a step that
+	 *  threw outside the play's own failure, or a failure whose wording
+	 *  threw. `error` is the play's own failure when there was one, or
+	 *  else the throw. Omitted, nothing is said. */
+	failed?: (title: string, error: unknown) => void;
 	/** Awaits the page's shared settings load (resolveResumeSettings). */
 	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
 	/** The audio the clicked show plays in, given the settings' mode as
@@ -185,6 +192,11 @@ export interface StartResumeDeps {
 	) => number;
 }
 
+/** The click: Home starts it with nobody holding its promise. A step
+ *  that throws, outside the play's own catch or in the failure it
+ *  reports, lets the busy look go and says the click failed while the
+ *  viewer is still there ($lib/history/start-resume-settle). Logged
+ *  once; never rejects. */
 export function makeStartResume(deps: StartResumeDeps): (
 	entry: HistoryEntry,
 	match: KitsuAnimeRef,
@@ -196,152 +208,169 @@ export function makeStartResume(deps: StartResumeDeps): (
 	 *  still be asking; `null` when it could not be read. */
 	cardRow?: string | null | Promise<string | null>
 ) => Promise<void> {
-	return async (entry, match, seriesTotal, seriesFinished, cardRow) => {
-		if (deps.isBusy()) return;
-		const title = match.canonical_title;
-		if (!title) return;
-		const stillHere = claimOrHold(deps.claimNavigation);
-		const asFound = deps.since?.() ?? (() => true);
-		deps.onBusy(match.id);
-		deps.onProgress(null);
-		// The show's airing, asked now and read once the cap and the row
-		// have settled: the click decides against the aired count the
-		// card knows then.
-		// One that cannot be read is unknown, which gates nothing.
-		const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
-		// Home may still be asking which line the card stands for: the
-		// click's claim and busy state come first, the line once known.
-		// Home waits for one more ask when the last failed. One that still
-		// could not be read (`null`) plays the card's own row rather than
-		// refuse the play, but its failure offers no correction.
-		const asked = await cardRow;
-		const lineUnread = asked === null;
-		const line = asked ?? entry.id;
-
-		const settings = await deps.getSettings();
-		const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
-		// The viewer moved on while settings loaded: nothing of the
-		// click's provider work, the cap lookup included, is theirs.
-		if (!stillHere()) {
-			deps.onBusy(null);
-			return;
-		}
-		const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-		const resolved = await resolveResumeCount(
-			deps.getPlayableCount(entry.id),
-			() => deps.fetchInteractiveCount(match, mode),
-			// Re-read rather than reuse the snapshot above: the
-			// background probe can publish a cap while the interactive
-			// lookup is in flight, and any cap beats falling back to
-			// Kitsu's optimistic count if the lookup fails.
-			() => ({
-				count: deps.getPlayableCount(entry.id),
-				approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false
-			}),
-			deps.isPlayableCountApproximate?.(entry.id) ?? false
+	return (entry, match, seriesTotal, seriesFinished, cardRow) => {
+		const run = newResumeRun();
+		return settleOnThrow(
+			'continue: the resume could not be settled',
+			() =>
+				resume(trackedResumeDeps(deps, run), entry, match, seriesTotal, seriesFinished, cardRow),
+			...resumeSettleSteps(deps, run, match.canonical_title)
 		);
-		const { count, approximate } = resolved;
-		// The row as it reads now: the lookup that settled the cap pays
-		// for the listing that puts its numbering right, and the card
-		// read it before. A position kept under what it read as moves.
-		const card = Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null;
-		const guess = deps.isGuess?.(line) ?? false;
-		const now = await settledRow(
-			deps,
-			entry.id,
-			card,
-			count === null || approximate,
-			{
-				match,
-				title,
-				mode,
-				guess
-			},
-			stillHere
-		);
-		if (now.former !== null && now.last !== null) {
-			deps.movePosition?.(match.id, now.former, now.last);
-		}
-		const last = now.last;
-		// The row as it reads now, against the cap the lookup settled,
-		// stopped at the aired count (`resumeCap`, the show page's rule).
-		const readAiring = await airingIn;
-		const next = pickNextEpisode(
-			last,
-			resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null)
-		);
-		// The last watched episode was left part-way: going back to it,
-		// not on to the next, is what Continue means.
-		const episode = resumeOr(
-			last,
-			next,
-			last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
-		);
-		if (typeof count === 'number' && asFound(entry.id)) {
-			deps.setPlayableCount(entry.id, count, approximate);
-		}
-
-		const row = guessRow(guess, line);
-		const args: ResumePlayArgs = { match, title, episode, mode, guess };
-		if (row) args.row = row;
-		// No guess: the card's line, so a correction that lands before the
-		// play is recorded keeps its show.
-		else args.cardRow = line;
-		// The viewer moved on while the click was still settling what to
-		// play: no play has begun, so none is resolved, started or
-		// recorded.
-		if (!stillHere()) {
-			deps.onBusy(null);
-			return;
-		}
-		deps.markStarted?.(match.id, episode, line);
-		try {
-			const session = await deps.resolvePlay({ ...args, recordLater: true }, (label) =>
-				deps.onProgress(label)
-			);
-			// The viewer moved on while the session was on its way: a player
-			// opened now would pull them away from wherever they went, and a
-			// play whose player never opened is neither followed nor recorded.
-			if (!stillHere()) {
-				deps.onProgress(null);
-				deps.onBusy(null);
-				return;
-			}
-			// The episode the session plays, which the request may have
-			// named by a number it no longer carries.
-			const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
-			// Recorded only once the player opened on it: a navigation that
-			// fails, or that a later one overtook, leaves the history, and the
-			// trackers, as they were.
-			const opened = await openThenRecord(
-				() => deps.navigateToSession(match.id, session, played, guess, line),
-				() => deps.landed(match.id, session.session_id),
-				() =>
-					recordResumePlay(deps, args, session, played, {
-						total: seriesTotal,
-						finished: seriesFinished
-					})
-			);
-			if (!opened) {
-				deps.onProgress(null);
-				deps.onBusy(null);
-			}
-		} catch (e) {
-			deps.onProgress(null);
-			// A failure about a page the viewer has moved on from says
-			// nothing.
-			if (!stillHere()) {
-				deps.onBusy(null);
-				return;
-			}
-			// Busy holds until the failure is on screen: the page words it
-			// after a cache lookup, and a card left idle meanwhile would
-			// take a second click whose play the late message then covers.
-			try {
-				await deps.onFailure(title, e, args, stillHere, lineUnread);
-			} finally {
-				deps.onBusy(null);
-			}
-		}
 	};
+}
+
+async function resume(
+	deps: StartResumeDeps,
+	entry: HistoryEntry,
+	match: KitsuAnimeRef,
+	seriesTotal: number | null,
+	seriesFinished: boolean,
+	cardRow: string | null | Promise<string | null> | undefined
+): Promise<void> {
+	if (deps.isBusy()) return;
+	const title = match.canonical_title;
+	if (!title) return;
+	const stillHere = claimOrHold(deps.claimNavigation);
+	const asFound = deps.since?.() ?? (() => true);
+	deps.onBusy(match.id);
+	deps.onProgress(null);
+	// The show's airing, asked now and read once the cap and the row
+	// have settled: the click decides against the aired count the
+	// card knows then.
+	// One that cannot be read is unknown, which gates nothing.
+	const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
+	// Home may still be asking which line the card stands for: the
+	// click's claim and busy state come first, the line once known.
+	// Home waits for one more ask when the last failed. One that still
+	// could not be read (`null`) plays the card's own row rather than
+	// refuse the play, but its failure offers no correction.
+	const asked = await cardRow;
+	const lineUnread = asked === null;
+	const line = asked ?? entry.id;
+
+	const settings = await deps.getSettings();
+	const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
+	// The viewer moved on while settings loaded: nothing of the
+	// click's provider work, the cap lookup included, is theirs.
+	if (!stillHere()) {
+		deps.onBusy(null);
+		return;
+	}
+	const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
+	const resolved = await resolveResumeCount(
+		deps.getPlayableCount(entry.id),
+		() => deps.fetchInteractiveCount(match, mode),
+		// Re-read rather than reuse the snapshot above: the
+		// background probe can publish a cap while the interactive
+		// lookup is in flight, and any cap beats falling back to
+		// Kitsu's optimistic count if the lookup fails.
+		() => ({
+			count: deps.getPlayableCount(entry.id),
+			approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false
+		}),
+		deps.isPlayableCountApproximate?.(entry.id) ?? false
+	);
+	const { count, approximate } = resolved;
+	// The row as it reads now: the lookup that settled the cap pays
+	// for the listing that puts its numbering right, and the card
+	// read it before. A position kept under what it read as moves.
+	const card = Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null;
+	const guess = deps.isGuess?.(line) ?? false;
+	const now = await settledRow(
+		deps,
+		entry.id,
+		card,
+		count === null || approximate,
+		{
+			match,
+			title,
+			mode,
+			guess
+		},
+		stillHere
+	);
+	if (now.former !== null && now.last !== null) {
+		deps.movePosition?.(match.id, now.former, now.last);
+	}
+	const last = now.last;
+	// The row as it reads now, against the cap the lookup settled,
+	// stopped at the aired count (`resumeCap`, the show page's rule).
+	const readAiring = await airingIn;
+	const next = pickNextEpisode(
+		last,
+		resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null)
+	);
+	// The last watched episode was left part-way: going back to it,
+	// not on to the next, is what Continue means.
+	const episode = resumeOr(
+		last,
+		next,
+		last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
+	);
+	if (typeof count === 'number' && asFound(entry.id)) {
+		deps.setPlayableCount(entry.id, count, approximate);
+	}
+
+	const row = guessRow(guess, line);
+	const args: ResumePlayArgs = { match, title, episode, mode, guess };
+	if (row) args.row = row;
+	// No guess: the card's line, so a correction that lands before the
+	// play is recorded keeps its show.
+	else args.cardRow = line;
+	// The viewer moved on while the click was still settling what to
+	// play: no play has begun, so none is resolved, started or
+	// recorded.
+	if (!stillHere()) {
+		deps.onBusy(null);
+		return;
+	}
+	deps.markStarted?.(match.id, episode, line);
+	try {
+		const session = await deps.resolvePlay({ ...args, recordLater: true }, (label) =>
+			deps.onProgress(label)
+		);
+		// The viewer moved on while the session was on its way: a player
+		// opened now would pull them away from wherever they went, and a
+		// play whose player never opened is neither followed nor recorded.
+		if (!stillHere()) {
+			deps.onProgress(null);
+			deps.onBusy(null);
+			return;
+		}
+		// The episode the session plays, which the request may have
+		// named by a number it no longer carries.
+		const played = deps.followPlayed?.(match.id, session, episode) ?? episode;
+		// Recorded only once the player opened on it: a navigation that
+		// fails, or that a later one overtook, leaves the history, and the
+		// trackers, as they were.
+		const opened = await openThenRecord(
+			() => deps.navigateToSession(match.id, session, played, guess, line),
+			() => deps.landed(match.id, session.session_id),
+			() =>
+				recordResumePlay(deps, args, session, played, {
+					total: seriesTotal,
+					finished: seriesFinished
+				})
+		);
+		if (!opened) {
+			deps.onProgress(null);
+			deps.onBusy(null);
+		}
+	} catch (e) {
+		deps.onProgress(null);
+		// A failure about a page the viewer has moved on from says
+		// nothing.
+		if (!stillHere()) {
+			deps.onBusy(null);
+			return;
+		}
+		// Busy holds until the failure is on screen: the page words it
+		// after a cache lookup, and a card left idle meanwhile would
+		// take a second click whose play the late message then covers.
+		try {
+			await deps.onFailure(title, e, args, stillHere, lineUnread);
+		} finally {
+			deps.onBusy(null);
+		}
+	}
 }
