@@ -1,8 +1,9 @@
 /**
- * What the download dialog waits on while the show's count can still
- * move. The show page and the player say whether it can
- * (`countAwaited`); the dialog names nothing the count could take back,
- * and waits only where it needs the count.
+ * What the download dialog waits on before it names what it would
+ * download: a check of the episodes it offers, Range's own question, or
+ * a count for All. The show page and the player say whether the show's
+ * count can still move (`countAwaited`); while none is known the dialog
+ * says it is checking, and it waits only where it needs the count.
  */
 
 /** Whether the count the show page's dialog goes by can still move: the

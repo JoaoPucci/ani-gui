@@ -18,7 +18,10 @@
  * would take. An ask for the count of the one still out keeps that one:
  * its answer is the one wanted.
  *
- * It also says whether an ask is out (`state`), so the dialog names no
+ * It also holds whether the range in the inputs is one the viewer typed
+ * (`typedHeld`), so the dialog keeps it over what the page reads late.
+ *
+ * And it says whether an ask is out (`state`), so the dialog names no
  * range meanwhile: one it showed then could be taken back by the
  * answer, and a confirm made meanwhile would send it. An ask ends
  * `answered` once its answer is handed to the dialog to write, `unchecked` once the range the
