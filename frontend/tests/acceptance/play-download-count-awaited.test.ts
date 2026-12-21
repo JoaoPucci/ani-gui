@@ -357,3 +357,37 @@ describe("the player's download dialog while a source is still being read", () =
 		expect(words(dialogButton(m.download_mode_all()))).toContain('24');
 	});
 });
+
+describe("the player's download dialog for a show whose first episode does not play", () => {
+	it('offers as far as episodes play past the gap', async () => {
+		// The sources' count stops before the gap, at 0 here, and names the
+		// run that plays past it.
+		switchState(true);
+		serve(true, null);
+		server.use(
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<ShowOffer>({
+					available: true,
+					episode_count: 0,
+					extra_episodes: [],
+					known_upto: 12,
+					also_playable: [{ from: 2, to: 12 }],
+					withheld: [{ from: 1, to: 1, reason: 'not_hosted_yet' }],
+					pending: false,
+					revision: 'gap'
+				})
+			)
+		);
+		await openDownload();
+		await until(() => allTip() !== m.download_range_checking(), 'the check to be in');
+		expect(allTip()).toBeNull();
+		expect(words(dialogButton(m.download_mode_all()))).toContain('12');
+		dialogButton(m.download_mode_range()).click();
+		flushSync();
+		await until(() => to()?.value === '12', 'the opening range');
+		typeInto(from(), '3');
+		typeInto(to(), '5');
+		expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+		expect(confirm().disabled).toBe(false);
+	});
+});
