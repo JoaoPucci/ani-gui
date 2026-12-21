@@ -76,13 +76,9 @@ fn a_history_that_is_a_link_is_written_through_it() {
             case.name
         );
         assert!(
-            !cases_sidecar(&case.app).exists(),
-            "{}: nothing left beside the link",
+            !case.real.with_file_name("history.new").exists(),
+            "{}: nothing left beside the file written",
             case.name
         );
     }
-}
-
-fn cases_sidecar(app: &std::path::Path) -> std::path::PathBuf {
-    app.join("history.new")
 }
