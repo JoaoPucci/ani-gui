@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 import { JumpLook } from './jump-look';
 import { pressJump, type JumpPress } from './jump-press';
 import type { PagerList } from './listed-reach';
@@ -102,5 +103,85 @@ describe('pressJump', () => {
 		await flushed();
 		expect(turned).toEqual([30]);
 		expect(looking).toEqual([true]);
+	});
+
+	describe('a look that never answers', () => {
+		beforeEach(() => void vi.useFakeTimers());
+		afterEach(() => void vi.useRealTimers());
+
+		it('goes by what is known past the bound, and asks for no more', async () => {
+			const { out, look, turned, looking, jump } = page(100);
+			const reports = vi.spyOn(box, 'reportValidity');
+			void jump('70');
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1);
+			expect(looking).toEqual([true]);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(looking).toEqual([true, false]);
+			expect(look.signal.aborted).toBe(true);
+			expect(reports).toHaveBeenCalledOnce();
+			// The read lands after all: the jump is over.
+			out[0].land();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(turned).toEqual([]);
+			expect(out).toHaveLength(1);
+		});
+
+		it('leaves the look that took over alone', async () => {
+			const { out, turned, looking, jump } = page(100);
+			const reports = vi.spyOn(box, 'reportValidity');
+			void jump('70');
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1000);
+			void jump('90');
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(looking).toEqual([true, true]);
+			expect(reports).not.toHaveBeenCalled();
+			for (const read of out) read.land();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(looking).toEqual([true, true, false]);
+			expect(turned).toEqual([90]);
+		});
+	});
+
+	describe('a step that throws', () => {
+		const boom = new Error('broken');
+		let logged: ReturnType<typeof vi.spyOn>;
+		beforeEach(() => {
+			logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		});
+
+		it('goes by what is known where the look throws, once a dropped one was before it', async () => {
+			const { turned, looking, jump } = page(100);
+			const look = new JumpLook(() => {
+				throw boom;
+			}, vi.fn());
+			look.end();
+			const reports = vi.spyOn(box, 'reportValidity');
+			await expect(jump('70', { look })).resolves.toBeUndefined();
+			expect(looking).toEqual([true, false]);
+			expect(reports).toHaveBeenCalledOnce();
+			expect(turned).toEqual([]);
+			expect(logged).toHaveBeenCalledOnce();
+			expect(logged.mock.calls[0]).toContain(boom);
+		});
+
+		it('lets the button go where the page cannot draw what was read', async () => {
+			const { out, turned, looking, jump } = page(100);
+			const over = jump('70', { drawn: () => Promise.reject(boom) });
+			await flushed();
+			out[0].land();
+			await expect(over).resolves.toBeUndefined();
+			expect(looking).toEqual([true, false]);
+			expect(turned).toEqual([]);
+			expect(logged).toHaveBeenCalledOnce();
+		});
+
+		it('leaves nothing to reject where the page cannot turn', async () => {
+			const { jump } = page(100);
+			const turnTo = () => {
+				throw boom;
+			};
+			await expect(jump('30', { turnTo })).resolves.toBeUndefined();
+			expect(logged).toHaveBeenCalledOnce();
+		});
 	});
 });
