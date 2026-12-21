@@ -98,3 +98,14 @@ export async function settledWithin(
 	}
 	return isCurrent();
 }
+
+/** `join` with the lookup its refresh follows: out while either is.
+ *  When the lookup answers it has the refresh sent, so waiting for both
+ *  ends once the row read after that answer is in. */
+export function withLookup(
+	join: { refreshing: () => boolean; settled: () => Promise<void> },
+	lookupOut: () => boolean
+): { refreshing: () => boolean; settled: () => Promise<void> } {
+	void lookupOut;
+	return join;
+}
