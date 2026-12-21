@@ -54,6 +54,29 @@ describe('the page after a count', () => {
 		expect(at(seq(1, 61), [2, 3], {})).toBeNull();
 	});
 
+	it('is not where the list ends short of the page of it', () => {
+		expect(at(seq(1, 57), [2, 3], { cap: 57 })).toBeNull();
+		// One it was served with a row left out is a full page all the same.
+		const lacks = seq(1, 61).filter((n) => n !== 45);
+		const read = new Map([
+			[2, seq(21, 40).map(row)],
+			[3, lacks.filter((n) => n > 40 && n <= 60).map(row)]
+		]);
+		expect(pageBeyond({ ...list([], [], { cap: 60 }), read }, 5)).toBe(4);
+	});
+
+	it('is read after a list with a gap on its first page, which nothing counts', () => {
+		const read = new Map([
+			[
+				1,
+				seq(1, 20)
+					.filter((n) => n !== 5)
+					.map(row)
+			]
+		]);
+		expect(pageBeyond({ ...list([], [], { pageSize: 5 }), read }, 4)).toBe(2);
+	});
+
 	it('is not where no later episode is out, or none of the list goes on', () => {
 		expect(at(seq(1, 61), [2, 3], { cap: 60, out: 60 })).toBeNull();
 		expect(at(seq(1, 61), [2, 3], { cap: 60, out: 61 })).toBe(4);
