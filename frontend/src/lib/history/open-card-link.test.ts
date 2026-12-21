@@ -312,7 +312,7 @@ describe('failedResumeGuess — a check that does not answer', () => {
 	// The resume's loading overlay is up, over its play's own failure,
 	// until the check is in.
 	const WAIT_MS = 5000;
-	const LINE = { id: 'hianime:black-clover-949', title: 'Black Clover' };
+	const LINE = { id: 'listing:black-clover-949', title: 'Black Clover' };
 	const ARGS = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };
 	const OFFER = { row: LINE.id, matchId: '12625', title: LINE.title, episode: 1 };
 
