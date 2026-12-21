@@ -50,7 +50,7 @@ import type {
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import type { ShowOffer } from '../../src/lib/availability/offer';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '7401';
 const TITLE = 'Listed Show';
@@ -143,10 +143,17 @@ interface Show {
 	joined?: { first: number; last: number; secs: number }[];
 	/** What the source's answer waits on. */
 	held?: Promise<void>;
+	/** The pages of Kitsu's list that fail, and what one waits on. */
+	fails?: number[];
+	late?: { page: number; until: Promise<void> };
 	/** The show's copies. The answer names them with a reading behind it
 	 *  that stays out. */
 	versions?: VersionInfo[];
 }
+
+/** The pages of Kitsu's list asked for, each time one was. */
+let asks: number[] = [];
+const inOrder = (pages: number[]) => [...pages].sort((a, b) => a - b);
 
 /** Opens the page and answers it for `show`. Returns the pages of
  *  Kitsu's list that were asked for. */
@@ -154,6 +161,8 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
 	const { listed, announced = null, count = null, aired, joined, held, versions, bare } = show;
+	const { fails = [], late } = show;
+	asks = [];
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -182,9 +191,12 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 				upcoming: []
 			})
 		),
-		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
 			const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
 			asked.add(p);
+			asks.push(p);
+			if (late?.page === p) await late.until;
+			if (fails.includes(p)) return errorAnswer(503);
 			return HttpResponse.json<KitsuEpisode[]>(
 				rows.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE).filter((r) => r.number !== bare)
 			);
@@ -224,6 +236,11 @@ const tiles = () =>
 	Array.from(target.querySelectorAll('[data-ep-num]')).map((e) =>
 		Number(e.getAttribute('data-ep-num'))
 	);
+/** The tiles with what Kitsu lists of their episode, its length. */
+const titled = () =>
+	Array.from(target.querySelectorAll('[data-ep-num]'))
+		.filter((e) => e.textContent?.includes('24m'))
+		.map((e) => Number(e.getAttribute('data-ep-num')));
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 async function press(button: HTMLButtonElement | null) {
 	expect(button?.disabled).toBe(false);
@@ -395,14 +412,93 @@ for (const on of [false, true]) {
 		it('goes back to the list from a page past its end, with nothing counting it', async () => {
 			setUrl(`/anime/${KITSU_ID}`, { page: '50' });
 			await open(on, { listed: seq(1, 24) });
+			await pause(300);
 			await press(previous());
-			expect(tiles()).toEqual(seq(1, 12));
+			expect(tiles()).toEqual(seq(13, 24));
 		});
 
 		it("names no total the source's count goes past", async () => {
 			await open(on, { listed: seq(1, 12), announced: 12, count: 24 });
 			await press(next());
 			expect(range()).toBe(m.detail_episodes_range_page({ page: '2' }));
+		});
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`the pages of Kitsu's list read past a page, with the switch ${on ? 'on' : 'off'}`, () => {
+		const openAt = async (p: number, show: Show) => {
+			setUrl(`/anime/${KITSU_ID}`, { page: String(p) });
+			await open(on, show);
+			await pause(400);
+		};
+
+		it.each([57, 60])('finds the episode listed after a count of %s', async (count) => {
+			await openAt(5, { listed: seq(1, 61), announced: count, count });
+			expect(inOrder(asks)).toEqual([2, 3, 4]);
+			await press(next());
+			expect(tiles()).toEqual([61]);
+		});
+
+		it('finds it when the count comes in after the page and goes past what was announced', async () => {
+			let land!: () => void;
+			const held = new Promise<void>((r) => (land = r));
+			await openAt(5, { listed: seq(1, 61), announced: 48, count: 60, held });
+			land();
+			await pause(300);
+			await press(next());
+			expect(tiles()).toEqual([61]);
+			expect(asks.filter((p) => p === 4)).toEqual([4]);
+		});
+
+		it('asks once for what is after the count, and shows no page for nothing', async () => {
+			await openAt(5, { listed: seq(1, 60), announced: 60, count: 60 });
+			expect(next()?.disabled).toBe(true);
+			expect(inOrder(asks)).toEqual([2, 3, 4]);
+		});
+
+		it('asks again for what failed only when the page is opened again', async () => {
+			await openAt(5, { listed: seq(1, 61), announced: 60, count: 60, fails: [4] });
+			expect(next()?.disabled).toBe(true);
+			expect(target.textContent).not.toContain(m.detail_episodes_error_message());
+			expect(asks.filter((p) => p === 4)).toEqual([4]);
+			await press(previous());
+			await press(next());
+			await pause(300);
+			expect(asks.filter((p) => p === 4)).toEqual([4, 4]);
+		});
+
+		it('brings the episodes a wide gap put earlier in the list', async () => {
+			await openAt(7, { listed: [...seq(1, 12), ...seq(60, 100)] });
+			expect(titled()).toEqual(seq(73, 84));
+		});
+
+		it('adds them to the ones drawn, on the page opened', async () => {
+			let land!: () => void;
+			const late = { page: 2, until: new Promise<void>((r) => (land = r)) };
+			await openAt(6, { listed: [...seq(1, 12), ...seq(40, 200)], late });
+			expect(tiles()).toEqual(seq(68, 72));
+			land();
+			await until(() => tiles().includes(61), "episode 61's tile");
+			expect(tiles()).toEqual(seq(61, 72));
+			expect(page.url.searchParams.get('page')).toBe('6');
+		});
+
+		it('finds the first episode of a list numbered from 1001 in eight reads at most', async () => {
+			await openAt(84, { listed: seq(1001, 1100) });
+			expect(titled()).toEqual(seq(1001, 1008));
+			// The page's own two and no more than eight, each asked once.
+			expect(asks.length).toBeGreaterThan(2);
+			expect(asks.length).toBeLessThanOrEqual(10);
+			expect(new Set(asks).size).toBe(asks.length);
+		});
+
+		it.each([
+			['a list without gaps', 9, { listed: seq(1, 200) }, [5, 6]],
+			['one its count goes past', 14, { listed: seq(1, 106), count: 161 }, [8, 9]]
+		])('asks for nothing more for %s', async (_what, p, show, own) => {
+			await openAt(p, show);
+			expect(inOrder(asks)).toEqual(own);
 		});
 	});
 }
