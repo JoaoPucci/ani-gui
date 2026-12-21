@@ -112,8 +112,7 @@ const {
   initialSize,
   onceLogger,
   readGeometry,
-  remember,
-  writeGeometry,
+  saveGeometry,
 } = require("./lib/window-geometry.cjs");
 const { bootedWith, launchFlagsOf, waitForLaunchFlags } = require("./lib/launch-flags.cjs");
 const { applyReducedMotion, execText } = require("./lib/reduced-motion.cjs");
@@ -737,11 +736,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // Wayland exposes no real window position, so a later maximize, or a
   // maximized window moved by keyboard, could be on any monitor.
   const granted = grantedSizeRecorder({
-    save: (size) => {
-      const stored = readGeometry(geometryFile(), fs, logGeometry);
-      const next = remember(stored, display, size);
-      if (next !== stored) writeGeometry(geometryFile(), next, fs);
-    },
+    save: (size) => saveGeometry(geometryFile(), display, size, fs, logGeometry),
   });
   const rememberMaximized = () => {
     if (win.isDestroyed() || !win.isMaximized() || win.isFullScreen()) return;
