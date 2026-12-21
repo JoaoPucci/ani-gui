@@ -247,7 +247,9 @@ describe('startDownload', () => {
 			startDownload({ ...baseArgs, kitsu_id: '40684', episode: '5', mode: 'sub' });
 			await vi.waitFor(() => expect(storeMock.downloadStore.markError).toHaveBeenCalled());
 			expect(storeMock.downloadStore.markError).toHaveBeenCalledWith('dl-1', expected);
-			expect(apiMock.availabilityBatch).toHaveBeenCalledWith(['40684'], 'dub');
+			expect(apiMock.availabilityBatch).toHaveBeenCalledWith(['40684'], 'dub', {
+				signal: expect.any(AbortSignal)
+			});
 		}
 	});
 

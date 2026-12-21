@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AvailabilityBatchResponse } from '$lib/api';
+import type { AvailabilityBatchResponse, ReadOptions } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import {
 	describePlayFailureFromCache,
@@ -43,9 +43,14 @@ afterEach(() => {
 
 describe('lookupOtherAudio — what the availability cache says, never a probe', () => {
 	it('asks the backend about the show, the audio playing and the episode', async () => {
-		const ask = vi.fn(async (): Promise<OtherAudio> => ({ show: true, episode: false }));
+		const ask = vi.fn<(ask: OtherAudioAsk) => Promise<OtherAudio>>(async () => ({
+			show: true,
+			episode: false
+		}));
 		expect(await lookupOtherAudio({ kitsuId: '40684', mode: 'sub', episode: 5 }, ask)).toBe(false);
-		expect(ask).toHaveBeenCalledWith({ kitsu_id: '40684', mode: 'sub', episode: 5 });
+		expect(ask.mock.calls.map(([asked]) => asked)).toEqual([
+			{ kitsu_id: '40684', mode: 'sub', episode: 5 }
+		]);
 	});
 
 	it('is unknown when the backend answers nonsense', async () => {
@@ -134,6 +139,22 @@ describe('lookupOtherAudio — what the availability cache says, never a probe',
 		const answer = lookupOtherAudio({ kitsuId: '7', mode: 'sub', episode: 1 }, through(batch));
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(await answer).toBeNull();
+	});
+
+	it('ends the request of a lookup given up, and of no other', async () => {
+		vi.useFakeTimers();
+		const signals: (AbortSignal | undefined)[] = [];
+		const answering = (answer: Promise<OtherAudio>) => (_: OtherAudioAsk, opts?: ReadOptions) => {
+			signals.push(opts?.signal);
+			return answer;
+		};
+		const q = { kitsuId: '7', mode: 'sub', episode: 1 };
+		void lookupOtherAudio(q, answering(new Promise(() => {})));
+		void lookupOtherAudio(q, answering(Promise.resolve({ show: true, episode: true })));
+		await vi.advanceTimersByTimeAsync(4999);
+		expect(signals.map((s) => s?.aborted)).toEqual([false, false]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(signals.map((s) => s?.aborted)).toEqual([true, false]);
 	});
 
 	it("waits out the backend's wait for the launch's flags", async () => {

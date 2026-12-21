@@ -115,6 +115,25 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 		await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(null));
 	});
 
+	it('ends the request of a lookup given up past its bound', async () => {
+		vi.useFakeTimers();
+		try {
+			const asked: (AbortSignal | undefined)[] = [];
+			const onAnswer = vi.fn();
+			watchOtherAudio({ kitsuId: '7', mode: 'sub' }, onAnswer, (_, opts) => {
+				asked.push(opts?.signal);
+				return new Promise(() => {});
+			});
+			await vi.advanceTimersByTimeAsync(4999);
+			expect(asked.map((s) => s?.aborted)).toEqual([false]);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(asked.map((s) => s?.aborted)).toEqual([true]);
+			expect(onAnswer).toHaveBeenCalledWith(null);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('hands over false and unknown as they come', async () => {
 		const no = vi.fn();
 		watchOtherAudio(

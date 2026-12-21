@@ -152,6 +152,25 @@ describe('watchDeadEndOtherAudio — what the cache says, asked only where it ma
 		expect(onAnswer).not.toHaveBeenCalled();
 	});
 
+	it('ends the request of a lookup given up past its bound', async () => {
+		vi.useFakeTimers();
+		try {
+			const asked: (AbortSignal | undefined)[] = [];
+			const onAnswer = vi.fn();
+			watchDeadEndOtherAudio('beyond-playable', Q, onAnswer, (_, opts) => {
+				asked.push(opts?.signal);
+				return new Promise(() => {});
+			});
+			await vi.advanceTimersByTimeAsync(4999);
+			expect(asked.map((s) => s?.aborted)).toEqual([false]);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(asked.map((s) => s?.aborted)).toEqual([true]);
+			expect(onAnswer).toHaveBeenCalledWith(null);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('drops an answer that lands after the cancel', async () => {
 		const batch = batchAnswering(HAS);
 		const onAnswer = vi.fn();
