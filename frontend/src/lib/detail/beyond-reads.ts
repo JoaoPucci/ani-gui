@@ -5,6 +5,7 @@
  * that fails ends them, and is asked again when the page is opened again.
  */
 
+import { settleOnThrow } from '$lib/settle-on-throw';
 import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 
 /** The most reads one opening of a page makes. */
@@ -47,9 +48,20 @@ export class BeyondReads {
 		this.#visits.end();
 	}
 
+	/** The page holds no promise of the reads: a step that throws ends
+	 *  them, logged, as one that fails does. */
 	async #run(visit: Visit, before: Promise<unknown>): Promise<void> {
 		this.#visit = visit;
 		this.#busy = true;
+		await settleOnThrow(
+			'episodes: the reads past a page could not go on',
+			() => this.#readOn(visit, before),
+			() => (this.#left = 0)
+		);
+		this.#busy = false;
+	}
+
+	async #readOn(visit: Visit, before: Promise<unknown>): Promise<void> {
 		await visit.keep(before.catch(() => {}));
 		for (let page = this.#next(); page !== null && this.#left > 0; page = this.#next()) {
 			this.#left -= 1;
@@ -57,6 +69,5 @@ export class BeyondReads {
 			// page's failure.
 			await visit.keep(this.#read(page, visit.signal)).catch(() => (this.#left = 0));
 		}
-		this.#busy = false;
 	}
 }
