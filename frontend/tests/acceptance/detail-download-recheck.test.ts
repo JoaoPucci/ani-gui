@@ -15,7 +15,7 @@ import { http, HttpResponse } from 'msw';
 import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setParams } from './page-state.svelte';
+import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { forgetNavigationListeners } from './navigation';
 import { fakeSteps } from '../../src/test/steps-fake';
@@ -67,6 +67,7 @@ beforeEach(() => {
 	window.localStorage.clear();
 	forgetNavigationListeners();
 	setParams({ id: KITSU_ID });
+	setUrl(`/anime/${KITSU_ID}`);
 	target = document.createElement('div');
 	document.body.appendChild(target);
 });
@@ -97,6 +98,9 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	}
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
 }
+// The reads of Kitsu's list a case holds, let go once it ends.
+const heldLists: (() => void)[] = [];
+afterEach(() => heldLists.splice(0).forEach((end) => end()));
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** What a source answers in one audio, `count` null when it carries the
@@ -229,6 +233,17 @@ function saysChecking() {
 	expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
 }
 
+/** The viewer types a range. */
+function typeRange(first: string, last: string) {
+	for (const [label, value] of [
+		[m.download_range_from_aria_label(), first],
+		[m.download_range_to_aria_label(), last]
+	]) {
+		input(label)!.value = value;
+		input(label)!.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+}
+
 /** The dialog opened on the subtitles' count, then the Settings landing
  *  and the dub's check going out. */
 async function openThenTurn(show: ReturnType<typeof serve>) {
@@ -305,6 +320,65 @@ describe("the show page's download dialog, with the count still to come", () => 
 		await until(() => allTip() === null, 'All to be offered');
 	});
 
+	it("refuses a range past the source's count while Kitsu's list is out", async () => {
+		// The source is all in: Kitsu's list can only lower its count.
+		serve(false, 24);
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(false, 24))
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, async () => {
+				await new Promise<void>((r) => heldLists.push(r));
+				return HttpResponse.json<KitsuEpisode[]>([]);
+			})
+		);
+		app = mount(DetailPage, { target });
+		await until(() => downloadButton()?.disabled === false, 'Download offered');
+		downloadButton()!.click();
+		await until(() => dialogButton(m.download_mode_range()) !== null, 'the dialog');
+		dialogButton(m.download_mode_range())!.click();
+		await until(() => range().join('-') === '1-24', 'the opening range');
+		typeRange('1', '30');
+		await pause(50);
+		expect(words(dialog()!.querySelector('[role="alert"]'))).toBe(
+			m.download_range_error_end_over_max({ max: '24' })
+		);
+		expect(dialogButton(m.download_button_confirm())!.getAttribute('aria-busy')).toBeNull();
+	});
+
+	it('names a show without a count as one while the grid turns to another page', async () => {
+		// The list's first page is in and full, so no page of it counts the
+		// show.
+		serve(false, null);
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(false, null))
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
+				const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
+				if (p > 1) await new Promise<void>((r) => heldLists.push(r));
+				return HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(p));
+			})
+		);
+		app = mount(DetailPage, { target });
+		await until(() => downloadButton()?.disabled === false, 'Download offered');
+		const next = () =>
+			target.querySelector<HTMLButtonElement>(
+				`button[aria-label="${m.detail_episodes_pager_next_aria_label()}"]`
+			);
+		await until(() => next()?.disabled === false, "the grid's next page");
+		// The address the press goes to, which turns the grid.
+		next()!.click();
+		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+		await pause(20);
+		expect(next()!.disabled).toBe(true);
+		downloadButton()!.click();
+		await until(() => range().join('-') === '1-10', 'the opening range');
+		expect(allTip()).toBe(m.download_disabled_all_tooltip());
+	});
+
 	it.each([
 		['a count', 70],
 		['none', null]
@@ -376,13 +450,7 @@ describe("the show page's download dialog, with a count that can still grow", ()
 		await until(() => dialogButton(m.download_mode_range()) !== null, 'the dialog');
 		dialogButton(m.download_mode_range())!.click();
 		await until(() => range().join('-') === '1-40', 'the opening range');
-		for (const [label, value] of [
-			[m.download_range_from_aria_label(), '30'],
-			[m.download_range_to_aria_label(), '50']
-		]) {
-			input(label)!.value = value;
-			input(label)!.dispatchEvent(new Event('input', { bubbles: true }));
-		}
+		typeRange('30', '50');
 		await pause(50);
 		expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
 		expect(dialogButton(m.download_button_confirm())!.getAttribute('aria-busy')).toBe('true');
