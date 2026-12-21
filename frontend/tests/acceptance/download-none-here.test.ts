@@ -4,7 +4,8 @@
 // Both pages went on offering All and Range by the announced total, or by
 // Kitsu's list, with Start download on: 24 dubbed episodes of a show that
 // has no dub. Neither starts anything now, and the dialog says why. "This
-// episode" in the player is as it was. An answer still waiting on a source
+// episode" in the player downloads the video on screen, in the audio it
+// plays in. An answer still waiting on a source
 // is no such answer, and the dialog says it is checking.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -373,6 +374,41 @@ for (const on of [false, true]) {
 			expect(confirm().disabled).toBe(false);
 			confirm().click();
 			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'dub' });
+		});
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`"This episode" for a video that fell back to the subtitles, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		it.each([
+			['the show has no dub', false],
+			['the show has a dub', true]
+		])('downloads the subtitled file on screen, where %s', async (_what, dub) => {
+			serve(
+				async () => (dub ? answered(on, DUB_COUNT) : notThere(on)),
+				async () => appConfig('dub'),
+				{ announced: SUB_COUNT }
+			);
+			await openOnPlayer({ audio: 'sub' });
+			await until(() => allTip() !== m.download_range_checking(), "the dub's check");
+			expect(pressed(m.download_mode_this_episode())).toBe(true);
+			confirm().click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'sub' });
+		});
+
+		it('leaves All to the audio chosen for the show', async () => {
+			serve(
+				async () => answered(on, DUB_COUNT),
+				async () => appConfig('dub'),
+				{ announced: SUB_COUNT }
+			);
+			await openOnPlayer({ audio: 'sub' });
+			await until(() => allTip() === null, 'All to be offered');
+			press(m.download_mode_all());
+			confirm().click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: `1-${DUB_COUNT}`, mode: 'dub' });
 		});
 	});
 }

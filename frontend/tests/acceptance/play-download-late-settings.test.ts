@@ -418,29 +418,27 @@ describe("the player's download dialog on a file that holds two episodes", () =>
 	});
 
 	it.each([
-		['one episode', [] as 'dub'[], false],
-		['the same two', ['dub'] as 'dub'[], true]
+		['one episode', [] as 'dub'[]],
+		['the same two', ['dub'] as 'dub'[]]
 	])(
-		"names the dub's file, which holds %s, for a video that fell back to the subtitles",
-		async (_n, dub, two) => {
+		"names and downloads the file playing, for a video that fell back to the subtitles, where the dub's holds %s",
+		async (_n, dub) => {
 			// The address says the video plays in the subtitles, as a play of
-			// an episode without the dub falls back to. The download asks for
-			// the dub, whose file is another.
+			// an episode without the dub falls back to. "This episode" is the
+			// one on screen, whatever the dub's own file holds.
 			switchState(true);
 			const show = serve(true, { mode: 'dub' }, { joined: ['sub', ...dub] });
 			await openDownload('1', { covers: '2', audio: 'sub' });
-			expect(eyebrow()).toBe(m.download_eyebrow_value_this_range({ range: '1–2' }));
+			const both = m.download_eyebrow_value_this_range({ range: '1–2' });
+			expect(eyebrow()).toBe(both);
 			show.releaseSettings();
 			await until(() => show.seen.dubAsked, "the dub's check");
-			// Nothing says yet what the dub's file holds.
-			await until(() => eyebrow() === m.download_eyebrow_value_this({ episode: '1' }), 'episode 1');
+			await pause(50);
+			expect(eyebrow()).toBe(both);
 			show.releaseDub();
 			await until(() => allCount() === String(DUB_COUNT), "the dub's count");
-			expect(eyebrow()).toBe(
-				two
-					? m.download_eyebrow_value_this_range({ range: '1–2' })
-					: m.download_eyebrow_value_this({ episode: '1' })
-			);
+			expect(eyebrow()).toBe(both);
+			expect(started()).toEqual({ episode: '1', mode: 'sub', quality: 'best' });
 		}
 	);
 });
