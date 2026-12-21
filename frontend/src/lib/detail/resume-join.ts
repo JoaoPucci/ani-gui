@@ -106,6 +106,10 @@ export function withLookup(
 	join: { refreshing: () => boolean; settled: () => Promise<void> },
 	lookupOut: () => boolean
 ): { refreshing: () => boolean; settled: () => Promise<void> } {
-	void lookupOut;
-	return join;
+	return {
+		refreshing: () => lookupOut() || join.refreshing(),
+		// With no refresh out, only the lookup can end the wait, and its
+		// answer is read off the page: `settledWithin` asks again each slice.
+		settled: () => (join.refreshing() ? join.settled() : new Promise<void>(() => {}))
+	};
 }

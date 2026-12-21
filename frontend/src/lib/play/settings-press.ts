@@ -16,6 +16,10 @@
  * visit and its notice.
  */
 
+import { tick } from 'svelte';
+import { settingsInTime } from '$lib/history/resume-waits';
+import { settleOnThrow } from '$lib/settle-on-throw';
+
 export interface SettingsPressPage {
 	/** Whether the page is held by another press, a play or a check: a
 	 *  press then starts no wait. */
@@ -50,12 +54,49 @@ export interface SettingsPress {
 	run: (known: boolean, act: () => unknown, late?: () => void) => Promise<void>;
 }
 
+const nothing = () => {};
+
 export function createSettingsPress(page: SettingsPressPage): SettingsPress {
-	void page;
+	let settled = false;
+	// Before the page asks, a press waits as for a read still out.
+	let read: Promise<true> = new Promise(nothing);
+
+	const waited = async (here: () => boolean): Promise<SettingsWait> => {
+		const came = await settingsInTime({ getSettings: () => read })();
+		// What the page works out from its settings, the source's listing
+		// in the audio they name among it, has followed them.
+		await tick();
+		if (!here()) return 'left';
+		return came ? 'in' : 'late';
+	};
+
+	const pressed = async (act: () => unknown, late: () => void) => {
+		if (page.busy()) return;
+		const here = page.claim();
+		let came: SettingsWait;
+		page.hold(true);
+		try {
+			came = await waited(here);
+		} finally {
+			page.hold(false);
+		}
+		if (came === 'in') return void (await act());
+		if (came === 'left') return;
+		late();
+		page.gaveUp();
+	};
+
 	return {
-		follow: () => {},
-		settled: false,
-		wait: () => null,
-		run: async (_known, act) => void (await act())
+		follow: (asked) => {
+			read = asked.then(nothing, nothing).then(() => (settled = true));
+		},
+		get settled() {
+			return settled;
+		},
+		wait: () => (settled ? null : waited(page.claim())),
+		run: (known, act, late = nothing) =>
+			settleOnThrow('a press that needs the settings could not go on', () =>
+				known || settled ? act() : pressed(act, late)
+			)
 	};
 }
