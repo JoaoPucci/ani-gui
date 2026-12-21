@@ -243,6 +243,29 @@ describe('download dialog — what the page reads late', () => {
 		expect(button(m.download_mode_range())!.getAttribute('aria-pressed')).toBe('true');
 		expect(asked).toBe(1);
 	});
+
+	it('keeps the question still out when the quality the Settings name lands', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				asked += 1;
+				const body = (await request.json()) as StepsAsks;
+				await held;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+			})
+		);
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		await until(() => asked === 1, 'the opening range to be asked');
+		confirmProps.quality = '720';
+		await pause(50);
+		expect([from().value, to().value]).toEqual(['', '']);
+		release();
+		await until(() => to().value === '10', 'the opening range');
+		await pause(50);
+		expect(asked).toBe(1);
+	});
 });
 
 describe('download dialog — why All is off', () => {

@@ -60,6 +60,7 @@ describe('rangeSeed', () => {
 		seed.ask(12);
 		inRange = false;
 		out[1]({ start: 1, end: 12 });
+		await settle();
 		inRange = true;
 		seed.ask(12);
 		out[2](null);
@@ -107,6 +108,76 @@ describe('rangeSeed', () => {
 		out[0]({ start: 1, end: 12 });
 		await settle();
 		expect(apply.mock.calls).toEqual([[{ start: 1, end: 13 }]]);
+	});
+
+	it('keeps the ask still out when asked for the same count again', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const states: string[] = [];
+		const seed = rangeSeed({ inRange: () => true, apply, open, state: (s) => states.push(s) });
+		seed.ask(12);
+		seed.ask(12);
+		expect(open).toHaveBeenCalledTimes(1);
+		expect(open.mock.calls[0][1]?.aborted).toBe(false);
+		// The dialog is told again that it is out, so it holds nothing.
+		expect(states).toEqual(['asking', 'asking']);
+		out[0]({ start: 1, end: 12 });
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 12 }]]);
+		// Answered: the same count is asked for afresh.
+		seed.ask(12);
+		expect(open).toHaveBeenCalledTimes(2);
+	});
+
+	it('asks for the same count afresh once the viewer typed or the ask was dropped', () => {
+		for (const end of ['typed', 'drop'] as const) {
+			const { open } = held();
+			const seed = rangeSeed({ inRange: () => true, apply: vi.fn(), open });
+			seed.ask(null);
+			seed[end]();
+			seed.ask(null);
+			expect(open, end).toHaveBeenCalledTimes(2);
+		}
+	});
+
+	it('sends an ask only when none for the same count is out', async () => {
+		type Step = { kind: 'ask'; max: number | null } | { kind: 'typed' | 'drop' | 'land' };
+		const step: fc.Arbitrary<Step> = fc.oneof(
+			fc.constantFrom<number | null>(null, 10, 12).map<Step>((max) => ({ kind: 'ask', max })),
+			fc.constantFrom<Step>({ kind: 'typed' }, { kind: 'drop' }, { kind: 'land' })
+		);
+		await fc.assert(
+			fc.asyncProperty(fc.array(step, { maxLength: 14 }), async (steps) => {
+				const { open, out } = held();
+				const apply = vi.fn();
+				const seed = rangeSeed({ inRange: () => true, apply, open });
+				// The model: the count of the ask still out, if any.
+				let live: { max: number | null } | null = null;
+				let sent = 0;
+				let written = 0;
+				for (const s of steps) {
+					if (s.kind === 'ask') {
+						if (live === null || live.max !== s.max) sent += 1;
+						live = { max: s.max };
+					} else if (s.kind === 'land') {
+						if (live === null) continue;
+						out[sent - 1]({ start: 1, end: 1 });
+						await settle();
+						written += 1;
+						live = null;
+					} else {
+						seed[s.kind]();
+						live = null;
+					}
+					if (s.kind === 'ask') seed.ask(s.max);
+					expect(open).toHaveBeenCalledTimes(sent);
+					expect(apply).toHaveBeenCalledTimes(written);
+					// The ask still out is never cut short.
+					if (live !== null) expect(open.mock.calls[sent - 1][1]?.aborted).toBe(false);
+				}
+			}),
+			{ numRuns: 60 }
+		);
 	});
 
 	it('writes at most the answer to the last ask, only when nothing came after it', async () => {
