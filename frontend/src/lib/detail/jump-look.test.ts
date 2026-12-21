@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { JumpLook } from './jump-look';
+import { askedEpisode, JumpLook, MOST_EPISODES } from './jump-look';
 import { MOST_READS } from './beyond-reads';
 import { lastKnown, type PagerList } from './listed-reach';
 
@@ -23,6 +23,25 @@ function page(listed: number[], cap: number | null, pageSize = 12) {
 	});
 	return { list, asked, look };
 }
+
+describe('askedEpisode', () => {
+	it('takes what the box can take, and nothing else', () => {
+		expect(askedEpisode('70')).toBe(70);
+		expect(askedEpisode(70)).toBe(70);
+		for (const text of ['', null, undefined, '70.5', '0', '-5', 'x', MOST_EPISODES + 1])
+			expect(askedEpisode(text)).toBeNull();
+	});
+
+	it('is a whole number within the box, or null (property)', () => {
+		fc.assert(
+			fc.property(fc.oneof(fc.double(), fc.integer(), fc.string()), (text) => {
+				const n = askedEpisode(text);
+				const takes = Number.isInteger(Number(text)) && Number(text) >= 1;
+				expect(n).toBe(takes && Number(text) <= MOST_EPISODES ? Number(text) : null);
+			})
+		);
+	});
+});
 
 describe('JumpLook', () => {
 	it('reads what the episode’s own page reads, and learns of it', async () => {
@@ -49,6 +68,19 @@ describe('JumpLook', () => {
 		const look = new JumpLook(list, () => Promise.reject(new Error('down')));
 		await look.find(70);
 		expect(lastKnown(list())).toBe(48);
+	});
+
+	it('stops the reads of its own page when it ends', async () => {
+		const { list } = page(seq(1, 100), 48);
+		let out: AbortSignal | undefined;
+		const look = new JumpLook(list, (_page, signal) => {
+			out = signal;
+			return new Promise(() => {});
+		});
+		void look.find(70);
+		expect(out?.aborted).toBe(false);
+		look.end();
+		expect(out?.aborted).toBe(true);
 	});
 
 	it('never settles once ended or taken over', async () => {

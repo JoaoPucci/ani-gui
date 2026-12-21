@@ -114,7 +114,7 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { JumpLook } from '$lib/detail/jump-look';
+	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -894,7 +894,9 @@
 	const namedTotal = $derived(
 		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
 	);
-	const jumpMax = $derived(detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : 9999);
+	const jumpMax = $derived(
+		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
+	);
 	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
 	const pagerThere = $derived(pageFull || nextPage !== null || episodesPage > 1);
@@ -948,6 +950,11 @@
 	// ($lib/detail/jump-look).
 	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
 	let jumpBox = $state<HTMLInputElement | null>(null);
+	let jumpLooking = $state(false);
+	function dropLook() {
+		jumpLook.end();
+		jumpLooking = false;
+	}
 	onDestroy(() => {
 		beyondReads.end();
 		jumpLook.end();
@@ -966,7 +973,7 @@
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		beyondReads.end();
-		jumpLook.end();
+		dropLook();
 		await fetchEpisodePage(p, {
 			uiPageSize: UI_PAGE_SIZE,
 			kitsuPageSize: KITSU_PAGE_SIZE,
@@ -1057,13 +1064,16 @@
 
 	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
-		const n = parseInt(jumpInput, 10);
-		if (n > lastSeen) {
+		const n = askedEpisode(jumpInput);
+		if (n !== null && n > lastSeen) {
+			jumpLooking = true;
 			await jumpLook.find(n);
+			jumpLooking = false;
 			await tick();
 		}
 		// The box's own limits, by what is known now: the browser says which.
-		if (!jumpBox?.reportValidity() || Number.isNaN(n)) return;
+		// Its text is still the number looked for, as typing drops the look.
+		if (!jumpBox?.reportValidity() || n === null) return;
 		// The page of the tile that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
@@ -1131,6 +1141,7 @@
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
 	function browseTo(to: number | null) {
 		jumpAim = null;
+		dropLook();
 		if (to !== null) gotoPage(to);
 	}
 	$effect(() => {
@@ -1521,6 +1532,7 @@
 		const reads = beginVisit();
 		showReads = reads;
 		beyondReads.end();
+		dropLook();
 		const detailServed = kitsuAnimeDetail(currentId, {
 			signal: reads.signal,
 			// A banner AniList's pacing held back, put on the hero once
@@ -2889,11 +2901,12 @@
 												placeholder={m.detail_episodes_jump_placeholder()}
 												aria-label={m.detail_episodes_jump_placeholder()}
 												bind:value={jumpInput}
+												oninput={dropLook}
 											/>
 											<button
 												type="submit"
 												class="ep-jump-go"
-												disabled={!jumpInput || episodesLoading}
+												disabled={!jumpInput || episodesLoading || jumpLooking}
 												aria-label={m.detail_episodes_jump_submit_aria_label()}
 											>
 												<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">

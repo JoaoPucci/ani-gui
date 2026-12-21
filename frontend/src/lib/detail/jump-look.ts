@@ -11,8 +11,19 @@ import { kitsuPagesForUiPage } from './episode-page-fetch';
 import { lastKnown, type PagerList } from './listed-reach';
 import { pageOf } from './listed-rows';
 
+/** The box's own limit where nothing counts the show. */
+export const MOST_EPISODES = 9999;
+
+/** The episode the box's text asks for, or null where the box refuses it
+ *  whatever the list holds. */
+export function askedEpisode(text: string | number | null | undefined): number | null {
+	const n = Number(text);
+	return Number.isInteger(n) && n >= 1 && n <= MOST_EPISODES ? n : null;
+}
+
 export class JumpLook {
 	#page = 1;
+	#own = new AbortController();
 	#list: () => PagerList;
 	#read: (page: number, signal?: AbortSignal) => Promise<unknown>;
 	#reads: BeyondReads;
@@ -32,15 +43,18 @@ export class JumpLook {
 	async find(episode: number): Promise<void> {
 		const list = this.#list();
 		this.end();
+		this.#own = new AbortController();
+		const { signal } = this.#own;
 		if (episode <= lastKnown(list)) return;
 		this.#page = pageOf(list, episode);
 		const own = kitsuPagesForUiPage(this.#page, list.pageSize, list.kitsuPageSize);
 		const unread = own.filter((page) => !list.read.has(page));
-		await this.#reads.open(Promise.all(unread.map((page) => this.#read(page))));
+		await this.#reads.open(Promise.all(unread.map((page) => this.#read(page, signal))));
 	}
 
-	/** The viewer turned the page, or left. */
+	/** The viewer turned the page, typed another number, or left. */
 	end(): void {
+		this.#own.abort();
 		this.#reads.end();
 	}
 }

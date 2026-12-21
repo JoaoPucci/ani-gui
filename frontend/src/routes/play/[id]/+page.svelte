@@ -254,7 +254,7 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { JumpLook } from '$lib/detail/jump-look';
+	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
@@ -2398,7 +2398,9 @@
 	const namedTotal = $derived(
 		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
 	);
-	const jumpMax = $derived(detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : 9999);
+	const jumpMax = $derived(
+		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
+	);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageWhole === UI_PAGE_SIZE));
 
 	// Bounded for any page, a jump far past the end included
@@ -2452,6 +2454,11 @@
 	// ($lib/detail/jump-look).
 	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
 	let jumpBox = $state<HTMLInputElement | null>(null);
+	let jumpLooking = $state(false);
+	function dropLook() {
+		jumpLook.end();
+		jumpLooking = false;
+	}
 	onDestroy(() => {
 		beyondReads.end();
 		jumpLook.end();
@@ -2471,7 +2478,6 @@
 		// A show left meanwhile answers nothing here, not even a failure.
 		const reads = showReads;
 		beyondReads.end();
-		jumpLook.end();
 		episodesLoading = true;
 		try {
 			const start = (page - 1) * UI_PAGE_SIZE + 1;
@@ -2498,6 +2504,8 @@
 			if (!failure.surface) return;
 			if (opts.initial) rawWindowed = [];
 			episodesError = describeError(e);
+			// The cards that were there stay, and so does what they read on for.
+			void beyondReads.open(Promise.resolve());
 		} finally {
 			// A superseded fetch's settling must not clear the flag out
 			// from under the fetch that superseded it.
@@ -2604,18 +2612,22 @@
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
 	function browseTo(to: number | null) {
 		jumpAim = null;
+		dropLook();
 		if (to !== null) gotoPage(to);
 	}
 
 	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
-		const n = parseInt(jumpInput, 10);
-		if (n > lastSeen) {
+		const n = askedEpisode(jumpInput);
+		if (n !== null && n > lastSeen) {
+			jumpLooking = true;
 			await jumpLook.find(n);
+			jumpLooking = false;
 			await tick();
 		}
 		// The box's own limits, by what is known now: the browser says which.
-		if (!jumpBox?.reportValidity() || Number.isNaN(n)) return;
+		// Its text is still the number looked for, as typing drops the look.
+		if (!jumpBox?.reportValidity() || n === null) return;
 		// The page of the card that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
@@ -3218,6 +3230,7 @@
 		resetEpisodePageCache(kitsuPageCache);
 		showReads.end();
 		beyondReads.end();
+		dropLook();
 		showReads = beginVisit();
 		if (current === stripShow) return;
 		stripShow = current;
@@ -5889,11 +5902,12 @@
 										placeholder={m.play_episodes_jump_placeholder()}
 										aria-label={m.play_episodes_jump_placeholder()}
 										bind:value={jumpInput}
+										oninput={dropLook}
 									/>
 									<button
 										type="submit"
 										class="ep-jump-go"
-										disabled={!jumpInput || episodesLoading}
+										disabled={!jumpInput || episodesLoading || jumpLooking}
 										aria-label={m.play_episodes_jump_submit_aria_label()}
 									>
 										<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
