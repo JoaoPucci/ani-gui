@@ -66,7 +66,7 @@ import type {
 	LinkOutcome,
 	SkipInterval
 } from '../../src/lib/api';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -1167,6 +1167,18 @@ describe('switching to the pick', () => {
 			await until(() => pickPlay() !== undefined, 'the play of the pick');
 			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('dub');
 			expect(storedAudio(RIGHT)).toBeUndefined();
+		});
+
+		it('takes a read that failed for Sub, which the pick keeps', async () => {
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () =>
+					errorAnswer(500, { kind: 'io', key: 'error.io' })
+				)
+			);
+			await switchNow();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('sub');
+			expect(storedAudio(RIGHT)).toBe('sub');
 		});
 
 		it('switches at once in the audio the show watched has of its own, which the pick takes', async () => {

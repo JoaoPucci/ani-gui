@@ -634,6 +634,9 @@ describe('Change, before the page has what Play reads', () => {
 		await pressChange();
 		await settle((f) => f.path === '/api/settings');
 		expect(target.querySelector('dialog')).toBeNull();
+		// Busy all that time: the page is under its loading overlay.
+		expect(target.querySelector('[role="status"].backdrop')).not.toBeNull();
+		expect(button(m.detail_link_change())!.disabled).toBe(true);
 		answer();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		expect(target.querySelector('dialog')!.textContent).toContain(

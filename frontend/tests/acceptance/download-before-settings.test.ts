@@ -57,8 +57,10 @@ import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '42';
 const TITLE = 'Finished Show';
-/** How long a press waits for the settings. */
+/** How long a press waits for the settings, and then for the listing in
+ *  the audio they name. */
 const WAIT_MS = 5000;
+const LISTING_WAIT_MS = 15_000;
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
@@ -413,6 +415,44 @@ for (const [where, open, episodes] of surfaces) {
 			await until(() => downloads().length > 0, 'the download');
 			expect(downloads()).toEqual(['1-5 dub 720']);
 		});
+
+		for (const [counted, announced, ends] of [
+			['goes by the announced count', 12, ['1-12 dub 720']],
+			['starts nothing, and says so, with no count at all', null, []]
+		] as const) {
+			it(`All looks busy for as long as the listing takes, and after fifteen seconds ${counted}`, async () => {
+				vi.useFakeTimers({
+					shouldAdvanceTime: true,
+					toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance']
+				});
+				const never = new Promise<void>(() => {});
+				await open({ listed: { sub: 12, dub: 5 }, announced, dubListing: never });
+				press(m.download_mode_all());
+				start()!.click();
+				await until(() => waiting(), 'the busy look');
+				answer();
+				await until(() => dubAsked(), 'the Dub listing asked');
+				const looksBusy = () => {
+					expect(waiting()).toBe(true);
+					expect(words(start())).toBe(m.download_button_confirming());
+					expect(downloads()).toEqual([]);
+				};
+				for (let waited = 0; waited < LISTING_WAIT_MS - 1000; waited += 1000) {
+					looksBusy();
+					await vi.advanceTimersByTimeAsync(1000);
+				}
+				looksBusy();
+				await vi.advanceTimersByTimeAsync(1500);
+				expect(downloads()).toEqual(ends);
+				if (ends.length > 0) {
+					expect(dialog()).toBeNull();
+				} else {
+					expect(waiting()).toBe(false);
+					expect(words(start())).toBe(m.download_button_confirm());
+					expect(told()).toBe(m.detail_ep_recheck_failed());
+				}
+			});
+		}
 
 		it('a range left as the dialog filled it goes by the Dub listing', async () => {
 			await open({ listed: { sub: 12, dub: 5 } });
