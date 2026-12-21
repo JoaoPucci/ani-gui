@@ -154,7 +154,7 @@
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
-	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
+	import { beginVisit, readUntil, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { playerOpened } from '$lib/play/player-shown';
@@ -915,18 +915,25 @@
 	onDestroy(pageReads.end);
 	let showReads: Visit = beginVisit();
 
-	async function getKitsuPage(p: number, signal = showReads.signal): Promise<KitsuEpisode[]> {
+	// `until`: what cancels the read as well, while it is out.
+	async function getKitsuPage(p: number, until?: AbortSignal): Promise<KitsuEpisode[]> {
 		if (!id) return [];
 		const cached = kitsuPageCache.get(p);
 		if (cached) return cached;
-		const eps = await kitsuEpisodes(id, p, {
-			signal,
-			// Thumbnails AniList's pacing held back, filled in once
-			// they land.
-			onRefill: (filled) => {
-				refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
-			}
-		});
+		const ask = (signal: AbortSignal) =>
+			kitsuEpisodes(id, p, {
+				signal,
+				// Thumbnails AniList's pacing held back, filled in once
+				// they land.
+				onRefill: (filled) => {
+					refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
+				}
+			});
+		// Reactive, as the grid draws rows straight from the cache too, and
+		// a refill sets their thumbnails in place.
+		const eps: KitsuEpisode[] = $state(
+			await (until ? readUntil(showReads, until, ask) : ask(showReads.signal))
+		);
 		kitsuPageCache.set(p, eps);
 		return eps;
 	}

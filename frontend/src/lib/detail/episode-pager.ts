@@ -7,8 +7,8 @@
  * the pages go to the last one listed in what was read of it. Only an
  * episode that is out does so past a count, as a page of episodes not
  * out yet is one the count keeps away. The pages of Kitsu's list a turn
- * reads, and the one it reads ahead, bring the rest. Nothing more is
- * asked for.
+ * reads, and the one it reads ahead, bring the rest, and
+ * $lib/detail/beyond-page says what is read past them.
  */
 
 import { lastListedOut, lastOut, readPast, readToEnd, short, type PagerList } from './listed-reach';

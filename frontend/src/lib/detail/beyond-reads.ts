@@ -52,7 +52,9 @@ export class BeyondReads {
 		await visit.keep(before.catch(() => {}));
 		for (let page = this.#next(); page !== null && this.#left > 0; page = this.#next()) {
 			this.#left -= 1;
-			await visit.keep(this.#read(page, visit.signal).catch(() => (this.#left = 0)));
+			// Caught outside `keep`: one stopped with its visit is not the next
+			// page's failure.
+			await visit.keep(this.#read(page, visit.signal)).catch(() => (this.#left = 0));
 		}
 		this.#busy = false;
 	}
