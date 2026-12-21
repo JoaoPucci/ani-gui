@@ -45,16 +45,19 @@ export function readToEnd({ read }: ReadList): boolean {
 	return [...read.keys()].some((at) => at > last);
 }
 
-/** Whether `rows`, the page of the list that goes to episode `end`, has all
- *  the count's episodes and stops there, with room left on it. Any other
- *  short page may only lack the rows Kitsu gives neither title nor date. */
+/** Whether `rows`, the page of the list that goes to episode `end`, is
+ *  every episode of it up to the count and no other, with room left on it.
+ *  Any other short page may only lack the rows Kitsu gives neither title nor
+ *  date. */
 export function endsAtCount(
 	{ cap, kitsuPageSize }: PagerList,
 	rows: readonly ListedRow[],
 	end: number
 ): boolean {
-	const last = wholeNumbers(rows).at(-1) ?? 0;
-	return !!cap && rows.length < kitsuPageSize && last >= cap && last < end;
+	const before = end - kitsuPageSize;
+	const there = wholeNumbers(rows);
+	const all = there.every((n, i) => n === before + 1 + i);
+	return !!cap && cap < end && all && there.length === cap - before;
 }
 
 /** The last episode the page knows of, by the count or by the list. How
