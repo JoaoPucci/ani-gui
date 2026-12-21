@@ -68,7 +68,7 @@ describe('rangeError', () => {
 });
 
 describe('waitsOnCount', () => {
-	it('is a range past the fallback cap while no count is known', () => {
+	it('is a range past the last episode known, or the fallback cap while none is', () => {
 		expect(waitsOnCount(range(3, 15, null, 10))).toBe(true);
 		expect(waitsOnCount(range(12, 15, null, 10))).toBe(true);
 		expect(waitsOnCount(range(3, 9, null, 10))).toBe(false);
@@ -81,18 +81,25 @@ describe('waitsOnCount', () => {
 		expect(waitsOnCount(range(15, 12, null, 10))).toBe(false);
 	});
 
-	it('is no range past a count that is known', () => {
-		expect(waitsOnCount(range(3, 15, 12))).toBe(false);
+	it('is a range past a count that is known, which can still grow', () => {
+		expect(waitsOnCount(range(3, 15, 12))).toBe(true);
+		expect(waitsOnCount(range(3, 12, 12))).toBe(false);
 	});
 
 	it('is a range that is wrong now and that some count makes right', () => {
 		const episode = fc.option(fc.integer({ min: -3, max: 40 }), { nil: null });
 		fc.assert(
-			fc.property(episode, episode, fc.integer({ min: 1, max: 20 }), (start, end, cap) => {
-				const now = range(start, end, null, cap);
-				const rightForSome = rangeError(range(start, end, 40)) === null;
-				expect(waitsOnCount(now)).toBe(rangeError(now) !== null && rightForSome);
-			})
+			fc.property(
+				episode,
+				episode,
+				fc.integer({ min: 1, max: 20 }),
+				fc.boolean(),
+				(start, end, cap, known) => {
+					const now = range(start, end, known ? cap : null, cap);
+					const rightForSome = rangeError(range(start, end, 40)) === null;
+					expect(waitsOnCount(now)).toBe(rangeError(now) !== null && rightForSome);
+				}
+			)
 		);
 	});
 });

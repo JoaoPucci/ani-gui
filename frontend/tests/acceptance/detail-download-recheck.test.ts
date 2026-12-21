@@ -47,7 +47,7 @@ import type {
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import type { ShowOffer } from '../../src/lib/availability/offer';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '87';
 const TITLE = 'Uncounted Show';
@@ -272,6 +272,39 @@ describe("the show page's download dialog, with the count still to come", () => 
 		expect(words(dialogButton(m.download_mode_all()))).toContain('8');
 	});
 
+	it("says it is checking while Kitsu's list is read again after it failed", async () => {
+		serve(false, null);
+		let reads = 0;
+		let releaseList!: () => void;
+		const listHeld = new Promise<void>((r) => (releaseList = r));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(false, null))
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, async () => {
+				reads += 1;
+				if (reads === 1) return errorAnswer(502);
+				await listHeld;
+				return HttpResponse.json<KitsuEpisode[]>(reads === 2 ? kitsuEpisodes(1).slice(0, 8) : []);
+			})
+		);
+		app = mount(DetailPage, { target });
+		const again = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				words(b).includes(m.detail_episodes_retry())
+			) ?? null;
+		await until(() => again() !== null, "the list's Try again");
+		again()!.click();
+		await until(() => reads === 2, 'the list asked again');
+		await until(() => downloadButton()?.disabled === false, 'Download offered');
+		downloadButton()!.click();
+		await until(() => range().join('-') === '1-10', 'the opening range');
+		saysChecking();
+		releaseList();
+		await until(() => allTip() === null, 'All to be offered');
+	});
+
 	it.each([
 		['a count', 70],
 		['none', null]
@@ -310,6 +343,53 @@ describe("the show page's download dialog, with the count still to come", () => 
 			expect(allTip()).toBe(count === null ? m.download_disabled_all_tooltip() : null);
 		}
 	);
+});
+
+describe("the show page's download dialog, with a count that can still grow", () => {
+	it('waits with a range past it, then takes the range', async () => {
+		// The source read first holds 40; the one still being read, 60.
+		switchState(true, 'count-grows');
+		serve(true, null);
+		let land!: () => void;
+		const landed = new Promise<void>((r) => (land = r));
+		let checks = 0;
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.post(`${API_BASE}/api/availability`, () => {
+				checks += 1;
+				return checks === 1
+					? HttpResponse.json<AvailabilityResponse | ShowOffer>(
+							{ ...answered(true, 40), pending: true },
+							{ headers: { 'x-ani-gui-refill': String(TICKET) } }
+						)
+					: HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(true, 60));
+			}),
+			http.post(`${API_BASE}/api/refills/wait`, async () => {
+				await landed;
+				return HttpResponse.json<RefillEnded[]>([{ ticket: TICKET, landed: true }]);
+			}),
+			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+		);
+		app = mount(DetailPage, { target });
+		await until(() => downloadButton()?.disabled === false, 'Download offered');
+		downloadButton()!.click();
+		await until(() => dialogButton(m.download_mode_range()) !== null, 'the dialog');
+		dialogButton(m.download_mode_range())!.click();
+		await until(() => range().join('-') === '1-40', 'the opening range');
+		for (const [label, value] of [
+			[m.download_range_from_aria_label(), '30'],
+			[m.download_range_to_aria_label(), '50']
+		]) {
+			input(label)!.value = value;
+			input(label)!.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		await pause(50);
+		expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+		expect(dialogButton(m.download_button_confirm())!.getAttribute('aria-busy')).toBe('true');
+		land();
+		await until(() => !dialogButton(m.download_button_confirm())!.disabled, 'Start download');
+		expect(range()).toEqual(['30', '50']);
+	});
 });
 
 for (const on of [false, true]) {
