@@ -20,8 +20,8 @@
  * waiting its turn behind its site's pacer, which cuts no request for
  * waiting. Past this bound the page says it could not check, which is
  * true by then, and names the episode once the check lands, having named
- * none before. That is a check the page made of itself: one a viewer
- * asked for again is given up here, its request ended
- * ($lib/availability/check-in-time).
+ * none before. The check again a click on a held Continue card or on an
+ * episode past the count makes is given up here instead, its request
+ * ended ($lib/availability/check-in-time).
  */
 export const CHECK_BOUND_MS = 60_000 + 10_000;
