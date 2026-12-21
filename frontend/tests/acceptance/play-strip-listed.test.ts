@@ -104,8 +104,9 @@ interface Show {
 	late?: { page: number; until: Promise<void> };
 	/** Rows Kitsu gives neither title nor date, which are not served. */
 	bare?: number[];
-	/** A page of it that fails. */
+	/** A page of it that fails, each time or the first. */
 	fails?: number;
+	failsOnce?: number;
 }
 
 /** The pages of Kitsu's list asked for, each time one was. */
@@ -115,6 +116,7 @@ async function open(on: boolean, show: Show) {
 	switchState(on);
 	asks = [];
 	const { listed, announced = null, count = null, aired, playing = 1, late, fails, bare } = show;
+	const { failsOnce } = show;
 	const rows: KitsuEpisode[] = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -163,8 +165,9 @@ async function open(on: boolean, show: Show) {
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
 			const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
 			asks.push(p);
+			const first = asks.filter((q) => q === p).length === 1;
 			if (late?.page === p) await late.until;
-			if (fails === p) return errorAnswer(503);
+			if (fails === p || (failsOnce === p && first)) return errorAnswer(503);
 			return HttpResponse.json<KitsuEpisode[]>(
 				rows
 					.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE)
@@ -183,7 +186,8 @@ async function open(on: boolean, show: Show) {
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
 	);
 	app = mount(PlayRoute, { target });
-	await until(() => cards().length > 0, 'the cards');
+	// None is drawn while the page that brings them waits.
+	await until(() => cards().length > 0 || (!!late && asks.includes(late.page)), 'the cards');
 	await pause(200);
 }
 
@@ -407,6 +411,36 @@ for (const on of [false, true]) {
 			await jump('70');
 			await pause(300);
 			expect(document.activeElement).toBe(jumpBox());
+		});
+
+		it('finds them on a page turned to while a read of the one before is out', async () => {
+			let land!: () => void;
+			const late = { page: 3, until: new Promise<void>((r) => (land = r)) };
+			await open(on, { listed: [...seq(1, 12), ...seq(60, 300)], playing: 78, late });
+			expect(asks).toContain(3);
+			expect(titled()).toEqual([]);
+			await press(previous());
+			await pause(200);
+			land();
+			await pause(400);
+			expect(titled()).toEqual(seq(71, 75));
+		});
+
+		it('reads a page again that failed while playback went on, and on past it', async () => {
+			let land!: () => void;
+			const late = { page: 11, until: new Promise<void>((r) => (land = r)) };
+			const listed = [...seq(1, 12), ...seq(60, 300)];
+			await open(on, { listed, playing: 78, late, failsOnce: 11 });
+			for (const [i, episode] of ['201', '202'].entries()) {
+				setUrl(`/play/${KITSU_ID}`, { session: `session-${i + 2}`, episode, kind: 'mp4' });
+				flushSync();
+				await pause(100);
+			}
+			land();
+			await pause(500);
+			expect(asks.filter((p) => p === 11)).toEqual([11, 11]);
+			expect(target.textContent).not.toContain(m.detail_episodes_error_message());
+			expect(titled()).toEqual(seq(201, 205));
 		});
 
 		it('still reads on for the cards kept after a page that failed', async () => {
