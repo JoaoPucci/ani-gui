@@ -52,6 +52,11 @@ export class JumpLook {
 		await this.#reads.open(Promise.all(unread.map((page) => this.#read(page, signal))));
 	}
 
+	/** Aborted once the look last started ends unfinished. */
+	get signal(): AbortSignal {
+		return this.#own.signal;
+	}
+
 	/** The viewer turned the page, typed another number, or left. */
 	end(): void {
 		this.#own.abort();

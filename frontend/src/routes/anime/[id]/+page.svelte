@@ -114,7 +114,7 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { holdBox } from '$lib/detail/jump-box';
+	import { watchBox } from '$lib/detail/jump-box';
 	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
@@ -1069,13 +1069,12 @@
 		const n = askedEpisode(jumpInput);
 		let boxTakes = () => jumpBox?.reportValidity() ?? false;
 		if (n !== null && n > lastSeen) {
-			// An earlier jump's aim gives in to this one.
-			jumpAim = null;
-			boxTakes = holdBox(jumpBox);
 			jumpLooking = true;
-			await jumpLook.find(n);
-			jumpLooking = false;
+			const found = jumpLook.find(n);
+			boxTakes = watchBox(jumpBox, jumpLook.signal);
+			await found;
 			await tick();
+			jumpLooking = false;
 		}
 		// The box's own limits, by what is known now: the browser says which.
 		// Its text is still the number looked for, as typing drops the look.
@@ -1119,7 +1118,9 @@
 	let jumpAimKey: string | null = null;
 	$effect(() => {
 		const aim = jumpAim;
-		if (aim === null) return;
+		// It waits while a later jump is looked for, which takes its place
+		// or is refused.
+		if (aim === null || jumpLooking) return;
 		const key = rowKey;
 		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const known = knownRow !== UNKNOWN_ROW;
