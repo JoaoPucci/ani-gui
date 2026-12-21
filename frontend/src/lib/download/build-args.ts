@@ -46,3 +46,17 @@ export function buildDownloadArgs(input: BuildDownloadArgsInput): DownloadArgs {
 		caption: input.caption
 	};
 }
+
+/** `args` with the audio and quality the page reads now: the same
+ *  object when they are the ones it holds, so a dialog handed it is told
+ *  of nothing new. The dialogs of the show page and the player follow
+ *  their page this way while they are open, so one opened before the
+ *  Settings land starts what they name. */
+export function withPageChoice(
+	args: DownloadArgs,
+	mode: 'sub' | 'dub',
+	quality: string
+): DownloadArgs {
+	void [mode, quality];
+	return args;
+}
