@@ -17,7 +17,7 @@
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
 	import { rangeSeed } from '$lib/download/range-seed';
-	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
+	import { rangeError as rangeErrorFor, waitsOnCount } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 
@@ -50,6 +50,12 @@
 		 *  unless the count it brings resets the dialog to its opening
 		 *  state. */
 		countPending?: boolean;
+		/** On the player: the check that may bring the show's count is still
+		 *  out. While no count is known the dialog says it is checking,
+		 *  rather than that there is none, and All, or a range past the
+		 *  fallback cap, waits for it. Everything else goes on as it is:
+		 *  the player offers its download before that check is in. */
+		countAwaited?: boolean;
 		onClose: () => void;
 	}
 	let {
@@ -60,6 +66,7 @@
 		showThisEpisode = true,
 		thisRange = null,
 		countPending = false,
+		countAwaited = false,
 		onClose
 	}: Props = $props();
 
@@ -74,7 +81,7 @@
 	// Why All is off, while no count is known: the check that may bring
 	// one is still out, or it brought none.
 	const allOffWhy = $derived(
-		countPending ? m.download_range_checking() : m.download_disabled_all_tooltip()
+		countPending || countAwaited ? m.download_range_checking() : m.download_disabled_all_tooltip()
 	);
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a
@@ -217,16 +224,26 @@
 	// asked for is neither: it is not shown yet.
 	// So is anything the dialog would name while the episodes it offers are
 	// being checked again (`countPending`).
-	const asking = $derived((countPending && mode !== 'this') || (mode === 'range' && rangeAsking));
+	// And All chosen before the count it named went with a new check
+	// (`countAwaited`).
+	const asking = $derived(
+		(countPending && mode !== 'this') ||
+			(mode === 'range' && rangeAsking) ||
+			(mode === 'all' && countAwaited && !maxEpisode)
+	);
 	// Range with an input empty names no range: neither the eyebrow nor
 	// the hint counts one, and the error row says what is missing.
 	const rangeWhole = $derived(startEp !== null && endEp !== null);
-	const rangeError = $derived(
-		asking ? null : rangeErrorFor({ mode, startEp, endEp, rangeMax, maxEpisode })
-	);
+	const rangeInput = $derived({ mode, startEp, endEp, rangeMax, maxEpisode });
+	// A range past the fallback cap while the count is still awaited: the
+	// count can make it right, so the dialog says it is checking and Start
+	// download waits, rather than name the cap as the show's.
+	const pastCap = $derived(countAwaited && !asking && waitsOnCount(rangeInput));
+	const waiting = $derived(asking || pastCap);
+	const rangeError = $derived(waiting ? null : rangeErrorFor(rangeInput));
 	const startInvalid = $derived(
 		mode === 'range' &&
-			!asking &&
+			!waiting &&
 			(startEp === null ||
 				!Number.isFinite(startEp) ||
 				Math.floor(startEp) < 1 ||
@@ -234,7 +251,7 @@
 	);
 	const endInvalid = $derived(
 		mode === 'range' &&
-			!asking &&
+			!waiting &&
 			(endEp === null ||
 				!Number.isFinite(endEp) ||
 				Math.floor(endEp) < 1 ||
@@ -259,7 +276,7 @@
 	}
 
 	function confirm() {
-		if (!args || !dir.trim() || asking) return;
+		if (!args || !dir.trim() || waiting) return;
 		// Build the episode arg as either "5" or "5-12" — the backend
 		// accepts both and loops a range sequentially.
 		startDownload({
@@ -469,7 +486,11 @@
 						{:else}
 							<span class="dl-range-total">
 								{m.download_range_max_prefix({ max: rangeMax })}
-								<span class="dl-range-faint">{m.download_range_unknown_suffix()}</span>
+								<span class="dl-range-faint"
+									>{countAwaited
+										? ` · ${m.download_range_checking()}`
+										: m.download_range_unknown_suffix()}</span
+								>
 							</span>
 						{/if}
 					</div>
@@ -483,7 +504,7 @@
 						{thisRange
 							? m.download_hint_this_range({ range: thisRange })
 							: m.download_hint_this({ episode: args.episode })}
-					{:else if asking}
+					{:else if waiting}
 						<span role="status">{m.download_range_checking()}</span>
 					{:else if mode === 'all'}
 						{#if maxEpisode}
@@ -551,8 +572,8 @@
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={busy || asking || !dir.trim() || rangeError !== null}
-					aria-busy={asking ? 'true' : undefined}
+					disabled={busy || waiting || !dir.trim() || rangeError !== null}
+					aria-busy={waiting ? 'true' : undefined}
 				>
 					{busy ? m.download_button_confirming() : m.download_button_confirm()}
 				</button>

@@ -12,14 +12,23 @@
 
 import { m } from '$lib/paraglide/messages';
 
-export function rangeError(input: {
+export interface RangeInput {
 	mode: 'this' | 'all' | 'range';
 	/** Null for an empty input. */
 	startEp: number | null;
 	endEp: number | null;
 	rangeMax: number;
 	maxEpisode: number | null;
-}): string | null {
+}
+
+/** Whether the range is only wrong for reaching past the fallback cap of
+ *  an unknown count: a count still being checked can make it right. */
+export function waitsOnCount(input: RangeInput): boolean {
+	if (input.maxEpisode || rangeError(input) === null) return false;
+	return rangeError({ ...input, rangeMax: Infinity }) === null;
+}
+
+export function rangeError(input: RangeInput): string | null {
 	const { mode, startEp, endEp, rangeMax, maxEpisode } = input;
 	if (mode !== 'range') return null;
 	if (startEp === null || endEp === null || !Number.isFinite(startEp) || !Number.isFinite(endEp)) {

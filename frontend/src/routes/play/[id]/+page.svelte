@@ -6080,6 +6080,7 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableEpisodeCount, airing)}
 	thisRange={downloadRange}
+	countAwaited={!availabilityResolved}
 	onClose={() => (downloadModalOpen = false)}
 />
 
