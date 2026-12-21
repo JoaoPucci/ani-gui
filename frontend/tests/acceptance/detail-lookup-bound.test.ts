@@ -8,6 +8,10 @@
 // here). Past it, Play says it could not check, names no episode, and a
 // press asks the page's lookup again, with the bound again from its
 // sending. A lookup that lands late names Play's episode then.
+//
+// Download was a placeholder for as long as the lookup was out. Past the
+// same bound it is there too, and opens its dialog as after a lookup that
+// failed.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -49,7 +53,7 @@ import type {
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import type { ShowOffer } from '../../src/lib/availability/offer';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '74';
 const TITLE = 'Unanswered Show';
@@ -123,9 +127,15 @@ function answer(on: boolean): AvailabilityResponse | ShowOffer {
  *  each one asked before is held for good, or until `held` settles when
  *  a case sets it. */
 function serveShow(on: boolean) {
-	const state: { asked: number; answering: boolean; held: Promise<void> | null } = {
+	const state: {
+		asked: number;
+		answering: boolean;
+		failing: boolean;
+		held: Promise<void> | null;
+	} = {
 		asked: 0,
 		answering: false,
+		failing: false,
 		held: null
 	};
 	server.use(
@@ -145,6 +155,7 @@ function serveShow(on: boolean) {
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, async () => {
 			state.asked += 1;
+			if (state.failing) return errorAnswer(500);
 			if (!state.answering) await (state.held ?? new Promise<never>(() => {}));
 			return HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on));
 		}),
@@ -167,6 +178,17 @@ const unchecked = () => {
 	const b = playButton();
 	return b && words(b).includes(m.detail_play_unchecked()) ? b : null;
 };
+
+/** The Download button, once it is one. */
+const downloadButton = () => target.querySelector<HTMLButtonElement>('.actions button.btn-outline');
+const dialog = () => document.querySelector<HTMLElement>('.dl-card');
+/** The dialog's Start download. */
+const startButton = () =>
+	Array.from(dialog()!.querySelectorAll('button')).find(
+		(b) => words(b) === m.download_button_confirm()
+	)!;
+/** What the open dialog says, and whether it can start. */
+const dialogStanding = () => ({ says: words(dialog()), starts: !startButton().disabled });
 
 type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 let bridge: FlagsBridge['aniGui'] | null = null;
@@ -253,6 +275,46 @@ for (const on of [false, true]) {
 			);
 			expect(unchecked()).toBeNull();
 			expect(show.asked).toBe(3);
+		});
+
+		it('opens the download dialog past the bound, as after a check that failed', async () => {
+			// What the dialog is after a check that failed.
+			switchState(on, 'lookup-bound-download');
+			const failed = serveShow(on);
+			failed.failing = true;
+			app = mount(DetailPage, { target });
+			await until(() => downloadButton() !== null, 'Download after a failed check');
+			expect(placeholder()).toBeNull();
+			downloadButton()!.click();
+			await until(() => dialog() !== null && dialogStanding().starts, 'the dialog');
+			const afterFailure = dialogStanding();
+			unmount(app);
+
+			const show = serveShow(on);
+			let land!: () => void;
+			show.held = new Promise<void>((r) => (land = r));
+			app = mount(DetailPage, { target });
+			await until(() => placeholder() !== null && show.asked === 1, 'the lookup out');
+			await pause(300);
+			expect(downloadButton()).toBeNull();
+			await until(() => unchecked() !== null, 'Play to say it could not check', 3000);
+			// Nothing in the row waits any more, and Download is a button.
+			expect(placeholder()).toBeNull();
+			const button = downloadButton();
+			expect(button?.disabled).toBe(false);
+			button!.click();
+			await until(() => dialog() !== null && dialogStanding().starts, 'the dialog');
+			expect(dialogStanding()).toEqual(afterFailure);
+			// The check landing under the dialog leaves it open, and the button
+			// it goes back to in place.
+			land();
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_resume({ episode: '11' })),
+				'Play to name episode 11'
+			);
+			expect(dialog()).not.toBeNull();
+			expect(downloadButton()).toBe(button);
+			expect(show.asked).toBe(1);
 		});
 	});
 }
