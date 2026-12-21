@@ -112,6 +112,8 @@
 		type PagerList
 	} from '$lib/detail/episode-pager';
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageBeyond } from '$lib/detail/beyond-page';
+	import { BeyondReads } from '$lib/detail/beyond-reads';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -913,12 +915,12 @@
 	onDestroy(pageReads.end);
 	let showReads: Visit = beginVisit();
 
-	async function getKitsuPage(p: number): Promise<KitsuEpisode[]> {
+	async function getKitsuPage(p: number, signal = showReads.signal): Promise<KitsuEpisode[]> {
 		if (!id) return [];
 		const cached = kitsuPageCache.get(p);
 		if (cached) return cached;
 		const eps = await kitsuEpisodes(id, p, {
-			signal: showReads.signal,
+			signal,
 			// Thumbnails AniList's pacing held back, filled in once
 			// they land.
 			onRefill: (filled) => {
@@ -929,6 +931,18 @@
 		return eps;
 	}
 
+	// The reads of Kitsu's list past the page's own, for the episodes those
+	// miss ($lib/detail/beyond-page). They fill the grid and the pager as
+	// they land, and one that fails says nothing. The source's count says
+	// which are needed, so they wait for its answer as long as Play does.
+	const countAwaited = $derived(!availabilityResolved && !availabilitySettled && !lookupGivenUp);
+	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
+	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
+	onDestroy(() => beyondReads.end());
+	$effect(() => {
+		if (beyondPage !== null) untrack(() => beyondReads.again());
+	});
+
 	// One read of the grid's page; its order of things is
 	// $lib/detail/episode-page-fetch's, and this is where its outcome
 	// goes. It lands the grid on the page it asked for, failed or not: a
@@ -938,6 +952,7 @@
 	// nothing, not even a failure.
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
+		beyondReads.end();
 		await fetchEpisodePage(p, {
 			uiPageSize: UI_PAGE_SIZE,
 			kitsuPageSize: KITSU_PAGE_SIZE,
@@ -950,7 +965,7 @@
 				episodesPage = landing.page;
 				episodesError = landing.failed ? describeError(landing.reason) : null;
 			},
-			warm: prefetchAdjacent
+			warm: (landed) => beyondReads.open(prefetchAdjacent(landed))
 		});
 	}
 
@@ -980,18 +995,13 @@
 
 	// Warm the cache for ±1 UI pages so prev/next feels instant. Quietly
 	// swallows failures — the user-driven path surfaces errors itself.
-	function prefetchAdjacent(uiPage: number) {
+	function prefetchAdjacent(uiPage: number): Promise<unknown> {
 		const cap = totalEpisodePages;
 		const targets: number[] = [];
 		if (cap === null || uiPage + 1 <= cap) targets.push(uiPage + 1);
 		if (uiPage - 1 >= 1) targets.push(uiPage - 1);
-		for (const t of targets) {
-			for (const k of kitsuPagesForUiPage(t)) {
-				if (!kitsuPageCache.has(k)) {
-					void getKitsuPage(k).catch(() => {});
-				}
-			}
-		}
+		const pages = targets.flatMap(kitsuPagesForUiPage).filter((k) => !kitsuPageCache.has(k));
+		return Promise.allSettled(pages.map((k) => getKitsuPage(k)));
 	}
 
 	/** Turns the grid to page `p`, unless it is on it already: the page
@@ -1491,6 +1501,7 @@
 		resetEpisodePageCache(kitsuPageCache);
 		const reads = beginVisit();
 		showReads = reads;
+		beyondReads.end();
 		const detailServed = kitsuAnimeDetail(currentId, {
 			signal: reads.signal,
 			// A banner AniList's pacing held back, put on the hero once

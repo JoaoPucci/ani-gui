@@ -36,3 +36,20 @@ export function lastListedOut(list: PagerList): number {
 	const all = wholeNumbers([...list.read.values()].flat());
 	return Math.max(0, ...all.filter((n) => n <= lastOut(list)));
 }
+
+/** Whether the list was read past its end: a page of it holds nothing,
+ *  and none read after it does. A short page is not the end, as the rows
+ *  Kitsu gives neither title nor date are left out of it. */
+export function readToEnd({ read }: ReadList): boolean {
+	const last = Math.max(0, ...[...read].filter(([, rows]) => rows.length > 0).map(([at]) => at));
+	return [...read.keys()].some((at) => at > last);
+}
+
+/** Whether what was read of the list goes over episode `n`, from one no
+ *  later to one after it, with nothing unread between. */
+export function readPast({ read }: ReadList, n: number): boolean {
+	return [...read].some(([at, rows]) => {
+		const run = wholeNumbers([...rows, ...(read.get(at + 1) ?? [])]);
+		return run.length > 0 && run[0] <= n && run[run.length - 1] > n;
+	});
+}

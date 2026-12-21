@@ -11,8 +11,8 @@
  * asked for.
  */
 
-import { lastListedOut, lastOut, short, type PagerList } from './listed-reach';
-import { gapOver, nothingOn, pageOf, readPast, readToEnd } from './listed-rows';
+import { lastListedOut, lastOut, readPast, readToEnd, short, type PagerList } from './listed-reach';
+import { gapOver, nothingOn, pageOf } from './listed-rows';
 
 export { lastListedOut, type PagerList };
 
