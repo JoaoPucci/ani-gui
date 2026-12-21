@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { AiringStatus } from '$lib/api';
-import { GRID_PAGE_SIZE } from '$lib/detail/listed-episodes';
 import { downloadTop } from './download-top';
 
 const first = (n: number) =>
@@ -74,6 +73,15 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...five, rows: listing(1, 2, 3, 5, 6, 7, 8) })).toBe(8);
 		expect(downloadTop({ ...five, rows: listing(1, 6, 7, 8) })).toBe(8);
 		expect(downloadTop({ ...nothing, rows: listing(1, 2, 3, 5, 6, 7, 8, 9) })).toBe(9);
+	});
+
+	it('takes no list for whole that leaves one out and goes on past a page', () => {
+		const gap = first(20).filter((row) => row.number !== 2);
+		expect(downloadTop({ ...nothing, rows: gap })).toBeNull();
+		expect(downloadTop({ ...nothing, rows: listing(1, 2, 3, 13) })).toBeNull();
+		expect(downloadTop({ ...nothing, rows: gap, announced: 5, cap: 5 })).toBe(20);
+		// A number no list reaches is a stray one.
+		expect(downloadTop({ ...nothing, rows: listing(1, 2, 3, 99) })).toBe(3);
 	});
 
 	it('goes no lower than the episode playing, once anything counts the show', () => {
@@ -156,10 +164,7 @@ describe('downloadTop', () => {
 				const rows = listing(1, ...others);
 				const top = downloadTop({ ...nothing, rows, announced, cap: announced });
 				// With no total, only a list known to be whole counts.
-				const listed = rows
-					.map((row) => row.number)
-					.filter((n) => announced !== null || n <= GRID_PAGE_SIZE);
-				expect(top === null || top >= Math.max(...listed)).toBe(true);
+				expect(top === null || top >= Math.max(1, ...others)).toBe(true);
 				if (announced !== null) expect(top).not.toBeNull();
 			})
 		);

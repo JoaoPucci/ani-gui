@@ -248,6 +248,14 @@ for (const on of [false, true]) {
 				await until(() => allCount() === '8', 'All 8');
 			});
 
+			it('takes no list for whole that leaves one out and goes on past a page', async () => {
+				serve({ announced: null, listed: 20, missing: 2 });
+				await open();
+				await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+				await pause(50);
+				expect(allTip()).toBe(m.download_range_unchecked());
+			});
+
 			it('says it could not check a show whose list may go on', async () => {
 				serve({ announced: null, listed: 12 });
 				await open();
