@@ -69,6 +69,13 @@
 		 *  ($lib/download/check-wait). With no count known, All then says it could not
 		 *  be checked, rather than that it is off for the show. */
 		countUnchecked?: boolean;
+		/** Set once the sources are all in and none has the show in the
+		 *  audio of `args`: what the dialog says of it
+		 *  ($lib/download/none-here). All and Range then start nothing,
+		 *  whatever total the show announces: All is off, and Range's inputs
+		 *  hold nothing and take nothing, but for a range the viewer typed,
+		 *  which stays. "This episode" goes on as it is. */
+		noneHere?: string | null;
 		onClose: () => void;
 	}
 	let {
@@ -81,13 +88,19 @@
 		countPending = false,
 		countAwaited = false,
 		countUnchecked = false,
+		noneHere = null,
 		onClose
 	}: Props = $props();
 
 	// Effective max — what "All" actually targets and what Range
 	// inputs clamp to. Falls back to the announced count when we
 	// don't have a tighter bound.
-	const maxEpisode = $derived(availableEpisodes ?? args?.episode_count ?? null);
+	const maxEpisode = $derived(
+		noneHere === null ? (availableEpisodes ?? args?.episode_count ?? null) : null
+	);
+	// Range has nothing to offer: the episodes are being checked, or there
+	// are none.
+	const rangeHeld = $derived(countPending || noneHere !== null);
 	const announcedEpisode = $derived(args?.episode_count ?? null);
 	const hasGap = $derived(
 		availableEpisodes != null && announcedEpisode != null && availableEpisodes < announcedEpisode
@@ -99,7 +112,7 @@
 		uncounted: m.download_disabled_all_tooltip
 	};
 	const allOffWhy = $derived(
-		ALL_OFF_WORDS[allOffReason({ countPending, countAwaited, countUnchecked })]()
+		noneHere ?? ALL_OFF_WORDS[allOffReason({ countPending, countAwaited, countUnchecked })]()
 	);
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a
@@ -114,8 +127,8 @@
 	// back by the answer.
 	const seed = rangeSeed({
 		// No answer is written while the episodes offered are being checked:
-		// Range asks once they are in.
-		inRange: () => mode === 'range' && !countPending,
+		// Range asks once they are in, if there are any.
+		inRange: () => mode === 'range' && !rangeHeld,
 		apply: (range) => {
 			startEp = range.start;
 			endEp = range.end;
@@ -144,7 +157,7 @@
 	 *  answer asked for then would never be written; Range asks once they
 	 *  are in. */
 	function enterRange() {
-		if (countPending) letGo();
+		if (rangeHeld) letGo();
 		else seed.ask(maxEpisode);
 	}
 
@@ -243,8 +256,8 @@
 		letGo
 	});
 	$effect(() => {
-		const [pending, count] = [countPending, maxEpisode];
-		untrack(() => onPending(pending, open && mode === 'range' && !seed.typedHeld(), count));
+		const [held, count] = [rangeHeld, maxEpisode];
+		untrack(() => onPending(held, open && mode === 'range' && !seed.typedHeld(), count));
 	});
 	onDestroy(() => seed.drop());
 
@@ -283,13 +296,15 @@
 	// end of the show it can take back.
 	const pastCap = $derived(countAwaited && !asking && waitsOnCount(rangeInput));
 	const waiting = $derived(asking || pastCap);
-	const rangeError = $derived(waiting ? null : rangeErrorFor(rangeInput));
+	const rangeError = $derived(waiting || noneHere !== null ? null : rangeErrorFor(rangeInput));
+	const startsNothing = $derived(mode !== 'this' && noneHere !== null);
 	// All chosen for a count the show no longer has: there is no last
 	// episode to name, the hint points to Range, and nothing starts.
 	const allUncounted = $derived(mode === 'all' && !maxEpisode);
 	const startInvalid = $derived(
 		mode === 'range' &&
 			!waiting &&
+			!startsNothing &&
 			(startEp === null ||
 				!Number.isFinite(startEp) ||
 				Math.floor(startEp) < 1 ||
@@ -298,6 +313,7 @@
 	const endInvalid = $derived(
 		mode === 'range' &&
 			!waiting &&
+			!startsNothing &&
 			(endEp === null ||
 				!Number.isFinite(endEp) ||
 				Math.floor(endEp) < 1 ||
@@ -322,7 +338,7 @@
 	}
 
 	function confirm() {
-		if (!args || !dir.trim() || waiting || allUncounted) return;
+		if (!args || !dir.trim() || waiting || startsNothing || allUncounted) return;
 		// Build the episode arg as either "5" or "5-12" — the backend
 		// accepts both and loops a range sequentially.
 		startDownload({
@@ -372,7 +388,9 @@
 							: asking
 								? m.download_range_checking()
 								: mode === 'all'
-									? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
+									? startsNothing
+										? m.download_mode_all()
+										: m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
 									: !rangeWhole
 										? m.download_mode_range()
 										: m.download_eyebrow_value_range({
@@ -482,7 +500,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
-							disabled={countPending && !rangeTyped}
+							disabled={rangeHeld && !rangeTyped}
 							oninput={onRangeTyped}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
@@ -495,13 +513,13 @@
 							min={Math.floor(Number(startEp))}
 							max={rangeMax}
 							bind:value={endEp}
-							disabled={countPending && !rangeTyped}
+							disabled={rangeHeld && !rangeTyped}
 							oninput={onRangeTyped}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
-						{#if countPending}
-							<!-- No count while the episodes offered are checked. -->
+						{#if rangeHeld}
+							<!-- No count while the episodes offered are checked, nor for none. -->
 						{:else if maxEpisode}
 							<span class="dl-range-total">
 								{m.download_range_of({ total: maxEpisode })}
@@ -532,6 +550,8 @@
 							: m.download_hint_this({ episode: args.episode })}
 					{:else if waiting}
 						<span role="status">{m.download_range_checking()}</span>
+					{:else if noneHere !== null}
+						<span role="status">{noneHere}</span>
 					{:else if mode === 'all'}
 						{#if maxEpisode}
 							{hasGap
@@ -598,7 +618,12 @@
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={busy || waiting || allUncounted || !dir.trim() || rangeError !== null}
+					disabled={busy ||
+						waiting ||
+						startsNothing ||
+						allUncounted ||
+						!dir.trim() ||
+						rangeError !== null}
 					aria-busy={waiting ? 'true' : undefined}
 				>
 					{busy ? m.download_button_confirming() : m.download_button_confirm()}

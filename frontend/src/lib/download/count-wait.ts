@@ -25,9 +25,9 @@ export function countStillOut(page: {
 	 *  no more ($lib/download/check-wait). */
 	list: { landed: boolean; failed: boolean; loading: boolean; givenUp: boolean };
 }): boolean {
-	const { settled, count, list } = page;
+	const { settled, none, count, list } = page;
 	if (!settled) return true;
-	if (count !== null || list.givenUp) return false;
+	if (none || count !== null || list.givenUp) return false;
 	return list.failed ? list.loading : !list.landed;
 }
 
@@ -49,7 +49,7 @@ export function checkCouldNotTell(check: {
  *  stands as one that failed. */
 export interface CheckStanding {
 	/** Its answer is out: the episodes the dialog may offer are not known
-	 *  yet. */
+	 *  yet. So is a "no" while a source is still being read. */
 	out: boolean;
 	/** The count can still move: its answer is out, or a source is still
 	 *  being read behind it. */
@@ -72,10 +72,10 @@ export function checkStanding(check: {
 	listed: boolean | null;
 }): CheckStanding {
 	return {
-		out: !check.answered && !check.givenUp,
+		out: !check.givenUp && (!check.answered || (!check.settled && check.listed === false)),
 		moving: !check.settled && !check.givenUp,
 		unchecked: check.givenUp || checkCouldNotTell(check),
-		none: false
+		none: !check.givenUp && check.settled && check.listed === false
 	};
 }
 

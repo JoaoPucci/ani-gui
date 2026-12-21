@@ -113,6 +113,8 @@
 	import { CheckWait } from '$lib/download/check-wait.svelte';
 	import { checkStanding, countStillOut } from '$lib/download/count-wait';
 	import { downloadTop } from '$lib/download/download-top';
+	import { asksForOther, noneHere } from '$lib/download/none-here';
+	import { watchOtherAudio } from '$lib/detail/unavailable-copy';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { thisFileRange } from '$lib/download/this-file';
 	import { buildMediaUrl } from '$lib/play/media-url';
@@ -4387,6 +4389,29 @@
 			}
 		})
 	);
+	/** The video on screen plays in the other audio than the show's, which
+	 *  says that one is there. */
+	const otherOnScreen = $derived(playingAudio !== audio);
+	// What is kept of the other audio, asked for the open dialog once the
+	// show's audio is known to be missing ($lib/download/none-here): the
+	// show page's question for its notice. An answer about another audio or
+	// show, or for a dialog closed since, is dropped.
+	let downloadOtherAudio = $state<OtherAudio>(null);
+	const asksDownloadOther = $derived(
+		asksForOther({
+			none: downloadCheck.none,
+			open: downloadModalOpen,
+			onScreen: otherOnScreen,
+			music: isMusicSubtype(detail?.subtype ?? null),
+			refused: showRefused
+		})
+	);
+	$effect(() => {
+		const q = { kitsuId: id, mode: audio };
+		downloadOtherAudio = null;
+		if (!asksDownloadOther) return;
+		return watchOtherAudio(q, (answer) => (downloadOtherAudio = answer));
+	});
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -6162,6 +6187,12 @@
 	countPending={downloadCheck.out}
 	countAwaited={downloadCountAwaited}
 	countUnchecked={downloadCheck.unchecked}
+	noneHere={noneHere({
+		none: downloadCheck.none,
+		mode: audio,
+		otherAudio: otherOnScreen || downloadOtherAudio,
+		showThisEpisode: true
+	})}
 	onClose={() => (downloadModalOpen = false)}
 />
 

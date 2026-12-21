@@ -199,6 +199,7 @@
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { checkStanding, countStillOut } from '$lib/download/count-wait';
 	import { downloadTop } from '$lib/download/download-top';
+	import { noneHere } from '$lib/download/none-here';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
@@ -3220,6 +3221,12 @@
 	countPending={downloadCheck.out || airingIsPending}
 	countAwaited={downloadCountAwaited}
 	countUnchecked={downloadCheck.unchecked}
+	noneHere={noneHere({
+		none: downloadCheck.none,
+		mode: audio,
+		otherAudio: noticeOtherAudio,
+		showThisEpisode: false
+	})}
 	onClose={() => (downloadModalOpen = false)}
 />
 
