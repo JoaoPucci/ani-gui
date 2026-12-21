@@ -55,11 +55,10 @@
 		 *  of its episodes on the player, which offers its download before
 		 *  that is in, a source still being read behind that check's answer,
 		 *  or, while nothing counts the show, Kitsu's list on the show page.
-		 *  While no count is known the
-		 *  dialog says it is checking, rather than that there is none, and
-		 *  All waits for it. A range past the last episode known, or past
-		 *  the fallback cap, waits for it too. Everything else goes on as
-		 *  it is. */
+		 *  While no count is known the dialog says it is checking, rather
+		 *  than that there is none, and All waits for it. A range past the
+		 *  last episode known, or past the fallback cap, waits for it too.
+		 *  Everything else goes on as it is. */
 		countAwaited?: boolean;
 		onClose: () => void;
 	}
