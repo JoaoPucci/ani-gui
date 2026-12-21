@@ -12,6 +12,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { startDownload } from '$lib/download/start';
+	import { startPress } from '$lib/download/start-press';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { defaultRangeOnEnter } from '$lib/download/default-range';
@@ -82,9 +83,6 @@
 	// The last press could not be answered: the settings, or the count All
 	// goes by, had not come.
 	let unchecked = $state(false);
-	// Advances with each press, and as the dialog closes: a wait whose
-	// press is no longer the last starts nothing.
-	let presses = 0;
 	// Mode picker — three explicit choices instead of asking the user
 	// to derive "I want all episodes" from typing 1..N into From/To.
 	// "this" defaults to args.episode (the episode the user clicked
@@ -148,7 +146,7 @@
 		} else {
 			choice.closed();
 			rangeTyped = false;
-			untrack(dropPress);
+			untrack(startNow.drop);
 		}
 	});
 	// A range left as the dialog filled it goes by the count there is now.
@@ -206,61 +204,31 @@
 		if (picked) dir = picked;
 	}
 
-	/** A press still waiting starts nothing. */
-	function dropPress() {
-		presses += 1;
-		starting = false;
-		unchecked = false;
-	}
+	// A press of Start download, and what it waits for.
+	const startNow = startPress({
+		choice: () => ({ mode, episode: episodeArg, typed: rangeTyped, maxEpisode }),
+		wait: (counted) => waitToStart?.(counted) ?? null,
+		hold: (busy) => (starting = busy),
+		unchecked: (say) => (unchecked = say),
+		start: (episode) => {
+			if (!args) return;
+			// The episode is either "5" or "5-12" — the backend accepts
+			// both and loops a range sequentially.
+			startDownload({ ...args, episode, download_dir: dir, destDir: dir });
+			open = false;
+			onClose();
+		}
+	});
 
 	function close() {
-		dropPress();
+		startNow.drop();
 		open = false;
 		onClose();
 	}
 
 	function confirm() {
-		if (!args || !dir.trim() || starting) return;
-		return settleOnThrow('download: Start download could not go on', startPressed, () => {
-			starting = false;
-		});
-	}
-	async function startPressed() {
-		// All, and a range left as the dialog filled it, go by the count.
-		const counted = mode === 'all' || (mode === 'range' && !rangeTyped);
-		const asked = { mode, episode: episodeArg };
-		dropPress();
-		const wait = waitToStart?.(counted) ?? null;
-		if (wait) {
-			const press = presses;
-			starting = true;
-			const came = await wait;
-			// Cancelled meanwhile.
-			if (press !== presses) return;
-			starting = false;
-			if (came === 'left') return;
-			if (came === 'late') {
-				unchecked = true;
-				return;
-			}
-		}
-		// The count All goes by can go while the press waits for it, or be
-		// one the page could not read: how many it would be is not known.
-		if (asked.mode === 'all' && (mode !== 'all' || !maxEpisode)) {
-			unchecked = true;
-			return;
-		}
-		if (!args) return;
-		// Build the episode arg as either "5" or "5-12" — the backend
-		// accepts both and loops a range sequentially.
-		startDownload({
-			...args,
-			episode: counted ? episodeArg : asked.episode,
-			download_dir: dir,
-			destDir: dir
-		});
-		open = false;
-		onClose();
+		if (!args || !dir.trim()) return;
+		return settleOnThrow('download: Start download could not go on', startNow.press, startNow.drop);
 	}
 </script>
 
