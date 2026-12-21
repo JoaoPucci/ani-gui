@@ -22,14 +22,22 @@ export interface KnownEpisodes {
 	playing: number | null;
 }
 
+/** How many episodes Kitsu's list counts the show by, null when it is
+ *  not known to be whole: it may go on ($lib/detail/listed-episodes), or
+ *  it stops short of an episode known to exist, one that has aired or
+ *  the one playing. A list that holds no episodes counts none: the show
+ *  has no count, not a count of 0. */
+function listedWhole({ rows, cap, airing, playing }: KnownEpisodes): number | null {
+	const listed = listedEpisodes({ rows, cap });
+	const reaches = Math.max(airing?.aired ?? 0, Math.floor(playing ?? 0));
+	return listed !== null && listed >= Math.max(1, reaches) ? listed : null;
+}
+
 /** The last episode to offer: the source's count, or where no check
- *  counted the show that of Kitsu's list, when the list is whole
- *  ($lib/detail/listed-episodes), else the announced total. None goes
- *  past what has aired, and with none of them what has aired is the
- *  count. A list that holds no episodes counts none: the show has no
- *  count, not a count of 0. Null when nothing counts the show. */
+ *  counted the show that of Kitsu's list, when the list is whole, else
+ *  the announced total. None goes past what has aired, and with none of
+ *  them what has aired is the count. Null when nothing counts the
+ *  show. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	const { playable, rows, announced, cap, airing } = known;
-	const count = playable ?? (listedEpisodes({ rows, cap }) || announced);
-	return airedCap(count, airing);
+	return airedCap(known.playable ?? listedWhole(known) ?? known.announced, known.airing);
 }
