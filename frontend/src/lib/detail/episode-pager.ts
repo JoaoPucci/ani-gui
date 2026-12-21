@@ -12,7 +12,7 @@
  */
 
 import { lastListedOut, lastOut, short, type PagerList } from './listed-reach';
-import { gapOver, nothingOn, pageOf, readToEnd } from './listed-rows';
+import { gapOver, nothingOn, pageOf, readPast, readToEnd } from './listed-rows';
 
 export { lastListedOut, type PagerList };
 
@@ -26,7 +26,8 @@ export function lastPageKnown(list: PagerList): number {
 export function episodePages(list: PagerList): number | null {
 	const known = lastPageKnown(list);
 	const may = list.cap ? known > pageOf(list, list.cap) : !short(list);
-	const goesOn = may && lastOut(list) > known * list.pageSize;
+	const out = lastOut(list);
+	const goesOn = may && out > known * list.pageSize && !readPast(list, out);
 	return goesOn && !(list.cap && nothingOn(list, known + 1)) ? null : known;
 }
 
