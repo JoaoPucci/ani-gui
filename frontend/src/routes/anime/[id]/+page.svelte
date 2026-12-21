@@ -2196,7 +2196,7 @@
 	 *  show's answer is not all in, or nothing counts the show yet and
 	 *  Kitsu's list is being read, for the first time or again after it
 	 *  failed. The list can only lower a count that is known, and a turn
-	 *  of the grid's pages brings none. */
+	 *  of the grid away from its first page brings none. */
 	const downloadCountAwaited = $derived(
 		!availabilitySettled ||
 			((downloadTop ?? detail?.episode_count ?? null) === null &&
