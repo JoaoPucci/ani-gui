@@ -1027,6 +1027,10 @@
 		return Promise.allSettled(pages.map((k) => getKitsuPage(k)));
 	}
 
+	// The page last put in the address here, and the one last read from it: a
+	// change to any other is the viewer opening the show again.
+	let pageTurned: number | null = null;
+	let pageRead: number | null = null;
 	/** Turns the grid to page `p`, unless it is on it already: the page
 	 *  drawn, or for a jump's re-aim the page asked for, which a turn
 	 *  still loading has moved past the page drawn. */
@@ -1053,6 +1057,7 @@
 			parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
 		}
 		parts.push(`page=${next}`);
+		pageTurned = next;
 		// goto target IS resolve()-produced; the rule pattern-matches a
 		// literal `goto(resolve(...))` call and trips on the template
 		// literal that interpolates resolve() with the query string.
@@ -1766,6 +1771,10 @@
 	$effect(() => {
 		if (!id) return;
 		const targetPage = parsePageParam(page.url.searchParams, UI_PAGE_SIZE);
+		if (targetPage !== pageRead) {
+			pageRead = targetPage;
+			if (targetPage !== pageTurned) untrack(dropLook);
+		}
 		const action = decideEpisodeFetchAction({
 			episodes,
 			episodesPage,
