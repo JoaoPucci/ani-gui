@@ -29,10 +29,13 @@
 //! Linux, `/Volumes/<name>` on macOS) is a folder never created. Neither
 //! can be told from a new profile.
 //!
-//! A write still replaces a link at the file's own name with the file
-//! itself, once the file could be read ([`crate::whole_file`]): nothing
-//! is lost, and what the link named is no longer written to. A link at a
-//! folder above it stays.
+//! **A write goes through a link.** A file the app keeps can be a link
+//! to one kept elsewhere, a sync folder for instance, and that file is
+//! the one to keep current. [`replace`] follows the links at the file's
+//! own name and replaces the file they end at, through a file beside it
+//! ([`crate::whole_file`]): the rename stays in one folder, on one drive,
+//! wherever the link itself is, and the link stays. A link at a folder
+//! above it needs nothing: the rename already happens inside it.
 
 use std::io::{Error, ErrorKind};
 use std::path::Path;
@@ -59,6 +62,39 @@ pub fn read_text(path: &Path) -> std::io::Result<Option<String>> {
                 .map_err(|e| Error::new(ErrorKind::InvalidData, e))
         })
         .inspect_err(|e| unread(path, e))
+}
+
+/// Put `bytes` in the file at `path` whole, through the sidecar
+/// `<file><suffix>` beside the file the links at `path` end at
+/// ([`crate::whole_file::replace`]).
+///
+/// # Errors
+/// The links could not be followed, or the write failed.
+pub fn replace(path: &Path, suffix: &str, bytes: &[u8]) -> std::io::Result<()> {
+    crate::whole_file::replace(&written_at(path)?, suffix, bytes)
+}
+
+/// How many links in a row [`written_at`] follows, as Linux's own limit.
+const MAX_LINKS: usize = 40;
+
+/// The file the links at `path` end at: `path` itself when it is not a
+/// link, or not there.
+fn written_at(path: &Path) -> std::io::Result<std::path::PathBuf> {
+    let mut at = path.to_path_buf();
+    for _ in 0..MAX_LINKS {
+        if !std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Ok(at);
+        }
+        let to = std::fs::read_link(&at)?;
+        at = match at.parent() {
+            Some(folder) if to.is_relative() => folder.join(to),
+            _ => to,
+        };
+    }
+    Err(Error::other(format!(
+        "{} goes through too many links",
+        path.display()
+    )))
 }
 
 fn unread(path: &Path, error: &Error) {

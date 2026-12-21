@@ -150,7 +150,7 @@ pub(super) fn rewrite_if(
         }
         // Whole, like the history: a concurrent reader sees the full
         // pre- or post-state, never a half-written file.
-        crate::whole_file::replace(&path, ".new", serialize(&rows).as_bytes())
+        crate::kept_file::replace(&path, ".new", serialize(&rows).as_bytes())
     };
     write()
 }

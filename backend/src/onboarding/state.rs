@@ -121,14 +121,15 @@ pub fn load(path: &Path) -> Loaded {
     }
 }
 
-/// Write `record` to `path`: to `onboarding.json.tmp` beside it, synced
-/// to disk, then renamed over it ([`crate::whole_file`]).
+/// Write `record` to `path`, or to the file a link there ends at: to
+/// `onboarding.json.tmp` beside it, synced to disk, then renamed over it
+/// ([`crate::kept_file::replace`]).
 ///
 /// # Errors
 /// The I/O error that stopped the write.
 pub fn save(path: &Path, record: &Record) -> std::io::Result<()> {
     let bytes = serde_json::to_vec_pretty(record).map_err(std::io::Error::other)?;
-    crate::whole_file::replace(path, ".tmp", &bytes)
+    crate::kept_file::replace(path, ".tmp", &bytes)
 }
 
 /// Whether the app ran in this profile before: any of `files` (the

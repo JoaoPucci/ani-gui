@@ -344,14 +344,15 @@ pub fn remove_by_id(entries: &mut Vec<HistoryEntry>, id: &str) -> bool {
 }
 
 /// Atomically write the entire history file, through `history.new`
-/// beside it ([`crate::whole_file`]): a write cut short leaves the
+/// beside it, or beside the file a link at its name ends at
+/// ([`crate::kept_file::replace`]): a write cut short leaves the
 /// history as it was, and a write that fails leaves no `.new` behind.
 ///
 /// # Errors
 /// Returns [`AniError::Io`] for I/O failures (including write or rename);
 /// the path and the reason are in the default log.
 pub fn write_atomic(path: &Path, entries: &[HistoryEntry]) -> Result<()> {
-    crate::whole_file::replace(path, ".new", serialize(entries).as_bytes())?;
+    crate::kept_file::replace(path, ".new", serialize(entries).as_bytes())?;
     Ok(())
 }
 
