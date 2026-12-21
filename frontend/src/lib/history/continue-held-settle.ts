@@ -7,6 +7,8 @@
  * complexity bar.
  */
 
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
+import { within } from '$lib/within';
 import type { CheckHeldDeps } from './continue-held';
 
 /** What a check has done so far, so settling neither repeats a step a
@@ -21,8 +23,10 @@ export interface HeldRun {
 }
 
 /** The answer `deps.ask` gives, or null for a check that failed: one
- *  that rejects, or that throws before it hands back a promise, which
- *  is logged. */
+ *  that rejects, one that throws before it hands back a promise, which
+ *  is logged, or one that has not answered `CHECK_BOUND_MS` after it
+ *  was asked. What a late one says reaches nobody: the next click asks
+ *  again. */
 export function asked<T>(ask: () => Promise<T>): Promise<T | null> {
 	let pending: Promise<T>;
 	try {
@@ -31,7 +35,11 @@ export function asked<T>(ask: () => Promise<T>): Promise<T | null> {
 		console.error('continue-held: the check could not be sent', thrown);
 		return Promise.resolve(null);
 	}
-	return pending.catch(() => null);
+	return within(
+		CHECK_BOUND_MS,
+		pending.catch(() => null),
+		null
+	);
 }
 
 /** Whether the viewer is still where the click was made. One that

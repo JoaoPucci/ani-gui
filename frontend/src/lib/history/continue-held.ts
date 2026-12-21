@@ -117,8 +117,8 @@ export interface CheckHeldDeps {
 	play: () => void;
 	/** Says the episode still cannot be played. */
 	stillHeld: () => void;
-	/** Says the episode could not be checked: the check failed, or
-	 *  nobody answered it. */
+	/** Says the episode could not be checked: the check failed, nobody
+	 *  answered it, or it was still out past its bound. */
 	couldNotCheck: () => void;
 	/** The card is checking, or done. */
 	onBusy: (busy: boolean) => void;
@@ -129,8 +129,9 @@ export interface CheckHeldDeps {
 /** A click on a card that cannot be played right now: the show is
  *  checked again, and the card plays at once when its episode is back,
  *  else the viewer is told it still cannot be played. A check that
- *  fails, or settles nothing, keeps nothing and says the episode could
- *  not be checked: nobody said whether it can be played. Nor did a
+ *  fails, settles nothing, or is still out past its bound
+ *  ($lib/availability/check-bound), keeps nothing and says the episode
+ *  could not be checked: nobody said whether it can be played. Nor did a
  *  check that holds the episode back only because the source that has
  *  it did not answer; what it did establish is kept. */
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
