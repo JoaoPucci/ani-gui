@@ -23,8 +23,11 @@
 //! from the top down. A file that was never written always has its
 //! drive.
 //!
-//! What this cannot see: a mount point whose drive is not mounted, with
-//! no link on the way to it, is an ordinary empty folder.
+//! What this cannot see, with no link on the way: a mount point whose
+//! drive is not mounted is an ordinary empty folder, and a mount point
+//! the system removes when the drive goes (`/media/<user>/<label>` on
+//! Linux, `/Volumes/<name>` on macOS) is a folder never created. Neither
+//! can be told from a new profile.
 //!
 //! A write still replaces a link at the file's own name with the file
 //! itself, once the file could be read ([`crate::whole_file`]): nothing
