@@ -251,19 +251,25 @@ for (const on of [false, true]) {
 				expect(allCount()).toBe('6');
 			});
 
-			it('goes by the announced total where the schedule names more aired and the list failed', async () => {
+			it('offers what has aired where more has than was announced and the list failed', async () => {
 				serve({ announced: 5, listed: 5, aired: 9, list: async () => errorAnswer(502) });
 				await open();
-				await until(() => allCount() === '5', 'All 5');
-				await pause(50);
-				expect(allCount()).toBe('5');
+				await pause(100);
+				expect(allCount()).toBe('9');
 			});
 
-			it('goes no lower than the list for an announced total it has outrun', async () => {
-				serve({ announced: 5, listed: 8, aired: 10 });
-				await open();
-				await until(() => allCount() === '8', 'All 8');
-			});
+			it.each([
+				[12, 12, 13],
+				[5, 8, 10]
+			])(
+				'with %d announced and %d listed, offers the %d aired',
+				async (announced, listed, aired) => {
+					serve({ announced, listed, aired });
+					await open();
+					await pause(100);
+					expect(allCount()).toBe(String(aired));
+				}
+			);
 
 			it('offers what has aired where the list stops short of it', async () => {
 				serve({ announced: null, listed: 8, aired: 10 });

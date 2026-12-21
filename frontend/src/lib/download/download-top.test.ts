@@ -28,9 +28,14 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...nothing, announced: 5, cap: 5 })).toBe(5);
 	});
 
-	it('goes by the announced total where the schedule names more aired', () => {
-		// The schedule can be that of another entry of the show.
-		expect(downloadTop({ ...nothing, announced: 5, cap: 5, airing: aired(9) })).toBe(5);
+	it('goes by what has aired, where that is known, over the total and the list', () => {
+		// A season that ran an episode longer than announced.
+		const longer = { ...nothing, rows: first(12), announced: 12, cap: 12, airing: aired(13) };
+		expect(downloadTop(longer)).toBe(13);
+		const outrun = { ...nothing, announced: 5, cap: 5 };
+		expect(downloadTop({ ...outrun, rows: first(8), airing: aired(10) })).toBe(10);
+		expect(downloadTop({ ...outrun, airing: aired(10) })).toBe(10);
+		expect(downloadTop({ ...outrun, airing: aired(9) })).toBe(9);
 	});
 
 	it('counts nothing for a list that holds no episodes', () => {
@@ -41,12 +46,6 @@ describe('downloadTop', () => {
 	it('takes no list for whole that stops short of what has aired', () => {
 		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(10) })).toBe(10);
 		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(6) })).toBe(6);
-	});
-
-	it('goes no lower than the list for an announced total it has outrun', () => {
-		const outrun = { ...nothing, rows: first(8), announced: 5, cap: 5 };
-		expect(downloadTop({ ...outrun, airing: aired(8) })).toBe(8);
-		expect(downloadTop({ ...outrun, airing: aired(10) })).toBe(8);
 	});
 
 	it('goes no lower than a list that may go on, for a total it has outrun', () => {
@@ -92,14 +91,14 @@ describe('downloadTop', () => {
 		playing: count
 	});
 
-	it('offers no episode past what aired, nor past what a source plays', () => {
+	it('goes by what has aired, or by what a source plays of it', () => {
 		fc.assert(
 			fc.property(known, fc.integer({ min: 0, max: 40 }), (k, n) => {
-				const top = downloadTop({ ...k, airing: aired(n) });
-				expect(top).not.toBeNull();
 				// The episode playing is out, whatever the schedule says.
 				const out = Math.max(n, k.playing ?? 0);
-				expect(top!).toBeLessThanOrEqual(k.playable === null ? out : Math.min(n, k.playable));
+				expect(downloadTop({ ...k, airing: aired(n) })).toBe(
+					k.playable === null ? out : Math.min(n, k.playable)
+				);
 			})
 		);
 	});
@@ -109,8 +108,7 @@ describe('downloadTop', () => {
 			fc.property(known, count, (k, n) => {
 				const airing = n === null ? null : aired(n);
 				const top = downloadTop({ ...k, playable: null, announced: null, airing });
-				if (n === null) expect(top === null || top >= (k.playing ?? 0)).toBe(true);
-				else expect(top).toBe(Math.max(n, k.playing ?? 0));
+				expect(top === null || top >= Math.max(n ?? 0, k.playing ?? 0)).toBe(true);
 			})
 		);
 	});
