@@ -18,11 +18,18 @@
 //! link made to a file that does not exist yet: the app does not create
 //! that file, and says it could not be read until it is there.
 //!
+//! **So is a full path with nothing at its root.** On Windows a drive
+//! letter or a network folder that went away is reported as not found
+//! from the top down. A file that was never written always has its
+//! drive.
+//!
 //! What this cannot see: a mount point whose drive is not mounted, with
-//! no link on the way to it, is an ordinary empty folder; and on
-//! Windows a network folder or drive letter that went away is reported
-//! as not found from the top down. In the second nothing can be written
-//! there either.
+//! no link on the way to it, is an ordinary empty folder.
+//!
+//! A write still replaces a link at the file's own name with the file
+//! itself, once the file could be read ([`crate::whole_file`]): nothing
+//! is lost, and what the link named is no longer written to. A link at a
+//! folder above it stays.
 
 use std::io::{Error, ErrorKind};
 use std::path::Path;
@@ -33,18 +40,7 @@ use std::path::Path;
 /// The file is there, or may be, and could not be read. The path and
 /// the reason are in the default log.
 pub fn read(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    let read = match std::fs::read(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => match missing(path) {
-            Ok(true) => return Ok(None),
-            // Written between the two looks.
-            Ok(false) => std::fs::read(path),
-            Err(e) => Err(e),
-        },
-        read => read,
-    };
-    read.map(Some).inspect_err(|e| {
-        tracing::warn!(path = %path.display(), error = %e, "could not read the file");
-    })
+    bytes(path).inspect_err(|e| unread(path, e))
 }
 
 /// [`read`], for a file of text.
@@ -52,16 +48,39 @@ pub fn read(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 /// # Errors
 /// As [`read`]; a file that is not UTF-8 is one that could not be read.
 pub fn read_text(path: &Path) -> std::io::Result<Option<String>> {
-    read(path)?
-        .map(|bytes| String::from_utf8(bytes).map_err(|e| Error::new(ErrorKind::InvalidData, e)))
-        .transpose()
+    bytes(path)
+        .and_then(|found| {
+            found
+                .map(String::from_utf8)
+                .transpose()
+                .map_err(|e| Error::new(ErrorKind::InvalidData, e))
+        })
+        .inspect_err(|e| unread(path, e))
+}
+
+fn unread(path: &Path, error: &Error) {
+    tracing::warn!(path = %path.display(), error = %error, "could not read the file");
+}
+
+fn bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            if missing(path)? {
+                return Ok(None);
+            }
+            // Written between the two looks.
+            std::fs::read(path).map(Some)
+        }
+        read => read.map(Some),
+    }
 }
 
 /// Whether nothing is at `path`: no file, and no link on the way to it
 /// that leads nowhere.
 ///
 /// # Errors
-/// It could not be told, or a link leads nowhere.
+/// It could not be told, a link leads nowhere, or the path is a full
+/// one with nothing at its root.
 pub fn missing(path: &Path) -> std::io::Result<bool> {
     for at in path.ancestors().filter(|p| !p.as_os_str().is_empty()) {
         match std::fs::symlink_metadata(at) {
@@ -80,6 +99,12 @@ pub fn missing(path: &Path) -> std::io::Result<bool> {
                 }
             }
         }
+    }
+    if path.is_absolute() {
+        return Err(Error::other(format!(
+            "nothing is at the root of {}",
+            path.display()
+        )));
     }
     Ok(true)
 }
