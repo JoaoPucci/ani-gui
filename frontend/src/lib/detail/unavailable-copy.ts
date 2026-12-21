@@ -12,6 +12,7 @@ import { availabilityOtherAudio } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import type { OtherAudio } from '$lib/play/error-copy';
 import { lookupOtherAudioShow, type OtherAudioRead } from '$lib/play/other-audio';
+import { endedByAny } from '$lib/within';
 import { beginVisit } from '$lib/navigation/visit';
 
 /** The notice for a title unavailable in `mode`, given what the cache
@@ -47,10 +48,14 @@ export function watchOtherAudio(
 	read: OtherAudioRead = availabilityOtherAudio
 ): () => void {
 	// Cancelling ends the lookup's visit: its request is cancelled too,
-	// and an answer it still gives is dropped.
+	// as its own bound cancels it, and an answer it still gives is dropped.
 	const reads = beginVisit();
 	void reads
-		.keep(lookupOtherAudioShow(q, (ask) => read(ask, { signal: reads.signal })))
+		.keep(
+			lookupOtherAudioShow(q, (ask, opts) =>
+				read(ask, { signal: endedByAny(reads.signal, opts?.signal) })
+			)
+		)
 		.then(onAnswer);
 	return reads.end;
 }

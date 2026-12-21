@@ -52,6 +52,7 @@ import { asksOtherAudio } from '$lib/detail/unavailable-copy';
 import { m } from '$lib/paraglide/messages';
 import type { OtherAudio } from './error-copy';
 import { lookupOtherAudio, lookupOtherAudioShow, type OtherAudioRead } from './other-audio';
+import { endedByAny } from '$lib/within';
 import { beginVisit } from '$lib/navigation/visit';
 import { beyondOffered, type OfferedEpisodes } from '$lib/availability/episode-offer';
 import { audioKey, rowFor, type AvailabilityRow } from '$lib/availability/row';
@@ -151,9 +152,10 @@ export function watchDeadEndOtherAudio(
 	read: OtherAudioRead = availabilityOtherAudio
 ): () => void {
 	// Cancelling ends the lookup's visit: its request is cancelled too,
-	// and an answer it still gives is dropped.
+	// as its own bound cancels it, and an answer it still gives is dropped.
 	const reads = beginVisit();
-	const own: OtherAudioRead = (ask) => read(ask, { signal: reads.signal });
+	const own: OtherAudioRead = (ask, opts) =>
+		read(ask, { signal: endedByAny(reads.signal, opts?.signal) });
 	let ask: Promise<OtherAudio> | null = null;
 	if (end === 'delisted' && asksOtherAudio({ unavailable: true, ...q })) {
 		ask = lookupOtherAudioShow(q, own);

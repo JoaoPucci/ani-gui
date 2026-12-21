@@ -23,7 +23,7 @@ import {
 	type OtherAudio,
 	type PlayFailureContext
 } from './error-copy';
-import { within } from '$lib/within';
+import { answeredWithin } from '$lib/within';
 
 /** The play that failed: the show's Kitsu id, the audio it asked
  *  for, and its episode — `null` when the surface cannot name one
@@ -59,8 +59,8 @@ async function readOtherAudio(
 ): Promise<OtherAudioAnswer | null> {
 	if (!kitsuId) return null;
 	try {
-		const asked = read({ kitsu_id: kitsuId, mode, episode });
-		const res = await within(LOOKUP_TIMEOUT_MS, asked, null);
+		const ask = { kitsu_id: kitsuId, mode, episode };
+		const res = await answeredWithin(LOOKUP_TIMEOUT_MS, (signal) => read(ask, { signal }));
 		return res === null ? null : { show: said(res.show), episode: said(res.episode) };
 	} catch {
 		return null;

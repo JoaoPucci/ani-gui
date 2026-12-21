@@ -15,7 +15,8 @@
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import { afterCheck, newerHealth, toCheck, withFlips } from './check-steps';
 import { createSwitches } from './switches';
-import { answeredWithin, settledCheck, settledPresses } from './settled';
+import { settledCheck, settledPresses } from './settled';
+import { answeredWithin } from '$lib/within';
 import { ROWS_WAIT_MS, SOURCE_CHECK_MS } from './waits';
 
 // The row's words live beside the control; the page and the tests

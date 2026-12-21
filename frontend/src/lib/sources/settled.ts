@@ -9,7 +9,7 @@
 
 import type { SourceRow } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
-import { within } from '$lib/within';
+import { endedByAny } from '$lib/within';
 import type { Told } from './settings-list';
 import type { SwitchesHost } from './switches';
 
@@ -55,31 +55,10 @@ export async function settledCheck(
 	return found;
 }
 
-/** What `ask` answers within `ms`, or null: it failed, or is late. One
- *  that is late is ended by the signal it was asked with, so its request
- *  holds no connection. */
-export async function answeredWithin<T>(
-	ms: number,
-	ask: (stop: AbortSignal) => Promise<T>
-): Promise<T | null> {
-	const stop = new AbortController();
-	const settled = await within(
-		ms,
-		ask(stop.signal).then(
-			(answer) => ({ answer }),
-			() => ({ answer: null })
-		),
-		null
-	);
-	if (settled === null) stop.abort();
-	return settled && settled.answer;
-}
-
 /** What ends a read of the rows: `stop`, its bound, and, unless it is
  *  read for the switches' queue (`lasting`), the page's own going. */
 export function readEnds(page: AbortSignal, lasting = false, stop?: AbortSignal): AbortSignal {
-	const own = lasting ? [] : [page];
-	return AbortSignal.any(stop ? [...own, stop] : own);
+	return endedByAny(lasting ? undefined : page, stop);
 }
 
 /** Draw `id`'s switch pressed `on`: a draw that throws is logged, and
