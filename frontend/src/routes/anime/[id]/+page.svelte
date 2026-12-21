@@ -2224,6 +2224,7 @@
 	const downloadCountAwaited = $derived(
 		countStillOut({
 			settled: !downloadCheck.moving,
+			none: downloadCheck.none,
 			count: downloadLast,
 			list: {
 				landed: rawWindowed !== null,

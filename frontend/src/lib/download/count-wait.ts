@@ -15,6 +15,9 @@ export function countStillOut(page: {
 	/** The show's answer is all in, any source read behind it included, or
 	 *  is waited on no more. */
 	settled: boolean;
+	/** It is all in, and no source has the show in the page's audio: no
+	 *  count is to come of it. */
+	none: boolean;
 	/** The count known, null when nothing counts the show. */
 	count: number | null;
 	/** Kitsu's list: whether a read of it landed, whether the last one
@@ -53,6 +56,8 @@ export interface CheckStanding {
 	moving: boolean;
 	/** It came to nothing. */
 	unchecked: boolean;
+	/** It is all in, and no source has the show in the page's audio. */
+	none: boolean;
 }
 
 /** How the page's check of the show's episodes stands. */
@@ -69,7 +74,8 @@ export function checkStanding(check: {
 	return {
 		out: !check.answered && !check.givenUp,
 		moving: !check.settled && !check.givenUp,
-		unchecked: check.givenUp || checkCouldNotTell(check)
+		unchecked: check.givenUp || checkCouldNotTell(check),
+		none: false
 	};
 }
 
