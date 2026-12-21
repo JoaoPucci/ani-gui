@@ -4361,6 +4361,9 @@
 			listed: warmListed
 		})
 	);
+	/** The video on screen plays in the other audio than the show's, which
+	 *  says that one is there. */
+	const otherOnScreen = $derived(playingAudio !== audio);
 	/** The last episode the download dialog offers, by the show page's rule
 	 *  ($lib/download/download-top). Kitsu's list is what the strip has
 	 *  read of it, whichever page the strip is on. */
@@ -4371,7 +4374,7 @@
 			announced: detail?.episode_count ?? null,
 			cap: stripCap,
 			airing,
-			playing: episodeNum
+			playing: otherOnScreen ? null : episodeNum
 		})
 	);
 	/** Whether the count the download dialog goes by can still move
@@ -4389,9 +4392,6 @@
 			}
 		})
 	);
-	/** The video on screen plays in the other audio than the show's, which
-	 *  says that one is there. */
-	const otherOnScreen = $derived(playingAudio !== audio);
 	// What is kept of the other audio, asked for the open dialog once the
 	// show's audio is known to be missing ($lib/download/none-here): the
 	// show page's question for its notice. An answer about another audio or

@@ -5,7 +5,8 @@
 
 import type { AiringStatus } from '$lib/api';
 import { airedCap } from '$lib/detail/episode-caps';
-import { listedEpisodes, type ListedRow } from '$lib/detail/listed-episodes';
+import { GRID_PAGE_SIZE, listedEpisodes, type ListedRow } from '$lib/detail/listed-episodes';
+import { EPISODES_KITSU_PAGE_SIZE } from '$lib/history/resolve';
 
 /** What the pages know of how far a show's downloads go. */
 export interface KnownEpisodes {
@@ -18,35 +19,35 @@ export interface KnownEpisodes {
 	/** How far the page draws its episodes ($lib/detail/episode-caps). */
 	cap: number | null;
 	airing: AiringStatus | null;
-	/** The episode playing, null on a page that plays none. */
+	/** The episode playing in the audio downloaded, null on a page that
+	 *  plays none or plays it in the other audio. */
 	playing: number | null;
 }
 
-/** How far the rows read say the show goes: the last episode numbered no
- *  higher than there are episodes among them, so a stray number raises
- *  nothing. 0 for a list that does not start at episode 1: one that
- *  numbers a season on from the season before says nothing of how far
- *  this one goes. */
-function lastListed(rows: readonly ListedRow[] | null): number {
-	const numbers = new Set(
-		(rows ?? [])
-			.map((row) => row.number ?? row.relative_number)
-			.filter((n): n is number => n !== null && Number.isInteger(n) && n >= 1)
-	);
-	if (!numbers.has(1)) return 0;
-	return Math.max(...[...numbers].filter((n) => n <= numbers.size));
+/** The last episode among the rows, up to `end`: a number past it is a
+ *  stray one, and raises nothing. 0 for a list that does not start at
+ *  episode 1: one that numbers a season on from the season before says
+ *  nothing of how far this one goes. */
+function lastListed(rows: readonly ListedRow[] | null, end: number): number {
+	const numbers = (rows ?? [])
+		.map((row) => row.number ?? row.relative_number)
+		.filter((n): n is number => n !== null && Number.isInteger(n) && n >= 1 && n <= end);
+	return numbers.includes(1) ? Math.max(...numbers) : 0;
 }
 
 /** The show's count by what Kitsu says of it. The announced total, or
- *  the last episode listed when the list has outrun it: what is listed
- *  is there. With none announced, Kitsu's list when that is known to be
- *  whole: it neither may go on ($lib/detail/listed-episodes) nor stops
- *  short of the episode playing. A list that holds no episodes counts
- *  none: the show has no count, not a count of 0. */
+ *  the last episode on the list's first page when that is further on:
+ *  what is listed is there. With none announced, Kitsu's list when that
+ *  is known to be whole: it neither may go on ($lib/detail/listed-episodes)
+ *  nor stops short of the episode playing. A list that holds no episodes
+ *  counts none: the show has no count, not a count of 0. */
 function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | null {
-	if (announced !== null) return Math.max(announced, lastListed(rows));
+	if (announced !== null) return Math.max(announced, lastListed(rows, EPISODES_KITSU_PAGE_SIZE));
 	const listed = listedEpisodes({ rows, cap }) || null;
-	return listed !== null && listed >= Math.floor(playing ?? 0) ? listed : null;
+	if (listed === null) return null;
+	// The list may leave an episode out before its last.
+	const last = Math.max(listed, lastListed(rows, GRID_PAGE_SIZE));
+	return last >= Math.floor(playing ?? 0) ? last : null;
 }
 
 /** The last episode to offer. The source's count, no further than what
