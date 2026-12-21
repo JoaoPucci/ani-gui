@@ -140,9 +140,14 @@
 	let rangeAsking = $state(false);
 	let rangeUnchecked = $state(false);
 
+	// The folder the dialog opens on, on its own: the pages read the
+	// default once and may hand it after the dialog opened, and that
+	// moves neither the choice of episodes nor Range's question.
+	$effect(() => {
+		if (open) dir = args?.download_dir ? args.download_dir : defaultDir;
+	});
 	$effect(() => {
 		if (open) {
-			dir = args?.download_dir && args.download_dir.length > 0 ? args.download_dir : defaultDir;
 			busy = false;
 			// IMPORTANT: never *read* a piece of $state inside this
 			// effect after writing to it elsewhere — any read makes it
