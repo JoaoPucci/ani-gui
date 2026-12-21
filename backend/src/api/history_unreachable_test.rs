@@ -234,13 +234,14 @@ fn a_card_play_with_the_history_out_of_reach_records_nothing_over_the_line() {
 #[tokio::test]
 async fn a_clear_whose_write_fails_keeps_the_cache() {
     let td = TempDir::new().expect("tempdir");
-    let mut cases = vec![("a folder at the sidecar's name", td.path().join("refused"))];
-    std::fs::create_dir_all(cases[0].1.join("history.new").join("inside")).expect("the folder");
-    #[cfg(unix)]
-    cases.push((
+    let refused = ("a folder at the sidecar's name", td.path().join("refused"));
+    std::fs::create_dir_all(refused.1.join("history.new").join("inside")).expect("the folder");
+    let shut = (
         "a state folder the app may not write",
         td.path().join("mount"),
-    ));
+    );
+    // Windows folders carry no such permission.
+    let cases = std::iter::once(refused).chain(cfg!(unix).then_some(shut));
     for (name, dir) in cases {
         let mut state = test_app_state(&td);
         std::fs::create_dir_all(&dir).expect("the state folder");
