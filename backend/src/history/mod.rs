@@ -874,5 +874,9 @@ mod guard_tests;
 mod own_number_tests;
 
 #[cfg(test)]
+#[path = "missing_test.rs"]
+mod missing_tests;
+
+#[cfg(test)]
 #[path = "write_test.rs"]
 mod write_tests;

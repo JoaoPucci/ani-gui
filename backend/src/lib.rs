@@ -70,6 +70,10 @@ pub mod whole_file;
 #[path = "whole_file_cases_test.rs"]
 pub(crate) mod whole_file_cases;
 
+#[cfg(test)]
+#[path = "unreachable_cases_test.rs"]
+pub(crate) mod unreachable_cases;
+
 pub use error::{AniError, Result};
 
 /// Library version, sourced from Cargo.toml.

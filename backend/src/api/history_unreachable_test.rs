@@ -1,0 +1,193 @@
+//! The routes over a watch history that is there and cannot be reached
+//! ([`crate::unreachable_cases`]): a play recorded then, a removal, a
+//! clear and the reads. None of them may take it for a history with
+//! nothing in it.
+
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::Request;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+use super::tests::{body_string, test_app_state};
+use super::*;
+use crate::commands::play_resolution_cache::{cache_key, put, CachedResolution};
+use crate::unreachable_cases::{self as cases, Case};
+
+const KEPT: &str =
+    "3\thianime:another-show-12\tAnother Show\n7\thianime:third-show-9\tThird Show\n";
+const PLAYED: &str = "hianime:the-show-77";
+
+/// A profile whose history is `case`'s, two rows in it, with a play of
+/// The Show resolved and a mapping kept for a row.
+fn state_of(td: &TempDir, case: &Case) -> AppState {
+    let mut state = test_app_state(td);
+    state.history_path = case.app.join("history");
+    std::fs::write(&state.history_path, KEPT).expect("the rows");
+    crate::commands::kitsu::allmanga_kitsu_put(&state, "hianime:another-show-12", "12")
+        .expect("a mapping");
+    put(
+        &state.cache_pool,
+        &cache_key("The Show", "sub", "4", None, None, None),
+        &CachedResolution {
+            upstream_url: "https://video.example/720p.mp4".into(),
+            referer: String::new(),
+            media_kind: crate::proxy::MediaKind::Mp4,
+            show_id: PLAYED.into(),
+            show_title: "The Show".into(),
+            resolved_slot: Some(4),
+            subtitles: Vec::new(),
+            kitsu_id: None,
+            versions: Vec::new(),
+            version: None,
+            played: None,
+            former_episode: None,
+            episode_unverified: false,
+        },
+    );
+    state
+}
+
+async fn ask(state: AppState, method: &str, uri: &str, body: &str) -> (StatusCode, String) {
+    let response = test_router(Arc::new(state))
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    (response.status(), body_string(response).await)
+}
+
+/// The request, asked while the history is out of reach; the answer,
+/// once every row is found where it was with the history back.
+async fn asked_out_of_reach(
+    case: &Case,
+    method: &str,
+    uri: &str,
+    body: &str,
+) -> Option<(StatusCode, String)> {
+    let td = TempDir::new().expect("tempdir");
+    let state = state_of(&td, case);
+    let (path, pool) = (state.history_path.clone(), state.cache_pool.clone());
+    if !case.out_of_reach() {
+        return None;
+    }
+    let answer = ask(state, method, uri, body).await;
+    assert!(case.still_linked(), "{}: the link was replaced", case.name);
+    case.back();
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the history"),
+        KEPT,
+        "{}: the rows",
+        case.name
+    );
+    let mut state = test_app_state(&td);
+    state.cache_pool = pool;
+    assert_eq!(
+        crate::commands::kitsu::allmanga_kitsu_get(&state, "hianime:another-show-12")
+            .expect("read")
+            .as_deref(),
+        Some("12"),
+        "{}: what the rows left beside them",
+        case.name
+    );
+    Some(answer)
+}
+
+#[tokio::test]
+async fn a_play_recorded_out_of_reach_leaves_the_history_as_it_is() {
+    for case in cases::all("history") {
+        let Some((status, _)) = asked_out_of_reach(
+            &case,
+            "POST",
+            "/api/play/mark-watched",
+            r#"{"title":"The Show","episode":"4","mode":"sub"}"#,
+        )
+        .await
+        else {
+            continue;
+        };
+        // Playback goes on: the player is told nothing.
+        assert_eq!(status, StatusCode::NO_CONTENT, "{}", case.name);
+    }
+}
+
+#[tokio::test]
+async fn a_removal_or_a_clear_out_of_reach_fails_and_removes_nothing() {
+    for uri in ["/api/history", "/api/history/hianime:another-show-12"] {
+        for case in cases::all("history") {
+            let Some((status, body)) = asked_out_of_reach(&case, "DELETE", uri, "").await else {
+                continue;
+            };
+            assert_eq!(
+                status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{uri}: {}",
+                case.name
+            );
+            assert!(body.contains("error.io.generic"), "{uri}: {body}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_reads_say_the_history_could_not_be_read() {
+    for uri in [
+        "/api/history",
+        "/api/history/by-kitsu/12",
+        "/api/history/hianime:another-show-12/number",
+        "/api/watched-at",
+    ] {
+        for case in cases::all("history") {
+            let Some((status, body)) = asked_out_of_reach(&case, "GET", uri, "").await else {
+                continue;
+            };
+            assert_eq!(
+                status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{uri}: {}",
+                case.name
+            );
+            assert!(body.contains("error.io.generic"), "{uri}: {body}");
+        }
+    }
+}
+
+/// A watch recorded once the history is back goes in beside the rows.
+#[tokio::test]
+async fn a_play_recorded_once_it_is_back_joins_the_rows() {
+    for case in cases::all("history") {
+        let td = TempDir::new().expect("tempdir");
+        let state = state_of(&td, &case);
+        let path = state.history_path.clone();
+        if !case.out_of_reach() {
+            continue;
+        }
+        case.back();
+        let (status, _) = ask(
+            state,
+            "POST",
+            "/api/play/mark-watched",
+            r#"{"title":"The Show","episode":"4","mode":"sub"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{}", case.name);
+        let ids: Vec<String> = crate::history::read_all(&path)
+            .expect("rows")
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(
+            ids,
+            ["hianime:another-show-12", "hianime:third-show-9", PLAYED],
+            "{}",
+            case.name
+        );
+    }
+}
