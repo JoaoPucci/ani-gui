@@ -93,7 +93,8 @@
 	import { rememberPickMoved } from '$lib/play/caption-repick';
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
-	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
+	import { startWait } from '$lib/download/start-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { buildMediaUrl } from '$lib/play/media-url';
 	import { speedRate } from '$lib/play/speed-label';
@@ -424,13 +425,16 @@
 			switchBusy = busy;
 			if (busy) switchProgress = null;
 		},
-		claim: () => {
-			const atVisit = visit;
-			const here = navigationClaims.claim();
-			return () => visit === atVisit && !gone && here();
-		},
+		claim: claimVisit,
 		gaveUp: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
 	});
+	/** Whether an action starting now still belongs to this visit: a
+	 *  navigation away started since leaves it behind too. */
+	function claimVisit(): () => boolean {
+		const atVisit = visit;
+		const here = navigationClaims.claim();
+		return () => visit === atVisit && !gone && here();
+	}
 	/** Run `act` once the audio it plays in is known ({@link settingsPress}). */
 	const inKnownAudio = (act: () => unknown, late?: () => void) =>
 		settingsPress.run((chosenAudio ?? switchedAudio) !== undefined, act, late);
@@ -3681,7 +3685,21 @@
 	// confirmed, the download lives in the global download store and
 	// surfaces in the topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
-	let downloadArgs = $state<DownloadArgs | null>(null);
+	// The args Download built at its click. The dialog is handed them with
+	// the audio and quality the page reads now, so one opened before the
+	// Settings land starts what they name, not what the page read at the
+	// click ($lib/download/build-args `withPageChoice`). The audio the
+	// viewer chose for the show is the page's whatever the Settings say.
+	let builtDownloadArgs = $state<DownloadArgs | null>(null);
+	const downloadArgs = $derived(
+		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+	);
+	/** What Start download waits for ($lib/download/start-wait). */
+	const downloadWait = (counted: boolean) =>
+		startWait(
+			{ settings: settingsPress, listingOut: () => !availabilityResolved, claim: claimVisit },
+			counted
+		);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -3699,11 +3717,10 @@
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || !downloadOpen) return;
-		const mode = audio;
-		downloadArgs = buildDownloadArgs({
+		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
-			mode,
+			mode: audio,
 			// The download quality, not a level picked in the player.
 			quality: downloadQuality(config),
 			kitsuId: id,
@@ -5365,6 +5382,7 @@
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableEpisodeCount, airing)}
+	waitToStart={downloadWait}
 	onClose={() => (downloadModalOpen = false)}
 />
 

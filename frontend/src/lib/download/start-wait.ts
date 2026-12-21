@@ -13,6 +13,7 @@
  * what the page knows, as after a lookup that failed.
  */
 
+import { settledWithin } from '$lib/detail/resume-join';
 import type { SettingsPress, SettingsWait } from '$lib/play/settings-press';
 
 /** How long a press waits for the listing: as long as Play does. */
@@ -29,6 +30,21 @@ export interface StartWaitPage {
 /** The wait of a press made now, `counted` when it names its last
  *  episode by the listing; null when there is nothing to wait for. */
 export function startWait(page: StartWaitPage, counted: boolean): Promise<SettingsWait> | null {
-	void [page, counted];
-	return null;
+	const settings = page.settings.wait();
+	if (!settings && !(counted && page.listingOut())) return null;
+	return waited(page, counted, settings ?? Promise.resolve('in'));
+}
+
+async function waited(
+	page: StartWaitPage,
+	counted: boolean,
+	settings: Promise<SettingsWait>
+): Promise<SettingsWait> {
+	const here = page.claim();
+	const came = await settings;
+	if (came !== 'in' || !counted || !page.listingOut()) return came;
+	// Read off the page: `settledWithin` asks again each slice.
+	const listing = { refreshing: page.listingOut, settled: () => new Promise<void>(() => {}) };
+	await settledWithin(listing, LISTING_WAIT_MS, here);
+	return here() ? 'in' : 'left';
 }

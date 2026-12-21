@@ -16,7 +16,8 @@ export function folderFill(): (open: boolean, handed: string, held: string) => s
 			filled = null;
 			return held;
 		}
+		if (filled !== null && held !== filled) return held;
 		filled = handed;
-		return filled;
+		return handed;
 	};
 }

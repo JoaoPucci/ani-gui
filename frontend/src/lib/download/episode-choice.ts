@@ -44,7 +44,7 @@ export function episodeChoice(): EpisodeChoice {
 			pressed = mode;
 			return true;
 		},
-		keepsRange: () => pressed === null && false,
+		keepsRange: (typed) => typed || pressed === 'range',
 		closed() {
 			pressed = null;
 		}

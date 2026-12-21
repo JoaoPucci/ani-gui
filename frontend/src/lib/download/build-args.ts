@@ -57,6 +57,5 @@ export function withPageChoice(
 	mode: 'sub' | 'dub',
 	quality: string
 ): DownloadArgs {
-	void [mode, quality];
-	return args;
+	return args.mode === mode && args.quality === quality ? args : { ...args, mode, quality };
 }
