@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BeyondReads, MOST_READS } from './beyond-reads';
 
 const settled = async () => {
@@ -110,5 +110,64 @@ describe('BeyondReads', () => {
 		reads.again();
 		await settled();
 		expect(out).toHaveLength(1);
+	});
+
+	describe('a step that throws', () => {
+		const boom = new Error('broken');
+		let logged: ReturnType<typeof vi.spyOn>;
+		beforeEach(() => {
+			logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		});
+		afterEach(() => logged.mockRestore());
+
+		it('asks no more where the page to read cannot be worked out', async () => {
+			let broken = true;
+			const read = vi.fn(async () => {});
+			const reads = new BeyondReads(() => {
+				if (broken) throw boom;
+				return 1;
+			}, read);
+			await expect(reads.open(now)).resolves.toBeUndefined();
+			expect(logged).toHaveBeenCalledOnce();
+			expect(logged.mock.calls[0]).toContain(boom);
+			broken = false;
+			reads.again();
+			await settled();
+			expect(read).not.toHaveBeenCalled();
+			await reads.open(now);
+			expect(read).toHaveBeenCalledTimes(MOST_READS);
+		});
+
+		it('asks no more after a read that throws before it is out', async () => {
+			let broken = true;
+			const read = vi.fn((): Promise<void> => {
+				if (broken) throw boom;
+				return Promise.resolve();
+			});
+			const reads = new BeyondReads(() => 1, read);
+			await expect(reads.open(now)).resolves.toBeUndefined();
+			reads.again();
+			await settled();
+			expect(read).toHaveBeenCalledOnce();
+			expect(logged).toHaveBeenCalledOnce();
+			broken = false;
+			await reads.open(now);
+			expect(read).toHaveBeenCalledTimes(1 + MOST_READS);
+		});
+
+		it('leaves nothing to reject where more is known of the show since', async () => {
+			let next: () => number | null = () => null;
+			const reads = new BeyondReads(
+				() => next(),
+				async () => {}
+			);
+			await reads.open(now);
+			next = () => {
+				throw boom;
+			};
+			reads.again();
+			await settled();
+			expect(logged).toHaveBeenCalledOnce();
+		});
 	});
 });
