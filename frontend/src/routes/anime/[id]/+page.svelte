@@ -157,7 +157,7 @@
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
 	import { entryNeedsReread, listChanges } from '$lib/account/list-changes';
-	import { readEntryWithRetry, readFailureNotice } from '$lib/account/list-entry-read';
+	import { applyReadOutcome, readEntryWithRetry } from '$lib/account/list-entry-read';
 	import { freshBearerFor } from '$lib/account/fresh-bearer';
 	import ListEntryEditor from '$lib/components/ListEntryEditor.svelte';
 	import type { EntryView } from '$lib/account/types';
@@ -816,6 +816,14 @@
 				episodesPage = landing.page;
 				episodesError = landing.failed ? describeError(landing.reason) : null;
 			},
+			// A read that threw before it landed lands as a failed read
+			// does, on the page it asked for with no rows: the grid is
+			// not left off its page, where the effect would ask again.
+			failed: (thrown) => {
+				rawWindowed = [];
+				episodesPage = Math.max(1, p);
+				episodesError = describeError(thrown);
+			},
 			warm: prefetchAdjacent
 		});
 	}
@@ -1156,26 +1164,26 @@
 				),
 			isCurrent: () => seq === listEntryReadSeq,
 			sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-		}).then((outcome) => {
-			if (outcome.kind === 'superseded') return;
-			if (outcome.kind === 'ok') {
-				listEntry = outcome.entry;
-				listEntryError = false;
-				listEntryNotice = null;
-				listEntryLoading = false;
-				return;
-			}
+		}).then((outcome) =>
 			// Out of retries. On a fresh read: unknown entry, not absent — the
 			// editor stays disabled rather than offering a stale Add, and says
 			// why when the tracker's rate limit is the reason. Quiet: give up
 			// silently, keep whatever the editor optimistically set; the write
-			// itself already reported success/failure.
-			if (!quiet) {
-				listEntryError = true;
-				listEntryNotice = readFailureNotice(outcome);
-				listEntryLoading = false;
-			}
-		});
+			// itself already reported success/failure ($lib/account/list-entry-read).
+			applyReadOutcome(outcome, quiet, {
+				answered: (entry) => {
+					listEntry = entry;
+					listEntryError = false;
+					listEntryNotice = null;
+					listEntryLoading = false;
+				},
+				failed: (notice) => {
+					listEntryError = true;
+					listEntryNotice = notice;
+					listEntryLoading = false;
+				}
+			})
+		);
 	}
 
 	$effect(() => {
