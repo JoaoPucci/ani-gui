@@ -5,41 +5,65 @@ import {
 	checkCouldNotTell,
 	checkStanding,
 	countStillOut,
+	countUnread,
 	namesNothingYet
 } from './count-wait';
 
 describe('countStillOut', () => {
-	const landed = { landed: true, failed: false, loading: false };
-	const first = { landed: false, failed: false, loading: true };
+	const landed = { landed: true, failed: false, loading: false, givenUp: false };
+	const first = { landed: false, failed: false, loading: true, givenUp: false };
 
 	it("waits on the show's answer whatever is known", () => {
-		expect(countStillOut({ settled: false, count: null, list: landed })).toBe(true);
-		expect(countStillOut({ settled: false, count: 24, list: landed })).toBe(true);
+		expect(countStillOut({ settled: false, none: false, count: null, list: landed })).toBe(true);
+		expect(countStillOut({ settled: false, none: false, count: 24, list: landed })).toBe(true);
 	});
 
 	it("waits on Kitsu's list only while nothing counts the show", () => {
-		expect(countStillOut({ settled: true, count: null, list: first })).toBe(true);
-		expect(countStillOut({ settled: true, count: 24, list: first })).toBe(false);
+		expect(countStillOut({ settled: true, none: false, count: null, list: first })).toBe(true);
+		expect(countStillOut({ settled: true, none: false, count: 24, list: first })).toBe(false);
 	});
 
 	it("waits on the list read again after it failed, and on no turn of the grid's pages", () => {
-		const again = { landed: true, failed: true, loading: true };
-		expect(countStillOut({ settled: true, count: null, list: again })).toBe(true);
-		expect(countStillOut({ settled: true, count: null, list: { ...again, failed: false } })).toBe(
-			false
-		);
-		expect(countStillOut({ settled: true, count: null, list: { ...again, loading: false } })).toBe(
-			false
-		);
+		const again = { ...landed, failed: true, loading: true };
+		expect(countStillOut({ settled: true, none: false, count: null, list: again })).toBe(true);
+		expect(
+			countStillOut({ settled: true, none: false, count: null, list: { ...again, failed: false } })
+		).toBe(false);
+		expect(
+			countStillOut({ settled: true, none: false, count: null, list: { ...again, loading: false } })
+		).toBe(false);
 	});
 
 	it('is over once the answer is in and no read of the list is out', () => {
 		fc.assert(
 			fc.property(fc.option(fc.nat(50), { nil: null }), fc.boolean(), (count, failed) => {
-				const list = { landed: true, failed, loading: false };
-				expect(countStillOut({ settled: true, count, list })).toBe(false);
+				const list = { ...landed, failed };
+				expect(countStillOut({ settled: true, none: false, count, list })).toBe(false);
 			})
 		);
+	});
+
+	it('is over once the page waits on the list no more, whatever became of its reads', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (landed, failed, loading) => {
+				const list = { landed, failed, loading, givenUp: true };
+				expect(countStillOut({ settled: true, none: false, count: null, list })).toBe(false);
+			})
+		);
+	});
+
+	it('waits on no list for a show no source has in the audio', () => {
+		expect(countStillOut({ settled: true, none: true, count: null, list: first })).toBe(false);
+	});
+
+	it('is over once a read of the list failed, though none ever landed', () => {
+		// The player's strip: a page turned while its first read was out,
+		// which then failed.
+		const never = { ...landed, landed: false, failed: true };
+		expect(countStillOut({ settled: true, none: false, count: null, list: never })).toBe(false);
+		expect(
+			countStillOut({ settled: true, none: false, count: null, list: { ...never, loading: true } })
+		).toBe(true);
 	});
 });
 
@@ -95,6 +119,27 @@ describe('checkCouldNotTell', () => {
 	});
 });
 
+describe('countUnread', () => {
+	const list = fc.record({ read: fc.boolean(), failed: fc.boolean(), givenUp: fc.boolean() });
+
+	it('is a check that came to nothing, whatever became of the list', () => {
+		fc.assert(
+			fc.property(list, (l) => {
+				expect(countUnread({ unchecked: true, list: l })).toBe(true);
+			})
+		);
+	});
+
+	it("is, for a show the source has, Kitsu's first page failed or given up on unread", () => {
+		fc.assert(
+			fc.property(list, (l) => {
+				const nothingCame = !l.read && (l.failed || l.givenUp);
+				expect(countUnread({ unchecked: false, list: l })).toBe(nothingCame);
+			})
+		);
+	});
+});
+
 describe('checkStanding', () => {
 	const listed = fc.constantFrom(null, true, false);
 
@@ -104,7 +149,8 @@ describe('checkStanding', () => {
 				expect(checkStanding({ answered, settled: false, givenUp: true, listed: l })).toEqual({
 					out: false,
 					moving: false,
-					unchecked: true
+					unchecked: true,
+					none: false
 				});
 			})
 		);
@@ -114,9 +160,11 @@ describe('checkStanding', () => {
 		fc.assert(
 			fc.property(fc.boolean(), fc.boolean(), listed, (answered, settled, l) => {
 				expect(checkStanding({ answered, settled, givenUp: false, listed: l })).toEqual({
-					out: !answered,
+					// A "no" with a source still being read is no answer yet.
+					out: !answered || (!settled && l === false),
 					moving: !settled,
-					unchecked: checkCouldNotTell({ settled, listed: l })
+					unchecked: checkCouldNotTell({ settled, listed: l }),
+					none: settled && l === false
 				});
 			})
 		);

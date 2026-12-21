@@ -1,6 +1,6 @@
 /**
  * What Range does as the episodes a download dialog offers go to be
- * checked again and come back (`countPending`, DownloadConfirm): it lets
+ * checked and come back (`countPending`, DownloadConfirm): it lets
  * go of what it holds when the check goes out, and asks for its opening
  * range afresh once the check is in. It asks afresh too for a count that
  * moves with no check out, since the range it holds was the count's

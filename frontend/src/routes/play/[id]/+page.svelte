@@ -111,7 +111,10 @@
 	import { accentFor } from '$lib/design/accent';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
-	import { checkStanding } from '$lib/download/count-wait';
+	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
+	import { downloadTop } from '$lib/download/download-top';
+	import { asksForOther, noneHere } from '$lib/download/none-here';
+	import { watchOtherAudio } from '$lib/detail/unavailable-copy';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { thisFileRange } from '$lib/download/this-file';
 	import { buildMediaUrl } from '$lib/play/media-url';
@@ -1899,6 +1902,13 @@
 	// ($lib/download/check-wait).
 	const downloadCheckWait = new CheckWait();
 	onDestroy(() => downloadCheckWait.end());
+	// How long it waits on a read of Kitsu's list, as long.
+	const downloadListWait = new CheckWait();
+	onDestroy(() => downloadListWait.end());
+	$effect(() => {
+		const over = !episodesLoading;
+		untrack(() => downloadListWait.settled(over));
+	});
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from an
 	// earlier lookup — `showListed` keeps an earlier answer in the same
@@ -4351,11 +4361,58 @@
 			listed: warmListed
 		})
 	);
-	/** The Settings turned the open dialog to another audio, whose check is
-	 *  out: the count it offered was the audio's before. */
-	const downloadRechecking = $derived(
-		builtDownloadArgs !== null && builtDownloadArgs.mode !== audio && downloadCheck.out
+	/** The video on screen plays in the other audio than the show's, which
+	 *  says that one is there. */
+	const otherOnScreen = $derived(playingAudio !== audio);
+	/** The last episode the download dialog offers, by the show page's rule
+	 *  ($lib/download/download-top). Kitsu's list is what the strip has
+	 *  read of it, whichever page the strip is on. */
+	const downloadLast = $derived(
+		downloadTop({
+			playable: playableTop(playableEpisodeCount, offered),
+			rows: kitsuPageCache.get(1) ?? null,
+			announced: detail?.episode_count ?? null,
+			cap: stripCap,
+			airing,
+			playing: episodeNum,
+			inOther: otherOnScreen
+		})
 	);
+	/** Whether the count the download dialog goes by can still move
+	 *  ($lib/download/count-wait). */
+	const downloadCountAwaited = $derived(
+		countStillOut({
+			settled: !downloadCheck.moving,
+			none: downloadCheck.none,
+			count: downloadLast,
+			list: {
+				landed: rawWindowed !== null,
+				failed: episodesError !== null,
+				loading: episodesLoading,
+				givenUp: downloadListWait.givenUp
+			}
+		})
+	);
+	// What is kept of the other audio, asked for the open dialog once the
+	// show's audio is known to be missing ($lib/download/none-here): the
+	// show page's question for its notice. An answer about another audio or
+	// show, or for a dialog closed since, is dropped.
+	let downloadOtherAudio = $state<OtherAudio>(null);
+	const asksDownloadOther = $derived(
+		asksForOther({
+			none: downloadCheck.none,
+			open: downloadModalOpen,
+			onScreen: otherOnScreen,
+			music: isMusicSubtype(detail?.subtype ?? null),
+			refused: showRefused
+		})
+	);
+	$effect(() => {
+		const q = { kitsuId: id, mode: audio };
+		downloadOtherAudio = null;
+		if (!asksDownloadOther) return;
+		return watchOtherAudio(q, (answer) => (downloadOtherAudio = answer));
+	});
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -6126,11 +6183,24 @@
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
+	availableEpisodes={downloadLast}
 	thisRange={downloadRange}
-	countPending={downloadRechecking}
-	countAwaited={downloadCheck.moving}
-	countUnchecked={downloadCheck.unchecked}
+	countPending={downloadCheck.out}
+	countAwaited={downloadCountAwaited}
+	countUnchecked={countUnread({
+		unchecked: downloadCheck.unchecked,
+		list: {
+			read: kitsuPageCache.has(1),
+			failed: episodesError !== null,
+			givenUp: downloadListWait.givenUp
+		}
+	})}
+	noneHere={noneHere({
+		none: downloadCheck.none,
+		mode: audio,
+		otherAudio: otherOnScreen || downloadOtherAudio,
+		showThisEpisode: true
+	})}
 	onClose={() => (downloadModalOpen = false)}
 />
 

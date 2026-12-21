@@ -100,7 +100,8 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, displayCap, heldCap, minCap, resumeCap } from '$lib/detail/episode-caps';
+	import { displayCap, heldCap, resumeCap } from '$lib/detail/episode-caps';
+	import { GRID_PAGE_SIZE, listedEpisodes } from '$lib/detail/listed-episodes';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -196,7 +197,9 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
-	import { checkStanding, countStillOut } from '$lib/download/count-wait';
+	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
+	import { downloadTop } from '$lib/download/download-top';
+	import { noneHere } from '$lib/download/none-here';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
@@ -275,6 +278,13 @@
 	// ($lib/download/check-wait).
 	const downloadCheckWait = new CheckWait();
 	onDestroy(() => downloadCheckWait.end());
+	// How long it waits on a read of Kitsu's list, as long.
+	const downloadListWait = new CheckWait();
+	onDestroy(() => downloadListWait.end());
+	$effect(() => {
+		const over = !episodesLoading;
+		untrack(() => downloadListWait.settled(over));
+	});
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from
 	// an earlier lookup — `availability` above keeps an earlier answer
@@ -699,7 +709,7 @@
 	const episodesSaid = $derived(
 		episodesStatus({ loading: episodesLoading, failed: episodesError !== null })
 	);
-	const UI_PAGE_SIZE = 12;
+	const UI_PAGE_SIZE = GRID_PAGE_SIZE;
 	const KITSU_PAGE_SIZE = 20;
 	// Per-show — gets reset in the id-change effect below so a
 	// /anime/A → /anime/B navigation doesn't serve A's cached page 1
@@ -835,20 +845,13 @@
 		}
 		return out;
 	});
-	// Number of episodes Kitsu actually indexed for this show. When the
-	// user is on page 1 and Kitsu returned fewer than UI_PAGE_SIZE,
-	// that's the entire dataset — Kitsu doesn't have more. Different
-	// from `detail.episode_count` (the announced total), which can be
-	// higher than what Kitsu has actually listed for currently-airing
-	// or partially-cataloged seasons (e.g. Re:Zero S4 says 19 but only
-	// 5 are indexed).
-	const knownAvailableEpisodes = $derived.by(() => {
-		if (episodesPage !== 1) return null;
-		if (!episodes) return null;
-		const whole = wholeEpisodeCount(episodes);
-		if (whole < UI_PAGE_SIZE) return whole;
-		return null;
-	});
+	// Number of episodes Kitsu lists for this show, when the grid is on
+	// its first page and the list is known to end there
+	// ($lib/detail/listed-episodes). Different from
+	// `detail.episode_count` (the announced total).
+	const knownAvailableEpisodes = $derived(
+		listedEpisodes({ rows: episodesPage === 1 ? rawWindowed : null, cap: stripCap })
+	);
 	const totalEpisodePages = $derived.by(() => {
 		// Display bound (stripCap), not the action cap — the pager must
 		// reach the greyed unaired pages the grid renders. If we
@@ -2196,13 +2199,17 @@
 	let downloadModalOpen = $state(false);
 	/** The last episode the download dialog offers. With the sources on
 	 *  it reaches the runs that play past a gap: a range across a hole
-	 *  no source holds yet skips it and goes on. A list Kitsu holds no
-	 *  episodes in counts none: the show has no count, not a count of 0. */
-	const downloadTop = $derived(
-		airedCap(
-			minCap(knownAvailableEpisodes || null, playableTop(playableEpisodeCount, offered)),
-			airing
-		)
+	 *  no source holds yet skips it and goes on. */
+	const downloadLast = $derived(
+		downloadTop({
+			playable: playableTop(playableEpisodeCount, offered),
+			rows: kitsuPageCache.get(1) ?? null,
+			announced: detail?.episode_count ?? null,
+			cap: stripCap,
+			airing,
+			playing: null,
+			inOther: false
+		})
 	);
 	/** How the check of the show's episodes stands for the dialog, which
 	 *  waits on it for a bound ($lib/download/count-wait). */
@@ -2219,11 +2226,13 @@
 	const downloadCountAwaited = $derived(
 		countStillOut({
 			settled: !downloadCheck.moving,
-			count: downloadTop ?? detail?.episode_count ?? null,
+			none: downloadCheck.none,
+			count: downloadLast,
 			list: {
 				landed: rawWindowed !== null,
 				failed: episodesError !== null,
-				loading: episodesLoading
+				loading: episodesLoading,
+				givenUp: downloadListWait.givenUp
 			}
 		})
 	);
@@ -3208,11 +3217,24 @@
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={downloadTop}
+	availableEpisodes={downloadLast}
 	showThisEpisode={false}
 	countPending={downloadCheck.out || airingIsPending}
 	countAwaited={downloadCountAwaited}
-	countUnchecked={downloadCheck.unchecked}
+	countUnchecked={countUnread({
+		unchecked: downloadCheck.unchecked,
+		list: {
+			read: kitsuPageCache.has(1),
+			failed: episodesError !== null,
+			givenUp: downloadListWait.givenUp
+		}
+	})}
+	noneHere={noneHere({
+		none: downloadCheck.none,
+		mode: audio,
+		otherAudio: noticeOtherAudio,
+		showThisEpisode: false
+	})}
 	onClose={() => (downloadModalOpen = false)}
 />
 

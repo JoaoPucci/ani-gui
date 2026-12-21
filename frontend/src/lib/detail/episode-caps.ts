@@ -58,19 +58,6 @@ export function heldCap(cap: number | null, heldUpto: number | null): number | n
 }
 
 /**
- * Null-tolerant min of two caps. The download modal's range ceiling
- * must respect BOTH what Kitsu indexed and what the provider has
- * catalogued: with the padded strip, `knownAvailableEpisodes` is
- * usually null, and clamping only to the aired count let a default
- * "All" download start a range whose tail the provider doesn't carry yet.
- */
-export function minCap(a: number | null, b: number | null): number | null {
-	if (a === null) return b;
-	if (b === null) return a;
-	return Math.min(a, b);
-}
-
-/**
  * Clamp an episode cap to the aired count. The primary Play/Continue
  * CTA's target is the backend's answer at this cap
  * (`POST /api/availability/steps`) — without

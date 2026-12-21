@@ -133,7 +133,7 @@ function serve(
 	const settingsHeld = new Promise<void>((r) => (releaseSettings = r));
 	let releaseDub!: () => void;
 	const dubHeld = new Promise<void>((r) => (releaseDub = r));
-	const seen = { dubAsked: false };
+	const seen = { dubAsked: false, rangeAsked: 0 };
 	const file: OfferJoined = { first: 1, last: 2, secs: 2868 };
 	server.use(
 		http.get(`${API_BASE}/api/settings`, async () => {
@@ -161,6 +161,7 @@ function serve(
 		}),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
+			seen.rangeAsked += body.asks.filter((a) => 'download_max' in a).length;
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
 		}),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
@@ -196,9 +197,9 @@ function typeInto(el: HTMLInputElement, value: string) {
 	flushSync();
 }
 
-/** The player on `episode`, its download dialog open from "More actions"
- *  with the subtitles' count in. */
-async function openDownload(episode = '3', extra: Record<string, string> = {}) {
+/** The player on `episode`, its download dialog open from "More
+ *  actions". */
+async function openDialog(episode = '3', extra: Record<string, string> = {}) {
 	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode, kind: 'mp4', ...extra });
 	app = mount(PlayPage, { target });
 	const more = () =>
@@ -215,6 +216,11 @@ async function openDownload(episode = '3', extra: Record<string, string> = {}) {
 		flushSync();
 		return dialog() !== null;
 	}, 'the download dialog');
+}
+
+/** The dialog open with the subtitles' count in. */
+async function openDownload(episode = '3', extra: Record<string, string> = {}) {
+	await openDialog(episode, extra);
 	await until(() => allCount() === String(SUB_COUNT), "the subtitles' count");
 }
 
@@ -335,6 +341,60 @@ for (const on of [false, true]) {
 			await pause(100);
 			expect(show.seen.dubAsked).toBe(false);
 			expect(started()).toEqual({ episode: `1-${SUB_COUNT}`, mode: 'sub', quality: '720' });
+		});
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`the player's download dialog while the first check is out, with the switch ${on ? 'on' : 'off'}`, () => {
+		// The viewer chose the dub, of 12, for a show that announces 24. The
+		// announced count is no audio's, so none is named until the dub's
+		// check is in, and only the episode playing can be downloaded.
+		async function openUnchecked() {
+			rememberAudio(KITSU_ID, 'dub');
+			const show = serve(on, {}, { announced: SUB_COUNT });
+			show.releaseSettings();
+			await openDialog();
+			await until(() => show.seen.dubAsked, "the dub's check");
+			return show;
+		}
+
+		it('names no count for All, then downloads as far as the dub goes', async () => {
+			const show = await openUnchecked();
+			expect(allCount()).toBe('');
+			press(m.download_mode_all());
+			expect(eyebrow()).toBe(m.download_range_checking());
+			expect(words(dialog())).not.toContain(String(SUB_COUNT));
+			expect(confirm().disabled).toBe(true);
+			expect(confirm().getAttribute('aria-busy')).toBe('true');
+			show.releaseDub();
+			await until(() => !confirm().disabled, 'Start download');
+			expect(allCount()).toBe(String(DUB_COUNT));
+			expect(started()).toEqual({ episode: `1-${DUB_COUNT}`, mode: 'dub', quality: 'best' });
+		});
+
+		it("offers no range and asks for none, then opens on the dub's", async () => {
+			const show = await openUnchecked();
+			press(m.download_mode_range());
+			await pause(50);
+			expect([from().value, to().value]).toEqual(['', '']);
+			expect([from().disabled, to().disabled]).toEqual([true, true]);
+			expect(dialog()!.querySelector('.dl-range-total')).toBeNull();
+			expect(words(dialog()!.querySelector('[role="status"]'))).toBe(m.download_range_checking());
+			expect(show.seen.rangeAsked).toBe(0);
+			expect(confirm().getAttribute('aria-busy')).toBe('true');
+			show.releaseDub();
+			await until(() => to().value === String(DUB_COUNT), "the dub's range");
+			expect(show.seen.rangeAsked).toBe(1);
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(started()).toEqual({ episode: `1-${DUB_COUNT}`, mode: 'dub', quality: 'best' });
+		});
+
+		it('downloads the episode playing at once', async () => {
+			await openUnchecked();
+			expect(pressed(m.download_mode_this_episode())).toBe(true);
+			expect(confirm().disabled).toBe(false);
+			expect(started()).toEqual({ episode: '3', mode: 'dub', quality: 'best' });
 		});
 	});
 }

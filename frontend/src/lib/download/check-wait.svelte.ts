@@ -12,6 +12,11 @@
  * bound the dialog stands as after a check that failed
  * ($lib/download/count-wait `checkStanding`), and what the check brings
  * later is used as it lands.
+ *
+ * A page's read of Kitsu's list, which counts a show nothing else does,
+ * is waited on the same way, with a wait of its own: it is over while no
+ * read is out, and reads that follow each other without a pause share
+ * one.
  */
 
 import { CheckedRows } from '$lib/history/checked-rows.svelte';
