@@ -373,3 +373,16 @@ for (const on of [false, true]) {
 		});
 	});
 }
+
+describe('the download dialog of a show the source has and does not count, whose list was not read', () => {
+	it.each(pages)('says it could not check, on %s', async (_page, open) => {
+		// Kitsu's list could count it. The show is not one whose episodes
+		// cannot all be downloaded.
+		serve(async () => answered(false, null));
+		server.use(http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => new Promise<never>(() => {})));
+		await open();
+		await until(() => allTip() === m.download_range_checking(), 'the check');
+		await until(() => allTip() !== m.download_range_checking(), 'the wait to end', 3000);
+		saysUnchecked();
+	});
+});

@@ -79,6 +79,18 @@ export function checkStanding(check: {
 	};
 }
 
+/** Whether what would count the show could not be read: the check of its
+ *  episodes came to nothing, or the first page of Kitsu's list did. */
+export function countUnread(reads: {
+	/** The check came to nothing ({@link checkStanding}). */
+	unchecked: boolean;
+	/** Kitsu's list: whether its first page is read, whether the last read
+	 *  failed, and whether the page waits on one no more. */
+	list: { read: boolean; failed: boolean; givenUp: boolean };
+}): boolean {
+	return reads.unchecked;
+}
+
 /** Why All is off while no count is known: one can still come
  *  (`checking`), the check that would bring it came to nothing
  *  (`unchecked`), or the show has none (`uncounted`). */

@@ -5,6 +5,7 @@ import {
 	checkCouldNotTell,
 	checkStanding,
 	countStillOut,
+	countUnread,
 	namesNothingYet
 } from './count-wait';
 
@@ -113,6 +114,27 @@ describe('checkCouldNotTell', () => {
 		fc.assert(
 			fc.property(fc.boolean(), fc.boolean(), (settled, listed) => {
 				expect(checkCouldNotTell({ settled, listed })).toBe(false);
+			})
+		);
+	});
+});
+
+describe('countUnread', () => {
+	const list = fc.record({ read: fc.boolean(), failed: fc.boolean(), givenUp: fc.boolean() });
+
+	it('is a check that came to nothing, whatever became of the list', () => {
+		fc.assert(
+			fc.property(list, (l) => {
+				expect(countUnread({ unchecked: true, list: l })).toBe(true);
+			})
+		);
+	});
+
+	it("is, for a show the source has, Kitsu's first page failed or given up on unread", () => {
+		fc.assert(
+			fc.property(list, (l) => {
+				const nothingCame = !l.read && (l.failed || l.givenUp);
+				expect(countUnread({ unchecked: false, list: l })).toBe(nothingCame);
 			})
 		);
 	});

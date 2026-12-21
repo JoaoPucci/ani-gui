@@ -43,6 +43,13 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(6) })).toBe(6);
 	});
 
+	it('goes no lower than the list for an announced total it has outrun', () => {
+		const outrun = { ...nothing, rows: first(8), announced: 5, cap: 5 };
+		expect(downloadTop({ ...outrun, airing: aired(8) })).toBe(8);
+		expect(downloadTop({ ...outrun, airing: aired(10) })).toBe(8);
+		expect(downloadTop({ ...outrun, playing: 10 })).toBe(8);
+	});
+
 	it('takes no list for whole that stops short of the episode playing', () => {
 		expect(downloadTop({ ...nothing, rows: first(8), playing: 10 })).toBeNull();
 		expect(downloadTop({ ...nothing, rows: first(8), announced: 24, playing: 10 })).toBe(24);
@@ -77,6 +84,16 @@ describe('downloadTop', () => {
 				const top = downloadTop({ ...k, playable: null, announced: null, airing });
 				if (n === null) expect(top === null || top >= (k.playing ?? 0)).toBe(true);
 				else expect(top).toBe(n);
+			})
+		);
+	});
+
+	it('offers no fewer for an episode more that has aired', () => {
+		fc.assert(
+			fc.property(known, fc.integer({ min: 0, max: 40 }), (k, n) => {
+				const less = downloadTop({ ...k, airing: aired(n) });
+				const more = downloadTop({ ...k, airing: aired(n + 1) });
+				expect(more!).toBeGreaterThanOrEqual(less!);
 			})
 		);
 	});

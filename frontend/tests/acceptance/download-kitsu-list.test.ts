@@ -257,6 +257,12 @@ for (const on of [false, true]) {
 				expect(allCount()).toBe('5');
 			});
 
+			it('goes no lower than the list for an announced total it has outrun', async () => {
+				serve({ announced: 5, listed: 8, aired: 10 });
+				await open();
+				await until(() => allCount() === '8', 'All 8');
+			});
+
 			it('offers what has aired where the list stops short of it', async () => {
 				serve({ announced: null, listed: 8, aired: 10 });
 				await open();

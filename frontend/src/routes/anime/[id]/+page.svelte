@@ -197,7 +197,7 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
-	import { checkStanding, countStillOut } from '$lib/download/count-wait';
+	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
 	import { downloadTop } from '$lib/download/download-top';
 	import { noneHere } from '$lib/download/none-here';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
@@ -3220,7 +3220,14 @@
 	showThisEpisode={false}
 	countPending={downloadCheck.out || airingIsPending}
 	countAwaited={downloadCountAwaited}
-	countUnchecked={downloadCheck.unchecked}
+	countUnchecked={countUnread({
+		unchecked: downloadCheck.unchecked,
+		list: {
+			read: kitsuPageCache.has(1),
+			failed: episodesError !== null,
+			givenUp: downloadListWait.givenUp
+		}
+	})}
 	noneHere={noneHere({
 		none: downloadCheck.none,
 		mode: audio,

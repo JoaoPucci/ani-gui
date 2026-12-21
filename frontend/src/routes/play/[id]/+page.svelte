@@ -111,7 +111,7 @@
 	import { accentFor } from '$lib/design/accent';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
-	import { checkStanding, countStillOut } from '$lib/download/count-wait';
+	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
 	import { downloadTop } from '$lib/download/download-top';
 	import { asksForOther, noneHere } from '$lib/download/none-here';
 	import { watchOtherAudio } from '$lib/detail/unavailable-copy';
@@ -6186,7 +6186,14 @@
 	thisRange={downloadRange}
 	countPending={downloadCheck.out}
 	countAwaited={downloadCountAwaited}
-	countUnchecked={downloadCheck.unchecked}
+	countUnchecked={countUnread({
+		unchecked: downloadCheck.unchecked,
+		list: {
+			read: kitsuPageCache.has(1),
+			failed: episodesError !== null,
+			givenUp: downloadListWait.givenUp
+		}
+	})}
 	noneHere={noneHere({
 		none: downloadCheck.none,
 		mode: audio,
