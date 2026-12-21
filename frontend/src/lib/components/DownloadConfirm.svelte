@@ -107,6 +107,21 @@
 		}
 	});
 
+	/** Range holds nothing, and asks for nothing. */
+	function letGo() {
+		seed.drop();
+		startEp = null;
+		endEp = null;
+	}
+	/** The dialog enters Range: it asks for the opening range, or holds
+	 *  nothing while the episodes offered are being checked again. An
+	 *  answer asked for then would never be written; Range asks once they
+	 *  are in. */
+	function enterRange() {
+		if (countPending) letGo();
+		else seed.ask(maxEpisode);
+	}
+
 	let dir = $state('');
 	let busy = $state(false);
 	// Mode picker — three explicit choices instead of asking the user
@@ -149,7 +164,7 @@
 			// seed with the backend's opening range (the whole listed range
 			// when it cannot be asked) so the user lands on a useful default
 			// rather than clicked-ep..clicked-ep.
-			if (desiredMode === 'range') seed.ask(maxEpisode);
+			if (desiredMode === 'range') untrack(enterRange);
 		} else {
 			// Closed: an opening range still out answers to nothing.
 			seed.drop();
@@ -165,11 +180,7 @@
 	// ($lib/download/pending-range).
 	const onPending = followPending(false, {
 		ask: () => seed.ask(maxEpisode),
-		letGo: () => {
-			seed.drop();
-			startEp = null;
-			endEp = null;
-		}
+		letGo
 	});
 	$effect(() => {
 		const pending = countPending;
@@ -337,7 +348,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') seed.ask(maxEpisode);
+								if (mode !== 'range') enterRange();
 								mode = 'range';
 							}}
 						>
@@ -402,7 +413,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') seed.ask(maxEpisode);
+								if (mode !== 'range') enterRange();
 								mode = 'range';
 							}}
 						>
