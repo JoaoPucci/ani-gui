@@ -47,11 +47,10 @@ function lastListed(listed: readonly number[]): number {
 /** The show's count by what Kitsu says of it. The announced total, or
  *  the last episode on the list's first page when that is further on:
  *  what is listed is there. With none announced, Kitsu's list when that
- *  is known to be whole: it neither may go on ($lib/detail/listed-episodes)
- *  nor stops short of the episode playing. One that
- *  holds an episode past a page of the grid is not whole, however few it
- *  counts: it leaves some out. A list that holds no episodes counts none:
- *  the show has no count, not a count of 0. */
+ *  is taken for whole: it neither may go on ($lib/detail/listed-episodes)
+ *  nor stops short of the episode playing. One that holds an episode past
+ *  a page of the grid may go on, however few it counts. A list that holds
+ *  no episodes counts none: the show has no count, not a count of 0. */
 function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | null {
 	const listed = wholeListed(rows);
 	if (announced !== null) return Math.max(announced, lastListed(listed));

@@ -1,8 +1,9 @@
 /**
- * How many episodes Kitsu's list counts for a show, told only when the
- * list is known to be whole: its first page ends before a page of the
- * show page's grid does. A longer list may go on past what was read, and
- * counts nothing here.
+ * How many episodes Kitsu's list counts for a show, told only when it
+ * holds fewer than a page of the show page's grid. A longer list may go
+ * on past what was read, and counts nothing here. Only the numbers of
+ * that page are looked at, so a list that leaves one of them out is
+ * counted even where it goes on.
  */
 
 /** Episodes to a page of the show page's grid, and the length a list
