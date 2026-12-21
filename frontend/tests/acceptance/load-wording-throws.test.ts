@@ -228,4 +228,48 @@ describe('a show read that fails, whose wording throws', () => {
 		expect(logsOf(logged, thrown)).toHaveLength(1);
 		expect(escaped).toEqual([]);
 	});
+
+	it("the show page's episode grid keeps the titles Kitsu did answer", async () => {
+		// Grid page 2 (episodes 13 to 24) spans two of Kitsu's pages. The
+		// first answers, the second fails, and wording that failure throws.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answered = Array.from({ length: 20 }, (_, i) => ({
+			id: `ep-${i + 1}`,
+			number: i + 1,
+			relative_number: i + 1,
+			season_number: 1,
+			canonical_title: `Kitsu title ${i + 1}`,
+			synopsis: null,
+			airdate: '2020-01-01',
+			length: 24,
+			thumbnail: null
+		})) as KitsuEpisode[];
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>(kitsuRef(KITSU_ID, 'Grid Show', 24))
+			),
+			http.post(`${API_BASE}/api/availability`, () =>
+				errorAnswer(502, { kind: 'network', key: 'error.network', detail: 'down' })
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) =>
+				new URL(request.url).searchParams.get('page') === '2'
+					? errorAnswer(502, { kind: 'metadata', key: 'error.metadata.source', detail: MARK })
+					: HttpResponse.json<KitsuEpisode[]>(answered)
+			)
+		);
+		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+		const thrown = new Error('the wording threw');
+		broken.wording = thrown;
+		app = mount(DetailPage, { target });
+		await until(
+			() =>
+				target.querySelector('.ep-grid-foot-warn')?.textContent?.trim() ===
+				m.detail_episodes_error_message(),
+			'the grid failure'
+		);
+		expect(target.querySelector('li[data-ep-num="13"]')?.textContent).toContain('Kitsu title 13');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(logsOf(logged, thrown)).toHaveLength(1);
+		expect(escaped).toEqual([]);
+	});
 });
