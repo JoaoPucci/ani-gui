@@ -13,7 +13,7 @@ const formOf = (target: EventTarget | null) =>
 	target instanceof Element ? target.closest('form') : null;
 
 /** Watches, until `over`, whether the viewer goes on to something else: a
- *  press or a key outside the box's form. Returns what to ask once the look
+ *  press, a key or the focus outside the box's form. Returns what to ask once the look
  *  is done: whether to go by the box, by its limits as they are then. It
  *  says why not only to a viewer who still waits, with the box on screen. */
 export function watchBox(box: HTMLInputElement, over: AbortSignal): () => boolean {
@@ -27,8 +27,8 @@ export function watchBox(box: HTMLInputElement, over: AbortSignal): () => boolea
 		const held = event instanceof KeyboardEvent && event.repeat;
 		if (!held && formOf(event.target) !== form) gone = true;
 	};
-	window.addEventListener('pointerdown', elsewhere, { capture: true, signal });
-	window.addEventListener('keydown', elsewhere, { capture: true, signal });
+	for (const sign of ['pointerdown', 'keydown', 'focusin'])
+		window.addEventListener(sign, elsewhere, { capture: true, signal });
 	return () => {
 		watching.abort();
 		return gone || !onScreen(box) ? box.checkValidity() : box.reportValidity();

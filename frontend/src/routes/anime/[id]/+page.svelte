@@ -1118,10 +1118,17 @@
 	let jumpAimKey: string | null = null;
 	$effect(() => {
 		const aim = jumpAim;
-		// It waits while a later jump is looked for, which takes its place
-		// or is refused.
-		if (aim === null || jumpLooking) return;
+		if (aim === null) return;
 		const key = rowKey;
+		// It waits while a later jump is looked for, which takes its place
+		// or is refused. With no answer in yet, it waits on another audio
+		// picked meanwhile as it does at any time.
+		if (jumpLooking) {
+			untrack(() => {
+				if (!availabilityResolved) jumpAimKey = key;
+			});
+			return;
+		}
 		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
