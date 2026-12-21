@@ -15,7 +15,8 @@
  * once its answer can no longer be written: a later ask replaces it,
  * the viewer types, or the dialog leaves Range, closes or goes
  * (`drop`). So a failed one is not asked again for an answer nothing
- * would take.
+ * would take. An ask for the count of the one still out keeps that one:
+ * its answer is the one wanted.
  *
  * It also says whether an ask is out (`state`), so the dialog names no
  * range meanwhile: one it showed then could be taken back by the
@@ -50,7 +51,8 @@ export interface RangeSeedDeps {
 
 export interface RangeSeed {
 	/** The dialog enters Range: ask for the opening range for `max`,
-	 *  dropping any still out. */
+	 *  dropping one still out for another count and keeping one still out
+	 *  for this one. */
 	ask(max: number | null): void;
 	/** The viewer typed in the inputs: the ask still out is aborted. */
 	typed(): void;
@@ -69,10 +71,13 @@ export function rangeSeed({
 	// The asks and the typing, counted: an answer is written only while
 	// nothing came after its ask. Not state: nothing draws it.
 	let latest = 0;
-	// The ask still out's signal.
+	// The ask still out's signal, and the count it is for: null once
+	// nothing is out.
 	let out = new AbortController();
+	let outFor: { max: number | null } | null = null;
 	const cancel = () => {
 		latest += 1;
+		outFor = null;
 		out.abort();
 	};
 	const drop = () => {
@@ -81,8 +86,12 @@ export function rangeSeed({
 	};
 	return {
 		ask(max) {
+			// Said again, so the dialog holds nothing: it may have written
+			// its inputs as it opened afresh.
+			if (outFor?.max === max) return state('asking');
 			cancel();
 			out = new AbortController();
+			outFor = { max };
 			const mine = latest;
 			state('asking');
 			// Nothing holds the ask: an opener that rejects is an ask that
@@ -92,6 +101,7 @@ export function rangeSeed({
 				.catch(() => null)
 				.then((range) => {
 					if (mine !== latest) return;
+					outFor = null;
 					if (!inRange()) return state('idle');
 					// An ask that could not be answered falls back to what the
 					// dialog knows.
