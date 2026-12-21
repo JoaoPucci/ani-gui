@@ -56,8 +56,9 @@
 		 *  that is in, a source still being read behind that check's answer,
 		 *  or Kitsu's list on the show page. While no count is known the
 		 *  dialog says it is checking, rather than that there is none, and
-		 *  All, or a range past the fallback cap, waits for it. Everything
-		 *  else goes on as it is. */
+		 *  All waits for it. A range past the last episode known, or past
+		 *  the fallback cap, waits for it too. Everything else goes on as
+		 *  it is. */
 		countAwaited?: boolean;
 		onClose: () => void;
 	}
@@ -256,9 +257,10 @@
 	// the hint counts one, and the error row says what is missing.
 	const rangeWhole = $derived(startEp !== null && endEp !== null);
 	const rangeInput = $derived({ mode, startEp, endEp, rangeMax, maxEpisode });
-	// A range past the fallback cap while the count is still awaited: the
-	// count can make it right, so the dialog says it is checking and Start
-	// download waits, rather than name the cap as the show's.
+	// A range past the last episode known, or the fallback cap, while the
+	// count is still awaited: the count can make it right, so the dialog
+	// says it is checking and Start download waits, rather than name an
+	// end of the show it can take back.
 	const pastCap = $derived(countAwaited && !asking && waitsOnCount(rangeInput));
 	const waiting = $derived(asking || pastCap);
 	const rangeError = $derived(waiting ? null : rangeErrorFor(rangeInput));

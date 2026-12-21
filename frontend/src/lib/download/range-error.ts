@@ -21,11 +21,11 @@ export interface RangeInput {
 	maxEpisode: number | null;
 }
 
-/** Whether the range is only wrong for reaching past the fallback cap of
- *  an unknown count: a count still being checked can make it right. */
+/** Whether the range is only wrong for reaching past the last episode
+ *  known, or the fallback cap while none is: a count that can still move
+ *  can make it right. */
 export function waitsOnCount(input: RangeInput): boolean {
-	if (input.maxEpisode || rangeError(input) === null) return false;
-	return rangeError({ ...input, rangeMax: Infinity }) === null;
+	return rangeError(input) !== null && rangeError({ ...input, rangeMax: Infinity }) === null;
 }
 
 export function rangeError(input: RangeInput): string | null {
