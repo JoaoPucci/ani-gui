@@ -154,7 +154,8 @@
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
-	import { settledWithin, withLookup } from '$lib/detail/resume-join';
+	import { withLookup } from '$lib/detail/lookup-join';
+	import { settledWithin } from '$lib/detail/resume-join';
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
