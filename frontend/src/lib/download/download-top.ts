@@ -22,24 +22,37 @@ export interface KnownEpisodes {
 	playing: number | null;
 }
 
-/** The show's count where no check gave one: Kitsu's list, when that is
- *  known to be whole, else the announced total. A list is not whole when
- *  it may go on ($lib/detail/listed-episodes), or stops short of an
- *  episode known to exist, one that has aired or the one playing. What it
- *  does list is there all the same, so a total it has outrun gives way to
- *  it. A list that holds no episodes counts none: the show has no count,
- *  not a count of 0. */
+/** The last episode among the rows read, 0 for a list that does not
+ *  start at episode 1: one that numbers a season on from the season
+ *  before says nothing of how far this one goes. */
+function lastListed(rows: readonly ListedRow[] | null): number {
+	const numbers = (rows ?? [])
+		.map((row) => row.number ?? row.relative_number)
+		.filter((n): n is number => n !== null && Number.isInteger(n));
+	return numbers.includes(1) ? Math.max(...numbers) : 0;
+}
+
+/** The show's count where no check gave one. The announced total, or
+ *  the last episode listed when the list has outrun it: what is listed
+ *  is there. With none announced, Kitsu's list when that is known to be
+ *  whole: it neither may go on ($lib/detail/listed-episodes) nor stops
+ *  short of an episode known to exist, one that has aired or the one
+ *  playing. A list that holds no episodes counts none: the show has no
+ *  count, not a count of 0. */
 function kitsuCount({ rows, announced, cap, airing, playing }: KnownEpisodes): number | null {
+	if (announced !== null) return Math.max(announced, lastListed(rows));
 	const listed = listedEpisodes({ rows, cap }) || null;
-	if (listed === null) return announced;
 	const known = Math.max(airing?.aired ?? 0, Math.floor(playing ?? 0));
-	if (listed >= known) return listed;
-	return announced === null ? null : Math.max(announced, listed);
+	return listed !== null && listed >= known ? listed : null;
 }
 
 /** The last episode to offer: the source's count, else Kitsu's. Neither
  *  goes past what has aired, and with neither what has aired is the
- *  count. Null when nothing counts the show. */
+ *  count. Kitsu's and what has aired give way to the episode playing,
+ *  which is out whatever they say. Null when nothing counts the show. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	return airedCap(known.playable ?? kitsuCount(known), known.airing);
+	const { playable, airing, playing } = known;
+	if (playable !== null) return airedCap(playable, airing);
+	const top = airedCap(kitsuCount(known), airing);
+	return top === null ? null : Math.max(top, Math.floor(playing ?? 0));
 }

@@ -116,10 +116,16 @@
 	const allOffWhy = $derived(
 		noneHere ?? ALL_OFF_WORDS[allOffReason({ countPending, countAwaited, countUnchecked })]()
 	);
+	// The episode the dialog opened from.
+	const clickedEp = $derived.by(() => {
+		const episode = args ? Number.parseInt(args.episode, 10) : 1;
+		return Number.isFinite(episode) && episode > 0 ? episode : 1;
+	});
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a
-	// stray "200" in the To input can't kick off a runaway loop.
-	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
+	// stray "200" in the To input can't kick off a runaway loop. The
+	// episode the dialog opened from is never past it.
+	const rangeMax = $derived(maxEpisode ?? Math.max(RANGE_FALLBACK_CAP, clickedEp));
 
 	// Range's opening range, asked for as the dialog enters Range and
 	// written once it lands, or the whole listed range when it could not
@@ -203,11 +209,6 @@
 	$effect(() => {
 		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
 		dir = untrack(() => fillFolder(isOpen, handed, dir));
-	});
-	// The episode the dialog opened from.
-	const clickedEp = $derived.by(() => {
-		const episode = args ? Number.parseInt(args.episode, 10) : 1;
-		return Number.isFinite(episode) && episode > 0 ? episode : 1;
 	});
 	// What it opens on, made again when a count comes or goes.
 	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode }));
