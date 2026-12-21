@@ -2184,9 +2184,13 @@
 	let downloadModalOpen = $state(false);
 	/** The last episode the download dialog offers. With the sources on
 	 *  it reaches the runs that play past a gap: a range across a hole
-	 *  no source holds yet skips it and goes on. */
+	 *  no source holds yet skips it and goes on. A list Kitsu holds no
+	 *  episodes in counts none: the show has no count, not a count of 0. */
 	const downloadTop = $derived(
-		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
+		airedCap(
+			minCap(knownAvailableEpisodes || null, playableTop(playableEpisodeCount, offered)),
+			airing
+		)
 	);
 	// The args Download built at its click. The dialog is handed them with
 	// the audio and quality the page reads now, so one opened before the
