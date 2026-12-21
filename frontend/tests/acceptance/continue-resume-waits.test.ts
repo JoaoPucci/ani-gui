@@ -181,6 +181,10 @@ describe('home — a Continue click whose settings never answer', () => {
 		app = mount(HomePage, { target });
 		await until(() => resumeButton(TITLE) !== null, 'the Continue card');
 		await until(() => resumeButton(OTHER) !== null, 'the other Continue card');
+		// What the cards ask for as they draw is not the click's.
+		await fetches.settled('the cards to have read what they read', {
+			except: (f) => f.path === '/api/settings'
+		});
 
 		holdTimers();
 		const before = fetches.sent.length;
