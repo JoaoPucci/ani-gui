@@ -6,8 +6,9 @@
 // none for. Until then the dialog says it is checking: not that All is
 // disabled for the show, nor that its count is unknown, nor that no more
 // than ten episodes can be downloaded, each of which the check can take
-// back. Downloading the episode playing, or a range within the first ten,
-// waits on nothing, as before.
+// back. Downloading the episode playing waits on nothing. Range offers
+// none until the check answers, as on the show page, and while a source is
+// still being read behind that answer it offers up to ten.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -256,35 +257,23 @@ for (const on of [false, true]) {
 			expect(confirm().disabled).toBe(false);
 		});
 
-		it('takes a range within the first ten without waiting, naming the count as checked', async () => {
-			serve(on, 24);
-			await openDownload();
-			await chooseRange();
-			const total = () => words(dialog()!.querySelector('.dl-range-total'));
-			// Neither "episode count unknown" nor "max 10".
-			expect(total()).toBe(m.download_range_checking());
-			expect(confirm().disabled).toBe(false);
-		});
-
-		it('waits for the count with a range past the first ten, then takes it', async () => {
+		it('offers no range while the check is out, and opens one once it is in', async () => {
 			const show = serve(on, 24);
 			await openDownload();
-			await chooseRange();
-			typeInto(from(), '3');
-			typeInto(to(), '15');
+			dialogButton(m.download_mode_range()).click();
+			flushSync();
+			await pause(50);
+			expect([from().value, to().value]).toEqual(['', '']);
+			expect([from().disabled, to().disabled]).toEqual([true, true]);
 			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
 			expect(words(dialog()!.querySelector('[role="status"]'))).toBe(m.download_range_checking());
-			expect(to().getAttribute('aria-invalid')).toBe('false');
 			expect(confirm().disabled).toBe(true);
 			expect(confirm().getAttribute('aria-busy')).toBe('true');
 
 			show.release();
-			await until(() => !confirm().disabled, 'Start download');
-			expect([from().value, to().value]).toEqual(['3', '15']);
-			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
-			confirm().click();
-			await until(() => downloadStore.items.length > 0, 'the download');
-			expect(downloadStore.items.at(-1)!.episode).toBe('3-15');
+			await until(() => to().value === '24', 'the opening range');
+			expect([from().disabled, to().disabled]).toEqual([false, false]);
+			expect(confirm().disabled).toBe(false);
 		});
 
 		it('waits with All chosen, when the Settings landing late ask for another audio', async () => {
@@ -328,11 +317,10 @@ for (const on of [false, true]) {
 		it('says how many it can take once the check is in without a count', async () => {
 			const show = serve(on, null);
 			await openDownload();
+			show.release();
+			await until(() => allTip() !== m.download_range_checking(), 'the check to be in');
 			await chooseRange();
 			typeInto(to(), '15');
-			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
-			show.release();
-			await until(() => dialog()!.querySelector('[role="alert"]') !== null, 'the error');
 			expect(words(dialog()!.querySelector('[role="alert"]'))).toBe(
 				m.download_range_error_over_cap({ max: '10' })
 			);
@@ -342,9 +330,10 @@ for (const on of [false, true]) {
 }
 
 describe("the player's download dialog while a source is still being read", () => {
-	it('says it is checking until that source is in', async () => {
-		// With the video sources on, the check can answer ahead of a source
-		// still being read, and is read once more when that lands.
+	/** With the video sources on, the check can answer ahead of a source
+	 *  still being read, and is read once more when that lands: without a
+	 *  count at first, then with 24 once `land` is called. */
+	function serveReading() {
 		switchState(true);
 		serve(true, 24);
 		let land!: () => void;
@@ -375,13 +364,42 @@ describe("the player's download dialog while a source is still being read", () =
 			}),
 			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
 		);
+		return { land, checks: () => checks };
+	}
+
+	it('says it is checking until that source is in', async () => {
+		const show = serveReading();
 		await openDownload();
 		await pause(100);
-		expect(checks).toBe(1);
+		expect(show.checks()).toBe(1);
 		expect(allTip()).toBe(m.download_range_checking());
-		land();
+		show.land();
 		await until(() => allTip() === null, 'All to be offered');
 		expect(words(dialogButton(m.download_mode_all()))).toContain('24');
+	});
+
+	it('takes a range within the first ten, and waits for the count with one past it', async () => {
+		const show = serveReading();
+		await openDownload();
+		await chooseRange();
+		// Neither "episode count unknown" nor "max 10".
+		expect(words(dialog()!.querySelector('.dl-range-total'))).toBe(m.download_range_checking());
+		expect(confirm().disabled).toBe(false);
+		typeInto(from(), '3');
+		typeInto(to(), '15');
+		expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+		expect(words(dialog()!.querySelector('[role="status"]'))).toBe(m.download_range_checking());
+		expect(to().getAttribute('aria-invalid')).toBe('false');
+		expect(confirm().disabled).toBe(true);
+		expect(confirm().getAttribute('aria-busy')).toBe('true');
+
+		show.land();
+		await until(() => !confirm().disabled, 'Start download');
+		expect([from().value, to().value]).toEqual(['3', '15']);
+		expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+		confirm().click();
+		await until(() => downloadStore.items.length > 0, 'the download');
+		expect(downloadStore.items.at(-1)!.episode).toBe('3-15');
 	});
 });
 

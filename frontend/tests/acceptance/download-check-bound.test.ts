@@ -259,10 +259,12 @@ for (const on of [false, true]) {
 			});
 			await openOnPlayer();
 			dialogButton(m.download_mode_range()).click();
-			await until(() => range().join('-') === '1-10', 'the opening range');
+			await pause(50);
+			// Range offers none while the check is out.
+			expect(range()).toEqual(['', '']);
 			expect(allTip()).toBe(m.download_range_checking());
-			expect(total()).toBe(m.download_range_checking());
-			await until(() => allTip() !== m.download_range_checking(), 'the wait to end', 3000);
+			expect(confirm().getAttribute('aria-busy')).toBe('true');
+			await until(() => range().join('-') === '1-10', 'the wait to end', 3000);
 			saysUnchecked();
 			expect(total()).toContain(m.download_range_max_prefix({ max: 10 }));
 			expect(confirm().disabled).toBe(false);
