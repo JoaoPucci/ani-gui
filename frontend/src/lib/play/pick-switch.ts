@@ -7,7 +7,7 @@
  * whether it was playing, the speed — and the video is paused for the
  * between-episodes band. The pick plays in its own Sub or Dub, or the
  * session's when it has none stored ($lib/history/carry-audio.ts), and
- * that audio is handed to the next player of the pick
+ * that audio, when it is known, is handed to the next player of the pick
  * ($lib/play/switch-audio.ts) before the switch runs; whatever the
  * switch did, nothing is left carried once it is over, since the pick's
  * player took it as it mounted. A switch that failed — one whose own
@@ -102,8 +102,11 @@ async function switched(pick: Pick, deps: PickSwitchDeps): Promise<SwitchOutcome
 	if (deps.busy()) return 'skipped';
 	const playback = deps.playback();
 	deps.pause();
-	const mode = deps.storedAudio(pick.id) ?? deps.knownAudio() ?? 'sub';
-	deps.carryAudio(pick.id, mode);
+	// With none known it plays in Sub, which is no one's choice: the
+	// pick's player asks the settings for itself.
+	const known = deps.storedAudio(pick.id) ?? deps.knownAudio();
+	const mode = known ?? 'sub';
+	if (known) deps.carryAudio(pick.id, known);
 	const { version, caption } = deps.choices(pick.id);
 	deps.setBusy(true);
 	const here = deps.claim();
