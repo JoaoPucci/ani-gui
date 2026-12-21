@@ -143,8 +143,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 			if (asked === switches.writes())
 				set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });
 			return true;
-		} catch {
-			/* The rows stay as drawn; the next read corrects them. */
+		} catch (thrown) {
+			// The rows stay as drawn; the next read corrects them.
+			console.error('sources: the rows read again could not be drawn', thrown);
 			return false;
 		}
 	}
