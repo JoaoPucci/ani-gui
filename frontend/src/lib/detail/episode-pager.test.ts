@@ -103,8 +103,8 @@ describe('the arrows', () => {
 
 	it('go back from a page past the end to the last one there is', () => {
 		expect(pageBefore(list(seq(1, 24), [1, 2], { cap: 24 }), 50)).toBe(2);
-		// A page of Kitsu's list that is not full ends it, counted or not.
-		expect(pageBefore(list(seq(1, 24), [1, 2]), 50)).toBe(2);
+		// A page past the end of Kitsu's list holds nothing.
+		expect(pageBefore(list(seq(1, 24), [1, 2, 3]), 50)).toBe(2);
 		expect(pageBefore(list(seq(1, 24), [30, 31]), 50)).toBe(1);
 		expect(pageBefore(list(seq(1, 80), [1, 2]), 50)).toBe(49);
 	});
@@ -159,7 +159,18 @@ describe('jumpPage', () => {
 	});
 
 	it('goes no further than the end of a list read to it', () => {
-		expect(jumpPage(list(seq(1, 30), [1, 2]), 9)).toBe(3);
+		expect(jumpPage(list(seq(1, 30), [1, 2, 3]), 9)).toBe(3);
+	});
+
+	it('takes no short page of the list for its end: one can lack a row it was served', () => {
+		const lacks = (...pages: [number, number[]][]) => ({
+			...list([], []),
+			read: new Map(pages.map(([at, numbers]) => [at, numbers.map(row)]))
+		});
+		const first: [number, number[]] = [1, [...seq(1, 14), ...seq(16, 20)]];
+		expect(jumpPage(lacks(first, [2, seq(21, 40)]), 9)).toBe(9);
+		// Nor an empty one, with more read after it.
+		expect(jumpPage(lacks(first, [2, []], [3, seq(41, 60)]), 9)).toBe(9);
 	});
 });
 

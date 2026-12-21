@@ -129,6 +129,9 @@ function answer(
 interface Show {
 	/** The numbers Kitsu's list holds, in its order. */
 	listed: number[];
+	/** One Kitsu lists with neither title nor date, which the app leaves out
+	 *  of the page that holds it. */
+	bare?: number;
 	/** The announced total and the source's count. */
 	announced?: number | null;
 	count?: number | null;
@@ -150,7 +153,7 @@ interface Show {
 async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
-	const { listed, announced = null, count = null, aired, joined, held, versions } = show;
+	const { listed, announced = null, count = null, aired, joined, held, versions, bare } = show;
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -182,7 +185,9 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
 			const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
 			asked.add(p);
-			return HttpResponse.json<KitsuEpisode[]>(rows.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE));
+			return HttpResponse.json<KitsuEpisode[]>(
+				rows.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE).filter((r) => r.number !== bare)
+			);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
@@ -375,6 +380,12 @@ for (const on of [false, true]) {
 				expect([...asked]).toEqual(before);
 			}
 		);
+
+		it('jumps past a page of the list that lacks an episode', async () => {
+			await open(on, { listed: seq(1, 130), bare: 15 });
+			await jump('100');
+			expect(tiles()).toEqual(seq(97, 108));
+		});
 
 		it('goes back to the list from a page past its end, with nothing counting it', async () => {
 			setUrl(`/anime/${KITSU_ID}`, { page: '50' });
