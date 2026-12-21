@@ -13,7 +13,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, unmount, type ComponentProps } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { confirmProps } from './download-confirm-props.svelte';
@@ -33,6 +33,7 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	confirmProps.open = true;
 	confirmProps.countPending = false;
+	confirmProps.countUnchecked = false;
 	confirmProps.availableEpisodes = COUNT;
 	confirmProps.defaultDir = '/dl';
 	confirmProps.quality = 'best';
@@ -112,8 +113,11 @@ async function openDialog(announced: number | null, showThisEpisode = false) {
 			get countPending() {
 				return confirmProps.countPending;
 			},
+			get countUnchecked() {
+				return confirmProps.countUnchecked;
+			},
 			onClose: () => (confirmProps.open = false)
-		}
+		} as ComponentProps<typeof DownloadConfirm>
 	});
 	await until(() => button(m.download_mode_range()) !== null, 'the dialog');
 }
@@ -423,6 +427,22 @@ describe('download dialog — why All is off', () => {
 		await until(() => allTip() !== m.download_range_checking(), 'the check to be in');
 		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('true');
 		expect(allTip()).toBe(m.download_disabled_all_tooltip());
+	});
+
+	it.each([
+		['the show page', false],
+		['the player', true]
+	])('says it could not check, once the check failed, on %s', async (_page, showThisEpisode) => {
+		confirmProps.availableEpisodes = null;
+		confirmProps.countPending = true;
+		confirmProps.countUnchecked = true;
+		await openDialog(null, showThisEpisode);
+		// While it is asked again, it is checking.
+		expect(allTip()).toBe(m.download_range_checking());
+		confirmProps.countPending = false;
+		await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+		expect(allTip()).toBe(m.download_range_unchecked());
+		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('true');
 	});
 
 	it('has no tooltip once the check brings a count', async () => {

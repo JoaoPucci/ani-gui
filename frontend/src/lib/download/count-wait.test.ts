@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { countStillOut, namesNothingYet } from './count-wait';
+import * as countWait from './count-wait';
+
+const { countStillOut, namesNothingYet } = countWait;
+const { allOffReason, checkCouldNotTell } = countWait as unknown as {
+	allOffReason: (dialog: {
+		countPending: boolean;
+		countAwaited: boolean;
+		countUnchecked: boolean;
+	}) => 'checking' | 'unchecked' | 'uncounted';
+	checkCouldNotTell: (check: { settled: boolean; listed: boolean | null }) => boolean;
+};
 
 describe('countStillOut', () => {
 	const landed = { landed: true, failed: false, loading: false };
@@ -71,5 +81,42 @@ describe('namesNothingYet', () => {
 				expect(namesNothingYet({ ...checked, mode: 'all' })).toBe(s.countAwaited && !counted);
 			})
 		);
+	});
+});
+
+describe('checkCouldNotTell', () => {
+	it('is a check that is over and gave no verdict on the show', () => {
+		expect(checkCouldNotTell({ settled: true, listed: null })).toBe(true);
+		expect(checkCouldNotTell({ settled: false, listed: null })).toBe(false);
+	});
+
+	it('is never one that gave a verdict', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), (settled, listed) => {
+				expect(checkCouldNotTell({ settled, listed })).toBe(false);
+			})
+		);
+	});
+});
+
+describe('allOffReason', () => {
+	const state = fc.record({
+		countPending: fc.boolean(),
+		countAwaited: fc.boolean(),
+		countUnchecked: fc.boolean()
+	});
+
+	it('says it is checking while a count can still come, whatever failed before', () => {
+		fc.assert(
+			fc.property(state, (s) => {
+				expect(allOffReason(s) === 'checking').toBe(s.countPending || s.countAwaited);
+			})
+		);
+	});
+
+	it('tells a check that failed from a show without a count', () => {
+		const over = { countPending: false, countAwaited: false };
+		expect(allOffReason({ ...over, countUnchecked: true })).toBe('unchecked');
+		expect(allOffReason({ ...over, countUnchecked: false })).toBe('uncounted');
 	});
 });

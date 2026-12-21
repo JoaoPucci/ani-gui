@@ -460,6 +460,62 @@ describe("the show page's download dialog, with a count that can still grow", ()
 	});
 });
 
+/** The two ways a check says nothing of a show: it failed, or it was
+ *  answered with no verdict. */
+const saidNothing: [string, () => HttpResponse<AvailabilityResponse> | HttpResponse<never>][] = [
+	['failed', () => errorAnswer(503)],
+	[
+		'came to no verdict',
+		() =>
+			HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({ available: false, episode_count: null, unsettled: 'unanswered' })
+			)
+	]
+];
+
+for (const on of [false, true]) {
+	describe(`the show page's download dialog, whose check said nothing, with the switch ${on ? 'on' : 'off'}`, () => {
+		it.each(saidNothing)('says All could not be checked once the check %s', async (how, answer) => {
+			// The check that would count the show did not, so the dialog does
+			// not say All is off for the show.
+			switchState(on, `said-nothing-${how}`);
+			serve(on, null);
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+				http.post(`${API_BASE}/api/availability`, () => answer())
+			);
+			await openUncounted();
+			await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+			expect(allTip()).toBe(m.download_range_unchecked());
+			// The first ten can still be asked for.
+			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+		});
+
+		it('says so once the check of the audio the Settings name failed', async () => {
+			// The subtitles were counted; the dub could not be.
+			switchState(on, 'recheck-failed');
+			const show = serve(on, null);
+			let failDub!: () => void;
+			const dubFails = new Promise<void>((r) => (failDub = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+					const body = (await request.json()) as { mode?: string };
+					if (body.mode !== 'dub')
+						return HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(on, SUB_COUNT));
+					show.seen.dubAsked = true;
+					await dubFails;
+					return errorAnswer(503);
+				})
+			);
+			await openThenTurn(show);
+			expect(allTip()).toBe(m.download_range_checking());
+			failDub();
+			await until(() => range().join('-') === '1-10', 'the opening range');
+			expect(allTip()).toBe(m.download_range_unchecked());
+		});
+	});
+}
+
 for (const on of [false, true]) {
 	describe(`the show page's download dialog, checked again, with the switch ${on ? 'on' : 'off'}`, () => {
 		it('says All is checking and asks for one range, once the check is in without a count', async () => {
