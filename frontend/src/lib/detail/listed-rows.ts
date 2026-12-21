@@ -15,7 +15,14 @@ export interface ReadList {
 	/** Episodes to a page of the grid, and rows to one of Kitsu's. */
 	pageSize: number;
 	kitsuPageSize: number;
+	/** The episode whose tile stands for episode `n`: `n` itself, unless a
+	 *  file holds it with the ones before it. */
+	tileOf?: (n: number) => number;
 }
+
+/** The page of the grid that holds episode `n`'s tile. */
+export const pageOf = ({ pageSize, tileOf }: Pick<ReadList, 'pageSize' | 'tileOf'>, n: number) =>
+	Math.ceil((tileOf?.(n) ?? n) / pageSize);
 
 /** The whole episodes of `rows`, in order. */
 export function wholeNumbers(rows: readonly ListedRow[]): number[] {
@@ -46,24 +53,24 @@ export function rowsMissed<E extends ListedRow>(
 /** Whether the list was read as far as page `page`'s episodes can stand
  *  in it, and holds none of them in what was read. One not read from its
  *  start may hold them earlier, behind a gap as wide as a page of it. */
-export function nothingOn({ read, pageSize, kitsuPageSize }: ReadList, page: number): boolean {
-	const isOn = (n: number) => Math.ceil(n / pageSize) === page;
+export function nothingOn(list: ReadList, page: number): boolean {
+	const { read, pageSize, kitsuPageSize } = list;
 	return (
 		kitsuPagesForUiPage(page, pageSize, kitsuPageSize).every((p) => read.has(p)) &&
-		!wholeNumbers([...read.values()].flat()).some(isOn)
+		!wholeNumbers([...read.values()].flat()).some((n) => pageOf(list, n) === page)
 	);
 }
 
 /** The last episode listed before page `page` and the first one after
- *  it, when the list goes over that page with nothing on it. Read from
- *  pages of the list that follow each other: what lies between others
- *  is not known. */
-export function gapOver({ read, pageSize }: ReadList, page: number): [number, number] | null {
-	const [first, last] = [(page - 1) * pageSize + 1, page * pageSize];
+ *  it, by their tiles, when the list goes over that page with nothing on
+ *  it. Read from pages of the list that follow each other: what lies
+ *  between others is not known. */
+export function gapOver(list: ReadList, page: number): [number, number] | null {
+	const { read, tileOf = (n) => n } = list;
 	for (const [at, rows] of read) {
-		const run = wholeNumbers([...rows, ...(read.get(at + 1) ?? [])]);
-		const after = run.findIndex((n) => n >= first);
-		if (after > 0 && run[after] > last) return [run[after - 1], run[after]];
+		const run = wholeNumbers([...rows, ...(read.get(at + 1) ?? [])]).map(tileOf);
+		const after = run.findIndex((n) => pageOf(list, n) >= page);
+		if (after > 0 && pageOf(list, run[after]) > page) return [run[after - 1], run[after]];
 	}
 	return null;
 }

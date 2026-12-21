@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { lastListedOut, lastOut, pageOf, short, type PagerList } from './listed-reach';
+import { lastListedOut, lastOut, short, type PagerList } from './listed-reach';
+import { pageOf } from './listed-rows';
 
 const list = (listed: number[], more: Partial<PagerList> = {}): PagerList => ({
 	read: new Map([[1, listed.map((number) => ({ number, relative_number: null }))]]),

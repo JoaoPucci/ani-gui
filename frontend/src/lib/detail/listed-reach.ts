@@ -13,14 +13,7 @@ export interface PagerList extends ReadList {
 	cap: number | null;
 	/** The last episode known to be out, null for a show that is over. */
 	out: number | null;
-	/** The episode whose tile stands for episode `n`: `n` itself, unless a
-	 *  file holds it with the ones before it. */
-	tileOf?: (n: number) => number;
 }
-
-/** The page of the grid that holds episode `n`'s tile. */
-export const pageOf = ({ pageSize, tileOf }: PagerList, n: number) =>
-	Math.ceil((tileOf?.(n) ?? n) / pageSize);
 
 /** Whether the list ends on the grid's first page as far as that page
  *  says, with nothing counting it. */
@@ -35,12 +28,11 @@ export function lastOut(list: PagerList): number {
 }
 
 /** The last episode listed that takes the grid on, 0 for none. A list
- *  without episode 1 that holds no more than the count is numbered on
- *  from an earlier season: its episodes are the ones the count draws from
- *  1. */
+ *  that starts past the count is numbered on from an earlier season: its
+ *  episodes are the ones the count draws from 1. */
 export function lastListedOut(list: PagerList): number {
-	const all = wholeNumbers([...list.read.values()].flat());
 	const starts = wholeNumbers(list.read.get(1) ?? [])[0] ?? 1;
-	if (starts > 1 && Math.max(...all) - starts < (list.cap ?? 0)) return 0;
+	if (list.cap && starts > list.cap) return 0;
+	const all = wholeNumbers([...list.read.values()].flat());
 	return Math.max(0, ...all.filter((n) => n <= lastOut(list)));
 }

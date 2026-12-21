@@ -110,7 +110,7 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
-	import { rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -1030,13 +1030,15 @@
 		});
 	}
 
+	/** The page a jump to episode `n` turns to: that of the tile that stands
+	 *  for it, a joined file's first, or the last one there is before it. */
+	const pageToJumpTo = (n: number) => jumpPage(pagerList, pageOf(pagerList, n));
+
 	function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
 		if (Number.isNaN(n) || n < 1) return;
-		// The page of the tile that stands for the episode: a joined
-		// file's first.
-		const target = Math.ceil(tileOf(n, offered) / UI_PAGE_SIZE);
+		const target = pageToJumpTo(n);
 		// Set highlightEp first so the effect that watches it picks up the
 		// target. If the page changes, the effect re-runs once the new
 		// `episodes` array lands; if we're already on the right page, the
@@ -1045,7 +1047,7 @@
 		// Only an answer still out can move the episode's tile.
 		jumpAim = availabilitySettled ? null : { episode: n, page: target };
 		jumpAimKey = rowKey;
-		gotoPage(jumpPage(pagerList, target));
+		gotoPage(target);
 		jumpInput = '';
 	}
 
@@ -1075,7 +1077,9 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const key = rowKey;
-		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
+		// A page of Kitsu's list landing moves the pages there are, and is
+		// no answer to follow.
+		const tilePage = untrack(() => pageToJumpTo(aim.episode));
 		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
 		untrack(() => {
@@ -1094,7 +1098,7 @@
 				settled
 			});
 			jumpAimKey = next.aimKey;
-			if (next.turnTo !== null) gotoPage(jumpPage(pagerList, next.turnTo), 'asked');
+			if (next.turnTo !== null) gotoPage(next.turnTo, 'asked');
 			if (next.aim !== aim) jumpAim = next.aim;
 		});
 	});

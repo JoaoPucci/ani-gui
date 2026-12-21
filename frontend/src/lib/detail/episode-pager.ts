@@ -11,8 +11,8 @@
  * asked for.
  */
 
-import { lastListedOut, lastOut, pageOf, short, type PagerList } from './listed-reach';
-import { gapOver, nothingOn } from './listed-rows';
+import { lastListedOut, lastOut, short, type PagerList } from './listed-reach';
+import { gapOver, nothingOn, pageOf } from './listed-rows';
 
 export { lastListedOut, type PagerList };
 
@@ -57,7 +57,8 @@ export function pageAfter(list: PagerList, from: number, full: boolean): number 
 	return episodePages(list) === null && full && !nothingOn(list, to) ? to : null;
 }
 
-/** The page before `from`, null for the first. */
+/** The page before `from`, null for the first. From past the end, the
+ *  last one there is. */
 export function pageBefore(list: PagerList, from: number): number | null {
-	return from <= 1 ? null : Math.max(1, turn(list, from, -1));
+	return from <= 1 ? null : jumpPage(list, Math.max(1, turn(list, from, -1)));
 }
