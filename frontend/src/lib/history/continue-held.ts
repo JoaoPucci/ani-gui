@@ -109,8 +109,9 @@ export function backAfterCheck(answer: HeldAnswer, episode: number): boolean {
 }
 
 export interface CheckHeldDeps {
-	/** The show checked again, past what is kept. */
-	ask: () => Promise<HeldAnswer>;
+	/** The show checked again, past what is kept. `signal` stops a check
+	 *  given up past its bound. */
+	ask: (signal: AbortSignal) => Promise<HeldAnswer>;
 	/** What the check said, kept as any check's answer is. */
 	record: (answer: HeldAnswer) => void;
 	/** Plays the card, as a click on one that can be played does. */

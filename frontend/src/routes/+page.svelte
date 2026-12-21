@@ -1477,11 +1477,11 @@
 		const here = navigationClaims.claim();
 		const mode = modeOf(match.id) ?? 'sub';
 		void checkHeldAgain(episode, {
-			ask: () =>
+			ask: (signal) =>
 				makeFetchAvailability(checkAvailability, { background: false, bypassCache: true })(
 					match,
 					mode === 'dub' ? 'dub' : 'sub',
-					pageReads.signal
+					AbortSignal.any([pageReads.signal, signal])
 				),
 			record: (answer) => {
 				keepOffer(match.id, answer);

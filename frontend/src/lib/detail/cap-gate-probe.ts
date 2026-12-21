@@ -2,6 +2,7 @@ import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
 import type { VersionInfo } from '$lib/api';
 import type { OfferSpan, PageAvailability } from '$lib/availability/offer';
 import type { OfferedEpisodes } from '$lib/availability/episode-offer';
+import { checkInTime } from '$lib/availability/check-in-time';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
 import { verdictFor } from './cap-gate-verdict';
 import { settleThrown, triedOutcomes, type SettleOutcome } from './cap-gate-settle';
@@ -152,7 +153,9 @@ export interface CapGateProbeDeps {
 	/** Ask the provider about THIS SHOW, skipping the cached row. Answers
 	 *  with the whole fresh row; null when it could not answer at all.
 	 *  Takes no episode: the question is show-level. `signal` is the
-	 *  recheck's own run, which `supersede` ends. */
+	 *  recheck's own run, which `supersede` ends, and so does its bound
+	 *  ($lib/availability/check-in-time): a recheck given up is one that
+	 *  could not answer. */
 	probe: (signal?: AbortSignal) => Promise<CapGateAnswer | null>;
 	/** What the answer will be about — read when the click goes out and
 	 *  again when it lands. Everything that changes the meaning of a
@@ -236,7 +239,7 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 			}
 			const mine = {
 				context: asked,
-				answer: probed.finally(() => {
+				answer: checkInTime(probed, own.end).finally(() => {
 					// Only its own: a lookup superseded and replaced must
 					// not clear the one that replaced it.
 					if (pending === mine) pending = null;
