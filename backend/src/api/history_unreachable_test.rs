@@ -224,3 +224,49 @@ fn a_card_play_with_the_history_out_of_reach_records_nothing_over_the_line() {
         assert!(!kept(play(None)), "{}", case.name);
     }
 }
+
+/// A clear whose history write fails keeps what the rows left in the
+/// cache: the clear is reported failed, so nothing of it may be done.
+/// The write is refused by a folder at the sidecar's name, on every
+/// system, and, where folders carry permissions, by a state folder the
+/// app may not write: a drive's mount point with the drive away, which
+/// reads as a profile with no history yet.
+#[tokio::test]
+async fn a_clear_whose_write_fails_keeps_the_cache() {
+    let td = TempDir::new().expect("tempdir");
+    let mut cases = vec![("a folder at the sidecar's name", td.path().join("refused"))];
+    std::fs::create_dir_all(cases[0].1.join("history.new").join("inside")).expect("the folder");
+    #[cfg(unix)]
+    cases.push((
+        "a state folder the app may not write",
+        td.path().join("mount"),
+    ));
+    for (name, dir) in cases {
+        let mut state = test_app_state(&td);
+        std::fs::create_dir_all(&dir).expect("the state folder");
+        state.history_path = dir.join("history");
+        if name.starts_with("a folder") {
+            std::fs::write(&state.history_path, KEPT).expect("the rows");
+        }
+        crate::commands::kitsu::allmanga_kitsu_put(&state, "hianime:another-show-12", "12")
+            .expect("a mapping");
+        #[cfg(unix)]
+        if !name.starts_with("a folder") {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("shut");
+            if std::fs::write(dir.join("probe"), "").is_ok() {
+                // A user every folder lets in (root): nothing to see.
+                continue;
+            }
+        }
+        let kept = state.clone();
+        let (status, body) = ask(state, "DELETE", "/api/history", "").await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{name}: {body}");
+        assert_eq!(
+            crate::commands::kitsu::allmanga_kitsu_get(&kept, "hianime:another-show-12")
+                .expect("the cache"),
+            Some("12".to_string()),
+            "{name}"
+        );
+    }
+}
