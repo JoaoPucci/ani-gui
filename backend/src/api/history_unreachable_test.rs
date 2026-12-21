@@ -191,3 +191,36 @@ async fn a_play_recorded_once_it_is_back_joins_the_rows() {
         );
     }
 }
+
+/// The drive the history is on goes away while a card's session plays:
+/// what the line records is not known, so the play is treated as one
+/// over another show's line — it records nothing, and the renderer sends
+/// no tracker for it. A play from a show's own page asks no line.
+#[test]
+fn a_card_play_with_the_history_out_of_reach_records_nothing_over_the_line() {
+    let play = |card: Option<&str>| -> play_inner::PlayArgs {
+        serde_json::from_value(serde_json::json!({
+            "title": "Black Clover", "episode": "4", "mode": "sub",
+            "kitsu_id": "13209", "card_row": card,
+        }))
+        .expect("args")
+    };
+    const LINE: &str = "hianime:black-clover-949";
+    for case in cases::all("history") {
+        let td = TempDir::new().expect("tempdir");
+        let mut state = test_app_state(&td);
+        state.history_path = case.app.join("history");
+        std::fs::write(
+            &state.history_path,
+            format!("3\t{LINE}\tBlack Clover\tkitsu:13209\n"),
+        )
+        .expect("the line");
+        let kept = |args| crate::commands::guess_guard::line_kept(&state, &args, LINE);
+        assert!(!kept(play(Some(LINE))), "in reach, the line's own show");
+        if !case.out_of_reach() {
+            continue;
+        }
+        assert!(kept(play(Some(LINE))), "{}", case.name);
+        assert!(!kept(play(None)), "{}", case.name);
+    }
+}
