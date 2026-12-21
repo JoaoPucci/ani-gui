@@ -254,6 +254,7 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
+	import { holdBox } from '$lib/detail/jump-box';
 	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -2618,8 +2619,13 @@
 
 	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
+		if (!jumpBox) return;
 		const n = askedEpisode(jumpInput);
+		let boxTakes = () => jumpBox?.reportValidity() ?? false;
 		if (n !== null && n > lastSeen) {
+			// An earlier jump's aim gives in to this one.
+			jumpAim = null;
+			boxTakes = holdBox(jumpBox);
 			jumpLooking = true;
 			await jumpLook.find(n);
 			jumpLooking = false;
@@ -2627,7 +2633,7 @@
 		}
 		// The box's own limits, by what is known now: the browser says which.
 		// Its text is still the number looked for, as typing drops the look.
-		if (!jumpBox?.reportValidity() || n === null) return;
+		if (!boxTakes() || n === null) return;
 		// The page of the card that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
