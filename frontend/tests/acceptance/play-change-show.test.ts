@@ -1137,6 +1137,49 @@ describe('switching to the pick', () => {
 		expect(storedAudio(RIGHT)).toBe('dub');
 	});
 
+	describe('before the settings arrive, the default Dub', () => {
+		let answer: () => void;
+		beforeEach(() => {
+			const opened = new Promise<void>((resolve) => (answer = resolve));
+			server.use(
+				http.get(`${API_BASE}/api/settings`, async () => {
+					await opened;
+					return HttpResponse.json<Config>(appConfig('dub'));
+				})
+			);
+		});
+
+		async function switchNow() {
+			await openPlayer();
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		}
+
+		it('waits for them, claiming no audio for the pick, and switches in Dub', async () => {
+			await switchNow();
+			await until(() => target.ownerDocument.querySelector('.band') !== null, 'the band');
+			await fetches.settled('the switch to settle', { except: (f) => f.path === '/api/settings' });
+			expect(pickPlay()).toBeUndefined();
+			expect(storedAudio(RIGHT)).toBeUndefined();
+			answer();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('dub');
+			expect(storedAudio(RIGHT)).toBeUndefined();
+		});
+
+		it('switches at once in the audio the show watched has of its own, which the pick takes', async () => {
+			rememberAudio(GUESS, 'dub');
+			await switchNow();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('dub');
+			expect(storedAudio(RIGHT)).toBe('dub');
+			answer();
+			await pageSettled();
+		});
+	});
+
 	it('switches in the audio watched in when the choice cannot be kept, claiming none', async () => {
 		rememberAudio(GUESS, 'dub');
 		// The audio choices' storage refuses the write; the rest of the

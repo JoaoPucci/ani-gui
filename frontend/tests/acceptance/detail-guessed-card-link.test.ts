@@ -17,7 +17,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
-import { homeHandlers, kitsuRef } from './home-handlers';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { watchPageFetches, type PageFetch } from './page-fetches';
 import { groupMembers } from '../../src/test/link-rules-fake';
 import type { LinkGroupRequest } from '../../src/lib/api';
@@ -53,6 +53,7 @@ import { savePosition } from '../../src/lib/play/watch-position';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
+	Config,
 	HistoryEntry,
 	HistoryNumber,
 	HistoryRowByKitsu,
@@ -796,6 +797,37 @@ describe('a show page on screen when a link answers elsewhere', () => {
 });
 
 describe('the audio a correction from the show page carries', () => {
+	it('is the shown show’s own before the settings have arrived', async () => {
+		rememberAudio(GUESS, 'dub');
+		let answer!: () => void;
+		const opened = new Promise<void>((resolve) => (answer = resolve));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await opened;
+				return HttpResponse.json<Config>(appConfig());
+			})
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await pressChange();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const row = () =>
+			Array.from(target.querySelectorAll('dialog li button')).find((b) =>
+				/^Black Clover\s+2017\b/.test((b.textContent ?? '').trim())
+			) as HTMLButtonElement | undefined;
+		await until(() => row() !== undefined, 'the right show among the candidates');
+		row()!.click();
+		await until(
+			() => button(m.detail_link_confirm_button())?.disabled === false,
+			'the Link button'
+		);
+		button(m.detail_link_confirm_button())!.click();
+		await until(() => linkCalls.length === 1, 'the link');
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the page of the right show');
+		expect(storedAudio(RIGHT)).toBe('dub');
+		answer();
+	});
+
 	it('is the shown show’s, even when the link answers on another show’s page', async () => {
 		rememberAudio(GUESS, 'dub');
 		rememberAudio('777', 'sub');

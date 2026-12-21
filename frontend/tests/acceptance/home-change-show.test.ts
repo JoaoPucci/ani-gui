@@ -17,7 +17,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
-import { homeHandlers, kitsuRef } from './home-handlers';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
 import { watchPageFetches, type PageFetch } from './page-fetches';
 import { forgetNavigationListeners, startNavigation } from './navigation';
@@ -49,6 +49,7 @@ import type {
 	AiringStatus,
 	AvailabilityResponse,
 	CardLine,
+	Config,
 	KitsuAnimeRef,
 	LinkCandidate,
 	LinkOutcome,
@@ -397,6 +398,29 @@ describe("a guessed Continue card's pill", () => {
 		await until(() => backend.linkCalls.length > linked, 'the second link');
 		await settle();
 		expect(storedAudio(JOJO_RIGHT)).toBe('dub');
+	});
+
+	it('carries the card’s own audio before the settings have arrived', async () => {
+		rememberAudio(BC_GUESS, 'dub');
+		let answer!: () => void;
+		const opened = new Promise<void>((resolve) => (answer = resolve));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await opened;
+				return HttpResponse.json<Config>(appConfig());
+			})
+		);
+		await openHome((f) => f.path === '/api/settings');
+		pill(BC_CARD)!.click();
+		await until(() => dialog()?.open === true, 'the picker');
+		await pickAndLink(BC_RIGHT_TITLE);
+		await until(
+			() => toastWith(m.detail_link_done_toast({ title: BC_RIGHT_TITLE })) !== undefined,
+			'the notice'
+		);
+		expect(storedAudio(BC_RIGHT)).toBe('dub');
+		answer();
+		await settle();
 	});
 
 	it('links only the JoJo card, and the 2012 row comes out as a card of its own', async () => {
