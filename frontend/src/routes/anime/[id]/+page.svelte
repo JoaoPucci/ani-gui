@@ -30,7 +30,7 @@
 	import { stripReads } from '$lib/watch-order/strip-reads';
 	import { watchOrderSources } from '$lib/watch-order/sources';
 	import { numeral } from '$lib/watch-order/meta';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -114,6 +114,7 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
+	import { JumpLook } from '$lib/detail/jump-look';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -943,7 +944,14 @@
 	const countAwaited = $derived(!availabilityResolved && !availabilitySettled && !lookupGivenUp);
 	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
 	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
-	onDestroy(() => beyondReads.end());
+	// A jump looks for an episode past the ones known first
+	// ($lib/detail/jump-look).
+	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
+	let jumpBox = $state<HTMLInputElement | null>(null);
+	onDestroy(() => {
+		beyondReads.end();
+		jumpLook.end();
+	});
 	$effect(() => {
 		if (beyondPage !== null) untrack(() => beyondReads.again());
 	});
@@ -958,6 +966,7 @@
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		beyondReads.end();
+		jumpLook.end();
 		await fetchEpisodePage(p, {
 			uiPageSize: UI_PAGE_SIZE,
 			kitsuPageSize: KITSU_PAGE_SIZE,
@@ -1046,10 +1055,15 @@
 		});
 	}
 
-	function jumpToEpisode(event: SubmitEvent) {
+	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
-		if (Number.isNaN(n) || n < 1) return;
+		if (n > lastSeen) {
+			await jumpLook.find(n);
+			await tick();
+		}
+		// The box's own limits, by what is known now: the browser says which.
+		if (!jumpBox?.reportValidity() || Number.isNaN(n)) return;
 		// The page of the tile that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
@@ -2860,13 +2874,14 @@
 
 							{#if pagerThere}
 								<div class="ep-toolbar-right">
-									<form class="ep-jump" onsubmit={jumpToEpisode}>
+									<form class="ep-jump" novalidate onsubmit={jumpToEpisode}>
 										<span class="ep-jump-key" aria-hidden="true"
 											>{m.detail_episodes_jump_label()}</span
 										>
 										<span class="ep-jump-pill">
 											<input
 												class="jump-input"
+												bind:this={jumpBox}
 												type="number"
 												min="1"
 												max={jumpMax}

@@ -254,6 +254,7 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
+	import { JumpLook } from '$lib/detail/jump-look';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
@@ -2447,7 +2448,14 @@
 	);
 	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
 	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
-	onDestroy(() => beyondReads.end());
+	// A jump looks for an episode past the ones known first
+	// ($lib/detail/jump-look).
+	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
+	let jumpBox = $state<HTMLInputElement | null>(null);
+	onDestroy(() => {
+		beyondReads.end();
+		jumpLook.end();
+	});
 	$effect(() => {
 		if (beyondPage !== null) untrack(() => beyondReads.again());
 	});
@@ -2463,6 +2471,7 @@
 		// A show left meanwhile answers nothing here, not even a failure.
 		const reads = showReads;
 		beyondReads.end();
+		jumpLook.end();
 		episodesLoading = true;
 		try {
 			const start = (page - 1) * UI_PAGE_SIZE + 1;
@@ -2598,10 +2607,15 @@
 		if (to !== null) gotoPage(to);
 	}
 
-	function jumpToEpisode(event: SubmitEvent) {
+	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
-		if (Number.isNaN(n) || n < 1) return;
+		if (n > lastSeen) {
+			await jumpLook.find(n);
+			await tick();
+		}
+		// The box's own limits, by what is known now: the browser says which.
+		if (!jumpBox?.reportValidity() || Number.isNaN(n)) return;
 		// The page of the card that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
@@ -5862,11 +5876,12 @@
 
 					{#if nextPage !== null || episodesPage > 1}
 						<div class="ep-toolbar-right">
-							<form class="ep-jump" onsubmit={jumpToEpisode}>
+							<form class="ep-jump" novalidate onsubmit={jumpToEpisode}>
 								<span class="ep-jump-key" aria-hidden="true">{m.play_episodes_jump_label()}</span>
 								<span class="ep-jump-pill">
 									<input
 										class="jump-input"
+										bind:this={jumpBox}
 										type="number"
 										min="1"
 										max={jumpMax}
