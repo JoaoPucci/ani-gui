@@ -203,8 +203,7 @@
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';
 		if (mode === 'all') {
-			const last = maxEpisode ?? Math.floor(Number(endEp));
-			return `1-${Math.max(1, last)}`;
+			return `1-${Math.max(1, maxEpisode ?? 1)}`;
 		}
 		// range — clamp end to the rangeMax so the unknown-count case
 		// can't ask the provider for episodes 1-200.
@@ -241,6 +240,9 @@
 	const pastCap = $derived(countAwaited && !asking && waitsOnCount(rangeInput));
 	const waiting = $derived(asking || pastCap);
 	const rangeError = $derived(waiting ? null : rangeErrorFor(rangeInput));
+	// All chosen for a count the show no longer has: there is no last
+	// episode to name, the hint points to Range, and nothing starts.
+	const allUncounted = $derived(mode === 'all' && !maxEpisode);
 	const startInvalid = $derived(
 		mode === 'range' &&
 			!waiting &&
@@ -276,7 +278,7 @@
 	}
 
 	function confirm() {
-		if (!args || !dir.trim() || waiting) return;
+		if (!args || !dir.trim() || waiting || allUncounted) return;
 		// Build the episode arg as either "5" or "5-12" — the backend
 		// accepts both and loops a range sequentially.
 		startDownload({
@@ -572,7 +574,7 @@
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={busy || waiting || !dir.trim() || rangeError !== null}
+					disabled={busy || waiting || allUncounted || !dir.trim() || rangeError !== null}
 					aria-busy={waiting ? 'true' : undefined}
 				>
 					{busy ? m.download_button_confirming() : m.download_button_confirm()}
