@@ -61,6 +61,7 @@ import type {
 	AiringStatus,
 	AvailabilityResponse,
 	HistoryEntry,
+	LinkCandidate,
 	HistoryNumber,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
@@ -902,6 +903,30 @@ describe('Change, while the episode the picker names is asked for', () => {
 			expect(changeBusy()).toBe(false);
 		});
 	}
+
+	it('is not busy once the picker was closed, though its candidates are still on their way', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.post(`${API_BASE}/api/history/link-candidates`, async () => {
+				await held;
+				return HttpResponse.json<LinkCandidate[]>([]);
+			})
+		);
+		try {
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			(document.activeElement ?? document.body).dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+			);
+			await until(() => target.querySelector('dialog') === null, 'the picker to close');
+			expect(changeBusy()).toBe(false);
+		} finally {
+			release();
+		}
+	});
 });
 
 describe('the picker while its episode is asked again', () => {

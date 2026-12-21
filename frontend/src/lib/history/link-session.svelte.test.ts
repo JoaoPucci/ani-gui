@@ -298,6 +298,51 @@ describe('the episode the picker names', () => {
 		expect(s.open).toBe(false);
 	});
 
+	describe('to the press that waits for it', () => {
+		// The surface shows its control busy from the press until `opened`.
+		type Start = (episode?: number | null, opened?: () => void) => Promise<void>;
+		/** A session on the guessed card's page, whose next opening waits
+		 *  until `release`. */
+		async function waiting(over: Partial<LinkSessionDeps> = {}) {
+			let release: () => void = () => {};
+			const held = new Promise<void>((r) => (release = r));
+			let mode = 'sub';
+			const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+				if (asks.some((a) => a.mode === 'dub')) await held;
+				return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+			});
+			const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }), ...over }).deps);
+			await s.arrive(CARD.id, GUESS);
+			mode = 'dub';
+			const start: Start = s.start.bind(s);
+			return { s, start, release };
+		}
+
+		it('says it is open as it opens, its candidates still on their way', async () => {
+			const { s, start, release } = await waiting({ candidates: () => new Promise(() => {}) });
+			const opened = vi.fn(() => expect(s.open).toBe(true));
+			void start(undefined, opened);
+			await Promise.resolve();
+			expect(opened).not.toHaveBeenCalled();
+			release();
+			await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+			expect(s.candidates).toBeNull();
+		});
+
+		it('says so when the opening is given up, or there is nothing to open', async () => {
+			const { s, start, release } = await waiting();
+			const opened = vi.fn();
+			const opening = start(undefined, opened);
+			s.offer = null;
+			release();
+			await opening;
+			expect(s.open).toBe(false);
+			expect(opened).toHaveBeenCalledTimes(1);
+			await start(undefined, opened);
+			expect(opened).toHaveBeenCalledTimes(2);
+		});
+	});
+
 	it("is the backend's answer for the row's Continue, asked with the guessed show and its count", async () => {
 		const steps = vi.fn(
 			async (asks: StepsAsk[]): Promise<Steps[]> =>
