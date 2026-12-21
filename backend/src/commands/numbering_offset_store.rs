@@ -26,8 +26,8 @@ pub(super) fn read_store(history_path: &Path) -> String {
     read_store_checked(history_path).unwrap_or_default()
 }
 
-/// The store's body as it is now; empty when it is missing, an error
-/// when it exists and cannot be read — for a caller that writes what
+/// The store's body as it is now; empty when it was never written, an
+/// error when it is there and cannot be read — for a caller that writes what
 /// it derives from the store, where an empty read would be taken for
 /// a store with no rows.
 ///
@@ -36,10 +36,7 @@ pub(super) fn read_store(history_path: &Path) -> String {
 pub(super) fn read_store_checked(history_path: &Path) -> std::io::Result<String> {
     #[cfg(test)]
     super::read_tap::reading();
-    match std::fs::read_to_string(store_path(history_path)) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        read => read,
-    }
+    Ok(crate::kept_file::read_text(&store_path(history_path))?.unwrap_or_default())
 }
 
 /// The cross-process lock beside the store. A dedicated file rather
@@ -143,14 +140,10 @@ pub(super) fn rewrite_if(
             }
             Err(fs4::TryLockError::Error(e)) => return Err(e),
         }
-        // A missing store is an empty one. Any other read failure ends
-        // the rewrite: a store that exists but cannot be read rewritten
-        // from nothing would lose every show's offset.
-        let body = match std::fs::read_to_string(&path) {
-            Ok(body) => body,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e),
-        };
+        // A store never written is an empty one. Any other read failure
+        // ends the rewrite: a store that is there but cannot be read,
+        // rewritten from nothing, would lose every show's offset.
+        let body = crate::kept_file::read_text(&path)?.unwrap_or_default();
         let mut rows = parse(&body);
         if !change(&mut rows) {
             return Ok(());
