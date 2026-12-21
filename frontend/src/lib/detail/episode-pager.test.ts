@@ -9,6 +9,7 @@ import {
 	pageBefore,
 	type PagerList
 } from './episode-pager';
+import { pageBeyond } from './beyond-page';
 import { rowsMissed } from './listed-rows';
 import { kitsuPagesForUiPage } from './episode-page-fetch';
 
@@ -127,8 +128,8 @@ const listing = fc
 const wholePages = fc.integer({ min: 1, max: 14 }).map((pages) => seq(1, pages * GRID));
 
 /** Walks the grid from page 1 to its end as the page does, reading the
- *  pages of the list each turn reads and, where there is a next page, the
- *  ones it reads ahead. */
+ *  pages of the list each turn reads, where there is a next page the ones
+ *  it reads ahead, and those past them ($lib/detail/beyond-page). */
 function walk(listed: number[], cap: number | null, out: number | null = null) {
 	const pages = new Set<number>();
 	const seen = new Set<number>();
@@ -140,7 +141,9 @@ function walk(listed: number[], cap: number | null, out: number | null = null) {
 		if (total === null || at < total) {
 			kitsuPagesForUiPage(at + 1, GRID, KITSU).forEach((p) => pages.add(p));
 		}
-		const now = list(listed, [...pages], { cap, out });
+		const known = () => list(listed, [...pages], { cap, out });
+		for (let p = pageBeyond(known(), at); p !== null; p = pageBeyond(known(), at)) pages.add(p);
+		const now = known();
 		const shown = new Set([
 			...rowsMissed(now.read, [], at, GRID).map((r) => (r as { number: number }).number),
 			...seq((at - 1) * GRID + 1, Math.min(at * GRID, cap ?? 0))
@@ -204,11 +207,8 @@ describe('the pager (properties)', () => {
 
 	it('reaches every episode listed, whatever the count', () => {
 		fc.assert(
-			fc.property(listing, fc.integer({ min: 1, max: 60 }), (listed, cap) => {
+			fc.property(listing, fc.integer({ min: 1, max: 160 }), (listed, cap) => {
 				fc.pre(listed[0] === 1);
-				// A count that ends the grid where a page of the list ends too
-				// (at 60) leaves nothing read to say the list goes on.
-				fc.pre(cap <= 48);
 				const { seen } = walk(listed, cap);
 				expect(listed.filter((n) => !seen.has(n))).toEqual([]);
 			})
