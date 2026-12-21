@@ -36,6 +36,7 @@ vi.mock('$app/navigation', () => ({
 
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
+import { rememberChoice } from '../../src/lib/versions/version-choice';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 import type {
@@ -44,7 +45,8 @@ import type {
 	Config,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
-	KitsuEpisode
+	KitsuEpisode,
+	VersionInfo
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import type { ShowOffer } from '../../src/lib/availability/offer';
@@ -138,6 +140,9 @@ interface Show {
 	joined?: { first: number; last: number; secs: number }[];
 	/** What the source's answer waits on. */
 	held?: Promise<void>;
+	/** The show's copies. The answer names them with a reading behind it
+	 *  that stays out. */
+	versions?: VersionInfo[];
 }
 
 /** Opens the page and answers it for `show`. Returns the pages of
@@ -145,7 +150,7 @@ interface Show {
 async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
-	const { listed, announced = null, count = null, aired, joined, held } = show;
+	const { listed, announced = null, count = null, aired, joined, held, versions } = show;
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -185,8 +190,13 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 		),
 		http.post(`${API_BASE}/api/availability`, async () => {
 			await held;
-			return HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on, count, joined));
+			return HttpResponse.json<AvailabilityResponse | ShowOffer>(
+				{ ...answer(on, count, joined), ...(versions && { versions, pending: true }) },
+				{ headers: versions ? { 'x-ani-gui-refill': '9' } : {} }
+			);
 		}),
+		http.post(`${API_BASE}/api/refills/wait`, () => new Promise<never>(() => {})),
+		http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 })),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
@@ -350,6 +360,29 @@ for (const on of [false, true]) {
 			expect(tiles()).toEqual(seq(49, 60));
 		});
 
+		it.each([null, 12])(
+			"stays where a jump was held back when the source's answer has %s",
+			async (count) => {
+				let land!: () => void;
+				const held = new Promise<void>((r) => (land = r));
+				const asked = await open(on, { listed: [1, ...seq(3, 130)], count, held });
+				await jump('100');
+				expect(tiles()).toEqual(seq(37, 48));
+				const before = [...asked];
+				land();
+				await pause(400);
+				expect(tiles()).toEqual(seq(37, 48));
+				expect([...asked]).toEqual(before);
+			}
+		);
+
+		it('goes back to the list from a page past its end, with nothing counting it', async () => {
+			setUrl(`/anime/${KITSU_ID}`, { page: '50' });
+			await open(on, { listed: seq(1, 24) });
+			await press(previous());
+			expect(tiles()).toEqual(seq(1, 12));
+		});
+
 		it("names no total the source's count goes past", async () => {
 			await open(on, { listed: seq(1, 12), announced: 12, count: 24 });
 			await press(next());
@@ -359,6 +392,28 @@ for (const on of [false, true]) {
 }
 
 describe("the show page's pager over a file that holds two episodes", () => {
+	it('follows a jump to the tile the copy picked after it has', async () => {
+		rememberChoice(KITSU_ID, 'standard');
+		await open(true, {
+			listed: seq(1, 30),
+			count: 30,
+			joined: [{ first: 12, last: 13, secs: 2868 }],
+			versions: [
+				{ kind: 'uncensored', show_key: 'listing:listed-uncensored-1' },
+				{ kind: 'standard', show_key: 'listing:listed-2' }
+			]
+		});
+		await jump('13');
+		expect(tiles()).toEqual(seq(1, 12));
+		const uncensored = Array.from(target.querySelectorAll<HTMLElement>('[role="radio"]')).find(
+			(e) => e.textContent?.trim() === m.detail_version_uncensored()
+		);
+		uncensored!.click();
+		flushSync();
+		await until(() => tiles().includes(13) && !tiles().includes(1), "episode 13's tile", 1500);
+		expect(tiles()).toEqual(seq(13, 24));
+	});
+
 	it('has no page for the second one alone, with no count known', async () => {
 		const joined = [{ first: 24, last: 25, secs: 2868 }];
 		await open(true, { listed: seq(1, 25), joined });

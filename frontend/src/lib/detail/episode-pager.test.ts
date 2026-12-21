@@ -102,7 +102,10 @@ describe('the arrows', () => {
 
 	it('go back from a page past the end to the last one there is', () => {
 		expect(pageBefore(list(seq(1, 24), [1, 2], { cap: 24 }), 50)).toBe(2);
-		expect(pageBefore(list(seq(1, 24), [1, 2]), 50)).toBe(49);
+		// A page of Kitsu's list that is not full ends it, counted or not.
+		expect(pageBefore(list(seq(1, 24), [1, 2]), 50)).toBe(2);
+		expect(pageBefore(list(seq(1, 24), [30, 31]), 50)).toBe(1);
+		expect(pageBefore(list(seq(1, 80), [1, 2]), 50)).toBe(49);
 	});
 
 	it('take what lies between two pages of the list not read together as there', () => {
@@ -152,6 +155,10 @@ describe('jumpPage', () => {
 		expect([jumpPage(past, 3), jumpPage(past, 42)]).toEqual([3, 4]);
 		expect(jumpPage(list(seq(1, 130), [1, 2]), 9)).toBe(9);
 		expect(jumpPage(list(seq(1, 8), [1]), 9)).toBe(1);
+	});
+
+	it('goes no further than the end of a list read to it', () => {
+		expect(jumpPage(list(seq(1, 30), [1, 2]), 9)).toBe(3);
 	});
 });
 
