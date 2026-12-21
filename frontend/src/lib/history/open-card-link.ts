@@ -19,6 +19,8 @@
  */
 
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { within } from '$lib/within';
+import { CLICK_WAIT_MS } from './resume-waits';
 
 /** What the check answered: still guessed, no longer, or unknown. */
 export type CardCheck = boolean | 'unread';
@@ -118,7 +120,9 @@ export interface FailedResumeDeps {
 }
 
 /** The pick a failed resume offers: for a guess still standing, and
- *  for one whose check could not be read, since the pick checks again;
+ *  for one whose check could not be read, or has not answered
+ *  {@link CLICK_WAIT_MS} later (the resume's loading overlay is up over
+ *  the failure until then), since the pick checks again;
  *  none for a play no guess opened, one whose card line could not be
  *  read (`unread`: the row it played may not be the line), or a card
  *  settled since the cards were read or matched again since the check
@@ -129,7 +133,9 @@ export async function failedResumeGuess(
 	deps: FailedResumeDeps
 ): Promise<FailedGuess | undefined | null> {
 	const line = args.guess && !args.unread ? deps.line(args.row ?? '') : undefined;
-	const standing = line ? await deps.stillGuessed(line.id, args.matchId) : false;
+	const standing = line
+		? await within(CLICK_WAIT_MS, deps.stillGuessed(line.id, args.matchId), 'unread' as const)
+		: false;
 	if (!deps.isCurrent()) return null;
 	return line && standing
 		? { row: line.id, matchId: args.matchId, title: line.title, episode: args.episode }
