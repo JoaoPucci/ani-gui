@@ -3176,6 +3176,7 @@
 	availableEpisodes={downloadTop}
 	showThisEpisode={false}
 	countPending={!playKnown}
+	countAwaited={!availabilitySettled || rawWindowed === null}
 	onClose={() => (downloadModalOpen = false)}
 />
 

@@ -51,11 +51,13 @@
 		 *  unless the count it brings resets the dialog to its opening
 		 *  state. */
 		countPending?: boolean;
-		/** On the player: the check that may bring the show's count is still
-		 *  out. While no count is known the dialog says it is checking,
-		 *  rather than that there is none, and All, or a range past the
-		 *  fallback cap, waits for it. Everything else goes on as it is:
-		 *  the player offers its download before that check is in. */
+		/** Something that may bring the show's count is still out: the check
+		 *  of its episodes on the player, which offers its download before
+		 *  that is in, a source still being read behind that check's answer,
+		 *  or Kitsu's list on the show page. While no count is known the
+		 *  dialog says it is checking, rather than that there is none, and
+		 *  All, or a range past the fallback cap, waits for it. Everything
+		 *  else goes on as it is. */
 		countAwaited?: boolean;
 		onClose: () => void;
 	}
@@ -79,8 +81,8 @@
 	const hasGap = $derived(
 		availableEpisodes != null && announcedEpisode != null && availableEpisodes < announcedEpisode
 	);
-	// Why All is off, while no count is known: the check that may bring
-	// one is still out, or it is in and there is none.
+	// Why All is off, while no count is known: one may still come, or none
+	// can.
 	const allOffWhy = $derived(
 		countPending || countAwaited ? m.download_range_checking() : m.download_disabled_all_tooltip()
 	);
@@ -489,14 +491,12 @@
 									>
 								{/if}
 							</span>
+						{:else if countAwaited}
+							<span class="dl-range-total">{m.download_range_checking()}</span>
 						{:else}
 							<span class="dl-range-total">
 								{m.download_range_max_prefix({ max: rangeMax })}
-								<span class="dl-range-faint"
-									>{countAwaited
-										? ` · ${m.download_range_checking()}`
-										: m.download_range_unknown_suffix()}</span
-								>
+								<span class="dl-range-faint">{m.download_range_unknown_suffix()}</span>
 							</span>
 						{/if}
 					</div>
