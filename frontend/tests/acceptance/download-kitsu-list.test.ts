@@ -223,6 +223,8 @@ for (const on of [false, true]) {
 				[null, 8, 8],
 				[null, 11, 11],
 				[5, 8, 8],
+				[5, 15, 15],
+				[5, 20, 20],
 				[24, 12, 24]
 			])('with %s announced and %d listed, offers %d', async (announced, listed, offered) => {
 				serve({ announced, listed });
@@ -301,17 +303,29 @@ for (const on of [false, true]) {
 			});
 		});
 
-		it('refuses no range of the episode playing for a list that stops short of it', async () => {
-			serve({ announced: null, listed: 8 });
-			await openOnPlayer('10');
+		it('offers as far as the episode playing, for a total and a list that stop short of it', async () => {
+			serve({ announced: 5, listed: 8 });
+			await openOnPlayer('15');
+			await until(() => allCount() === '15', 'All 15');
+		});
+
+		it.each([
+			['10', 8],
+			['15', 8],
+			['15', 0]
+		])('refuses no range of episode %s, playing, with %d listed', async (playing, listed) => {
+			serve({ announced: null, listed });
+			await openOnPlayer(playing);
 			await until(() => allTip() === m.download_range_unchecked(), 'the check to be over');
 			await pause(50);
 			expect(allTip()).toBe(m.download_range_unchecked());
 			dialogButton(m.download_mode_range()).click();
 			const inputs = () => [...dialog()!.querySelectorAll<HTMLInputElement>('input.dl-input-num')];
 			await until(() => inputs()[1]?.value === '10', 'the opening range');
-			inputs()[0].value = '10';
-			inputs()[0].dispatchEvent(new Event('input', { bubbles: true }));
+			for (const el of inputs()) {
+				el.value = playing;
+				el.dispatchEvent(new Event('input', { bubbles: true }));
+			}
 			flushSync();
 			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
 			expect(dialogButton(m.download_button_confirm()).disabled).toBe(false);

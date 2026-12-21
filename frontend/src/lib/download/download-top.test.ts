@@ -47,7 +47,26 @@ describe('downloadTop', () => {
 		const outrun = { ...nothing, rows: first(8), announced: 5, cap: 5 };
 		expect(downloadTop({ ...outrun, airing: aired(8) })).toBe(8);
 		expect(downloadTop({ ...outrun, airing: aired(10) })).toBe(8);
-		expect(downloadTop({ ...outrun, playing: 10 })).toBe(8);
+	});
+
+	it('goes no lower than a list that may go on, for a total it has outrun', () => {
+		const outrun = { ...nothing, announced: 5, cap: 5 };
+		expect(downloadTop({ ...outrun, rows: first(15) })).toBe(15);
+		expect(downloadTop({ ...outrun, rows: first(20) })).toBe(20);
+		expect(downloadTop({ ...outrun, rows: first(20), airing: aired(13) })).toBe(13);
+	});
+
+	it('goes by the total for a list that numbers its episodes on from an earlier season', () => {
+		const later = first(12).map((row) => ({ ...row, number: row.number + 12 }));
+		expect(downloadTop({ ...nothing, rows: later, announced: 12, cap: 12 })).toBe(12);
+	});
+
+	it('goes no lower than the episode playing, once anything counts the show', () => {
+		expect(downloadTop({ ...nothing, announced: 5, cap: 5, playing: 10 })).toBe(10);
+		expect(downloadTop({ ...nothing, rows: first(8), announced: 5, cap: 5, playing: 10 })).toBe(10);
+		expect(downloadTop({ ...nothing, announced: 24, airing: aired(8), playing: 10 })).toBe(10);
+		// But for a source's count, which is what it has in this audio.
+		expect(downloadTop({ ...nothing, playable: 12, playing: 15 })).toBe(12);
 	});
 
 	it('takes no list for whole that stops short of the episode playing', () => {
@@ -72,7 +91,9 @@ describe('downloadTop', () => {
 			fc.property(known, fc.integer({ min: 0, max: 40 }), (k, n) => {
 				const top = downloadTop({ ...k, airing: aired(n) });
 				expect(top).not.toBeNull();
-				expect(top!).toBeLessThanOrEqual(Math.min(n, k.playable ?? n));
+				// The episode playing is out, whatever the schedule says.
+				const out = Math.max(n, k.playing ?? 0);
+				expect(top!).toBeLessThanOrEqual(k.playable === null ? out : Math.min(n, k.playable));
 			})
 		);
 	});
@@ -83,7 +104,34 @@ describe('downloadTop', () => {
 				const airing = n === null ? null : aired(n);
 				const top = downloadTop({ ...k, playable: null, announced: null, airing });
 				if (n === null) expect(top === null || top >= (k.playing ?? 0)).toBe(true);
-				else expect(top).toBe(n);
+				else expect(top).toBe(Math.max(n, k.playing ?? 0));
+			})
+		);
+	});
+
+	it('offers no fewer as the list grows, for an announced total', () => {
+		fc.assert(
+			fc.property(
+				known,
+				count,
+				fc.integer({ min: 1, max: 40 }),
+				fc.nat(19),
+				(k, n, announced, listed) => {
+					const show = { ...k, announced, airing: n === null ? null : aired(n) };
+					const before = downloadTop({ ...show, rows: first(listed) });
+					const after = downloadTop({ ...show, rows: first(listed + 1) });
+					expect(after!).toBeGreaterThanOrEqual(before!);
+				}
+			)
+		);
+	});
+
+	it('never refuses the episode playing for what is announced, listed or aired', () => {
+		fc.assert(
+			fc.property(known, count, fc.integer({ min: 1, max: 40 }), (k, n, playing) => {
+				const airing = n === null ? null : aired(n);
+				const top = downloadTop({ ...k, playable: null, airing, playing });
+				expect(top === null || top >= playing).toBe(true);
 			})
 		);
 	});
