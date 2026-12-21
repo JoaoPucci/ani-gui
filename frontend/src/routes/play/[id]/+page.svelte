@@ -110,6 +110,7 @@
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
 	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { checkCouldNotTell } from '$lib/download/count-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { buildMediaUrl } from '$lib/play/media-url';
 	import { speedRate } from '$lib/play/speed-label';
@@ -6081,6 +6082,7 @@
 	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
 	thisRange={downloadRange}
 	countAwaited={!availabilitySettled}
+	countUnchecked={checkCouldNotTell({ settled: availabilitySettled, listed: warmListed })}
 	onClose={() => (downloadModalOpen = false)}
 />
 

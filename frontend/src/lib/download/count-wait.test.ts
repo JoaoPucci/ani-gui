@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import * as countWait from './count-wait';
-
-const { countStillOut, namesNothingYet } = countWait;
-const { allOffReason, checkCouldNotTell } = countWait as unknown as {
-	allOffReason: (dialog: {
-		countPending: boolean;
-		countAwaited: boolean;
-		countUnchecked: boolean;
-	}) => 'checking' | 'unchecked' | 'uncounted';
-	checkCouldNotTell: (check: { settled: boolean; listed: boolean | null }) => boolean;
-};
+import { allOffReason, checkCouldNotTell, countStillOut, namesNothingYet } from './count-wait';
 
 describe('countStillOut', () => {
 	const landed = { landed: true, failed: false, loading: false };

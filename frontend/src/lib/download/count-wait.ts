@@ -25,6 +25,31 @@ export function countStillOut(page: {
 	return count === null && (!list.landed || (list.failed && list.loading));
 }
 
+/** Whether the check of the show's episodes came to nothing: it is over
+ *  and gave no verdict on the show ($lib/detail/availability-lookup
+ *  `setListed`), as one that failed gives none. A check that found the
+ *  show and could not count its episodes did come to something. */
+export function checkCouldNotTell(check: {
+	/** The check is over, any source read behind it included. */
+	settled: boolean;
+	/** Its verdict on whether the show can be played. */
+	listed: boolean | null;
+}): boolean {
+	return check.settled && check.listed === null;
+}
+
+/** Why All is off while no count is known: one can still come
+ *  (`checking`), the check that would bring it came to nothing
+ *  (`unchecked`), or the show has none (`uncounted`). */
+export function allOffReason(dialog: {
+	countPending: boolean;
+	countAwaited: boolean;
+	countUnchecked: boolean;
+}): 'checking' | 'unchecked' | 'uncounted' {
+	if (dialog.countPending || dialog.countAwaited) return 'checking';
+	return dialog.countUnchecked ? 'unchecked' : 'uncounted';
+}
+
 /** Whether the dialog names nothing yet in the mode it is in: the
  *  episodes it offers are being checked again, Range's opening range is
  *  out, or All has no count and one can still come. "This episode" waits

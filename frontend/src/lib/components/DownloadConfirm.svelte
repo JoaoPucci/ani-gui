@@ -16,7 +16,7 @@
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
-	import { namesNothingYet } from '$lib/download/count-wait';
+	import { allOffReason, namesNothingYet } from '$lib/download/count-wait';
 	import { folderFill } from '$lib/download/folder-fill';
 	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor, waitsOnCount } from '$lib/download/range-error';
@@ -63,6 +63,10 @@
 		 *  last episode known, or past the fallback cap, waits for it too.
 		 *  Everything else goes on as it is. */
 		countAwaited?: boolean;
+		/** The check of the show's episodes came to nothing: it failed, or
+		 *  gave no verdict. With no count known, All then says it could not
+		 *  be checked, rather than that it is off for the show. */
+		countUnchecked?: boolean;
 		onClose: () => void;
 	}
 	let {
@@ -74,6 +78,7 @@
 		thisRange = null,
 		countPending = false,
 		countAwaited = false,
+		countUnchecked = false,
 		onClose
 	}: Props = $props();
 
@@ -85,10 +90,14 @@
 	const hasGap = $derived(
 		availableEpisodes != null && announcedEpisode != null && availableEpisodes < announcedEpisode
 	);
-	// Why All is off, while no count is known: one may still come, or none
-	// can.
+	// Why All is off, while no count is known ($lib/download/count-wait).
+	const ALL_OFF_WORDS = {
+		checking: m.download_range_checking,
+		unchecked: m.download_range_unchecked,
+		uncounted: m.download_disabled_all_tooltip
+	};
 	const allOffWhy = $derived(
-		countPending || countAwaited ? m.download_range_checking() : m.download_disabled_all_tooltip()
+		ALL_OFF_WORDS[allOffReason({ countPending, countAwaited, countUnchecked })]()
 	);
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a

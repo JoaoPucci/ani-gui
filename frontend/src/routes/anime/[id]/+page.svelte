@@ -196,7 +196,7 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
-	import { countStillOut } from '$lib/download/count-wait';
+	import { checkCouldNotTell, countStillOut } from '$lib/download/count-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -3191,6 +3191,7 @@
 	showThisEpisode={false}
 	countPending={!playKnown}
 	countAwaited={downloadCountAwaited}
+	countUnchecked={checkCouldNotTell({ settled: availabilitySettled, listed: warmListed })}
 	onClose={() => (downloadModalOpen = false)}
 />
 
