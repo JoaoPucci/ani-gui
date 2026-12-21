@@ -1088,10 +1088,11 @@
 		return warmResumeEpisode({ showId, episode: ep, mode, version }, args, playStream);
 	}
 
-	/** The settings are in, or could not be read: the row left unwarmed
-	 *  is read again. An audio they turned has its lookup out by then,
-	 *  which reads the row when it answers. */
-	async function warmOnceSettled() {
+	/** The audio is known: the settings are in, or could not be read, or
+	 *  the viewer picked one. The row left unwarmed is read again. An
+	 *  audio that turned has its lookup out by then, which reads the row
+	 *  when it answers. */
+	async function warmOnceAudioKnown() {
 		await tick();
 		if (resumeUnwarmed) resumeRefresh.again();
 		resumeUnwarmed = false;
@@ -1461,7 +1462,7 @@
 							e
 						))
 				)
-				.then(warmOnceSettled)
+				.then(warmOnceAudioKnown)
 		);
 	});
 
@@ -1650,6 +1651,7 @@
 		// What the storage kept: the player reads the show's audio back
 		// from it, so a pick the storage refused changes nothing here.
 		chosenAudio = pickAudio(id, mode);
+		if (chosenAudio !== undefined) void warmOnceAudioKnown();
 	}
 
 	function notify(msg: string) {
@@ -1878,15 +1880,19 @@
 	 *  the resume row being read again. */
 	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
 
+	/** The same for Change, which does not wait for the settings itself: a
+	 *  row left unwarmed until they are in is not right yet either. */
+	const resumeRight = withLookup(resumeRefresh, () => !availabilityResolved || resumeUnwarmed);
+
 	/** Waits, busy, while what Play goes on from is out, for at most a
 	 *  bound; whether the click still belongs to this visit after. */
-	async function resumeRowSettled(): Promise<boolean> {
+	async function resumeRowSettled(known = resumeKnown): Promise<boolean> {
 		// The play claims afresh after the wait, too late to notice a
 		// navigation away started during it.
 		const current = claimVisit();
 		resumeWaiting = true;
 		try {
-			await settledWithin(resumeKnown, RESUME_WAIT_MS, current);
+			await settledWithin(known, RESUME_WAIT_MS, current);
 		} finally {
 			resumeWaiting = false;
 		}
@@ -1907,8 +1913,8 @@
 	function onChangeShow() {
 		return openChangeShow({
 			playKnown: () => playKnown,
-			refreshing: () => resumeRefresh.refreshing(),
-			rowSettled: resumeRowSettled,
+			refreshing: resumeRight.refreshing,
+			rowSettled: () => resumeRowSettled(resumeRight),
 			open: () => {
 				const line = linkSession.offer?.entry;
 				if (line) void linkSession.start(defaultEpisode(resumeEntry ?? line));
