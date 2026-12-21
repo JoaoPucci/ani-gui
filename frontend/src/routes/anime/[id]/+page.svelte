@@ -104,6 +104,7 @@
 	import { GRID_PAGE_SIZE, listedEpisodes } from '$lib/detail/listed-episodes';
 	import {
 		episodePages,
+		jumpPage,
 		lastListedOut,
 		pageAfter,
 		pageBefore,
@@ -850,10 +851,9 @@
 				if (!extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
 				out.push(placeholderEpisode(n));
 			}
-			out.sort(
-				(a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0)
-			);
 		}
+		// The rows read elsewhere in the list are put in their place too.
+		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
 		return out;
 	});
 	// What the pager reads: the pages of Kitsu's list read so far, how far
@@ -867,7 +867,8 @@
 			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
 			: null,
 		pageSize: UI_PAGE_SIZE,
-		kitsuPageSize: KITSU_PAGE_SIZE
+		kitsuPageSize: KITSU_PAGE_SIZE,
+		tileOf: (n) => tileOf(n, offered)
 	});
 	const totalEpisodePages = $derived(episodePages(pagerList));
 	const morePages = $derived(totalEpisodePages !== 1);
@@ -882,11 +883,15 @@
 	// Whole episodes only: the recaps beside them are not in the run.
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
 	const epEnd = $derived(wholeNumbers(episodes ?? []).at(-1) ?? epStart);
-	// The announced total, unless the list goes past it: no total is
-	// named then, as how far the list goes is known only as it is read.
-	const lastEpisodeListed = $derived(lastListedOut(pagerList));
+	// The last episode the page knows of, by the count or by the list. The
+	// announced total is not named once either goes past it: how far the
+	// list goes is known only as it is read.
+	const lastKnown = $derived(Math.max(stripCap ?? 0, lastListedOut(pagerList)));
 	const namedTotal = $derived(
-		detail?.episode_count && lastEpisodeListed <= detail.episode_count ? detail.episode_count : null
+		detail?.episode_count && lastKnown <= detail.episode_count ? detail.episode_count : null
+	);
+	const jumpMax = $derived(
+		detail?.episode_count ? Math.max(detail.episode_count, lastKnown) : 9999
 	);
 	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
@@ -992,8 +997,7 @@
 	 *  drawn, or for a jump's re-aim the page asked for, which a turn
 	 *  still loading has moved past the page drawn. */
 	function gotoPage(p: number, against: 'drawn' | 'asked' = 'drawn') {
-		const cap = totalEpisodePages ?? p;
-		const next = Math.min(Math.max(1, p), cap);
+		const next = Math.max(1, p);
 		const on =
 			against === 'asked' ? parsePageParam(page.url.searchParams, UI_PAGE_SIZE) : episodesPage;
 		if (next === on) return;
@@ -1041,7 +1045,7 @@
 		// Only an answer still out can move the episode's tile.
 		jumpAim = availabilitySettled ? null : { episode: n, page: target };
 		jumpAimKey = rowKey;
-		gotoPage(target);
+		gotoPage(jumpPage(pagerList, target));
 		jumpInput = '';
 	}
 
@@ -1090,7 +1094,7 @@
 				settled
 			});
 			jumpAimKey = next.aimKey;
-			if (next.turnTo !== null) gotoPage(next.turnTo, 'asked');
+			if (next.turnTo !== null) gotoPage(jumpPage(pagerList, next.turnTo), 'asked');
 			if (next.aim !== aim) jumpAim = next.aim;
 		});
 	});
@@ -2848,7 +2852,7 @@
 												class="jump-input"
 												type="number"
 												min="1"
-												max={namedTotal ?? 9999}
+												max={jumpMax}
 												step="1"
 												placeholder={m.detail_episodes_jump_placeholder()}
 												aria-label={m.detail_episodes_jump_placeholder()}

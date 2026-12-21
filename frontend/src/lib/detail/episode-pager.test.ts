@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
 	episodePages,
+	jumpPage,
 	lastListedOut,
 	pageAfter,
 	pageBefore,
@@ -138,6 +139,15 @@ function walk(listed: number[], cap: number | null) {
 	}
 	return { seen, visited, pages };
 }
+
+describe('jumpPage', () => {
+	it('goes no further than the pages known to be there, for a show with a count', () => {
+		const past = list(seq(1, 130), [1, 2], { cap: 12 });
+		expect([jumpPage(past, 3), jumpPage(past, 42)]).toEqual([3, 4]);
+		expect(jumpPage(list(seq(1, 130), [1, 2]), 9)).toBe(9);
+		expect(jumpPage(list(seq(1, 8), [1]), 9)).toBe(1);
+	});
+});
 
 describe('the pager (properties)', () => {
 	it('reaches every episode listed, for a show nothing counts', () => {
