@@ -102,6 +102,15 @@
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { displayCap, heldCap, resumeCap } from '$lib/detail/episode-caps';
 	import { GRID_PAGE_SIZE, listedEpisodes } from '$lib/detail/listed-episodes';
+	import {
+		episodePages,
+		lastListedOut,
+		pageAfter,
+		pageBefore,
+		rowsMissed,
+		wholeNumbers,
+		type PagerList
+	} from '$lib/detail/episode-pager';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -822,7 +831,10 @@
 	 *  in — `String(number)` round-trips those to the provider fine. */
 	const episodes: KitsuEpisode[] | null = $derived.by(() => {
 		if (rawWindowed === null) return null;
-		const out = rawWindowed.slice();
+		const out = [
+			...rawWindowed,
+			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
+		];
 		const cap = stripCap;
 		if (cap !== null) {
 			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
@@ -845,27 +857,41 @@
 		}
 		return out;
 	});
+	// What the pager reads: the pages of Kitsu's list read so far, how far
+	// the grid draws without them (stripCap, not the action cap, so it
+	// reaches the greyed unaired pages), and how far the show is out while
+	// it is on air ($lib/detail/episode-pager).
+	const pagerList = $derived<PagerList>({
+		read: kitsuPageCache,
+		cap: stripCap,
+		out: asksAiring(detail?.status)
+			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			: null,
+		pageSize: UI_PAGE_SIZE,
+		kitsuPageSize: KITSU_PAGE_SIZE
+	});
+	const totalEpisodePages = $derived(episodePages(pagerList));
+	const morePages = $derived(totalEpisodePages !== null && totalEpisodePages > 1);
 	// Number of episodes Kitsu lists for this show, when the grid is on
-	// its first page and the list is known to end there
+	// its one page and the list is known to end there
 	// ($lib/detail/listed-episodes). Different from
 	// `detail.episode_count` (the announced total).
 	const knownAvailableEpisodes = $derived(
-		listedEpisodes({ rows: episodesPage === 1 ? rawWindowed : null, cap: stripCap })
+		listedEpisodes({ rows: episodesPage === 1 && !morePages ? rawWindowed : null, cap: stripCap })
 	);
-	const totalEpisodePages = $derived.by(() => {
-		// Display bound (stripCap), not the action cap — the pager must
-		// reach the greyed unaired pages the grid renders. If we
-		// already know Kitsu only has K (< UI_PAGE_SIZE) episodes,
-		// there's nothing on page 2.
-		const total = stripCap;
-		if (knownAvailableEpisodes !== null) return 1;
-		if (!total) return null;
-		return Math.max(1, Math.ceil(total / UI_PAGE_SIZE));
-	});
 	const epStart = $derived((episodesPage - 1) * UI_PAGE_SIZE + 1);
 	// Whole episodes only: the recaps beside them are not in the run.
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
-	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
+	const epEnd = $derived(wholeNumbers(episodes ?? []).at(-1) ?? epStart);
+	// The announced total, unless the list goes past it: no total is
+	// named then, as how far the list goes is known only as it is read.
+	const lastEpisodeListed = $derived(lastListedOut(pagerList));
+	const namedTotal = $derived(
+		detail?.episode_count && lastEpisodeListed <= detail.episode_count ? detail.episode_count : null
+	);
+	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
+	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
+	const pagerThere = $derived(morePages || pageFull || nextPage !== null || episodesPage > 1);
 
 	// Bounded for any page ($lib/detail/episode-page-fetch).
 	const kitsuPagesForUiPage = (uiPage: number) =>
@@ -1070,9 +1096,9 @@
 		});
 	});
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
-	function pageBy(step: number) {
+	function browseTo(to: number | null) {
 		jumpAim = null;
-		gotoPage(episodesPage + step);
+		if (to !== null) gotoPage(to);
 	}
 	$effect(() => {
 		const target = highlightEp;
@@ -2789,12 +2815,14 @@
 												<span class="ep-range-faint">{m.detail_episodes_range_listed_suffix()}</span
 												>
 											{/if}
-										{:else if totalEpisodePages !== null && totalEpisodePages > 1}
-											{m.detail_episodes_range_pagination({
-												epStart: String(epStart),
-												epEnd: String(epEnd),
-												total: String(detail.episode_count)
-											})}
+										{:else if morePages}
+											{namedTotal === null
+												? m.detail_episodes_range_page({ page: String(episodesPage) })
+												: m.detail_episodes_range_pagination({
+														epStart: String(epStart),
+														epEnd: String(epEnd),
+														total: String(namedTotal)
+													})}
 										{:else}
 											{m.detail_episodes_range_all({ count: String(detail.episode_count) })}
 										{/if}
@@ -2810,7 +2838,7 @@
 								</span>
 							</div>
 
-							{#if (totalEpisodePages !== null && totalEpisodePages > 1) || (episodes && pageWhole === UI_PAGE_SIZE)}
+							{#if pagerThere}
 								<div class="ep-toolbar-right">
 									<form class="ep-jump" onsubmit={jumpToEpisode}>
 										<span class="ep-jump-key" aria-hidden="true"
@@ -2821,7 +2849,7 @@
 												class="jump-input"
 												type="number"
 												min="1"
-												max={detail.episode_count ?? 9999}
+												max={namedTotal ?? 9999}
 												step="1"
 												placeholder={m.detail_episodes_jump_placeholder()}
 												aria-label={m.detail_episodes_jump_placeholder()}
@@ -2854,7 +2882,7 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => pageBy(-1)}
+											onclick={() => browseTo(pageBefore(pagerList, episodesPage))}
 											disabled={episodesPage <= 1 || episodesLoading}
 											aria-label={m.detail_episodes_pager_previous_aria_label()}
 										>
@@ -2872,10 +2900,8 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => pageBy(1)}
-											disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
-												episodesLoading ||
-												(episodes !== null && pageWhole < UI_PAGE_SIZE)}
+											onclick={() => browseTo(nextPage)}
+											disabled={nextPage === null || episodesLoading}
 											aria-label={m.detail_episodes_pager_next_aria_label()}
 										>
 											<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
