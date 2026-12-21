@@ -1178,3 +1178,40 @@ fn a_list_read_while_a_writer_holds_the_guard_waits_for_it() {
     let row = rows.into_iter().find(|e| e.id == show).expect("the row");
     assert_eq!(row.ep_no, "1.5");
 }
+
+/// A clear whose history write lands and whose cache then refuses to
+/// forget still finishes what follows the write: the cleared rows'
+/// numbering goes, as it would on success, since a retry reads an empty
+/// history and could no longer name those rows. The clear still fails,
+/// and a retry drops the cache.
+#[test]
+fn clear_whose_cache_refuses_after_the_write_still_sweeps_the_numbering() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("history");
+    let s = make_state(path.clone());
+    write_atomic(&path, &[row("abc", "T")]).unwrap();
+    crate::commands::numbering_offset::put(&s, "abc", 12);
+    put(&s, "watched-at:v1:abc", "1");
+    s.cache_pool
+        .get()
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse BEFORE DELETE ON meta_cache \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        .unwrap();
+
+    assert!(history_clear(&s).is_err());
+    assert!(history_list(&s).unwrap().is_empty(), "the write landed");
+    assert!(
+        !crate::commands::numbering_offset::has(&s, "abc"),
+        "the cleared row's numbering stayed behind"
+    );
+    s.cache_pool
+        .get()
+        .unwrap()
+        .execute_batch("DROP TRIGGER refuse")
+        .unwrap();
+    history_clear(&s).unwrap();
+    assert_eq!(cached(&s, "watched-at:v1:abc"), None, "the retry drops it");
+}
