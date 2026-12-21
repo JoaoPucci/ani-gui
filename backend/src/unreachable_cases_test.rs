@@ -143,8 +143,9 @@ fn link_folder(to: &Path, at: &Path) {
 }
 
 /// A file the app keeps that is a link, in reach, to a file kept
-/// elsewhere (a sync folder): by a full path, by a relative one, and
-/// through a second link.
+/// elsewhere (a sync folder): by a full path, by a relative one,
+/// through a second link, and by a relative one inside a folder that is
+/// itself a link.
 pub(crate) struct Linked {
     /// What the case is, for a failure's message.
     pub(crate) name: &'static str,
@@ -162,20 +163,32 @@ pub(crate) fn linked(file: &str, body: &[u8]) -> Vec<Linked> {
         "the file is a link by a full path",
         "the file is a link by a relative path",
         "the file is a link to a link",
+        "the file is a relative link in a linked folder",
     ];
     ways.iter()
         .enumerate()
         .map(|(way, &name)| {
             let dir = tempfile::tempdir().expect("tempdir");
-            let app = dir.path().join("app");
-            let synced = dir.path().join("synced");
+            // The fourth way's app folder is a link to one kept beside
+            // the synced folder, elsewhere: `..` from the file's link
+            // leads there, not to the folder holding the app's link.
+            let (app, home) = if way == 3 {
+                let real = dir.path().join("elsewhere");
+                std::fs::create_dir_all(real.join("app")).expect("the real folder");
+                let app = dir.path().join("app");
+                link_folder(&real.join("app"), &app);
+                (app, real)
+            } else {
+                (dir.path().join("app"), dir.path().to_path_buf())
+            };
+            let synced = home.join("synced");
             std::fs::create_dir_all(&app).expect("the app's folder");
             std::fs::create_dir_all(&synced).expect("the synced folder");
             let real = synced.join(file);
             std::fs::write(&real, body).expect("the file");
             let to = match way {
                 0 => real.clone(),
-                1 => Path::new("..").join("synced").join(file),
+                1 | 3 => Path::new("..").join("synced").join(file),
                 _ => {
                     let middle = dir.path().join("middle");
                     link_file(&real, &middle);
