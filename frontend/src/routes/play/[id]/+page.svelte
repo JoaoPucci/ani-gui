@@ -6078,8 +6078,9 @@
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(playableEpisodeCount, airing)}
+	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
 	thisRange={downloadRange}
+	countAwaited={!availabilitySettled}
 	onClose={() => (downloadModalOpen = false)}
 />
 

@@ -196,6 +196,7 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
+	import { countStillOut } from '$lib/download/count-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -2184,9 +2185,26 @@
 	let downloadModalOpen = $state(false);
 	/** The last episode the download dialog offers. With the sources on
 	 *  it reaches the runs that play past a gap: a range across a hole
-	 *  no source holds yet skips it and goes on. */
+	 *  no source holds yet skips it and goes on. A list Kitsu holds no
+	 *  episodes in counts none: the show has no count, not a count of 0. */
 	const downloadTop = $derived(
-		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
+		airedCap(
+			minCap(knownAvailableEpisodes || null, playableTop(playableEpisodeCount, offered)),
+			airing
+		)
+	);
+	/** Whether the count the download dialog goes by can still move
+	 *  ($lib/download/count-wait). */
+	const downloadCountAwaited = $derived(
+		countStillOut({
+			settled: availabilitySettled,
+			count: downloadTop ?? detail?.episode_count ?? null,
+			list: {
+				landed: rawWindowed !== null,
+				failed: episodesError !== null,
+				loading: episodesLoading
+			}
+		})
 	);
 	// The args Download built at its click. The dialog is handed them with
 	// the audio and quality the page reads now, so one opened before the
@@ -3172,6 +3190,7 @@
 	availableEpisodes={downloadTop}
 	showThisEpisode={false}
 	countPending={!playKnown}
+	countAwaited={downloadCountAwaited}
 	onClose={() => (downloadModalOpen = false)}
 />
 
