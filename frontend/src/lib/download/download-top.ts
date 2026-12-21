@@ -37,9 +37,9 @@ function wholeListed(rows: readonly ListedRow[] | null): number[] {
 		);
 }
 
-/** The last episode listed, 0 for a list that does not start at episode
- *  1: one that numbers a season on from the season before says nothing of
- *  how far this one goes. */
+/** The last episode listed, to go beside an announced total. 0 for a list
+ *  that does not start at episode 1: one that numbers a season on from the
+ *  season before says nothing of how far this one goes. */
 function lastListed(listed: readonly number[]): number {
 	return listed.includes(1) ? Math.max(...listed) : 0;
 }
@@ -56,8 +56,8 @@ function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | 
 	if (announced !== null) return Math.max(announced, lastListed(listed));
 	const counted = listedEpisodes({ rows, cap }) || null;
 	if (counted === null || listed.some((n) => n > GRID_PAGE_SIZE)) return null;
-	// The list may leave an episode out before its last.
-	const last = Math.max(counted, lastListed(listed));
+	// The list may leave episodes out before its last, the first one too.
+	const last = Math.max(counted, ...listed);
 	return last >= Math.floor(playing ?? 0) ? last : null;
 }
 
