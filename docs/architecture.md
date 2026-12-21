@@ -219,6 +219,8 @@ What a removal does not reach (kept as one entry in [`deferred-work.md`](./defer
 
 Catalogue caches shared with browsing — Kitsu details, artwork, episode lists, availability — are not history and stay, as they do for shows only browsed.
 
+A history that is there and cannot be read is not an empty one. The history and the numbering file are read through `backend/src/kept_file.rs`, which answers "none" only for a file that was never written; a file the app may not read, or one behind a link that leads nowhere (the file's own name or a folder above it: a drive not mounted, a network folder that went away), is an error. The operating system calls such a link's target "not found", so the error's kind alone does not tell the two apart. Every write of either file reads it first and is given up when the read fails, so a play starts and its watch is not recorded, a removal or a clear fails with the file error and removes nothing, and the launch's sweep changes nothing; once the file can be read again it holds what it held. The cost is a link made by hand to a history that does not exist yet: the app does not create it through the link. The tips' record and the Debug page's flag overrides are read the same way.
+
 ## Discovery (landing page)
 
 The landing page shows four rows: **Trending Now**, **Popular This Season**, **Top Rated**, **Recently Released**.
