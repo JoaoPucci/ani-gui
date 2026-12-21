@@ -26,8 +26,8 @@ export interface KnownEpisodes {
 	inOther: boolean;
 }
 
-/** The last episode among the rows, up to `end`: a number past it is a
- *  stray one, and raises nothing. 0 for a list that does not start at
+/** The last episode among the rows, up to `end`: a number past it raises
+ *  nothing, since a stray one can stand in a list. 0 for a list that does not start at
  *  episode 1: one that numbers a season on from the season before says
  *  nothing of how far this one goes. */
 function lastListed(rows: readonly ListedRow[] | null, end: number): number {
