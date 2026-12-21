@@ -189,6 +189,17 @@ const pagerButton = (label: string) =>
 const next = () => pagerButton(m.play_episodes_pager_next_aria_label());
 const previous = () => pagerButton(m.play_episodes_pager_previous_aria_label());
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
+const jumpBox = () => target.querySelector<HTMLInputElement>('.jump-input')!;
+/** A jump as the viewer sends it: the browser holds back one the form
+ *  refuses. */
+async function jump(to: string) {
+	jumpBox().value = to;
+	jumpBox().dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+	jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+	flushSync();
+	await pause(400);
+}
 async function press(button: HTMLButtonElement | null) {
 	expect(button?.disabled).toBe(false);
 	button!.click();
@@ -262,6 +273,20 @@ for (const on of [false, true]) {
 		it('names no total the list goes past', async () => {
 			await open(on, { listed: [1, ...seq(3, 24)], announced: 12 });
 			expect(range()).toBe(m.play_episodes_range_page({ page: '1' }));
+		});
+
+		it('jumps to an episode listed further on than was read', async () => {
+			await open(on, { listed: seq(1, 100), announced: 48 });
+			await jump('70');
+			expect(cards()).toEqual(seq(66, 70));
+		});
+
+		it('refuses a jump past the end once the list has no such episode', async () => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			await jump('70');
+			expect(cards()).toEqual(seq(1, 5));
+			expect(jumpBox().validity.rangeOverflow).toBe(true);
+			expect(asks.length).toBeLessThanOrEqual(10);
 		});
 	});
 }
