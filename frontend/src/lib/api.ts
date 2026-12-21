@@ -3100,10 +3100,11 @@ export function sourcesList(opts: ReadOptions = {}): Promise<SourcesList> {
 }
 
 /** "Check now": one request to the source's site, its health recorded
- *  from the answer, and the list as it then stands. Up to six seconds. */
-export function sourcesCheck(source: string): Promise<SourceCheckAnswer> {
+ *  from the answer, and the list as it then stands. Up to six seconds.
+ *  `opts.signal` gives it up. */
+export function sourcesCheck(source: string, opts: ReadOptions = {}): Promise<SourceCheckAnswer> {
 	const body: SourceCheckBody = { source };
-	return postJson<SourceCheckAnswer>('/api/sources/check', body);
+	return postJson<SourceCheckAnswer>('/api/sources/check', body, { signal: opts.signal });
 }
 
 /** What Diagnostics shows of the video sources. */

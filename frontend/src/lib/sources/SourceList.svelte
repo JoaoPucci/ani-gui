@@ -18,6 +18,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { createSourcesControl, type SourcesView } from './settings-list';
+	import { readEnds } from './settled';
 	import { awayNote, clockOf, lineText, sitesText, stillServedBy } from './source-rows';
 	import { saidText } from './said';
 	import { onBusy, toCheck } from './check-steps';
@@ -50,8 +51,8 @@
 		said: null
 	});
 	const control = createSourcesControl({
-		read: (lasting) => sourcesList(lasting ? {} : { signal }),
-		check: (id) => sourcesCheck(id),
+		read: (lasting, stop) => sourcesList({ signal: readEnds(signal, lasting, stop) }),
+		check: (id, stop) => sourcesCheck(id, { signal: stop }),
 		saveOff: (off, told) => saveOff(off, told),
 		storedOff: () => storedOff(),
 		now: () => Date.now(),

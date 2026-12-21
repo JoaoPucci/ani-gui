@@ -66,9 +66,10 @@ export interface SourcesView {
 /** What the list is run with. */
 export interface SourcesDeps {
 	/** Read the rows. `lasting` reads for the switches' queue, which
-	 *  outlives the page: such a read must not end with the page. */
-	read(lasting?: boolean): Promise<SourcesList>;
-	check(id: string): Promise<SourceCheckAnswer>;
+	 *  outlives the page: such a read must not end with the page.
+	 *  `stop` ends one given up, as it does a check. */
+	read(lasting?: boolean, stop?: AbortSignal): Promise<SourcesList>;
+	check(id: string, stop: AbortSignal): Promise<SourceCheckAnswer>;
 	/** Save the settings with `off` as their switched-off list; throws
 	 *  when the write is refused or fails. `told` says whether the press
 	 *  came after every failed save of the list was told. */
@@ -135,7 +136,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const asked = switches.writes();
 		try {
 			// Presses wait behind it: one not in by its bound is not read.
-			const read = await answeredWithin(ROWS_WAIT_MS, lasting ? deps.read(true) : deps.read());
+			const read = await answeredWithin(ROWS_WAIT_MS, (stop) => deps.read(lasting, stop));
 			if (read === null) return false;
 			// A write started or ended meanwhile, and reads again itself.
 			if (asked === switches.writes())
@@ -162,7 +163,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const id = row.id;
 		set({ checking: [...view.checking, id] });
 		const asked = switches.writes();
-		const answer = await answeredWithin(SOURCE_CHECK_MS, deps.check(id));
+		const answer = await answeredWithin(SOURCE_CHECK_MS, (stop) => deps.check(id, stop));
 		const fresh = asked === switches.writes();
 		const { found, next } = afterCheck(view, row, answer, deps.now(), flips, fresh);
 		set({ ...next, checking: view.checking.filter((x) => x !== id) });
