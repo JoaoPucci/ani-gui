@@ -292,6 +292,28 @@ describe('resume, asking again', () => {
 		expect(h.phases.at(-1)).toBe('failed');
 	});
 
+	it('gives up on the card when telling the page a page loads throws', async () => {
+		// The page is left failed by the runner's guard, with its retry:
+		// the card cannot be reached past it either.
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const saved = await savedSearch();
+		let armed = true;
+		const h = harness();
+		const tell = h.deps.onPhase;
+		h.deps.onPhase = (p) => {
+			tell(p);
+			if (armed && p.kind === 'loading-more') {
+				armed = false;
+				throw new Error('the phase threw');
+			}
+		};
+		await createSearchRunner(h.deps).resume(saved, { now: saved.capturedAt, reload: true });
+		await drain();
+		expect(h.phases.at(-1)).toBe('failed');
+		expect(h.reached).toEqual([false]);
+		vi.restoreAllMocks();
+	});
+
 	it('answers right away without a card to aim for', async () => {
 		const saved = { ...(await savedSearch()), anchor: null };
 		const h = harness();

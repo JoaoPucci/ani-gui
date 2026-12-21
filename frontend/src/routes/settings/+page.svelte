@@ -32,6 +32,8 @@
 	} from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
+	import { describedOr } from '$lib/described-or';
+	import { settleOnThrow } from '$lib/settle-on-throw';
 	import {
 		createStandardLookup,
 		standardHint,
@@ -109,6 +111,13 @@
 		{ key: 'ru', label: 'Русский', available: true }
 	];
 
+	// A failure's words, in the catch that shows it: plain ones when
+	// wording it throws, so the failure still shows ($lib/described-or).
+	const settingsFailure = (e: unknown) =>
+		describedOr('settings: a failure could not be worded', describeSettingsFailure, e);
+	const clearFailure = (e: unknown) =>
+		describedOr('settings: a failed clear could not be worded', describeError, e);
+
 	// The page's reads, cancelled when it goes; nothing they answer
 	// after reaches it ($lib/navigation/visit).
 	const reads = beginVisit();
@@ -128,7 +137,7 @@
 				cfg = c;
 				savedOrder = c.watch_order;
 			})
-			.catch((e) => (loadError = describeSettingsFailure(e)));
+			.catch((e) => (loadError = settingsFailure(e)));
 		void reads
 			.keep(appInfo({ signal: reads.signal }))
 			.then((i) => (info = i))
@@ -150,7 +159,7 @@
 		read: () => cfg,
 		write: (next) => (cfg = next),
 		landed: saveDone,
-		failed: (action, e) => (errorBlock = failed(errorBlock, action, describeSettingsFailure(e))),
+		failed: (action, e) => (errorBlock = failed(errorBlock, action, settingsFailure(e))),
 		save: writeSettings,
 		chain: settingsWrites,
 		pending: pendingWrites,
@@ -222,7 +231,12 @@
 		persistDebounced({ ...cfg, external_player_custom_args: value });
 	}
 	// The desktop's file picker, for a program's path
-	// ($lib/settings/browse-program).
+	// ($lib/settings/browse-program). It is the desktop shell's, over
+	// IPC: a call that fails is logged, and the setting is left as it was.
+	const browseExternalPlayer = () =>
+		settleOnThrow('settings: the file picker could not open', pickExternalPlayer);
+	const browseSyncplayBinary = () =>
+		settleOnThrow('settings: the file picker could not open', pickSyncplayBinary);
 	function browseFor(title: string, current: string) {
 		return browseProgram(typeof window !== 'undefined' ? window.aniGui?.pickFile : null, {
 			title,
@@ -234,7 +248,7 @@
 			}
 		});
 	}
-	async function browseExternalPlayer() {
+	async function pickExternalPlayer() {
 		if (!cfg) return;
 		const picked = await browseFor(
 			m.settings_field_external_player_browse_dialog_title(),
@@ -246,7 +260,7 @@
 		if (!cfg) return;
 		persistDebounced({ ...cfg, syncplay_binary: value });
 	}
-	async function browseSyncplayBinary() {
+	async function pickSyncplayBinary() {
 		if (!cfg) return;
 		const picked = await browseFor(
 			m.settings_field_syncplay_binary_browse_dialog_title(),
@@ -298,7 +312,7 @@
 		return runClear(historyClear, {
 			busy: (on) => (clearing = on),
 			done: () => (errorBlock = landed(errorBlock, 'clear_history')),
-			failed: (e) => (errorBlock = failed(errorBlock, 'clear_history', describeError(e))),
+			failed: (e) => (errorBlock = failed(errorBlock, 'clear_history', clearFailure(e))),
 			flash: (on) => (cleared = on)
 		});
 	}
@@ -306,7 +320,7 @@
 		return runClear(imageCacheClear, {
 			busy: (on) => (clearingImages = on),
 			done: () => (errorBlock = landed(errorBlock, 'clear_images')),
-			failed: (e) => (errorBlock = failed(errorBlock, 'clear_images', describeError(e))),
+			failed: (e) => (errorBlock = failed(errorBlock, 'clear_images', clearFailure(e))),
 			flash: (on) => (imagesCleared = on)
 		});
 	}
@@ -734,8 +748,7 @@
 			<SourceList
 				storedOff={() => cfg?.sources_off ?? []}
 				{saveOff}
-				failed={(e) =>
-					(errorBlock = failed(errorBlock, 'save_sources', describeSettingsFailure(e)))}
+				failed={(e) => (errorBlock = failed(errorBlock, 'save_sources', settingsFailure(e)))}
 				signal={reads.signal}
 			/>
 		{/if}

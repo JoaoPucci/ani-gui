@@ -16,7 +16,7 @@ import { persistAccount, refreshTokens } from './api';
 import { hydrateAccounts } from './hydrate-flow';
 import { rereadAccount } from './account-read';
 import { AccountChanges } from './account-changes';
-import { refreshExpiredAccounts } from './refresh-flow';
+import { refreshExpiredAccounts } from './refresh-expired';
 import { beginOwnWrite } from './own-writes';
 import { NO_RENEWAL_FAILURES, type RenewalFailure, type RenewalFailures } from './renewal-failure';
 import { failuresAfterRetry, withFailure } from './hydrated-state';

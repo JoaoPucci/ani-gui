@@ -6,13 +6,12 @@ import {
 	needsProactiveRefresh,
 	REFRESH_SKEW_SECONDS,
 	refreshAccount,
-	refreshExpiredAccounts,
 	type RefreshFlowDeps
 } from './refresh-flow';
+import { refreshExpiredAccounts, type RefreshExpiredDeps } from './refresh-expired';
 import type { PersistedAccount, Provider, ProviderState } from './types';
 import { AccountApiError } from './api';
 
-import type { RefreshExpiredDeps } from './refresh-flow';
 function account(over: Partial<PersistedAccount> = {}): PersistedAccount {
 	return {
 		access_token: 'old-access',

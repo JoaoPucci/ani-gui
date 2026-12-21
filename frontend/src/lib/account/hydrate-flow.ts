@@ -75,8 +75,20 @@ async function firstRead(
 	wait: KeyringWait,
 	hydrate: HydrateRun
 ): Promise<void> {
-	if (!changing(target, p) && (await readOnce(target, p, wait))) return;
-	void readAfterChange(target, p, wait, hydrate);
+	// Nobody holds the hydrate's promise (the layout and the account page
+	// `void` it): a read that throws as it applies costs this provider
+	// its read, logged, and the others go on. Caught in place rather than
+	// through settleOnThrow, so the read settles in as few turns as it
+	// always has: the keyring notice and the reads-settled flag follow it.
+	try {
+		if (!changing(target, p) && (await readOnce(target, p, wait))) return;
+	} catch (thrown) {
+		console.error('account: a saved sign-in could not be read:', thrown);
+		return;
+	}
+	void readAfterChange(target, p, wait, hydrate).catch((thrown: unknown) =>
+		console.error('account: a saved sign-in could not be read again:', thrown)
+	);
 }
 
 /**
@@ -103,8 +115,8 @@ export function hydrateAccounts(target: HydrateTarget): Promise<void> {
 		target.readsSettled = true;
 	};
 	// Every read, not the first to reject: Promise.all would settle on it
-	// with the others still out. (The reads catch their own failures, so
-	// none rejects today; this keeps the flag honest if one ever does.)
+	// with the others still out. (Each read settles its own throw, so
+	// none rejects; this keeps the flag honest if one ever does.)
 	void Promise.allSettled(PROVIDERS.map((p) => reads[p])).then(readsSettled);
 	return settled.then(() => {
 		hydrate.settled = true;

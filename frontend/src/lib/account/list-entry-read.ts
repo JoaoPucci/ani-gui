@@ -10,6 +10,7 @@ import { m } from '$lib/paraglide/messages';
 import { pickSeedEntry } from './list-entry-view';
 import { classifyReadFailure, planReadRetry, type ReadFailure } from './read-retry';
 import type { EntryView } from './types';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export type ReadOutcome =
 	/** Every tracker answered; `entry` is the seed to edit from, or null
@@ -78,4 +79,37 @@ async function readUntilOutcome(deps: ReadDeps, failures: ReadFailure[]): Promis
 			if (!deps.isCurrent()) return { kind: 'superseded' };
 		}
 	}
+}
+
+/** Where a read's outcome goes on the show page. */
+export interface EntryReadSink {
+	/** The read answered: the entry to edit from, or null for none. */
+	answered(entry: EntryView | null): void;
+	/** The read failed: the editor leaves its loading look, disabled,
+	 *  with `notice` beside it, if any. */
+	failed(notice: string | null): void;
+}
+
+/** Apply a read's `outcome` to the page. A quiet read (a reconcile
+ *  after a write) that failed changes nothing. The page starts the read
+ *  with nobody holding its promise: a step that throws while applying a
+ *  loud read's outcome lets the editor out of its loading look,
+ *  disabled with no notice, as a failed read does. Logged once; never
+ *  rejects. */
+export function applyReadOutcome(
+	outcome: ReadOutcome,
+	quiet: boolean,
+	sink: EntryReadSink
+): Promise<void> {
+	return settleOnThrow(
+		'list entry: the read could not be applied',
+		() => {
+			if (outcome.kind === 'superseded') return;
+			if (outcome.kind === 'ok') return sink.answered(outcome.entry);
+			if (!quiet) sink.failed(readFailureNotice(outcome));
+		},
+		() => {
+			if (!quiet && outcome.kind !== 'superseded') sink.failed(null);
+		}
+	);
 }

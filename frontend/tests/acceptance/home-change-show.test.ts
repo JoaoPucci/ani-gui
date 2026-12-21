@@ -196,6 +196,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	if (app) unmount(app);
 	app = null;
 	delete g.EventSource;
@@ -939,6 +940,48 @@ describe("a guessed card's failed resume", () => {
 		expect(pill(BC_CARD)).not.toBeNull();
 	});
 
+	it('shows the failure, with the pick, when its check never answers', async () => {
+		// The resume's loading overlay used to stay up over it for good.
+		let hung = false;
+		let checks = 0;
+		server.use(
+			http.get(`${API_BASE}/api/history`, () => {
+				if (!hung) return undefined;
+				checks++;
+				return new Promise<never>(() => {});
+			})
+		);
+		await openHome();
+		hung = true;
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		cell(BC_CARD)!.querySelector<HTMLButtonElement>('.resume-card')!.click();
+		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
+		FakeEventSource.instances
+			.at(-1)!
+			.dispatch('error', JSON.stringify({ kind: 'no_results', message: 'not found' }));
+		await until(() => checks > 0, 'the check');
+		expect(target.querySelector('[role="status"].backdrop')).not.toBeNull();
+
+		await vi.advanceTimersByTimeAsync(5000);
+		await until(
+			() => target.querySelector('[role="alertdialog"]') !== null,
+			'the failed resume overlay'
+		);
+		const overlay = target.querySelector<HTMLElement>('[role="alertdialog"]')!;
+		expect(overlay.textContent).toContain(m.home_resume_guess_note({ title: BC_TITLE }));
+		const pick = button(m.home_link_pick_button(), overlay);
+		expect(pick).not.toBeNull();
+		expect(target.querySelector('[role="status"].backdrop')).toBeNull();
+
+		// The pick checks again, and says so when that never answers.
+		const before = checks;
+		pick!.click();
+		await until(() => checks > before, 'the check again');
+		await vi.advanceTimersByTimeAsync(5000);
+		await until(() => toastWith(m.home_link_check_failed()) !== undefined, 'the notice');
+		expect(dialog()?.open ?? false).toBe(false);
+	});
+
 	it('opens the picker from the overlay, which goes', async () => {
 		const overlay = await failResume();
 		button(m.home_link_pick_button(), overlay)!.click();
@@ -1219,6 +1262,56 @@ describe('a card whose guessed play wrote a row on another listing stands for th
 			await settle();
 			const overlay = target.querySelector<HTMLElement>('[role="alertdialog"]')!;
 			expect(button(m.home_link_pick_button(), overlay)).toBeNull();
+		});
+	});
+
+	// A card's click waits for its line. An answer that never came held
+	// the resume's loading overlay, with every card disabled, and the
+	// pill, for good. The wait ends with Home's history wait
+	// (HISTORY_WAIT_MS), as a failed ask.
+	describe('when the lines are asked again after another card changed, and never answer', () => {
+		let linesHang = false;
+		const isLines = (f: PageFetch) => f.method === 'POST' && f.path === '/api/history/card-lines';
+
+		async function openWithLinesHung() {
+			linesHang = false;
+			let linesAsked = 0;
+			server.use(
+				http.post(`${API_BASE}/api/history/card-lines`, async ({ request }) => {
+					linesAsked++;
+					if (linesHang) return new Promise<never>(() => {});
+					const { rows } = (await request.json()) as { rows: CardLineRow[] };
+					return HttpResponse.json<Record<string, CardLine>>(cardLines(rows));
+				})
+			);
+			await openMerged();
+			await until(() => pill(JOJO_PLAYED) !== null, 'the merged card pill');
+			linesHang = true;
+			const asked = linesAsked;
+			await appLinkDeps().link(BC_CARD, [BC_CARD], BC_RIGHT);
+			await until(
+				() => showLine(BC_CARD).includes(BC_RIGHT_TITLE),
+				'the Black Clover card relinked'
+			);
+			await until(() => linesAsked > asked, 'the lines asked again');
+			await settle(isLines);
+		}
+
+		it('its pill gives up and says the card could not be checked', async () => {
+			await openWithLinesHung();
+			const links = backend.linkCalls.length;
+			pill(JOJO_PLAYED)!.click();
+			await until(() => toastWith(m.home_link_check_failed()) !== undefined, 'the notice');
+			expect(dialog()?.open ?? false).toBe(false);
+			expect(backend.linkCalls.length).toBe(links);
+			expect(pill(JOJO_PLAYED)).not.toBeNull();
+		});
+
+		it('its resume still plays once the wait is over', async () => {
+			await openWithLinesHung();
+			const streams = FakeEventSource.instances.length;
+			cell(JOJO_PLAYED)!.querySelector<HTMLButtonElement>('.resume-card')!.click();
+			await until(() => FakeEventSource.instances.length > streams, 'the resume play stream');
 		});
 	});
 });

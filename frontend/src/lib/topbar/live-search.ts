@@ -21,6 +21,7 @@
 
 import type { KitsuAnimeRef } from '$lib/api';
 import { visitSeries } from '$lib/navigation/visit';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 /** What the dropdown shows of the live search. */
 export interface LiveSearchView {
@@ -82,7 +83,18 @@ export function createLiveSearch(deps: LiveSearchDeps): LiveSearch {
 		searches.end();
 	};
 
-	const run = async (q: string) => {
+	/** One search, from its timer: nobody holds it, so a step that
+	 *  throws is logged and the dropdown stops reading. */
+	const run = (q: string) =>
+		settleOnThrow(
+			'topbar: a live search could not be settled',
+			() => runOnce(q),
+			() => {
+				if (view.busy) set({ busy: false });
+			}
+		);
+
+	const runOnce = async (q: string) => {
 		timer = null;
 		set({ busy: true, error: false });
 		const search = searches.next();

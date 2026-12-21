@@ -23,6 +23,7 @@ import {
 	type OtherAudio,
 	type PlayFailureContext
 } from './error-copy';
+import { within } from '$lib/within';
 
 /** The play that failed: the show's Kitsu id, the audio it asked
  *  for, and its episode — `null` when the surface cannot name one
@@ -47,22 +48,6 @@ export type OtherAudioRead = (ask: OtherAudioAsk, opts?: ReadOptions) => Promise
  *  `STEPS_TIMEOUT_MS`), and bounds a sidecar that stopped answering. */
 const LOOKUP_TIMEOUT_MS = 5000;
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(() => resolve(null), ms);
-		p.then(
-			(v) => {
-				clearTimeout(timer);
-				resolve(v);
-			},
-			(err: unknown) => {
-				clearTimeout(timer);
-				reject(err instanceof Error ? err : new Error(String(err)));
-			}
-		);
-	});
-}
-
 /** The backend's answer for the other audio of `kitsuId`'s show and
  *  `episode`, or `null` when there is no id, or the read failed,
  *  stalled or answered something it does not say. */
@@ -74,7 +59,8 @@ async function readOtherAudio(
 ): Promise<OtherAudioAnswer | null> {
 	if (!kitsuId) return null;
 	try {
-		const res = await withTimeout(read({ kitsu_id: kitsuId, mode, episode }), LOOKUP_TIMEOUT_MS);
+		const asked = read({ kitsu_id: kitsuId, mode, episode });
+		const res = await within(LOOKUP_TIMEOUT_MS, asked, null);
 		return res === null ? null : { show: said(res.show), episode: said(res.episode) };
 	} catch {
 		return null;

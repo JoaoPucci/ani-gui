@@ -1531,22 +1531,22 @@ describe('makeStartResume — a callback that throws', () => {
 	// click, a held card's play, the no-dub fallback): a throw must not
 	// escape, nor leave the card busy, which would block every Continue
 	// card until Home is left. A run that set the busy look ends it, tells
-	// the viewer the click could not be answered while they are still
-	// there, and the throw is logged once.
+	// the viewer the click failed while they are still there, and the
+	// throw is logged once ($lib/history/start-resume-settle).
 	const boom = () => {
 		throw new Error('the page could not take it');
 	};
 	async function run(
 		overrides: Partial<StartResumeDeps>
-	): Promise<{ h: Harness; unanswered: number; logged: unknown[][] }> {
-		let unanswered = 0;
-		const h = makeHarness({ onUnanswered: () => (unanswered += 1), ...overrides });
+	): Promise<{ h: Harness; failed: number; logged: unknown[][] }> {
+		let failed = 0;
+		const h = makeHarness({ failed: () => (failed += 1), ...overrides });
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			await expect(
 				makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false)
 			).resolves.toBeUndefined();
-			return { h, unanswered, logged: logged.mock.calls };
+			return { h, failed, logged: logged.mock.calls };
 		} finally {
 			logged.mockRestore();
 		}
@@ -1561,9 +1561,9 @@ describe('makeStartResume — a callback that throws', () => {
 			{ openInside: boom },
 			{ getSettings: async () => boom() }
 		] satisfies Partial<StartResumeDeps>[]) {
-			const { h, unanswered, logged } = await run(overrides);
+			const { h, failed, logged } = await run(overrides);
 			expect(h.busyLog.at(-1)).toBeNull();
-			expect(unanswered).toBe(1);
+			expect(failed).toBe(1);
 			expect(logged).toHaveLength(1);
 			expect(h.deps.resolvePlay).not.toHaveBeenCalled();
 		}
@@ -1571,7 +1571,7 @@ describe('makeStartResume — a callback that throws', () => {
 
 	it('says nothing to a viewer who moved on, and still frees the card', async () => {
 		let here = true;
-		const { h, unanswered, logged } = await run({
+		const { h, failed, logged } = await run({
 			claimNavigation: () => () => here,
 			stepsCap: () => {
 				here = false;
@@ -1579,19 +1579,19 @@ describe('makeStartResume — a callback that throws', () => {
 			}
 		});
 		expect(h.busyLog.at(-1)).toBeNull();
-		expect(unanswered).toBe(0);
+		expect(failed).toBe(0);
 		expect(logged).toHaveLength(1);
 	});
 
-	it('touches no busy look it never set', async () => {
-		const { h, unanswered, logged } = await run({ isBusy: boom });
+	it('touches no busy look it never set, and still says the click failed', async () => {
+		const { h, failed, logged } = await run({ isBusy: boom });
 		expect(h.busyLog).toEqual([]);
-		expect(unanswered).toBe(0);
+		expect(failed).toBe(1);
 		expect(logged).toHaveLength(1);
 	});
 
-	it('says the click could not be answered, said once, when wording a failed play throws', async () => {
-		const { h, unanswered, logged } = await run({
+	it('says the click failed, once, when wording a failed play throws', async () => {
+		const { h, failed, logged } = await run({
 			resolvePlay: async () => {
 				throw new Error('down');
 			},
@@ -1599,13 +1599,13 @@ describe('makeStartResume — a callback that throws', () => {
 		});
 		expect(h.busyLog.at(-1)).toBeNull();
 		// The failure was never put on screen: the viewer is told something.
-		expect(unanswered).toBe(1);
+		expect(failed).toBe(1);
 		expect(logged).toHaveLength(1);
 	});
 
 	it('says nothing to a viewer who moved on while a failed play was worded', async () => {
 		let here = true;
-		const { unanswered, logged } = await run({
+		const { failed, logged } = await run({
 			claimNavigation: () => () => here,
 			resolvePlay: async () => {
 				throw new Error('down');
@@ -1615,28 +1615,30 @@ describe('makeStartResume — a callback that throws', () => {
 				throw new Error('the page could not take it');
 			}
 		});
-		expect(unanswered).toBe(0);
+		expect(failed).toBe(0);
 		expect(logged).toHaveLength(1);
 	});
 
-	it('says the click could not be answered once, when saying so throws', async () => {
+	it('says the click failed when saying it could not be answered throws', async () => {
 		// Where Continue goes could not be asked: the click says so itself,
-		// and a notice that throws is not said a second time.
+		// once. A notice that throws was not seen, so the failure is shown.
 		const onUnanswered = vi.fn(boom);
-		const { logged } = await run({
+		const { h, failed, logged } = await run({
 			steps: async () => {
 				throw new Error('down');
 			},
 			onUnanswered
 		});
+		expect(h.busyLog.at(-1)).toBeNull();
 		expect(onUnanswered).toHaveBeenCalledTimes(1);
+		expect(failed).toBe(1);
 		expect(logged).toHaveLength(1);
 	});
 
 	it('logs every throw on one line when freeing the card throws too', async () => {
 		const { logged } = await run({
 			stepsCap: boom,
-			onUnanswered: boom
+			failed: boom
 		});
 		expect(logged).toHaveLength(1);
 		expect(logged[0]).toHaveLength(3);

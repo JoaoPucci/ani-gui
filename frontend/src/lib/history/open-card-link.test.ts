@@ -1,6 +1,7 @@
 // Opening Home's picker for a guessed Continue card.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import {
 	failedResumeGuess,
 	openCardLink,
@@ -221,6 +222,49 @@ describe('openCardLink, nobody holding its promise', () => {
 	});
 });
 
+describe('openCardLink — a check that does not answer', () => {
+	const WAIT_MS = 5000;
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it('says after five seconds that the card could not be checked, and a late answer opens nothing', async () => {
+		const { deps, log } = world(
+			() => new Promise((resolve) => setTimeout(() => resolve(true), WAIT_MS * 2))
+		);
+		let opening: string | null = null;
+		void openCardLink('r1', 'm1', () => 3, deps).then((o) => (opening = o));
+		await vi.advanceTimersByTimeAsync(WAIT_MS - 1);
+		expect(opening).toBeNull();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(opening).toBe('unread');
+		await vi.advanceTimersByTimeAsync(WAIT_MS * 2);
+		expect(log).toEqual(['dismiss', 'check:r1:m1', 'check-failed']);
+	});
+
+	it('opens for a card found guessed in time, else says so once, whenever it answers (property)', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.option(fc.integer({ min: 0, max: WAIT_MS * 3 }), { nil: null })
+					.filter((ms) => ms !== WAIT_MS),
+				async (ms) => {
+					const { deps, log } = world(
+						() =>
+							new Promise((resolve) => {
+								if (ms !== null) setTimeout(() => resolve(true), ms);
+							})
+					);
+					void openCardLink('r1', 'm1', () => 3, deps);
+					await vi.advanceTimersByTimeAsync(WAIT_MS * 4);
+					const last = ms !== null && ms < WAIT_MS ? 'start:3' : 'check-failed';
+					expect(log).toEqual(['dismiss', 'check:r1:m1', last]);
+				}
+			),
+			{ numRuns: 60 }
+		);
+	});
+});
+
 describe('failedResumeGuess', () => {
 	const LINE = { id: 'listing:black-clover-949', title: 'Black Clover' };
 	const args = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };
@@ -260,5 +304,42 @@ describe('failedResumeGuess', () => {
 				deps(true, () => false)
 			)
 		).toBeNull();
+	});
+});
+
+describe('failedResumeGuess — a check that does not answer', () => {
+	afterEach(() => void vi.useRealTimers());
+	// The resume's loading overlay is up, over its play's own failure,
+	// until the check is in.
+	const WAIT_MS = 5000;
+	const LINE = { id: 'hianime:black-clover-949', title: 'Black Clover' };
+	const ARGS = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };
+	const OFFER = { row: LINE.id, matchId: '12625', title: LINE.title, episode: 1 };
+
+	it('offers the pick after five seconds, as for one that could not be read, and else as it answers (property)', async () => {
+		vi.useFakeTimers();
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.option(fc.integer({ min: 0, max: WAIT_MS * 3 }), { nil: null })
+					.filter((ms) => ms !== WAIT_MS),
+				fc.constantFrom<CardCheck>(true, false, 'unread'),
+				async (ms, check) => {
+					let answer: unknown = 'none yet';
+					void failedResumeGuess(ARGS, {
+						line: () => LINE,
+						stillGuessed: () =>
+							new Promise((resolve) => {
+								if (ms !== null) setTimeout(() => resolve(check), ms);
+							}),
+						isCurrent: () => true
+					}).then((offer) => (answer = offer));
+					await vi.advanceTimersByTimeAsync(WAIT_MS);
+					const inTime = ms !== null && ms < WAIT_MS;
+					expect(answer).toEqual(inTime && check === false ? undefined : OFFER);
+				}
+			),
+			{ numRuns: 60 }
+		);
 	});
 });

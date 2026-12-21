@@ -2,8 +2,8 @@
  * Two answers a Continue click asks before it plays
  * ($lib/history/start-resume): the audio it plays in, and the cap its
  * steps are asked with — stopped at the show's aired count, which it
- * asks for as it starts; and how it lets go when its steps cannot be
- * had.
+ * asks for once its settings are in; and how it lets go when its steps
+ * cannot be had.
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
@@ -33,8 +33,8 @@ export function stepsCapOf(
 	return stepsCap ? stepsCap(kitsuId, cap) : cap;
 }
 
-/** The show's airing, asked through `airingFor` as the click starts:
- *  once in, a reader of it as the card reads it. None asked, or a read
+/** The show's airing, asked through `airingFor` once the click's
+ *  settings are in, which a click that gave up on them never does: once in, a reader of it as the card reads it. None asked, or a read
  *  that failed, is null: nothing known, which gates nothing. */
 export function airingAsked(
 	airingFor: StartResumeDeps['airingFor'],

@@ -20,7 +20,8 @@
 	import { heroParallaxTransform } from '$lib/motion/parallax';
 	import { reducedMotion } from '$lib/motion/reduced-motion.svelte';
 	import { createAnimationGate, shiftedSurvivorIds } from '$lib/history/animation-gate';
-	import { describeError } from '$lib/play/error-copy';
+	import { describeError, describePlayFailure } from '$lib/play/error-copy';
+	import { wordedOrPlain } from '$lib/play/play-settle';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
 	import { progressLabel } from '$lib/play/format';
 
@@ -146,6 +147,7 @@
 	import { guessedId, recordableId, withGuess, withRow } from '$lib/play/play-origin';
 	import { failedResumeGuess, openCardLink as runOpenCardLink } from '$lib/history/open-card-link';
 	import { settleOnThrow } from '$lib/settle-on-throw';
+	import { loadRail, refreshRail } from '$lib/account/watch-later-rail';
 	import { sortByWatchedAt } from '$lib/history/sort';
 	import { dedupeHistoryByKitsuId } from '$lib/history/dedupe';
 	import { CardLines } from '$lib/history/card-lines.svelte';
@@ -1136,35 +1138,54 @@
 	// settings, so it is filtered once, in the viewer's mode.
 	$effect(() => {
 		if (!accountsKnown || !settingsRead) return;
+		// Read here, in the effect, so a sign-in or a mode change runs it
+		// again.
 		const filterMode = pickAvailabilityMode(config);
 		const deps = buildWatchLaterDeps();
-		const ticket = watchLaterLoads.start(true);
-		void pageReads
-			.keep(
-				loadWatchLater(deps).then((refs) =>
-					filterAvailable(refs, filterMode, { signal: pageReads.signal })
-				)
-			)
-			.then((refs) => {
-				if (!watchLaterLoads.current(ticket)) return; // a newer load superseded this one
-				watchLater = refs;
+		void loadWatchLaterRow(deps, filterMode, { opening: true, moved: false });
+	});
+
+	/** One load of the Watch Later row ($lib/account/watch-later-rail):
+	 *  the opening load runs the freshness check once it lands, and a
+	 *  read again after a settled write moves the cards it changed. */
+	function loadWatchLaterRow(
+		deps: ReturnType<typeof buildWatchLaterDeps>,
+		filterMode: ReturnType<typeof pickAvailabilityMode>,
+		how: { opening: boolean; moved: boolean }
+	) {
+		return loadRail('home: the Watch later row could not be read', {
+			loads: watchLaterLoads,
+			checksFreshness: how.opening,
+			read: async () => {
+				const refs = await pageReads.keep(loadWatchLater(deps));
+				return pageReads.keep(filterAvailable(refs, filterMode, { signal: pageReads.signal }));
+			},
+			land: (filtered) => {
+				if (how.moved && watchLater) {
+					watchLaterMotion.open(
+						railDelta(
+							watchLater.map((a) => a.id),
+							filtered.map((a) => a.id)
+						)
+					);
+				}
+				watchLater = filtered;
 				watchLaterFailed = false;
 				watchLaterFor = credentialSet(deps);
-				if (watchLaterLoads.landed(ticket)) maybeAutoRefreshWatchLater(deps);
-			})
-			.catch((e: unknown) => {
-				// Loader's per-provider try/catch already swallowed
-				// individual failures; a top-level reject means every
-				// provider failed (or the bridge died). Flag the failure
-				// (distinct from a genuinely empty list) so the rail shows
-				// a retry affordance rather than "nothing planned".
-				if (!watchLaterLoads.current(ticket)) return;
+			},
+			// Loader's per-provider try/catch already swallowed individual
+			// failures; a top-level reject means every provider failed (or
+			// the bridge died). Flag the failure (distinct from a genuinely
+			// empty list) so the rail shows a retry affordance rather than
+			// "nothing planned"; a populated rail keeps showing its cards.
+			fail: (e) => {
 				watchLaterError = e;
 				watchLaterFailed = true;
 				watchLaterFor = credentialSet(deps);
-			})
-			.finally(() => watchLaterLoads.finish(ticket));
-	});
+			},
+			check: () => maybeAutoRefreshWatchLater(deps)
+		});
+	}
 
 	// Hero auto-advance. The rules and the interval live in
 	// $lib/hero-rotation; this effect hands it the conditions and the
@@ -1224,49 +1245,20 @@
 	// Re-read the cached snapshot and re-render the rail. Shared by the
 	// initial load path, post-refresh, and a settled tracker write — the
 	// one caller that moves the cards it changed (`moved`).
-	async function reloadWatchLaterRail(moved = false) {
-		// Whatever sent the row here — a mount, a pull, a settled write
-		// that invalidated a tracker's last pull — may have changed the
-		// stamps the freshness line reads, so it reads them again.
-		wlFreshness.stampsChanged();
-		// Before the effect above has made the first load, it reads the
-		// list itself, once the sign-ins and the mode are known.
-		if (!accountsKnown || !settingsRead) return;
-		const filterMode = pickAvailabilityMode(config);
-		const deps = buildWatchLaterDeps();
-		// Nothing between taking the ticket and the `try` may throw: the
-		// `finally` reports the load finished, which a refresh waits on.
-		const ticket = watchLaterLoads.start(false);
-		try {
-			const refs = await pageReads.keep(loadWatchLater(deps));
-			const filtered = await pageReads.keep(
-				filterAvailable(refs, filterMode, { signal: pageReads.signal })
-			);
-			if (!watchLaterLoads.current(ticket)) return; // a newer load superseded this one
-			if (moved && watchLater) {
-				watchLaterMotion.open(
-					railDelta(
-						watchLater.map((a) => a.id),
-						filtered.map((a) => a.id)
-					)
-				);
-			}
-			watchLater = filtered;
-			watchLaterFailed = false;
-			watchLaterFor = credentialSet(deps);
-			if (watchLaterLoads.landed(ticket)) maybeAutoRefreshWatchLater(deps);
-		} catch (e) {
-			// Refresh-path reload failed (bridge / availability). Flag it
-			// rather than blanking the rail or leaking an unhandled
-			// rejection: a populated rail keeps showing its cards (the
-			// length>0 branch wins), an empty one shows the retry state.
-			if (!watchLaterLoads.current(ticket)) return;
-			watchLaterError = e;
-			watchLaterFailed = true;
-			watchLaterFor = credentialSet(deps);
-		} finally {
-			watchLaterLoads.finish(ticket);
-		}
+	function reloadWatchLaterRail(moved = false) {
+		return settleOnThrow('home: the Watch later row could not be read again', () => {
+			// Whatever sent the row here — a mount, a pull, a settled write
+			// that invalidated a tracker's last pull — may have changed the
+			// stamps the freshness line reads, so it reads them again.
+			wlFreshness.stampsChanged();
+			// Before the effect above has made the first load, it reads the
+			// list itself, once the sign-ins and the mode are known.
+			if (!accountsKnown || !settingsRead) return;
+			return loadWatchLaterRow(buildWatchLaterDeps(), pickAvailabilityMode(config), {
+				opening: false,
+				moved
+			});
+		});
 	}
 
 	// A tracker write that settled while the row is on screen — one held
@@ -1282,43 +1274,48 @@
 	// Re-pull each connected provider's list from the tracker (picking up
 	// entries added on the provider's website), then re-render. Drives
 	// both the manual refresh button and the TTL auto-refresh.
-	async function refreshWatchLater() {
+	function refreshWatchLater() {
 		if (refreshingWatchLater) return;
-		const deps = buildWatchLaterDeps();
-		const providers = Object.keys(deps.credentials) as Provider[];
-		if (providers.length === 0) return;
-		wlFreshness.refreshStarted(wlStatusText, m.account_watch_later_refreshing());
-		refreshingWatchLater = true;
-		try {
-			await Promise.all(
-				providers.map(async (p) => {
-					const cred = deps.credentials[p];
-					if (!cred) return;
-					// Authoritative tracker pull (no secret-gated fallback): refresh
-					// a near-expiry token first so a long-open session's refresh
-					// doesn't 401 against the provider API.
-					const stamp = refreshStamp(p);
-					const bearer = (await freshBearerFor(p)) ?? cred.bearer;
-					try {
-						await fetchAndCacheList(p, bearer);
-						// Not fresh if a write asked for a re-read meanwhile.
-						markRefreshedSince(p, stamp, Date.now());
-					} catch (e) {
-						// Leave the stale snapshot in place; a later refresh
-						// (manual or next TTL window) retries. A refused bearer
-						// is a sign-in problem, which the sign-in notice owns.
-						if (isBearerRefused(e)) await bearerRefusedFor(p, bearer);
-					}
-				})
-			);
-			await reloadWatchLaterRail();
-			// A load that started meanwhile superseded this one, so what
-			// the refresh announces is that load's result.
-			await watchLaterLoads.settled();
-		} finally {
-			refreshingWatchLater = false;
-			wlFreshness.refreshSettled(() => wlStatusText);
-		}
+		let credentials: ReturnType<typeof buildWatchLaterDeps>['credentials'] = {};
+		return refreshRail({
+			providers: () => {
+				credentials = buildWatchLaterDeps().credentials;
+				return Object.keys(credentials) as Provider[];
+			},
+			pull: async (p) => {
+				const cred = credentials[p];
+				if (!cred) return;
+				// Authoritative tracker pull (no secret-gated fallback): refresh
+				// a near-expiry token first so a long-open session's refresh
+				// doesn't 401 against the provider API.
+				const stamp = refreshStamp(p);
+				const bearer = (await freshBearerFor(p)) ?? cred.bearer;
+				try {
+					await fetchAndCacheList(p, bearer);
+					// Not fresh if a write asked for a re-read meanwhile.
+					markRefreshedSince(p, stamp, Date.now());
+				} catch (e) {
+					// Leave the stale snapshot in place; a later refresh
+					// (manual or next TTL window) retries. A refused bearer
+					// is a sign-in problem, which the sign-in notice owns.
+					if (isBearerRefused(e)) await bearerRefusedFor(p, bearer);
+				}
+			},
+			reload: async () => {
+				await reloadWatchLaterRail();
+				// A load that started meanwhile superseded this one, so what
+				// the refresh announces is that load's result.
+				await watchLaterLoads.settled();
+			},
+			started: () => {
+				wlFreshness.refreshStarted(wlStatusText, m.account_watch_later_refreshing());
+				refreshingWatchLater = true;
+			},
+			ended: () => {
+				refreshingWatchLater = false;
+				wlFreshness.refreshSettled(() => wlStatusText);
+			}
+		});
 	}
 
 	// The Watch Later rail's freshness line — what it reads is
@@ -1415,7 +1412,9 @@
 	// guess, or a line the user named a show for, which can be changed
 	// again — as the backend answers from the rows as they are matched
 	// ($lib/history/card-lines.svelte.ts).
-	const cardLines = new CardLines(historyCardLines);
+	// Asked under the page visit's signal, as Home's other reads: one
+	// still out when Home is left is cancelled.
+	const cardLines = new CardLines((rows) => historyCardLines(rows, { signal: pageReads.signal }));
 	$effect(() => {
 		cardLines.update(
 			(history ?? []).map((h) => ({
@@ -1549,7 +1548,7 @@
 		leftPartWay,
 		markStarted: (kitsuId, episode, row) => markStarted(kitsuId, episode, undefined, row),
 		openInside: (kitsuId, last, steps) => openedInside(kitsuId, last, steps),
-		currentNumber: (entryId) => historyNumber(entryId),
+		currentNumber: (entryId) => historyNumber(entryId, { signal: pageReads.signal }),
 		movePosition: (kitsuId, from, to) => movePosition(kitsuId, from, to),
 		followPlayed: (kitsuId, session, requested) => followPlayed(kitsuId, session, requested),
 		warm: (a) => playStream({ ...playArgsFor(a), prefetch: true }, () => {}),
@@ -1568,11 +1567,17 @@
 		// the card, free again, asks again on the next.
 		onUnanswered: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
 		onFailure: async (title, e, args, isCurrent, lineUnread) => {
-			const message = await describePlayFailureFromCache(e, {
-				kitsuId: args.match.id,
-				mode: args.mode,
-				episode: args.episode
-			});
+			// The play's own failure is said even when the lookup that adds
+			// the other audio to its copy throws.
+			const message = await wordedOrPlain(
+				() =>
+					describePlayFailureFromCache(e, {
+						kitsuId: args.match.id,
+						mode: args.mode,
+						episode: args.episode
+					}),
+				() => describePlayFailure(e, { otherAudio: null })
+			);
 			// Moved on while the message was worded: it is about a click
 			// the viewer left behind.
 			if (isCurrent?.() === false) return;
@@ -1604,6 +1609,19 @@
 			}
 			resumeFailure = { title, message, guess };
 		},
+		// A click that threw before its failure was reported, or while
+		// reporting it: the failure worded without any lookup, and no pick
+		// offered.
+		failed: (title, e) =>
+			(resumeFailure = {
+				title,
+				message: describePlayFailure(e, { otherAudio: null }),
+				guess: undefined
+			}),
+		// The settings had not answered in time. A later click plays once
+		// they have.
+		gaveUp: (title) =>
+			(resumeFailure = { title, message: m.detail_ep_recheck_failed(), guess: undefined }),
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
 		// A show with its own audio plays in it.
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),

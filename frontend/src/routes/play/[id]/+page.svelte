@@ -190,6 +190,7 @@
 	import { playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
+	import { fetchStripPage } from '$lib/play/strip-page-fetch';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
 	import {
 		exhaustedStallOverlayMessage,
@@ -257,7 +258,13 @@
 	import { watchBox } from '$lib/detail/jump-box';
 	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
-	import { describeError } from '$lib/play/error-copy';
+	import { describeError, describePlayFailure } from '$lib/play/error-copy';
+	import { describedOr } from '$lib/described-or';
+	import type { EpisodeSwitch } from '$lib/play/episode-switch';
+	import { endOfSwitch } from '$lib/play/switch-end';
+	import { runRecovery, type Recovery } from '$lib/play/recovery-settle';
+	import { launchHandoff } from '$lib/play/handoff-launch';
+	import { wordedOrPlain } from '$lib/play/play-settle';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
 	import {
 		deadEnd,
@@ -1890,8 +1897,8 @@
 				switchBusy = true;
 				actions.started();
 				// Set, not cleared. `switchToEpisode` leaves its last caption
-				// behind — its finally only resets `switchBusy` — so without
-				// this the block raised for a provider lookup would read as a
+				// behind — letting go resets only the lock and its target —
+				// so without this the block raised for a provider lookup would read as a
 				// provider tick from whatever ran before it.
 				switchProgress = m.detail_ep_recheck_busy();
 			},
@@ -2476,44 +2483,42 @@
 	// the pager asks for and reports back how they went.
 	const stripPager = new StripPager(UI_PAGE_SIZE);
 
+	// One read of the strip ($lib/play/strip-page-fetch): the page hands
+	// it the read, the pager, and where the outcome goes.
 	async function fetchEpisodesPage(page: number, gen: number, opts: { initial?: boolean } = {}) {
 		if (!id) return;
 		// A show left meanwhile answers nothing here, not even a failure.
 		const reads = showReads;
 		beyondReads.end();
-		episodesLoading = true;
-		try {
-			const start = (page - 1) * UI_PAGE_SIZE + 1;
-			const end = page * UI_PAGE_SIZE;
-			const merged = (
-				await reads.keep(Promise.all(kitsuPagesForUiPage(page).map((p) => getKitsuPage(p))))
-			).flat();
-			if (!stripPager.completed(gen)) return;
-			rawWindowed = merged.filter((ep) => {
-				const n = ep.number ?? ep.relative_number ?? -1;
-				return n >= start && n <= end;
-			});
-			episodesPage = page;
-			episodesError = null;
-			beyondReads.open(prefetchAdjacent(page));
-		} catch (e) {
-			const failure = stripPager.failed(gen);
-			if (failure.retry.fetch) {
-				// The failure recovered an episode change its fetch had
-				// absorbed; the retry supersedes the error.
-				void fetchEpisodesPage(failure.retry.page, failure.retry.gen);
-				return;
-			}
-			if (!failure.surface) return;
-			if (opts.initial) rawWindowed = [];
-			episodesError = describeError(e);
-			// The cards that were there stay, and so does what they read on for.
-			void beyondReads.open(Promise.resolve());
-		} finally {
-			// A superseded fetch's settling must not clear the flag out
-			// from under the fetch that superseded it.
-			if (stripPager.isCurrent(gen)) episodesLoading = false;
-		}
+		const start = (page - 1) * UI_PAGE_SIZE + 1;
+		const end = page * UI_PAGE_SIZE;
+		await fetchStripPage<KitsuEpisode>({
+			gen,
+			initial: opts.initial ?? false,
+			pager: stripPager,
+			read: async () =>
+				(
+					await reads.keep(Promise.all(kitsuPagesForUiPage(page).map((p) => getKitsuPage(p))))
+				).flat(),
+			land: (merged) => {
+				rawWindowed = merged.filter((ep) => {
+					const n = ep.number ?? ep.relative_number ?? -1;
+					return n >= start && n <= end;
+				});
+				episodesPage = page;
+				episodesError = null;
+				void beyondReads.open(prefetchAdjacent(page));
+			},
+			retry: (p, g) => void fetchEpisodesPage(p, g),
+			fail: (words, initial) => {
+				if (initial) rawWindowed = [];
+				episodesError = words;
+				// The cards that were there stay, and so does what they read on for.
+				void beyondReads.open(Promise.resolve());
+			},
+			describe: describeError,
+			setLoading: (loading) => (episodesLoading = loading)
+		});
 	}
 
 	function prefetchAdjacent(uiPage: number): Promise<unknown> {
@@ -3275,7 +3280,9 @@
 				}
 			})
 			.catch((e) => {
-				detailError = m.play_error_load_failed({ reason: describeError(e) });
+				detailError = m.play_error_load_failed({
+					reason: describedOr('player: a failed read could not be worded', describeError, e)
+				});
 			});
 
 		// Open the ep grid at the page containing the current episode
@@ -3402,7 +3409,8 @@
 	 *  backend plays instead when the file it serves holds `targetEp`
 	 *  alone. `ask` says who asked and in which audio
 	 *  ($lib/play/no-dub): auto-play onto an episode with no dub plays
-	 *  it with subtitles at once, and the slip under the player says so. */
+	 *  it with subtitles at once, and the slip under the player says so.
+	 *  Never rejects. */
 	async function switchToEpisode(
 		targetEp: number,
 		place?: number,
@@ -3415,11 +3423,65 @@
 		return subbed;
 	}
 
-	/** One switch, as `switchToEpisode` asks it. */
-	async function switchOnce(
+	/** One switch, as `switchToEpisode` asks it. Most switches are started
+	 *  with nobody holding their promise, so $lib/play/episode-switch
+	 *  settles a throw in it: the lock goes, the throw is logged, and the
+	 *  viewer sees the play's failure while the switch is still theirs.
+	 *  Never rejects. */
+	function switchOnce(
 		targetEp: number,
 		place: number | undefined,
 		ask: SwitchAsk
+	): Promise<SwitchEnd> {
+		// The audio asked: the page's, unless the switch names one (the
+		// subtitles for an episode with no dub, $lib/play/no-dub).
+		const asked: SwitchAsked = { ...ask, mode: ask.mode ?? audio, sourcesOn };
+		return endOfSwitch(
+			targetEp,
+			asked,
+			(sw) => switchEpisode(targetEp, { place, ask, asked }, sw),
+			{
+				hold: (episode) => {
+					switchBusy = true;
+					switchTarget = episode;
+					switchProgress = null;
+				},
+				letGo: () => {
+					switchBusy = false;
+					switchTarget = null;
+				},
+				// Cleared for the stream the switch brings; kept to put back if
+				// the switch fails, or its navigation does, and the failed
+				// stream stays on screen.
+				takeError: () => {
+					const taken = playerError ?? failedStreamError;
+					playerError = null;
+					return taken;
+				},
+				putBackError: (error) => (playerError ??= error),
+				// A play of the video playing again (a Reload, or the player's
+				// own recovery) names it as the player does, all its episodes.
+				showFailure: (episode, message) =>
+					(playFailure = {
+						episode,
+						range: episode === episodeNum ? unitLabel : null,
+						message
+					}),
+				word: wordFailure
+			}
+		);
+	}
+
+	/** A play's failure worded without the other audio's answer, for a
+	 *  switch that threw, or whose lookup for that answer did. */
+	function wordFailure(e: unknown): string {
+		return describePlayFailure(e, { otherAudio: null });
+	}
+
+	async function switchEpisode(
+		targetEp: number,
+		{ place, ask, asked }: { place: number | undefined; ask: SwitchAsk; asked: SwitchAsked },
+		sw: EpisodeSwitch
 	): Promise<SwitchEnd> {
 		if (!detail || switchBusy) return SKIPPED;
 		// Single choke point for every navigation path — tile clicks,
@@ -3434,7 +3496,7 @@
 		// Judged in the audio the switch asks in: a recovery of a
 		// subtitled episode asks in the subtitles, whatever the dub's
 		// answer says.
-		const standing = standingOf(targetEp, ask.mode ?? audio);
+		const standing = standingOf(targetEp, asked.mode);
 		if (switchRefuses(airingIsPending, standing, sourcesOn)) return SKIPPED;
 		// A step onto an episode that cannot be played right now does what
 		// its card does: it checks again, and plays it if it is back.
@@ -3453,10 +3515,7 @@
 				version: askedCopy(id, audio, storedChoice(id))
 			})
 		);
-		// The audio asked: the page's, unless the switch names one (the
-		// subtitles for an episode with no dub, $lib/play/no-dub).
-		const mode = ask.mode ?? audio;
-		const asked: SwitchAsked = { ...ask, mode, sourcesOn };
+		const mode = asked.mode;
 		// A note about the episode on screen's audio leaves with it: once
 		// the switch has taken the viewer to another episode, not before,
 		// as a switch that fails leaves them where the note is about.
@@ -3498,171 +3557,159 @@
 		// recorded only once the player opened on it.
 		markStarted(owner.showId, targetEp, undefined, row);
 		switchesStarted += 1;
-		switchBusy = true;
-		switchTarget = targetEp;
-		switchProgress = null;
-		// Cleared for the stream the switch brings; kept to put back if
-		// the switch fails, or its navigation does, and the failed stream
-		// stays on screen.
-		const errorBefore = playerError ?? failedStreamError;
-		playerError = null;
-		try {
-			// Hits the play-cache: ep+1 was prefetched on mount, so the
-			// next-episode click is usually instant. Streaming variant
-			// surfaces `<provider> ✓` ticks under the Lottie when the
-			// click races a prefetch that hasn't finished yet.
-			const outcome = await runOwnedPlay(
-				owner,
-				() =>
-					getOrFire(
-						makeKey(
-							owner.showId,
-							targetEp,
-							mode,
-							version,
-							playArgs.guess_row,
-							playArgs.caption,
-							playArgs.card_row,
-							// A play asked with a place may be answered with that
-							// later episode, and is kept apart from the episode's own.
-							place
-						),
-						// The backend writes no history as it resolves: the
-						// watch is recorded below, once the player opened.
-						(emit, signal) =>
-							playStream(
-								place === undefined
-									? { ...playArgs, record_later: true }
-									: { ...playArgs, place, record_later: true },
-								emit,
-								signal
-							),
-						(p) => {
-							switchProgress = progressLabel(p);
-						}
+		sw.hold(owner.isCurrent);
+		// Hits the play-cache: ep+1 was prefetched on mount, so the
+		// next-episode click is usually instant. Streaming variant
+		// surfaces `<provider> ✓` ticks under the Lottie when the
+		// click races a prefetch that hasn't finished yet.
+		const outcome = await runOwnedPlay(
+			owner,
+			() =>
+				getOrFire(
+					makeKey(
+						owner.showId,
+						targetEp,
+						mode,
+						version,
+						playArgs.guess_row,
+						playArgs.caption,
+						playArgs.card_row,
+						// A play asked with a place may be answered with that
+						// later episode, and is kept apart from the episode's own.
+						place
 					),
-				(e) => describePlayFailureFromCache(e, { kitsuId: owner.showId, mode, episode: targetEp })
-			);
-			// switchToEpisode is the play *call* failing — the user might
-			// be scrolled into the episode strip when this fires, so a
-			// fixed-position overlay is the only visible surface.
-			// playerError stays for *playback*-time errors. An abandoned
-			// failure says nothing: it is about a visit the viewer left.
-			if (outcome.kind === 'failed') {
-				const shows = failedSwitchShows(outcome.error, asked);
-				// A play of the video playing again (a Reload, or the player's
-				// own recovery) names it as the player does, all its episodes.
-				if (shows === 'failure')
-					playFailure = {
-						episode: targetEp,
-						range: targetEp === episodeNum ? unitLabel : null,
-						message: outcome.message
-					};
-				if (shows === 'no-dub') noDubOffer = { episode: targetEp, place };
-				// Nothing replaced the stream on screen: its error still
-				// stands, with its Reload, or with the dead end it is at
-				// ($lib/play/reload-offer).
-				playerError ??= errorBefore;
-				return { kind: 'failed', error: outcome.error, asked };
-			}
-			if (outcome.kind === 'abandoned') return SKIPPED;
-			// The viewer left while the session was on its way: nothing
-			// below is theirs any more, least of all a navigation back
-			// into the player.
-			if (gone) return SKIPPED;
-			// Reset the one-shot auto-retry budget only on a real episode
-			// switch on the visit still on screen — Next/Prev/pick are
-			// distinct session-classes, so each gets its own shot.
-			// Resetting on a same-episode landing (the auto-recovery path,
-			// and the manual Reload path) would let chronically expired CDN
-			// URLs loop unbounded through eviction + resolve.
-			if (
-				outcome.current &&
-				shouldResetStaleStreamBudget({ currentEpisode: episodeNum, targetEpisode: targetEp })
-			) {
-				hasAutoRetried = false;
-				stallMachine.reset();
-			}
-			// The player on screen belongs to another visit: leave it. Its
-			// player never opens on this play, so nothing is recorded.
-			if (!outcome.current) return SKIPPED;
-			// The episode the session plays: the request may have named it
-			// by a number it no longer carries.
-			const played = followPlayed(owner.showId, outcome.session, targetEp);
-			/* eslint-disable svelte/no-navigation-without-resolve */
-			// goto navigates within the same route, so the page doesn't
-			// fully unmount — `$effect` above re-fires with the new
-			// session, and hls.js swaps source. replaceState: true so
-			// prev/next don't accumulate history entries — back from
-			// /play/[id] always returns to /anime/[id].
-			//
-			// Awaited, so the switch stays busy until the navigation has
-			// landed: the next stream attaches there, and starts its
-			// resume hold if it has a point, before `finally` clears the
-			// flag. A navigation that fails is not a failed play.
-			const opened = await openThenRecord(
-				async () => {
-					await goto(
-						resolve('/play/[id]', { id: owner.showId }) +
-							withRow(
-								withGuess(
-									buildPlayQuery(outcome.session, played, version ?? null, {
-										subbed: mode === 'sub' && audio !== 'sub'
-									}),
-									guess
-								),
-								row
+					// The backend writes no history as it resolves: the
+					// watch is recorded below, once the player opened.
+					(emit, signal) =>
+						playStream(
+							place === undefined
+								? { ...playArgs, record_later: true }
+								: { ...playArgs, place, record_later: true },
+							emit,
+							signal
+						),
+					(p) => {
+						switchProgress = progressLabel(p);
+					}
+				),
+			// The play's own failure is said even when the lookup that adds
+			// the other audio to its copy throws.
+			(e) =>
+				wordedOrPlain(
+					() => describePlayFailureFromCache(e, { kitsuId: owner.showId, mode, episode: targetEp }),
+					() => wordFailure(e)
+				)
+		);
+		// switchToEpisode is the play *call* failing — the user might
+		// be scrolled into the episode strip when this fires, so a
+		// fixed-position overlay is the only visible surface.
+		// playerError stays for *playback*-time errors. An abandoned
+		// failure says nothing: it is about a visit the viewer left.
+		if (outcome.kind === 'failed') {
+			// Nothing replaced the stream on screen: its error still
+			// stands, with its Reload, or with the dead end it is at
+			// ($lib/play/reload-offer).
+			const shows = failedSwitchShows(outcome.error, asked);
+			if (shows === 'no-dub') noDubOffer = { episode: targetEp, place };
+			sw.failed(shows === 'failure' ? outcome.message : null);
+			return { kind: 'failed', error: outcome.error, asked };
+		}
+		if (outcome.kind === 'abandoned') return SKIPPED;
+		// The viewer left while the session was on its way: nothing
+		// below is theirs any more, least of all a navigation back
+		// into the player.
+		if (gone) return SKIPPED;
+		// Reset the one-shot auto-retry budget only on a real episode
+		// switch on the visit still on screen — Next/Prev/pick are
+		// distinct session-classes, so each gets its own shot.
+		// Resetting on a same-episode landing (the auto-recovery path,
+		// and the manual Reload path) would let chronically expired CDN
+		// URLs loop unbounded through eviction + resolve.
+		if (
+			outcome.current &&
+			shouldResetStaleStreamBudget({ currentEpisode: episodeNum, targetEpisode: targetEp })
+		) {
+			hasAutoRetried = false;
+			stallMachine.reset();
+		}
+		// The player on screen belongs to another visit: leave it. Its
+		// player never opens on this play, so nothing is recorded.
+		if (!outcome.current) return SKIPPED;
+		// The episode the session plays: the request may have named it
+		// by a number it no longer carries.
+		const played = followPlayed(owner.showId, outcome.session, targetEp);
+		/* eslint-disable svelte/no-navigation-without-resolve */
+		// goto navigates within the same route, so the page doesn't
+		// fully unmount — `$effect` above re-fires with the new
+		// session, and hls.js swaps source. replaceState: true so
+		// prev/next don't accumulate history entries — back from
+		// /play/[id] always returns to /anime/[id].
+		//
+		// Awaited, so the switch stays busy until the navigation has
+		// landed: the next stream attaches there, and starts its
+		// resume hold if it has a point, before the lock is let go. A
+		// navigation that fails is not a failed play.
+		const opened = await openThenRecord(
+			async () => {
+				await goto(
+					resolve('/play/[id]', { id: owner.showId }) +
+						withRow(
+							withGuess(
+								buildPlayQuery(outcome.session, played, version ?? null, {
+									subbed: mode === 'sub' && audio !== 'sub'
+								}),
+								guess
 							),
-						{ replaceState: true }
-					);
-					if (leaving) dubSlip = 'hidden';
-				},
-				() =>
+							row
+						),
+					{ replaceState: true }
+				);
+				if (leaving) dubSlip = 'hidden';
+			},
+			() =>
+				sw.landed(
 					playerOpened(
 						page,
 						resolve('/play/[id]', { id: owner.showId }),
 						outcome.session.session_id
-					),
-				// Stamp Continue Watching once the player opened on the
-				// episode, and only then. The tracker mirror is
-				// renderer-driven — the backend is stateless — and a guessed
-				// match writes nothing to the user's trackers unless its play
-				// landed on the card's own listing.
-				() => {
-					// A guess whose play landed on the card's own listing is
-					// recorded and mirrored as a play from the show's page is.
-					const record = playedRecord(
-						{
-							...playArgs,
-							episode: markedEpisode(playArgs.episode, outcome.session.episode)
-						},
-						as.recordAs,
-						guess,
-						outcome.session
-					);
-					void recordPlayed(
-						{
-							args: record.args,
-							showId: owner.showId,
-							episode: played,
-							show,
-							mirror: record.mirror && as.mirrors,
-							unverified: outcome.session.episode_unverified
-						},
-						{ markWatched, syncTrackers: syncWatchedToTrackers }
-					);
-				}
-			);
-			/* eslint-enable svelte/no-navigation-without-resolve */
-			// Nothing replaced the stream on screen: its error stands —
-			// unless the navigation failed, or settled elsewhere, because the
-			// viewer went away.
-			if (!opened && owner.isCurrent()) playerError ??= errorBefore;
-			return opened ? PLAYED : SKIPPED;
-		} finally {
-			switchBusy = false;
-			switchTarget = null;
-		}
+					)
+				),
+			// Stamp Continue Watching once the player opened on the
+			// episode, and only then. The tracker mirror is
+			// renderer-driven — the backend is stateless — and a guessed
+			// match writes nothing to the user's trackers unless its play
+			// landed on the card's own listing.
+			() => {
+				// A guess whose play landed on the card's own listing is
+				// recorded and mirrored as a play from the show's page is.
+				const record = playedRecord(
+					{
+						...playArgs,
+						episode: markedEpisode(playArgs.episode, outcome.session.episode)
+					},
+					as.recordAs,
+					guess,
+					outcome.session
+				);
+				void recordPlayed(
+					{
+						args: record.args,
+						showId: owner.showId,
+						episode: played,
+						show,
+						mirror: record.mirror && as.mirrors,
+						unverified: outcome.session.episode_unverified
+					},
+					{ markWatched, syncTrackers: syncWatchedToTrackers }
+				);
+			}
+		);
+		/* eslint-enable svelte/no-navigation-without-resolve */
+		// Nothing replaced the stream on screen: its error stands —
+		// unless the navigation failed, or settled elsewhere, because the
+		// viewer went away.
+		if (!opened) sw.unreplaced();
+		return opened ? PLAYED : SKIPPED;
 	}
 
 	/** "Switch to it now": the same episode, from `at`, the place the
@@ -3803,8 +3850,20 @@
 	 *  Two entry points: the auto-retry path (gated by
 	 *  shouldAttemptStaleStreamRetry) and the manual Reload button on
 	 *  the player-error overlay. Both share the same eviction +
-	 *  re-resolve flow. */
-	async function recoverFromStaleStream(reason: string) {
+	 *  re-resolve flow.
+	 *
+	 *  Nobody holds the recovery's promise, so $lib/play/recovery-settle
+	 *  settles a throw in it: the failed stream's error comes back, with
+	 *  its Reload, while the viewer is still on the visit. Never
+	 *  rejects. */
+	function recoverFromStaleStream(reason: string): Promise<void> {
+		return runRecovery(
+			(r) => recover(reason, r),
+			(error) => (playerError ??= error)
+		);
+	}
+
+	async function recover(reason: string, r: Recovery) {
 		if (!detail) return;
 		// A switch or re-check holds the switch lock: Reload waits for it.
 		// A switch replaces the stream, and one that fails, like a
@@ -3833,6 +3892,7 @@
 		// into a blank frame. The user keeps the Reload button to try
 		// again once the metadata lands.
 		playerError = null;
+		r.cleared(restore, owner.isCurrent);
 		// The session swap restarts the element at zero; remember the
 		// place so the fresh attach can seek back, and tell the user
 		// what the upcoming loading overlay is (silence here is what
@@ -3916,6 +3976,7 @@
 		// back out only for another show, which the viewer leaving has
 		// already turned away above.)
 		const switchesBefore = switchesStarted;
+		r.handedOver();
 		await switchToEpisode(episodeNum, from.place, { mode });
 		if (switchesStarted === switchesBefore) playerError ??= restore;
 	}
@@ -4247,10 +4308,10 @@
 			document.removeEventListener('keydown', onKey);
 		};
 	});
-	async function onOpenExternal() {
-		if (!externalOpen) return;
+	function onOpenExternal(): Promise<void> {
+		if (!externalOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return;
+		if (!title || !config) return Promise.resolve();
 		// A step still waiting for where the episode goes yields to it.
 		actions.started();
 		// The show, audio and episode this launch is for, read once: a
@@ -4265,50 +4326,48 @@
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
 		const as = playingAs;
-		// The visit it is for ($lib/play/owned-play): a failure that lands
-		// after the viewer moved on (another show, or away and back) is
-		// not shown to them, and asks the cache nothing.
-		const owner = claimPlay(
-			id,
-			() => visit,
-			() => gone
-		);
-		// Stop the embedded video, and anything that would start it
-		// again, so the user isn't watching two instances at once. The
-		// notice/launch flow continues regardless; if the external
-		// player fails to start, the user plays the embedded one again
-		// (Space, a click) and it comes back.
-		stopForHandoff();
-		externalBusy = true;
-		try {
-			const outcome = await runOwnedPlay(
-				owner,
-				() =>
-					playExternal(
-						handoffArgs({
-							title,
-							episode: ep,
-							kitsuId: as.kitsuId ?? '',
-							guessRow: as.guessRow,
-							cardRow: as.cardRow,
-							guessId: as.guessId,
-							shownId: as.shownId,
-							config: { mode },
-							detail,
-							version: storedChoice(id),
-							caption: storedCaption(id)
-						})
-					),
-				// Body text is shaped by describeExternalLaunchFailure so
-				// the spawn case names the binary and the resolve-step
-				// branches reuse describePlayFailure copy.
-				async (e) => describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch))
-			);
-			if (outcome.kind === 'played') {
-				// Success surfaces as a bottom-right toast (4s auto-dismiss
-				// owned by the toast store), naming the player from
-				// cfg.external_player_kind. The window really opened, so the
-				// toast is shown whatever page the viewer is on.
+		// Nobody holds the launch's promise: $lib/play/handoff-launch
+		// settles a throw in it. The video is stopped, and anything that
+		// would start it again, so the user isn't watching two instances
+		// at once; if the external player fails to start, the user plays
+		// the embedded one again (Space, a click) and it comes back.
+		return launchHandoff('external player', {
+			// The visit it is for ($lib/play/owned-play): a failure that
+			// lands after the viewer moved on (another show, or away and
+			// back) is not shown to them, and asks the cache nothing.
+			owner: claimPlay(
+				id,
+				() => visit,
+				() => gone
+			),
+			stop: stopForHandoff,
+			setBusy: (busy) => (externalBusy = busy),
+			launch: () =>
+				playExternal(
+					handoffArgs({
+						title,
+						episode: ep,
+						kitsuId: as.kitsuId ?? '',
+						guessRow: as.guessRow,
+						cardRow: as.cardRow,
+						guessId: as.guessId,
+						shownId: as.shownId,
+						config: { mode },
+						detail,
+						version: storedChoice(id),
+						caption: storedCaption(id)
+					})
+				),
+			// Body text is shaped by describeExternalLaunchFailure so the
+			// spawn case names the binary and the resolve-step branches
+			// reuse describePlayFailure copy.
+			word: async (e) => describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch)),
+			plain: (e) => describeExternalLaunchFailure(e, null),
+			// Success surfaces as a bottom-right toast (4s auto-dismiss
+			// owned by the toast store), naming the player from
+			// cfg.external_player_kind. The window really opened, so the
+			// toast is shown whatever page the viewer is on.
+			played: () =>
 				toastStore.push(
 					externalLaunchSuccessToast({
 						episode: ep,
@@ -4316,16 +4375,12 @@
 						isSingleVideo: singleVideo,
 						range
 					})
-				);
-			} else if (outcome.kind === 'failed') {
-				// The ErrorOverlay modal, so the user can't miss it — the
-				// player_spawn_failed case (the configured binary isn't on
-				// PATH) was easy to scroll past as an inline notice.
-				externalError = { episode: ep, range, message: outcome.message };
-			}
-		} finally {
-			externalBusy = false;
-		}
+				),
+			// The ErrorOverlay modal, so the user can't miss it — the
+			// player_spawn_failed case (the configured binary isn't on
+			// PATH) was easy to scroll past as an inline notice.
+			failed: (message) => (externalError = { episode: ep, range, message })
+		});
 	}
 
 	// Hand the currently-playing episode off to the user's locally-
@@ -4333,10 +4388,10 @@
 	// backend route is `/api/play/syncplay` and the success toast +
 	// failure dialog use Syncplay-specific copy + the syncplay.pl
 	// install link as the action affordance.
-	async function onSyncplay() {
-		if (!syncplayOpen) return;
+	function onSyncplay(): Promise<void> {
+		if (!syncplayOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return;
+		if (!title || !config) return Promise.resolve();
 		// A step still waiting for where the episode goes yields to it.
 		actions.started();
 		// The show, audio and episode this launch is for, read once: a
@@ -4350,56 +4405,51 @@
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
 		const as = playingAs;
-		// The visit it is for ($lib/play/owned-play): a failure that lands
-		// after the viewer moved on is not shown to them.
-		const owner = claimPlay(
-			id,
-			() => visit,
-			() => gone
-		);
 		// Same handoff as the external flow: Syncplay opens its own
 		// player window, so two instances would otherwise stack audio.
-		stopForHandoff();
-		syncplayBusy = true;
-		try {
-			const outcome = await runOwnedPlay(
-				owner,
-				() =>
-					playSyncplay(
-						handoffArgs({
-							title,
-							episode: ep,
-							kitsuId: as.kitsuId ?? '',
-							guessRow: as.guessRow,
-							cardRow: as.cardRow,
-							guessId: as.guessId,
-							shownId: as.shownId,
-							config: { mode },
-							detail,
-							version: storedChoice(id),
-							caption: storedCaption(id)
-						})
-					),
-				async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch))
-			);
-			if (outcome.kind === 'played') {
+		return launchHandoff('syncplay', {
+			// The visit it is for ($lib/play/owned-play): a failure that
+			// lands after the viewer moved on is not shown to them.
+			owner: claimPlay(
+				id,
+				() => visit,
+				() => gone
+			),
+			stop: stopForHandoff,
+			setBusy: (busy) => (syncplayBusy = busy),
+			launch: () =>
+				playSyncplay(
+					handoffArgs({
+						title,
+						episode: ep,
+						kitsuId: as.kitsuId ?? '',
+						guessRow: as.guessRow,
+						cardRow: as.cardRow,
+						guessId: as.guessId,
+						shownId: as.shownId,
+						config: { mode },
+						detail,
+						version: storedChoice(id),
+						caption: storedCaption(id)
+					})
+				),
+			word: async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch)),
+			plain: (e) => describeSyncplayLaunchFailure(e, null),
+			played: () =>
 				toastStore.push(
 					syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo, range })
-				);
-			} else if (outcome.kind === 'failed') {
-				// Same routing as onOpenExternal. `isSpawnFailure` drives
-				// whether the modal renders the "Get Syncplay" install link —
-				// only when the binary itself was the problem.
-				syncplayError = {
+				),
+			// Same routing as onOpenExternal. `isSpawnFailure` drives
+			// whether the modal renders the "Get Syncplay" install link —
+			// only when the binary itself was the problem.
+			failed: (message, error) =>
+				(syncplayError = {
 					episode: ep,
 					range,
-					message: outcome.message,
-					isSpawnFailure: isSyncplaySpawnFailure(outcome.error)
-				};
-			}
-		} finally {
-			syncplayBusy = false;
-		}
+					message,
+					isSpawnFailure: isSyncplaySpawnFailure(error)
+				})
+		});
 	}
 
 	// Download flow — opens the DownloadConfirm modal. The modal lets

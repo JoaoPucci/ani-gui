@@ -61,6 +61,7 @@
 	import { resultCount } from '$lib/search/result-count';
 	import { m } from '$lib/paraglide/messages';
 	import { describeError } from '$lib/play/error-copy';
+	import { describedOr } from '$lib/described-or';
 
 	let submitted = $state(''); // the query whose results are on screen.
 	let results = $state<KitsuAnimeRef[] | null>(null);
@@ -343,7 +344,10 @@
 			results = visible;
 		},
 		onError: (e) => {
-			error = { headline: m.search_error_headline(), detail: describeError(e) };
+			error = {
+				headline: m.search_error_headline(),
+				detail: describedOr('search: a failed search could not be worded', describeError, e)
+			};
 			results = null;
 			anchor = null;
 		},

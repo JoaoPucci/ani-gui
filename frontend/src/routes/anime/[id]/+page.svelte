@@ -67,6 +67,7 @@
 	import { subtypeLabel } from '$lib/search/subtype-label';
 	import { ratingLabel } from '$lib/rating';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
+	import { describedOr } from '$lib/described-or';
 	import { describeError, describePlayFailure as playFailureCopy } from '$lib/play/error-copy';
 	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { settlePlay, wordedOrPlain } from '$lib/play/play-settle';
@@ -202,7 +203,7 @@
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
 	import { entryNeedsReread, listChanges } from '$lib/account/list-changes';
-	import { readEntryWithRetry, readFailureNotice } from '$lib/account/list-entry-read';
+	import { applyReadOutcome, readEntryWithRetry } from '$lib/account/list-entry-read';
 	import { freshBearerFor } from '$lib/account/fresh-bearer';
 	import ListEntryEditor from '$lib/components/ListEntryEditor.svelte';
 	import type { EntryView } from '$lib/account/types';
@@ -986,7 +987,21 @@
 			land: (landing) => {
 				rawWindowed = landing.rows;
 				episodesPage = landing.page;
-				episodesError = landing.failed ? describeError(landing.reason) : null;
+				episodesError = landing.failed
+					? describedOr(
+							'show page: a failed episode page could not be worded',
+							describeError,
+							landing.reason
+						)
+					: null;
+			},
+			// A read that threw before it landed lands as a failed read
+			// does, on the page it asked for with no rows: the grid is
+			// not left off its page, where the effect would ask again.
+			failed: (thrown) => {
+				rawWindowed = [];
+				episodesPage = Math.max(1, p);
+				episodesError = describeError(thrown);
 			},
 			warm: (landed) => beyondReads.open(prefetchAdjacent(landed))
 		});
@@ -1424,26 +1439,26 @@
 				),
 			isCurrent: () => seq === listEntryReadSeq,
 			sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-		}).then((outcome) => {
-			if (outcome.kind === 'superseded') return;
-			if (outcome.kind === 'ok') {
-				listEntry = outcome.entry;
-				listEntryError = false;
-				listEntryNotice = null;
-				listEntryLoading = false;
-				return;
-			}
+		}).then((outcome) =>
 			// Out of retries. On a fresh read: unknown entry, not absent — the
 			// editor stays disabled rather than offering a stale Add, and says
 			// why when the tracker's rate limit is the reason. Quiet: give up
 			// silently, keep whatever the editor optimistically set; the write
-			// itself already reported success/failure.
-			if (!quiet) {
-				listEntryError = true;
-				listEntryNotice = readFailureNotice(outcome);
-				listEntryLoading = false;
-			}
-		});
+			// itself already reported success/failure ($lib/account/list-entry-read).
+			applyReadOutcome(outcome, quiet, {
+				answered: (entry) => {
+					listEntry = entry;
+					listEntryError = false;
+					listEntryNotice = null;
+					listEntryLoading = false;
+				},
+				failed: (notice) => {
+					listEntryError = true;
+					listEntryNotice = notice;
+					listEntryLoading = false;
+				}
+			})
+		);
 	}
 
 	$effect(() => {
@@ -1644,7 +1659,10 @@
 			})
 			.catch((e) => {
 				if (id !== currentId) return;
-				error = { headline: m.detail_error_load_headline(), detail: describeError(e) };
+				error = {
+					headline: m.detail_error_load_headline(),
+					detail: describedOr('show page: a failed read could not be worded', describeError, e)
+				};
 			});
 		// The component outlives a move to another show, so the show
 		// left drops its warms here — nobody is waiting on them. A
@@ -1660,7 +1678,14 @@
 		void pageReads
 			.keep(settingsGet({ signal: pageReads.signal }))
 			.then((c) => (config = c))
-			.catch((e) => (configError = describeSettingsFailure(e)));
+			.catch(
+				(e) =>
+					(configError = describedOr(
+						'show page: a failed settings read could not be worded',
+						describeSettingsFailure,
+						e
+					))
+			);
 	});
 
 	// Background prefetch: as soon as we have the show title + the

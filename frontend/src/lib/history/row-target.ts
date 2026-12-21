@@ -7,6 +7,7 @@
  * airing show's card stops at the aired count.
  */
 
+import type { KitsuEpisode } from '$lib/api';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
 
 /** The Kitsu episode page holding episode `n`. */
@@ -60,4 +61,11 @@ export function createFloorReads(
 		asked.add(key);
 		read(kitsuId, page).catch(() => asked.delete(key));
 	};
+}
+
+/** The episode a card shows for `n` among a page's `eps`: by its
+ *  number, else by its number within its season; null when the page
+ *  has neither. */
+export function pickEpisode(eps: KitsuEpisode[], n: number): KitsuEpisode | null {
+	return eps.find((e) => e.number === n) ?? eps.find((e) => e.relative_number === n) ?? null;
 }

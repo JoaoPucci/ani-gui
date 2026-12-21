@@ -1,5 +1,6 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { settleOnThrow } from '$lib/settle-on-throw';
 import { cardWaits } from './checked-rows.svelte';
 import { createEpisodeReads } from './row-episode';
 import { createRowAsks } from './row-asks';
@@ -160,7 +161,13 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	const readFloor = createFloorReads((kitsuId, page) =>
 		deps
 			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })
-			.then((eps) => deps.notePage?.(kitsuId, eps))
+			// A note that throws is logged: the read itself did not fail,
+			// so it is not tried again.
+			.then((eps) =>
+				settleOnThrow('continue watching: aired episodes could not be noted', () =>
+					deps.notePage?.(kitsuId, eps)
+				)
+			)
 	);
 	// Read the card's episode, unless that read is already out.
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {

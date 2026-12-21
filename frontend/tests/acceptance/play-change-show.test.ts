@@ -2120,6 +2120,34 @@ describe('"Yes"', () => {
 		expect(backend.linkCalls).toEqual([yes]);
 		expect(backend.rows.find((r) => r.id === CARD)?.kitsu_id).toBe(GUESS);
 	});
+	it('logs a notice of a failed save that throws once, and the slip stays to ask again', async () => {
+		// The player holds no promise of "Yes": before its guard, a notice
+		// that threw rejected out of the click.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			server.use(
+				http.post(`${API_BASE}/api/history/link`, () => new HttpResponse(null, { status: 500 }))
+			);
+			await openPlayer();
+			await until(() => slipText().includes(guessNote()), 'the slip');
+			const thrown = new Error('the notice threw');
+			const push = vi.spyOn(toastStore, 'push').mockImplementationOnce(() => {
+				throw thrown;
+			});
+			button(m.play_link_guess_right(), slip()!)!.click();
+			await until(() => push.mock.calls.length === 1, 'the notice');
+			await settle();
+			expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+			expect(escaped).toEqual([]);
+			expect(button(m.play_link_guess_right(), slip()!)).not.toBeNull();
+		} finally {
+			process.off('unhandledRejection', note);
+			logged.mockRestore();
+		}
+	});
 });
 
 describe('Hide', () => {

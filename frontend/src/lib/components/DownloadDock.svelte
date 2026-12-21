@@ -12,6 +12,7 @@
       item with progress / status / per-row actions.
 -->
 <script lang="ts">
+	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { flushSync } from 'svelte';
 	import { slide } from '$lib/motion/transitions';
 	import { cubicOut } from 'svelte/easing';
@@ -109,7 +110,8 @@
 
 	function reveal(dir: string) {
 		const open = typeof window !== 'undefined' ? window.aniGui?.revealInFolder : null;
-		if (open) void open(dir);
+		// Over IPC: a call that fails is logged, and nothing else changes.
+		if (open) void settleOnThrow('download dock: the folder could not be opened', () => open(dir));
 	}
 
 	function confirmCancel(item: DownloadItem) {

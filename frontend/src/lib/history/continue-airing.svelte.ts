@@ -42,6 +42,7 @@ import { asksAiring } from '$lib/detail/episode-airing';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { EPISODE_WAIT_CAP_MS } from './card-look';
 import { fresh, same, sessionAnswers, sessionFloors } from './airing-answers';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueAiringDeps {
 	/** Reads a show's schedule (`airingGet`). */
@@ -126,20 +127,34 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 				if (holding.delete(id)) changed(id);
 			}, EPISODE_WAIT_CAP_MS);
 		}
-		const read = deps
-			.read(id, { signal: deps.signal })
-			.then((answer) => {
+		// Nobody holds the read but the cards that wait on it: a step that
+		// throws, the read as it starts included, is logged and lets the
+		// show's cards go.
+		const read = settleOnThrow(
+			'continue watching: a schedule read could not be settled',
+			async () => {
+				// A read that throws as it starts is a fault, not an answer:
+				// it goes to the settle below, which logs it.
+				const reading = deps.read(id, { signal: deps.signal });
+				let answer: AiringStatus;
+				try {
+					answer = await reading;
+				} catch {
+					// Unknown, as the show page leaves a failed read — unless an
+					// earlier visit learned it.
+					if (!schedules.has(id)) schedules.set(id, null);
+					if (holding.delete(id)) changed(id);
+					return;
+				}
 				const before = schedules.get(id);
 				memory.set(id, answer);
 				schedules.set(id, answer);
 				if (holding.delete(id) || !same(before, answer)) changed(id);
-			})
-			.catch(() => {
-				// Unknown, as the show page leaves a failed read — unless an
-				// earlier visit learned it.
-				if (!schedules.has(id)) schedules.set(id, null);
+			},
+			() => {
 				if (holding.delete(id)) changed(id);
-			});
+			}
+		);
 		reads.set(show.id, read);
 		return read;
 	}
