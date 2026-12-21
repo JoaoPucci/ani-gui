@@ -33,6 +33,7 @@ beforeEach(() => {
 	confirmProps.countPending = false;
 	confirmProps.availableEpisodes = COUNT;
 	confirmProps.defaultDir = '/dl';
+	confirmProps.quality = 'best';
 	asked = 0;
 	server.use(
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -83,6 +84,8 @@ const to = () => input(m.download_range_to_aria_label());
 /** The dialog mounted over `confirmProps`, for a show Kitsu announces
  *  `announced` episodes of (null when it names no count). */
 async function openDialog(announced: number | null, showThisEpisode = false) {
+	// The same object until one of its fields changes, as the pages hand it.
+	let handed: DownloadArgs = { ...args, episode_count: announced ?? undefined };
 	dialog = mount(DownloadConfirm, {
 		target,
 		props: {
@@ -92,7 +95,11 @@ async function openDialog(announced: number | null, showThisEpisode = false) {
 			set open(v: boolean) {
 				confirmProps.open = v;
 			},
-			args: { ...args, episode_count: announced ?? undefined },
+			get args() {
+				if (handed.quality !== confirmProps.quality)
+					handed = { ...handed, quality: confirmProps.quality };
+				return handed;
+			},
 			get defaultDir() {
 				return confirmProps.defaultDir;
 			},
@@ -192,6 +199,34 @@ describe('download dialog — the opening ranges asked around a check', () => {
 		);
 		await pause(50);
 		expect(asked).toBe(0);
+	});
+});
+
+describe('download dialog — what the page reads late', () => {
+	const folder = () => target.querySelector<HTMLInputElement>('#dl-dir-input')!;
+
+	it('fills in the default folder read after it opened, asking for no range again', async () => {
+		confirmProps.availableEpisodes = null;
+		confirmProps.defaultDir = '';
+		await openDialog(null);
+		await until(() => to()?.value === '10', 'the opening range');
+		expect(asked).toBe(1);
+		confirmProps.defaultDir = '/late';
+		await until(() => folder().value === '/late', 'the folder');
+		await pause(50);
+		expect(asked).toBe(1);
+		expect([from().value, to().value]).toEqual(['1', '10']);
+	});
+
+	it('keeps the Range the viewer chose when the default folder is read after it', async () => {
+		confirmProps.defaultDir = '';
+		await openDialog(COUNT);
+		button(m.download_mode_range())!.click();
+		await until(() => to()?.value === String(COUNT), 'the opening range');
+		confirmProps.defaultDir = '/late';
+		await until(() => folder().value === '/late', 'the folder');
+		expect(button(m.download_mode_range())!.getAttribute('aria-pressed')).toBe('true');
+		expect(asked).toBe(1);
 	});
 });
 
