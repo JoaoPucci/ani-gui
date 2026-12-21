@@ -19,6 +19,7 @@
 	import { progressTitle, terminalReportText } from '$lib/download/report-copy';
 	import { rowState } from '$lib/download/row-state';
 	import { formatSpeed, totalSpeed } from '$lib/download/speed';
+	import { audioLabel } from '$lib/download/audio-label';
 	import { dockLabel } from '$lib/download/dock-label';
 	import {
 		focusAfter,
@@ -234,6 +235,10 @@
 									<span class="dl-row-title">{item.title}</span>
 									<span class="dl-row-sep" aria-hidden="true">·</span>
 									<span class="dl-row-ep">{epLabel}</span>
+									{#if item.otherAudio}
+										<span class="dl-row-sep" aria-hidden="true">·</span>
+										<span class="dl-row-audio">{audioLabel(item.mode)}</span>
+									{/if}
 								</span>
 								<span class="dl-sr" id="{item.id}-state">{standing.state}</span>
 								{#if standing.note !== null}
@@ -534,6 +539,13 @@
 	}
 	.dl-row-sep {
 		color: var(--bone-400);
+		flex-shrink: 0;
+	}
+	.dl-row-audio {
+		font-family: var(--font-body);
+		font-size: var(--type-meta);
+		color: var(--bone-200);
+		white-space: nowrap;
 		flex-shrink: 0;
 	}
 	.dl-row-ep {

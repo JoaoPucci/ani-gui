@@ -37,13 +37,18 @@ function singleEpisode(episode: string): number | null {
 	return /^\d+$/.test(episode.trim()) ? Number(episode.trim()) : null;
 }
 
-export function startDownload(args: DownloadArgs & { destDir: string }): string {
+/** `otherAudio`: the download is in the other audio than the one chosen
+ *  for the show, which its row in the downloads panel names. */
+export function startDownload(
+	args: DownloadArgs & { destDir: string; otherAudio?: boolean }
+): string {
 	const id = downloadStore.add({
 		title: args.title,
 		episode: args.episode,
 		mode: args.mode,
 		quality: args.quality ?? 'best',
-		destDir: args.destDir
+		destDir: args.destDir,
+		otherAudio: args.otherAudio
 	});
 
 	const ctrl = new AbortController();
