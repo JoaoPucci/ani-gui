@@ -13,10 +13,13 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { PassThrough } = require("node:stream");
 const { spawn } = require("node:child_process");
+const nodeFs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const fc = require("fast-check");
 
 const {
+  clearToken,
   createHelperClient,
   createKeyring,
   helperCommand,
@@ -426,6 +429,41 @@ test("an invalid provider path is decrypt_error, as before", async () => {
     kind: "decrypt_error",
     message: "invalid provider slug",
   });
+});
+
+test("clearing a token deletes its file, and one never saved is cleared already", (t) => {
+  const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-token-"));
+  t.after(() => nodeFs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "anilist.bin");
+  nodeFs.writeFileSync(file, "enc:{}");
+  assert.deepEqual(clearToken({ file: () => file, fs: nodeFs }), { ok: true });
+  assert.equal(nodeFs.existsSync(file), false);
+  assert.deepEqual(clearToken({ file: () => file, fs: nodeFs }), { ok: true });
+});
+
+test("clearing a token that cannot be reached fails, and never says it is gone", () => {
+  // What a file in a folder that may not be opened answers: existsSync
+  // says no, and only the deletion says why.
+  const shut = {
+    existsSync: () => false,
+    unlinkSync: () => {
+      throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    },
+  };
+  const r = clearToken({ file: () => FILE, fs: shut });
+  assert.equal(r.ok, false);
+  assert.equal(r.kind, "io_error");
+  assert.match(r.message, /EACCES/);
+});
+
+test("clearing under an invalid provider fails, as before", () => {
+  const r = clearToken({
+    file: () => {
+      throw new Error("invalid provider slug");
+    },
+    fs: memFs(),
+  });
+  assert.deepEqual(r, { ok: false, kind: "io_error", message: "invalid provider slug" });
 });
 
 test("a keyring that has not answered leaves the read pending, not failed", async () => {
