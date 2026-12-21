@@ -102,6 +102,8 @@ interface Show {
 	playing?: number;
 	/** A page of Kitsu's list that answers only once `until` does. */
 	late?: { page: number; until: Promise<void> };
+	/** Rows Kitsu gives neither title nor date, which are not served. */
+	bare?: number[];
 	/** A page of it that fails. */
 	fails?: number;
 }
@@ -112,7 +114,7 @@ let asks: number[] = [];
 async function open(on: boolean, show: Show) {
 	switchState(on);
 	asks = [];
-	const { listed, announced = null, count = null, aired, playing = 1, late, fails } = show;
+	const { listed, announced = null, count = null, aired, playing = 1, late, fails, bare } = show;
 	const rows: KitsuEpisode[] = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -163,7 +165,11 @@ async function open(on: boolean, show: Show) {
 			asks.push(p);
 			if (late?.page === p) await late.until;
 			if (fails === p) return errorAnswer(503);
-			return HttpResponse.json<KitsuEpisode[]>(rows.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE));
+			return HttpResponse.json<KitsuEpisode[]>(
+				rows
+					.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE)
+					.filter((r) => !bare?.includes(r.number ?? 0))
+			);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, () =>
@@ -254,6 +260,12 @@ for (const on of [false, true]) {
 			await press(next());
 			expect(cards()).toEqual([21]);
 			expect(asks).toEqual([1, 2]);
+		});
+
+		it('finds it where the last rows before it are bare', async () => {
+			await open(on, { listed: seq(1, 21), announced: 20, count: 20, playing: 18, bare: [19, 20] });
+			await press(next());
+			expect(titled()).toEqual([21]);
 		});
 
 		it.each([

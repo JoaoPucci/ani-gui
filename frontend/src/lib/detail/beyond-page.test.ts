@@ -66,6 +66,25 @@ describe('the page after a count', () => {
 		expect(pageBeyond({ ...list([], [], { cap: 60 }), read }, 5)).toBe(4);
 	});
 
+	it('is read where the last page lacks the rows of episodes counted (property)', () => {
+		// Kitsu gives some rows neither title nor date, and those are left out.
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 57, max: 60 }),
+				fc.subarray(seq(41, 60), { minLength: 1 }),
+				(cap, rows) => {
+					const read = new Map([
+						[2, seq(21, 40).map(row)],
+						[3, rows.map(row)]
+					]);
+					const last = rows[rows.length - 1];
+					const next = pageBeyond({ ...list([], [], { cap }), read }, 5);
+					if (last < cap || last === 60) expect(next).toBe(4);
+				}
+			)
+		);
+	});
+
 	it('is read after a list with a gap on its first page, which nothing counts', () => {
 		const read = new Map([
 			[

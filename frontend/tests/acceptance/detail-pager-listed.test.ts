@@ -130,9 +130,9 @@ function answer(
 interface Show {
 	/** The numbers Kitsu's list holds, in its order. */
 	listed: number[];
-	/** One Kitsu lists with neither title nor date, which the app leaves out
-	 *  of the page that holds it. */
-	bare?: number;
+	/** Ones Kitsu lists with neither title nor date, which the app leaves out
+	 *  of the page that holds them. */
+	bare?: number[];
 	/** The announced total and the source's count. */
 	announced?: number | null;
 	count?: number | null;
@@ -204,7 +204,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 			if (fails.includes(p)) return errorAnswer(503);
 			const served = rows
 				.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE)
-				.filter((r) => r.number !== bare);
+				.filter((r) => !bare?.includes(r.number));
 			if (stills?.page !== p) return HttpResponse.json<KitsuEpisode[]>(served);
 			if (asks.filter((q) => q === p).length === 1)
 				return HttpResponse.json<KitsuEpisode[]>(served, {
@@ -454,7 +454,7 @@ for (const on of [false, true]) {
 		);
 
 		it('jumps past a page of the list that lacks an episode', async () => {
-			await open(on, { listed: seq(1, 130), bare: 15 });
+			await open(on, { listed: seq(1, 130), bare: [15] });
 			await jump('100');
 			expect(tiles()).toEqual(seq(97, 108));
 		});
@@ -689,6 +689,12 @@ for (const on of [false, true]) {
 			await open(on, show);
 			await pause(400);
 		};
+
+		it('finds the episode listed after a count whose last rows are bare', async () => {
+			await openAt(5, { listed: seq(1, 61), count: 60, announced: 60, bare: [58, 59, 60] });
+			await press(next());
+			expect(tiles()).toEqual([61]);
+		});
 
 		it.each([57, 60])('finds the episode listed after a count of %s', async (count) => {
 			await openAt(5, { listed: seq(1, 61), announced: count, count });
