@@ -50,7 +50,9 @@
 		 *  own opening range is out; the count that check brings could
 		 *  take back one named before it. Once it is in, Range asks afresh,
 		 *  unless the count it brings resets the dialog to its opening
-		 *  state. */
+		 *  state. A range the viewer typed is theirs: it stays in the
+		 *  inputs, which go on taking it, only Start download waits, and
+		 *  the count the check brings is what can refuse it. */
 		countPending?: boolean;
 		/** Something that may bring the show's count is still out: the check
 		 *  of its episodes on the player, which offers its download before
@@ -110,6 +112,7 @@
 		// The whole listed range, for an ask that could not be answered.
 		opening: knownRange,
 		state: (s) => {
+			rangeTyped = false;
 			rangeAsking = s === 'asking';
 			rangeUnchecked = s === 'unchecked';
 			if (s === 'asking') {
@@ -151,6 +154,12 @@
 	// not be asked and the whole listed range was written instead.
 	let rangeAsking = $state(false);
 	let rangeUnchecked = $state(false);
+	// Whether the range in the inputs is one the viewer typed.
+	let rangeTyped = $state(false);
+	function onRangeTyped() {
+		seed.typed();
+		rangeTyped = seed.typedHeld();
+	}
 
 	// The folder the dialog holds ($lib/download/folder-fill), on its own:
 	// the pages read the default once and may hand it after the dialog
@@ -177,8 +186,8 @@
 			// the count (most common intent — grab the season); fall
 			// back to Range when count is unknown.
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
-			// A count or the Settings landing late take no range the viewer
-			// typed.
+			// A count, the Settings landing late or the check they send take
+			// no range the viewer typed.
 			if (seed.typedHeld()) return;
 			startEp = clickedEp;
 			endEp = clickedEp;
@@ -199,15 +208,15 @@
 		if (mode !== 'range') seed.drop();
 	});
 	// The episodes offered being checked again (`countPending`): Range
-	// lets go of what it holds, and asks afresh once they are in
-	// ($lib/download/pending-range).
+	// lets go of what it holds, and asks afresh once they are in, unless
+	// the viewer typed it ($lib/download/pending-range).
 	const onPending = followPending(false, {
 		ask: () => seed.ask(maxEpisode),
 		letGo
 	});
 	$effect(() => {
 		const pending = countPending;
-		untrack(() => onPending(pending, open && mode === 'range'));
+		untrack(() => onPending(pending, open && mode === 'range' && !seed.typedHeld()));
 	});
 	onDestroy(() => seed.drop());
 
@@ -463,8 +472,8 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
-							disabled={countPending}
-							oninput={seed.typed}
+							disabled={countPending && !rangeTyped}
+							oninput={onRangeTyped}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -476,8 +485,8 @@
 							min={Math.floor(Number(startEp))}
 							max={rangeMax}
 							bind:value={endEp}
-							disabled={countPending}
-							oninput={seed.typed}
+							disabled={countPending && !rangeTyped}
+							oninput={onRangeTyped}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
