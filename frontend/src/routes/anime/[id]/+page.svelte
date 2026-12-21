@@ -115,8 +115,8 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { watchBox } from '$lib/detail/jump-box';
-	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
+	import { JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
+	import { pressJump } from '$lib/detail/jump-press';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -1084,22 +1084,21 @@
 		});
 	}
 
-	async function jumpToEpisode(event: SubmitEvent) {
+	function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
 		if (!jumpBox) return;
-		const n = askedEpisode(jumpInput);
-		let boxTakes = () => jumpBox?.reportValidity() ?? false;
-		if (n !== null && n > lastSeen) {
-			jumpLooking = true;
-			const found = jumpLook.find(n);
-			boxTakes = watchBox(jumpBox, jumpLook.signal);
-			await found;
-			await tick();
-			jumpLooking = false;
-		}
-		// The box's own limits, by what is known now: the browser says which.
-		// Its text is still the number looked for, as typing drops the look.
-		if (!boxTakes() || n === null) return;
+		void pressJump({
+			box: jumpBox,
+			text: jumpInput,
+			lastSeen,
+			look: jumpLook,
+			setLooking: (looking) => (jumpLooking = looking),
+			drawn: tick,
+			turnTo: turnToJump
+		});
+	}
+	/** Turn to the jump's episode `n`, which the box took. */
+	function turnToJump(n: number) {
 		// The page of the tile that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
