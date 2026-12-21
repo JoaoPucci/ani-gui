@@ -136,6 +136,8 @@ interface Show {
 	/** Files that hold several episodes, drawn as one tile each with the
 	 *  video sources on. */
 	joined?: { first: number; last: number; secs: number }[];
+	/** What the source's answer waits on. */
+	held?: Promise<void>;
 }
 
 /** Opens the page and answers it for `show`. Returns the pages of
@@ -143,7 +145,7 @@ interface Show {
 async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
-	const { listed, announced = null, count = null, aired, joined } = show;
+	const { listed, announced = null, count = null, aired, joined, held } = show;
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -181,9 +183,10 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>(null)
 		),
-		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on, count, joined))
-		),
+		http.post(`${API_BASE}/api/availability`, async () => {
+			await held;
+			return HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on, count, joined));
+		}),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
@@ -191,7 +194,8 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
 	);
 	app = mount(DetailPage, { target });
-	await until(() => target.querySelector('[data-ep-num]') !== null, 'the episodes');
+	// A page past the end draws none, and leads back.
+	await until(() => tiles().length > 0 || previous()?.disabled === false, 'the episodes');
 	await pause(80);
 	return asked;
 }
@@ -209,6 +213,15 @@ const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim(
 async function press(button: HTMLButtonElement | null) {
 	expect(button?.disabled).toBe(false);
 	button!.click();
+	flushSync();
+	await pause(80);
+}
+const jumpBox = () => target.querySelector<HTMLInputElement>('.jump-input')!;
+async function jump(to: string) {
+	jumpBox().value = to;
+	jumpBox().dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+	jumpBox().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 	flushSync();
 	await pause(80);
 }
@@ -286,9 +299,25 @@ for (const on of [false, true]) {
 			expect(await everyPage()).toEqual([seq(1, 12)]);
 		});
 
-		it('adds none for one numbered on from a season a little shorter', async () => {
-			await open(on, { listed: seq(12, 23), announced: 12 });
-			expect(await everyPage()).toEqual([seq(1, 12)]);
+		it.each([
+			[12, 10],
+			[null, 10],
+			[24, 12]
+		])('adds none for one with %s announced where the source has %s', async (announced, count) => {
+			await open(on, { listed: seq(13, 36), announced, count });
+			expect((await everyPage()).length).toBe(1);
+		});
+
+		it('reaches the last episode of a list that leaves out the first', async () => {
+			await open(on, { listed: seq(2, 13), announced: 12 });
+			expect(await everyPage()).toEqual([seq(1, 12), [13]]);
+		});
+
+		it('goes back to the last page there is from one past the end', async () => {
+			setUrl(`/anime/${KITSU_ID}`, { page: '50' });
+			await open(on, { listed: seq(1, 24), announced: 24 });
+			await press(previous());
+			expect(tiles()).toEqual(seq(13, 24));
 		});
 
 		it('has no page for episodes that are not out, past a gap in a list nothing counts', async () => {
@@ -298,14 +327,8 @@ for (const on of [false, true]) {
 
 		it('jumps to no page past the episodes it knows of', async () => {
 			await open(on, { listed: seq(1, 130), announced: 12 });
-			const box = target.querySelector<HTMLInputElement>('.jump-input')!;
-			expect(Number(box.max)).toBe(40);
-			box.value = '500';
-			box.dispatchEvent(new Event('input', { bubbles: true }));
-			flushSync();
-			box.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-			flushSync();
-			await pause(80);
+			expect(Number(jumpBox().max)).toBe(40);
+			await jump('500');
 			expect(tiles()).toEqual(seq(37, 48));
 		});
 
@@ -313,6 +336,18 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(1, 24), announced: 12 });
 			await press(next());
 			expect(range()).toBe(m.detail_episodes_range_page({ page: '2' }));
+		});
+
+		it('follows a jump held back once the source says the show goes on', async () => {
+			let land!: () => void;
+			const held = new Promise<void>((r) => (land = r));
+			await open(on, { listed: [1, ...seq(3, 30)], count: 60, held });
+			await jump('50');
+			expect(tiles()).toEqual(seq(25, 30));
+			land();
+			// The page left behind goes once the new one is in.
+			await until(() => tiles().includes(50) && !tiles().includes(25), "episode 50's tile");
+			expect(tiles()).toEqual(seq(49, 60));
 		});
 
 		it("names no total the source's count goes past", async () => {
@@ -324,6 +359,12 @@ for (const on of [false, true]) {
 }
 
 describe("the show page's pager over a file that holds two episodes", () => {
+	it('has no page for the second one alone, with no count known', async () => {
+		const joined = [{ first: 24, last: 25, secs: 2868 }];
+		await open(true, { listed: seq(1, 25), joined });
+		expect(await everyPage()).toEqual([seq(1, 12), seq(13, 24)]);
+	});
+
 	it('has no page for the second one alone, whose tile is the first one', async () => {
 		const joined = [{ first: 12, last: 13, secs: 2868 }];
 		await open(true, { listed: seq(1, 13), count: 13, joined });

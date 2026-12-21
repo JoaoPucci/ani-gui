@@ -44,6 +44,14 @@ describe('nothingOn', () => {
 	});
 });
 
+describe('a file that holds two episodes', () => {
+	it('leaves the page of its second one empty', () => {
+		const joined = { tileOf: (n: number) => (n === 25 ? 24 : n) };
+		expect(nothingOn({ ...list(seq(1, 25), [1, 2]), ...joined }, 3)).toBe(true);
+		expect(gapOver({ ...list([...seq(1, 25), 40], [1, 2]), ...joined }, 3)).toEqual([24, 40]);
+	});
+});
+
 describe('gapOver', () => {
 	it('names the episodes either side of a page the list leaves empty', () => {
 		const stray = list([...seq(1, 8), 99], [1]);

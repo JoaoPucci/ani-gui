@@ -35,7 +35,7 @@ describe('episodePages', () => {
 	it.each([
 		['the count, where the list ends before it', seq(1, 12), 24, 2],
 		['the count, for a list numbered on from an earlier season', seq(13, 24), 12, 1],
-		['the count, for one numbered on from a season a little shorter', seq(12, 23), 12, 1],
+		['the count, for one numbered on whose source is behind', seq(13, 24), 10, 1],
 		['the list, for one with a gap on its first page', [1, ...seq(3, 20)], null, 2],
 		['one page, for a short list', seq(1, 8), null, 1],
 		['one page, for a list that holds nothing', [], null, 1]
@@ -45,7 +45,8 @@ describe('episodePages', () => {
 
 	it('is the list, where it goes past the count and was read to its end', () => {
 		expect(episodePages(list(seq(1, 20), [1, 2], { cap: 12 }))).toBe(2);
-		// One without episode 1 as well, holding more than the count.
+		// One without episode 1 as well.
+		expect(episodePages(list(seq(2, 13), [1, 2], { cap: 12 }))).toBe(2);
 		expect(episodePages(list(seq(2, 24), [1, 2], { cap: 12 }))).toBe(2);
 	});
 
@@ -97,6 +98,11 @@ describe('the arrows', () => {
 		expect(pageAfter(counted, 1, true)).toBe(2);
 		expect(pageAfter(counted, 3, false)).toBe(9);
 		expect(pageBefore(counted, 9)).toBe(3);
+	});
+
+	it('go back from a page past the end to the last one there is', () => {
+		expect(pageBefore(list(seq(1, 24), [1, 2], { cap: 24 }), 50)).toBe(2);
+		expect(pageBefore(list(seq(1, 24), [1, 2]), 50)).toBe(49);
 	});
 
 	it('take what lies between two pages of the list not read together as there', () => {
