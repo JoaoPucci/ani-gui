@@ -1,27 +1,20 @@
 //! The file a write of a kept file replaces: split from `kept_file.rs`
 //! for the per-file complexity bar ([`crate::kept_file::replace`]).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// How many links in a row [`written_at`] follows, as Linux's own limit.
-const MAX_LINKS: usize = 40;
-
-/// The file the links at `path` end at: `path` itself when it is not a
-/// link, or not there.
-pub(crate) fn written_at(path: &Path) -> std::io::Result<std::path::PathBuf> {
-    let mut at = path.to_path_buf();
-    for _ in 0..MAX_LINKS {
-        if !std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Ok(at);
-        }
-        let to = std::fs::read_link(&at)?;
-        at = match at.parent() {
-            Some(folder) if to.is_relative() => folder.join(to),
-            _ => to,
-        };
+/// The file the links at `path` end at, as the system follows them:
+/// `path` itself when it is not a link, or not there. A link's target is
+/// not joined to `path`'s folder by hand, since `..` in it means the real
+/// folder's parent where that folder is a link, which Windows would
+/// collapse by the path's text instead.
+///
+/// # Errors
+/// The links lead nowhere, or round in a loop.
+pub(crate) fn written_at(path: &Path) -> std::io::Result<PathBuf> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        std::fs::canonicalize(path)
+    } else {
+        Ok(path.to_path_buf())
     }
-    Err(std::io::Error::other(format!(
-        "{} goes through too many links",
-        path.display()
-    )))
 }
