@@ -185,6 +185,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	if (app) unmount(app);
 	app = null;
 	delete g.EventSource;
@@ -552,6 +553,39 @@ describe("a guessed card's failed resume", () => {
 		await until(() => toastWith(m.home_link_check_failed()) !== undefined, 'the notice');
 		expect(dialog()?.open ?? false).toBe(false);
 		expect(pill(BC_CARD)).not.toBeNull();
+	});
+
+	it('shows the failure, with the pick, when its check never answers', async () => {
+		// The resume's loading overlay used to stay up over it for good.
+		let hung = false;
+		let checks = 0;
+		server.use(
+			http.get(`${API_BASE}/api/history`, () => {
+				if (!hung) return undefined;
+				checks++;
+				return new Promise<never>(() => {});
+			})
+		);
+		await openHome();
+		hung = true;
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		cell(BC_CARD)!.querySelector<HTMLButtonElement>('.resume-card')!.click();
+		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
+		FakeEventSource.instances
+			.at(-1)!
+			.dispatch('error', JSON.stringify({ kind: 'no_results', message: 'not found' }));
+		await until(() => checks > 0, 'the check');
+		expect(target.querySelector('[role="status"].backdrop')).not.toBeNull();
+
+		await vi.advanceTimersByTimeAsync(5000);
+		await until(
+			() => target.querySelector('[role="alertdialog"]') !== null,
+			'the failed resume overlay'
+		);
+		const overlay = target.querySelector<HTMLElement>('[role="alertdialog"]')!;
+		expect(overlay.textContent).toContain(m.home_resume_guess_note({ title: BC_TITLE }));
+		expect(button(m.home_link_pick_button(), overlay)).not.toBeNull();
+		expect(target.querySelector('[role="status"].backdrop')).toBeNull();
 	});
 
 	it('opens the picker from the overlay, which goes', async () => {
