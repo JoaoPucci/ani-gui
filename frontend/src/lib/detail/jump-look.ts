@@ -41,10 +41,11 @@ export class JumpLook {
 	/** Settles once `episode` was looked for, or is known already. Never
 	 *  does for a look another one, or `end`, took over from. */
 	async find(episode: number): Promise<void> {
-		const list = this.#list();
+		// Its own signal first: a look that throws is over, not dropped.
 		this.end();
 		this.#own = new AbortController();
 		const { signal } = this.#own;
+		const list = this.#list();
 		if (episode <= lastKnown(list)) return;
 		this.#page = pageOf(list, episode);
 		const own = kitsuPagesForUiPage(this.#page, list.pageSize, list.kitsuPageSize);
