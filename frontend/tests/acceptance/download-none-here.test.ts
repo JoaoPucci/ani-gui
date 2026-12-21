@@ -35,6 +35,7 @@ vi.mock('$lib/account/push-watched', () => ({
 }));
 vi.mock('$lib/availability/check-bound', () => ({ CHECK_BOUND_MS: 1000 }));
 
+import DownloadDock from '../../src/lib/components/DownloadDock.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
@@ -275,6 +276,20 @@ function notThere(on: boolean, pending = false): ReturnType<typeof answered> {
 	);
 }
 
+/** The audio the dialog names beside the episode, if it names one. */
+const audioNamed = () => dialog()!.querySelector('.dl-eyebrow-audio')?.textContent ?? null;
+/** The audio the downloads panel names on the newest download's row. */
+function panelAudio(): string | null {
+	const dock = mount(DownloadDock, { target });
+	flushSync();
+	target.querySelector<HTMLButtonElement>('button[aria-controls="dl-dock-pop"]')!.click();
+	flushSync();
+	const row = document.querySelector('#dl-dock-pop .dl-row')!;
+	expect(words(row)).toContain(TITLE);
+	const named = row.querySelector('.dl-row-audio')?.textContent ?? null;
+	unmount(dock);
+	return named;
+}
 const status = () => words(dialog()!.querySelector('[role="status"]'));
 const inputs = () => Array.from(dialog()!.querySelectorAll<HTMLInputElement>('input.dl-input-num'));
 function press(label: string) {
@@ -394,8 +409,26 @@ for (const on of [false, true]) {
 			await openOnPlayer({ audio: 'sub' });
 			await until(() => allTip() !== m.download_range_checking(), "the dub's check");
 			expect(pressed(m.download_mode_this_episode())).toBe(true);
+			// The dub is chosen, so the dialog and the downloads panel say
+			// which audio this file is in.
+			expect(audioNamed()).toBe(m.app_audio_sub());
 			confirm().click();
 			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'sub' });
+			expect(panelAudio()).toBe(m.app_audio_sub());
+		});
+
+		it('names no audio for an episode that plays in the one chosen', async () => {
+			serve(
+				async () => answered(on, DUB_COUNT),
+				async () => appConfig('dub'),
+				{ announced: SUB_COUNT }
+			);
+			await openOnPlayer();
+			await until(() => allTip() === null, 'All to be offered');
+			expect(audioNamed()).toBeNull();
+			confirm().click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'dub' });
+			expect(panelAudio()).toBeNull();
 		});
 
 		it('leaves All to the audio chosen for the show', async () => {
@@ -407,8 +440,10 @@ for (const on of [false, true]) {
 			await openOnPlayer({ audio: 'sub' });
 			await until(() => allTip() === null, 'All to be offered');
 			press(m.download_mode_all());
+			expect(audioNamed()).toBeNull();
 			confirm().click();
 			expect(downloadStore.items.at(-1)).toMatchObject({ episode: `1-${DUB_COUNT}`, mode: 'dub' });
+			expect(panelAudio()).toBeNull();
 		});
 	});
 }

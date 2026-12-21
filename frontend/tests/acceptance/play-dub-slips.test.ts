@@ -381,7 +381,7 @@ describe('the player, an episode with no dub, with the video sources on', () => 
 		expect(servedCopy(KITSU_ID, 'dub')).toBeUndefined();
 	});
 
-	it("downloads in the show's audio while the episode on screen plays with subtitles", async () => {
+	it('downloads the episode on screen as it plays, with subtitles, and says so', async () => {
 		launchedWith(true);
 		backend({ noDub: [1] });
 		await openEpisodeOne(false, true);
@@ -423,9 +423,10 @@ describe('the player, an episode with no dub, with the video sources on', () => 
 				(b) => b.textContent?.trim() === m.download_button_confirm()
 			);
 		await vi.waitFor(() => expect(confirm()?.disabled).toBe(false));
+		expect(document.querySelector('.dl-eyebrow-audio')?.textContent).toBe(m.app_audio_sub());
 		confirm()!.click();
 		await vi.waitFor(() => expect(streams.length).toBeGreaterThan(0), { timeout: 8000 });
-		expect(new URL(streams[0], 'http://127.0.0.1').searchParams.get('mode')).toBe('dub');
+		expect(new URL(streams[0], 'http://127.0.0.1').searchParams.get('mode')).toBe('sub');
 	});
 
 	it('reloads a play asked with subtitles in place of the dub with the subtitles', async () => {
