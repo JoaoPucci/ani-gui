@@ -9,8 +9,9 @@
 // counting one the provider does not list at all. In each, it pins
 // the whole tiles, the Kitsu label inside each, the episode every whole
 // tile requests and the tiles past the provider's count. This is a
-// regression pin: the file passes unchanged against the frontend from
-// before fractional extras were read as themselves, so none of it moved.
+// regression pin: but for the way to a second page in the last case, the
+// file passes unchanged against the frontend from before fractional
+// extras were read as themselves, so none of it moved.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -244,12 +245,13 @@ describe('detail route — Kitsu and the provider disagree about a recap', () =>
 		expect(tileNumbers()).toEqual(WHOLE);
 		expectKitsuLabels(WHOLE);
 		await expectRequests(WHOLE);
-		// The strip stops at the provider's count: Kitsu's thirteenth
-		// row gets no tile and there is no second page to reach.
+		// Kitsu's thirteenth row is past the provider's count and past
+		// this page: its tile is on the second page, which the pager
+		// reaches as it does every episode Kitsu lists.
 		const next = target.querySelector(
 			`button[aria-label="${m.detail_episodes_pager_next_aria_label()}"]`
 		) as HTMLButtonElement | null;
-		expect(next === null || next.disabled).toBe(true);
+		expect(next?.disabled).toBe(false);
 		expect(tileButton(13)).toBeNull();
 	});
 });
