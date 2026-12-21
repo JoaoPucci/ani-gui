@@ -289,6 +289,65 @@ describe('download dialog — what the page reads late', () => {
 	});
 });
 
+describe('download dialog — a range the viewer typed', () => {
+	const type = (el: HTMLInputElement, value: string) => {
+		el.value = value;
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+	};
+	const chosen = (label: string) => button(label)!.getAttribute('aria-pressed') === 'true';
+
+	it.each([
+		['a count lands', () => (confirmProps.availableEpisodes = COUNT)],
+		['the Settings name another quality', () => (confirmProps.quality = '720')]
+	])('stays when %s', async (_what, land) => {
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		await until(() => to()?.value === '10', 'the opening range');
+		type(from(), '3');
+		type(to(), '5');
+		land();
+		await pause(50);
+		expect(chosen(m.download_mode_range())).toBe(true);
+		expect([from().value, to().value]).toEqual(['3', '5']);
+		expect(asked).toBe(1);
+	});
+
+	it('is let go of by a check, whose count opens the dialog afresh', async () => {
+		await openDialog(COUNT);
+		button(m.download_mode_range())!.click();
+		await until(() => to()?.value === String(COUNT), 'the opening range');
+		type(to(), '5');
+		confirmProps.countPending = true;
+		await until(() => to().value === '', 'Range to let go of its range');
+		confirmProps.availableEpisodes = COUNT - 1;
+		confirmProps.countPending = false;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
+	});
+
+	it('is gone once the dialog is closed, or the viewer left Range', async () => {
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		await until(() => to()?.value === '10', 'the opening range');
+		type(to(), '5');
+		button(m.download_button_cancel())!.click();
+		await until(() => to() === null, 'the dialog to close');
+		confirmProps.open = true;
+		await until(() => to()?.value === '10', 'the opening range again');
+		// Nothing typed since: a count opens the dialog on All.
+		confirmProps.availableEpisodes = COUNT;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
+		button(m.download_mode_range())!.click();
+		await until(() => to()?.value === String(COUNT), 'the opening range of the count');
+		type(to(), '5');
+		button(m.download_mode_all())!.click();
+		await until(() => to() === null, 'All');
+		button(m.download_mode_range())!.click();
+		await until(() => to()?.value === String(COUNT), 'the opening range asked afresh');
+		confirmProps.availableEpisodes = COUNT + 1;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All again');
+	});
+});
+
 describe('download dialog — why All is off', () => {
 	// All needs a count. While the check that may bring one is out, the
 	// dialog says it is checking; only once the check is in without one
