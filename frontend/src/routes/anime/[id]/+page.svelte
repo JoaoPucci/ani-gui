@@ -2252,12 +2252,16 @@
 		})
 		.catch(() => {});
 
+	/** Whether Download is a button: the check answered, or is out past the
+	 *  bound Play waits on it for. The dialog then stands as after a check
+	 *  that failed ($lib/download/count-wait `checkStanding`). */
+	const downloadThere = $derived(cta === 'ready' || (cta === 'loading' && lookupGivenUp));
+
 	function onDownload() {
 		return settleOnThrow('show page: Download could not start', downloadPressed);
 	}
 	function downloadPressed() {
-		// As Play's: nothing to act on while a check is out.
-		if (!detail || nothingAiredYet || airingIsPending || !playKnown) return;
+		if (!detail || nothingAiredYet || airingIsPending || !downloadThere) return;
 		// The dialog here hides "This episode": it opens on All, or on
 		// Range, which asks for its own opening range and waits on that
 		// ($lib/download/range-seed). No episode of Play's shows in it, so
@@ -2482,18 +2486,17 @@
 											>
 										</span>
 									</button>
-								{/if}
-								<!-- Busy is said here, around the placeholders alone: the
+								{:else}
+									<!-- Busy is said here, around the placeholders alone: the
 								     list editor beside them is a live control while they
 								     wait. The group is laid out as if it were not there, so
 								     the placeholders wrap in the row as the buttons will. -->
-								<span
-									class="action-skels"
-									role="group"
-									aria-label={m.detail_actions_loading_aria_label()}
-									aria-busy="true"
-								>
-									{#if !lookupGivenUp}
+									<span
+										class="action-skels"
+										role="group"
+										aria-label={m.detail_actions_loading_aria_label()}
+										aria-busy="true"
+									>
 										<span class="btn action-skel" aria-hidden="true">
 											<span aria-hidden="true">▸</span>
 											{#if playHeld}
@@ -2514,12 +2517,12 @@
 												<span>{playText}</span>
 											{/if}
 										</span>
-									{/if}
-									<span class="btn action-skel" aria-hidden="true">
-										<span aria-hidden="true">↓</span>
-										<span>{m.detail_download_button()}</span>
+										<span class="btn action-skel" aria-hidden="true">
+											<span aria-hidden="true">↓</span>
+											<span>{m.detail_download_button()}</span>
+										</span>
 									</span>
-								</span>
+								{/if}
 							{:else if cta === 'ready'}
 								<button
 									type="button"
@@ -2554,6 +2557,10 @@
 										<span>{playText}</span>
 									{/if}
 								</button>
+							{/if}
+							{#if downloadThere}
+								<!-- One button whichever way it came to be there, so a check
+								     landing late leaves it, and the focus on it, in place. -->
 								<button
 									type="button"
 									class="btn btn-outline"
