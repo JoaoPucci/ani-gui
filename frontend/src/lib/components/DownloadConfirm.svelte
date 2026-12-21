@@ -118,22 +118,9 @@
 		}
 	});
 
-	// Whether the range held is one the viewer typed: it is theirs until
-	// the dialog closes or leaves Range, or a check lets go of it.
-	let typedRange = false;
-	function onTyped() {
-		typedRange = true;
-		seed.typed();
-	}
-	/** An opening range still out answers to nothing, and nothing typed is
-	 *  held. */
-	function dropRange() {
-		typedRange = false;
-		seed.drop();
-	}
 	/** Range holds nothing, and asks for nothing. */
 	function letGo() {
-		dropRange();
+		seed.drop();
 		startEp = null;
 		endEp = null;
 	}
@@ -191,7 +178,7 @@
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
 			// A count or the Settings landing late take no range the viewer
 			// typed.
-			if (typedRange) return;
+			if (seed.typedHeld()) return;
 			startEp = clickedEp;
 			endEp = clickedEp;
 			mode = desiredMode;
@@ -202,13 +189,13 @@
 			if (desiredMode === 'range') untrack(enterRange);
 		} else {
 			// Closed: an opening range still out answers to nothing.
-			dropRange();
+			seed.drop();
 		}
 	});
 	// Out of Range, an opening range still out answers to nothing: it is
 	// written only in Range, and every way back into Range asks afresh.
 	$effect(() => {
-		if (mode !== 'range') dropRange();
+		if (mode !== 'range') seed.drop();
 	});
 	// The episodes offered being checked again (`countPending`): Range
 	// lets go of what it holds, and asks afresh once they are in
@@ -481,7 +468,7 @@
 							max={rangeMax}
 							bind:value={startEp}
 							disabled={countPending}
-							oninput={onTyped}
+							oninput={seed.typed}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -494,7 +481,7 @@
 							max={rangeMax}
 							bind:value={endEp}
 							disabled={countPending}
-							oninput={onTyped}
+							oninput={seed.typed}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>

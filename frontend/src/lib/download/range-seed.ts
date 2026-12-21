@@ -54,11 +54,16 @@ export interface RangeSeed {
 	 *  dropping one still out for another count and keeping one still out
 	 *  for this one. */
 	ask(max: number | null): void;
-	/** The viewer typed in the inputs: the ask still out is aborted. */
+	/** The viewer typed in the inputs: the ask still out is aborted, and
+	 *  the range is theirs until the next ask or drop. */
 	typed(): void;
-	/** The dialog left Range, closed, or went: the ask still out is
-	 *  aborted. */
+	/** The dialog left Range, closed, or went, or lets go of its range for
+	 *  a check of the episodes: the ask still out is aborted, and nothing
+	 *  typed is held. */
 	drop(): void;
+	/** Whether the range the inputs hold is one the viewer typed, which
+	 *  what the page reads late does not replace. */
+	typedHeld(): boolean;
 }
 
 export function rangeSeed({
@@ -75,14 +80,22 @@ export function rangeSeed({
 	// nothing is out.
 	let out = new AbortController();
 	let outFor: { max: number | null } | null = null;
+	// Whether the inputs hold what the viewer typed since the last ask or
+	// drop.
+	let held = false;
 	const cancel = () => {
 		latest += 1;
+		held = false;
 		outFor = null;
 		out.abort();
 	};
 	const drop = () => {
 		cancel();
 		state('idle');
+	};
+	const typed = () => {
+		drop();
+		held = true;
 	};
 	return {
 		ask(max) {
@@ -115,7 +128,8 @@ export function rangeSeed({
 				})
 				.catch((thrown) => console.error('range seed: the range could not be written', thrown));
 		},
-		typed: drop,
-		drop
+		typed,
+		drop,
+		typedHeld: () => held
 	};
 }

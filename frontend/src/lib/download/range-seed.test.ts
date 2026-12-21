@@ -373,3 +373,35 @@ describe('rangeSeed — whether the range is still being asked for', () => {
 		expect(states).toEqual(['asking', 'asking', 'answered']);
 	});
 });
+
+describe('rangeSeed — a range the viewer typed', () => {
+	it('is held from the typing until the next ask or drop', () => {
+		const { open } = held();
+		const seed = rangeSeed({ inRange: () => true, apply: vi.fn(), open });
+		expect(seed.typedHeld()).toBe(false);
+		seed.ask(12);
+		expect(seed.typedHeld()).toBe(false);
+		seed.typed();
+		expect(seed.typedHeld()).toBe(true);
+		seed.drop();
+		expect(seed.typedHeld()).toBe(false);
+		seed.typed();
+		seed.ask(12);
+		expect(seed.typedHeld()).toBe(false);
+	});
+
+	it('is held exactly when typing was the last thing to touch the range', () => {
+		const step = fc.constantFrom('ask' as const, 'typed' as const, 'drop' as const);
+		fc.assert(
+			fc.property(fc.array(step, { maxLength: 12 }), (steps) => {
+				const { open } = held();
+				const seed = rangeSeed({ inRange: () => true, apply: vi.fn(), open });
+				for (const s of steps) {
+					if (s === 'ask') seed.ask(12);
+					else seed[s]();
+					expect(seed.typedHeld()).toBe(s === 'typed');
+				}
+			})
+		);
+	});
+});
