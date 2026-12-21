@@ -4374,7 +4374,8 @@
 			announced: detail?.episode_count ?? null,
 			cap: stripCap,
 			airing,
-			playing: otherOnScreen ? null : episodeNum
+			playing: episodeNum,
+			inOther: otherOnScreen
 		})
 	);
 	/** Whether the count the download dialog goes by can still move

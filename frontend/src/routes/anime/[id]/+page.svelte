@@ -2207,7 +2207,8 @@
 			announced: detail?.episode_count ?? null,
 			cap: stripCap,
 			airing,
-			playing: null
+			playing: null,
+			inOther: false
 		})
 	);
 	/** How the check of the show's episodes stands for the dialog, which

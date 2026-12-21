@@ -15,7 +15,8 @@ const nothing = {
 	announced: null,
 	cap: null,
 	airing: null,
-	playing: null
+	playing: null,
+	inOther: false
 };
 
 describe('downloadTop', () => {
@@ -91,13 +92,22 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...nothing, rows: first(8), playing: 8.5 })).toBe(8);
 	});
 
+	it('goes no further for an episode playing in the other audio', () => {
+		const other = { ...nothing, playing: 15, inOther: true };
+		expect(downloadTop({ ...other, rows: first(12), announced: 12, cap: 12 })).toBe(12);
+		expect(downloadTop({ ...other, airing: aired(13) })).toBe(13);
+		// But the show has it, and a list that stops short is not whole.
+		expect(downloadTop({ ...other, rows: first(8) })).toBeNull();
+	});
+
 	const count = fc.option(fc.integer({ min: 1, max: 40 }), { nil: null });
 	const known = fc.record({
 		playable: count,
 		rows: fc.option(fc.integer({ min: 0, max: 20 }).map(first), { nil: null }),
 		announced: count,
 		cap: count,
-		playing: count
+		playing: count,
+		inOther: fc.constant(false)
 	});
 
 	it('goes by what has aired, or by what a source plays of it', () => {
@@ -161,6 +171,17 @@ describe('downloadTop', () => {
 				const airing = n === null ? null : aired(n);
 				const top = downloadTop({ ...k, playable: null, airing, playing });
 				expect(top === null || top >= playing).toBe(true);
+			})
+		);
+	});
+
+	it('offers no more for an episode playing in the other audio', () => {
+		fc.assert(
+			fc.property(known, count, fc.integer({ min: 1, max: 40 }), (k, n, playing) => {
+				const airing = n === null ? null : aired(n);
+				const none = downloadTop({ ...k, airing, playing: null });
+				const top = downloadTop({ ...k, airing, playing, inOther: true });
+				expect(top === null || top === none).toBe(true);
 			})
 		);
 	});

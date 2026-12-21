@@ -19,9 +19,11 @@ export interface KnownEpisodes {
 	/** How far the page draws its episodes ($lib/detail/episode-caps). */
 	cap: number | null;
 	airing: AiringStatus | null;
-	/** The episode playing in the audio downloaded, null on a page that
-	 *  plays none or plays it in the other audio. */
+	/** The episode playing, null on a page that plays none. */
 	playing: number | null;
+	/** It plays in the other audio than the one downloaded: the show has
+	 *  the episode, and the audio downloaded may not. */
+	inOther: boolean;
 }
 
 /** The last episode among the rows, up to `end`: a number past it is a
@@ -53,11 +55,13 @@ function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | 
 /** The last episode to offer. The source's count, no further than what
  *  has aired. With none, what has aired where that is known, whatever is
  *  announced or listed: a season can run longer than announced. Else
- *  Kitsu's count. Those two give way to the episode playing, which is out
- *  whatever they say. Null when nothing counts the show. */
+ *  Kitsu's count. Those two give way to the episode playing in the audio
+ *  downloaded, which is out whatever they say. Null when nothing counts
+ *  the show. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	const { playable, airing, playing } = known;
+	const { playable, airing, playing, inOther } = known;
 	if (playable !== null) return airedCap(playable, airing);
 	const top = airing?.aired ?? kitsuCount(known);
-	return top === null ? null : Math.max(top, Math.floor(playing ?? 0));
+	if (top === null || inOther) return top;
+	return Math.max(top, Math.floor(playing ?? 0));
 }
