@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 import {
 	backAfterCheck,
 	cardHeld,
@@ -183,6 +184,32 @@ describe('checkHeldAgain', () => {
 		const h = deps(async () => answer({ episode_count: 10, offered: none }));
 		expect(await checkHeldAgain(5, { ...h.deps, isCurrent: () => false })).toBe(false);
 		expect(h.log).toEqual(['busy', 'idle']);
+	});
+
+	describe('a check that never answers', () => {
+		beforeEach(() => void vi.useFakeTimers());
+		afterEach(() => void vi.useRealTimers());
+
+		it('could not be checked past the bound, and what it says after is not taken', async () => {
+			let land!: (a: HeldAnswer) => void;
+			const h = deps(() => new Promise((resolve) => (land = resolve)));
+			const checked = checkHeldAgain(5, h.deps);
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1);
+			expect(h.log).toEqual(['busy']);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
+			await expect(checked).resolves.toBe(false);
+			land(answer({ episode_count: 10, offered: none }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
+		});
+
+		it('says nothing past the bound to a viewer who moved on', async () => {
+			const h = deps(() => new Promise(() => {}));
+			void checkHeldAgain(5, { ...h.deps, isCurrent: () => false });
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS);
+			expect(h.log).toEqual(['busy', 'idle']);
+		});
 	});
 
 	describe('a callback that throws', () => {
