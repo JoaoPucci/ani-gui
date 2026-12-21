@@ -13,6 +13,8 @@ export interface KnownEpisodes {
 	playable: number | null;
 	/** The first page of Kitsu's list, null while it is not read. */
 	rows: readonly ListedRow[] | null;
+	/** The total Kitsu announces, null when it names none. */
+	announced: number | null;
 	/** How far the page draws its episodes ($lib/detail/episode-caps). */
 	cap: number | null;
 	airing: AiringStatus | null;

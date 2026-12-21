@@ -18,8 +18,9 @@ export function countStillOut(page: {
 	/** The count known, null when nothing counts the show. */
 	count: number | null;
 	/** Kitsu's list: whether a read of it landed, whether the last one
-	 *  failed, and whether one is out. */
-	list: { landed: boolean; failed: boolean; loading: boolean };
+	 *  failed, whether one is out, and whether the page waits on that one
+	 *  no more ($lib/download/check-wait). */
+	list: { landed: boolean; failed: boolean; loading: boolean; givenUp: boolean };
 }): boolean {
 	const { settled, count, list } = page;
 	if (!settled) return true;

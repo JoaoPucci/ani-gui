@@ -52,7 +52,7 @@ import type {
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '7393';
 const TITLE = 'Never Checked Show';
@@ -348,3 +348,28 @@ describe('the download dialog while a source is never done being read', () => {
 		expect(words(dialogButton(m.download_mode_all()))).toContain(String(SUB_COUNT));
 	});
 });
+
+for (const on of [false, true]) {
+	describe(`the download dialog whose check failed and whose list never answers, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		it.each(pages)('stops checking, and uses a list that comes later, on %s', async (_p, open) => {
+			const list = held();
+			serve(async () => errorAnswer(503) as never);
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/episodes/:id`, async () => {
+					await list.landed;
+					return HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(1).slice(0, 8));
+				})
+			);
+			await open();
+			await pause(100);
+			expect(allTip()).toBe(m.download_range_checking());
+			await until(() => allTip() !== m.download_range_checking(), 'the wait to end', 3000);
+			saysUnchecked();
+			list.land();
+			await until(() => allTip() === null, 'All to be offered');
+			expect(words(dialogButton(m.download_mode_all()))).toContain('8');
+		});
+	});
+}

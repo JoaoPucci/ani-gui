@@ -9,8 +9,8 @@ import {
 } from './count-wait';
 
 describe('countStillOut', () => {
-	const landed = { landed: true, failed: false, loading: false };
-	const first = { landed: false, failed: false, loading: true };
+	const landed = { landed: true, failed: false, loading: false, givenUp: false };
+	const first = { landed: false, failed: false, loading: true, givenUp: false };
 
 	it("waits on the show's answer whatever is known", () => {
 		expect(countStillOut({ settled: false, count: null, list: landed })).toBe(true);
@@ -23,7 +23,7 @@ describe('countStillOut', () => {
 	});
 
 	it("waits on the list read again after it failed, and on no turn of the grid's pages", () => {
-		const again = { landed: true, failed: true, loading: true };
+		const again = { ...landed, failed: true, loading: true };
 		expect(countStillOut({ settled: true, count: null, list: again })).toBe(true);
 		expect(countStillOut({ settled: true, count: null, list: { ...again, failed: false } })).toBe(
 			false
@@ -36,8 +36,17 @@ describe('countStillOut', () => {
 	it('is over once the answer is in and no read of the list is out', () => {
 		fc.assert(
 			fc.property(fc.option(fc.nat(50), { nil: null }), fc.boolean(), (count, failed) => {
-				const list = { landed: true, failed, loading: false };
+				const list = { ...landed, failed };
 				expect(countStillOut({ settled: true, count, list })).toBe(false);
+			})
+		);
+	});
+
+	it('is over once the page waits on the list no more, whatever became of its reads', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (landed, failed, loading) => {
+				const list = { landed, failed, loading, givenUp: true };
+				expect(countStillOut({ settled: true, count: null, list })).toBe(false);
 			})
 		);
 	});
@@ -45,7 +54,7 @@ describe('countStillOut', () => {
 	it('is over once a read of the list failed, though none ever landed', () => {
 		// The player's strip: a page turned while its first read was out,
 		// which then failed.
-		const never = { landed: false, failed: true, loading: false };
+		const never = { ...landed, landed: false, failed: true };
 		expect(countStillOut({ settled: true, count: null, list: never })).toBe(false);
 		expect(countStillOut({ settled: true, count: null, list: { ...never, loading: true } })).toBe(
 			true

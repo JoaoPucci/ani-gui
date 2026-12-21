@@ -332,8 +332,8 @@ for (const on of [false, true]) {
 describe("the player's download dialog while a source is still being read", () => {
 	/** With the video sources on, the check can answer ahead of a source
 	 *  still being read, and is read once more when that lands: without a
-	 *  count at first, then with 24 once `land` is called. */
-	function serveReading() {
+	 *  count at first, then with `count` once `land` is called. */
+	function serveReading(count: number | null = 24) {
 		switchState(true);
 		serve(true, 24);
 		let land!: () => void;
@@ -356,7 +356,7 @@ describe("the player's download dialog while a source is still being read", () =
 					? HttpResponse.json<ShowOffer>(offer(null, true), {
 							headers: { 'x-ani-gui-refill': '62' }
 						})
-					: HttpResponse.json<ShowOffer>(offer(24, false));
+					: HttpResponse.json<ShowOffer>(offer(count, false));
 			}),
 			http.post(`${API_BASE}/api/refills/wait`, async () => {
 				await landed;
@@ -400,6 +400,20 @@ describe("the player's download dialog while a source is still being read", () =
 		confirm().click();
 		await until(() => downloadStore.items.length > 0, 'the download');
 		expect(downloadStore.items.at(-1)!.episode).toBe('3-15');
+	});
+
+	it('refuses a range typed past ten once that source is in without a count', async () => {
+		const show = serveReading(null);
+		await openDownload();
+		await chooseRange();
+		typeInto(to(), '15');
+		expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+		show.land();
+		await until(() => dialog()!.querySelector('[role="alert"]') !== null, 'the error');
+		expect(words(dialog()!.querySelector('[role="alert"]'))).toBe(
+			m.download_range_error_over_cap({ max: '10' })
+		);
+		expect(confirm().disabled).toBe(true);
 	});
 });
 

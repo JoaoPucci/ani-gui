@@ -2196,6 +2196,7 @@
 		downloadTop({
 			playable: playableTop(playableEpisodeCount, offered),
 			rows: kitsuPageCache.get(1) ?? null,
+			announced: detail?.episode_count ?? null,
 			cap: stripCap,
 			airing
 		})
@@ -2219,7 +2220,8 @@
 			list: {
 				landed: rawWindowed !== null,
 				failed: episodesError !== null,
-				loading: episodesLoading
+				loading: episodesLoading,
+				givenUp: false
 			}
 		})
 	);

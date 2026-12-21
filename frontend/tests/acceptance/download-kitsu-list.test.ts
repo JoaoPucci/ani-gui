@@ -249,6 +249,14 @@ for (const on of [false, true]) {
 				expect(allCount()).toBe('6');
 			});
 
+			it('goes by the announced total where the schedule names more aired and the list failed', async () => {
+				serve({ announced: 5, listed: 5, aired: 9, list: async () => errorAnswer(502) });
+				await open();
+				await until(() => allCount() === '5', 'All 5');
+				await pause(50);
+				expect(allCount()).toBe('5');
+			});
+
 			it('is checking while the list is read, then goes by it', async () => {
 				let land!: () => void;
 				const landed = new Promise<void>((r) => (land = r));
