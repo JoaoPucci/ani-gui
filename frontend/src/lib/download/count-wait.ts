@@ -38,6 +38,37 @@ export function checkCouldNotTell(check: {
 	return check.settled && check.listed === null;
 }
 
+/** What the pages tell their download dialog of the check of the show's
+ *  episodes. */
+export interface CheckStanding {
+	/** Its answer is out: the episodes the dialog may offer are not known
+	 *  yet. */
+	out: boolean;
+	/** The count can still move: its answer is out, or a source is still
+	 *  being read behind it. */
+	moving: boolean;
+	/** It came to nothing. */
+	unchecked: boolean;
+}
+
+/** How the page's check of the show's episodes stands. */
+export function checkStanding(check: {
+	/** The check answered or failed. */
+	answered: boolean;
+	/** So did any source read behind its answer. */
+	settled: boolean;
+	/** The wait on it is over with it still out. */
+	givenUp: boolean;
+	/** Its verdict on whether the show can be played. */
+	listed: boolean | null;
+}): CheckStanding {
+	return {
+		out: !check.answered,
+		moving: !check.settled,
+		unchecked: checkCouldNotTell(check)
+	};
+}
+
 /** Why All is off while no count is known: one can still come
  *  (`checking`), the check that would bring it came to nothing
  *  (`unchecked`), or the show has none (`uncounted`). */

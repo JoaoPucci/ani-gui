@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { allOffReason, checkCouldNotTell, countStillOut, namesNothingYet } from './count-wait';
+import {
+	allOffReason,
+	checkCouldNotTell,
+	checkStanding,
+	countStillOut,
+	namesNothingYet
+} from './count-wait';
 
 describe('countStillOut', () => {
 	const landed = { landed: true, failed: false, loading: false };
@@ -84,6 +90,34 @@ describe('checkCouldNotTell', () => {
 		fc.assert(
 			fc.property(fc.boolean(), fc.boolean(), (settled, listed) => {
 				expect(checkCouldNotTell({ settled, listed })).toBe(false);
+			})
+		);
+	});
+});
+
+describe('checkStanding', () => {
+	const listed = fc.constantFrom(null, true, false);
+
+	it('waits on nothing and could not check, once the wait on it is given up', () => {
+		fc.assert(
+			fc.property(fc.boolean(), listed, (answered, l) => {
+				expect(checkStanding({ answered, settled: false, givenUp: true, listed: l })).toEqual({
+					out: false,
+					moving: false,
+					unchecked: true
+				});
+			})
+		);
+	});
+
+	it('is as the lookup says it while it is waited on', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), listed, (answered, settled, l) => {
+				expect(checkStanding({ answered, settled, givenUp: false, listed: l })).toEqual({
+					out: !answered,
+					moving: !settled,
+					unchecked: checkCouldNotTell({ settled, listed: l })
+				});
 			})
 		);
 	});
