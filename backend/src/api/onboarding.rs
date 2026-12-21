@@ -12,7 +12,9 @@
 //!
 //! Each route first takes this launch into the record
 //! ([`eligibility::sync`]) under the launch's flags, once they have
-//! settled, and writes the record back when that changed it. One lock
+//! settled, and writes the record back when that changed it. A record
+//! that is there and cannot be read is left alone: no tip is offered,
+//! and the other routes answer the file error. One lock
 //! per router serialises the reads and writes, so two closes in flight
 //! cannot drop each other's mark.
 
@@ -31,7 +33,7 @@ use crate::flags::FlagValue;
 use crate::onboarding::decl::TipDecl;
 use crate::onboarding::eligibility;
 use crate::onboarding::release::Release;
-use crate::onboarding::state::{self, Record};
+use crate::onboarding::state::{self, Loaded, Record};
 use crate::onboarding::view::{self, DebugView, OnboardingView};
 
 /// What the routes share: the release counted at, the tips, and the
@@ -90,36 +92,58 @@ pub struct DebugSeenBody {
 
 /// The record with this launch taken in, the flags it was taken under,
 /// and where it lives. Written back when the launch changed it.
-async fn synced(state: &AppState, ctx: &Ctx) -> (Record, impl Fn(&str) -> bool, PathBuf) {
+///
+/// # Errors
+/// [`AniError::Io`] for a record that is there and cannot be read;
+/// nothing is written.
+async fn synced(
+    state: &AppState,
+    ctx: &Ctx,
+) -> Result<(Record, impl Fn(&str) -> bool, PathBuf), AniError> {
     let flags = state.flags.settled().await;
     let flag_on = move |name: &str| flags.get(name) == Some(FlagValue::Bool(true));
     let path = state::path_in(&state.state_dir);
-    let loaded = state::load(&path).or_empty();
+    let loaded = match state::load(&path) {
+        Loaded::OutOfReach => return Err(AniError::Io),
+        found => found.or_empty(),
+    };
     let record = eligibility::sync(ctx.tips, &loaded, ctx.version, &flag_on);
     if record != loaded {
         if let Err(e) = state::save(&path, &record) {
             tracing::warn!(error = %e, "could not write the onboarding record");
         }
     }
-    (record, flag_on, path)
+    Ok((record, flag_on, path))
 }
 
+/// Which tips a record that cannot be read holds as seen is not known,
+/// so none is offered while it cannot be.
 async fn get_onboarding(
     State(state): State<Arc<AppState>>,
     Extension(ctx): Extension<Ctx>,
 ) -> Json<OnboardingView> {
     let _held = ctx.lock.lock().await;
-    let (record, flag_on, _) = synced(&state, &ctx).await;
-    Json(view::offered_view(ctx.tips, &record, ctx.version, flag_on))
+    Json(match synced(&state, &ctx).await {
+        Ok((record, flag_on, _)) => view::offered_view(ctx.tips, &record, ctx.version, flag_on),
+        Err(_) => OnboardingView {
+            version: ctx.version,
+            tips: Vec::new(),
+        },
+    })
 }
 
 async fn get_debug(
     State(state): State<Arc<AppState>>,
     Extension(ctx): Extension<Ctx>,
-) -> Json<DebugView> {
+) -> Result<Json<DebugView>, AniError> {
     let _held = ctx.lock.lock().await;
-    let (record, flag_on, _) = synced(&state, &ctx).await;
-    Json(view::debug_view(ctx.tips, &record, ctx.version, flag_on))
+    let (record, flag_on, _) = synced(&state, &ctx).await?;
+    Ok(Json(view::debug_view(
+        ctx.tips,
+        &record,
+        ctx.version,
+        flag_on,
+    )))
 }
 
 /// Reads its own body, so a malformed one answers the app's keyed
@@ -144,11 +168,11 @@ async fn put_debug_seen(
 }
 
 /// Mark tip `id` and write the record. An id no tip has, or an
-/// on-demand tip's, is a bad request; a record that cannot be written
-/// is an I/O failure.
+/// on-demand tip's, is a bad request; a record that cannot be read or
+/// written is an I/O failure.
 async fn mark(state: &AppState, ctx: &Ctx, id: &str, seen: bool) -> Result<StatusCode, AniError> {
     let _held = ctx.lock.lock().await;
-    let (record, _, path) = synced(state, ctx).await;
+    let (record, _, path) = synced(state, ctx).await?;
     let next = view::mark(ctx.tips, &record, id, seen).map_err(|_| AniError::InvalidRequestBody)?;
     if next != record {
         state::save(&path, &next).map_err(|_| AniError::Io)?;

@@ -15,16 +15,18 @@
 //! and "no record" cannot mean "new install". The launch decides that
 //! from the profile, before anything writes it ([`profile_existed`]):
 //! a watch history, a metadata cache or a settings file means the app
-//! ran here before. [`boot`] then writes the record at once, so the
+//! ran here before, one that is there and cannot be reached included. [`boot`] then writes the record at once, so the
 //! answer outlives a launch that ends before any tip is asked for. A
 //! profile whose cache was deleted, with no history and no settings
 //! ever saved, reads as new: nothing else it leaves tells the two apart,
 //! and the cost is tips not shown.
 //!
 //! **Reading it.** No file reads as an update's empty record, and so
-//! does a file that cannot be read or parsed: a corrupt record must not
-//! turn an existing user into a new one, and the next write replaces
-//! it. Writes go to a temporary file renamed over the record, so a
+//! does a file that is not a record: a corrupt one must not turn an
+//! existing user into a new one, and the next write replaces it. A file
+//! that is there and cannot be read is neither: which tips it holds as
+//! seen is not known, so while it stays that way no tip is offered and
+//! nothing is written over it ([`Loaded::OutOfReach`]). Writes go to a temporary file renamed over the record, so a
 //! write cut short leaves the old record whole.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,20 +81,24 @@ impl Record {
 pub enum Loaded {
     /// No file.
     Absent,
-    /// A file that could not be read or parsed.
+    /// A file that was read and is not a record.
     Unreadable,
+    /// A file that is there, or may be, and could not be read
+    /// ([`crate::kept_file`]). Nothing may be written in its place.
+    OutOfReach,
     /// The record.
     Record(Record),
 }
 
 impl Loaded {
     /// The record to work from: an update's empty record when there is
-    /// none to read.
+    /// none to read. A caller that writes what it makes of it, or
+    /// offers tips by it, takes [`Self::OutOfReach`] first.
     #[must_use]
     pub fn or_empty(self) -> Record {
         match self {
             Self::Record(r) => r,
-            Self::Absent | Self::Unreadable => Record::default(),
+            Self::Absent | Self::Unreadable | Self::OutOfReach => Record::default(),
         }
     }
 }
@@ -106,10 +112,12 @@ pub fn path_in(state_dir: &Path) -> PathBuf {
 /// Read the record at `path`.
 #[must_use]
 pub fn load(path: &Path) -> Loaded {
-    match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_or(Loaded::Unreadable, Loaded::Record),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Loaded::Absent,
-        Err(_) => Loaded::Unreadable,
+    match crate::kept_file::read(path) {
+        Ok(Some(bytes)) => {
+            serde_json::from_slice(&bytes).map_or(Loaded::Unreadable, Loaded::Record)
+        }
+        Ok(None) => Loaded::Absent,
+        Err(_) => Loaded::OutOfReach,
     }
 }
 
@@ -124,15 +132,19 @@ pub fn save(path: &Path, record: &Record) -> std::io::Result<()> {
 }
 
 /// Whether the app ran in this profile before: any of `files` (the
-/// watch history, the metadata cache, the settings file) is there.
-/// Asked before the launch creates any of them.
+/// watch history, the metadata cache, the settings file) is there, or
+/// is not known to be missing: a file behind a link that leads nowhere,
+/// or in a folder that may not be opened, is one the app wrote or the
+/// user put there. Asked before the launch creates any of them.
 #[must_use]
 pub fn profile_existed(files: &[&Path]) -> bool {
-    files.iter().any(|f| f.exists())
+    files
+        .iter()
+        .any(|f| !crate::kept_file::missing(f).unwrap_or(false))
 }
 
 /// At launch, before anything writes the profile: when there is no
-/// record (none at all, not an unreadable one), write the one this
+/// record (none at all, not one that cannot be read), write the one this
 /// install starts with. A failure is logged and the launch goes on;
 /// the record is then an update's, as for any missing file.
 pub fn boot(state_dir: &Path, profile_existed: bool, current: Release) {

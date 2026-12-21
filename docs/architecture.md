@@ -882,15 +882,19 @@ watch history (`config::paths::state_dir`, so on Linux
 `$XDG_STATE_HOME/ani-gui/` and on Windows the app's folder under
 `%LOCALAPPDATA%`). It holds the tips seen, the release a first-ever
 install started on, and per flag a tip names the release of the first
-read with it on. A file that cannot be read reads as an update's empty
-record, and the next write replaces it. Writes go through a temporary
-file, synced to disk and renamed over it.
+read with it on. A file that is damaged reads as an update's empty
+record, and the next write replaces it. A file that is there and cannot
+be read — a link to a drive that is not mounted, a folder the app may not
+open — offers no tips and is not written: which tips it holds as closed
+is not known. Writes go through a temporary file, synced to disk and
+renamed over it.
 
 **First-ever installs.** A new install has nothing new to be shown.
 0.19.0 is the first release with the record, so "no record" cannot mean
 "new install": every earlier install has none either. The launch asks,
 before it creates anything in the profile, whether a watch history, a
-metadata cache or a settings file is there; if none is, it records a
+metadata cache or a settings file is there, or is there and out of reach;
+if none is, it records a
 first-ever install, and the first read of the tips marks seen every tip
 offered then, under that launch's flags. A flagged tip whose flag is off
 then is not marked seen, so it is new to that install when the flag comes
