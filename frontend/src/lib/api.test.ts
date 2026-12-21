@@ -82,6 +82,7 @@ import {
 	type AiringStatus,
 	type AniErrorPayload,
 	type SourcesDiagnostics,
+	type ReadOptions,
 	type SourcesList,
 	type AppInfo,
 	type AvailabilityBatchResponse,
@@ -1935,6 +1936,18 @@ describe('the streaming sources', () => {
 		expect(url).toBe(`${BASE}/api/sources/check`);
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(init?.body as string)).toEqual({ source: 'first' });
+	});
+
+	it('sourcesCheck can be given up by its caller', async () => {
+		const fetchMock = mockFetchOnce<SourcesList>({ sources: [] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const stop = new AbortController();
+		const check: (source: string, opts?: ReadOptions) => Promise<unknown> = sourcesCheck;
+		await check('first', { signal: stop.signal });
+		const { init } = lastCall(fetchMock);
+		expect(init?.signal?.aborted).toBe(false);
+		stop.abort();
+		expect(init?.signal?.aborted).toBe(true);
 	});
 
 	it('sourcesDiagnostics GETs /api/sources/diagnostics', async () => {

@@ -4,7 +4,8 @@
 // A row's own "Check" and "Check now" stayed busy for good, with no word
 // of it. After a switch was saved the rows are read again, and a read
 // that never answered held back every switch pressed after it: drawn as
-// pressed, or waiting, and never saved. Both waits are bounded now.
+// pressed, or waiting, and never saved. Both waits are bounded now, and
+// the request given up is ended, so it holds no connection.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -66,12 +67,15 @@ let over: Promise<void>;
 let end: () => void;
 let checks = 0;
 let lists = 0;
+/** The requests held back, as the page has them. */
+let heldBack: Request[] = [];
 let saved: (readonly string[] | undefined)[] = [];
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	checks = 0;
 	lists = 0;
+	heldBack = [];
 	saved = [];
 	over = new Promise((resolve) => (end = resolve));
 	(window as unknown as { aniGui?: unknown }).aniGui = { flags: { video_sources: true } };
@@ -95,15 +99,21 @@ beforeEach(() => {
 		),
 		// The first read of the rows answers, and the one after the first
 		// switch does not.
-		http.get(`${API_BASE}/api/sources`, async () => {
+		http.get(`${API_BASE}/api/sources`, async ({ request }) => {
 			lists += 1;
-			if (lists === 2) await over;
+			if (lists === 2) {
+				heldBack.push(request);
+				await over;
+			}
 			return HttpResponse.json<SourcesList>({ sources: ROWS });
 		}),
 		// The first check never answers.
-		http.post(`${API_BASE}/api/sources/check`, async () => {
+		http.post(`${API_BASE}/api/sources/check`, async ({ request }) => {
 			checks += 1;
-			if (checks === 1) await over;
+			if (checks === 1) {
+				heldBack.push(request);
+				await over;
+			}
 			return HttpResponse.json<SourceCheckAnswer>({ sources: ROWS, checked: true });
 		})
 	);
@@ -143,6 +153,7 @@ describe('the streaming sources list, with a request never answered', () => {
 			timeout: 3000
 		});
 		expect(said()).toContain(m.settings_sources_check_said_unchecked({ name: 'Source third' }));
+		expect(heldBack.map((r) => r.signal.aborted)).toEqual([true]);
 		checkOf('third')!.click();
 		await vi.waitFor(
 			() =>
@@ -159,5 +170,6 @@ describe('the streaming sources list, with a request never answered', () => {
 		await vi.waitFor(() => expect(saved).toEqual([['third', 'first'], ['first']]), {
 			timeout: 3000
 		});
+		expect(heldBack.map((r) => r.signal.aborted)).toEqual([true]);
 	});
 });

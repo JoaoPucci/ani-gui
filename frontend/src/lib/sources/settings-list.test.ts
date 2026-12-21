@@ -143,12 +143,20 @@ describe('the time a row gives', () => {
 	});
 });
 
+/** The sources whose sites were asked, in order. */
+const asked = (check: { mock: { calls: [string, ...unknown[]][] } }) =>
+	check.mock.calls.map(([id]) => id);
+
 /** A control over fakes, with every view it showed. */
 function control(rows: SourceRow[], stored: string[] = []) {
 	const views: SourcesView[] = [];
 	const deps = {
-		read: vi.fn(async () => list(...rows)),
-		check: vi.fn<(id: string) => Promise<SourceCheckAnswer>>(async () => checked(...rows)),
+		read: vi.fn<(lasting?: boolean, stop?: AbortSignal) => Promise<SourcesList>>(async () =>
+			list(...rows)
+		),
+		check: vi.fn<(id: string, stop?: AbortSignal) => Promise<SourceCheckAnswer>>(async () =>
+			checked(...rows)
+		),
 		saveOff: vi.fn<(off: string[], told?: boolean) => Promise<void>>(async () => {}),
 		storedOff: () => stored,
 		now: () => 1_000,
@@ -311,7 +319,7 @@ describe('"Check now" over the sources that are on', () => {
 		await t.c.load();
 		const done = t.c.checkOn();
 		expect(t.last().checking).toEqual(['a', 'c']);
-		expect(t.deps.check.mock.calls).toEqual([['a'], ['c']]);
+		expect(asked(t.deps.check)).toEqual(['a', 'c']);
 		await done;
 		expect(t.last().checking).toEqual([]);
 		expect(t.last().checkedAt).toEqual({ a: 1_000, c: 1_000 });
@@ -349,7 +357,7 @@ describe('"Check now" over the sources that are on', () => {
 		const t = control([row('a'), row('b', { on: false })]);
 		await t.c.load();
 		await t.c.checkNow('b');
-		expect(t.deps.check.mock.calls).toEqual([['b']]);
+		expect(asked(t.deps.check)).toEqual(['b']);
 		expect(t.last().said).toEqual({ kind: 'reachable', name: 'name-b', n: 1 });
 	});
 });
@@ -389,7 +397,7 @@ describe('a check beside the rest of the list', () => {
 		await t.c.checkNow('a');
 		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(false);
 		await t.c.checkOn();
-		expect(t.deps.check.mock.calls).toEqual([['a'], ['a']]);
+		expect(asked(t.deps.check)).toEqual(['a', 'a']);
 		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(false);
 		release();
 		await toggled;
@@ -559,7 +567,7 @@ describe('rows read before a switch was saved', () => {
 		expect(onOf(t.last(), 'b')).toBe(false);
 		t.deps.check.mockClear();
 		await t.c.checkOn();
-		expect(t.deps.check.mock.calls).toEqual([['c']]);
+		expect(asked(t.deps.check)).toEqual(['c']);
 	});
 
 	it('"Check now" answered after a switch saved leaves the switch as saved', async () => {
@@ -689,7 +697,7 @@ describe('rows read before a switch was saved', () => {
 		expect(onOf(t.last(), 'a')).toBe(true);
 		t.deps.check.mockClear();
 		await t.c.checkOn();
-		expect(t.deps.check.mock.calls).toEqual([['b']]);
+		expect(asked(t.deps.check)).toEqual(['b']);
 		saves.land();
 		await settle();
 		// Decided on the rows read after them: b is on, so a may go off.
@@ -898,13 +906,14 @@ describe('rows read before a switch was saved', () => {
 describe("the list's reads", () => {
 	it("outlive the page for the switches' queue, and end with it otherwise", async () => {
 		const t = control([row('a'), row('b')]);
+		const lasting = () => t.deps.read.mock.lastCall?.[0] ?? false;
 		await t.c.load();
-		expect(t.deps.read).toHaveBeenLastCalledWith();
+		expect(lasting()).toBe(false);
 		await t.c.toggle('b');
 		// The read after a switch's save decides the presses queued.
-		expect(t.deps.read).toHaveBeenLastCalledWith(true);
+		expect(lasting()).toBe(true);
 		await t.c.checkOn();
-		expect(t.deps.read).toHaveBeenLastCalledWith();
+		expect(lasting()).toBe(false);
 	});
 });
 
@@ -949,6 +958,37 @@ describe('a request the backend never answers', () => {
 			kind: 'all',
 			told: [{ kind: 'unchecked' }, { kind: 'reachable' }]
 		});
+	});
+
+	it('stops the request of a check past its bound, and of no other', async () => {
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		t.deps.check.mockImplementation((id) =>
+			id === 'a' ? never() : Promise.resolve(checked(row('a'), row('b')))
+		);
+		void t.c.checkOn();
+		const stopped = () => t.deps.check.mock.calls.map(([id, stop]) => [id, stop?.aborted]);
+		await vi.advanceTimersByTimeAsync(CHECK - 1);
+		expect(stopped()).toEqual([
+			['a', false],
+			['b', false]
+		]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(stopped()).toEqual([
+			['a', true],
+			['b', false]
+		]);
+	});
+
+	it('stops a read of the rows past its bound', async () => {
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		t.deps.read.mockImplementationOnce(never);
+		void t.c.toggle('a');
+		await vi.advanceTimersByTimeAsync(READ - 1);
+		expect(t.deps.read.mock.lastCall?.[1]?.aborted).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(t.deps.read.mock.lastCall?.[1]?.aborted).toBe(true);
 	});
 
 	it('saves the switches pressed after one whose rows are never read again', async () => {
