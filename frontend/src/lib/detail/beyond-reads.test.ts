@@ -89,6 +89,16 @@ describe('BeyondReads', () => {
 		expect(out.map((r) => r.page)).toEqual([0, 0]);
 	});
 
+	it('keeps the next page its reads when one it stopped fails after', async () => {
+		const { out, reads } = endless();
+		reads.open(now);
+		await settled();
+		reads.open(now);
+		out[0].fail();
+		await settled();
+		expect(out).toHaveLength(2);
+	});
+
 	it('stops a read that is out when the viewer leaves, and asks no more', async () => {
 		const { out, reads } = endless();
 		reads.open(now);

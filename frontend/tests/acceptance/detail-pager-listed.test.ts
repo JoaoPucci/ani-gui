@@ -49,6 +49,7 @@ import type {
 	VersionInfo
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { RefillEnded } from '../../src/lib/refill/refill';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { availabilityAnswer, errorAnswer } from '../answers';
 
@@ -145,11 +146,15 @@ interface Show {
 	held?: Promise<void>;
 	/** The pages of Kitsu's list that fail, and what one waits on. */
 	fails?: number[];
+	/** A page of it served without its stills, and what they wait on. */
+	stills?: { page: number; until: Promise<void> };
 	late?: { page: number; until: Promise<void> };
 	/** The show's copies. The answer names them with a reading behind it
 	 *  that stays out. */
 	versions?: VersionInfo[];
 }
+
+const STILLS = 71;
 
 /** The pages of Kitsu's list asked for, each time one was. */
 let asks: number[] = [];
@@ -161,7 +166,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
 	const { listed, announced = null, count = null, aired, joined, held, versions, bare } = show;
-	const { fails = [], late } = show;
+	const { fails = [], late, stills } = show;
 	asks = [];
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
@@ -197,8 +202,19 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 			asks.push(p);
 			if (late?.page === p) await late.until;
 			if (fails.includes(p)) return errorAnswer(503);
+			const served = rows
+				.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE)
+				.filter((r) => r.number !== bare);
+			if (stills?.page !== p) return HttpResponse.json<KitsuEpisode[]>(served);
+			if (asks.filter((q) => q === p).length === 1)
+				return HttpResponse.json<KitsuEpisode[]>(served, {
+					headers: { 'x-ani-gui-refill': String(STILLS) }
+				});
 			return HttpResponse.json<KitsuEpisode[]>(
-				rows.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE).filter((r) => r.number !== bare)
+				served.map((r) => ({
+					...r,
+					thumbnail: { original: `https://img1.ak.crunchyroll.com/still-${r.number}.jpg` }
+				}))
 			);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
@@ -212,7 +228,10 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 				{ headers: versions ? { 'x-ani-gui-refill': '9' } : {} }
 			);
 		}),
-		http.post(`${API_BASE}/api/refills/wait`, () => new Promise<never>(() => {})),
+		http.post(`${API_BASE}/api/refills/wait`, async () => {
+			await (stills?.until ?? new Promise<never>(() => {}));
+			return HttpResponse.json<RefillEnded[]>([{ ticket: STILLS, landed: true }]);
+		}),
 		http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 })),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
@@ -240,6 +259,11 @@ const tiles = () =>
 const titled = () =>
 	Array.from(target.querySelectorAll('[data-ep-num]'))
 		.filter((e) => e.textContent?.includes('24m'))
+		.map((e) => Number(e.getAttribute('data-ep-num')));
+/** The tiles that show a still. */
+const pictured = () =>
+	Array.from(target.querySelectorAll('[data-ep-num]'))
+		.filter((e) => e.querySelector('img'))
 		.map((e) => Number(e.getAttribute('data-ep-num')));
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 async function press(button: HTMLButtonElement | null) {
@@ -482,6 +506,38 @@ for (const on of [false, true]) {
 			await until(() => tiles().includes(61), "episode 61's tile");
 			expect(tiles()).toEqual(seq(61, 72));
 			expect(page.url.searchParams.get('page')).toBe('6');
+		});
+
+		it('finds them on a page turned to while a read of the one before is out', async () => {
+			let land!: () => void;
+			const late = { page: 3, until: new Promise<void>((r) => (land = r)) };
+			await openAt(8, { listed: [...seq(1, 12), ...seq(60, 300)], late });
+			await press(previous());
+			await pause(200);
+			land();
+			await pause(400);
+			expect(titled()).toEqual(seq(73, 84));
+		});
+
+		it('shows the stills they were served without, once those land', async () => {
+			let land!: () => void;
+			const stills = { page: 2, until: new Promise<void>((r) => (land = r)) };
+			await openAt(7, { listed: [...seq(1, 12), ...seq(60, 100)], stills });
+			expect(pictured()).toEqual([]);
+			land();
+			await until(() => pictured().length > 0, 'a still', 1500);
+			expect(pictured()).toEqual(seq(73, 84));
+		});
+
+		it('shows them on a page turned to before they land', async () => {
+			let land!: () => void;
+			const stills = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			await openAt(5, { listed: seq(1, 80), announced: 60, count: 60, stills });
+			await press(next());
+			await pause(300);
+			land();
+			await until(() => pictured().length > 0, 'a still', 1500);
+			expect(pictured()).toEqual(seq(61, 72));
 		});
 
 		it('finds the first episode of a list numbered from 1001 in eight reads at most', async () => {
