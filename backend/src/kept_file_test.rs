@@ -45,3 +45,15 @@ fn a_full_path_that_lost_its_root_says_so() {
     let path = Path::new("/gone/history");
     assert!(root_gone(path).to_string().contains("root of"));
 }
+
+#[test]
+fn a_write_through_links_that_go_round_fails_and_leaves_them() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let (one, two) = (td.path().join("history"), td.path().join("other"));
+    crate::unreachable_cases::link_file(&two, &one);
+    crate::unreachable_cases::link_file(&one, &two);
+    let error = replace(&one, ".new", b"rows").expect_err("refused");
+    assert!(error.to_string().contains("too many links"), "{error}");
+    assert_eq!(std::fs::read_link(&one).expect("still a link"), two);
+    assert_eq!(std::fs::read_link(&two).expect("still a link"), one);
+}

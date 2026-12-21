@@ -41,6 +41,7 @@ pub mod hero;
 pub mod history;
 pub mod i18n;
 pub mod kept_file;
+pub(crate) mod kept_file_link;
 pub mod kitsu_id;
 pub mod lanes;
 pub mod legacy_script;

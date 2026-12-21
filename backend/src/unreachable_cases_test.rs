@@ -123,7 +123,7 @@ fn shut(_: &Path, _: bool) {
 }
 
 #[cfg(unix)]
-fn link_file(to: &Path, at: &Path) {
+pub(crate) fn link_file(to: &Path, at: &Path) {
     std::os::unix::fs::symlink(to, at).expect("link");
 }
 
@@ -133,7 +133,7 @@ fn link_folder(to: &Path, at: &Path) {
 }
 
 #[cfg(windows)]
-fn link_file(to: &Path, at: &Path) {
+pub(crate) fn link_file(to: &Path, at: &Path) {
     std::os::windows::fs::symlink_file(to, at).expect("link");
 }
 

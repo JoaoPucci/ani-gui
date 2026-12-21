@@ -71,30 +71,7 @@ pub fn read_text(path: &Path) -> std::io::Result<Option<String>> {
 /// # Errors
 /// The links could not be followed, or the write failed.
 pub fn replace(path: &Path, suffix: &str, bytes: &[u8]) -> std::io::Result<()> {
-    crate::whole_file::replace(&written_at(path)?, suffix, bytes)
-}
-
-/// How many links in a row [`written_at`] follows, as Linux's own limit.
-const MAX_LINKS: usize = 40;
-
-/// The file the links at `path` end at: `path` itself when it is not a
-/// link, or not there.
-fn written_at(path: &Path) -> std::io::Result<std::path::PathBuf> {
-    let mut at = path.to_path_buf();
-    for _ in 0..MAX_LINKS {
-        if !std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Ok(at);
-        }
-        let to = std::fs::read_link(&at)?;
-        at = match at.parent() {
-            Some(folder) if to.is_relative() => folder.join(to),
-            _ => to,
-        };
-    }
-    Err(Error::other(format!(
-        "{} goes through too many links",
-        path.display()
-    )))
+    crate::whole_file::replace(&crate::kept_file_link::written_at(path)?, suffix, bytes)
 }
 
 fn unread(path: &Path, error: &Error) {
