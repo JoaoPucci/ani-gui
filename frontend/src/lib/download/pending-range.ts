@@ -2,8 +2,9 @@
  * What Range does as the episodes a download dialog offers go to be
  * checked again and come back (`countPending`, DownloadConfirm): it lets
  * go of what it holds when the check goes out, and asks for its opening
- * range afresh once the check is in. Only a change of the pending state
- * acts, and only for a dialog that is open and in Range then, on a range
+ * range afresh once the check is in. It asks afresh too for a count that
+ * moves with no check out, since the range it holds was the count's
+ * before. Only a change of either acts, and only for a dialog that is open and in Range then, on a range
  * the viewer did not type; a change seen elsewhere is remembered all the
  * same, so a later one is read against it. The dialog is the adapter: it
  * hands over how to ask and how to let go, and reports each pending state
@@ -17,17 +18,22 @@ export interface PendingRangeActs {
 	letGo: () => void;
 }
 
-/** A follower of the pending state, starting from `initial`. */
+/** A follower of the pending state, starting from `initial`, and of the
+ *  count the range is asked for, starting from the first it is told. */
 export function followPending(
 	initial: boolean,
 	acts: PendingRangeActs
-): (pending: boolean, openInRange: boolean) => void {
+): (pending: boolean, openInRange: boolean, count?: number | null) => void {
 	let before = initial;
-	return (pending, openInRange) => {
-		if (pending === before) return;
+	let countBefore: number | null | undefined;
+	return (pending, openInRange, count) => {
+		const turned = pending !== before;
+		const moved = countBefore !== undefined && count !== countBefore;
 		before = pending;
+		countBefore = count;
 		if (!openInRange) return;
-		if (pending) acts.letGo();
-		else acts.ask();
+		if (pending) {
+			if (turned) acts.letGo();
+		} else if (turned || moved) acts.ask();
 	};
 }

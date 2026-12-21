@@ -49,10 +49,10 @@
 		 *  and take nothing, and Start download waits, as while Range's
 		 *  own opening range is out; the count that check brings could
 		 *  take back one named before it. Once it is in, Range asks afresh,
-		 *  unless the count it brings resets the dialog to its opening
-		 *  state. A range the viewer typed is theirs: it stays in the
-		 *  inputs, which go on taking it, only Start download waits, and
-		 *  the count the check brings is what can refuse it. */
+		 *  unless the dialog opened on Range by itself and the count it
+		 *  brings turns it to All. A range the viewer typed is theirs: it
+		 *  stays in the inputs, which go on taking it, only Start download
+		 *  waits, and the count the check brings is what can refuse it. */
 		countPending?: boolean;
 		/** Something that may bring the show's count is still out: the check
 		 *  of its episodes on the player, which offers its download before
@@ -166,6 +166,25 @@
 	let rangeUnchecked = $state(false);
 	// Whether the range in the inputs is one the viewer typed.
 	let rangeTyped = $state(false);
+	// Whether the viewer pressed Range since the dialog opened, and no
+	// other choice after. Not state: only the opening effect reads it.
+	let rangePressed = false;
+	function pressRange() {
+		// Entering Range from another mode: seed with a
+		// useful default so the user doesn't land on
+		// clicked-ep..clicked-ep (e.g. 13..13 on the
+		// last episode of a 13-episode show). Re-clicks
+		// while already in Range are a no-op for the
+		// inputs — don't blow away mid-edit values.
+		if (mode !== 'range') enterRange();
+		mode = 'range';
+		rangePressed = true;
+	}
+	function pressOther(other: 'this' | 'all') {
+		if (other === 'all' && !maxEpisode) return;
+		mode = other;
+		rangePressed = false;
+	}
 	function onRangeTyped() {
 		seed.typed();
 		rangeTyped = seed.typedHeld();
@@ -195,7 +214,8 @@
 			// the modal-open defaults (i.e. the picker locks on This).
 			// Compute every initial value into a local before writing. The
 			// audio and quality of `args` are not among them: the Settings
-			// landing late change those, and take back no choice made here.
+			// landing late change those, and that alone moves no choice made
+			// here.
 			const opensOn = clickedEp;
 			// On /play: This is the obvious default (current ep). On the
 			// detail page where This is hidden, prefer All when we know
@@ -203,8 +223,10 @@
 			// back to Range when count is unknown.
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
 			// A count, the Settings landing late or the check they send take
-			// no range the viewer typed.
-			if (seed.typedHeld()) return;
+			// the viewer out of no Range they pressed or typed in. One the
+			// dialog opened on by itself, for want of a count, is All's once
+			// a count is known.
+			if (rangePressed || seed.typedHeld()) return;
 			startEp = opensOn;
 			endEp = opensOn;
 			mode = desiredMode;
@@ -216,6 +238,7 @@
 		} else {
 			// Closed: an opening range still out answers to nothing.
 			seed.drop();
+			rangePressed = false;
 		}
 	});
 	// Out of Range, an opening range still out answers to nothing: it is
@@ -224,15 +247,16 @@
 		if (mode !== 'range') seed.drop();
 	});
 	// The episodes offered being checked again (`countPending`): Range
-	// lets go of what it holds, and asks afresh once they are in, unless
-	// the viewer typed it ($lib/download/pending-range).
+	// lets go of what it holds, and asks afresh once they are in. It asks
+	// afresh for a count that moves with no check out too. A range the
+	// viewer typed is left as it is ($lib/download/pending-range).
 	const onPending = followPending(false, {
 		ask: () => seed.ask(maxEpisode),
 		letGo
 	});
 	$effect(() => {
-		const pending = countPending;
-		untrack(() => onPending(pending, open && mode === 'range' && !seed.typedHeld()));
+		const [pending, count] = [countPending, maxEpisode];
+		untrack(() => onPending(pending, open && mode === 'range' && !seed.typedHeld(), count));
 	});
 	onDestroy(() => seed.drop());
 
@@ -387,7 +411,7 @@
 							class="dl-mode-btn"
 							class:active={mode === 'this'}
 							aria-pressed={mode === 'this'}
-							onclick={() => (mode = 'this')}
+							onclick={() => pressOther('this')}
 						>
 							{m.download_mode_this_episode()}
 							<span class="dl-mode-num">{args.episode}</span>
@@ -397,16 +421,7 @@
 							class="dl-mode-btn"
 							class:active={mode === 'range'}
 							aria-pressed={mode === 'range'}
-							onclick={() => {
-								// Entering Range from another mode: seed with a
-								// useful default so the user doesn't land on
-								// clicked-ep..clicked-ep (e.g. 13..13 on the
-								// last episode of a 13-episode show). Re-clicks
-								// while already in Range are a no-op for the
-								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') enterRange();
-								mode = 'range';
-							}}
+							onclick={pressRange}
 						>
 							{m.download_mode_range()}
 						</button>
@@ -422,7 +437,7 @@
 								class:dl-mode-btn-disabled={!maxEpisode}
 								aria-pressed={mode === 'all'}
 								aria-disabled={!maxEpisode}
-								onclick={() => maxEpisode && (mode = 'all')}
+								onclick={() => pressOther('all')}
 							>
 								{m.download_mode_all()}
 								{#if maxEpisode && !countPending}
@@ -446,7 +461,7 @@
 								class:dl-mode-btn-disabled={!maxEpisode}
 								aria-pressed={mode === 'all'}
 								aria-disabled={!maxEpisode}
-								onclick={() => maxEpisode && (mode = 'all')}
+								onclick={() => pressOther('all')}
 							>
 								{m.download_mode_all()}
 								{#if maxEpisode && !countPending}
@@ -462,16 +477,7 @@
 							class="dl-mode-btn"
 							class:active={mode === 'range'}
 							aria-pressed={mode === 'range'}
-							onclick={() => {
-								// Entering Range from another mode: seed with a
-								// useful default so the user doesn't land on
-								// clicked-ep..clicked-ep (e.g. 13..13 on the
-								// last episode of a 13-episode show). Re-clicks
-								// while already in Range are a no-op for the
-								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') enterRange();
-								mode = 'range';
-							}}
+							onclick={pressRange}
 						>
 							{m.download_mode_range()}
 						</button>
