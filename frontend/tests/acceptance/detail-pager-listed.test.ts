@@ -281,13 +281,17 @@ async function jump(to: string) {
 	flushSync();
 	await pause(80);
 }
-/** A jump as the viewer sends it: the browser holds back one the box's
- *  own limits refuse. */
-async function submitJump(to: string) {
+const jumpGo = () => jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+function type(to: string) {
 	jumpBox().value = to;
 	jumpBox().dispatchEvent(new Event('input', { bubbles: true }));
 	flushSync();
-	jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+}
+/** A jump as the viewer sends it: the browser holds back one the box's
+ *  own limits refuse. */
+async function submitJump(to: string) {
+	type(to);
+	jumpGo().click();
 	flushSync();
 	await pause(80);
 }
@@ -498,15 +502,54 @@ for (const on of [false, true]) {
 			expect(titled()).toEqual(seq(121, 130));
 		});
 
-		it('drops a jump still looked for when the page is turned', async () => {
-			let land!: () => void;
-			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
-			await open(on, { listed: seq(1, 100), announced: 48, late });
-			await submitJump('70');
-			await press(next());
-			land();
-			await pause(300);
-			expect(tiles()).toEqual(seq(13, 24));
+		describe('while a jump looks for its episode', () => {
+			let land: () => void;
+			beforeEach(async () => {
+				const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+				await open(on, { listed: seq(1, 100), announced: 48, late });
+				await submitJump('70');
+			});
+
+			it('drops it when the page is turned', async () => {
+				await press(next());
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(13, 24));
+			});
+
+			it('takes no second one of it', async () => {
+				expect(jumpGo().disabled).toBe(true);
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(61, 72));
+				expect(asks.filter((p) => p === 4)).toEqual([4]);
+			});
+
+			it('goes by the later jump', async () => {
+				await submitJump('5');
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(1, 12));
+			});
+
+			it('drops it for another number typed, and keeps that one', async () => {
+				type('3');
+				expect(jumpGo().disabled).toBe(false);
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(1, 12));
+				expect(jumpBox().value).toBe('3');
+			});
+		});
+
+		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			const before = [...asks];
+			await submitJump(to);
+			await pause(200);
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(jumpBox().value).toBe(to);
+			expect(asks).toEqual(before);
 		});
 	});
 

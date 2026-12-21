@@ -32,7 +32,7 @@ vi.mock('$app/navigation', () => ({
 import PlayRoute from './PlayRoute.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 import type {
 	AiringStatus,
@@ -100,6 +100,10 @@ interface Show {
 	aired?: number;
 	/** The episode playing. */
 	playing?: number;
+	/** A page of Kitsu's list that answers only once `until` does. */
+	late?: { page: number; until: Promise<void> };
+	/** A page of it that fails. */
+	fails?: number;
 }
 
 /** The pages of Kitsu's list asked for, each time one was. */
@@ -108,7 +112,7 @@ let asks: number[] = [];
 async function open(on: boolean, show: Show) {
 	switchState(on);
 	asks = [];
-	const { listed, announced = null, count = null, aired, playing = 1 } = show;
+	const { listed, announced = null, count = null, aired, playing = 1, late, fails } = show;
 	const rows: KitsuEpisode[] = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -154,9 +158,11 @@ async function open(on: boolean, show: Show) {
 				upcoming: []
 			})
 		),
-		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
 			const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
 			asks.push(p);
+			if (late?.page === p) await late.until;
+			if (fails === p) return errorAnswer(503);
 			return HttpResponse.json<KitsuEpisode[]>(rows.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE));
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
@@ -190,13 +196,17 @@ const next = () => pagerButton(m.play_episodes_pager_next_aria_label());
 const previous = () => pagerButton(m.play_episodes_pager_previous_aria_label());
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 const jumpBox = () => target.querySelector<HTMLInputElement>('.jump-input')!;
-/** A jump as the viewer sends it: the browser holds back one the form
- *  refuses. */
-async function jump(to: string) {
+const jumpGo = () => jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+function type(to: string) {
 	jumpBox().value = to;
 	jumpBox().dispatchEvent(new Event('input', { bubbles: true }));
 	flushSync();
-	jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+}
+/** A jump as the viewer sends it: the browser holds back one the form
+ *  refuses. */
+async function jump(to: string) {
+	type(to);
+	jumpGo().click();
 	flushSync();
 	await pause(400);
 }
@@ -287,6 +297,76 @@ for (const on of [false, true]) {
 			expect(cards()).toEqual(seq(1, 5));
 			expect(jumpBox().validity.rangeOverflow).toBe(true);
 			expect(asks.length).toBeLessThanOrEqual(10);
+		});
+
+		describe('while a jump looks for its episode', () => {
+			let land: () => void;
+			const looking = async () => {
+				const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+				await open(on, { listed: seq(1, 100), announced: 48, late });
+				await jump('70');
+			};
+
+			it('takes no second one of it', async () => {
+				await looking();
+				expect(jumpGo().disabled).toBe(true);
+				land();
+				await pause(300);
+				expect(cards()).toEqual(seq(66, 70));
+				expect(asks.filter((p) => p === 4)).toEqual([4]);
+			});
+
+			it('goes by the later jump', async () => {
+				await looking();
+				await jump('5');
+				land();
+				await pause(300);
+				expect(cards()).toEqual(seq(1, 5));
+			});
+
+			it('drops it for another number typed, and keeps that one', async () => {
+				await looking();
+				type('3');
+				expect(jumpGo().disabled).toBe(false);
+				land();
+				await pause(300);
+				expect(cards()).toEqual(seq(1, 5));
+				expect(jumpBox().value).toBe('3');
+			});
+
+			it('keeps it as playback goes on to the next cards', async () => {
+				const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+				await open(on, { listed: seq(1, 100), announced: 48, late, playing: 5 });
+				await jump('70');
+				setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '6', kind: 'mp4' });
+				flushSync();
+				await pause(200);
+				expect(cards()).toEqual(seq(6, 10));
+				land();
+				await pause(300);
+				expect(cards()).toEqual(seq(66, 70));
+			});
+		});
+
+		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			const before = [...asks];
+			await jump(to);
+			expect(cards()).toEqual(seq(1, 5));
+			expect(jumpBox().value).toBe(to);
+			expect(asks).toEqual(before);
+		});
+
+		it('still reads on for the cards kept after a page that failed', async () => {
+			let land!: () => void;
+			const late = { page: 6, until: new Promise<void>((r) => (land = r)) };
+			const listed = seq(1, 104);
+			await open(on, { listed, announced: 100, count: 100, playing: 100, late, fails: 1 });
+			await jump('1');
+			land();
+			await pause(300);
+			expect(cards()).toEqual(seq(96, 100));
+			expect(next()?.disabled).toBe(false);
 		});
 	});
 }
