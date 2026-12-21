@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 import {
 	capGateAnswerFrom,
 	createCapGateProbe,
@@ -911,6 +912,40 @@ describe('capGateAnswerFrom', () => {
 			versions: [],
 			refused: true
 		});
+	});
+});
+
+describe('createCapGateProbe — a recheck that never answers', () => {
+	it('stops its probe past the bound and says it failed, and the next click asks afresh', async () => {
+		vi.useFakeTimers();
+		try {
+			const calls: (AbortSignal | undefined)[] = [];
+			const probe = (s?: AbortSignal) => {
+				calls.push(s);
+				return new Promise<CapGateAnswer | null>((_res, rej) =>
+					s?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')))
+				);
+			};
+			const { gate, failed, failedRefreshes } = harness(probe);
+			gate.request(5);
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1000);
+			// Joins the one out: it is given up with it.
+			gate.request(6);
+			await vi.advanceTimersByTimeAsync(999);
+			expect(failed).toEqual([]);
+			expect(calls[0]?.aborted).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(failed).toEqual([5, 6]);
+			expect(failedRefreshes).toEqual([null, null]);
+			expect(calls).toHaveLength(1);
+			expect(calls[0]?.aborted).toBe(true);
+			expect(gate.isProbing(5)).toBe(false);
+			gate.request(5);
+			expect(calls).toHaveLength(2);
+			expect(calls[1]?.aborted).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

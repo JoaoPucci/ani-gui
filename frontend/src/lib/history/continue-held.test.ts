@@ -204,6 +204,27 @@ describe('checkHeldAgain', () => {
 			expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
 		});
 
+		it('is stopped past the bound, and one that answers never is', async () => {
+			const signals: (AbortSignal | undefined)[] = [];
+			const h = deps(async () => answer());
+			const ask = vi.fn((signal?: AbortSignal) => {
+				signals.push(signal);
+				return new Promise<HeldAnswer>(() => {});
+			});
+			void checkHeldAgain(5, { ...h.deps, ask });
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1);
+			expect(signals.map((s) => s?.aborted)).toEqual([false]);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(signals.map((s) => s?.aborted)).toEqual([true]);
+			ask.mockImplementationOnce(async (signal) => {
+				signals.push(signal);
+				return answer();
+			});
+			await checkHeldAgain(5, { ...h.deps, ask });
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS);
+			expect(signals[1]?.aborted).toBe(false);
+		});
+
 		it('says nothing past the bound to a viewer who moved on', async () => {
 			const h = deps(() => new Promise(() => {}));
 			void checkHeldAgain(5, { ...h.deps, isCurrent: () => false });
