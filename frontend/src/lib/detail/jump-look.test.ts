@@ -83,6 +83,19 @@ describe('JumpLook', () => {
 		expect(out?.aborted).toBe(true);
 	});
 
+	it('says when a look ends unfinished, each on its own', () => {
+		const { list } = page(seq(1, 100), 48);
+		const look = new JumpLook(list, () => new Promise(() => {}));
+		void look.find(70);
+		const first = look.signal;
+		expect(first.aborted).toBe(false);
+		void look.find(80);
+		expect(first.aborted).toBe(true);
+		expect(look.signal.aborted).toBe(false);
+		look.end();
+		expect(look.signal.aborted).toBe(true);
+	});
+
 	it('never settles once ended or taken over', async () => {
 		const { list } = page(seq(1, 100), 48);
 		const out: (() => void)[] = [];
