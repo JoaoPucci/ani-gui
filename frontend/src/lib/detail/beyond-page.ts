@@ -17,7 +17,7 @@
 
 import { kitsuPagesForUiPage } from './episode-page-fetch';
 import { episodePages } from './episode-pager';
-import { lastListedOut, lastOut, readPast, type PagerList } from './listed-reach';
+import { endsAtCount, lastListedOut, lastOut, readPast, type PagerList } from './listed-reach';
 import { wholeNumbers, type ReadList } from './listed-rows';
 
 /** The page of the list to read next for page `page` of the grid, null
@@ -26,12 +26,14 @@ export function pageBeyond(list: PagerList, page: number): number | null {
 	return pageBehind(list, page) ?? pageAfterCount(list, page);
 }
 
-/** The one after the count, on the grid's last page. */
+/** The one after the count, on the grid's last page, unless the list was
+ *  seen to end there. */
 function pageAfterCount(list: PagerList, page: number): number | null {
 	const end = page * list.pageSize;
 	const at = end / list.kitsuPageSize;
-	const ends = Number.isInteger(at) && !!list.read.get(at)?.length && !list.read.has(at + 1);
-	if (!list.cap || !ends || episodePages(list) !== page) return null;
+	const rows = list.read.get(at) ?? [];
+	if (!rows.length || list.read.has(at + 1) || episodePages(list) !== page) return null;
+	if (endsAtCount(list, rows, end)) return null;
 	const out = lastOut(list);
 	return out > end && !readPast(list, out) && lastListedOut(list) > 0 ? at + 1 : null;
 }

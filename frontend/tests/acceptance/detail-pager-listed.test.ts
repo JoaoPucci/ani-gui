@@ -130,9 +130,9 @@ function answer(
 interface Show {
 	/** The numbers Kitsu's list holds, in its order. */
 	listed: number[];
-	/** One Kitsu lists with neither title nor date, which the app leaves out
-	 *  of the page that holds it. */
-	bare?: number;
+	/** Ones Kitsu lists with neither title nor date, which the app leaves out
+	 *  of the page that holds them. */
+	bare?: number[];
 	/** The announced total and the source's count. */
 	announced?: number | null;
 	count?: number | null;
@@ -204,7 +204,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 			if (fails.includes(p)) return errorAnswer(503);
 			const served = rows
 				.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE)
-				.filter((r) => r.number !== bare);
+				.filter((r) => !bare?.includes(r.number));
 			if (stills?.page !== p) return HttpResponse.json<KitsuEpisode[]>(served);
 			if (asks.filter((q) => q === p).length === 1)
 				return HttpResponse.json<KitsuEpisode[]>(served, {
@@ -278,6 +278,29 @@ async function jump(to: string) {
 	jumpBox().dispatchEvent(new Event('input', { bubbles: true }));
 	flushSync();
 	jumpBox().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+	flushSync();
+	await pause(80);
+}
+/** A browser puts the viewer in the box it refuses. */
+const refusesAsBrowsersDo = () =>
+	vi.spyOn(jumpBox(), 'reportValidity').mockImplementation(function (this: HTMLInputElement) {
+		if (this.checkValidity()) return true;
+		this.focus();
+		return false;
+	});
+const audioButton = (label: string) =>
+	Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
+const jumpGo = () => jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+function type(to: string) {
+	jumpBox().value = to;
+	jumpBox().dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+}
+/** A jump as the viewer sends it: the browser holds back one the box's
+ *  own limits refuse. */
+async function submitJump(to: string) {
+	type(to);
+	jumpGo().click();
 	flushSync();
 	await pause(80);
 }
@@ -386,11 +409,13 @@ for (const on of [false, true]) {
 			expect(await everyPage()).toEqual([seq(1, 12), seq(13, 24), seq(25, 36), seq(37, 48)]);
 		});
 
-		it('jumps to no page past the episodes it knows of', async () => {
+		it('refuses a jump past every episode listed', async () => {
 			await open(on, { listed: seq(1, 130), announced: 12 });
 			expect(Number(jumpBox().max)).toBe(40);
 			await jump('500');
-			expect(tiles()).toEqual(seq(37, 48));
+			await pause(300);
+			expect(jumpBox().validity.rangeOverflow).toBe(true);
+			expect(tiles()).toEqual(seq(1, 12));
 		});
 
 		it('names no total the list goes past', async () => {
@@ -412,23 +437,24 @@ for (const on of [false, true]) {
 		});
 
 		it.each([null, 12])(
-			"stays where a jump was held back when the source's answer has %s",
+			"stays on the episode a jump found when the source's answer has %s",
 			async (count) => {
 				let land!: () => void;
 				const held = new Promise<void>((r) => (land = r));
 				const asked = await open(on, { listed: [1, ...seq(3, 130)], count, held });
 				await jump('100');
-				expect(tiles()).toEqual(seq(37, 48));
+				await pause(300);
+				expect(tiles()).toEqual(seq(97, 108));
 				const before = [...asked];
 				land();
 				await pause(400);
-				expect(tiles()).toEqual(seq(37, 48));
+				expect(tiles()).toEqual(seq(97, 108));
 				expect([...asked]).toEqual(before);
 			}
 		);
 
 		it('jumps past a page of the list that lacks an episode', async () => {
-			await open(on, { listed: seq(1, 130), bare: 15 });
+			await open(on, { listed: seq(1, 130), bare: [15] });
 			await jump('100');
 			expect(tiles()).toEqual(seq(97, 108));
 		});
@@ -450,12 +476,229 @@ for (const on of [false, true]) {
 }
 
 for (const on of [false, true]) {
+	describe(`the show page's jump box, with the switch ${on ? 'on' : 'off'}`, () => {
+		it.each([
+			['what is announced', { announced: 48 }],
+			['what the source has', { count: 48 }]
+		])('takes an episode listed further on than was read, past %s', async (_what, count) => {
+			await open(on, { listed: seq(1, 100), ...count });
+			await submitJump('70');
+			await pause(300);
+			expect(tiles()).toEqual(seq(61, 72));
+		});
+
+		it('finds one a gap put earlier in the list', async () => {
+			await open(on, { listed: [...seq(1, 20), ...seq(60, 100)], announced: 48 });
+			await submitJump('90');
+			await pause(300);
+			expect(tiles()).toEqual(seq(85, 96));
+		});
+
+		it('refuses one the list does not have, as the box did', async () => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			await submitJump('70');
+			await pause(300);
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(jumpBox().validity.rangeOverflow).toBe(true);
+			expect(jumpBox().value).toBe('70');
+			expect(asks.length).toBeLessThanOrEqual(10);
+		});
+
+		it('turns to the last page for one past the end of a list nothing counts', async () => {
+			await open(on, { listed: seq(1, 130) });
+			await submitJump('500');
+			await pause(400);
+			expect(titled()).toEqual(seq(121, 130));
+		});
+
+		describe('while a jump looks for its episode', () => {
+			let land: () => void;
+			beforeEach(async () => {
+				const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+				await open(on, { listed: seq(1, 100), announced: 48, late });
+				await submitJump('70');
+			});
+
+			it('drops it when the page is turned', async () => {
+				await press(next());
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(13, 24));
+			});
+
+			it('takes no second one of it', async () => {
+				expect(jumpGo().disabled).toBe(true);
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(61, 72));
+				expect(asks.filter((p) => p === 4)).toEqual([4]);
+			});
+
+			it('goes by the later jump', async () => {
+				await submitJump('5');
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(1, 12));
+			});
+
+			it('drops it for another number typed, and keeps that one', async () => {
+				type('3');
+				expect(jumpGo().disabled).toBe(false);
+				land();
+				await pause(300);
+				expect(tiles()).toEqual(seq(1, 12));
+				expect(jumpBox().value).toBe('3');
+			});
+		});
+
+		it('takes no focus back to refuse a jump the viewer has moved on from', async () => {
+			let land!: () => void;
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			await open(on, { listed: seq(1, 48), announced: 48, late });
+			await submitJump('70');
+			refusesAsBrowsersDo();
+			next()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			next()!.focus();
+			land();
+			await pause(300);
+			expect(document.activeElement).toBe(next()!);
+			expect(jumpBox().value).toBe('70');
+			expect(tiles()).toEqual(seq(1, 12));
+		});
+
+		it('leaves the keys to the page while it looks', async () => {
+			const late = { page: 4, until: new Promise<void>(() => {}) };
+			await open(on, { listed: seq(1, 48), announced: 48, late });
+			jumpGo().focus();
+			await submitJump('70');
+			expect(jumpGo().disabled).toBe(true);
+			expect(document.activeElement).not.toBe(jumpBox());
+		});
+
+		it('puts the viewer back in the box to refuse a jump they wait for', async () => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			refusesAsBrowsersDo();
+			jumpGo().focus();
+			await submitJump('70');
+			await pause(300);
+			expect(document.activeElement).toBe(jumpBox());
+		});
+
+		it('goes by the later jump as the answer the first waits for lands', async () => {
+			let land!: () => void;
+			let answerNow!: () => void;
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			const held = new Promise<void>((r) => (answerNow = r));
+			const joined = [{ first: 24, last: 25, secs: 2868 }];
+			await open(on, { listed: seq(1, 100), announced: 48, count: 48, joined, late, held });
+			await submitJump('25');
+			await submitJump('70');
+			answerNow();
+			await pause(300);
+			land();
+			await pause(300);
+			expect(tiles()).toEqual(seq(61, 72));
+		});
+
+		it.runIf(on)('goes back to an earlier jump once the later is refused', async () => {
+			let answerNow!: () => void;
+			const held = new Promise<void>((r) => (answerNow = r));
+			const joined = [{ first: 24, last: 25, secs: 2868 }];
+			await open(on, { listed: seq(1, 48), announced: 48, count: 48, joined, held });
+			await submitJump('25');
+			await submitJump('70');
+			await pause(300);
+			expect(tiles()[0]).toBe(25);
+			answerNow();
+			await pause(300);
+			expect(tiles()[0]).toBe(13);
+		});
+
+		it.runIf(on)(
+			'goes back to an earlier jump after another audio is picked meanwhile',
+			async () => {
+				let answerNow!: () => void;
+				let land!: () => void;
+				const held = new Promise<void>((r) => (answerNow = r));
+				const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+				const joined = [{ first: 24, last: 25, secs: 2868 }];
+				await open(on, { listed: seq(1, 48), announced: 48, count: 48, joined, held, late });
+				await submitJump('25');
+				await submitJump('70');
+				audioButton('DUB').click();
+				flushSync();
+				await pause(100);
+				answerNow();
+				await pause(200);
+				land();
+				await pause(300);
+				expect(tiles()[0]).toBe(13);
+			}
+		);
+
+		it.runIf(on)('turns for an earlier jump whose answer lands meanwhile', async () => {
+			let answerNow!: () => void;
+			let land!: () => void;
+			const held = new Promise<void>((r) => (answerNow = r));
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			const joined = [{ first: 24, last: 25, secs: 2868 }];
+			await open(on, { listed: seq(1, 100), announced: 48, count: 48, joined, held, late });
+			await submitJump('25');
+			await submitJump('70');
+			answerNow();
+			await pause(300);
+			expect(tiles()[0]).toBe(13);
+			// The later jump is still looked for.
+			expect(jumpGo().disabled).toBe(true);
+			land();
+			await pause(300);
+			expect(tiles()).toEqual(seq(61, 72));
+		});
+
+		it('drops a jump when the show is opened again meanwhile', async () => {
+			let land!: () => void;
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			await open(on, { listed: seq(1, 100), announced: 48, late });
+			await submitJump('30');
+			expect(tiles()).toEqual(seq(25, 36));
+			await submitJump('70');
+			setUrl(`/anime/${KITSU_ID}`);
+			flushSync();
+			await pause(200);
+			expect(tiles()).toEqual(seq(1, 12));
+			land();
+			await pause(300);
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(jumpGo().disabled).toBe(false);
+		});
+
+		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			const before = [...asks];
+			await submitJump(to);
+			await pause(200);
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(jumpBox().value).toBe(to);
+			expect(asks).toEqual(before);
+		});
+	});
+
 	describe(`the pages of Kitsu's list read past a page, with the switch ${on ? 'on' : 'off'}`, () => {
 		const openAt = async (p: number, show: Show) => {
 			setUrl(`/anime/${KITSU_ID}`, { page: String(p) });
 			await open(on, show);
 			await pause(400);
 		};
+
+		it.each([
+			['is short of', 60, [58, 59, 60]],
+			['goes past', 56, [60]],
+			['has a hole before', 57, [45, 58, 59, 60]]
+		])('finds the episode listed after a page that %s its count', async (_what, count, bare) => {
+			await openAt(5, { listed: seq(1, 61), count, announced: count, bare });
+			await press(next());
+			expect(tiles()).toEqual([61]);
+		});
 
 		it.each([57, 60])('finds the episode listed after a count of %s', async (count) => {
 			await openAt(5, { listed: seq(1, 61), announced: count, count });

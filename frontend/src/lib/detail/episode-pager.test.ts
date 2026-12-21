@@ -118,6 +118,8 @@ describe('the arrows', () => {
 	});
 });
 
+// The show page's grid and the player's strip.
+const size = fc.constantFrom(GRID, 5);
 // An ascending list, dense or with gaps.
 const listing = fc
 	.tuple(
@@ -130,27 +132,27 @@ const wholePages = fc.integer({ min: 1, max: 14 }).map((pages) => seq(1, pages *
 /** Walks the grid from page 1 to its end as the page does, reading the
  *  pages of the list each turn reads, where there is a next page the ones
  *  it reads ahead, and those past them ($lib/detail/beyond-page). */
-function walk(listed: number[], cap: number | null, out: number | null = null) {
+function walk(listed: number[], cap: number | null, out: number | null = null, grid = GRID) {
 	const pages = new Set<number>();
 	const seen = new Set<number>();
 	const visited: { at: number; shown: number[] }[] = [];
 	let at: number | null = 1;
 	while (at !== null) {
-		kitsuPagesForUiPage(at, GRID, KITSU).forEach((p) => pages.add(p));
-		const total = episodePages(list(listed, [...pages], { cap, out }));
+		kitsuPagesForUiPage(at, grid, KITSU).forEach((p) => pages.add(p));
+		const total = episodePages(list(listed, [...pages], { cap, out, pageSize: grid }));
 		if (total === null || at < total) {
-			kitsuPagesForUiPage(at + 1, GRID, KITSU).forEach((p) => pages.add(p));
+			kitsuPagesForUiPage(at + 1, grid, KITSU).forEach((p) => pages.add(p));
 		}
-		const known = () => list(listed, [...pages], { cap, out });
+		const known = () => list(listed, [...pages], { cap, out, pageSize: grid });
 		for (let p = pageBeyond(known(), at); p !== null; p = pageBeyond(known(), at)) pages.add(p);
 		const now = known();
 		const shown = new Set([
-			...rowsMissed(now.read, [], at, GRID).map((r) => (r as { number: number }).number),
-			...seq((at - 1) * GRID + 1, Math.min(at * GRID, cap ?? 0))
+			...rowsMissed(now.read, [], at, grid).map((r) => (r as { number: number }).number),
+			...seq((at - 1) * grid + 1, Math.min(at * grid, cap ?? 0))
 		]);
 		shown.forEach((n) => seen.add(n));
 		visited.push({ at, shown: [...shown] });
-		at = pageAfter(now, at, shown.size === GRID);
+		at = pageAfter(now, at, shown.size === grid);
 	}
 	return { seen, visited, pages };
 }
@@ -198,8 +200,8 @@ describe('the pager (properties)', () => {
 
 	it('reaches every episode listed, for a show nothing counts', () => {
 		fc.assert(
-			fc.property(listing, (listed) => {
-				const { seen } = walk(listed, null);
+			fc.property(listing, size, (listed, grid) => {
+				const { seen } = walk(listed, null, null, grid);
 				expect(listed.filter((n) => !seen.has(n))).toEqual([]);
 			})
 		);
@@ -207,9 +209,9 @@ describe('the pager (properties)', () => {
 
 	it('reaches every episode listed, whatever the count', () => {
 		fc.assert(
-			fc.property(listing, fc.integer({ min: 1, max: 160 }), (listed, cap) => {
+			fc.property(listing, fc.integer({ min: 1, max: 160 }), size, (listed, cap, grid) => {
 				fc.pre(listed[0] === 1);
-				const { seen } = walk(listed, cap);
+				const { seen } = walk(listed, cap, null, grid);
 				expect(listed.filter((n) => !seen.has(n))).toEqual([]);
 			})
 		);
@@ -221,10 +223,11 @@ describe('the pager (properties)', () => {
 				listing,
 				fc.integer({ min: 1, max: 60 }),
 				fc.integer({ min: 1, max: 160 }),
-				(listed, cap, out) => {
+				size,
+				(listed, cap, out, grid) => {
 					fc.pre(listed[0] === 1);
-					const { visited } = walk(listed, cap, out);
-					const past = visited.filter((v) => v.at > Math.ceil(cap / GRID));
+					const { visited } = walk(listed, cap, out, grid);
+					const past = visited.filter((v) => v.at > Math.ceil(cap / grid));
 					expect(past.filter((v) => !v.shown.some((n) => n <= out))).toEqual([]);
 				}
 			)
@@ -236,10 +239,11 @@ describe('the pager (properties)', () => {
 			fc.property(
 				fc.oneof(listing, wholePages),
 				fc.option(fc.integer({ min: 1, max: 60 }), { nil: null }),
-				(listed, cap) => {
-					const { visited, pages } = walk(listed, cap);
+				size,
+				(listed, cap, grid) => {
+					const { visited, pages } = walk(listed, cap, null, grid);
 					expect(visited.slice(1).filter((v) => v.shown.length === 0)).toEqual([]);
-					const end = list(listed, [...pages], { cap });
+					const end = list(listed, [...pages], { cap, pageSize: grid });
 					let at = visited.at(-1)!.at;
 					const back = [at];
 					for (let to = pageBefore(end, at); to !== null; to = pageBefore(end, at)) {

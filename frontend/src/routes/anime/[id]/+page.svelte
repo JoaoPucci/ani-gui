@@ -30,7 +30,7 @@
 	import { stripReads } from '$lib/watch-order/strip-reads';
 	import { watchOrderSources } from '$lib/watch-order/sources';
 	import { numeral } from '$lib/watch-order/meta';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -106,7 +106,7 @@
 		episodePages,
 		followPage,
 		jumpPage,
-		lastListedOut,
+		lastKnown,
 		pageAfter,
 		pageBefore,
 		type PagerList
@@ -114,6 +114,8 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
+	import { watchBox } from '$lib/detail/jump-box';
+	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -889,12 +891,12 @@
 	// The last episode the page knows of, by the count or by the list. The
 	// announced total is not named once either goes past it: how far the
 	// list goes is known only as it is read.
-	const lastKnown = $derived(Math.max(stripCap ?? 0, lastListedOut(pagerList)));
+	const lastSeen = $derived(lastKnown(pagerList));
 	const namedTotal = $derived(
-		detail?.episode_count && lastKnown <= detail.episode_count ? detail.episode_count : null
+		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
 	);
 	const jumpMax = $derived(
-		detail?.episode_count ? Math.max(detail.episode_count, lastKnown) : 9999
+		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
 	);
 	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
@@ -945,7 +947,21 @@
 	const countAwaited = $derived(!availabilityResolved && !availabilitySettled && !lookupGivenUp);
 	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
 	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
-	onDestroy(() => beyondReads.end());
+	// A jump looks for an episode past the ones known first
+	// ($lib/detail/jump-look).
+	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
+	let jumpBox = $state<HTMLInputElement | null>(null);
+	let jumpLooking = $state(false);
+	/** The viewer's own doing ends a look. A page that turns for an earlier
+	 *  jump leaves it be. */
+	function dropLook() {
+		jumpLook.end();
+		jumpLooking = false;
+	}
+	onDestroy(() => {
+		beyondReads.end();
+		jumpLook.end();
+	});
 	$effect(() => {
 		if (beyondPage !== null) untrack(() => beyondReads.again());
 	});
@@ -1011,6 +1027,10 @@
 		return Promise.allSettled(pages.map((k) => getKitsuPage(k)));
 	}
 
+	// The page last put in the address here, and the one last read from it: a
+	// change to any other is the viewer opening the show again.
+	let pageTurned: number | null = null;
+	let pageRead: number | null = null;
 	/** Turns the grid to page `p`, unless it is on it already: the page
 	 *  drawn, or for a jump's re-aim the page asked for, which a turn
 	 *  still loading has moved past the page drawn. */
@@ -1037,6 +1057,7 @@
 			parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
 		}
 		parts.push(`page=${next}`);
+		pageTurned = next;
 		// goto target IS resolve()-produced; the rule pattern-matches a
 		// literal `goto(resolve(...))` call and trips on the template
 		// literal that interpolates resolve() with the query string.
@@ -1048,10 +1069,22 @@
 		});
 	}
 
-	function jumpToEpisode(event: SubmitEvent) {
+	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
-		const n = parseInt(jumpInput, 10);
-		if (Number.isNaN(n) || n < 1) return;
+		if (!jumpBox) return;
+		const n = askedEpisode(jumpInput);
+		let boxTakes = () => jumpBox?.reportValidity() ?? false;
+		if (n !== null && n > lastSeen) {
+			jumpLooking = true;
+			const found = jumpLook.find(n);
+			boxTakes = watchBox(jumpBox, jumpLook.signal);
+			await found;
+			await tick();
+			jumpLooking = false;
+		}
+		// The box's own limits, by what is known now: the browser says which.
+		// Its text is still the number looked for, as typing drops the look.
+		if (!boxTakes() || n === null) return;
 		// The page of the tile that stands for the episode, a joined file's
 		// first, or the last one there is before it.
 		const target = jumpPage(pagerList, pageOf(pagerList, n));
@@ -1063,7 +1096,8 @@
 		// Only an answer still out can move the episode's tile.
 		jumpAim = availabilitySettled ? null : { episode: n, page: target };
 		jumpAimKey = rowKey;
-		gotoPage(target);
+		// While a page loads, the one asked for is what the grid lands on.
+		gotoPage(target, episodesLoading ? 'asked' : 'drawn');
 		jumpInput = '';
 	}
 
@@ -1119,6 +1153,7 @@
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
 	function browseTo(to: number | null) {
 		jumpAim = null;
+		dropLook();
 		if (to !== null) gotoPage(to);
 	}
 	$effect(() => {
@@ -1509,6 +1544,7 @@
 		const reads = beginVisit();
 		showReads = reads;
 		beyondReads.end();
+		dropLook();
 		const detailServed = kitsuAnimeDetail(currentId, {
 			signal: reads.signal,
 			// A banner AniList's pacing held back, put on the hero once
@@ -1735,6 +1771,10 @@
 	$effect(() => {
 		if (!id) return;
 		const targetPage = parsePageParam(page.url.searchParams, UI_PAGE_SIZE);
+		if (targetPage !== pageRead) {
+			pageRead = targetPage;
+			if (targetPage !== pageTurned) untrack(dropLook);
+		}
 		const action = decideEpisodeFetchAction({
 			episodes,
 			episodesPage,
@@ -2862,13 +2902,14 @@
 
 							{#if pagerThere}
 								<div class="ep-toolbar-right">
-									<form class="ep-jump" onsubmit={jumpToEpisode}>
+									<form class="ep-jump" novalidate onsubmit={jumpToEpisode}>
 										<span class="ep-jump-key" aria-hidden="true"
 											>{m.detail_episodes_jump_label()}</span
 										>
 										<span class="ep-jump-pill">
 											<input
 												class="jump-input"
+												bind:this={jumpBox}
 												type="number"
 												min="1"
 												max={jumpMax}
@@ -2876,11 +2917,12 @@
 												placeholder={m.detail_episodes_jump_placeholder()}
 												aria-label={m.detail_episodes_jump_placeholder()}
 												bind:value={jumpInput}
+												oninput={dropLook}
 											/>
 											<button
 												type="submit"
 												class="ep-jump-go"
-												disabled={!jumpInput || episodesLoading}
+												disabled={!jumpInput || episodesLoading || jumpLooking}
 												aria-label={m.detail_episodes_jump_submit_aria_label()}
 											>
 												<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">

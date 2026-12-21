@@ -28,10 +28,11 @@ export class BeyondReads {
 	}
 
 	/** The grid landed on a page. Its reads start once `before`, the ones
-	 *  that warm the pages beside it, are in: they may bring the answer. */
-	open(before: Promise<unknown>): void {
+	 *  that warm the pages beside it, are in: they may bring the answer.
+	 *  Settles when they are over, and never for ones ended. */
+	open(before: Promise<unknown>): Promise<void> {
 		this.#left = MOST_READS;
-		void this.#run(this.#visits.next(), before);
+		return this.#run(this.#visits.next(), before);
 	}
 
 	/** More is known of the show since: goes on, unless the reads are out,

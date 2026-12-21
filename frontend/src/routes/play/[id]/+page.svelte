@@ -178,7 +178,7 @@
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';
 	import { playerStepsAsk, stepsAudio, warmPlayerSteps } from '$lib/play/player-steps';
-	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
+	import { beginVisit, readUntil, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
 	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
@@ -242,6 +242,20 @@
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { stepsWaiting } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
+	import {
+		episodePages,
+		followPage,
+		jumpPage,
+		lastKnown,
+		pageAfter,
+		pageBefore,
+		type PagerList
+	} from '$lib/detail/episode-pager';
+	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageBeyond } from '$lib/detail/beyond-page';
+	import { BeyondReads } from '$lib/detail/beyond-reads';
+	import { watchBox } from '$lib/detail/jump-box';
+	import { askedEpisode, JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
@@ -2083,7 +2097,10 @@
 	 *  padded once those land. */
 	const episodes: KitsuEpisode[] | null = $derived.by(() => {
 		if (rawWindowed === null) return null;
-		const out = rawWindowed.slice();
+		const out = [
+			...rawWindowed,
+			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
+		];
 		const cap = stripCap;
 		if (cap !== null) {
 			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
@@ -2119,10 +2136,9 @@
 					thumbnail: null
 				});
 			}
-			out.sort(
-				(a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0)
-			);
 		}
+		// The rows read elsewhere in the list are put in their place too.
+		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
 		return out;
 	});
 	// Navigation ceiling: the playable cap clamped to the aired count,
@@ -2358,17 +2374,35 @@
 	// episode buttons, the window's title, the breadcrumb).
 	const playingShort = $derived(unitLabel ?? String(episodeNum));
 
-	const totalEpisodePages = $derived.by(() => {
-		// Display bound (stripCap), not the action cap — the pager must
-		// be able to reach the greyed unaired pages the strip renders.
-		const total = stripCap;
-		if (!total) return null;
-		return Math.max(1, Math.ceil(total / UI_PAGE_SIZE));
+	// What the pager reads, by the show page's rules at the strip's size
+	// ($lib/detail/episode-pager). Its count is the display bound
+	// (stripCap), not the action cap: the pager must be able to reach the
+	// greyed unaired pages the strip renders.
+	const pagerList = $derived<PagerList>({
+		read: kitsuPageCache,
+		cap: stripCap,
+		out: asksAiring(detail?.status)
+			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			: null,
+		pageSize: UI_PAGE_SIZE,
+		kitsuPageSize: KITSU_PAGE_SIZE,
+		tileOf: (n) => tileOf(n, stripOffered)
 	});
+	const totalEpisodePages = $derived(episodePages(pagerList));
 	const epStart = $derived((episodesPage - 1) * UI_PAGE_SIZE + 1);
 	// Whole episodes only: the recaps beside them are not in the run.
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
-	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
+	const epEnd = $derived(wholeNumbers(episodes ?? []).at(-1) ?? epStart);
+	// The announced total is not named once the count or the list goes
+	// past it.
+	const lastSeen = $derived(lastKnown(pagerList));
+	const namedTotal = $derived(
+		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
+	);
+	const jumpMax = $derived(
+		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
+	);
+	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageWhole === UI_PAGE_SIZE));
 
 	// Bounded for any page, a jump far past the end included
 	// ($lib/detail/episode-page-fetch).
@@ -2387,21 +2421,54 @@
 	let showReads: Visit = beginVisit();
 	onDestroy(() => showReads.end());
 
-	async function getKitsuPage(p: number): Promise<KitsuEpisode[]> {
+	// `until`: what cancels the read as well, while it is out.
+	async function getKitsuPage(p: number, until?: AbortSignal): Promise<KitsuEpisode[]> {
 		if (!id) return [];
 		const cached = kitsuPageCache.get(p);
 		if (cached) return cached;
-		const eps = await kitsuEpisodes(id, p, {
-			signal: showReads.signal,
-			// Thumbnails AniList's pacing held back, filled in once
-			// they land.
-			onRefill: (filled) => {
-				refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
-			}
-		});
+		const ask = (signal: AbortSignal) =>
+			kitsuEpisodes(id, p, {
+				signal,
+				// Thumbnails AniList's pacing held back, filled in once
+				// they land.
+				onRefill: (filled) => {
+					refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
+				}
+			});
+		// Reactive, as the strip draws rows straight from the cache too, and
+		// a refill sets their thumbnails in place.
+		const eps: KitsuEpisode[] = $state(
+			await (until ? readUntil(showReads, until, ask) : ask(showReads.signal))
+		);
 		kitsuPageCache.set(p, eps);
 		return eps;
 	}
+
+	// The reads of Kitsu's list past the page's own, as on the show page
+	// ($lib/detail/beyond-page).
+	const countAwaited = $derived(
+		!availabilityResolved && !availabilitySettled && !downloadCheckWait.givenUp
+	);
+	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
+	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
+	// A jump looks for an episode past the ones known first
+	// ($lib/detail/jump-look).
+	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
+	let jumpBox = $state<HTMLInputElement | null>(null);
+	let jumpLooking = $state(false);
+	/** The viewer's own doing ends a look. A strip that turns for playback
+	 *  or an earlier jump leaves it be. */
+	function dropLook() {
+		jumpLook.end();
+		jumpLooking = false;
+	}
+	onDestroy(() => {
+		beyondReads.end();
+		jumpLook.end();
+	});
+	$effect(() => {
+		if (beyondPage !== null) untrack(() => beyondReads.again());
+	});
 
 	// The strip's pagination state machine: tracking-vs-browsing,
 	// the requested-vs-rendered page, and the fetch generation that
@@ -2413,12 +2480,13 @@
 		if (!id) return;
 		// A show left meanwhile answers nothing here, not even a failure.
 		const reads = showReads;
+		beyondReads.end();
 		episodesLoading = true;
 		try {
 			const start = (page - 1) * UI_PAGE_SIZE + 1;
 			const end = page * UI_PAGE_SIZE;
 			const merged = (
-				await reads.keep(Promise.all(kitsuPagesForUiPage(page).map(getKitsuPage)))
+				await reads.keep(Promise.all(kitsuPagesForUiPage(page).map((p) => getKitsuPage(p))))
 			).flat();
 			if (!stripPager.completed(gen)) return;
 			rawWindowed = merged.filter((ep) => {
@@ -2427,7 +2495,7 @@
 			});
 			episodesPage = page;
 			episodesError = null;
-			void prefetchAdjacent(page);
+			beyondReads.open(prefetchAdjacent(page));
 		} catch (e) {
 			const failure = stripPager.failed(gen);
 			if (failure.retry.fetch) {
@@ -2439,6 +2507,8 @@
 			if (!failure.surface) return;
 			if (opts.initial) rawWindowed = [];
 			episodesError = describeError(e);
+			// The cards that were there stay, and so does what they read on for.
+			void beyondReads.open(Promise.resolve());
 		} finally {
 			// A superseded fetch's settling must not clear the flag out
 			// from under the fetch that superseded it.
@@ -2446,24 +2516,19 @@
 		}
 	}
 
-	function prefetchAdjacent(uiPage: number) {
+	function prefetchAdjacent(uiPage: number): Promise<unknown> {
 		const cap = totalEpisodePages;
 		const targets: number[] = [];
 		if (cap === null || uiPage + 1 <= cap) targets.push(uiPage + 1);
 		if (uiPage - 1 >= 1) targets.push(uiPage - 1);
-		for (const t of targets) {
-			for (const k of kitsuPagesForUiPage(t)) {
-				if (!kitsuPageCache.has(k)) {
-					void getKitsuPage(k).catch(() => {});
-				}
-			}
-		}
+		const pages = new Set(targets.flatMap(kitsuPagesForUiPage));
+		return Promise.allSettled(
+			[...pages].filter((k) => !kitsuPageCache.has(k)).map((k) => getKitsuPage(k))
+		);
 	}
 
 	function gotoPage(p: number) {
-		const cap = totalEpisodePages ?? p;
-		const next = Math.min(Math.max(1, p), cap);
-		const req = stripPager.userGoto(next, stripTile);
+		const req = stripPager.userGoto(Math.max(1, p), stripTile);
 		if (req.fetch) void fetchEpisodesPage(req.page, req.gen);
 	}
 
@@ -2527,7 +2592,7 @@
 	$effect(() => {
 		const aim = jumpAim;
 		if (aim === null) return;
-		const tilePage = Math.ceil(tileOf(aim.episode, stripOffered) / UI_PAGE_SIZE);
+		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const settled = availabilitySettled;
 		untrack(() => {
 			// The row holds the show's last joins while it is asked again,
@@ -2548,18 +2613,31 @@
 		});
 	});
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
-	function pageBy(step: number) {
+	function browseTo(to: number | null) {
 		jumpAim = null;
-		gotoPage(episodesPage + step);
+		dropLook();
+		if (to !== null) gotoPage(to);
 	}
 
-	function jumpToEpisode(event: SubmitEvent) {
+	async function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
-		const n = parseInt(jumpInput, 10);
-		if (Number.isNaN(n) || n < 1) return;
-		// The page of the card that stands for the episode: a joined
-		// file's first.
-		const target = Math.ceil(tileOf(n, stripOffered) / UI_PAGE_SIZE);
+		if (!jumpBox) return;
+		const n = askedEpisode(jumpInput);
+		let boxTakes = () => jumpBox?.reportValidity() ?? false;
+		if (n !== null && n > lastSeen) {
+			jumpLooking = true;
+			const found = jumpLook.find(n);
+			boxTakes = watchBox(jumpBox, jumpLook.signal);
+			await found;
+			await tick();
+			jumpLooking = false;
+		}
+		// The box's own limits, by what is known now: the browser says which.
+		// Its text is still the number looked for, as typing drops the look.
+		if (!boxTakes() || n === null) return;
+		// The page of the card that stands for the episode, a joined file's
+		// first, or the last one there is before it.
+		const target = jumpPage(pagerList, pageOf(pagerList, n));
 		// Set highlight first so the effect that watches it sees the
 		// target. If gotoPage triggers a fetch (different page), the
 		// effect re-runs once `episodes` updates; if same page, the
@@ -3158,6 +3236,8 @@
 		const current = id;
 		resetEpisodePageCache(kitsuPageCache);
 		showReads.end();
+		beyondReads.end();
+		dropLook();
 		showReads = beginVisit();
 		if (current === stripShow) return;
 		stripShow = current;
@@ -5794,15 +5874,15 @@
 					<div class="ep-toolbar-left">
 						<h2 class="ep-section-heading">{m.play_episodes_section_heading()}</h2>
 						<span class="ep-range">
-							{#if episodes && episodes.length > 0 && detail?.episode_count}
-								{#if totalEpisodePages !== null && totalEpisodePages > 1}
+							{#if episodes && episodes.length > 0 && namedTotal}
+								{#if totalEpisodePages !== 1}
 									{m.play_episodes_range_pagination({
 										epStart: String(epStart),
 										epEnd: String(epEnd),
-										total: String(detail.episode_count)
+										total: String(namedTotal)
 									})}
 								{:else}
-									{m.play_episodes_range_all({ count: String(detail.episode_count) })}
+									{m.play_episodes_range_all({ count: String(namedTotal) })}
 								{/if}
 							{:else if episodes && episodes.length > 0}
 								{m.play_episodes_range_page({ page: String(episodesPage) })}
@@ -5814,25 +5894,27 @@
 						</span>
 					</div>
 
-					{#if totalEpisodePages !== null ? totalEpisodePages > 1 : (episodes?.length ?? 0) >= UI_PAGE_SIZE}
+					{#if nextPage !== null || episodesPage > 1}
 						<div class="ep-toolbar-right">
-							<form class="ep-jump" onsubmit={jumpToEpisode}>
+							<form class="ep-jump" novalidate onsubmit={jumpToEpisode}>
 								<span class="ep-jump-key" aria-hidden="true">{m.play_episodes_jump_label()}</span>
 								<span class="ep-jump-pill">
 									<input
 										class="jump-input"
+										bind:this={jumpBox}
 										type="number"
 										min="1"
-										max={detail?.episode_count ?? 9999}
+										max={jumpMax}
 										step="1"
 										placeholder={m.play_episodes_jump_placeholder()}
 										aria-label={m.play_episodes_jump_placeholder()}
 										bind:value={jumpInput}
+										oninput={dropLook}
 									/>
 									<button
 										type="submit"
 										class="ep-jump-go"
-										disabled={!jumpInput || episodesLoading}
+										disabled={!jumpInput || episodesLoading || jumpLooking}
 										aria-label={m.play_episodes_jump_submit_aria_label()}
 									>
 										<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -5856,7 +5938,7 @@
 								<button
 									type="button"
 									class="ep-pager-mini-btn"
-									onclick={() => pageBy(-1)}
+									onclick={() => browseTo(pageBefore(pagerList, episodesPage))}
 									disabled={episodesPage <= 1 || episodesLoading}
 									aria-label={m.play_episodes_pager_previous_aria_label()}
 								>
@@ -5874,10 +5956,8 @@
 								<button
 									type="button"
 									class="ep-pager-mini-btn"
-									onclick={() => pageBy(1)}
-									disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
-										episodesLoading ||
-										(episodes !== null && pageWhole < UI_PAGE_SIZE)}
+									onclick={() => browseTo(nextPage)}
+									disabled={nextPage === null || episodesLoading}
 									aria-label={m.play_episodes_pager_next_aria_label()}
 								>
 									<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
