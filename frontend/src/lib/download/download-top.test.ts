@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { AiringStatus } from '$lib/api';
+import { GRID_PAGE_SIZE } from '$lib/detail/listed-episodes';
 import { downloadTop } from './download-top';
 
 const first = (n: number) =>
 	Array.from({ length: n }, (_, i) => ({ number: i + 1, relative_number: null }));
+const listing = (...ns: number[]) => ns.map((number) => ({ number, relative_number: null }));
 const aired = (n: number) => ({ aired: n }) as AiringStatus;
 
 const nothing = {
@@ -64,6 +66,13 @@ describe('downloadTop', () => {
 		const stray = [...first(12), { number: 99, relative_number: null }];
 		expect(downloadTop({ ...nothing, rows: stray, announced: 12, cap: 12 })).toBe(12);
 		expect(downloadTop({ ...nothing, rows: stray, announced: 5, cap: 5 })).toBe(12);
+	});
+
+	it('refuses no episode listed after one the list leaves out', () => {
+		const five = { ...nothing, announced: 5, cap: 5 };
+		expect(downloadTop({ ...five, rows: listing(1, 2, 3, 5, 6, 7, 8) })).toBe(8);
+		expect(downloadTop({ ...five, rows: listing(1, 6, 7, 8) })).toBe(8);
+		expect(downloadTop({ ...nothing, rows: listing(1, 2, 3, 5, 6, 7, 8, 9) })).toBe(9);
 	});
 
 	it('goes no lower than the episode playing, once anything counts the show', () => {
@@ -128,6 +137,21 @@ describe('downloadTop', () => {
 					expect(after!).toBeGreaterThanOrEqual(before!);
 				}
 			)
+		);
+	});
+
+	it('refuses no episode of a list that starts at the first', () => {
+		fc.assert(
+			fc.property(fc.uniqueArray(fc.integer({ min: 2, max: 20 })), count, (others, announced) => {
+				const rows = listing(1, ...others);
+				const top = downloadTop({ ...nothing, rows, announced, cap: announced });
+				// With no total, only a list known to be whole counts.
+				const listed = rows
+					.map((row) => row.number)
+					.filter((n) => announced !== null || n <= GRID_PAGE_SIZE);
+				expect(top === null || top >= Math.max(...listed)).toBe(true);
+				if (announced !== null) expect(top).not.toBeNull();
+			})
 		);
 	});
 

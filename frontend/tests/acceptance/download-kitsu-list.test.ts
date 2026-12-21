@@ -35,6 +35,7 @@ vi.mock('$lib/account/push-watched', () => ({
 
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
+import { downloadStore } from '../../src/lib/download/store.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 
@@ -70,6 +71,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	for (const item of [...downloadStore.items]) downloadStore.cancel(item.id);
 	if (app) unmount(app);
 	app = null;
 	target.remove();
@@ -99,15 +101,18 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The backend of a show whose check fails: Kitsu announces `announced`
- *  episodes and lists `listed`, whose read waits for `list`. With `aired`
- *  the show is still airing, and that many are out. */
+ *  episodes and lists `listed`, but the one `missing`, in a read that
+ *  waits for `list`. With `aired` the show is still airing, and that many
+ *  are out. The settings play it in `mode`. */
 function serve(show: {
 	announced: number | null;
 	listed: number;
+	missing?: number;
 	aired?: number;
+	mode?: 'sub' | 'dub';
 	list?: () => Promise<ReturnType<typeof errorAnswer> | void>;
 }) {
-	const { announced, listed, aired = null, list = async () => {} } = show;
+	const { announced, listed, missing, aired = null, mode = 'sub', list = async () => {} } = show;
 	const seen = { listReads: 0 };
 	const row = (n: number): KitsuEpisode => ({
 		id: `ep-${n}`,
@@ -121,7 +126,7 @@ function serve(show: {
 		season_number: null
 	});
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig(mode))),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, 12),
@@ -142,7 +147,9 @@ function serve(show: {
 			const failed = await list();
 			if (failed) return failed;
 			const n = Number(new URL(request.url).searchParams.get('page') ?? '1');
-			const all = Array.from({ length: listed }, (_, i) => row(i + 1));
+			const all = Array.from({ length: listed }, (_, i) => row(i + 1)).filter(
+				(r) => r.number !== missing
+			);
 			return HttpResponse.json<KitsuEpisode[]>(all.slice((n - 1) * KITSU_PAGE, n * KITSU_PAGE));
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
@@ -188,9 +195,9 @@ async function openOnShowPage() {
 	await until(() => dialog() !== null, 'the download dialog');
 }
 
-/** The player's dialog open, on `episode`. */
-async function openOnPlayer(episode = '3') {
-	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode, kind: 'mp4' });
+/** The player's dialog open, on `episode`, which `query` says more of. */
+async function openOnPlayer(episode = '3', query: Record<string, string> = {}) {
+	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode, kind: 'mp4', ...query });
 	app = mount(PlayPage, { target });
 	const more = () =>
 		target.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`);
@@ -233,6 +240,12 @@ for (const on of [false, true]) {
 				await pause(50);
 				expect(allCount()).toBe(String(offered));
 				expect(allTip()).toBeNull();
+			});
+
+			it('refuses no episode listed after one the list leaves out', async () => {
+				serve({ announced: 5, listed: 8, missing: 4 });
+				await open();
+				await until(() => allCount() === '8', 'All 8');
 			});
 
 			it('says it could not check a show whose list may go on', async () => {
@@ -313,6 +326,20 @@ for (const on of [false, true]) {
 			serve({ announced: 5, listed: 8 });
 			await openOnPlayer('15');
 			await until(() => allCount() === '15', 'All 15');
+		});
+
+		it('goes by no episode playing in the subtitles for the dub it downloads', async () => {
+			// The play fell back to the subtitles: the dub was not shown to
+			// go as far as the episode on screen.
+			serve({ announced: 12, listed: 12, mode: 'dub' });
+			await openOnPlayer('15', { audio: 'sub' });
+			await until(() => allCount() !== '', 'a count under All');
+			await pause(50);
+			expect(allCount()).toBe('12');
+			dialogButton(m.download_mode_all()).click();
+			flushSync();
+			dialogButton(m.download_button_confirm()).click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '1-12', mode: 'dub' });
 		});
 
 		it.each([
