@@ -16,6 +16,7 @@
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
+	import { namesNothingYet } from '$lib/download/count-wait';
 	import { folderFill } from '$lib/download/folder-fill';
 	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor, waitsOnCount } from '$lib/download/range-error';
@@ -230,15 +231,10 @@
 
 	// Range validation lives in $lib/download/range-error: null when
 	// valid, the inline error row's message when not. A range still being
-	// asked for is neither: it is not shown yet.
-	// So is anything the dialog would name while the episodes it offers are
-	// being checked again (`countPending`).
-	// And All chosen before the count it named went with a new check
-	// (`countAwaited`).
+	// asked for is neither: it is not shown yet, nor is anything else the
+	// dialog would name before it is known ($lib/download/count-wait).
 	const asking = $derived(
-		(countPending && mode !== 'this') ||
-			(mode === 'range' && rangeAsking) ||
-			(mode === 'all' && countAwaited && !maxEpisode)
+		namesNothingYet({ mode, countPending, countAwaited, rangeAsking, maxEpisode })
 	);
 	// Range with an input empty names no range: neither the eyebrow nor
 	// the hint counts one, and the error row says what is missing.

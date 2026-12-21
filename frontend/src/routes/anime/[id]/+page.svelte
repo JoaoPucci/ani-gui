@@ -196,6 +196,7 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
+	import { countStillOut } from '$lib/download/count-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -2192,15 +2193,18 @@
 			airing
 		)
 	);
-	/** Whether the count the download dialog goes by can still move: the
-	 *  show's answer is not all in, or nothing counts the show yet and
-	 *  Kitsu's list is being read, for the first time or again after it
-	 *  failed. The list can only lower a count that is known, and a turn
-	 *  of the grid away from its first page brings none. */
+	/** Whether the count the download dialog goes by can still move
+	 *  ($lib/download/count-wait). */
 	const downloadCountAwaited = $derived(
-		!availabilitySettled ||
-			((downloadTop ?? detail?.episode_count ?? null) === null &&
-				(rawWindowed === null || (episodesError !== null && episodesLoading)))
+		countStillOut({
+			settled: availabilitySettled,
+			count: downloadTop ?? detail?.episode_count ?? null,
+			list: {
+				landed: rawWindowed !== null,
+				failed: episodesError !== null,
+				loading: episodesLoading
+			}
+		})
 	);
 	// The args Download built at its click. The dialog is handed them with
 	// the audio and quality the page reads now, so one opened before the
