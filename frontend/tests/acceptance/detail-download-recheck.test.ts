@@ -1,0 +1,274 @@
+// Acceptance: the show page's download dialog when the page's Settings
+// land late and turn the page to another audio.
+//
+// A show with no audio of its own is checked in the subtitles until the
+// Settings are read. A dialog opened before that is told of the check
+// the new audio sends. For a long show Kitsu names no episode count of,
+// whose list goes past the page's grid, only that check can say whether
+// All is offered: until it is in, All says
+// the dialog is checking, not that it is disabled for the show, and
+// Range asks the backend for no opening range, since none asked then
+// would be written. Once the check is in, Range asks once.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, tick, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { forgetNavigationListeners } from './navigation';
+import { fakeSteps } from '../../src/test/steps-fake';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { m } from '../../src/lib/paraglide/messages';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+
+import type {
+	AvailabilityResponse,
+	Config,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+import { availabilityAnswer } from '../answers';
+
+const KITSU_ID = '87';
+const TITLE = 'Uncounted Show';
+const SUB_COUNT = 90;
+/** Kitsu's own pages of episodes, each one full: the list goes on. */
+const KITSU_PAGE = 20;
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	window.localStorage.clear();
+	forgetNavigationListeners();
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
+});
+
+/** The video sources' rollout switch in the state `on` names. */
+function switchState(on: boolean, name: string) {
+	factsSeen(`${name}-${on}-before`);
+	factsSeen(`${name}-${on}`);
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** What a source answers in one audio, `count` null when it carries the
+ *  show and cannot say how many episodes. */
+function answered(on: boolean, count: number | null): AvailabilityResponse | ShowOffer {
+	const released = availabilityAnswer({
+		available: true,
+		episode_count: count,
+		extra_episodes: [],
+		episode_count_approximate: false
+	});
+	if (!on) return released;
+	return {
+		...released,
+		known_upto: count ?? 0,
+		also_playable: [],
+		withheld: [],
+		pending: false,
+		revision: `r${count}`
+	};
+}
+
+/** Page `n` of the episodes Kitsu lists. */
+function kitsuEpisodes(n: number): KitsuEpisode[] {
+	return Array.from({ length: KITSU_PAGE }, (_, i) => {
+		const number = (n - 1) * KITSU_PAGE + i + 1;
+		return {
+			id: `ep-${number}`,
+			number,
+			relative_number: number,
+			canonical_title: `Episode ${number}`,
+			synopsis: null,
+			thumbnail: null,
+			length: 24,
+			airdate: '2019-01-01',
+			season_number: null
+		};
+	});
+}
+
+/** The backend of a show Kitsu lists full pages of episodes of and
+ *  announces `announced` of (null when it names no count), whose subtitles hold `SUB_COUNT` episodes and whose dub holds
+ *  `dubCount`. The Settings, saying dub, wait for `releaseSettings`, and
+ *  the dub's check for `releaseDub`. Counts the opening ranges asked. */
+function serve(on: boolean, dubCount: number | null, announced: number | null = null) {
+	let releaseSettings!: () => void;
+	const settingsHeld = new Promise<void>((r) => (releaseSettings = r));
+	let releaseDub!: () => void;
+	const dubHeld = new Promise<void>((r) => (releaseDub = r));
+	const seen = { ranges: 0, dubAsked: false };
+	server.use(
+		http.get(`${API_BASE}/api/settings`, async () => {
+			await settingsHeld;
+			return HttpResponse.json<Config>(appConfig('dub'));
+		}),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, TITLE, 12),
+				episode_count: announced,
+				status: 'finished'
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) =>
+			HttpResponse.json<KitsuEpisode[]>(
+				kitsuEpisodes(Number(new URL(request.url).searchParams.get('page') ?? '1'))
+			)
+		),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>(null)
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+			const body = (await request.json()) as { mode?: string };
+			if (body.mode !== 'dub')
+				return HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(on, SUB_COUNT));
+			seen.dubAsked = true;
+			await dubHeld;
+			return HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(on, dubCount));
+		}),
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			if (body.asks.some((ask) => 'download_max' in ask)) seen.ranges += 1;
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		}),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
+	);
+	return { seen, releaseSettings, releaseDub };
+}
+
+const words = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const downloadButton = () =>
+	Array.from(target.querySelectorAll<HTMLButtonElement>('button.btn-outline')).find((b) =>
+		words(b).includes(m.detail_download_button())
+	) ?? null;
+const dialog = () => target.querySelector<HTMLElement>('[role="dialog"]');
+const dialogButton = (label: string) =>
+	Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((b) =>
+		words(b).includes(label)
+	) ?? null;
+const pressed = (label: string) => dialogButton(label)?.getAttribute('aria-pressed') === 'true';
+const allTip = () => {
+	const tip = dialog()?.querySelector('[role="tooltip"]');
+	return tip ? words(tip) : null;
+};
+const input = (label: string) =>
+	dialog()?.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`) ?? null;
+const range = () => [
+	input(m.download_range_from_aria_label())?.value,
+	input(m.download_range_to_aria_label())?.value
+];
+
+/** The dialog opened on the subtitles' count, then the Settings landing
+ *  and the dub's check going out. */
+async function openThenTurn(show: ReturnType<typeof serve>) {
+	app = mount(DetailPage, { target });
+	await until(() => downloadButton()?.disabled === false, 'Download offered');
+	downloadButton()!.click();
+	await tick();
+	await until(() => pressed(m.download_mode_all()), 'the dialog on All');
+	expect(allTip()).toBeNull();
+	show.releaseSettings();
+	await until(() => show.seen.dubAsked, "the dub's check");
+	await pause(50);
+}
+
+for (const on of [false, true]) {
+	describe(`the show page's download dialog, checked again, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('says All is checking and asks for one range, once the check is in without a count', async () => {
+			switchState(on, 'recheck-uncounted');
+			const show = serve(on, null);
+			await openThenTurn(show);
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(allTip()).toBe(m.download_range_checking());
+			expect(range()).toEqual(['', '']);
+			expect(show.seen.ranges).toBe(0);
+
+			show.releaseDub();
+			await until(() => range().join('-') === '1-10', 'the opening range');
+			await pause(50);
+			expect(show.seen.ranges).toBe(1);
+			expect(allTip()).toBe(m.download_disabled_all_tooltip());
+			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+		});
+
+		it('asks for one range, once the check is in, for a viewer who chose Range meanwhile', async () => {
+			// The announced count keeps All on while the check is out, and
+			// the check brings the same count: the dialog stays in the Range
+			// the viewer chose.
+			switchState(on, 'recheck-chosen');
+			const show = serve(on, 120, 120);
+			await openThenTurn(show);
+			dialogButton(m.download_mode_range())!.click();
+			await pause(50);
+			expect(words(dialog())).toContain(m.download_range_checking());
+			expect(range()).toEqual(['', '']);
+			expect(show.seen.ranges).toBe(0);
+
+			show.releaseDub();
+			await until(() => range().join('-') === '1-120', 'the opening range');
+			await pause(50);
+			expect(show.seen.ranges).toBe(1);
+		});
+
+		it('asks for no range when the check brings a count', async () => {
+			switchState(on, 'recheck-counted');
+			const show = serve(on, 70);
+			await openThenTurn(show);
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(allTip()).toBe(m.download_range_checking());
+			show.releaseDub();
+			await until(() => pressed(m.download_mode_all()), 'the dialog on All');
+			await pause(50);
+			expect(allTip()).toBeNull();
+			expect(show.seen.ranges).toBe(0);
+		});
+	});
+}

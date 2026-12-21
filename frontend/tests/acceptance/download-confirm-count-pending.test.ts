@@ -60,6 +60,8 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
 }
 
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 const args: DownloadArgs = {
 	title: 'Pending Show',
 	episode: '1',
@@ -131,10 +133,65 @@ describe('download dialog — Range when the episodes offered are checked again'
 		const before = asked;
 		confirmProps.countPending = false;
 		await until(() => to().value === String(COUNT), 'the opening range asked afresh');
-		expect(asked).toBeGreaterThan(before);
+		await pause(50);
+		expect(asked).toBe(before + 1);
 		expect(from().value).toBe('1');
 		expect(from().disabled).toBe(false);
 		expect(button(m.download_button_confirm())!.disabled).toBe(false);
+	});
+});
+
+describe('download dialog — the opening ranges asked around a check', () => {
+	// An opening range asked while the check is out is for nobody: the
+	// dialog writes no answer until the check is in, and asks afresh then.
+	// So nothing is asked meanwhile, and the check's landing asks once.
+	it('asks once, when the check lands, for a Range chosen while it was out', async () => {
+		confirmProps.countPending = true;
+		await openDialog(COUNT);
+		button(m.download_mode_range())!.click();
+		await until(() => to() !== null, 'the range inputs');
+		await pause(50);
+		expect(asked).toBe(0);
+		expect([from().value, to().value]).toEqual(['', '']);
+		expect(target.textContent).toContain(m.download_range_checking());
+
+		confirmProps.countPending = false;
+		await until(() => to().value === String(COUNT), 'the opening range');
+		await pause(50);
+		expect(asked).toBe(1);
+		expect(from().value).toBe('1');
+	});
+
+	it('asks once for a dialog the check going out turned to Range', async () => {
+		// The count known until then goes with the check: All has none to
+		// offer, and the dialog opens again in Range.
+		await openDialog(null);
+		expect(button(m.download_mode_all())!.getAttribute('aria-pressed')).toBe('true');
+		confirmProps.availableEpisodes = null;
+		confirmProps.countPending = true;
+		await until(() => to() !== null, 'the range inputs');
+		await pause(50);
+		expect(asked).toBe(0);
+		expect([from().value, to().value]).toEqual(['', '']);
+
+		confirmProps.countPending = false;
+		await until(() => to().value === '10', 'the opening range');
+		await pause(50);
+		expect(asked).toBe(1);
+	});
+
+	it('asks nothing when the count the check brings opens the dialog on All', async () => {
+		confirmProps.availableEpisodes = null;
+		confirmProps.countPending = true;
+		await openDialog(null);
+		confirmProps.availableEpisodes = COUNT;
+		confirmProps.countPending = false;
+		await until(
+			() => button(m.download_mode_all())!.getAttribute('aria-pressed') === 'true',
+			'the dialog on All'
+		);
+		await pause(50);
+		expect(asked).toBe(0);
 	});
 });
 
