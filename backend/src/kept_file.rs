@@ -112,3 +112,7 @@ pub fn missing(path: &Path) -> std::io::Result<bool> {
 fn root_gone(path: &Path) -> Error {
     Error::other(format!("nothing is at the root of {}", path.display()))
 }
+
+#[cfg(test)]
+#[path = "kept_file_test.rs"]
+mod tests;
