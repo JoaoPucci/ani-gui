@@ -288,6 +288,8 @@ const refusesAsBrowsersDo = () =>
 		this.focus();
 		return false;
 	});
+const audioButton = (label: string) =>
+	Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
 const jumpGo = () => jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 function type(to: string) {
 	jumpBox().value = to;
@@ -611,6 +613,28 @@ for (const on of [false, true]) {
 			await pause(300);
 			expect(tiles()[0]).toBe(13);
 		});
+
+		it.runIf(on)(
+			'goes back to an earlier jump after another audio is picked meanwhile',
+			async () => {
+				let answerNow!: () => void;
+				let land!: () => void;
+				const held = new Promise<void>((r) => (answerNow = r));
+				const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+				const joined = [{ first: 24, last: 25, secs: 2868 }];
+				await open(on, { listed: seq(1, 48), announced: 48, count: 48, joined, held, late });
+				await submitJump('25');
+				await submitJump('70');
+				audioButton('DUB').click();
+				flushSync();
+				await pause(100);
+				answerNow();
+				await pause(200);
+				land();
+				await pause(300);
+				expect(tiles()[0]).toBe(13);
+			}
+		);
 
 		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
 			await open(on, { listed: seq(1, 48), announced: 48 });

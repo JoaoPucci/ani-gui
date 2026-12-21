@@ -34,6 +34,7 @@ describe('watchBox', () => {
 		['who still holds the key that sent it', () => key(document.body, { repeat: true }), true],
 		['who presses something else', () => press(elsewhere), false],
 		['who uses the page’s keys', () => key(document.body), false],
+		['who tabs on from the box', () => elsewhere.focus(), false],
 		[
 			'who scrolled the box away',
 			() => vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -200, 80, 30)),
