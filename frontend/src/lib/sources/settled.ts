@@ -9,6 +9,7 @@
 
 import type { SourceRow } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { within } from '$lib/within';
 import type { Told } from './settings-list';
 import type { SwitchesHost } from './switches';
 
@@ -52,6 +53,15 @@ export async function settledCheck(
 		release
 	);
 	return found;
+}
+
+/** What `answer` gives within `ms`, or null: it failed, or is late. */
+export function answeredWithin<T>(ms: number, answer: Promise<T>): Promise<T | null> {
+	return within(
+		ms,
+		answer.catch(() => null),
+		null
+	);
 }
 
 /** Draw `id`'s switch pressed `on`: a draw that throws is logged, and

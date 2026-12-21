@@ -15,7 +15,8 @@
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import { afterCheck, newerHealth, toCheck, withFlips } from './check-steps';
 import { createSwitches } from './switches';
-import { settledCheck, settledPresses } from './settled';
+import { answeredWithin, settledCheck, settledPresses } from './settled';
+import { ROWS_WAIT_MS, SOURCE_CHECK_MS } from './waits';
 
 // The row's words live beside the control; the page and the tests
 // read them here too.
@@ -133,7 +134,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 	async function reread(lasting = false): Promise<boolean> {
 		const asked = switches.writes();
 		try {
-			const read = await (lasting ? deps.read(true) : deps.read());
+			// Presses wait behind it: one not in by its bound is not read.
+			const read = await answeredWithin(ROWS_WAIT_MS, lasting ? deps.read(true) : deps.read());
+			if (read === null) return false;
 			// A write started or ended meanwhile, and reads again itself.
 			if (asked === switches.writes())
 				set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });
@@ -159,7 +162,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const id = row.id;
 		set({ checking: [...view.checking, id] });
 		const asked = switches.writes();
-		const answer = await deps.check(id).catch(() => null);
+		const answer = await answeredWithin(SOURCE_CHECK_MS, deps.check(id));
 		const fresh = asked === switches.writes();
 		const { found, next } = afterCheck(view, row, answer, deps.now(), flips, fresh);
 		set({ ...next, checking: view.checking.filter((x) => x !== id) });
