@@ -448,6 +448,33 @@ describe('a step of the list that throws', () => {
 		expect(t.deps.check).toHaveBeenCalledTimes(2);
 	});
 
+	it('says in the log that rows read again could not be drawn, and saves the next press', async () => {
+		const logged = quiet();
+		const t = control([row('a'), row('b'), row('c')]);
+		const show = t.deps.show;
+		let reads = 0;
+		let broke = false;
+		t.deps.read.mockImplementation(async () => {
+			reads += 1;
+			return list(row('a'), row('b'), row('c'));
+		});
+		t.deps.show = (view) => {
+			if (reads === 2 && !broke) {
+				broke = true;
+				throw new Error('cannot draw');
+			}
+			return show(view);
+		};
+		const c = createSourcesControl(t.deps);
+		await c.load();
+		await expect(c.toggle('a')).resolves.toBeUndefined();
+		expect(broke).toBe(true);
+		expect(logged).toHaveBeenCalledTimes(1);
+		await c.toggle('b');
+		expect(t.deps.saveOff).toHaveBeenCalledTimes(2);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
 	it('ends a check whose busy look cannot be drawn, logged once', async () => {
 		const logged = quiet();
 		const t = control([row('a', { on: false })]);
