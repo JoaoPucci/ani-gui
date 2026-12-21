@@ -870,7 +870,7 @@
 		kitsuPageSize: KITSU_PAGE_SIZE
 	});
 	const totalEpisodePages = $derived(episodePages(pagerList));
-	const morePages = $derived(totalEpisodePages !== null && totalEpisodePages > 1);
+	const morePages = $derived(totalEpisodePages !== 1);
 	// Number of episodes Kitsu lists for this show, when the grid is on
 	// its one page and the list is known to end there
 	// ($lib/detail/listed-episodes). Different from
@@ -890,7 +890,7 @@
 	);
 	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
-	const pagerThere = $derived(morePages || pageFull || nextPage !== null || episodesPage > 1);
+	const pagerThere = $derived(pageFull || nextPage !== null || episodesPage > 1);
 
 	// Bounded for any page ($lib/detail/episode-page-fetch).
 	const kitsuPagesForUiPage = (uiPage: number) =>

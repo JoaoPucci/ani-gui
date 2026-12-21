@@ -23,31 +23,43 @@ export interface PagerList extends ReadList {
 	out: number | null;
 }
 
+/** The last episode that may take the grid on: past a count, only one
+ *  that is out. */
+function lastOut({ cap, out }: PagerList): number {
+	return cap && out !== null ? Math.max(cap, out) : Infinity;
+}
+
 /** The last episode listed that takes the grid on, 0 for none. A list
  *  that starts past the count is numbered on from an earlier season: its
  *  episodes are the ones the count draws from 1. */
-export function lastListedOut({ read, cap, out }: PagerList): number {
+export function lastListedOut(list: PagerList): number {
+	const { read, cap } = list;
 	const starts = wholeNumbers(read.get(1) ?? [])[0] ?? 1;
 	if (cap && starts > cap) return 0;
-	const upTo = cap && out !== null ? Math.max(cap, out) : Infinity;
-	return Math.max(0, ...wholeNumbers([...read.values()].flat()).filter((n) => n <= upTo));
+	const all = wholeNumbers([...read.values()].flat());
+	return Math.max(0, ...all.filter((n) => n <= lastOut(list)));
 }
 
-/** The pages the grid has. Null for a list nothing counts, which may go
- *  on past what was read of it. */
+/** The pages the count draws, 0 while there is none. */
+const countedPages = ({ cap, pageSize }: PagerList) => Math.ceil((cap ?? 0) / pageSize);
+
+/** The pages the grid has. Null for a list that may go on past what was
+ *  read of it: one nothing counts, or one already past its count. */
 export function episodePages(list: PagerList): number | null {
 	const { read, cap, pageSize } = list;
 	const listed = Math.ceil(lastListedOut(list) / pageSize);
-	if (cap) return Math.max(Math.ceil(cap / pageSize), listed);
-	const short = listedEpisodes({ rows: read.get(1) ?? null, cap }) !== null;
-	return short ? Math.max(1, listed) : null;
+	const counted = countedPages(list);
+	if (!cap && listedEpisodes({ rows: read.get(1) ?? null, cap }) === null) return null;
+	const goesOn = cap && listed > counted && lastOut(list) > listed * pageSize;
+	if (goesOn && !nothingOn(list, listed + 1)) return null;
+	return Math.max(1, counted, listed);
 }
 
 /** The page `step` (1 or -1) goes to from page `from`: the next one with
  *  an episode on it. */
 function turn(list: PagerList, from: number, step: 1 | -1): number {
 	const to = from + step;
-	const counted = Math.ceil((list.cap ?? 0) / list.pageSize);
+	const counted = countedPages(list);
 	const gap = to > counted ? gapOver(list, to) : null;
 	if (gap === null) return to;
 	const pageOf = (n: number) => Math.ceil(n / list.pageSize);
@@ -55,14 +67,12 @@ function turn(list: PagerList, from: number, step: 1 | -1): number {
 }
 
 /** The page after `from`, null when there is none. `full`: the grid's
- *  page holds as many episodes as it can, so a list nothing counts goes
- *  on for all that is known, until it was read past there. */
+ *  page holds as many episodes as it can, so a list that may go on does
+ *  for all that is known, until it was read past there. */
 export function pageAfter(list: PagerList, from: number, full: boolean): number | null {
-	const pages = episodePages(list);
 	const to = turn(list, from, 1);
-	if (pages !== null) return to <= pages ? to : null;
-	if (lastListedOut(list) > from * list.pageSize) return to;
-	return full && !nothingOn(list, to) ? to : null;
+	if (to <= countedPages(list) || lastListedOut(list) > from * list.pageSize) return to;
+	return episodePages(list) === null && full && !nothingOn(list, to) ? to : null;
 }
 
 /** The page before `from`, null for the first. */
