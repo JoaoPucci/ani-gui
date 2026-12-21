@@ -6,6 +6,8 @@
  */
 
 import { parseHistoryEpisode } from '$lib/play/episode-number';
+import { within } from '$lib/within';
+import { CLICK_WAIT_MS } from './resume-waits';
 import type { ResumePlayArgs, StartResumeDeps } from './start-resume';
 
 /** The members of the resume click's dependencies this step uses. */
@@ -13,14 +15,16 @@ export type SettledRowDeps = Pick<StartResumeDeps, 'currentNumber' | 'warm'>;
 
 /** What the clicked row reads as now, and the number it read as
  *  before its numbering was put right; what the card read when the row
- *  cannot be asked. */
+ *  cannot be asked, or has not answered {@link CLICK_WAIT_MS} later. An
+ *  answer that comes after that changes nothing. */
 async function rowNow(
 	deps: SettledRowDeps,
 	entryId: string,
 	card: number | null
 ): Promise<{ last: number | null; former: number | null }> {
 	try {
-		const row = await deps.currentNumber?.(entryId);
+		const asked = deps.currentNumber?.(entryId);
+		const row = asked && (await within(CLICK_WAIT_MS, asked, null));
 		if (!row) return { last: card, former: null };
 		return {
 			last: parseHistoryEpisode(row.ep_no),

@@ -1246,7 +1246,7 @@
 		since: () => relink.since(),
 		leftPartWay,
 		markStarted: (kitsuId, episode, row) => markStarted(kitsuId, episode, undefined, row),
-		currentNumber: (entryId) => historyNumber(entryId),
+		currentNumber: (entryId) => historyNumber(entryId, { signal: pageReads.signal }),
 		movePosition: (kitsuId, from, to) => movePosition(kitsuId, from, to),
 		followPlayed: (kitsuId, session, requested) => followPlayed(kitsuId, session, requested),
 		warm: (a) => playStream({ ...playArgsFor(a), prefetch: true }, () => {}),

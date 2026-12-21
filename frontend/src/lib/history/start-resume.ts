@@ -178,7 +178,8 @@ export interface StartResumeDeps {
 	markStarted?: (kitsuId: string, episode: number, row?: string) => void;
 	/** What the clicked history row reads as now, asked once the cap is
 	 *  settled — the lookup that settles it can put the row's numbering
-	 *  right. Omitted, the row reads as the card read it. */
+	 *  right. Omitted, unread or not answered in time
+	 *  ($lib/history/settled-row), the row reads as the card read it. */
 	currentNumber?: (entryId: string) => Promise<{ ep_no: string; former_ep_no?: string } | null>;
 	/** Keeps what was kept for `from` of `kitsuId` under `to` instead.
 	 *  Omitted, nothing moves. */
