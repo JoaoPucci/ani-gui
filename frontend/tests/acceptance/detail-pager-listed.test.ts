@@ -636,6 +636,25 @@ for (const on of [false, true]) {
 			}
 		);
 
+		it.runIf(on)('turns for an earlier jump whose answer lands meanwhile', async () => {
+			let answerNow!: () => void;
+			let land!: () => void;
+			const held = new Promise<void>((r) => (answerNow = r));
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			const joined = [{ first: 24, last: 25, secs: 2868 }];
+			await open(on, { listed: seq(1, 100), announced: 48, count: 48, joined, held, late });
+			await submitJump('25');
+			await submitJump('70');
+			answerNow();
+			await pause(300);
+			expect(tiles()[0]).toBe(13);
+			// The later jump is still looked for.
+			expect(jumpGo().disabled).toBe(true);
+			land();
+			await pause(300);
+			expect(tiles()).toEqual(seq(61, 72));
+		});
+
 		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
 			await open(on, { listed: seq(1, 48), announced: 48 });
 			const before = [...asks];
