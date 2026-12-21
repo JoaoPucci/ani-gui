@@ -36,6 +36,9 @@ export interface OpenCardLinkDeps {
 	checkFailed: () => void;
 	/** Open the picker, naming `episode`. */
 	start: (episode: number) => void;
+	/** Whether the viewer is still on the Home the opening was asked on
+	 *  ($lib/navigation/claims). Omitted, they always are. */
+	stillHere?: () => boolean;
 }
 
 /** What came of the opening; `settled` covers a card matched again
