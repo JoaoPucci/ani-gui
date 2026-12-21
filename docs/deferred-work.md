@@ -510,6 +510,22 @@ starting it, and delete it when you find it done.
   trending row and the Watch Later rail are built on that lookup and
   leave such entries out, so they show only what search and browse can.
 
+- **A show page's list opened straight behind a wide gap can lack
+  episodes past the count.** Kitsu's list comes in pages of twenty rows,
+  cut by row and not by episode number, so a gap wider than that puts an
+  episode in an earlier page of the list than its number says. The show
+  page looks for such episodes earlier in the list, except on the page of
+  its own list the count ends on when Kitsu answered nothing for it: with
+  1 to 20 and 55 to 60 listed and 50 counted, page 5 opened from its
+  address has no tile for 55 to 60 until the earlier pages are visited.
+  It waited because that page looks the same as the last page of a long
+  show whose source is ahead of Kitsu's list (1106 listed, 1161 counted),
+  and checking would cost up to eight reads each time that page is
+  opened, for nothing on such a show. The surprising part is that a page
+  the count draws whole has the gap too and does not look it: every tile
+  is there, but without Kitsu's title and picture until the earlier pages
+  are visited.
+
 ## Interface
 
 - **Small text over a thumbnail can fall below WCAG AA on a bright
