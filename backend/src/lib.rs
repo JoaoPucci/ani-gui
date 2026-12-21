@@ -40,6 +40,7 @@ pub(crate) mod held;
 pub mod hero;
 pub mod history;
 pub mod i18n;
+pub mod kept_file;
 pub mod kitsu_id;
 pub mod lanes;
 pub mod legacy_script;

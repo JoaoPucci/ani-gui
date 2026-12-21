@@ -126,18 +126,21 @@ pub struct HistoryEntry {
 
 /// Parse the entire history file into a `Vec<HistoryEntry>`.
 ///
-/// A missing file returns `Ok(vec![])`. Malformed lines are silently
-/// dropped — the script's shell parser does the same when the column count
-/// doesn't match.
+/// A file that was never written returns `Ok(vec![])`. Malformed lines
+/// are silently dropped — the script's shell parser does the same when
+/// the column count doesn't match.
+///
+/// Every writer of the file reads it here first and writes nothing when
+/// the read fails, so a history that is only out of reach — behind a
+/// link that leads nowhere, or in a folder that may not be opened — has
+/// to be an error: read as empty, the next play would put a one-row
+/// history in its place ([`crate::kept_file`]).
 ///
 /// # Errors
-/// Returns [`AniError::Io`] when the file exists but cannot be read.
+/// Returns [`AniError::Io`] when the file is there, or may be, and
+/// cannot be read.
 pub fn read_all(path: &Path) -> Result<Vec<HistoryEntry>> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let body = std::fs::read_to_string(path)?;
-    Ok(parse(&body))
+    Ok(crate::kept_file::read_text(path)?.map_or_else(Vec::new, |body| parse(&body)))
 }
 
 /// Parse a TSV body into entries. Pure function, no I/O.
