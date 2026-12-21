@@ -7,14 +7,15 @@
  * stays. A press dropped meanwhile (Cancel, the dialog closed) starts
  * nothing and says nothing.
  *
- * All and a range go by the listing, which the wait can bring afresh:
- * - All is every episode the listing counts once the wait is over, and
- *   starts nothing when none does;
+ * All and a range go by the count the dialog holds, which the wait can
+ * bring afresh with the listing:
+ * - All is every episode counted once the wait is over, and starts
+ *   nothing when there is no count;
  * - a range the viewer typed starts as typed, or not at all when the
  *   dialog then says it is wrong;
  * - a range left as the dialog filled it starts the episodes that were
  *   shown, as far as the count now goes, and nothing when the count it
- *   was filled from has gone.
+ *   was filled from has gone, or is none.
  */
 
 import type { SettingsWait } from '$lib/play/settings-press';
@@ -62,7 +63,7 @@ function episodesOf(pressed: StartChoice, now: StartChoice): string | 'unchecked
 		return now.mode === 'all' && now.maxEpisode ? now.episode : 'unchecked';
 	}
 	if (pressed.typed) return now.refused ? null : pressed.episode;
-	if (pressed.maxEpisode && !now.maxEpisode) return 'unchecked';
+	if (now.maxEpisode === 0 || (pressed.maxEpisode && !now.maxEpisode)) return 'unchecked';
 	return upTo(pressed.episode, now.maxEpisode);
 }
 

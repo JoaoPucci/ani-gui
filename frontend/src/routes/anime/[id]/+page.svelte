@@ -30,7 +30,7 @@
 	import { stripReads } from '$lib/watch-order/strip-reads';
 	import { watchOrderSources } from '$lib/watch-order/sources';
 	import { numeral } from '$lib/watch-order/meta';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -754,12 +754,14 @@
 	// 5 are indexed).
 	const knownAvailableEpisodes = $derived.by(() => {
 		if (episodesPage !== 1) return null;
-		// A page that could not be read says nothing of how many there are.
-		if (!episodes || episodesError !== null) return null;
+		if (!episodes) return null;
 		const whole = wholeEpisodeCount(episodes);
 		if (whole < UI_PAGE_SIZE) return whole;
 		return null;
 	});
+	// The same for the download dialog, where a page that could not be
+	// read says nothing of how many there are.
+	const downloadableAtKitsu = $derived(episodesError === null ? knownAvailableEpisodes : null);
 	const totalEpisodePages = $derived.by(() => {
 		// Display bound (stripCap), not the action cap — the pager must
 		// reach the greyed unaired pages the grid renders. If we
@@ -1053,17 +1055,22 @@
 		}
 	}
 
+	// Whether the row was read before the settings were in, its episode
+	// left unwarmed.
+	let resumeUnwarmed = false;
 	// A resolve of the resume episode that records no watch.
 	// `showId` is the show the row was read for, which the play cache
 	// is keyed and cleared by.
-	async function warmResume(ep: number, showId: string) {
-		// In the audio Play goes on in, which can be Settings' to say: with
-		// no answer in time nothing is warmed, and Play says so itself.
-		const wait = chosenAudio === undefined ? settingsPress.wait() : null;
-		if (wait && (await wait) !== 'in') return;
+	function warmResume(ep: number, showId: string) {
+		// In the audio Play goes on in, which can be Settings' to say:
+		// before they are in, the row is read again once they are.
+		if (chosenAudio === undefined && !settingsPress.settled) {
+			resumeUnwarmed = true;
+			return Promise.resolve();
+		}
 		const d = detail;
 		const title = playTitle();
-		if (!d || !title) return;
+		if (!d || !title) return Promise.resolve();
 		const mode = audio;
 		// The version a click on the row would play: its warm puts that
 		// copy's numbering right and keeps its stream under the key the
@@ -1079,6 +1086,15 @@
 			caption: storedCaption(d.id)
 		});
 		return warmResumeEpisode({ showId, episode: ep, mode, version }, args, playStream);
+	}
+
+	/** The settings are in, or could not be read: the row left unwarmed
+	 *  is read again. An audio they turned has its lookup out by then,
+	 *  which reads the row when it answers. */
+	async function warmOnceSettled() {
+		await tick();
+		if (resumeUnwarmed) resumeRefresh.again();
+		resumeUnwarmed = false;
 	}
 
 	// Synopsis collapse/expand. Default collapsed (long synopses are
@@ -1315,6 +1331,7 @@
 		watchOrderData = remembered;
 		watchOrderHop = null;
 		resumeRefresh.reset();
+		resumeUnwarmed = false;
 		resetEpisodePageCache(kitsuPageCache);
 		const reads = beginVisit();
 		showReads = reads;
@@ -1444,6 +1461,7 @@
 							e
 						))
 				)
+				.then(warmOnceSettled)
 		);
 	});
 
@@ -1961,7 +1979,7 @@
 	async function downloadPressed() {
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (!detail || nothingAiredYet || airingIsPending) return;
+		if (!detail || nothingAiredYet || airingIsPending || availability === false) return;
 		// `episode_count` must stay Kitsu's announced total — that's
 		// what the backend picker compares against the provider's planned
 		// `episodeCount`. The modal's range cap (the provider's released-
@@ -2023,7 +2041,12 @@
 		// not just the masthead Play CTA. Without this guard a click
 		// on a tile fires startPlay → resolve → NoResults overlay.
 		if (availability === false) return;
-		return settingsPress.run(chosenAudio !== undefined, () => void startPlay(n));
+		return settingsPress.run(chosenAudio !== undefined, () => pickPressed(n));
+	}
+	function pickPressed(n: number) {
+		// The listing can have come in while the press waited.
+		if (availability === false) return;
+		void startPlay(n);
 	}
 </script>
 
@@ -2789,7 +2812,7 @@
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(minCap(knownAvailableEpisodes, playableEpisodeCount), airing)}
+	availableEpisodes={airedCap(minCap(downloadableAtKitsu, playableEpisodeCount), airing)}
 	showThisEpisode={false}
 	waitToStart={downloadWait}
 	returnFocus={() => downloadButton}
