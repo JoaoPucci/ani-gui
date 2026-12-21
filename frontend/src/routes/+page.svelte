@@ -619,8 +619,15 @@
 		cardLink.leave();
 	});
 	// Its lifecycle is $lib/history/open-card-link.ts.
-	function openCardLink(row: string | null, matchId: string, episode: () => number) {
+	function openCardLink(
+		row: string | null,
+		matchId: string,
+		episode: () => number,
+		// The press's claim, taken before anything it waits for.
+		stillHere = navigationClaims.claim()
+	) {
 		return runOpenCardLink(row, matchId, episode, {
+			stillHere,
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
 			busy: () => deleteRun.busy || clearRun.busy || resumeBusy !== null,
@@ -1900,10 +1907,11 @@
 							// The line the pill was drawn for: an answer that
 							// names another acts on none.
 							const drawn = line;
+							const here = navigationClaims.claim();
 							void cardLines
 								.settled()
 								.then(() =>
-									openCardLink(cardLines.clickLineOf(entry.id, drawn), id, () => nextEpisode)
+									openCardLink(cardLines.clickLineOf(entry.id, drawn), id, () => nextEpisode, here)
 								);
 						}}
 					>
