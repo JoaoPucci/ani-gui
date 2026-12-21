@@ -2255,7 +2255,7 @@
 					// The picker asks itself; Change is busy until it opens,
 					// or the opening is given up.
 					const end = clickWait.begin('change');
-					return void linkSession.start(undefined).finally(end);
+					return void linkSession.start(undefined, end);
 				}
 				const start = (episode: number | null) => void linkSession.start(episode);
 				void actOnAnswer(playTarget('change', holds), start, () => start(null));
@@ -2429,7 +2429,7 @@
 	});
 	/** Change waits for the episode its picker names, Play's or the
 	 *  card's line's, until the picker opens. */
-	const changeBusy = $derived(clickWait.is('change') && !linkSession.open);
+	const changeBusy = $derived(clickWait.is('change'));
 	// Every link answered while the page is on screen, made here or on a
 	// page since left ($lib/history/link-deps.ts), reads the show's
 	// history again: the page's Continue follows the rows the link wrote.

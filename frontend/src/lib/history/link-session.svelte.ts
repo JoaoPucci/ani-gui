@@ -142,10 +142,13 @@ export class LinkSession extends LinkPicker {
 	/** Open the picker on the offer's candidates, naming `episode` —
 	 *  the one the surface it opened from names for the card's line
 	 *  ($lib/history/link-picker.svelte.ts) — when given; `null` when the
-	 *  surface could not name it, and the picker names none. */
-	async start(episode?: number | null): Promise<void> {
+	 *  surface could not name it, and the picker names none.
+	 *  `opened` is called as the picker opens, or as the opening is given
+	 *  up: a press that waits for the picker waits no longer, though the
+	 *  candidates are still to come. */
+	async start(episode?: number | null, opened: () => void = () => {}): Promise<void> {
 		const offer = this.offer;
-		if (!offer) return;
+		if (!offer) return opened();
 		// Handed no episode (`undefined`), where the row's Continue goes is
 		// asked again in the audio and copy the surface plays as the
 		// picker opens (OfferEpisode.reasked): with its answer in hand the
@@ -154,13 +157,17 @@ export class LinkSession extends LinkPicker {
 		// and the offer is still the session's (a link landing takes it
 		// away).
 		const opening = this.#openings.next();
-		if (episode === undefined) {
-			const settling = this.episodes.reasked(offer);
-			if (settling) await settling;
-			if (!this.#openings.stands(opening, offer, this.offer)) return;
+		try {
+			if (episode === undefined) {
+				const settling = this.episodes.reasked(offer);
+				if (settling) await settling;
+				if (!this.#openings.stands(opening, offer, this.offer)) return;
+			}
+			this.shownEpisode = shownFrom(episode);
+			this.open = true;
+		} finally {
+			opened();
 		}
-		this.shownEpisode = shownFrom(episode);
-		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be
 		// read leaves the card's row alone, as a row whose match cannot
