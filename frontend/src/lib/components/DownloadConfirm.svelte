@@ -58,8 +58,8 @@
 		 *  waits, and the count the check brings is what can refuse it. */
 		countPending?: boolean;
 		/** Something that may bring the show's count is still out: the check
-		 *  of its episodes, a source still being read behind that check's answer,
-		 *  or, while nothing counts the show, Kitsu's list on the show page.
+		 *  of its episodes, a source still being read behind that check's
+		 *  answer, or, while nothing counts the show, Kitsu's list.
 		 *  While no count is known the dialog says it is checking, rather
 		 *  than that there is none, and All waits for it. A range past the
 		 *  last episode known, or past the fallback cap, waits for it too.

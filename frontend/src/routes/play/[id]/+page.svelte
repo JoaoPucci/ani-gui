@@ -111,7 +111,8 @@
 	import { accentFor } from '$lib/design/accent';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
-	import { checkStanding } from '$lib/download/count-wait';
+	import { checkStanding, countStillOut } from '$lib/download/count-wait';
+	import { downloadTop } from '$lib/download/download-top';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { thisFileRange } from '$lib/download/this-file';
 	import { buildMediaUrl } from '$lib/play/media-url';
@@ -4351,6 +4352,30 @@
 			listed: warmListed
 		})
 	);
+	/** The last episode the download dialog offers, by the show page's rule
+	 *  ($lib/download/download-top). Kitsu's list is what the strip has
+	 *  read of it, whichever page the strip is on. */
+	const downloadLast = $derived(
+		downloadTop({
+			playable: playableTop(playableEpisodeCount, offered),
+			rows: kitsuPageCache.get(1) ?? null,
+			cap: stripCap,
+			airing
+		})
+	);
+	/** Whether the count the download dialog goes by can still move
+	 *  ($lib/download/count-wait). */
+	const downloadCountAwaited = $derived(
+		countStillOut({
+			settled: !downloadCheck.moving,
+			count: downloadLast ?? detail?.episode_count ?? null,
+			list: {
+				landed: rawWindowed !== null,
+				failed: episodesError !== null,
+				loading: episodesLoading
+			}
+		})
+	);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -6121,10 +6146,10 @@
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
+	availableEpisodes={downloadLast}
 	thisRange={downloadRange}
 	countPending={downloadCheck.out}
-	countAwaited={downloadCheck.moving}
+	countAwaited={downloadCountAwaited}
 	countUnchecked={downloadCheck.unchecked}
 	onClose={() => (downloadModalOpen = false)}
 />

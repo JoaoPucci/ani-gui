@@ -26,6 +26,13 @@ export function listedEpisodes(list: {
 	 *  end is not the show's. */
 	cap: number | null;
 }): number | null {
-	void list;
-	return null;
+	const { rows, cap } = list;
+	if (rows === null) return null;
+	const known = new Set<number>();
+	for (const row of rows) {
+		const n = row.number ?? row.relative_number;
+		if (n !== null && Number.isInteger(n) && n >= 1 && n <= GRID_PAGE_SIZE) known.add(n);
+	}
+	for (let n = 1; n <= Math.min(cap ?? 0, GRID_PAGE_SIZE); n++) known.add(n);
+	return known.size < GRID_PAGE_SIZE ? known.size : null;
 }

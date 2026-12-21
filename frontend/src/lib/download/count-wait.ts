@@ -6,11 +6,11 @@
  * says it is checking, and it waits only where it needs the count.
  */
 
-/** Whether the count the show page's dialog goes by can still move: the
- *  show's answer is not all in, or nothing counts the show yet and
- *  Kitsu's list is being read, for the first time or again after it
- *  failed. The list can only lower a count that is known, and a turn of
- *  the grid away from its first page brings none. */
+/** Whether the count a page's dialog goes by can still move: the show's
+ *  answer is not all in, or nothing counts the show yet and Kitsu's list
+ *  is being read, for the first time or again after it failed. The list
+ *  is not waited on for a count that is known, and a turn of the
+ *  episodes to a later page brings none. */
 export function countStillOut(page: {
 	/** The show's answer is all in, any source read behind it included, or
 	 *  is waited on no more. */
@@ -23,7 +23,7 @@ export function countStillOut(page: {
 }): boolean {
 	const { settled, count, list } = page;
 	if (!settled) return true;
-	return count === null && (!list.landed || (list.failed && list.loading));
+	return count === null && (list.failed ? list.loading : !list.landed);
 }
 
 /** Whether the check of the show's episodes came to nothing: it is over
