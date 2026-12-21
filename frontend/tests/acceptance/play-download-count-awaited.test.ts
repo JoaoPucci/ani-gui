@@ -47,6 +47,7 @@ import type {
 	KitsuEpisode,
 	SkipInterval
 } from '../../src/lib/api';
+import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import { availabilityAnswer } from '../answers';
@@ -95,6 +96,8 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	}
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${document.body.textContent}`);
 }
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The backend of a show Kitsu names no count of, whose check, held
  *  until `release`, brings `count`. With `lateDub` the Settings, held
@@ -231,8 +234,8 @@ for (const on of [false, true]) {
 			await openDownload();
 			await chooseRange();
 			const total = () => words(dialog()!.querySelector('.dl-range-total'));
-			expect(total()).toContain(m.download_range_checking());
-			expect(total()).not.toContain(m.download_range_unknown_suffix().trim());
+			// Neither "episode count unknown" nor "max 10".
+			expect(total()).toBe(m.download_range_checking());
 			expect(confirm().disabled).toBe(false);
 		});
 
@@ -310,3 +313,47 @@ for (const on of [false, true]) {
 		});
 	});
 }
+
+describe("the player's download dialog while a source is still being read", () => {
+	it('says it is checking until that source is in', async () => {
+		// With the video sources on, the check can answer ahead of a source
+		// still being read, and is read once more when that lands.
+		switchState(true);
+		serve(true, 24);
+		let land!: () => void;
+		const landed = new Promise<void>((r) => (land = r));
+		let checks = 0;
+		const offer = (count: number | null, pending: boolean): ShowOffer => ({
+			available: true,
+			episode_count: count,
+			extra_episodes: [],
+			known_upto: count ?? 0,
+			also_playable: [],
+			withheld: [],
+			pending,
+			revision: `r${count}`
+		});
+		server.use(
+			http.post(`${API_BASE}/api/availability`, () => {
+				checks += 1;
+				return checks === 1
+					? HttpResponse.json<ShowOffer>(offer(null, true), {
+							headers: { 'x-ani-gui-refill': '62' }
+						})
+					: HttpResponse.json<ShowOffer>(offer(24, false));
+			}),
+			http.post(`${API_BASE}/api/refills/wait`, async () => {
+				await landed;
+				return HttpResponse.json<RefillEnded[]>([{ ticket: 62, landed: true }]);
+			}),
+			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+		);
+		await openDownload();
+		await pause(100);
+		expect(checks).toBe(1);
+		expect(allTip()).toBe(m.download_range_checking());
+		land();
+		await until(() => allTip() === null, 'All to be offered');
+		expect(words(dialogButton(m.download_mode_all()))).toContain('24');
+	});
+});

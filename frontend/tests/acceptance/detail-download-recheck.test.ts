@@ -45,12 +45,14 @@ import type {
 	KitsuEpisode
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { availabilityAnswer } from '../answers';
 
 const KITSU_ID = '87';
 const TITLE = 'Uncounted Show';
 const SUB_COUNT = 90;
+const TICKET = 61;
 /** Kitsu's own pages of episodes, each one full: the list goes on. */
 const KITSU_PAGE = 20;
 
@@ -211,6 +213,22 @@ const range = () => [
 	input(m.download_range_to_aria_label())?.value
 ];
 
+/** The page of a show nothing has counted yet, its dialog open. */
+async function openUncounted() {
+	app = mount(DetailPage, { target });
+	await until(() => downloadButton()?.disabled === false, 'Download offered');
+	downloadButton()!.click();
+	await until(() => range().join('-') === '1-10', 'the opening range');
+}
+
+/** What the dialog says while a count may still come: it is checking,
+ *  and nothing it holds waits on that. */
+function saysChecking() {
+	expect(allTip()).toBe(m.download_range_checking());
+	expect(words(dialog()!.querySelector('.dl-range-total'))).toBe(m.download_range_checking());
+	expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+}
+
 /** The dialog opened on the subtitles' count, then the Settings landing
  *  and the dub's check going out. */
 async function openThenTurn(show: ReturnType<typeof serve>) {
@@ -224,6 +242,75 @@ async function openThenTurn(show: ReturnType<typeof serve>) {
 	await until(() => show.seen.dubAsked, "the dub's check");
 	await pause(50);
 }
+
+describe("the show page's download dialog, with the count still to come", () => {
+	it.each([
+		['off', false],
+		['on', true]
+	])("says it is checking while Kitsu's list is out, with the switch %s", async (_name, on) => {
+		// The source's check is in, without a count: the list can still
+		// bring one.
+		switchState(on, 'list-out');
+		serve(on, null);
+		let releaseList!: () => void;
+		const listHeld = new Promise<void>((r) => (releaseList = r));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(on, null))
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
+				await listHeld;
+				const first = (new URL(request.url).searchParams.get('page') ?? '1') === '1';
+				return HttpResponse.json<KitsuEpisode[]>(first ? kitsuEpisodes(1).slice(0, 8) : []);
+			})
+		);
+		await openUncounted();
+		saysChecking();
+		releaseList();
+		await until(() => allTip() === null, 'All to be offered');
+		expect(words(dialogButton(m.download_mode_all()))).toContain('8');
+	});
+
+	it.each([
+		['a count', 70],
+		['none', null]
+	])(
+		'says it is checking while a source is still being read, which brings %s',
+		async (_name, count) => {
+			// With the video sources on, the check can answer ahead of a source
+			// still being read, and is read once more when that lands.
+			switchState(true, `source-out-${count}`);
+			serve(true, null);
+			let land!: () => void;
+			const landed = new Promise<void>((r) => (land = r));
+			let checks = 0;
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+				http.post(`${API_BASE}/api/availability`, () => {
+					checks += 1;
+					return checks === 1
+						? HttpResponse.json<AvailabilityResponse | ShowOffer>(
+								{ ...answered(true, null), pending: true },
+								{ headers: { 'x-ani-gui-refill': String(TICKET) } }
+							)
+						: HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(true, count));
+				}),
+				http.post(`${API_BASE}/api/refills/wait`, async () => {
+					await landed;
+					return HttpResponse.json<RefillEnded[]>([{ ticket: TICKET, landed: true }]);
+				}),
+				http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+			);
+			await openUncounted();
+			await pause(50);
+			saysChecking();
+			land();
+			await until(() => allTip() !== m.download_range_checking(), 'the source to be read');
+			expect(allTip()).toBe(count === null ? m.download_disabled_all_tooltip() : null);
+		}
+	);
+});
 
 for (const on of [false, true]) {
 	describe(`the show page's download dialog, checked again, with the switch ${on ? 'on' : 'off'}`, () => {
