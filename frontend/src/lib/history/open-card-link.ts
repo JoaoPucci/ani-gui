@@ -10,15 +10,18 @@
  * checked, as a failed check does. Otherwise the card is checked
  * again ($lib/history/card-relink.ts): the picker opens only on a card
  * still guessed, and only if no remove, clear or resume began while the
- * check was out. A check that could not be read says so, and leaves the pill
- * to try again; a card settled since the cards were read, or matched
- * again since its check began, opens nothing.
+ * check was out. A check that could not be read, or has not answered in
+ * time, says so, and leaves the pill to try again; a card settled since
+ * the cards were read, or matched again since its check began, opens
+ * nothing.
  *
  * Home is an adapter: it hands in the busy flags, the overlay, the
  * check, the notice and the picker.
  */
 
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { within } from '$lib/within';
+import { CLICK_WAIT_MS } from './resume-waits';
 
 /** What the check answered: still guessed, no longer, or unknown. */
 export type CardCheck = boolean | 'unread';
@@ -73,6 +76,16 @@ export async function openCardLink(
 	return opening;
 }
 
+/** The card's check. One that has not answered {@link CLICK_WAIT_MS}
+ *  later could not be read, and its answer after that opens nothing. */
+function checked(
+	deps: { stillGuessed: (row: string, matchId: string) => Promise<CardCheck> },
+	row: string,
+	matchId: string
+): Promise<CardCheck> {
+	return within(CLICK_WAIT_MS, deps.stillGuessed(row, matchId), 'unread');
+}
+
 async function openingOf(
 	row: string | null,
 	matchId: string,
@@ -87,7 +100,7 @@ async function openingOf(
 		deps.checkFailed();
 		return 'unread';
 	}
-	const guessed = await deps.stillGuessed(row, matchId);
+	const guessed = await checked(deps, row, matchId);
 	if (guessed === 'unread') {
 		deps.checkFailed();
 		return 'unread';
@@ -118,18 +131,19 @@ export interface FailedResumeDeps {
 }
 
 /** The pick a failed resume offers: for a guess still standing, and
- *  for one whose check could not be read, since the pick checks again;
- *  none for a play no guess opened, one whose card line could not be
- *  read (`unread`: the row it played may not be the line), or a card
- *  settled since the cards were read or matched again since the check
- *  began. `null` when the viewer moved on meanwhile, so nothing is
+ *  for one whose check could not be read, or has not answered in time
+ *  (the resume's loading overlay is up until then), since the pick
+ *  checks again; none for a play no guess opened, one whose card line
+ *  could not be read (`unread`: the row it played may not be the line),
+ *  or a card settled since the cards were read or matched again since
+ *  the check began. `null` when the viewer moved on meanwhile, so nothing is
  *  shown at all. */
 export async function failedResumeGuess(
 	args: { guess?: boolean; row?: string; matchId: string; episode: number; unread?: boolean },
 	deps: FailedResumeDeps
 ): Promise<FailedGuess | undefined | null> {
 	const line = args.guess && !args.unread ? deps.line(args.row ?? '') : undefined;
-	const standing = line ? await deps.stillGuessed(line.id, args.matchId) : false;
+	const standing = line ? await checked(deps, line.id, args.matchId) : false;
 	if (!deps.isCurrent()) return null;
 	return line && standing
 		? { row: line.id, matchId: args.matchId, title: line.title, episode: args.episode }

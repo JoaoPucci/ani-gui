@@ -12,6 +12,8 @@
  * two links in a row end on the rows the second read, whichever lands
  * first; a re-read of the visit before is never drawn.
  */
+import { settleOnThrow } from '$lib/settle-on-throw';
+
 export interface StripReads<T> {
 	/** The visit's walk: its answer, or null for nothing to draw. `key`
 	 *  names the visit (the show it is for), handed back with every
@@ -38,21 +40,23 @@ export function stripReads<T>(deps: StripReadDeps<T>): StripReads<T> {
 	let linkedWhileWalking = false;
 	// The key the current walk was started with.
 	let visit: string | undefined;
-	const reread = () => {
-		const shown = deps.current();
-		if (shown === null) return;
-		const mine = ++latest;
-		const gen = generation;
-		const key = visit;
-		void deps.reread(shown).then(
-			(w) => {
-				if (w !== null && mine === latest && gen === generation) deps.show(w, key);
-			},
-			() => {}
-		);
-	};
-	// The walk has settled: a link answered while it was out may have
-	// come after its rows were read, so they are read again.
+	// Each read lands on a promise nobody holds: a step that throws is
+	// logged, and a walk whose drawing threw still counts as walked.
+	const reread = () =>
+		void settleOnThrow('watch order: the rows could not be read again', async () => {
+			const shown = deps.current();
+			if (shown === null) return;
+			const mine = ++latest;
+			const gen = generation;
+			const key = visit;
+			let w: T | null;
+			try {
+				w = await deps.reread(shown);
+			} catch {
+				return;
+			}
+			if (w !== null && mine === latest && gen === generation) deps.show(w, key);
+		});
 	const walked = (gen: number) => {
 		if (gen !== generation) return false;
 		walking = false;
@@ -68,14 +72,20 @@ export function stripReads<T>(deps: StripReadDeps<T>): StripReads<T> {
 			visit = key;
 			walking = true;
 			linkedWhileWalking = false;
-			void answer.then(
-				(d) => {
-					if (gen !== generation) return;
+			void settleOnThrow('watch order: the walk could not be drawn', async () => {
+				let d: T | null = null;
+				try {
+					d = await answer;
+				} catch {
+					// Nothing to draw; the walk is over all the same.
+				}
+				if (gen !== generation) return;
+				try {
 					if (d !== null) deps.show(d, key);
+				} finally {
 					walked(gen);
-				},
-				() => walked(gen)
-			);
+				}
+			});
 		},
 		linked() {
 			if (walking) linkedWhileWalking = true;

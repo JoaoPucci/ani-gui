@@ -4,6 +4,10 @@
 // The clear's failure went into the load's error, so the section read
 // "Couldn't load history." and the list that had loaded was replaced
 // by it.
+//
+// The last case breaks the failure's wording once: before the guard the
+// throw skipped the clear's error and rejected out of a click nobody
+// holds the promise of.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -23,6 +27,19 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+const broken = vi.hoisted(() => ({ wording: null as Error | null }));
+vi.mock('$lib/play/error-copy', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/play/error-copy')>();
+	return {
+		...real,
+		describeError: (...a: Parameters<typeof real.describeError>) => {
+			const thrown = broken.wording;
+			broken.wording = null;
+			if (thrown) throw thrown;
+			return real.describeError(...a);
+		}
+	};
+});
 
 import DiagnosticsPage from '../../src/routes/diagnostics/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
@@ -44,6 +61,7 @@ beforeEach(() => {
 	failing = true;
 	listFails = false;
 	listHeld = null;
+	broken.wording = null;
 	server.use(
 		http.get(`${API_BASE}/api/app-info`, () =>
 			HttpResponse.json<AppInfo>(
@@ -176,5 +194,28 @@ describe('diagnostics — a failed Clear history', () => {
 		expect(text()).not.toContain(m.diagnostics_history_loading());
 		// With no list, the load's error stays beside the clear's.
 		expect(text()).toContain(m.diagnostics_history_error());
+	});
+
+	it('says the clear failed, in plain words, when wording its failure throws', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			app = mount(DiagnosticsPage, { target });
+			await until(() => listed() && clearButton() !== null, 'the history list');
+			const thrown = new Error('the wording threw');
+			broken.wording = thrown;
+			clearButton()!.click();
+			await until(() => text().includes(m.diagnostics_history_clear_error()), 'the clear error');
+			expect(text()).toContain(m.errors_reason_generic());
+			await until(() => !clearButton()!.disabled, 'Clear history back');
+			await new Promise((r) => setTimeout(r, 20));
+			expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
+			expect(escaped).toEqual([]);
+		} finally {
+			process.off('unhandledRejection', note);
+			logged.mockRestore();
+		}
 	});
 });

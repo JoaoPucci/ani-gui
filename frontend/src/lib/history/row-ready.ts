@@ -1,5 +1,6 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
-import { createFloorReads, rowTarget, type RowTarget } from './row-target';
+import { createFloorReads, pickEpisode, rowTarget, type RowTarget } from './row-target';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueRowReadyDeps {
 	/** Snapshot of the current history list, keyed by entry id. The
@@ -141,7 +142,13 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	const readFloor = createFloorReads((kitsuId, page) =>
 		deps
 			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })
-			.then((eps) => deps.notePage?.(kitsuId, eps))
+			// A note that throws is logged: the read itself did not fail,
+			// so it is not tried again.
+			.then((eps) =>
+				settleOnThrow('continue watching: aired episodes could not be noted', () =>
+					deps.notePage?.(kitsuId, eps)
+				)
+			)
 	);
 	// Read the card's episode, unless that read is already out.
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
@@ -156,36 +163,38 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const settle = () => {
 			if (inFlight.get(entryId)?.token === token) inFlight.delete(entryId);
 		};
-		const pick = (eps: KitsuEpisode[]) =>
-			eps.find((e) => e.number === nextEpisode) ??
-			eps.find((e) => e.relative_number === nextEpisode) ??
-			null;
 		// A thumbnail AniList's pacing held back lands later: the card
 		// takes it while it still shows this episode and no newer
 		// request has replaced it.
 		const onRefill = (eps: KitsuEpisode[]) => {
 			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
-			const ep = pick(eps);
+			const ep = pickEpisode(eps, nextEpisode);
 			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
 		};
-		void deps
-			.fetchKitsuEpisodes(match.id, kitsuPage, { onRefill, signal: deps.signal })
-			.then((eps) => {
-				if (inFlight.get(entryId)?.token === token) {
-					settle();
-					shown.set(entryId, target);
-					deps.setEpisode(entryId, pick(eps), nextEpisode);
-				}
-				// The page's dated episodes are evidence of what has aired
-				// whichever card asked for it.
-				deps.notePage?.(match.id, eps);
-			})
-			.catch(() => {
+		// Nobody holds the read: a step that throws as it lands or fails is
+		// logged. Showing the card's episode and noting the page's aired
+		// episodes are guarded apart, so neither costs the other.
+		void settleOnThrow('continue watching: a card episode could not be read', async () => {
+			let eps: KitsuEpisode[];
+			try {
+				eps = await deps.fetchKitsuEpisodes(match.id, kitsuPage, { onRefill, signal: deps.signal });
+			} catch {
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
 				shown.delete(entryId);
 				deps.setEpisode(entryId, null, nextEpisode);
+				return;
+			}
+			await settleOnThrow('continue watching: a card episode could not be shown', () => {
+				if (inFlight.get(entryId)?.token !== token) return;
+				settle();
+				shown.set(entryId, target);
+				deps.setEpisode(entryId, pickEpisode(eps, nextEpisode), nextEpisode);
 			});
+			// The page's dated episodes are evidence of what has aired
+			// whichever card asked for it.
+			deps.notePage?.(match.id, eps);
+		});
 	};
 	const handler = (
 		entryId: string,

@@ -14,6 +14,8 @@ import { resumeStep, type ResumeTarget } from './snapshot';
 import { configOnce } from './config-once';
 import { checkpointAt, type Settled } from './resume';
 import { searchTurns } from './turns';
+import { settleOnThrow } from '$lib/settle-on-throw';
+import { unloadedSettle, unstartedSettle } from './launch-settle';
 
 export interface SearchRunnerDeps {
 	/** One page of the Kitsu search in `order`, starting at `offset`.
@@ -142,18 +144,25 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 		deps.onReached?.(found);
 	};
 
-	const fetchMore = async (s: Search) => {
-		setPhase({ kind: 'loading-more' });
-		try {
-			await fetchPage(s);
-		} catch (error) {
-			if (s !== state.search) return;
-			setPhase({ kind: 'failed', error });
-			// The card cannot be reached past a page that failed; the
-			// reader can retry the page from where the search stands.
-			if (s.target) reached(s, false);
-		}
-	};
+	/** Load `s`'s next page. Nobody holds its promise: a step that throws
+	 *  is logged, and a page left loading says it failed, with its retry. */
+	const fetchMore = (s: Search) =>
+		settleOnThrow(
+			'search: a page could not be settled',
+			async () => {
+				setPhase({ kind: 'loading-more' });
+				try {
+					await fetchPage(s);
+				} catch (error) {
+					if (s !== state.search) return;
+					setPhase({ kind: 'failed', error });
+					// The card cannot be reached past a page that failed; the
+					// reader can retry the page from where the search stands.
+					if (s.target) reached(s, false);
+				}
+			},
+			...unloadedSettle(s, state, setPhase, reached)
+		);
 
 	/**
 	 * Start a new search, replacing the current one: its probes, phase
@@ -162,19 +171,31 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 	 * replaced this one while the config loaded, in which case nothing
 	 * is sent: the search that replaced it owns the page now.
 	 */
-	const launch = async (body: (probes: ProbeRun) => Promise<void> | void) => {
-		const { current, probes } = turns.take();
-		state.search = null;
-		setPhase({ kind: 'loading' });
-		deps.onBusy(true);
-		try {
-			await settings.ready();
-			if (current()) await body(probes);
-		} catch (e) {
-			if (current()) deps.onError(e);
-		} finally {
-			if (current()) deps.onBusy(false);
-		}
+	const launch = (body: (probes: ProbeRun) => Promise<void> | void) => {
+		// Nobody holds a search's promise: a step that throws is logged. One
+		// that throws as the search starts (taking its turn, telling the
+		// page it is loading) says the search failed and lets busy go; past
+		// that, the search's own guard has.
+		let started = false;
+		return settleOnThrow(
+			'search: a search could not be settled',
+			async () => {
+				const { current, probes } = turns.take();
+				state.search = null;
+				setPhase({ kind: 'loading' });
+				deps.onBusy(true);
+				started = true;
+				try {
+					await settings.ready();
+					if (current()) await body(probes);
+				} catch (e) {
+					if (current()) deps.onError(e);
+				} finally {
+					if (current()) deps.onBusy(false);
+				}
+			},
+			...unstartedSettle(() => started, deps)
+		);
 	};
 
 	/** A search for `q` from its first page, made the current one. */

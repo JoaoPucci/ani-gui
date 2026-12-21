@@ -17,6 +17,7 @@
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
+	import { settleOnThrow } from '$lib/settle-on-throw';
 
 	interface Props {
 		open: boolean;
@@ -137,7 +138,10 @@
 				Math.floor(endEp) < Math.floor(startEp))
 	);
 
-	async function browse() {
+	// The picker is the desktop shell's, over IPC: a call that fails is
+	// logged, and the folder is left as it was.
+	const browse = () => settleOnThrow('download: the folder picker could not open', pickFolder);
+	async function pickFolder() {
 		const picker = typeof window !== 'undefined' ? window.aniGui?.pickDirectory : null;
 		if (!picker) return; // dev-mode browser without preload — leave dir as-is
 		const picked = await picker({

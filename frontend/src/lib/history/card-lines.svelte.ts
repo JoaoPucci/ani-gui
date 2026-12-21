@@ -23,13 +23,19 @@
  * card does not show. A pill's click names the line the card was drawn
  * with, and has no line when the answer it waited for names another.
  * One question is out at a time; rows that change meanwhile are asked
- * once it answers. A failed answer leaves the last one drawn.
+ * once it answers. A failed answer leaves the last one drawn. A click
+ * waits as long as Home's history wait at most (`settled`), then goes on
+ * with no line; the ask runs on, and its answer is drawn when it comes.
  */
 
 import type { CardLine, CardLineRow } from '$lib/api';
+import { HISTORY_WAIT_MS } from '$lib/home/rows';
+
+/** Ask the backend for the rows' lines. */
+type AskCardLines = (rows: CardLineRow[]) => Promise<Record<string, CardLine>>;
 
 export class CardLines {
-	#ask: (rows: CardLineRow[]) => Promise<Record<string, CardLine>>;
+	#ask: AskCardLines;
 	#answer = $state<{ key: string; lines: Record<string, CardLine> } | null>(null);
 	#wanted = $state('');
 	#rows: CardLineRow[] = [];
@@ -37,7 +43,7 @@ export class CardLines {
 	#failed = false;
 	#waiters: (() => void)[] = [];
 
-	constructor(ask: (rows: CardLineRow[]) => Promise<Record<string, CardLine>>) {
+	constructor(ask: AskCardLines) {
 		this.#ask = ask;
 	}
 
@@ -59,13 +65,25 @@ export class CardLines {
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
 			const key = this.#wanted;
-			const lines = await this.#ask(this.#rows).catch(() => null);
+			const lines = await this.#asked(this.#rows);
 			this.#failed = lines === null;
 			if (lines === null) break;
 			this.#answer = { key, lines };
 		}
 		this.#out = null;
 		for (const done of this.#waiters.splice(0)) done();
+	}
+
+	/** One ask; null for a failed one. Never rejects: an ask that throws
+	 *  as it starts is logged, and would otherwise leave the question out
+	 *  for good. */
+	#asked(rows: CardLineRow[]): Promise<Record<string, CardLine> | null> {
+		try {
+			return this.#ask(rows).catch(() => null);
+		} catch (thrown) {
+			console.error('home: the card lines could not be asked:', thrown);
+			return Promise.resolve(null);
+		}
 	}
 
 	#current(id: string): CardLine | undefined {
@@ -94,10 +112,22 @@ export class CardLines {
 
 	/** Settles once no question is out, asking once more when the last
 	 *  answer failed: `clickLineOf` then answers for the rows as they
-	 *  are, or, when that failed too, with no line. */
+	 *  are, or, when that failed too, with no line. A click waits on it,
+	 *  the resume's with its loading overlay up and every card held, so
+	 *  it settles after Home's history wait (HISTORY_WAIT_MS, how long the
+	 *  rows wait for the history read) at the latest, with the question
+	 *  still out: `clickLineOf` then has no line. */
 	settled(): Promise<void> {
 		if (this.#failed) this.#start();
 		if (!this.#out) return Promise.resolve();
-		return new Promise((resolve) => this.#waiters.push(resolve));
+		return new Promise((resolve) => {
+			const done = () => {
+				clearTimeout(wait);
+				this.#waiters = this.#waiters.filter((w) => w !== done);
+				resolve();
+			};
+			const wait = setTimeout(done, HISTORY_WAIT_MS);
+			this.#waiters.push(done);
+		});
 	}
 }

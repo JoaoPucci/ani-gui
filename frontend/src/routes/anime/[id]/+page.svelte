@@ -67,6 +67,7 @@
 	import { subtypeLabel } from '$lib/search/subtype-label';
 	import { ratingLabel } from '$lib/rating';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
+	import { describedOr } from '$lib/described-or';
 	import { describeError, describePlayFailure as playFailureCopy } from '$lib/play/error-copy';
 	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { settlePlay, wordedOrPlain } from '$lib/play/play-settle';
@@ -814,7 +815,13 @@
 			land: (landing) => {
 				rawWindowed = landing.rows;
 				episodesPage = landing.page;
-				episodesError = landing.failed ? describeError(landing.reason) : null;
+				episodesError = landing.failed
+					? describedOr(
+							'show page: a failed episode page could not be worded',
+							describeError,
+							landing.reason
+						)
+					: null;
 			},
 			// A read that threw before it landed lands as a failed read
 			// does, on the page it asked for with no rows: the grid is
@@ -1377,7 +1384,10 @@
 			})
 			.catch((e) => {
 				if (id !== currentId) return;
-				error = { headline: m.detail_error_load_headline(), detail: describeError(e) };
+				error = {
+					headline: m.detail_error_load_headline(),
+					detail: describedOr('show page: a failed read could not be worded', describeError, e)
+				};
 			});
 		// The component outlives a move to another show, so the show
 		// left drops its warms here — nobody is waiting on them. A
@@ -1393,7 +1403,14 @@
 		void pageReads
 			.keep(settingsGet({ signal: pageReads.signal }))
 			.then((c) => (config = c))
-			.catch((e) => (configError = describeSettingsFailure(e)));
+			.catch(
+				(e) =>
+					(configError = describedOr(
+						'show page: a failed settings read could not be worded',
+						describeSettingsFailure,
+						e
+					))
+			);
 	});
 
 	// Background prefetch: as soon as we have the show title + the

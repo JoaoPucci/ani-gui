@@ -14,6 +14,11 @@
  * disk shows it landed. A keyring slow to answer the read does not
  * hold the notice back (`landed-notice`).
  *
+ * A step of the sign-in that throws before the provider is settled
+ * (the store taking the outcome, say, after the flow saved it) leaves the
+ * same doubt, and is settled the same way, unless a newer sign-in holds
+ * the provider by then.
+ *
  * A cancel whose bridge call rejects still cancels: the sign-in it was
  * for is abandoned and the provider put back. The abandoned sign-in
  * saves nothing from then on. A save it had already sent is learned
@@ -24,10 +29,9 @@
 import { m } from '$lib/paraglide/messages';
 import { connectAccount, type ConnectFlowDeps, type ConnectFlowResult } from './connect-flow';
 import { guarded, restore, type Attempt } from './connect-attempt';
-import { connectFailureMessage } from './connect-messages';
-import { KEYRING_WAIT_MS } from './keyring-wait';
-import { noticeUnlessLanded, realTimers } from './landed-notice';
+import { settleAbandoned, settleFailed, settleUnknown } from './connect-settle';
 import type { PersistedAccount, Provider, ProviderState } from './types';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 /** What a connect reads and writes on the account store. */
 export interface ConnectActionStore {
@@ -62,9 +66,21 @@ export interface CancelConnectDeps {
 
 const attempts = new Map<Provider, Attempt>();
 
+/** Whether a sign-in has settled the provider: signed in, or put back
+ *  (its notice may still be on its way). A throw after that says
+ *  nothing more. */
+interface SignInRun {
+	settled: boolean;
+}
+
 /**
  * Sign in to `provider`, from whatever state it is in (signed out,
- * expired, error). Settles the provider whatever the flow does.
+ * expired, error). Settles the provider whatever the flow does. The
+ * page starts it from a click and holds no promise of it: a step that
+ * throws (the store taking the outcome, a notice, the list seeded) is
+ * logged, and a sign-in that had not settled the provider is put back
+ * where the click found it and says it failed unless the disk shows the
+ * sign-in landed, unless a newer sign-in holds the provider by then.
  */
 export async function connectProvider(provider: Provider, deps: ConnectActionDeps): Promise<void> {
 	const attempt: Attempt = {
@@ -72,6 +88,26 @@ export async function connectProvider(provider: Provider, deps: ConnectActionDep
 		abandoned: false,
 		saveSent: false
 	};
+	const run: SignInRun = { settled: false };
+	const threw = { unsettled: false };
+	await settleOnThrow(
+		'account: a sign-in could not be settled',
+		() => signIn(provider, deps, attempt, run),
+		() => (threw.unsettled = !run.settled)
+	);
+	if (threw.unsettled) {
+		await settleOnThrow('account: a sign-in that threw could not be settled', () =>
+			settleThrown(provider, deps, attempt)
+		);
+	}
+}
+
+async function signIn(
+	provider: Provider,
+	deps: ConnectActionDeps,
+	attempt: Attempt,
+	run: SignInRun
+): Promise<void> {
 	deps.store.setConnecting(provider);
 	attempts.set(provider, attempt);
 	let r: ConnectFlowResult | null;
@@ -82,21 +118,45 @@ export async function connectProvider(provider: Provider, deps: ConnectActionDep
 	}
 	if (attempts.get(provider) === attempt) attempts.delete(provider);
 	if (attempt.abandoned) {
+		run.settled = true;
 		// In the background: it may wait on a newer sign-in left open in
 		// the browser.
-		void settleAbandoned(provider, attempt, deps);
+		void settleOnThrow('account: an abandoned sign-in could not be settled', () =>
+			settleAbandoned(provider, attempt, deps)
+		);
 		return;
 	}
-	if (r === null) return settleRejected(provider, attempt.prev, deps);
+	// Settled once the provider is back: what the disk then says is told
+	// by the notice, which a throw does not repeat.
+	if (r === null) return settleUnknown(provider, attempt.prev, deps, () => (run.settled = true));
 	if (r.kind === 'connected') {
 		deps.store.setConnected(provider, r.account);
+		run.settled = true;
 		// Seed the list cache the rails and stats read. Best-effort: the
 		// sign-in stands either way, and the next rail mount warms it.
 		await deps.seedConnectedList(provider, r.account.access_token);
 		return;
 	}
 	restore(deps.store, provider, attempt.prev);
+	// Settled once the provider is back: a notice that throws is logged,
+	// not taken for a sign-in that cannot say whether it landed.
+	run.settled = true;
 	settleFailed(provider, r, deps);
+}
+
+/** A step of the sign-in threw before it settled the provider. It
+ *  cannot say whether the sign-in landed (the flow may have saved it), so
+ *  it is settled as a rejected one: put back, and told from the disk.
+ *  A newer sign-in that holds the provider owns its state and its
+ *  notices, and is left alone. */
+async function settleThrown(
+	provider: Provider,
+	deps: ConnectActionDeps,
+	attempt: Attempt
+): Promise<void> {
+	if (attempts.get(provider) === attempt) attempts.delete(provider);
+	if (attempts.has(provider)) return;
+	await settleUnknown(provider, attempt.prev, deps);
 }
 
 /**
@@ -104,7 +164,12 @@ export async function connectProvider(provider: Provider, deps: ConnectActionDep
  * browser and the sign-in settles as cancelled. When that request
  * cannot be delivered, the sign-in is abandoned here instead.
  */
-export async function cancelConnect(provider: Provider, deps: CancelConnectDeps): Promise<void> {
+export function cancelConnect(provider: Provider, deps: CancelConnectDeps): Promise<void> {
+	// From a click nobody holds: a step that throws is logged.
+	return settleOnThrow('account: a cancel could not be settled', () => cancelOnce(provider, deps));
+}
+
+async function cancelOnce(provider: Provider, deps: CancelConnectDeps): Promise<void> {
 	// The sign-in this cancel is for. By the time a failed cancel comes
 	// back, it may have settled and another may have started.
 	const attempt = attempts.get(provider);
@@ -119,73 +184,4 @@ export async function cancelConnect(provider: Provider, deps: CancelConnectDeps)
 	attempt.abandoned = true;
 	restore(deps.store, provider, attempt.prev);
 	deps.pushToast({ kind: 'error', message: m.account_connect_error_cancelled() });
-}
-
-/** A bridge call rejected: put the provider back, read the disk, and
- *  say the sign-in failed unless the disk shows it landed. */
-async function settleRejected(
-	provider: Provider,
-	prev: ProviderState,
-	deps: ConnectActionDeps
-): Promise<void> {
-	restore(deps.store, provider, prev);
-	await noticeUnlessLanded({
-		reread: () => deps.store.reread(provider),
-		landed: () => deps.store.byProvider[provider].kind === 'connected',
-		push: () => deps.pushToast({ kind: 'error', message: m.account_connect_error_unknown() }),
-		dismiss: deps.dismissToast,
-		waitMs: KEYRING_WAIT_MS,
-		...realTimers
-	});
-	await seedIfConnected(provider, deps);
-}
-
-/**
- * An abandoned sign-in settled. The provider was put back when it was
- * abandoned, so only a save it had already sent matters: once any newer
- * change has settled, read the disk to learn whether that save landed.
- */
-async function settleAbandoned(
-	provider: Provider,
-	attempt: Attempt,
-	deps: ConnectActionDeps
-): Promise<void> {
-	if (!attempt.saveSent) return;
-	const waited = changing(deps.store, provider);
-	while (changing(deps.store, provider)) await deps.store.nextChange(provider);
-	// A newer sign-in that succeeded saved after this one, so the disk
-	// holds it: reading it back would only take it again.
-	if (waited && deps.store.byProvider[provider].kind === 'connected') return;
-	if (await deps.store.reread(provider)) await seedIfConnected(provider, deps);
-}
-
-function changing(store: ConnectActionStore, provider: Provider): boolean {
-	return store.accountChanging[provider] || store.byProvider[provider].kind === 'connecting';
-}
-
-/** A sign-in found saved on the disk gets its list seeded, as a
- *  sign-in that succeeded does. */
-async function seedIfConnected(provider: Provider, deps: ConnectActionDeps): Promise<void> {
-	const s = deps.store.byProvider[provider];
-	if (s.kind === 'connected') await deps.seedConnectedList(provider, s.account.access_token);
-}
-
-/** Tell the user why a sign-in that answered did not succeed. */
-function settleFailed(
-	provider: Provider,
-	r: Exclude<ConnectFlowResult, { kind: 'connected' }>,
-	deps: ConnectActionDeps
-): void {
-	if (r.kind === 'persist_failed') {
-		// A keychain that cannot encrypt is named, so a user without a
-		// usable keyring learns what to install rather than to retry.
-		const message =
-			r.reason === 'encryption_unavailable'
-				? m.account_persist_error_keychain_unavailable()
-				: m.account_connect_error_unknown();
-		deps.store.setError(provider, message);
-		deps.pushToast({ kind: 'error', message });
-		return;
-	}
-	deps.pushToast({ kind: 'error', message: connectFailureMessage(r) });
 }

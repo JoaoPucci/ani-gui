@@ -10,7 +10,7 @@
  * an airing show's card stops at the aired count.
  */
 
-import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
+import type { AiringStatus, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { continueEpisode } from '$lib/play/next-episode';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
@@ -69,4 +69,11 @@ export function createFloorReads(
 		asked.add(key);
 		read(kitsuId, page).catch(() => asked.delete(key));
 	};
+}
+
+/** The episode a card shows for `n` among a page's `eps`: by its
+ *  number, else by its number within its season; null when the page
+ *  has neither. */
+export function pickEpisode(eps: KitsuEpisode[], n: number): KitsuEpisode | null {
+	return eps.find((e) => e.number === n) ?? eps.find((e) => e.relative_number === n) ?? null;
 }

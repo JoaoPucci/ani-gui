@@ -21,7 +21,9 @@
 		runEditorRemove,
 		runEditorSave,
 		settleRemove,
-		settleSave
+		settleSave,
+		type RemoveResult,
+		type SaveResult
 	} from '$lib/account/editor-actions';
 	import { deriveListEntryView, listButtonLabel } from '$lib/account/list-entry-view';
 	import {
@@ -38,6 +40,7 @@
 	import { listAccounts } from '$lib/account/held-account';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { toastStore } from '$lib/toasts/store.svelte';
+	import { guardedWrite, type WriteRun } from '$lib/account/editor-guard';
 	import { m } from '$lib/paraglide/messages';
 
 	let {
@@ -187,9 +190,26 @@
 	// success we apply the confirmed value, toast, close, and reconcile
 	// (multi-tracker truth). On failure we toast and leave the popover as it is
 	// so the edit can be retried.
-	async function save() {
+	function save() {
 		if (disabled || flight) return;
 		const id = kitsuId;
+		const run: WriteRun<SaveResult> = { result: null, told: false };
+		let started: Flight | null = null;
+		return guardedWrite(
+			'list editor: a save could not be settled',
+			run,
+			() => saveOnce(id, run, (f) => (started = f)),
+			{
+				end: () => {
+					if (started) editorFlights.end(id, started);
+				},
+				toastFor: (res) => settleSave(res ?? { kind: 'failed' }, false).toast,
+				push: (t) => toastStore.push(t)
+			}
+		);
+	}
+
+	async function saveOnce(id: string, run: WriteRun<SaveResult>, began: (f: Flight) => void) {
 		const statusChanged = statusWriteIntended(pendingActive, editStatus, seededStatus);
 		// What this save sends, captured now: the popover can be dismissed while
 		// the save waits, and the form is not what it sent by the time it lands.
@@ -202,6 +222,7 @@
 			listed: listAccounts(accountStore.connected)
 		};
 		editorFlights.begin(id, started);
+		began(started);
 		const res = await runEditorSave(
 			{ syncSetEntry },
 			{
@@ -210,6 +231,7 @@
 				save: { status: sentStatus, statusChanged, progress: sentProgress, total }
 			}
 		);
+		run.result = res;
 		editorFlights.end(id, started);
 		// The pending retry is the show's, in the store: kept whether or not this
 		// instance is still here to show it.
@@ -223,6 +245,7 @@
 		// on the show the save was for.
 		const settled = settleSave(res, stillHere({ destroyed, kitsuId }, id));
 		if (settled.toast) toastStore.push(settled.toast);
+		run.told = true;
 		if (!settled.local || (res.kind !== 'partial' && res.kind !== 'saved')) return;
 		// Some trackers took it (partial) or all did: apply the landed value to
 		// the button now, even if the reconcile read is delayed or rate-limited.
@@ -337,22 +360,42 @@
 	// Blocking, same shape as save(): "Removing…" with controls disabled until
 	// the delete confirms; success closes + toasts + reconciles; failure keeps
 	// the popover open with an error to retry.
-	async function remove() {
+	function remove() {
 		if (disabled || flight) return;
 		const id = kitsuId;
+		const run: WriteRun<RemoveResult> = { result: null, told: false };
+		let started: Flight | null = null;
+		return guardedWrite(
+			'list editor: a removal could not be settled',
+			run,
+			() => removeOnce(id, run, (f) => (started = f)),
+			{
+				end: () => {
+					if (started) editorFlights.end(id, started);
+				},
+				toastFor: (res) => settleRemove(res ?? { kind: 'failed' }, false).toast,
+				push: (t) => toastStore.push(t)
+			}
+		);
+	}
+
+	async function removeOnce(id: string, run: WriteRun<RemoveResult>, began: (f: Flight) => void) {
 		const started: Flight = {
 			kind: 'removing',
 			owner: self,
 			listed: listAccounts(accountStore.connected)
 		};
 		editorFlights.begin(id, started);
+		began(started);
 		const res = await runEditorRemove({ syncRemoveEntry }, { kitsuId: id, disabled });
+		run.result = res;
 		editorFlights.end(id, started);
 		// The entry's gone everywhere, so any pending status retry is moot.
 		// (Retries under compatible accounts: a switched account's is not this removal's.)
 		if (res.kind === 'removed') editorFlights.settlePending(id, started.listed, () => null);
 		const settled = settleRemove(res, stillHere({ destroyed, kitsuId }, id));
 		if (settled.toast) toastStore.push(settled.toast);
+		run.told = true;
 		// A failure keeps the popover open to retry; a show changed mid-remove,
 		// or an editor since unmounted, leaves the state on screen alone.
 		if (!settled.local) return;

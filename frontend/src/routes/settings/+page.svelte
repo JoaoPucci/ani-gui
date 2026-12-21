@@ -26,6 +26,8 @@
 	import { failed, landed, type ErrorBlock } from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
+	import { describedOr } from '$lib/described-or';
+	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { createKindChange } from '$lib/settings/kind-change';
 	import {
 		createStandardLookup,
@@ -87,6 +89,13 @@
 		{ key: 'ru', label: 'Русский', available: true }
 	];
 
+	// A failure's words, in the catch that shows it: plain ones when
+	// wording it throws, so the failure still shows ($lib/described-or).
+	const settingsFailure = (e: unknown) =>
+		describedOr('settings: a failure could not be worded', describeSettingsFailure, e);
+	const clearFailure = (e: unknown) =>
+		describedOr('settings: a failed clear could not be worded', describeError, e);
+
 	// The page's reads, cancelled when it goes; nothing they answer
 	// after reaches it ($lib/navigation/visit).
 	const reads = beginVisit();
@@ -98,7 +107,7 @@
 				cfg = c;
 				savedOrder = c.watch_order;
 			})
-			.catch((e) => (loadError = describeSettingsFailure(e)));
+			.catch((e) => (loadError = settingsFailure(e)));
 		void reads
 			.keep(appInfo({ signal: reads.signal }))
 			.then((i) => (info = i))
@@ -128,7 +137,7 @@
 			savedAt = Date.now();
 			errorBlock = landed(errorBlock, 'save');
 		} catch (e) {
-			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
+			errorBlock = failed(errorBlock, 'save', settingsFailure(e));
 		}
 	}
 	function persistDebounced(next: Config) {
@@ -194,7 +203,7 @@
 		externalPlayerCommandAfterKindChange,
 		() => cfg,
 		persist,
-		(e) => (errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e)))
+		(e) => (errorBlock = failed(errorBlock, 'save', settingsFailure(e)))
 	);
 	function setExternalPlayerKind(kind: ExternalPlayerKind) {
 		void changeKind(kind);
@@ -203,7 +212,13 @@
 		if (!cfg) return;
 		persistDebounced({ ...cfg, external_player_custom_args: value });
 	}
-	async function browseExternalPlayer() {
+	// The pickers are the desktop shell's, over IPC: a call that fails is
+	// logged, and the setting is left as it was.
+	const browseExternalPlayer = () =>
+		settleOnThrow('settings: the file picker could not open', pickExternalPlayer);
+	const browseSyncplayBinary = () =>
+		settleOnThrow('settings: the file picker could not open', pickSyncplayBinary);
+	async function pickExternalPlayer() {
 		// Native file picker provided by the Electron preload (main.js
 		// `ani-gui:pick-file`). Useful on Windows where mpv.exe is
 		// often installed outside %PATH%, but also handy on Linux for
@@ -230,8 +245,8 @@
 		if (!cfg) return;
 		persistDebounced({ ...cfg, syncplay_binary: value });
 	}
-	async function browseSyncplayBinary() {
-		// Same Electron pick-file path as browseExternalPlayer; Syncplay
+	async function pickSyncplayBinary() {
+		// Same Electron pick-file path as pickExternalPlayer; Syncplay
 		// on Windows often sits in `C:\Program Files\Syncplay\` outside
 		// %PATH%, and the macOS .app inner exec is awkward to type by
 		// hand. Useful on Linux too for AppImage-based installs.
@@ -300,7 +315,7 @@
 			cleared = true;
 			setTimeout(() => (cleared = false), 2400);
 		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_history', describeError(e));
+			errorBlock = failed(errorBlock, 'clear_history', clearFailure(e));
 		} finally {
 			clearing = false;
 		}
@@ -314,7 +329,7 @@
 			imagesCleared = true;
 			setTimeout(() => (imagesCleared = false), 2400);
 		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_images', describeError(e));
+			errorBlock = failed(errorBlock, 'clear_images', clearFailure(e));
 		} finally {
 			clearingImages = false;
 		}

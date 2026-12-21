@@ -55,6 +55,7 @@
 	import { downloadFailureStore } from '$lib/download/failure-store.svelte';
 	import { selectFfmpegMissingCopy } from '$lib/download/ffmpeg-missing-copy';
 	import { checkForUpdate } from '$lib/update/check';
+	import { checkOnLaunch } from '$lib/update/launch-check';
 	import { updateStore } from '$lib/update/store.svelte';
 	import { APP_VERSION as appVersion, APP_VERSION_LABEL as appVersionLabel } from '$lib/version';
 	import { accountStore } from '$lib/account/store.svelte';
@@ -292,18 +293,18 @@
 		// picks the newest release with this platform's package.
 		const localApiBase = window.aniGui?.apiBase ?? '';
 		if (localApiBase) {
-			void settingsGet()
-				.catch(() => null)
-				.then((c) =>
+			void checkOnLaunch({
+				settings: () => settingsGet(),
+				check: (includePrereleases) =>
 					checkForUpdate({
 						currentVersion: appVersion,
 						fetcher: window.fetch.bind(window),
 						apiBase: localApiBase,
 						headers: secretHeaders(),
-						includePrereleases: c?.update_include_prereleases ?? true
-					})
-				)
-				.then((release) => updateStore.setAvailable(release));
+						includePrereleases
+					}),
+				available: (release) => updateStore.setAvailable(release)
+			});
 		}
 	});
 

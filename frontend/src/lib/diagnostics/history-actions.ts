@@ -26,6 +26,8 @@
 
 import type { AppInfo, HistoryEntry } from '$lib/api';
 import { isListOf, isRecord } from './answer-shape';
+import { describedOr } from '$lib/described-or';
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface DiagnosticsState {
 	info: AppInfo | null;
@@ -79,15 +81,26 @@ export function createDiagnosticsActions(deps: DiagnosticsDeps): DiagnosticsActi
 		deps.changed(state);
 	};
 
-	/** Runs `body` holding `busy`, unless another action is out. */
+	/** A failure's words; plain ones when wording it throws. */
+	const describe = (e: unknown) =>
+		describedOr('diagnostics: a failure could not be worded', deps.describe, e);
+
+	/** Runs `body` holding `busy`, unless another action is out. The page
+	 *  holds no promise of an action: a throw in a step of it (handing a
+	 *  state to the page included) is logged, `busy` goes all the same,
+	 *  and the action resolves. */
 	async function exclusive(start: Partial<DiagnosticsState>, body: () => Promise<void>) {
 		if (state.busy) return;
-		set({ ...start, busy: true });
-		try {
-			await body();
-		} finally {
-			set({ busy: false });
-		}
+		await settleOnThrow('diagnostics: an action could not finish', async () => {
+			try {
+				set({ ...start, busy: true });
+				await body();
+			} finally {
+				// `set` writes the state before it tells the page, so busy is
+				// down even when telling the page throws.
+				set({ busy: false });
+			}
+		});
 	}
 
 	return {
@@ -101,14 +114,14 @@ export function createDiagnosticsActions(deps: DiagnosticsDeps): DiagnosticsActi
 					if (!isAppInfo(info)) throw new Error('app info the page cannot read');
 					set({ info });
 				} catch (e) {
-					set({ infoError: deps.describe(e) });
+					set({ infoError: describe(e) });
 				}
 				try {
 					const history: unknown = await deps.historyList();
 					if (!isHistory(history)) throw new Error('a history the page cannot read');
 					set({ history });
 				} catch (e) {
-					set({ historyError: deps.describe(e) });
+					set({ historyError: describe(e) });
 				}
 			}),
 		clearHistory: () =>
@@ -117,7 +130,7 @@ export function createDiagnosticsActions(deps: DiagnosticsDeps): DiagnosticsActi
 					await deps.historyClear();
 					set({ history: [], historyError: null });
 				} catch (e) {
-					set({ historyClearError: deps.describe(e) });
+					set({ historyClearError: describe(e) });
 				}
 			}),
 		clearCache: () =>
@@ -126,7 +139,7 @@ export function createDiagnosticsActions(deps: DiagnosticsDeps): DiagnosticsActi
 					await deps.metaCacheClear();
 					set({ cacheCleared: true });
 				} catch (e) {
-					set({ cacheError: deps.describe(e) });
+					set({ cacheError: describe(e) });
 				}
 			})
 	};

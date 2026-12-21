@@ -20,6 +20,7 @@ import {
 	type OtherAudio,
 	type PlayFailureContext
 } from './error-copy';
+import { within } from '$lib/within';
 
 /** The play that failed: the show's Kitsu id, the audio it asked
  *  for, and its episode — `null` when the surface cannot name one
@@ -43,22 +44,6 @@ export function otherAudioMode(mode: string): 'sub' | 'dub' {
 	return mode === 'dub' ? 'sub' : 'dub';
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(() => resolve(null), ms);
-		p.then(
-			(v) => {
-				clearTimeout(timer);
-				resolve(v);
-			},
-			(err: unknown) => {
-				clearTimeout(timer);
-				reject(err instanceof Error ? err : new Error(String(err)));
-			}
-		);
-	});
-}
-
 /** The other audio's cached row for `kitsuId`: whether it is
  *  available and its count, if any. `null` when there is no id, no
  *  row, or the lookup failed or stalled. */
@@ -69,7 +54,7 @@ async function readOtherAudioRow(
 ): Promise<{ available: boolean; count: number | null } | null> {
 	if (!kitsuId) return null;
 	try {
-		const res = await withTimeout(batch([kitsuId], otherAudioMode(mode)), LOOKUP_TIMEOUT_MS);
+		const res = await within(LOOKUP_TIMEOUT_MS, batch([kitsuId], otherAudioMode(mode)), null);
 		const available = res?.cached?.[kitsuId];
 		if (typeof available !== 'boolean') return null;
 		const count = res?.playable_episode_counts?.[kitsuId];

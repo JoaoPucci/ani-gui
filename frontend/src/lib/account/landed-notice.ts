@@ -25,7 +25,14 @@ export async function noticeUnlessLanded(o: LandedNoticeOptions): Promise<void> 
 	const timer = o.setTimer(() => {
 		shown = o.push();
 	}, o.waitMs);
-	const applied = await o.reread();
+	// The action's flow holds this promise, but nobody holds the flow's:
+	// a read that throws cannot show the action landed, and is logged.
+	let applied = false;
+	try {
+		applied = await o.reread();
+	} catch (thrown) {
+		console.error('account: the saved sign-in could not be read again after an action:', thrown);
+	}
 	o.clearTimer(timer);
 	const landed = applied && o.landed();
 	if (shown !== null) {
