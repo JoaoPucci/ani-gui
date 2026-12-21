@@ -19,6 +19,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
+import { forgetNavigationListeners, startNavigation } from './navigation';
 import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
 
@@ -68,6 +69,7 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	window.localStorage.clear();
+	forgetNavigationListeners();
 	setParams({ id: KITSU_ID });
 	fetches = watchPageFetches();
 	target = document.createElement('div');
@@ -96,15 +98,19 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 }
 
 interface Show {
-	/** How many episodes the source lists, per audio. */
-	listed?: { sub: number; dub: number };
+	/** How many episodes the source lists, per audio: null when it does
+	 *  not say, 'none' when it has no such show. */
+	listed?: { sub: number; dub: number | null | 'none' };
+	/** How many Kitsu and the schedule know of; null for neither, with
+	 *  Kitsu's list of them unread. */
+	announced?: 12 | null;
 	/** What the settings read answers once let go. */
 	settings?: Partial<Config> | 'fails';
 	/** Holds the Dub listing's answer. */
 	dubListing?: Promise<void>;
 }
 
-function serve({ listed = { sub: 12, dub: 12 }, settings, dubListing }: Show) {
+function serve({ listed = { sub: 12, dub: 12 }, announced = 12, settings, dubListing }: Show) {
 	const opened = new Promise<void>((resolve) => (answer = resolve));
 	const named = settings ?? { mode: 'dub', download_quality: '720' };
 	server.use(
@@ -114,18 +120,27 @@ function serve({ listed = { sub: 12, dub: 12 }, settings, dubListing }: Show) {
 				? errorAnswer(500, { kind: 'io', key: 'error.io' })
 				: HttpResponse.json<Config>({ ...appConfig(), ...named });
 		}),
-		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
+		http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(String(params.id), params.id === KITSU_ID ? TITLE : 'Other Show', 12),
+				episode_count: announced,
+				status: 'finished'
+			})
 		),
-		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+		http.get(`${API_BASE}/api/kitsu/airing/:id`, () =>
 			HttpResponse.json<AiringStatus>({
-				aired: 12,
+				aired: announced,
 				next_episode: null,
 				next_airing_at: null,
 				upcoming: []
 			})
 		),
-		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+			// Kitsu lists none, which counts as none; unread, nothing counts.
+			announced === null
+				? errorAnswer(503, { kind: 'network', key: 'error.network' })
+				: HttpResponse.json<KitsuEpisode[]>([])
+		),
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>(null)
 		),
@@ -133,10 +148,11 @@ function serve({ listed = { sub: 12, dub: 12 }, settings, dubListing }: Show) {
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const { mode } = (await request.json()) as AvailabilityArgs;
 			if (mode === 'dub') await dubListing;
+			const count = mode === 'dub' ? listed.dub : listed.sub;
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
-					available: true,
-					episode_count: mode === 'dub' ? listed.dub : listed.sub,
+					available: count !== 'none',
+					episode_count: count === 'none' ? null : count,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
@@ -186,16 +202,19 @@ const quiet = () =>
 const dubAsked = () =>
 	fetches.sent.some((f) => f.path === '/api/availability' && f.body.mode === 'dub');
 
+/** The show page's Download. */
+const download = () =>
+	Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+		words(b).includes(m.detail_download_button())
+	);
+
 async function openOnShowPage(show: Show = {}) {
 	serve(show);
 	setUrl(`/anime/${KITSU_ID}`, {});
 	app = mount(DetailPage, { target });
-	const download = () =>
-		Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-			words(b).includes(m.detail_download_button())
-		);
 	await until(() => download()?.disabled === false, 'Download');
 	await quiet();
+	download()!.focus();
 	download()!.click();
 	await until(() => dialog() !== null, 'the dialog');
 }
@@ -322,6 +341,45 @@ for (const [where, open, episodes] of surfaces) {
 			expect([from().value, to().value, folder().value]).toEqual(['2', '4', '/mine']);
 		});
 
+		it('starts no range the Dub listing ends before, and says so', async () => {
+			await open({ listed: { sub: 12, dub: 5 } });
+			press(m.download_mode_range());
+			typeInto(from(), '2');
+			typeInto(to(), '10');
+			start()!.click();
+			await until(() => waiting(), 'the busy look');
+			answer();
+			await until(() => !waiting(), 'the wait to end');
+			await fetches.settled('the settings to land');
+			expect(downloads()).toEqual([]);
+			expect(told()).not.toBe('');
+			expect([from().value, to().value]).toEqual(['2', '10']);
+		});
+
+		it('All starts nothing, and says so, when no listing counts the episodes', async () => {
+			await open({ listed: { sub: 12, dub: null }, announced: null });
+			press(m.download_mode_all());
+			start()!.click();
+			await until(() => waiting(), 'the busy look');
+			answer();
+			await until(() => !waiting(), 'the wait to end');
+			await fetches.settled('the settings to land');
+			expect(downloads()).toEqual([]);
+			expect(told()).toBe(m.detail_ep_recheck_failed());
+		});
+
+		it('downloads nothing for a viewer who followed a link away while it waited', async () => {
+			await open();
+			start()!.click();
+			await until(() => waiting(), 'the busy look');
+			startNavigation();
+			answer();
+			await fetches.settled('the settings to land');
+			await until(() => !waiting(), 'the wait to end');
+			expect(downloads()).toEqual([]);
+			expect(told()).toBe('');
+		});
+
 		it('All goes by the Dub listing, once it is in', async () => {
 			let list!: () => void;
 			const dubListing = new Promise<void>((resolve) => (list = resolve));
@@ -350,3 +408,57 @@ for (const [where, open, episodes] of surfaces) {
 		});
 	});
 }
+
+describe('the dialog the show page opened before the settings arrive', () => {
+	const NO_DUB = { listed: { sub: 12, dub: 'none' } } as const;
+
+	it('goes, and downloads nothing, when the source has no such show in Dub', async () => {
+		await openOnShowPage(NO_DUB);
+		start()!.click();
+		await until(() => waiting(), 'the busy look');
+		answer();
+		await until(() => dialog() === null, 'the dialog to go');
+		await fetches.settled('the settings to land');
+		expect(downloads()).toEqual([]);
+		expect(download()).toBeUndefined();
+	});
+
+	it('goes with Download when that is learned with no press waiting', async () => {
+		await openOnShowPage(NO_DUB);
+		answer();
+		await until(() => dialog() === null, 'the dialog to go');
+		expect(download()).toBeUndefined();
+	});
+
+	it('goes with its show, when the page moves on to another', async () => {
+		await openOnShowPage();
+		setParams({ id: '43' });
+		await until(() => words(target).includes('Other Show'), 'the other show');
+		expect(dialog()).toBeNull();
+		answer();
+		await fetches.settled('the settings to land');
+		expect(downloads()).toEqual([]);
+	});
+
+	it('gives up a typed range for All, and goes back to a range when nothing counts All', async () => {
+		await openOnShowPage({ listed: { sub: 12, dub: null }, announced: null });
+		press(m.download_mode_range());
+		typeInto(from(), '2');
+		typeInto(to(), '4');
+		press(m.download_mode_all());
+		answer();
+		await until(() => quality('720') && dubAsked(), 'the settings');
+		await fetches.settled('the Dub listing');
+		expect(pressed(m.download_mode_range())).toBe(true);
+		expect([from().value, to().value]).toEqual(['1', '10']);
+	});
+
+	it('hands focus to the Download on the page when the lookup drew it anew', async () => {
+		await openOnShowPage();
+		answer();
+		await until(() => dubAsked(), 'the Dub listing asked');
+		await fetches.settled('the Dub listing');
+		press(m.download_button_cancel());
+		expect(document.activeElement).toBe(download());
+	});
+});

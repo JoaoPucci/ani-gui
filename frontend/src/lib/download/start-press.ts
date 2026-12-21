@@ -24,6 +24,8 @@ export interface StartChoice {
 	typed: boolean;
 	/** The last episode it may offer, null while no count is known. */
 	maxEpisode: number | null;
+	/** Whether the dialog says the range in the inputs is wrong. */
+	refused: boolean;
 }
 
 export interface StartPressDialog {
@@ -81,12 +83,6 @@ export function startPress(dialog: StartPressDialog): StartPress {
 			const wait = dialog.wait(counted);
 			if (wait && !(await wentOn(wait))) return;
 			const now = dialog.choice();
-			// All with no count, or whose count went while it waited: how
-			// many episodes it would be is not known.
-			if (pressed.mode === 'all' && (now.mode !== 'all' || !now.maxEpisode)) {
-				dialog.unchecked(true);
-				return;
-			}
 			dialog.start(counted ? now.episode : pressed.episode);
 		}
 	};

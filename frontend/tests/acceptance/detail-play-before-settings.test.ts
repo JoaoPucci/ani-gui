@@ -66,8 +66,9 @@ let answer: () => void;
 
 /** What the show is and does for a case. */
 interface Show {
-	/** How many episodes the source lists, per audio. */
-	listed: { sub: number; dub: number };
+	/** How many episodes the source lists, per audio: null when it does
+	 *  not say, 'none' when it has no such show. */
+	listed: { sub: number | null; dub: number | null | 'none' };
 	/** The last episode the history holds, if any. */
 	watched?: string;
 	/** What the settings read answers once let go. */
@@ -129,10 +130,13 @@ function serve(show: Show) {
 				? errorAnswer(500, { kind: 'io', key: 'error.io' })
 				: HttpResponse.json<Config>(appConfig('dub'));
 		}),
-		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
+		http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(String(params.id), params.id === KITSU_ID ? TITLE : 'Other Show', 12),
+				status: 'finished'
+			})
 		),
-		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+		http.get(`${API_BASE}/api/kitsu/airing/:id`, () =>
 			HttpResponse.json<AiringStatus>({
 				aired: 12,
 				next_episode: null,
@@ -155,10 +159,11 @@ function serve(show: Show) {
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const { mode } = (await request.json()) as AvailabilityArgs;
 			if (mode === 'dub') await show.dubListing;
+			const count = mode === 'dub' ? show.listed.dub : show.listed.sub;
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
-					available: true,
-					episode_count: mode === 'dub' ? show.listed.dub : show.listed.sub,
+					available: count !== 'none',
+					episode_count: count === 'none' ? null : count,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
@@ -304,6 +309,46 @@ describe('show page — pressed before the settings arrive, the default Dub', ()
 		list();
 		await until(() => played().length > 0, 'the play');
 		expect(played()).toEqual(['5 dub']);
+	});
+
+	it('Play plays nothing when the source has no such show in Dub', async () => {
+		await open({ listed: { sub: 12, dub: 'none' } });
+		play()!.click();
+		await until(() => overlay() !== null, 'the busy look');
+		answer();
+		await until(() => listings().includes('dub'), 'the Dub listing asked');
+		await until(() => overlay() === null, 'the press to end');
+		await fetches.settled('the press to settle');
+		expect(plays()).toEqual([]);
+		expect(goto).not.toHaveBeenCalled();
+		// The page's own notice has replaced Play, with no other.
+		expect(play()).toBeNull();
+		expect(gaveUp()).toBe(false);
+	});
+
+	it('a press waiting on one show does not hold the next one the page moves to', async () => {
+		await open({ listed: BOTH });
+		play()!.click();
+		await until(() => overlay() !== null, 'the busy look');
+		setParams({ id: '43' });
+		await until(() => (target.textContent ?? '').includes('Other Show'), 'the other show');
+		await until(() => overlay() === null, 'the page let go', 1000);
+	});
+
+	it('warms the episode it resumes from in Dub, once that is known', async () => {
+		// A row an earlier version numbered otherwise, and a source that
+		// counts nothing: the page resolves the episode to put it right.
+		const warms = () =>
+			fetches.sent
+				.filter((f) => f.path === '/api/play' && f.body.prefetch === true)
+				.map((f) => `${String(f.body.episode)} ${String(f.body.mode)}`);
+		await open({ listed: { sub: null, dub: null }, watched: '3.5' });
+		expect(warms()).toEqual([]);
+		answer();
+		await until(() => warms().length > 0, 'the warm');
+		await fetches.settled('the warms to settle');
+		expect(warms()).toContain('3.5 dub');
+		expect(warms().filter((w) => w.endsWith('sub'))).toEqual([]);
 	});
 
 	it('a tile past the Sub listing asks the source about Dub', async () => {

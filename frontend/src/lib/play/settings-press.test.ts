@@ -5,6 +5,8 @@ import fc from 'fast-check';
 import { createSettingsPress } from './settings-press';
 
 const WAIT_MS = 5000;
+/** How soon a wait notices the viewer left. */
+const LEAVE_SLICE_MS = 100;
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
 afterEach(() => {
@@ -96,6 +98,9 @@ describe('run', () => {
 					void w.press.run(false, w.act, () => w.log.push('late'));
 					await vi.advanceTimersByTimeAsync(leavesAt);
 					w.leave();
+					// The page they are on now is not held for the one they left.
+					await vi.advanceTimersByTimeAsync(LEAVE_SLICE_MS);
+					expect(w.log).toEqual(['hold', 'let go']);
 					await vi.advanceTimersByTimeAsync(WAIT_MS * 4);
 					expect(w.log).toEqual(['hold', 'let go']);
 				}
@@ -165,7 +170,9 @@ describe('wait', () => {
 				void w.press.wait()?.then((c) => (came = c));
 				if (leaves) w.leave();
 				const inTime = ms !== null && ms < WAIT_MS;
-				await vi.advanceTimersByTimeAsync((inTime ? ms : WAIT_MS) - 1);
+				const endsAt = inTime ? ms : WAIT_MS;
+				const until = leaves ? Math.min(endsAt, LEAVE_SLICE_MS) : endsAt;
+				await vi.advanceTimersByTimeAsync(until - 1);
 				expect(came).toBeNull();
 				await vi.advanceTimersByTimeAsync(1);
 				expect(came).toBe(leaves ? 'left' : inTime ? 'in' : 'late');

@@ -9,7 +9,8 @@ const choice = fc.record<StartChoice>({
 	mode: fc.constantFrom('this', 'range', 'all'),
 	episode: fc.constantFrom('3', '1-12', '2-4'),
 	typed: fc.boolean(),
-	maxEpisode: fc.constantFrom(null, 5, 12)
+	maxEpisode: fc.constantFrom(null, 5, 12),
+	refused: fc.boolean()
 });
 
 /** A dialog that chose `first`, and `then` once `wait` is over. */
@@ -52,43 +53,56 @@ function world(first: StartChoice, wait: SettingsWait | null, then: StartChoice 
 	};
 }
 
-const goesByCount = (c: StartChoice) => c.mode === 'all' || (c.mode === 'range' && !c.typed);
+/** What comes of a press of `first` in a dialog that has become `then`:
+ *  the episodes started, a word that it could not be checked, or
+ *  nothing, where the dialog itself says what is wrong. */
+function outcome(first: StartChoice, then: StartChoice): string | 'unchecked' | null {
+	if (first.mode === 'this') return first.episode;
+	if (first.mode === 'all')
+		return then.mode === 'all' && then.maxEpisode ? then.episode : 'unchecked';
+	if (first.typed) return then.refused ? null : first.episode;
+	if (first.maxEpisode && !then.maxEpisode) return 'unchecked';
+	// Never past the last episode now known, nor past the ones shown.
+	const [from, to = from] = first.episode.split('-').map(Number);
+	const last = Math.min(to, then.maxEpisode ?? to);
+	return from >= last ? String(last) : `${from}-${last}`;
+}
+
+const startsOf = (came: string | null) =>
+	came === null || came === 'unchecked' ? [] : [`start ${came}`];
 
 describe('startPress', () => {
-	it('starts the episodes pressed at once when nothing is out, All only with a count (property)', () => {
+	it('starts what was pressed at once when nothing is out (property)', () => {
 		fc.assert(
 			fc.property(choice, (c) => {
 				const w = world(c, null);
 				void w.press.press();
-				const off = c.mode === 'all' && !c.maxEpisode;
-				expect(w.starts()).toEqual(off ? [] : [`start ${c.episode}`]);
-				expect(w.said).toBe(off);
+				const came = outcome(c, c);
+				expect(w.starts()).toEqual(startsOf(came));
+				expect(w.said).toBe(came === 'unchecked');
 				expect(w.busy).toBe(false);
 			})
 		);
 	});
 
-	it('starts once the wait is over: the episodes pressed, or those the count now gives (property)', async () => {
+	it('starts what was pressed once the wait is over, as far as the listing then goes (property)', async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				choice,
 				choice,
 				fc.constantFrom<SettingsWait>('in', 'late', 'left'),
-				async (first, then, came) => {
-					const w = world(first, came, then);
+				async (first, then, ended) => {
+					const w = world(first, ended, then);
 					void w.press.press();
 					expect(w.busy).toBe(true);
-					expect(w.log).toEqual([goesByCount(first) ? 'counted' : 'as pressed']);
+					expect(w.log).toEqual([first.mode === 'this' ? 'as pressed' : 'counted']);
 					// Pressed again meanwhile, it is one press.
 					void w.press.press();
 					await w.end();
 					expect(w.busy).toBe(false);
-					const off = first.mode === 'all' && (then.mode !== 'all' || !then.maxEpisode);
-					const starts = came === 'in' && !off;
-					expect(w.starts()).toEqual(
-						starts ? [`start ${goesByCount(first) ? then.episode : first.episode}`] : []
-					);
-					expect(w.said).toBe(came === 'late' || (came === 'in' && off));
+					const came = ended === 'in' ? outcome(first, then) : null;
+					expect(w.starts()).toEqual(startsOf(came));
+					expect(w.said).toBe(ended === 'late' || came === 'unchecked');
 				}
 			)
 		);
@@ -113,7 +127,13 @@ describe('startPress', () => {
 	});
 
 	it('takes back what the last press said as the next one is made', async () => {
-		const c: StartChoice = { mode: 'this', episode: '3', typed: false, maxEpisode: 12 };
+		const c: StartChoice = {
+			mode: 'this',
+			episode: '3',
+			typed: false,
+			maxEpisode: 12,
+			refused: false
+		};
 		const w = world(c, 'late');
 		void w.press.press();
 		await w.end();

@@ -206,7 +206,13 @@
 
 	// A press of Start download, and what it waits for.
 	const startNow = startPress({
-		choice: () => ({ mode, episode: episodeArg, typed: rangeTyped, maxEpisode }),
+		choice: () => ({
+			mode,
+			episode: episodeArg,
+			typed: rangeTyped,
+			maxEpisode,
+			refused: rangeError !== null
+		}),
 		wait: (counted) => waitToStart?.(counted) ?? null,
 		hold: (busy) => (starting = busy),
 		unchecked: (say) => (unchecked = say),

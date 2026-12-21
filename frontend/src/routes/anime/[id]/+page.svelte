@@ -1907,9 +1907,7 @@
 	async function playPressed() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeKnown.refreshing() && !(await resumeRowSettled())) return;
-		// The listing the wait brought can say the source has no such show
-		// in this audio: the notice has replaced Play.
-		if (nothingAiredYet || airingIsPending || availability === false) return;
+		if (nothingAiredYet || airingIsPending) return;
 		void startPlay(defaultEpisode());
 	}
 	// Download flow — opens DownloadConfirm modal. The dialog lets the
@@ -2007,12 +2005,7 @@
 		// not just the masthead Play CTA. Without this guard a click
 		// on a tile fires startPlay → resolve → NoResults overlay.
 		if (availability === false) return;
-		return settingsPress.run(chosenAudio !== undefined, () => pickPressed(n));
-	}
-	function pickPressed(n: number) {
-		// Asked again after the wait for the settings, if there was one.
-		if (availability === false) return;
-		void startPlay(n);
+		return settingsPress.run(chosenAudio !== undefined, () => void startPlay(n));
 	}
 </script>
 
