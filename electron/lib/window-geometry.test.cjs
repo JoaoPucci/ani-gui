@@ -13,6 +13,7 @@ const {
   onceLogger,
   readGeometry,
   remember,
+  saveGeometry,
   writeGeometry,
 } = require("./window-geometry.cjs");
 
@@ -100,6 +101,52 @@ test("the remembered sizes survive a write and read back, and a missing or broke
     assert.deepEqual(readGeometry(file, fs, log), {}, body);
   }
   assert.equal(lines.length, 5);
+});
+
+test("a size saved while the file cannot be read leaves the file as it is", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "window-geometry.json");
+  const other = { ...wayland, id: 77 };
+  writeGeometry(file, remember({}, other, { x: 0, y: 0, width: 900, height: 600 }), fs);
+  const before = fs.readFileSync(file, "utf8");
+  // What a file another program holds answers on Windows, once.
+  let held = true;
+  const busy = {
+    ...fs,
+    readFileSync: (...args) => {
+      if (!held) return fs.readFileSync(...args);
+      throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    },
+  };
+  const lines = [];
+  const save = () => saveGeometry(file, wayland, { width: 1920, height: 1048 }, busy, (...p) => lines.push(p.join(" ")));
+  save();
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  assert.match(lines[0], /EBUSY/);
+
+  held = false;
+  save();
+  const store = readGeometry(file, fs);
+  assert.deepEqual(initialSize(store, other), { width: 900, height: 600 });
+  assert.deepEqual(initialSize(store, wayland), { width: 1920, height: 1048 });
+});
+
+test("a size saved starts the file, replaces a damaged one, and leaves one that has it", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "folder", "window-geometry.json");
+  const size = { width: 1920, height: 1048 };
+  saveGeometry(file, wayland, size, fs, () => {});
+  assert.deepEqual(initialSize(readGeometry(file, fs), wayland), size);
+  fs.writeFileSync(file, "{");
+  saveGeometry(file, wayland, size, fs, () => {});
+  assert.deepEqual(initialSize(readGeometry(file, fs), wayland), size);
+  const readOnly = {
+    ...fs,
+    writeFileSync: () => assert.fail("the size is already there"),
+  };
+  saveGeometry(file, wayland, size, readOnly, () => {});
 });
 
 test("a write that cannot land only loses the memory", () => {
