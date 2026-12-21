@@ -12,7 +12,8 @@
  *  failed. The list can only lower a count that is known, and a turn of
  *  the grid away from its first page brings none. */
 export function countStillOut(page: {
-	/** The show's answer is all in, any source read behind it included. */
+	/** The show's answer is all in, any source read behind it included, or
+	 *  is waited on no more. */
 	settled: boolean;
 	/** The count known, null when nothing counts the show. */
 	count: number | null;
@@ -39,7 +40,8 @@ export function checkCouldNotTell(check: {
 }
 
 /** What the pages tell their download dialog of the check of the show's
- *  episodes. */
+ *  episodes. A check the page gave up waiting on ($lib/download/check-wait)
+ *  stands as one that failed. */
 export interface CheckStanding {
 	/** Its answer is out: the episodes the dialog may offer are not known
 	 *  yet. */
@@ -63,9 +65,9 @@ export function checkStanding(check: {
 	listed: boolean | null;
 }): CheckStanding {
 	return {
-		out: !check.answered,
-		moving: !check.settled,
-		unchecked: checkCouldNotTell(check)
+		out: !check.answered && !check.givenUp,
+		moving: !check.settled && !check.givenUp,
+		unchecked: check.givenUp || checkCouldNotTell(check)
 	};
 }
 

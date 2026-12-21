@@ -196,7 +196,8 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
-	import { checkCouldNotTell, countStillOut } from '$lib/download/count-wait';
+	import { checkStanding, countStillOut } from '$lib/download/count-wait';
+	import { CheckWait } from '$lib/download/check-wait.svelte';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -270,6 +271,10 @@
 	// behind the answer read once more or given up
 	// ($lib/detail/availability-lookup). A jump's aim waits for it.
 	let availabilitySettled = $state(false);
+	// How long the download dialog waits on that answer
+	// ($lib/download/check-wait).
+	const downloadCheckWait = new CheckWait();
+	onDestroy(() => downloadCheckWait.end());
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from
 	// an earlier lookup — `availability` above keeps an earlier answer
@@ -1133,7 +1138,10 @@
 					check: checkAvailability,
 					begin: () => writeback.begin(),
 					apply: applyAvailabilityPatch,
-					setSettled: (s) => (availabilitySettled = s),
+					setSettled: (s) => {
+						availabilitySettled = s;
+						downloadCheckWait.settled(s);
+					},
 					setResolved: (r) => {
 						// A lookup given way to another (the other audio) after
 						// it answered ends the jump that waited on it.
@@ -1146,7 +1154,10 @@
 					},
 					setListed: (l) => (warmListed = l),
 					// Bounded from its sending, as a Continue card's check is.
-					onSent: () => lookupCheck.start(LOOKUP)
+					onSent: () => {
+						lookupCheck.start(LOOKUP);
+						downloadCheckWait.sent();
+					}
 				}
 			)
 		);
@@ -2193,11 +2204,21 @@
 			airing
 		)
 	);
+	/** How the check of the show's episodes stands for the dialog, which
+	 *  waits on it for a bound ($lib/download/count-wait). */
+	const downloadCheck = $derived(
+		checkStanding({
+			answered: availabilityResolved,
+			settled: availabilitySettled,
+			givenUp: downloadCheckWait.givenUp,
+			listed: warmListed
+		})
+	);
 	/** Whether the count the download dialog goes by can still move
 	 *  ($lib/download/count-wait). */
 	const downloadCountAwaited = $derived(
 		countStillOut({
-			settled: availabilitySettled,
+			settled: !downloadCheck.moving,
 			count: downloadTop ?? detail?.episode_count ?? null,
 			list: {
 				landed: rawWindowed !== null,
@@ -3189,9 +3210,9 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadTop}
 	showThisEpisode={false}
-	countPending={!playKnown}
+	countPending={downloadCheck.out || airingIsPending}
 	countAwaited={downloadCountAwaited}
-	countUnchecked={checkCouldNotTell({ settled: availabilitySettled, listed: warmListed })}
+	countUnchecked={downloadCheck.unchecked}
 	onClose={() => (downloadModalOpen = false)}
 />
 
