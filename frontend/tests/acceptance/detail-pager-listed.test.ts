@@ -690,8 +690,12 @@ for (const on of [false, true]) {
 			await pause(400);
 		};
 
-		it('finds the episode listed after a count whose last rows are bare', async () => {
-			await openAt(5, { listed: seq(1, 61), count: 60, announced: 60, bare: [58, 59, 60] });
+		it.each([
+			['is short of', 60, [58, 59, 60]],
+			['goes past', 56, [60]],
+			['has a hole before', 57, [45, 58, 59, 60]]
+		])('finds the episode listed after a page that %s its count', async (_what, count, bare) => {
+			await openAt(5, { listed: seq(1, 61), count, announced: count, bare });
 			await press(next());
 			expect(tiles()).toEqual([61]);
 		});

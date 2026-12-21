@@ -66,20 +66,24 @@ describe('the page after a count', () => {
 		expect(pageBeyond({ ...list([], [], { cap: 60 }), read }, 5)).toBe(4);
 	});
 
-	it('is read where the last page lacks the rows of episodes counted (property)', () => {
+	it('is read unless the last page has every episode to the count and no more (property)', () => {
 		// Kitsu gives some rows neither title nor date, and those are left out.
 		fc.assert(
 			fc.property(
-				fc.integer({ min: 57, max: 60 }),
-				fc.subarray(seq(41, 60), { minLength: 1 }),
+				fc.integer({ min: 49, max: 60 }),
+				fc.oneof(
+					fc.subarray(seq(41, 60), { minLength: 1 }),
+					fc.integer({ min: 41, max: 60 }).map((to) => seq(41, to))
+				),
 				(cap, rows) => {
 					const read = new Map([
 						[2, seq(21, 40).map(row)],
 						[3, rows.map(row)]
 					]);
-					const last = rows[rows.length - 1];
 					const next = pageBeyond({ ...list([], [], { cap }), read }, 5);
-					if (last < cap || last === 60) expect(next).toBe(4);
+					// The list ends at its count only as far as nothing is missing.
+					const ends = cap < 60 && String(rows) === String(seq(41, cap));
+					expect(next).toBe(ends ? null : 4);
 				}
 			)
 		);

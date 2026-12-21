@@ -38,6 +38,7 @@ describe('listed-reach', () => {
 		const ends = (to: number, cap: number | null) => endsAtCount(list([], { cap }), from41(to), 60);
 		expect(ends(57, 57)).toBe(true);
 		expect(ends(57, 60)).toBe(false);
+		expect(ends(59, 56)).toBe(false);
 		expect(ends(60, 60)).toBe(false);
 		expect(ends(57, null)).toBe(false);
 	});
