@@ -370,6 +370,15 @@ describe('show page — pressed before the settings arrive, the default Dub', ()
 		await until(() => warms().includes('3.5 sub'), 'the warm');
 	});
 
+	it('warms the episode it resumes from at once when the viewer picks an audio', async () => {
+		await open({ listed: { sub: null, dub: null }, watched: '3.5' });
+		// The audio the page goes by already, so no lookup follows it.
+		Array.from(target.querySelectorAll<HTMLButtonElement>('.seg-group button'))
+			.find((b) => (b.textContent ?? '').trim().toLowerCase() === 'sub')!
+			.click();
+		await until(() => warms().includes('3.5 sub'), 'the warm');
+	});
+
 	it('warms the episode it resumes from in Dub, once that is known', async () => {
 		// A row an earlier version numbered otherwise, and a source that
 		// counts nothing: the page resolves the episode to put it right.
