@@ -61,6 +61,12 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...nothing, rows: later, announced: 12, cap: 12 })).toBe(12);
 	});
 
+	it('goes by no stray number past the episodes listed', () => {
+		const stray = [...first(12), { number: 99, relative_number: null }];
+		expect(downloadTop({ ...nothing, rows: stray, announced: 12, cap: 12 })).toBe(12);
+		expect(downloadTop({ ...nothing, rows: stray, announced: 5, cap: 5 })).toBe(12);
+	});
+
 	it('goes no lower than the episode playing, once anything counts the show', () => {
 		expect(downloadTop({ ...nothing, announced: 5, cap: 5, playing: 10 })).toBe(10);
 		expect(downloadTop({ ...nothing, rows: first(8), announced: 5, cap: 5, playing: 10 })).toBe(10);
@@ -115,7 +121,8 @@ describe('downloadTop', () => {
 				known,
 				count,
 				fc.integer({ min: 1, max: 40 }),
-				fc.nat(19),
+				// The step past which a list may go on, among the others.
+				fc.oneof(fc.nat(19), fc.constant(11)),
 				(k, n, announced, listed) => {
 					const show = { ...k, announced, airing: n === null ? null : aired(n) };
 					const before = downloadTop({ ...show, rows: first(listed) });
