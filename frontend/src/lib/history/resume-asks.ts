@@ -34,8 +34,9 @@ export function stepsCapOf(
 }
 
 /** The show's airing, asked through `airingFor` once the click's
- *  settings are in, which a click that gave up on them never does: once in, a reader of it as the card reads it. None asked, or a read
- *  that failed, is null: nothing known, which gates nothing. */
+ *  settings are in, which a click that gave up on them never does: once
+ *  in, a reader of it as the card reads it. None asked, or a read that
+ *  failed, is null: nothing known, which gates nothing. */
 export function airingAsked(
 	airingFor: StartResumeDeps['airingFor'],
 	match: KitsuAnimeRef
