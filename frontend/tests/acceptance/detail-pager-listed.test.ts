@@ -101,7 +101,11 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 
 const seq = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-function answer(on: boolean, count: number | null): AvailabilityResponse | ShowOffer {
+function answer(
+	on: boolean,
+	count: number | null,
+	joined?: Show['joined']
+): AvailabilityResponse | ShowOffer {
 	const released = availabilityAnswer({
 		available: true,
 		episode_count: count,
@@ -114,6 +118,7 @@ function answer(on: boolean, count: number | null): AvailabilityResponse | ShowO
 		known_upto: count ?? 0,
 		also_playable: [],
 		withheld: [],
+		...(joined && { joined }),
 		pending: false,
 		revision: `r${count}`
 	};
@@ -128,6 +133,9 @@ interface Show {
 	/** For a show still on air: the last episode the schedule has out.
 	 *  Rows past it carry a date to come. */
 	aired?: number;
+	/** Files that hold several episodes, drawn as one tile each with the
+	 *  video sources on. */
+	joined?: { first: number; last: number; secs: number }[];
 }
 
 /** Opens the page and answers it for `show`. Returns the pages of
@@ -135,7 +143,7 @@ interface Show {
 async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
-	const { listed, announced = null, count = null, aired } = show;
+	const { listed, announced = null, count = null, aired, joined } = show;
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -174,7 +182,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 			HttpResponse.json<HistoryRowByKitsu | null>(null)
 		),
 		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on, count))
+			HttpResponse.json<AvailabilityResponse | ShowOffer>(answer(on, count, joined))
 		),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
@@ -192,12 +200,11 @@ const pagerButton = (label: string) =>
 	target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const next = () => pagerButton(m.detail_episodes_pager_next_aria_label());
 const previous = () => pagerButton(m.detail_episodes_pager_previous_aria_label());
-/** The episodes with a tile, in order. A page on its way out may still
- *  hold its tiles, so only the ones there once it settled are read. */
+/** The episodes with a tile, as they stand on the page. */
 const tiles = () =>
-	Array.from(target.querySelectorAll('[data-ep-num]'))
-		.map((e) => Number(e.getAttribute('data-ep-num')))
-		.sort((a, b) => a - b);
+	Array.from(target.querySelectorAll('[data-ep-num]')).map((e) =>
+		Number(e.getAttribute('data-ep-num'))
+	);
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 async function press(button: HTMLButtonElement | null) {
 	expect(button?.disabled).toBe(false);
@@ -232,6 +239,8 @@ for (const on of [false, true]) {
 			const pages = await everyPage();
 			const seen = new Set(pages.flat());
 			expect(show.listed.filter((n) => !seen.has(n))).toEqual([]);
+			// In order on each page, whichever read brought them.
+			for (const there of pages) expect(there).toEqual([...there].sort((a, b) => a - b));
 			// No page is empty, the last one included.
 			expect(pages.filter((tilesThere) => tilesThere.length === 0)).toEqual([]);
 			// Kitsu is asked for the pages these hold, and the one a turn
@@ -277,10 +286,47 @@ for (const on of [false, true]) {
 			expect(await everyPage()).toEqual([seq(1, 12)]);
 		});
 
+		it('adds none for one numbered on from a season a little shorter', async () => {
+			await open(on, { listed: seq(12, 23), announced: 12 });
+			expect(await everyPage()).toEqual([seq(1, 12)]);
+		});
+
+		it('has no page for episodes that are not out, past a gap in a list nothing counts', async () => {
+			await open(on, { listed: [1, ...seq(3, 24)], aired: 8 });
+			expect(await everyPage()).toEqual([[1, ...seq(3, 12)]]);
+		});
+
+		it('jumps to no page past the episodes it knows of', async () => {
+			await open(on, { listed: seq(1, 130), announced: 12 });
+			const box = target.querySelector<HTMLInputElement>('.jump-input')!;
+			expect(Number(box.max)).toBe(40);
+			box.value = '500';
+			box.dispatchEvent(new Event('input', { bubbles: true }));
+			flushSync();
+			box.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+			flushSync();
+			await pause(80);
+			expect(tiles()).toEqual(seq(37, 48));
+		});
+
 		it('names no total the list goes past', async () => {
 			await open(on, { listed: seq(1, 24), announced: 12 });
 			await press(next());
 			expect(range()).toBe(m.detail_episodes_range_page({ page: '2' }));
 		});
+
+		it("names no total the source's count goes past", async () => {
+			await open(on, { listed: seq(1, 12), announced: 12, count: 24 });
+			await press(next());
+			expect(range()).toBe(m.detail_episodes_range_page({ page: '2' }));
+		});
 	});
 }
+
+describe("the show page's pager over a file that holds two episodes", () => {
+	it('has no page for the second one alone, whose tile is the first one', async () => {
+		const joined = [{ first: 12, last: 13, secs: 2868 }];
+		await open(true, { listed: seq(1, 13), count: 13, joined });
+		expect(await everyPage()).toEqual([seq(1, 12)]);
+	});
+});

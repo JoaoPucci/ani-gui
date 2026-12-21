@@ -34,6 +34,7 @@ describe('episodePages', () => {
 	it.each([
 		['the count, where the list ends before it', seq(1, 12), 24, 2],
 		['the count, for a list numbered on from an earlier season', seq(13, 24), 12, 1],
+		['the count, for one numbered on from a season a little shorter', seq(12, 23), 12, 1],
 		['the list, for one with a gap on its first page', [1, ...seq(3, 20)], null, 2],
 		['one page, for a short list', seq(1, 8), null, 1],
 		['one page, for a list that holds nothing', [], null, 1]
@@ -43,6 +44,8 @@ describe('episodePages', () => {
 
 	it('is the list, where it goes past the count and was read to its end', () => {
 		expect(episodePages(list(seq(1, 20), [1, 2], { cap: 12 }))).toBe(2);
+		// One without episode 1 as well, holding more than the count.
+		expect(episodePages(list(seq(2, 24), [1, 2], { cap: 12 }))).toBe(2);
 	});
 
 	it('is not known for a list past its count that may go on', () => {
@@ -67,6 +70,13 @@ describe('lastListedOut', () => {
 		const last = (cap: number | null, out: number | null) =>
 			lastListedOut(list(listed, [1, 2], { cap, out }));
 		expect([last(12, 14), last(12, 3), last(12, null), last(null, 3)]).toEqual([14, 12, 40, 40]);
+	});
+});
+
+describe('a list nothing counts, with a gap on its first page', () => {
+	it('goes no further than the last episode that is out', () => {
+		const gap = (out: number | null) => episodePages(list([1, ...seq(3, 24)], [1, 2], { out }));
+		expect([gap(8), gap(14), gap(null)]).toEqual([1, 2, 2]);
 	});
 });
 
@@ -142,7 +152,7 @@ describe('the pager (properties)', () => {
 	it('reaches every episode listed, whatever the count', () => {
 		fc.assert(
 			fc.property(listing, fc.integer({ min: 1, max: 60 }), (listed, cap) => {
-				fc.pre(listed[0] <= cap);
+				fc.pre(listed[0] === 1);
 				// A count that ends the grid where a page of the list ends too
 				// (at 60) leaves nothing read to say the list goes on.
 				fc.pre(cap <= 48);
