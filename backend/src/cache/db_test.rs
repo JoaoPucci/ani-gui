@@ -733,3 +733,16 @@ fn a_cache_the_0_17_0_code_made_opens_unchanged() {
 
     assert_eq!(upgrade_invariants(&path), before);
 }
+
+#[test]
+fn a_prefix_delete_is_kept_only_if_what_runs_inside_it_succeeds() {
+    let pool = open_in_memory().expect("pool opens");
+    meta_cache_put(&pool, "play:a", "{}", 3600).expect("a row");
+    meta_cache_put(&pool, "other:b", "{}", 3600).expect("another");
+    let failed = meta_cache_delete_prefixes_if(&pool, &["play:"], || Err(AniError::Cache));
+    assert!(failed.is_err());
+    assert!(meta_cache_get(&pool, "play:a").expect("read").is_some());
+    meta_cache_delete_prefixes_if(&pool, &["play:"], || Ok(())).expect("deleted");
+    assert!(meta_cache_get(&pool, "play:a").expect("read").is_none());
+    assert!(meta_cache_get(&pool, "other:b").expect("read").is_some());
+}

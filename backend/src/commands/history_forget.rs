@@ -149,8 +149,11 @@ pub(crate) fn forget_finders(
 /// Delete everything every history row left in the cache. The offsets
 /// go after the rows ([`sweep_offsets`]).
 ///
+/// The tests' way in: the app clears through [`forget_all_with`].
+///
 /// # Errors
 /// Cache write failures propagate.
+#[cfg(test)]
 pub(crate) fn forget_all(state: &AppState) -> Result<()> {
     forget_all_with(state, || Ok(()))
 }
