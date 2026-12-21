@@ -1966,7 +1966,7 @@
 		// The shown show's own Sub or Dub, else the Settings default —
 		// asked of the show the link was made for, which the page may have
 		// moved on from when the link answers.
-		audioInForce: (shown) => (config ? audioFor(shown, playMode(config)) : null),
+		audioInForce: (shown) => audioFor(shown, config ? playMode(config) : null),
 		here: () => page.url.pathname,
 		// The page's own links are heard below, as every other one is.
 		refresh: () => {}

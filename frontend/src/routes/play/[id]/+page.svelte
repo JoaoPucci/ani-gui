@@ -321,9 +321,10 @@
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
 		// The shown show's own Sub or Dub, else the one this session was
-		// switched in, else Settings — asked of the show the link was made
-		// for, whichever page is on screen when it answers.
-		audioInForce: (shown) => audioFor(shown, switchedAudio ?? playMode(config)),
+		// switched in, else Settings, once they are in — asked of the show
+		// the link was made for, whichever page is on screen when it answers.
+		audioInForce: (shown) =>
+			audioFor(shown, switchedAudio ?? (settingsPress.settled ? playMode(config) : null)),
 		inPlayer: true,
 		// A pick a correction made elsewhere overtook: read the line again,
 		// so the slip shows the answer that stands.
@@ -3046,6 +3047,13 @@
 	 *  leaves the episode on screen and says so, while the viewer is
 	 *  still on the player. */
 	async function switchToPick() {
+		const pick = playLink.linked;
+		// A pick with its own Sub or Dub plays in it, and else in the
+		// session's.
+		if (pick && storedAudio(pick.id) !== undefined) return runSwitchToPick();
+		await inKnownAudio(runSwitchToPick);
+	}
+	async function runSwitchToPick() {
 		await runPickSwitch(playLink.linked, {
 			busy: () => switchBusy,
 			setBusy: (busy) => {
