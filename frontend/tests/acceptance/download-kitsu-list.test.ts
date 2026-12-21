@@ -257,6 +257,13 @@ for (const on of [false, true]) {
 				expect(allCount()).toBe('5');
 			});
 
+			it('offers what has aired where the list stops short of it', async () => {
+				serve({ announced: null, listed: 8, aired: 10 });
+				await open();
+				await pause(100);
+				expect(allCount()).toBe('10');
+			});
+
 			it('is checking while the list is read, then goes by it', async () => {
 				let land!: () => void;
 				const landed = new Promise<void>((r) => (land = r));
@@ -286,6 +293,22 @@ for (const on of [false, true]) {
 				await until(() => allTip() !== m.download_range_checking(), 'the list to have failed');
 				expect(allTip()).toBe(m.download_range_unchecked());
 			});
+		});
+
+		it('refuses no range of the episode playing for a list that stops short of it', async () => {
+			serve({ announced: null, listed: 8 });
+			await openOnPlayer('10');
+			await until(() => allTip() === m.download_range_unchecked(), 'the check to be over');
+			await pause(50);
+			expect(allTip()).toBe(m.download_range_unchecked());
+			dialogButton(m.download_mode_range()).click();
+			const inputs = () => [...dialog()!.querySelectorAll<HTMLInputElement>('input.dl-input-num')];
+			await until(() => inputs()[1]?.value === '10', 'the opening range');
+			inputs()[0].value = '10';
+			inputs()[0].dispatchEvent(new Event('input', { bubbles: true }));
+			flushSync();
+			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+			expect(dialogButton(m.download_button_confirm()).disabled).toBe(false);
 		});
 
 		it('goes by the list in the player on a later page of its strip, and reads nothing for it', async () => {

@@ -7,7 +7,14 @@ const first = (n: number) =>
 	Array.from({ length: n }, (_, i) => ({ number: i + 1, relative_number: null }));
 const aired = (n: number) => ({ aired: n }) as AiringStatus;
 
-const nothing = { playable: null, rows: null, announced: null, cap: null, airing: null };
+const nothing = {
+	playable: null,
+	rows: null,
+	announced: null,
+	cap: null,
+	airing: null,
+	playing: null
+};
 
 describe('downloadTop', () => {
 	it("goes by Kitsu's whole list where no check counted the show", () => {
@@ -31,12 +38,26 @@ describe('downloadTop', () => {
 		expect(downloadTop(nothing)).toBeNull();
 	});
 
+	it('takes no list for whole that stops short of what has aired', () => {
+		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(10) })).toBe(10);
+		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(6) })).toBe(6);
+	});
+
+	it('takes no list for whole that stops short of the episode playing', () => {
+		expect(downloadTop({ ...nothing, rows: first(8), playing: 10 })).toBeNull();
+		expect(downloadTop({ ...nothing, rows: first(8), announced: 24, playing: 10 })).toBe(24);
+		expect(downloadTop({ ...nothing, rows: first(8), playing: 8 })).toBe(8);
+		// A recap after the last episode is within the list.
+		expect(downloadTop({ ...nothing, rows: first(8), playing: 8.5 })).toBe(8);
+	});
+
 	const count = fc.option(fc.integer({ min: 1, max: 40 }), { nil: null });
 	const known = fc.record({
 		playable: count,
 		rows: fc.option(fc.integer({ min: 0, max: 20 }).map(first), { nil: null }),
 		announced: count,
-		cap: count
+		cap: count,
+		playing: count
 	});
 
 	it('offers no episode past what aired, nor past what a source plays', () => {
@@ -45,6 +66,17 @@ describe('downloadTop', () => {
 				const top = downloadTop({ ...k, airing: aired(n) });
 				expect(top).not.toBeNull();
 				expect(top!).toBeLessThanOrEqual(Math.min(n, k.playable ?? n));
+			})
+		);
+	});
+
+	it('goes by a list alone only where that reaches every episode known to exist', () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				const airing = n === null ? null : aired(n);
+				const top = downloadTop({ ...k, playable: null, announced: null, airing });
+				if (n === null) expect(top === null || top >= (k.playing ?? 0)).toBe(true);
+				else expect(top).toBe(n);
 			})
 		);
 	});

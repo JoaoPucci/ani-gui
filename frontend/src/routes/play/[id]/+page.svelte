@@ -4368,7 +4368,8 @@
 			rows: kitsuPageCache.get(1) ?? null,
 			announced: detail?.episode_count ?? null,
 			cap: stripCap,
-			airing
+			airing,
+			playing: episodeNum
 		})
 	);
 	/** Whether the count the download dialog goes by can still move

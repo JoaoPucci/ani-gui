@@ -2205,7 +2205,8 @@
 			rows: kitsuPageCache.get(1) ?? null,
 			announced: detail?.episode_count ?? null,
 			cap: stripCap,
-			airing
+			airing,
+			playing: null
 		})
 	);
 	/** How the check of the show's episodes stands for the dialog, which

@@ -18,6 +18,8 @@ export interface KnownEpisodes {
 	/** How far the page draws its episodes ($lib/detail/episode-caps). */
 	cap: number | null;
 	airing: AiringStatus | null;
+	/** The episode playing, null on a page that plays none. */
+	playing: number | null;
 }
 
 /** The last episode to offer: the source's count, or where no check
