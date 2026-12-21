@@ -233,6 +233,27 @@ describe('download dialog — what the page reads late', () => {
 		expect(folder().value).toBe('/mine');
 	});
 
+	it.each([
+		['the default folder is read', () => (confirmProps.defaultDir = '/late')],
+		['the Settings name another quality', () => (confirmProps.quality = '720')]
+	])('keeps the folder the viewer typed when %s after it', async (_what, land) => {
+		confirmProps.defaultDir = '';
+		await openDialog(COUNT);
+		folder().value = '/mine';
+		folder().dispatchEvent(new Event('input', { bubbles: true }));
+		land();
+		await pause(50);
+		expect(folder().value).toBe('/mine');
+
+		// Opened again, the dialog names the folder the page hands it.
+		button(m.download_button_cancel())!.click();
+		await until(() => folder() === null, 'the dialog to close');
+		confirmProps.defaultDir = '/next';
+		confirmProps.open = true;
+		await until(() => folder() !== null, 'the dialog again');
+		expect(folder().value).toBe('/next');
+	});
+
 	it('keeps the Range the viewer chose when the default folder is read after it', async () => {
 		confirmProps.defaultDir = '';
 		await openDialog(COUNT);
@@ -270,8 +291,8 @@ describe('download dialog — what the page reads late', () => {
 
 describe('download dialog — why All is off', () => {
 	// All needs a count. While the check that may bring one is out, the
-	// dialog says it is checking; only a check that came back without one
-	// leaves All off for the show.
+	// dialog says it is checking; only once the check is in without one
+	// does it say All is off for the show.
 	it.each([
 		['the show page', false],
 		['the player', true]
