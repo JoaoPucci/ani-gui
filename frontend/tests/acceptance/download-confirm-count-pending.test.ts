@@ -6,7 +6,8 @@
 // backend opened it on, then lets go of it: From and To are empty and
 // take nothing, no total shows and Start download waits, since the count
 // the check brings could take that range back. Once the check is in
-// with the same count, Range asks for its opening range afresh.
+// with the same count, Range asks for its opening range afresh. All, off
+// while no count is known, says the dialog is checking until then.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -30,6 +31,8 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	confirmProps.open = true;
 	confirmProps.countPending = false;
+	confirmProps.availableEpisodes = COUNT;
+	confirmProps.defaultDir = '/dl';
 	asked = 0;
 	server.use(
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -75,28 +78,41 @@ const input = (label: string) =>
 const from = () => input(m.download_range_from_aria_label());
 const to = () => input(m.download_range_to_aria_label());
 
+/** The dialog mounted over `confirmProps`, for a show Kitsu announces
+ *  `announced` episodes of (null when it names no count). */
+async function openDialog(announced: number | null, showThisEpisode = false) {
+	dialog = mount(DownloadConfirm, {
+		target,
+		props: {
+			get open() {
+				return confirmProps.open;
+			},
+			set open(v: boolean) {
+				confirmProps.open = v;
+			},
+			args: { ...args, episode_count: announced ?? undefined },
+			get defaultDir() {
+				return confirmProps.defaultDir;
+			},
+			get availableEpisodes() {
+				return confirmProps.availableEpisodes;
+			},
+			showThisEpisode,
+			get countPending() {
+				return confirmProps.countPending;
+			},
+			onClose: () => (confirmProps.open = false)
+		}
+	});
+	await until(() => button(m.download_mode_range()) !== null, 'the dialog');
+}
+
+/** What All's tooltip says, or null while it has none. */
+const allTip = () => target.querySelector('[role="tooltip"]')?.textContent?.trim() ?? null;
+
 describe('download dialog — Range when the episodes offered are checked again', () => {
 	it('lets go of its range while the check is out, and asks afresh once it is in', async () => {
-		dialog = mount(DownloadConfirm, {
-			target,
-			props: {
-				get open() {
-					return confirmProps.open;
-				},
-				set open(v: boolean) {
-					confirmProps.open = v;
-				},
-				args,
-				defaultDir: '/dl',
-				availableEpisodes: COUNT,
-				showThisEpisode: false,
-				get countPending() {
-					return confirmProps.countPending;
-				},
-				onClose: () => (confirmProps.open = false)
-			}
-		});
-		await until(() => button(m.download_mode_range()) !== null, 'the dialog');
+		await openDialog(COUNT);
 		button(m.download_mode_range())!.click();
 		await until(() => to()?.value === String(COUNT), 'the opening range');
 		expect(from().value).toBe('1');
@@ -119,5 +135,37 @@ describe('download dialog — Range when the episodes offered are checked again'
 		expect(from().value).toBe('1');
 		expect(from().disabled).toBe(false);
 		expect(button(m.download_button_confirm())!.disabled).toBe(false);
+	});
+});
+
+describe('download dialog — why All is off', () => {
+	// All needs a count. While the check that may bring one is out, the
+	// dialog says it is checking; only a check that came back without one
+	// leaves All off for the show.
+	it.each([
+		['the show page', false],
+		['the player', true]
+	])('says it is checking while the check is out, on %s', async (_page, showThisEpisode) => {
+		confirmProps.availableEpisodes = null;
+		confirmProps.countPending = true;
+		await openDialog(null, showThisEpisode);
+		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('true');
+		expect(allTip()).toBe(m.download_range_checking());
+
+		confirmProps.countPending = false;
+		await until(() => allTip() !== m.download_range_checking(), 'the check to be in');
+		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('true');
+		expect(allTip()).toBe(m.download_disabled_all_tooltip());
+	});
+
+	it('has no tooltip once the check brings a count', async () => {
+		confirmProps.availableEpisodes = null;
+		confirmProps.countPending = true;
+		await openDialog(null);
+		expect(allTip()).toBe(m.download_range_checking());
+		confirmProps.availableEpisodes = COUNT;
+		confirmProps.countPending = false;
+		await until(() => allTip() === null, 'the tooltip to go');
+		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('false');
 	});
 });
