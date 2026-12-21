@@ -41,6 +41,16 @@ describe('countStillOut', () => {
 			})
 		);
 	});
+
+	it('is over once a read of the list failed, though none ever landed', () => {
+		// The player's strip: a page turned while its first read was out,
+		// which then failed.
+		const never = { landed: false, failed: true, loading: false };
+		expect(countStillOut({ settled: true, count: null, list: never })).toBe(false);
+		expect(countStillOut({ settled: true, count: null, list: { ...never, loading: true } })).toBe(
+			true
+		);
+	});
 });
 
 describe('namesNothingYet', () => {

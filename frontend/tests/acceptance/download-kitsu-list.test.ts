@@ -1,0 +1,291 @@
+// Acceptance: the count the download dialog goes by when the check of the
+// show's episodes brings none.
+//
+// Kitsu's list counts a show then, when the list is known to be whole: it
+// ends within a page of the show page's grid. The player's dialog went by
+// the announced total alone, and said it could not check a show that has
+// none, for a list its own episode strip had read. Both pages now go by
+// one rule, and offer the same.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount, flushSync } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams, setUrl } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { forgetNavigationListeners } from './navigation';
+import { m } from '../../src/lib/paraglide/messages';
+import { fakeSteps } from '../../src/test/steps-fake';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+vi.mock('$lib/account/push-watched', () => ({
+	syncWatchedToTrackers: vi.fn(async () => {})
+}));
+
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import PlayPage from '../../src/routes/play/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+
+import type {
+	AiringStatus,
+	Config,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode,
+	SkipInterval
+} from '../../src/lib/api';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import { errorAnswer } from '../answers';
+
+const KITSU_ID = '7394';
+const TITLE = 'Listed Show';
+/** A page of Kitsu's list. */
+const KITSU_PAGE = 20;
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	window.localStorage.clear();
+	forgetNavigationListeners();
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
+});
+
+/** The video sources' rollout switch in the state `on` names. */
+function switchState(on: boolean) {
+	factsSeen(`kitsu-list-${on}-before`);
+	factsSeen(`kitsu-list-${on}`);
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${document.body.textContent}`);
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The backend of a show whose check fails: Kitsu announces `announced`
+ *  episodes and lists `listed`, whose read waits for `list`. With `aired`
+ *  the show is still airing, and that many are out. */
+function serve(show: {
+	announced: number | null;
+	listed: number;
+	aired?: number;
+	list?: () => Promise<ReturnType<typeof errorAnswer> | void>;
+}) {
+	const { announced, listed, aired = null, list = async () => {} } = show;
+	const seen = { listReads: 0 };
+	const row = (n: number): KitsuEpisode => ({
+		id: `ep-${n}`,
+		number: n,
+		relative_number: n,
+		canonical_title: `Episode ${n}`,
+		synopsis: null,
+		thumbnail: null,
+		length: 24,
+		airdate: aired !== null && n > aired ? '2099-01-01' : '2019-01-01',
+		season_number: null
+	});
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, TITLE, 12),
+				episode_count: announced,
+				status: aired === null ? 'finished' : 'current'
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/airing/:id`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired,
+				next_episode: null,
+				next_airing_at: null,
+				upcoming: []
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
+			seen.listReads += 1;
+			const failed = await list();
+			if (failed) return failed;
+			const n = Number(new URL(request.url).searchParams.get('page') ?? '1');
+			const all = Array.from({ length: listed }, (_, i) => row(i + 1));
+			return HttpResponse.json<KitsuEpisode[]>(all.slice((n - 1) * KITSU_PAGE, n * KITSU_PAGE));
+		}),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>(null)
+		),
+		http.post(`${API_BASE}/api/availability`, () => errorAnswer(503)),
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		}),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
+	);
+	return seen;
+}
+
+const words = (el: Element | null | undefined) =>
+	(el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const dialog = () =>
+	document.querySelector<HTMLElement>('[role="dialog"][aria-labelledby="dl-confirm-title"]');
+const dialogButton = (label: string) =>
+	Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((b) =>
+		words(b).includes(label)
+	)!;
+const allTip = () => {
+	const tip = dialog()?.querySelector('[role="tooltip"]');
+	return tip ? words(tip) : null;
+};
+const allCount = () => words(dialogButton(m.download_mode_all()).querySelector('.dl-mode-num'));
+
+/** The show page's dialog open. */
+async function openOnShowPage() {
+	setUrl(`/anime/${KITSU_ID}`);
+	app = mount(DetailPage, { target });
+	const download = () =>
+		Array.from(target.querySelectorAll<HTMLButtonElement>('button.btn-outline')).find((b) =>
+			words(b).includes(m.detail_download_button())
+		);
+	await until(() => download()?.disabled === false, 'Download offered');
+	download()!.click();
+	await until(() => dialog() !== null, 'the download dialog');
+}
+
+/** The player's dialog open, on `episode`. */
+async function openOnPlayer(episode = '3') {
+	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode, kind: 'mp4' });
+	app = mount(PlayPage, { target });
+	const more = () =>
+		target.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`);
+	await until(() => words(target).includes(TITLE) && more() !== null, 'the player');
+	await until(() => {
+		if (dialog() !== null) return true;
+		more()!.click();
+		flushSync();
+		const item = Array.from(
+			target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')
+		).find((b) => words(b).includes(m.play_controls_menu_download()));
+		if (item && !item.disabled) item.click();
+		flushSync();
+		return dialog() !== null;
+	}, 'the download dialog');
+}
+
+const pages = [
+	['the show page', () => openOnShowPage()],
+	['the player', () => openOnPlayer()]
+] as const;
+
+for (const on of [false, true]) {
+	describe(`the download dialog after a check that failed, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		describe.each(pages)('on %s', (_page, open) => {
+			it.each([
+				[null, 4, 4],
+				[null, 8, 8],
+				[null, 11, 11],
+				[5, 8, 8],
+				[24, 12, 24]
+			])('with %s announced and %d listed, offers %d', async (announced, listed, offered) => {
+				serve({ announced, listed });
+				await open();
+				await until(() => allCount() === String(offered), `All ${offered}`);
+				await pause(50);
+				expect(allCount()).toBe(String(offered));
+				expect(allTip()).toBeNull();
+			});
+
+			it('says it could not check a show whose list may go on', async () => {
+				serve({ announced: null, listed: 12 });
+				await open();
+				await until(() => allTip() === m.download_range_unchecked(), 'the check to be over');
+				await pause(50);
+				expect(allTip()).toBe(m.download_range_unchecked());
+			});
+
+			it('offers no listed episode that has not aired', async () => {
+				serve({ announced: null, listed: 8, aired: 6 });
+				await open();
+				await until(() => allCount() === '6', 'All 6');
+				await pause(50);
+				expect(allCount()).toBe('6');
+			});
+
+			it('is checking while the list is read, then goes by it', async () => {
+				let land!: () => void;
+				const landed = new Promise<void>((r) => (land = r));
+				serve({ announced: null, listed: 8, list: () => landed });
+				await open();
+				await pause(100);
+				expect(allTip()).toBe(m.download_range_checking());
+				land();
+				await until(() => allCount() === '8', 'All 8');
+			});
+
+			it('says it could not check once the list failed too', async () => {
+				let fail!: () => void;
+				const failed = new Promise<void>((r) => (fail = r));
+				serve({
+					announced: null,
+					listed: 8,
+					list: async () => {
+						await failed;
+						return errorAnswer(502);
+					}
+				});
+				await open();
+				await pause(100);
+				expect(allTip()).toBe(m.download_range_checking());
+				fail();
+				await until(() => allTip() !== m.download_range_checking(), 'the list to have failed');
+				expect(allTip()).toBe(m.download_range_unchecked());
+			});
+		});
+
+		it('goes by the list in the player on a later page of its strip, and reads nothing for it', async () => {
+			// Five to a page of the strip: episode 7 is on its second.
+			const seen = serve({ announced: null, listed: 8 });
+			await openOnPlayer('7');
+			await until(() => allCount() === '8', 'All 8');
+			expect(seen.listReads).toBe(1);
+		});
+	});
+}
