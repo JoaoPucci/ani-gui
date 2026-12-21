@@ -98,9 +98,9 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 
 /** The backend of a show Kitsu names no count of, whose check, held
  *  until `release`, brings `count`. With `lateDub` the Settings, held
- *  until `releaseSettings`, name the dub: the subtitles' check answers at
- *  once, and the dub's is the one held. */
-function serve(on: boolean, count: number | null, lateDub = false) {
+ *  until `releaseSettings`, name the dub: the subtitles' check answers
+ *  `subCount` at once, and the dub's is the one held. */
+function serve(on: boolean, count: number | null, lateDub = false, subCount = count) {
 	let releaseSettings!: () => void;
 	const settingsHeld = new Promise<void>((r) => (releaseSettings = r));
 	let release!: () => void;
@@ -125,20 +125,21 @@ function serve(on: boolean, count: number | null, lateDub = false) {
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const { mode } = (await request.json()) as { mode?: string };
 			if (!lateDub || mode === 'dub') await held;
+			const answered = lateDub && mode !== 'dub' ? subCount : count;
 			const released = availabilityAnswer({
 				available: true,
-				episode_count: count,
+				episode_count: answered,
 				extra_episodes: [],
 				episode_count_approximate: false
 			});
 			if (!on) return HttpResponse.json<AvailabilityResponse | ShowOffer>(released);
 			return HttpResponse.json<AvailabilityResponse | ShowOffer>({
 				...released,
-				known_upto: count ?? 0,
+				known_upto: answered ?? 0,
 				also_playable: [],
 				withheld: [],
 				pending: false,
-				revision: `r${count}`
+				revision: `r${answered}`
 			});
 		}),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -276,6 +277,22 @@ for (const on of [false, true]) {
 			expect(words(dialog()!.querySelector('.dl-eyebrow-value'))).toBe(
 				m.download_eyebrow_value_all({ count: 24 })
 			);
+		});
+
+		it('starts no download of All once the check is in without a count', async () => {
+			// The dialog points to Range then. All has no last episode to
+			// name, and sent the episodes up to the one playing.
+			const show = serve(on, null, true, 24);
+			await openDownload();
+			await until(() => allTip() === null, 'All to be offered');
+			dialogButton(m.download_mode_all()).click();
+			flushSync();
+			show.releaseSettings();
+			await until(() => confirm().getAttribute('aria-busy') === 'true', "the dub's check");
+			show.release();
+			await until(() => words(dialog()).includes(m.download_hint_all_unknown()), 'the check');
+			expect(confirm().disabled).toBe(true);
+			expect(confirm().getAttribute('aria-busy')).toBeNull();
 		});
 
 		it('says how many it can take once the check is in without a count', async () => {
