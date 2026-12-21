@@ -71,6 +71,11 @@
 	const hasGap = $derived(
 		availableEpisodes != null && announcedEpisode != null && availableEpisodes < announcedEpisode
 	);
+	// Why All is off, while no count is known: the check that may bring
+	// one is still out, or it brought none.
+	const allOffWhy = $derived(
+		countPending ? m.download_range_checking() : m.download_disabled_all_tooltip()
+	);
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a
 	// stray "200" in the To input can't kick off a runaway loop.
@@ -358,9 +363,7 @@
 								{/if}
 							</button>
 							{#if !maxEpisode}
-								<span class="dl-tip" role="tooltip">
-									{m.download_disabled_all_tooltip()}
-								</span>
+								<span class="dl-tip" role="tooltip">{allOffWhy}</span>
 							{/if}
 						</span>
 					{:else}
@@ -384,9 +387,7 @@
 								{/if}
 							</button>
 							{#if !maxEpisode}
-								<span class="dl-tip" role="tooltip">
-									{m.download_disabled_all_tooltip()}
-								</span>
+								<span class="dl-tip" role="tooltip">{allOffWhy}</span>
 							{/if}
 						</span>
 						<button
