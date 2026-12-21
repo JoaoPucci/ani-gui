@@ -4328,15 +4328,18 @@
 	const downloadArgs = $derived(
 		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
 	);
-	// The video playing as the dialog opened, and its audio: named as one
-	// when it holds several episodes ($lib/play/playing-unit).
-	let downloadPlaying = $state<{ range: string | null; audio: 'sub' | 'dub'; episode: number }>({
-		range: null,
-		audio: 'sub',
-		episode: 1
-	});
+	// The video playing as the dialog opened: its episodes, named as one
+	// when it holds several ($lib/play/playing-unit), and whether it fell
+	// back to the subtitles. One that did not plays in the show's audio,
+	// which the page may learn from its Settings after the dialog opened.
+	let downloadPlaying = $state({ range: null as string | null, subbed: false, episode: 1 });
 	const downloadRange = $derived(
-		thisFileRange({ playing: downloadPlaying, audio, episode: downloadPlaying.episode, offered })
+		thisFileRange({
+			playing: { range: downloadPlaying.range, audio: downloadPlaying.subbed ? 'sub' : audio },
+			audio,
+			episode: downloadPlaying.episode,
+			offered
+		})
 	);
 	/** How the check of the show's episodes stands for the dialog, which
 	 *  waits on it for a bound ($lib/download/count-wait). */
@@ -4370,7 +4373,11 @@
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || !downloadOpen) return;
-		downloadPlaying = { range: unitLabel, audio: playingAudio, episode: episodeNum };
+		downloadPlaying = {
+			range: unitLabel,
+			subbed: subbedOf(page.url.searchParams),
+			episode: episodeNum
+		};
 		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
