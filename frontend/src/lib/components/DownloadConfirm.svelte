@@ -28,11 +28,10 @@
 		open: boolean;
 		args: DownloadArgs | null;
 		defaultDir: string;
-		/** Overrides args.episode_count for the "All" + Range upper
-		 *  bound when Kitsu has indexed fewer episodes than the show
-		 *  announces (e.g. currently-airing seasons: episode_count=19
-		 *  but only 5 aired). Detail page passes its
-		 *  knownAvailableEpisodes; otherwise null. */
+		/** The last episode the page offers ($lib/download/download-top),
+		 *  which overrides args.episode_count for "All" and Range's upper
+		 *  bound: a season on air has fewer out than it announces. Null when
+		 *  nothing but the announced total counts the show. */
 		availableEpisodes?: number | null;
 		/** Whether to offer the "This episode" segment. The /play page
 		 *  passes true (the playing episode is the obvious default);

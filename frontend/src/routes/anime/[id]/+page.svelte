@@ -837,13 +837,10 @@
 		}
 		return out;
 	});
-	// Number of episodes Kitsu actually indexed for this show. When the
-	// user is on page 1 and Kitsu returned fewer than UI_PAGE_SIZE,
-	// that's the entire dataset — Kitsu doesn't have more. Different
-	// from `detail.episode_count` (the announced total), which can be
-	// higher than what Kitsu has actually listed for currently-airing
-	// or partially-cataloged seasons (e.g. Re:Zero S4 says 19 but only
-	// 5 are indexed).
+	// Number of episodes Kitsu lists for this show, when the grid is on
+	// its first page and the list is known to end there
+	// ($lib/detail/listed-episodes). Different from
+	// `detail.episode_count` (the announced total).
 	const knownAvailableEpisodes = $derived(
 		listedEpisodes({ rows: episodesPage === 1 ? rawWindowed : null, cap: stripCap })
 	);
