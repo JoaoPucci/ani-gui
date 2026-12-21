@@ -24,7 +24,8 @@ const list = (listed: number[], pages: number[], more: Partial<PagerList> = {}):
 /** Opens page `page` of the grid as the show page does: its own pages of
  *  the list, the ones beside it, then those past them. */
 function opened(listed: number[], page: number, more: Partial<PagerList> = {}) {
-	const own = [page, page + 1, page - 1].flatMap((p) => kitsuPagesForUiPage(p, GRID, KITSU));
+	const { pageSize: grid = GRID } = more;
+	const own = [page, page + 1, page - 1].flatMap((p) => kitsuPagesForUiPage(p, grid, KITSU));
 	const read = new Map(own.map((p) => [p, pageOfList(listed, p)]));
 	const now = () => ({ ...list([], [], more), read });
 	const asked: number[] = [];
@@ -33,7 +34,7 @@ function opened(listed: number[], page: number, more: Partial<PagerList> = {}) {
 		asked.push(p);
 		read.set(p, pageOfList(listed, p));
 	}
-	return { asked, drawn: wholeNumbers(rowsMissed(read, [], page, GRID)) };
+	return { asked, drawn: wholeNumbers(rowsMissed(read, [], page, grid)) };
 }
 
 describe('the page after a count', () => {
@@ -122,6 +123,8 @@ describe('the pages behind a gap', () => {
 	});
 });
 
+// The show page's grid and the player's strip.
+const size = fc.constantFrom(GRID, 5);
 // A list in order with gaps, from anywhere.
 const gappy = fc
 	.array(fc.tuple(fc.integer({ min: 0, max: 400 }), fc.integer({ min: 1, max: 90 })), {
@@ -140,10 +143,10 @@ const gappy = fc
 describe('a page opened straight (properties)', () => {
 	it('has every episode listed on it, in eight reads at most', () => {
 		fc.assert(
-			fc.property(gappy, fc.nat(), (listed, pick) => {
-				const page = Math.ceil(listed[pick % listed.length] / GRID);
-				const { asked, drawn } = opened(listed, page);
-				expect(drawn).toEqual(listed.filter((n) => Math.ceil(n / GRID) === page));
+			fc.property(gappy, fc.nat(), size, (listed, pick, grid) => {
+				const page = Math.ceil(listed[pick % listed.length] / grid);
+				const { asked, drawn } = opened(listed, page, { pageSize: grid });
+				expect(drawn).toEqual(listed.filter((n) => Math.ceil(n / grid) === page));
 				expect(asked.length).toBeLessThanOrEqual(MOST_READS);
 			})
 		);
@@ -155,12 +158,17 @@ describe('a page opened straight (properties)', () => {
 				fc.integer({ min: 1, max: 1500 }),
 				fc.nat(),
 				fc.option(fc.integer({ min: 0, max: 80 }), { nil: null }),
-				(length, pick, ahead) => {
+				size,
+				(length, pick, ahead, grid) => {
 					const cap = ahead === null ? null : length + ahead;
-					const page = 1 + (pick % Math.ceil((cap ?? length) / GRID));
-					const { asked } = opened(seq(1, length), page, { cap });
-					// But the one after a count that ends where a page of it does.
-					const after = cap !== null && page === Math.ceil(cap / GRID) && page % 5 === 0;
+					const page = 1 + (pick % Math.ceil((cap ?? length) / grid));
+					const { asked } = opened(seq(1, length), page, { cap, pageSize: grid });
+					// But the one after a count that ends where a page of it does, all listed.
+					const after =
+						cap !== null &&
+						page === Math.ceil(cap / grid) &&
+						length >= page * grid &&
+						(page * grid) % KITSU === 0;
 					expect(asked.length).toBeLessThanOrEqual(after ? 1 : 0);
 				}
 			)

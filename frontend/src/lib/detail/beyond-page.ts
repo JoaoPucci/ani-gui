@@ -26,12 +26,16 @@ export function pageBeyond(list: PagerList, page: number): number | null {
 	return pageBehind(list, page) ?? pageAfterCount(list, page);
 }
 
-/** The one after the count, on the grid's last page. */
+/** The one after the count, on the grid's last page, where the list goes
+ *  to the end of that page as far as it was read. */
 function pageAfterCount(list: PagerList, page: number): number | null {
 	const end = page * list.pageSize;
 	const at = end / list.kitsuPageSize;
-	const ends = Number.isInteger(at) && !!list.read.get(at)?.length && !list.read.has(at + 1);
-	if (!list.cap || !ends || episodePages(list) !== page) return null;
+	const rows = list.read.get(at);
+	if (!rows || list.read.has(at + 1) || episodePages(list) !== page) return null;
+	// One that ends short of the grid's page, with room left, is the last.
+	const full = rows.length === list.kitsuPageSize || (wholeNumbers(rows).at(-1) ?? 0) >= end;
+	if (!full) return null;
 	const out = lastOut(list);
 	return out > end && !readPast(list, out) && lastListedOut(list) > 0 ? at + 1 : null;
 }

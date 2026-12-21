@@ -11,10 +11,18 @@
  * $lib/detail/beyond-page says what is read past them.
  */
 
-import { lastListedOut, lastOut, readPast, readToEnd, short, type PagerList } from './listed-reach';
+import {
+	lastKnown,
+	lastListedOut,
+	lastOut,
+	readPast,
+	readToEnd,
+	short,
+	type PagerList
+} from './listed-reach';
 import { gapOver, nothingOn, pageOf } from './listed-rows';
 
-export { lastListedOut, type PagerList };
+export { lastKnown, lastListedOut, type PagerList };
 
 /** The last page known to have an episode on it. */
 export function lastPageKnown(list: PagerList): number {

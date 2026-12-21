@@ -106,7 +106,7 @@
 		episodePages,
 		followPage,
 		jumpPage,
-		lastListedOut,
+		lastKnown,
 		pageAfter,
 		pageBefore,
 		type PagerList
@@ -889,13 +889,11 @@
 	// The last episode the page knows of, by the count or by the list. The
 	// announced total is not named once either goes past it: how far the
 	// list goes is known only as it is read.
-	const lastKnown = $derived(Math.max(stripCap ?? 0, lastListedOut(pagerList)));
+	const lastSeen = $derived(lastKnown(pagerList));
 	const namedTotal = $derived(
-		detail?.episode_count && lastKnown <= detail.episode_count ? detail.episode_count : null
+		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
 	);
-	const jumpMax = $derived(
-		detail?.episode_count ? Math.max(detail.episode_count, lastKnown) : 9999
-	);
+	const jumpMax = $derived(detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : 9999);
 	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
 	const pagerThere = $derived(pageFull || nextPage !== null || episodesPage > 1);
