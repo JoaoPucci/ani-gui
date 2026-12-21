@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import type { AiringStatus } from '$lib/api';
-import { airingAsked, clickCap, clickMode, letGo, stepsCapOf } from './resume-asks';
+import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
+import {
+	airingAsked,
+	clickCap,
+	clickCount,
+	clickMode,
+	letGo,
+	playArgs,
+	stepsCapOf
+} from './resume-asks';
 
 const audio = fc.constantFrom<'sub' | 'dub'>('sub', 'dub');
 
@@ -39,6 +47,53 @@ describe('stepsCapOf', () => {
 				expect(stepsCapOf(undefined, 'k1', cap)).toBe(cap);
 			})
 		);
+	});
+});
+
+describe('clickCount', () => {
+	const card = (count: number | null, approximate = false) => ({
+		getPlayableCount: () => count,
+		isPlayableCountApproximate: () => approximate
+	});
+	const found = async () => ({ count: 24, approximate: false });
+
+	it("goes by the card's exact count, looking up nothing", async () => {
+		const fetch = vi.fn(found);
+		expect(await clickCount(card(12), 'r1', fetch)).toEqual({ count: 12, approximate: false });
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it('looks one up when the card has none, or an approximate one', async () => {
+		expect((await clickCount(card(null), 'r1', found)).count).toBe(24);
+		expect((await clickCount(card(12, true), 'r1', found)).count).toBe(24);
+	});
+
+	it("goes by the card's count as it is after a lookup that failed", async () => {
+		let count: number | null = null;
+		const deps = { getPlayableCount: () => count };
+		const failing = async () => {
+			count = 13;
+			throw new Error('down');
+		};
+		expect(await clickCount(deps, 'r1', failing)).toEqual({ count: 13, approximate: false });
+	});
+});
+
+describe('playArgs', () => {
+	const play = {
+		match: { id: '7' } as KitsuAnimeRef,
+		title: 'T',
+		episode: 2,
+		mode: 'sub' as const
+	};
+
+	it("names a guess's row, and any other play's line", () => {
+		expect(playArgs({ ...play, guess: true }, 'l:1')).toEqual({ ...play, guess: true, row: 'l:1' });
+		expect(playArgs({ ...play, guess: false }, 'l:1')).toEqual({
+			...play,
+			guess: false,
+			cardRow: 'l:1'
+		});
 	});
 });
 

@@ -32,15 +32,13 @@
  *   (gaveUp), and settings that answer later do not revive it.
  */
 
-import { airingAsked, clickCap, clickMode, letGo } from './resume-asks';
+import { airingAsked, clickCap, clickCount, clickMode, letGo, playArgs } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { resolveResumeCount } from './resume-episode';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
 import { settledRow } from './settled-row';
-import { guessRow } from '$lib/play/play-origin';
 import { copyAsked } from './copy-asked';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
@@ -325,20 +323,9 @@ async function resume(
 	// read is unknown, which gates nothing.
 	const airingIn = airingAsked(deps.airingFor, match);
 	const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-	const resolved = await resolveResumeCount(
-		deps.getPlayableCount(entry.id),
-		() => deps.fetchInteractiveCount(match, mode, own),
-		// Re-read rather than reuse the snapshot above: the
-		// background probe can publish a cap while the interactive
-		// lookup is in flight, and any cap beats falling back to
-		// Kitsu's optimistic count if the lookup fails.
-		() => ({
-			count: deps.getPlayableCount(entry.id),
-			approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false
-		}),
-		deps.isPlayableCountApproximate?.(entry.id) ?? false
+	const { count, approximate } = await clickCount(deps, entry.id, () =>
+		deps.fetchInteractiveCount(match, mode, own)
 	);
-	const { count, approximate } = resolved;
 	// The row as it reads now: the lookup that settled the cap pays
 	// for the listing that puts its numbering right, and the card
 	// read it before. A position kept under what it read as moves.
@@ -387,12 +374,7 @@ async function resume(
 	// told so, unless they moved on meanwhile.
 	if (episode === undefined) return letGo(deps, stillHere);
 
-	const row = guessRow(guess, line);
-	const args: ResumePlayArgs = { match, title, episode, mode, guess };
-	if (row) args.row = row;
-	// No guess: the card's line, so a correction that lands before the
-	// play is recorded keeps its show.
-	else args.cardRow = line;
+	const args = playArgs({ match, title, episode, mode, guess }, line);
 	// The viewer moved on while the click was still settling what to
 	// play: no play has begun, so none is resolved, started or
 	// recorded.

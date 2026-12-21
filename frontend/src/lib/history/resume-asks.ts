@@ -1,14 +1,17 @@
 /**
- * Two answers a Continue click asks before it plays
- * ($lib/history/start-resume): the audio it plays in, and the cap its
- * steps are asked with — stopped at the show's aired count, which it
- * asks for once its settings are in; and how it lets go when its steps
- * cannot be had.
+ * What a Continue click asks before it plays
+ * ($lib/history/start-resume): the audio it plays in, the count it goes
+ * by, and the cap its steps are asked with — stopped at the show's
+ * aired count, which it asks for once its settings are in; what it asks
+ * its play with; and how it lets go when its steps cannot be had. Split
+ * from the click for the per-file complexity bar.
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
 import { resumeCap } from '$lib/detail/episode-caps';
-import type { StartResumeDeps } from './start-resume';
+import { guessRow } from '$lib/play/play-origin';
+import { resolveResumeCount } from './resume-episode';
+import type { ResumePlayArgs, StartResumeDeps } from './start-resume';
 
 /** The audio the click plays in: the one the viewer took for it (the
  *  subtitles, for an episode with no dub), else the show's own through
@@ -31,6 +34,34 @@ export function stepsCapOf(
 	cap: number | null
 ): number | null {
 	return stepsCap ? stepsCap(kitsuId, cap) : cap;
+}
+
+/** The count the click goes by for the row `row`: the card's, when it is
+ *  exact, else the one `fetch` looks up ($lib/history/resume-episode). */
+export function clickCount(
+	deps: Pick<StartResumeDeps, 'getPlayableCount' | 'isPlayableCountApproximate'>,
+	row: string,
+	fetch: () => Promise<{ count: number | null; approximate: boolean }>
+): Promise<{ count: number | null; approximate: boolean }> {
+	const approximate = () => deps.isPlayableCountApproximate?.(row) ?? false;
+	return resolveResumeCount(
+		deps.getPlayableCount(row),
+		fetch,
+		// Re-read rather than reuse the snapshot above: the
+		// background probe can publish a cap while the interactive
+		// lookup is in flight, and any cap beats falling back to
+		// Kitsu's optimistic count if the lookup fails.
+		() => ({ count: deps.getPlayableCount(row), approximate: approximate() }),
+		approximate()
+	);
+}
+
+/** What the play of `line` is asked with: a guess names its row. No
+ *  guess names the card's line, so a correction that lands before the
+ *  play is recorded keeps its show. */
+export function playArgs(play: ResumePlayArgs & { guess: boolean }, line: string): ResumePlayArgs {
+	const row = guessRow(play.guess, line);
+	return row ? { ...play, row } : { ...play, cardRow: line };
 }
 
 /** The show's airing, asked through `airingFor` once the click's

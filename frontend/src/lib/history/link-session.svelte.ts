@@ -146,9 +146,9 @@ export class LinkSession extends LinkPicker {
 	 *  `opened` is called as the picker opens, or as the opening is given
 	 *  up: a press that waits for the picker waits no longer, though the
 	 *  candidates are still to come. */
-	async start(episode?: number | null, opened: () => void = () => {}): Promise<void> {
+	async start(episode?: number | null, opened?: () => void): Promise<void> {
 		const offer = this.offer;
-		if (!offer) return opened();
+		if (!offer) return opened?.();
 		// Handed no episode (`undefined`), where the row's Continue goes is
 		// asked again in the audio and copy the surface plays as the
 		// picker opens (OfferEpisode.reasked): with its answer in hand the
@@ -166,7 +166,7 @@ export class LinkSession extends LinkPicker {
 			this.shownEpisode = shownFrom(episode);
 			this.open = true;
 		} finally {
-			opened();
+			opened?.();
 		}
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be
