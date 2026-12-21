@@ -288,9 +288,9 @@
 	 * The audio mode the re-ask asks about. The provider catalogues sub and
 	 * dub separately and dub lags, so this is part of the question
 	 * rather than a detail of it: the probe sends it, and the context
-	 * the answer is checked against is keyed on it. Settings land after
-	 * the page does, so a click in that gap asks with the fallback and
-	 * the real mode can arrive while the answer is out.
+	 * the answer is checked against is keyed on it: the audio can change
+	 * while the answer is out. A click made before the settings are in
+	 * waits for them rather than ask with the fallback.
 	 */
 	const capGateMode = (): 'sub' | 'dub' => audio;
 	/**
@@ -753,7 +753,8 @@
 	// 5 are indexed).
 	const knownAvailableEpisodes = $derived.by(() => {
 		if (episodesPage !== 1) return null;
-		if (!episodes) return null;
+		// A page that could not be read says nothing of how many there are.
+		if (!episodes || episodesError !== null) return null;
 		const whole = wholeEpisodeCount(episodes);
 		if (whole < UI_PAGE_SIZE) return whole;
 		return null;
@@ -1054,10 +1055,14 @@
 	// A resolve of the resume episode that records no watch.
 	// `showId` is the show the row was read for, which the play cache
 	// is keyed and cleared by.
-	function warmResume(ep: number, showId: string) {
+	async function warmResume(ep: number, showId: string) {
+		// In the audio Play goes on in, which can be Settings' to say: with
+		// no answer in time nothing is warmed, and Play says so itself.
+		const wait = chosenAudio === undefined ? settingsPress.wait() : null;
+		if (wait && (await wait) !== 'in') return;
 		const d = detail;
 		const title = playTitle();
-		if (!d || !title) return Promise.resolve();
+		if (!d || !title) return;
 		const mode = audio;
 		// The version a click on the row would play: its warm puts that
 		// copy's numbering right and keeps its stream under the key the
@@ -1295,6 +1300,8 @@
 		episodesLoading = false;
 		similar = null;
 		error = null;
+		// The dialog is about the show left.
+		downloadModalOpen = false;
 		availabilityRow = null;
 		availabilityResolved = false;
 		warmListed = null;
@@ -1907,7 +1914,9 @@
 	async function playPressed() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeKnown.refreshing() && !(await resumeRowSettled())) return;
-		if (nothingAiredYet || airingIsPending) return;
+		// The listing the wait brought can say the source has no such show
+		// in this audio: the notice has replaced Play.
+		if (nothingAiredYet || airingIsPending || availability === false) return;
 		void startPlay(defaultEpisode());
 	}
 	// Download flow — opens DownloadConfirm modal. The dialog lets the
@@ -1929,6 +1938,14 @@
 			{ settings: settingsPress, listingOut: () => !availabilityResolved, claim: claimVisit },
 			counted
 		);
+	// Settings that land under the dialog can turn the audio to one the
+	// source does not have the show in: the notice replaces Download, and
+	// the dialog goes with it.
+	$effect(() => {
+		if (availability === false) downloadModalOpen = false;
+	});
+	// Download, drawn anew when the listing is looked up again.
+	let downloadButton = $state<HTMLButtonElement | null>(null);
 	let downloadDefaultDir = $state('');
 	void pageReads
 		.keep(downloadDefaultDirApi({ signal: pageReads.signal }))
@@ -2164,6 +2181,7 @@
 								<button
 									type="button"
 									class="btn btn-outline"
+									bind:this={downloadButton}
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
 									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
@@ -2773,6 +2791,7 @@
 	availableEpisodes={airedCap(minCap(knownAvailableEpisodes, playableEpisodeCount), airing)}
 	showThisEpisode={false}
 	waitToStart={downloadWait}
+	returnFocus={() => downloadButton}
 	onClose={() => (downloadModalOpen = false)}
 />
 

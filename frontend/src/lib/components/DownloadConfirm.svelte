@@ -38,13 +38,17 @@
 		 *  passes true (the playing episode is the obvious default);
 		 *  the detail page passes false — there's no current episode
 		 *  there, so Range with equal start/end covers the single-ep
-		 *  case. When false, default mode is "range". */
+		 *  case. When false it opens on All, or on Range while no
+		 *  count is known. */
 		showThisEpisode?: boolean;
 		/** What a press of Start download waits for, null when nothing is
-		 *  out ($lib/download/start-wait). `counted` says the press names
-		 *  its last episode by the listing. `args` and `availableEpisodes`
-		 *  are read once it is in. */
+		 *  out ($lib/download/start-wait). `counted` says the press goes by
+		 *  the listing. `args` and `availableEpisodes` are read once it is
+		 *  in. */
 		waitToStart?: (counted: boolean) => Promise<SettingsWait> | null;
+		/** What takes focus as the dialog closes when what opened it is no
+		 *  longer on the page. */
+		returnFocus?: () => HTMLElement | null;
 		onClose: () => void;
 	}
 	let {
@@ -54,6 +58,7 @@
 		availableEpisodes = null,
 		showThisEpisode = true,
 		waitToStart,
+		returnFocus,
 		onClose
 	}: Props = $props();
 
@@ -101,6 +106,8 @@
 		// the last episode of a 13-episode show). Pressed again while
 		// already in Range, the inputs keep what they hold.
 		if (pressed === 'range' && mode !== 'range') fillRange();
+		// Another choice gives up a range typed before it.
+		if (pressed !== 'range') rangeTyped = false;
 		mode = pressed;
 	}
 	function fillRange() {
@@ -155,6 +162,15 @@
 		untrack(() => {
 			if (open && mode === 'range' && !rangeTyped) fillRange();
 		});
+	});
+
+	// The modal hands focus back to what opened it as it goes; what was
+	// drawn anew meanwhile left it on nothing.
+	let wasOpen = false;
+	$effect(() => {
+		const closed = wasOpen && !open;
+		wasOpen = open;
+		if (closed && document.activeElement === document.body) returnFocus?.()?.focus();
 	});
 
 	const episodeArg = $derived.by(() => {

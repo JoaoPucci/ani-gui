@@ -1450,9 +1450,9 @@
 	 * The audio mode the re-ask asks about. The provider catalogues sub and
 	 * dub separately and dub lags, so this is part of the question
 	 * rather than a detail of it: the probe sends it, and the context
-	 * the answer is checked against is keyed on it. Settings land after
-	 * the page does, so a click in that gap asks with the fallback and
-	 * the real mode can arrive while the answer is out.
+	 * the answer is checked against is keyed on it: the audio can change
+	 * while the answer is out. A click made before the settings are in
+	 * waits for them rather than ask with the fallback.
 	 */
 	const capGateMode = (): 'sub' | 'dub' => audio;
 	/**

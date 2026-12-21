@@ -7,9 +7,14 @@
  * stays. A press dropped meanwhile (Cancel, the dialog closed) starts
  * nothing and says nothing.
  *
- * The episodes are the ones pressed. All, and a range left as the dialog
- * filled it, go by the count of the listing, which the wait can bring
- * afresh: they are read once it is over.
+ * All and a range go by the listing, which the wait can bring afresh:
+ * - All is every episode the listing counts once the wait is over, and
+ *   starts nothing when none does;
+ * - a range the viewer typed starts as typed, or not at all when the
+ *   dialog then says it is wrong;
+ * - a range left as the dialog filled it starts the episodes that were
+ *   shown, as far as the count now goes, and nothing when the count it
+ *   was filled from has gone.
  */
 
 import type { SettingsWait } from '$lib/play/settings-press';
@@ -30,7 +35,8 @@ export interface StartChoice {
 
 export interface StartPressDialog {
 	choice: () => StartChoice;
-	/** What a press made now waits for; null when nothing is out. */
+	/** What a press made now waits for, `counted` when it goes by the
+	 *  listing; null when nothing is out. */
 	wait: (counted: boolean) => Promise<SettingsWait> | null;
 	/** Show the dialog busy while a press waits, and let it go. */
 	hold: (busy: boolean) => void;
@@ -45,6 +51,26 @@ export interface StartPress {
 	press: () => Promise<void>;
 	/** Drop the press waiting, and what the last one said. */
 	drop: () => void;
+}
+
+/** The episodes a press of `pressed` starts in a dialog that now reads
+ *  `now`; `'unchecked'` when how many there are is not known, null when
+ *  the dialog says what is wrong. */
+function episodesOf(pressed: StartChoice, now: StartChoice): string | 'unchecked' | null {
+	if (pressed.mode === 'this') return pressed.episode;
+	if (pressed.mode === 'all') {
+		return now.mode === 'all' && now.maxEpisode ? now.episode : 'unchecked';
+	}
+	if (pressed.typed) return now.refused ? null : pressed.episode;
+	if (pressed.maxEpisode && !now.maxEpisode) return 'unchecked';
+	return upTo(pressed.episode, now.maxEpisode);
+}
+
+/** "from-to", ending at `last` at the latest. */
+function upTo(range: string, last: number | null): string {
+	const [from, to = from] = range.split('-').map(Number);
+	const end = Math.min(to, last ?? to);
+	return from >= end ? String(end) : `${from}-${end}`;
 }
 
 export function startPress(dialog: StartPressDialog): StartPress {
@@ -79,11 +105,11 @@ export function startPress(dialog: StartPressDialog): StartPress {
 			if (waiting) return;
 			drop();
 			const pressed = dialog.choice();
-			const counted = pressed.mode === 'all' || (pressed.mode === 'range' && !pressed.typed);
-			const wait = dialog.wait(counted);
+			const wait = dialog.wait(pressed.mode !== 'this');
 			if (wait && !(await wentOn(wait))) return;
-			const now = dialog.choice();
-			dialog.start(counted ? now.episode : pressed.episode);
+			const episodes = episodesOf(pressed, dialog.choice());
+			if (episodes === 'unchecked') dialog.unchecked(true);
+			else if (episodes !== null) dialog.start(episodes);
 		}
 	};
 }

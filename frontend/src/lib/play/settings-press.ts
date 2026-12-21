@@ -8,7 +8,8 @@
  * for as long as a Continue click on Home does
  * ($lib/history/resume-waits). Settings that have not come by then end
  * the press: it does nothing and says so, and settings that come later
- * do not bring it back. A press made after they came acts at once. A
+ * do not bring it back. A viewer who left ends it too, and the page they
+ * are on is not held for it. A press made after they came acts at once. A
  * read that failed is an answer too: the page goes on with what it
  * makes of settings it could not read.
  *
@@ -55,6 +56,8 @@ export interface SettingsPress {
 }
 
 const nothing = () => {};
+/** How often a wait looks whether the viewer has left. */
+const LEAVE_SLICE_MS = 100;
 
 export function createSettingsPress(page: SettingsPressPage): SettingsPress {
 	let settled = false;
@@ -62,7 +65,12 @@ export function createSettingsPress(page: SettingsPressPage): SettingsPress {
 	let read: Promise<true> = new Promise(nothing);
 
 	const waited = async (here: () => boolean): Promise<SettingsWait> => {
-		const came = await settingsInTime({ getSettings: () => read })();
+		const asked = settingsInTime({ getSettings: () => read })();
+		let came: true | null | undefined;
+		void asked.then((c) => (came = c));
+		while (came === undefined && here()) {
+			await Promise.race([asked, new Promise((r) => setTimeout(r, LEAVE_SLICE_MS))]);
+		}
 		// What the page works out from its settings, the source's listing
 		// in the audio they name among it, has followed them.
 		await tick();
