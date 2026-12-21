@@ -52,8 +52,10 @@ export interface PickSwitchDeps {
 	resume: () => void;
 	/** The pick's own stored Sub or Dub, if any. */
 	storedAudio: (showId: string) => AudioMode | undefined;
-	/** The Sub or Dub the session plays in. */
-	sessionAudio: () => AudioMode;
+	/** The Sub or Dub the session plays in, when it is known: the show's
+	 *  own, the one it was switched in, or the Settings value. Null when
+	 *  the settings could not be read. */
+	knownAudio: () => AudioMode | null;
 	carryAudio: (showId: string, audio: AudioMode) => void;
 	takeAudio: (showId: string) => void;
 	/** The version and captions remembered for the pick. */
@@ -100,7 +102,7 @@ async function switched(pick: Pick, deps: PickSwitchDeps): Promise<SwitchOutcome
 	if (deps.busy()) return 'skipped';
 	const playback = deps.playback();
 	deps.pause();
-	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
+	const mode = deps.storedAudio(pick.id) ?? deps.knownAudio() ?? 'sub';
 	deps.carryAudio(pick.id, mode);
 	const { version, caption } = deps.choices(pick.id);
 	deps.setBusy(true);

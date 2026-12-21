@@ -1169,7 +1169,7 @@ describe('switching to the pick', () => {
 			expect(storedAudio(RIGHT)).toBeUndefined();
 		});
 
-		it('takes a read that failed for Sub, which the pick keeps', async () => {
+		it('takes a read that failed for Sub this once: neither the pick nor its player keeps it', async () => {
 			server.use(
 				http.get(`${API_BASE}/api/settings`, () =>
 					errorAnswer(500, { kind: 'io', key: 'error.io' })
@@ -1178,7 +1178,30 @@ describe('switching to the pick', () => {
 			await switchNow();
 			await until(() => pickPlay() !== undefined, 'the play of the pick');
 			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('sub');
-			expect(storedAudio(RIGHT)).toBe('sub');
+			expect(storedAudio(RIGHT)).toBeUndefined();
+			// The pick's player reads the settings for itself, and they are
+			// readable again: it goes by what they say.
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig('dub')))
+			);
+			vi.mocked(goto).mockImplementationOnce(async (href) => {
+				if (app) unmount(app);
+				openPlayerAt(href);
+				app = mount(PlayPage, { target });
+			});
+			const before = fetches.sent.length;
+			pickPlay()!.dispatch(
+				'done',
+				JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+			);
+			const asked = () =>
+				fetches.sent
+					.slice(before)
+					.filter((f) => f.path === '/api/availability')
+					.map((f) => f.body.mode);
+			await until(() => asked().includes('dub'), 'the Dub listing of the pick');
+			await pageSettled();
+			expect(storedAudio(RIGHT)).toBeUndefined();
 		});
 
 		it('switches at once in the audio the show watched has of its own, which the pick takes', async () => {

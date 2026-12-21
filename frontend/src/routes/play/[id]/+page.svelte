@@ -3072,7 +3072,7 @@
 			pause: () => videoEl?.pause(),
 			resume: () => void videoEl?.play().catch(() => {}),
 			storedAudio,
-			sessionAudio: () => audio,
+			knownAudio: () => audio,
 			carryAudio: carrySwitchAudio,
 			takeAudio: (showId) => void takeSwitchAudio(showId),
 			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
