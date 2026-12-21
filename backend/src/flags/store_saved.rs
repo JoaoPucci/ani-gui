@@ -21,7 +21,8 @@ pub enum SaveError {
     Undeclared,
     /// The store has no overrides file: no config directory.
     NoFile,
-    /// The file could not be written.
+    /// The file could not be read for the overrides already in it, or
+    /// could not be written.
     Write,
 }
 
@@ -84,21 +85,22 @@ impl FlagStore {
     ///
     /// # Errors
     /// [`SaveError`]: no such flag, no file to save in, or a failed
-    /// write.
+    /// read or write.
     pub async fn save_override(
         &self,
         name: &str,
         value: Option<bool>,
     ) -> Result<crate::flags::overrides::Overrides, SaveError> {
-        use crate::flags::overrides::{read, with_set, write};
+        use crate::flags::overrides::{try_read, with_set, write};
         let saved = self.saved.as_deref().ok_or(SaveError::NoFile)?;
         let _held = saved.lock.lock().await;
-        let current = read(&saved.path, self.decls);
-        let next = with_set(self.decls, &current, name, value).ok_or(SaveError::Undeclared)?;
-        write(&saved.path, &next).map_err(|e| {
+        let failed = |e: std::io::Error| {
             tracing::warn!(error = %e, "could not save the flag overrides");
             SaveError::Write
-        })?;
+        };
+        let current = try_read(&saved.path, self.decls).map_err(failed)?;
+        let next = with_set(self.decls, &current, name, value).ok_or(SaveError::Undeclared)?;
+        write(&saved.path, &next).map_err(failed)?;
         Ok(next)
     }
 }
