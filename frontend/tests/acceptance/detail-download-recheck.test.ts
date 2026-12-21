@@ -511,6 +511,42 @@ for (const on of [false, true]) {
 			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
 		});
 
+		it.each([
+			['stays in Range with it when the dub holds it', 70, null],
+			['is refused in Range when the dub ends before it', 40, 40]
+		])('keeps the range the viewer typed: it %s', async (_what, dub, refusedAt) => {
+			// The subtitles' 90 episodes held the range. The Settings then
+			// turn the page to the dub, whose check decides.
+			switchState(on, `recheck-typed-${dub}`);
+			const show = serve(on, dub);
+			app = mount(DetailPage, { target });
+			await until(() => downloadButton()?.disabled === false, 'Download offered');
+			downloadButton()!.click();
+			await until(() => pressed(m.download_mode_all()), 'the dialog on All');
+			dialogButton(m.download_mode_range())!.click();
+			await until(() => range().join('-') === '1-90', 'the opening range');
+			typeRange('30', '50');
+			show.releaseSettings();
+			await until(() => show.seen.dubAsked, "the dub's check");
+			await pause(50);
+			const start = () => dialogButton(m.download_button_confirm())!;
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(range()).toEqual(['30', '50']);
+			expect(start().getAttribute('aria-busy')).toBe('true');
+
+			show.releaseDub();
+			await until(() => start().getAttribute('aria-busy') === null, "the dub's check to be in");
+			await pause(50);
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(range()).toEqual(['30', '50']);
+			expect(start().disabled).toBe(refusedAt !== null);
+			const alert = dialog()!.querySelector('[role="alert"]');
+			expect(alert && words(alert)).toBe(
+				refusedAt === null ? null : m.download_range_error_end_over_max({ max: String(refusedAt) })
+			);
+			expect(show.seen.ranges).toBe(1);
+		});
+
 		it('asks for no range when the check brings a count', async () => {
 			switchState(on, 'recheck-counted');
 			const show = serve(on, 70);
