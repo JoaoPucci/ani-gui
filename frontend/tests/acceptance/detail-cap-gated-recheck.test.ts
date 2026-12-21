@@ -232,16 +232,12 @@ describe('detail route — clicking a dimmed aired episode', () => {
 		await until(() => overlay() === null, 'the page to unblock once the check came back short');
 	});
 
-	it('does not play a sub answer once settings land on dub', async () => {
+	it('asks about dub alone when settings land on dub after the click', async () => {
 		let releaseSettings!: () => void;
 		const settingsHeld = new Promise<void>((r) => {
 			releaseSettings = r;
 		});
-		let releaseRecheck!: () => void;
-		const recheckHeld = new Promise<void>((r) => {
-			releaseRecheck = r;
-		});
-		const played: { episode?: string; prefetch?: boolean }[] = [];
+		const played: { episode?: string; mode?: string; prefetch?: boolean }[] = [];
 		const probes: { bypass_cache?: boolean; mode?: string }[] = [];
 
 		server.use(
@@ -267,12 +263,9 @@ describe('detail route — clicking a dimmed aired episode', () => {
 			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 				const body = (await request.json()) as { bypass_cache?: boolean; mode?: string };
 				probes.push(body);
-				if (body.bypass_cache) await recheckHeld;
 				return HttpResponse.json<AvailabilityResponse>(
 					availabilityAnswer({
 						available: true,
-						// Reaches episode 5 — but it is the SUB count, because
-						// that is what the click asked with.
 						episode_count: body.bypass_cache ? AIRED + 2 : CACHED_COUNT,
 						extra_episodes: [],
 						episode_count_approximate: false
@@ -280,7 +273,13 @@ describe('detail route — clicking a dimmed aired episode', () => {
 				);
 			}),
 			http.post(`${API_BASE}/api/play`, async ({ request }) => {
-				played.push((await request.json()) as { episode?: string; prefetch?: boolean });
+				played.push(
+					(await request.json()) as {
+						episode?: string;
+						mode?: string;
+						prefetch?: boolean;
+					}
+				);
 				return HttpResponse.json<CreateSessionResponse>(
 					sessionAnswer({
 						session_id: 'session-1',
@@ -295,31 +294,19 @@ describe('detail route — clicking a dimmed aired episode', () => {
 		await until(() => tile(AIRED) !== null, `the tile for episode ${AIRED}`);
 		await until(() => probes.length > 0, 'the page-load availability lookup');
 
+		// A sub count says nothing about what the dub catalogue has, and
+		// the click cannot know yet which one it is about: it asks once
+		// the settings say.
 		tile(AIRED)!.click();
-		await until(
-			() => probes.some((p) => p.bypass_cache === true),
-			'the click to send a cache-skipping lookup'
-		);
-		expect(probes.find((p) => p.bypass_cache)?.mode).toBe('sub');
+		await until(() => overlay() !== null, 'the click to hold the page');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(probes.filter((p) => p.bypass_cache)).toEqual([]);
 
-		// The real mode turns up while the answer is still out, then the
-		// answer lands.
 		releaseSettings();
-		await until(() => tile(AIRED) !== null, 'the page to survive the settings arriving');
-		releaseRecheck();
-
-		// Either outcome ends the wait: dropping the answer releases the
-		// page, and applying it starts a play. Waiting on the release
-		// alone would let the wrong behaviour report itself as a
-		// timeout rather than as the thing it actually did.
-		await until(
-			() => overlay() === null || played.length > 0,
-			'the page to either unblock or start playing'
-		);
-
-		// A sub count of 7 says nothing about what the dub catalogue
-		// has. Playing on it resolves an episode that may not exist.
-		expect(played.filter((p) => p.episode === String(AIRED) && !p.prefetch)).toEqual([]);
+		const plays = () => played.filter((p) => p.episode === String(AIRED) && !p.prefetch);
+		await until(() => plays().length > 0, 'the episode to play');
+		expect(plays().map((p) => p.mode)).toEqual(['dub']);
+		expect(probes.filter((p) => p.bypass_cache).map((p) => p.mode)).toEqual(['dub']);
 	});
 
 	it('does not let the page-load lookup overwrite a re-ask that already answered', async () => {
