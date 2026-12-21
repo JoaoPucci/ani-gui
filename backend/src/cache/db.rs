@@ -429,20 +429,13 @@ pub fn meta_cache_delete_prefix(pool: &SqlitePool, prefix: &str) -> Result<()> {
     Ok(())
 }
 
-/// Delete every row under each of `prefixes` if `then` succeeds, and
-/// none if it fails: the deletes are made in one transaction, which
-/// `then` runs inside and which is committed only once it returned.
-/// The write lock is held meanwhile, so `then` must not write the cache.
+/// Delete every row under each of `prefixes`, in one transaction: all
+/// of them, or none.
 ///
 /// # Errors
-/// [`AniError::Cache`] on connection, query or commit failure, and
-/// whatever `then` returned. A commit that fails after `then` succeeded
+/// [`AniError::Cache`] on connection, query or commit failure, which
 /// leaves every row.
-pub fn meta_cache_delete_prefixes_if(
-    pool: &SqlitePool,
-    prefixes: &[&str],
-    then: impl FnOnce() -> Result<()>,
-) -> Result<()> {
+pub fn meta_cache_delete_prefixes(pool: &SqlitePool, prefixes: &[&str]) -> Result<()> {
     let mut conn = pool.get().map_err(|_| AniError::Cache)?;
     let tx = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -454,7 +447,6 @@ pub fn meta_cache_delete_prefixes_if(
         )
         .map_err(|_| AniError::Cache)?;
     }
-    then()?;
     tx.commit().map_err(|_| AniError::Cache)
 }
 

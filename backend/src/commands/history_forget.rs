@@ -146,26 +146,24 @@ pub(crate) fn forget_finders(
     Ok(())
 }
 
-/// Delete everything every history row left in the cache. The offsets
-/// go after the rows ([`sweep_offsets`]).
-///
-/// The tests' way in: the app clears through [`forget_all_with`].
+/// Delete everything every history row left in the cache, all of it or
+/// none ([`crate::cache::db::meta_cache_delete_prefixes`]). Clear history
+/// calls it once the empty history is written; the offsets go between
+/// the two ([`sweep_offsets`]).
 ///
 /// # Errors
 /// Cache write failures propagate.
-#[cfg(test)]
-pub(crate) fn forget_all(state: &AppState) -> Result<()> {
-    forget_all_with(state, || Ok(()))
+pub(crate) fn forget_all_after(state: &AppState) -> Result<()> {
+    crate::cache::db::meta_cache_delete_prefixes(&state.cache_pool, &HISTORY_PREFIXES)
 }
 
-/// [`forget_all`], kept only if `write` succeeds: the clear's history
-/// write runs inside the cache's transaction, so a write that fails
-/// drops nothing ([`crate::cache::db::meta_cache_delete_prefixes_if`]).
+/// [`forget_all_after`], for the tests that clear the cache alone.
 ///
 /// # Errors
-/// Cache failures, and what `write` returned.
-pub(crate) fn forget_all_with(state: &AppState, write: impl FnOnce() -> Result<()>) -> Result<()> {
-    crate::cache::db::meta_cache_delete_prefixes_if(&state.cache_pool, &HISTORY_PREFIXES, write)
+/// As [`forget_all_after`].
+#[cfg(test)]
+pub(crate) fn forget_all(state: &AppState) -> Result<()> {
+    forget_all_after(state)
 }
 
 /// Drop the numbering offsets of the keys in `removed`: the removed
