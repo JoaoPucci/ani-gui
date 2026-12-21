@@ -218,6 +218,21 @@ describe('download dialog — what the page reads late', () => {
 		expect([from().value, to().value]).toEqual(['1', '10']);
 	});
 
+	it('keeps the folder the viewer typed when the check brings another count', async () => {
+		await openDialog(COUNT);
+		folder().value = '/mine';
+		folder().dispatchEvent(new Event('input', { bubbles: true }));
+		confirmProps.countPending = true;
+		await until(() => target.textContent!.includes(m.download_range_checking()), 'the check');
+		confirmProps.availableEpisodes = COUNT - 1;
+		confirmProps.countPending = false;
+		await until(
+			() => button(m.download_mode_all())!.textContent!.includes(String(COUNT - 1)),
+			'the count of the check'
+		);
+		expect(folder().value).toBe('/mine');
+	});
+
 	it('keeps the Range the viewer chose when the default folder is read after it', async () => {
 		confirmProps.defaultDir = '';
 		await openDialog(COUNT);
