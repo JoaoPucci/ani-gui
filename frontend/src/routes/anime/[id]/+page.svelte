@@ -104,6 +104,7 @@
 	import { GRID_PAGE_SIZE, listedEpisodes } from '$lib/detail/listed-episodes';
 	import {
 		episodePages,
+		followPage,
 		jumpPage,
 		lastListedOut,
 		pageAfter,
@@ -1030,15 +1031,13 @@
 		});
 	}
 
-	/** The page a jump to episode `n` turns to: that of the tile that stands
-	 *  for it, a joined file's first, or the last one there is before it. */
-	const pageToJumpTo = (n: number) => jumpPage(pagerList, pageOf(pagerList, n));
-
 	function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
 		if (Number.isNaN(n) || n < 1) return;
-		const target = pageToJumpTo(n);
+		// The page of the tile that stands for the episode, a joined file's
+		// first, or the last one there is before it.
+		const target = jumpPage(pagerList, pageOf(pagerList, n));
 		// Set highlightEp first so the effect that watches it picks up the
 		// target. If the page changes, the effect re-runs once the new
 		// `episodes` array lands; if we're already on the right page, the
@@ -1077,9 +1076,7 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const key = rowKey;
-		// A page of Kitsu's list landing moves the pages there are, and is
-		// no answer to follow.
-		const tilePage = untrack(() => pageToJumpTo(aim.episode));
+		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
 		untrack(() => {

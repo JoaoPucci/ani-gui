@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
 	episodePages,
+	followPage,
 	jumpPage,
 	lastListedOut,
 	pageAfter,
@@ -163,6 +164,22 @@ describe('jumpPage', () => {
 });
 
 describe('the pager (properties)', () => {
+	it('follow a jump only to its episode, or back', () => {
+		fc.assert(
+			fc.property(
+				listing,
+				fc.option(fc.integer({ min: 1, max: 60 }), { nil: null }),
+				fc.uniqueArray(fc.integer({ min: 1, max: 8 })),
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 1, max: 20 }),
+				(listed, cap, pages, episode, from) => {
+					const to = followPage(list(listed, pages, { cap }), episode, from);
+					expect(to === Math.ceil(episode / GRID) || to <= from).toBe(true);
+				}
+			)
+		);
+	});
+
 	it('reaches every episode listed, for a show nothing counts', () => {
 		fc.assert(
 			fc.property(listing, (listed) => {

@@ -61,6 +61,10 @@ export function nothingOn(list: ReadList, page: number): boolean {
 	);
 }
 
+/** Whether the list was read to its end: a page of it is not full. */
+export const readToEnd = ({ read, kitsuPageSize }: ReadList) =>
+	[...read.values()].some((rows) => rows.length < kitsuPageSize);
+
 /** The last episode listed before page `page` and the first one after
  *  it, by their tiles, when the list goes over that page with nothing on
  *  it. Read from pages of the list that follow each other: what lies

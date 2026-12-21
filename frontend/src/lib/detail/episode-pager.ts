@@ -12,7 +12,7 @@
  */
 
 import { lastListedOut, lastOut, short, type PagerList } from './listed-reach';
-import { gapOver, nothingOn, pageOf } from './listed-rows';
+import { gapOver, nothingOn, pageOf, readToEnd } from './listed-rows';
 
 export { lastListedOut, type PagerList };
 
@@ -31,11 +31,20 @@ export function episodePages(list: PagerList): number | null {
 }
 
 /** The page a jump to page `to` lands on. No further than the last one
- *  known to have an episode, but for a list nothing counts, where nothing
- *  says how far it goes. */
+ *  known to have an episode, but for a list nothing counts that was not
+ *  read to its end, where nothing says how far it goes. */
 export function jumpPage(list: PagerList, to: number): number {
-	const open = !list.cap && episodePages(list) === null;
+	const open = !list.cap && episodePages(list) === null && !readToEnd(list);
 	return open ? to : Math.min(to, lastPageKnown(list));
+}
+
+/** The page a jump to episode `n` follows it to from page `from`, as more
+ *  is known: the episode's own once it is there, or back to the last one
+ *  there is. */
+export function followPage(list: PagerList, n: number, from: number): number {
+	const own = pageOf(list, n);
+	const to = jumpPage(list, own);
+	return to === own ? to : Math.min(to, from);
 }
 
 /** The page `step` (1 or -1) goes to from page `from`: the next one with
