@@ -1,10 +1,11 @@
-// Acceptance: a Continue click on Home whose settings read never
-// answers lets the viewer go on.
+// Acceptance: a Continue click on Home with a read that never answers
+// lets the viewer go on.
 //
 // The click raises the loading overlay and disables every other card,
-// then waits for the settings, which say the audio to play in. Nothing
-// limited the wait: a read that never answered left the overlay up, and
-// Home out of reach, for good.
+// then waits for the settings, which say the audio to play in, and for
+// its history row, which may have been put right since the card drew
+// it. Nothing limited either wait: a read that never answered left the
+// overlay up, and Home out of reach, for good.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -13,6 +14,7 @@ import { mount, unmount } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
+import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
 
 vi.mock('$app/state', () => ({
@@ -29,6 +31,7 @@ vi.mock('$app/navigation', () => ({
 
 import HomePage from '../../src/routes/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 
 import type {
 	AvailabilityResponse,
@@ -40,7 +43,7 @@ import type {
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
 
-/** How long a click waits for its settings. */
+/** How long a click waits for either read. */
 const WAIT_MS = 5000;
 
 class FakeEventSource {
@@ -59,18 +62,21 @@ const OTHER = 'Trigun';
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
-/** What the page asked for, as `METHOD /path`. */
-let asked: string[];
-const noteAsk = ({ request }: { request: Request }) =>
-	asked.push(`${request.method} ${new URL(request.url).pathname}`);
+let fetches: ReturnType<typeof watchPageFetches>;
+/** Set once a click's row read is to be held: what holds it, and the
+ *  signals of the reads held. */
+let holdRow: Promise<void> | null;
+let heldRows: AbortSignal[];
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
 	window.localStorage.clear();
 	FakeEventSource.urls.length = 0;
 	g.EventSource = FakeEventSource;
-	asked = [];
-	server.events.on('request:start', noteAsk);
+	holdRow = null;
+	heldRows = [];
+	fetches = watchPageFetches();
 	target = document.createElement('div');
 	document.body.appendChild(target);
 });
@@ -80,7 +86,6 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	delete g.EventSource;
-	server.events.removeListener('request:start', noteAsk);
 	target.remove();
 	vi.restoreAllMocks();
 });
@@ -101,7 +106,7 @@ function gate() {
 	return { open, opened };
 }
 
-function serve(settings: Promise<void>) {
+function serve(settings: Promise<void> = Promise.resolve()) {
 	server.use(
 		http.get(`${API_BASE}/api/settings`, async () => {
 			await settings;
@@ -113,9 +118,16 @@ function serve(settings: Promise<void>) {
 				{ ep_no: '7', id: 'provider-2', title: OTHER }
 			])
 		),
-		http.get(`${API_BASE}/api/history/:id/number`, ({ params }) =>
-			HttpResponse.json<HistoryNumber | null>({ ep_no: params.id === 'provider-1' ? '3' : '7' })
-		),
+		http.get(`${API_BASE}/api/history/:id/number`, async ({ params, request }) => {
+			if (holdRow) {
+				heldRows.push(request.signal);
+				await holdRow;
+				return HttpResponse.json<HistoryNumber | null>({ ep_no: '9' });
+			}
+			return HttpResponse.json<HistoryNumber | null>({
+				ep_no: params.id === 'provider-1' ? '3' : '7'
+			});
+		}),
 		http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
 			const { query } = (await request.json()) as { query: string };
 			const ref = query.includes(OTHER) ? kitsuRef('2', OTHER, 26) : kitsuRef('1', TITLE, 26);
@@ -171,7 +183,7 @@ describe('home — a Continue click whose settings never answer', () => {
 		await until(() => resumeButton(OTHER) !== null, 'the other Continue card');
 
 		holdTimers();
-		asked.length = 0;
+		const before = fetches.sent.length;
 		resumeButton(TITLE)!.click();
 		await until(busy, 'the loading overlay');
 		expect(resumeButton(OTHER)!.disabled).toBe(true);
@@ -182,7 +194,7 @@ describe('home — a Continue click whose settings never answer', () => {
 		expect(failure()?.textContent).toContain(m.detail_ep_recheck_failed());
 		expect(resumeButton(OTHER)!.disabled).toBe(false);
 		// Nothing asked for, warmed or played on the way.
-		expect(asked).toEqual([]);
+		expect(fetches.sent.slice(before)).toEqual([]);
 		expect(FakeEventSource.urls).toEqual([]);
 
 		// The settings answer late: the click that gave up stays so.
@@ -196,5 +208,50 @@ describe('home — a Continue click whose settings never answer', () => {
 		resumeButton(TITLE)!.click();
 		await until(() => plays().length > 0, 'the play');
 		expect(plays()[0]).toContain('mode=dub');
+	});
+});
+
+describe('home — a Continue click whose history row never answers', () => {
+	/** Home, its card on episode 4, clicked with the row's read held. */
+	async function clickHeld(hold: Promise<void>) {
+		serve();
+		app = mount(HomePage, { target });
+		await until(
+			() => resumeButton(TITLE)?.textContent?.includes('Episode 4') === true,
+			'the Continue card on its episode'
+		);
+		await fetches.settled('the cards to have read what they read');
+		holdRow = hold;
+		resumeButton(TITLE)!.click();
+		await until(() => heldRows.length > 0, 'the click to read its row');
+	}
+
+	it('plays the episode the card shows after five seconds, and a late answer changes nothing', async () => {
+		const row = gate();
+		holdTimers();
+		await clickHeld(row.opened);
+		expect(plays()).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(WAIT_MS);
+		await until(() => plays().length > 0, 'the play');
+		expect(plays()).toHaveLength(1);
+		expect(new URL(plays()[0]).searchParams.get('episode')).toBe('4');
+		expect(failure()).toBeNull();
+
+		// The row answers late, with another number.
+		row.open();
+		await vi.advanceTimersByTimeAsync(WAIT_MS);
+		await fetches.settled('the late answer to land');
+		expect(plays()).toHaveLength(1);
+		expect(failure()).toBeNull();
+	});
+
+	it('drops the read when Home is left', async () => {
+		await clickHeld(new Promise<void>(() => {}));
+		expect(heldRows[0].aborted).toBe(false);
+		unmount(app!);
+		app = null;
+		await until(() => heldRows[0].aborted, 'the read dropped');
+		expect(plays()).toEqual([]);
 	});
 });
