@@ -102,6 +102,18 @@
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { displayCap, heldCap, resumeCap } from '$lib/detail/episode-caps';
 	import { GRID_PAGE_SIZE, listedEpisodes } from '$lib/detail/listed-episodes';
+	import {
+		episodePages,
+		followPage,
+		jumpPage,
+		lastListedOut,
+		pageAfter,
+		pageBefore,
+		type PagerList
+	} from '$lib/detail/episode-pager';
+	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageBeyond } from '$lib/detail/beyond-page';
+	import { BeyondReads } from '$lib/detail/beyond-reads';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
@@ -142,7 +154,7 @@
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
-	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
+	import { beginVisit, readUntil, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { playerOpened } from '$lib/play/player-shown';
@@ -822,7 +834,10 @@
 	 *  in — `String(number)` round-trips those to the provider fine. */
 	const episodes: KitsuEpisode[] | null = $derived.by(() => {
 		if (rawWindowed === null) return null;
-		const out = rawWindowed.slice();
+		const out = [
+			...rawWindowed,
+			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
+		];
 		const cap = stripCap;
 		if (cap !== null) {
 			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
@@ -839,33 +854,51 @@
 				if (!extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
 				out.push(placeholderEpisode(n));
 			}
-			out.sort(
-				(a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0)
-			);
 		}
+		// The rows read elsewhere in the list are put in their place too.
+		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
 		return out;
 	});
+	// What the pager reads: the pages of Kitsu's list read so far, how far
+	// the grid draws without them (stripCap, not the action cap, so it
+	// reaches the greyed unaired pages), and how far the show is out while
+	// it is on air ($lib/detail/episode-pager).
+	const pagerList = $derived<PagerList>({
+		read: kitsuPageCache,
+		cap: stripCap,
+		out: asksAiring(detail?.status)
+			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			: null,
+		pageSize: UI_PAGE_SIZE,
+		kitsuPageSize: KITSU_PAGE_SIZE,
+		tileOf: (n) => tileOf(n, offered)
+	});
+	const totalEpisodePages = $derived(episodePages(pagerList));
+	const morePages = $derived(totalEpisodePages !== 1);
 	// Number of episodes Kitsu lists for this show, when the grid is on
-	// its first page and the list is known to end there
+	// its one page and the list is known to end there
 	// ($lib/detail/listed-episodes). Different from
 	// `detail.episode_count` (the announced total).
 	const knownAvailableEpisodes = $derived(
-		listedEpisodes({ rows: episodesPage === 1 ? rawWindowed : null, cap: stripCap })
+		listedEpisodes({ rows: episodesPage === 1 && !morePages ? rawWindowed : null, cap: stripCap })
 	);
-	const totalEpisodePages = $derived.by(() => {
-		// Display bound (stripCap), not the action cap — the pager must
-		// reach the greyed unaired pages the grid renders. If we
-		// already know Kitsu only has K (< UI_PAGE_SIZE) episodes,
-		// there's nothing on page 2.
-		const total = stripCap;
-		if (knownAvailableEpisodes !== null) return 1;
-		if (!total) return null;
-		return Math.max(1, Math.ceil(total / UI_PAGE_SIZE));
-	});
 	const epStart = $derived((episodesPage - 1) * UI_PAGE_SIZE + 1);
 	// Whole episodes only: the recaps beside them are not in the run.
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
-	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
+	const epEnd = $derived(wholeNumbers(episodes ?? []).at(-1) ?? epStart);
+	// The last episode the page knows of, by the count or by the list. The
+	// announced total is not named once either goes past it: how far the
+	// list goes is known only as it is read.
+	const lastKnown = $derived(Math.max(stripCap ?? 0, lastListedOut(pagerList)));
+	const namedTotal = $derived(
+		detail?.episode_count && lastKnown <= detail.episode_count ? detail.episode_count : null
+	);
+	const jumpMax = $derived(
+		detail?.episode_count ? Math.max(detail.episode_count, lastKnown) : 9999
+	);
+	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
+	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
+	const pagerThere = $derived(pageFull || nextPage !== null || episodesPage > 1);
 
 	// Bounded for any page ($lib/detail/episode-page-fetch).
 	const kitsuPagesForUiPage = (uiPage: number) =>
@@ -882,21 +915,40 @@
 	onDestroy(pageReads.end);
 	let showReads: Visit = beginVisit();
 
-	async function getKitsuPage(p: number): Promise<KitsuEpisode[]> {
+	// `until`: what cancels the read as well, while it is out.
+	async function getKitsuPage(p: number, until?: AbortSignal): Promise<KitsuEpisode[]> {
 		if (!id) return [];
 		const cached = kitsuPageCache.get(p);
 		if (cached) return cached;
-		const eps = await kitsuEpisodes(id, p, {
-			signal: showReads.signal,
-			// Thumbnails AniList's pacing held back, filled in once
-			// they land.
-			onRefill: (filled) => {
-				refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
-			}
-		});
+		const ask = (signal: AbortSignal) =>
+			kitsuEpisodes(id, p, {
+				signal,
+				// Thumbnails AniList's pacing held back, filled in once
+				// they land.
+				onRefill: (filled) => {
+					refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
+				}
+			});
+		// Reactive, as the grid draws rows straight from the cache too, and
+		// a refill sets their thumbnails in place.
+		const eps: KitsuEpisode[] = $state(
+			await (until ? readUntil(showReads, until, ask) : ask(showReads.signal))
+		);
 		kitsuPageCache.set(p, eps);
 		return eps;
 	}
+
+	// The reads of Kitsu's list past the page's own, for the episodes those
+	// miss ($lib/detail/beyond-page). They fill the grid and the pager as
+	// they land, and one that fails says nothing. The source's count says
+	// which are needed, so they wait for its answer as long as Play does.
+	const countAwaited = $derived(!availabilityResolved && !availabilitySettled && !lookupGivenUp);
+	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
+	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
+	onDestroy(() => beyondReads.end());
+	$effect(() => {
+		if (beyondPage !== null) untrack(() => beyondReads.again());
+	});
 
 	// One read of the grid's page; its order of things is
 	// $lib/detail/episode-page-fetch's, and this is where its outcome
@@ -907,6 +959,7 @@
 	// nothing, not even a failure.
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
+		beyondReads.end();
 		await fetchEpisodePage(p, {
 			uiPageSize: UI_PAGE_SIZE,
 			kitsuPageSize: KITSU_PAGE_SIZE,
@@ -919,7 +972,7 @@
 				episodesPage = landing.page;
 				episodesError = landing.failed ? describeError(landing.reason) : null;
 			},
-			warm: prefetchAdjacent
+			warm: (landed) => beyondReads.open(prefetchAdjacent(landed))
 		});
 	}
 
@@ -949,26 +1002,20 @@
 
 	// Warm the cache for ±1 UI pages so prev/next feels instant. Quietly
 	// swallows failures — the user-driven path surfaces errors itself.
-	function prefetchAdjacent(uiPage: number) {
+	function prefetchAdjacent(uiPage: number): Promise<unknown> {
 		const cap = totalEpisodePages;
 		const targets: number[] = [];
 		if (cap === null || uiPage + 1 <= cap) targets.push(uiPage + 1);
 		if (uiPage - 1 >= 1) targets.push(uiPage - 1);
-		for (const t of targets) {
-			for (const k of kitsuPagesForUiPage(t)) {
-				if (!kitsuPageCache.has(k)) {
-					void getKitsuPage(k).catch(() => {});
-				}
-			}
-		}
+		const pages = targets.flatMap(kitsuPagesForUiPage).filter((k) => !kitsuPageCache.has(k));
+		return Promise.allSettled(pages.map((k) => getKitsuPage(k)));
 	}
 
 	/** Turns the grid to page `p`, unless it is on it already: the page
 	 *  drawn, or for a jump's re-aim the page asked for, which a turn
 	 *  still loading has moved past the page drawn. */
 	function gotoPage(p: number, against: 'drawn' | 'asked' = 'drawn') {
-		const cap = totalEpisodePages ?? p;
-		const next = Math.min(Math.max(1, p), cap);
+		const next = Math.max(1, p);
 		const on =
 			against === 'asked' ? parsePageParam(page.url.searchParams, UI_PAGE_SIZE) : episodesPage;
 		if (next === on) return;
@@ -1005,9 +1052,9 @@
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
 		if (Number.isNaN(n) || n < 1) return;
-		// The page of the tile that stands for the episode: a joined
-		// file's first.
-		const target = Math.ceil(tileOf(n, offered) / UI_PAGE_SIZE);
+		// The page of the tile that stands for the episode, a joined file's
+		// first, or the last one there is before it.
+		const target = jumpPage(pagerList, pageOf(pagerList, n));
 		// Set highlightEp first so the effect that watches it picks up the
 		// target. If the page changes, the effect re-runs once the new
 		// `episodes` array lands; if we're already on the right page, the
@@ -1046,7 +1093,7 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const key = rowKey;
-		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
+		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
 		untrack(() => {
@@ -1070,9 +1117,9 @@
 		});
 	});
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
-	function pageBy(step: number) {
+	function browseTo(to: number | null) {
 		jumpAim = null;
-		gotoPage(episodesPage + step);
+		if (to !== null) gotoPage(to);
 	}
 	$effect(() => {
 		const target = highlightEp;
@@ -1461,6 +1508,7 @@
 		resetEpisodePageCache(kitsuPageCache);
 		const reads = beginVisit();
 		showReads = reads;
+		beyondReads.end();
 		const detailServed = kitsuAnimeDetail(currentId, {
 			signal: reads.signal,
 			// A banner AniList's pacing held back, put on the hero once
@@ -2252,12 +2300,16 @@
 		})
 		.catch(() => {});
 
+	/** Whether Download is a button: the check answered, or is out past the
+	 *  bound Play waits on it for. The dialog then stands as after a check
+	 *  that failed ($lib/download/count-wait `checkStanding`). */
+	const downloadThere = $derived(cta === 'ready' || (cta === 'loading' && lookupGivenUp));
+
 	function onDownload() {
 		return settleOnThrow('show page: Download could not start', downloadPressed);
 	}
 	function downloadPressed() {
-		// As Play's: nothing to act on while a check is out.
-		if (!detail || nothingAiredYet || airingIsPending || !playKnown) return;
+		if (!detail || nothingAiredYet || airingIsPending || !downloadThere) return;
 		// The dialog here hides "This episode": it opens on All, or on
 		// Range, which asks for its own opening range and waits on that
 		// ($lib/download/range-seed). No episode of Play's shows in it, so
@@ -2482,18 +2534,17 @@
 											>
 										</span>
 									</button>
-								{/if}
-								<!-- Busy is said here, around the placeholders alone: the
+								{:else}
+									<!-- Busy is said here, around the placeholders alone: the
 								     list editor beside them is a live control while they
 								     wait. The group is laid out as if it were not there, so
 								     the placeholders wrap in the row as the buttons will. -->
-								<span
-									class="action-skels"
-									role="group"
-									aria-label={m.detail_actions_loading_aria_label()}
-									aria-busy="true"
-								>
-									{#if !lookupGivenUp}
+									<span
+										class="action-skels"
+										role="group"
+										aria-label={m.detail_actions_loading_aria_label()}
+										aria-busy="true"
+									>
 										<span class="btn action-skel" aria-hidden="true">
 											<span aria-hidden="true">▸</span>
 											{#if playHeld}
@@ -2514,12 +2565,12 @@
 												<span>{playText}</span>
 											{/if}
 										</span>
-									{/if}
-									<span class="btn action-skel" aria-hidden="true">
-										<span aria-hidden="true">↓</span>
-										<span>{m.detail_download_button()}</span>
+										<span class="btn action-skel" aria-hidden="true">
+											<span aria-hidden="true">↓</span>
+											<span>{m.detail_download_button()}</span>
+										</span>
 									</span>
-								</span>
+								{/if}
 							{:else if cta === 'ready'}
 								<button
 									type="button"
@@ -2554,6 +2605,10 @@
 										<span>{playText}</span>
 									{/if}
 								</button>
+							{/if}
+							{#if downloadThere}
+								<!-- One button whichever way it came to be there, so a check
+								     landing late leaves it, and the focus on it, in place. -->
 								<button
 									type="button"
 									class="btn btn-outline"
@@ -2782,12 +2837,14 @@
 												<span class="ep-range-faint">{m.detail_episodes_range_listed_suffix()}</span
 												>
 											{/if}
-										{:else if totalEpisodePages !== null && totalEpisodePages > 1}
-											{m.detail_episodes_range_pagination({
-												epStart: String(epStart),
-												epEnd: String(epEnd),
-												total: String(detail.episode_count)
-											})}
+										{:else if morePages}
+											{namedTotal === null
+												? m.detail_episodes_range_page({ page: String(episodesPage) })
+												: m.detail_episodes_range_pagination({
+														epStart: String(epStart),
+														epEnd: String(epEnd),
+														total: String(namedTotal)
+													})}
 										{:else}
 											{m.detail_episodes_range_all({ count: String(detail.episode_count) })}
 										{/if}
@@ -2803,7 +2860,7 @@
 								</span>
 							</div>
 
-							{#if (totalEpisodePages !== null && totalEpisodePages > 1) || (episodes && pageWhole === UI_PAGE_SIZE)}
+							{#if pagerThere}
 								<div class="ep-toolbar-right">
 									<form class="ep-jump" onsubmit={jumpToEpisode}>
 										<span class="ep-jump-key" aria-hidden="true"
@@ -2814,7 +2871,7 @@
 												class="jump-input"
 												type="number"
 												min="1"
-												max={detail.episode_count ?? 9999}
+												max={jumpMax}
 												step="1"
 												placeholder={m.detail_episodes_jump_placeholder()}
 												aria-label={m.detail_episodes_jump_placeholder()}
@@ -2847,7 +2904,7 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => pageBy(-1)}
+											onclick={() => browseTo(pageBefore(pagerList, episodesPage))}
 											disabled={episodesPage <= 1 || episodesLoading}
 											aria-label={m.detail_episodes_pager_previous_aria_label()}
 										>
@@ -2865,10 +2922,8 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => pageBy(1)}
-											disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
-												episodesLoading ||
-												(episodes !== null && pageWhole < UI_PAGE_SIZE)}
+											onclick={() => browseTo(nextPage)}
+											disabled={nextPage === null || episodesLoading}
 											aria-label={m.detail_episodes_pager_next_aria_label()}
 										>
 											<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">

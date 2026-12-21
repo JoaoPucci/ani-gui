@@ -116,7 +116,6 @@
 	import { asksForOther, noneHere } from '$lib/download/none-here';
 	import { watchOtherAudio } from '$lib/detail/unavailable-copy';
 	import { downloadQuality } from '$lib/download/download-quality';
-	import { thisFileRange } from '$lib/download/this-file';
 	import { buildMediaUrl } from '$lib/play/media-url';
 	import { speedRate } from '$lib/play/speed-label';
 	import type { CaptionTarget } from '$lib/play/caption-pick';
@@ -4338,19 +4337,12 @@
 	const downloadArgs = $derived(
 		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
 	);
-	// The video playing as the dialog opened: its episodes, named as one
-	// when it holds several ($lib/play/playing-unit), and whether it fell
-	// back to the subtitles. One that did not plays in the show's audio,
-	// which the page may learn from its Settings after the dialog opened.
-	let downloadPlaying = $state({ range: null as string | null, subbed: false, episode: 1 });
-	const downloadRange = $derived(
-		thisFileRange({
-			playing: { range: downloadPlaying.range, audio: downloadPlaying.subbed ? 'sub' : audio },
-			audio,
-			episode: downloadPlaying.episode,
-			offered
-		})
-	);
+	// The video playing as the dialog opened, which is what "This episode"
+	// downloads: its episodes, named as one when it holds several
+	// ($lib/play/playing-unit), and whether it fell back to the subtitles.
+	// One that did not plays in the show's audio, which the page may learn
+	// from its Settings after the dialog opened.
+	let downloadPlaying = $state({ range: null as string | null, subbed: false });
 	/** How the check of the show's episodes stands for the dialog, which
 	 *  waits on it for a bound ($lib/download/count-wait). */
 	const downloadCheck = $derived(
@@ -4432,8 +4424,7 @@
 		if (!detail || !downloadOpen) return;
 		downloadPlaying = {
 			range: unitLabel,
-			subbed: subbedOf(page.url.searchParams),
-			episode: episodeNum
+			subbed: subbedOf(page.url.searchParams)
 		};
 		builtDownloadArgs = buildDownloadArgs({
 			detail,
@@ -6184,7 +6175,8 @@
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadLast}
-	thisRange={downloadRange}
+	thisRange={downloadPlaying.range}
+	thisAudio={downloadPlaying.subbed ? 'sub' : audio}
 	countPending={downloadCheck.out}
 	countAwaited={downloadCountAwaited}
 	countUnchecked={countUnread({

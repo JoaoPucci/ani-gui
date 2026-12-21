@@ -75,6 +75,17 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...nothing, rows: listing(1, 2, 3, 5, 6, 7, 8, 9) })).toBe(9);
 	});
 
+	it('refuses no episode of a whole list that leaves out the first, with no total', () => {
+		const top = (...ns: number[]) => downloadTop({ ...nothing, rows: listing(...ns) });
+		expect(top(2, 3, 4, 5, 6, 7, 8)).toBe(8);
+		expect(top(8)).toBe(8);
+		// No total says these number on from an earlier season: they are
+		// the show's episodes, as the page draws and plays them.
+		expect(top(8, 9, 10, 11, 12)).toBe(12);
+		// As far as what a page holds back, too.
+		expect(downloadTop({ ...nothing, rows: listing(2, 3), cap: 6 })).toBe(6);
+	});
+
 	it('takes no list for whole that leaves one out and goes on past a page', () => {
 		const gap = first(20).filter((row) => row.number !== 2);
 		expect(downloadTop({ ...nothing, rows: gap })).toBeNull();
@@ -166,6 +177,15 @@ describe('downloadTop', () => {
 				// With no total, only a list known to be whole counts.
 				expect(top === null || top >= Math.max(1, ...others)).toBe(true);
 				if (announced !== null) expect(top).not.toBeNull();
+			})
+		);
+	});
+
+	it('refuses no episode of any list no total is announced for', () => {
+		fc.assert(
+			fc.property(fc.uniqueArray(fc.integer({ min: 1, max: 20 })), (listed) => {
+				const top = downloadTop({ ...nothing, rows: listing(...listed) });
+				expect(top === null || top === Math.max(...listed)).toBe(true);
 			})
 		);
 	});

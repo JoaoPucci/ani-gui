@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { beginVisit, visitSeries } from './visit';
+import { beginVisit, readUntil, visitSeries } from './visit';
 
 /** Lets every settled promise run its callbacks. */
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -133,5 +133,55 @@ describe('visitSeries', () => {
 
 	it('ends nothing when no visit has begun', () => {
 		expect(() => visitSeries().end()).not.toThrow();
+	});
+});
+
+describe('readUntil', () => {
+	/** A read of a visit, out until `land`, and the signal it was given. */
+	function reading() {
+		const [visit, until] = [beginVisit(), new AbortController()];
+		let given!: AbortSignal;
+		let land!: (value: string) => void;
+		const answer = readUntil(visit, until.signal, (signal) => {
+			given = signal;
+			return new Promise<string>((resolve) => (land = resolve));
+		});
+		return { visit, until, answer, given, land };
+	}
+
+	it('is cancelled by either while it is out', () => {
+		const [left, turned] = [reading(), reading()];
+		expect(left.given.aborted).toBe(false);
+		left.visit.end();
+		turned.until.abort();
+		expect(left.given.aborted).toBe(true);
+		expect(turned.given.aborted).toBe(true);
+	});
+
+	it('is only the visit’s once answered, for the refill that waits on it', async () => {
+		const { visit, until, answer, given, land } = reading();
+		land('rows');
+		expect(await answer).toBe('rows');
+		until.abort();
+		expect(given.aborted).toBe(false);
+		visit.end();
+		expect(given.aborted).toBe(true);
+	});
+
+	it('starts cancelled when either is over already', () => {
+		const over = beginVisit();
+		over.end();
+		const seen: boolean[] = [];
+		const read = async (signal: AbortSignal) => void seen.push(signal.aborted);
+		void readUntil(over, new AbortController().signal, read);
+		void readUntil(beginVisit(), AbortSignal.abort(), read);
+		expect(seen).toEqual([true, true]);
+	});
+
+	it('passes a failure on', async () => {
+		const failed = readUntil(beginVisit(), new AbortController().signal, () =>
+			Promise.reject(new Error('down'))
+		);
+		await expect(failed).rejects.toThrow('down');
 	});
 });

@@ -21,6 +21,7 @@
 	import { folderFill } from '$lib/download/folder-fill';
 	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor, waitsOnCount } from '$lib/download/range-error';
+	import { audioLabel } from '$lib/download/audio-label';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 
@@ -39,10 +40,15 @@
 		 *  there, so Range with equal start/end covers the single-ep
 		 *  case. When false, default mode is "range". */
 		showThisEpisode?: boolean;
-		/** On the player: the episodes of the one file "This episode"
-		 *  downloads, when it holds more than one ("1–2",
-		 *  $lib/download/this-file). */
+		/** On the player: "This episode" downloads the video playing, whose
+		 *  episodes these are when it holds more than one ("1–2",
+		 *  $lib/play/playing-unit). */
 		thisRange?: string | null;
+		/** The audio that video plays in. The other one for an episode that
+		 *  fell back to the subtitles, while All and Range stay in the
+		 *  audio of `args`: the dialog and the downloads panel then name
+		 *  it. */
+		thisAudio?: 'sub' | 'dub' | null;
 		/** The episodes the dialog may offer are being checked: the page's
 		 *  first check of the show, on the player, which offers its download
 		 *  before that is in, or the check of an audio its late Settings
@@ -87,6 +93,7 @@
 		availableEpisodes = null,
 		showThisEpisode = true,
 		thisRange = null,
+		thisAudio = null,
 		countPending = false,
 		countAwaited = false,
 		countUnchecked = false,
@@ -264,6 +271,10 @@
 	});
 	onDestroy(() => seed.drop());
 
+	// The audio downloaded, named where it is not the one chosen.
+	const downloadAudio = $derived((mode === 'this' ? thisAudio : null) ?? args?.mode ?? 'sub');
+	const otherAudio = $derived(args !== null && downloadAudio !== args.mode);
+
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';
 		if (mode === 'all') {
@@ -346,6 +357,8 @@
 		// accepts both and loops a range sequentially.
 		startDownload({
 			...args,
+			mode: downloadAudio,
+			otherAudio,
 			episode: episodeArg,
 			download_dir: dir,
 			destDir: dir
@@ -401,6 +414,9 @@
 												end: Math.floor(Number(endEp))
 											})}
 					</span>
+					{#if otherAudio}
+						<span class="dl-eyebrow-audio">{audioLabel(downloadAudio)}</span>
+					{/if}
 				</p>
 				<h2 id="dl-confirm-title" class="dl-title">{args.title}</h2>
 			</header>
@@ -690,6 +706,9 @@
 	}
 	.dl-eyebrow-key {
 		color: var(--brand);
+	}
+	.dl-eyebrow-audio {
+		color: var(--bone-100);
 	}
 	.dl-eyebrow-rule {
 		display: inline-block;

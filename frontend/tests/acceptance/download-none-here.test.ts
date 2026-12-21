@@ -4,7 +4,8 @@
 // Both pages went on offering All and Range by the announced total, or by
 // Kitsu's list, with Start download on: 24 dubbed episodes of a show that
 // has no dub. Neither starts anything now, and the dialog says why. "This
-// episode" in the player is as it was. An answer still waiting on a source
+// episode" in the player downloads the video on screen, in the audio it
+// plays in. An answer still waiting on a source
 // is no such answer, and the dialog says it is checking.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -34,6 +35,7 @@ vi.mock('$lib/account/push-watched', () => ({
 }));
 vi.mock('$lib/availability/check-bound', () => ({ CHECK_BOUND_MS: 1000 }));
 
+import DownloadDock from '../../src/lib/components/DownloadDock.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
@@ -274,6 +276,20 @@ function notThere(on: boolean, pending = false): ReturnType<typeof answered> {
 	);
 }
 
+/** The audio the dialog names beside the episode, if it names one. */
+const audioNamed = () => dialog()!.querySelector('.dl-eyebrow-audio')?.textContent ?? null;
+/** The audio the downloads panel names on the newest download's row. */
+function panelAudio(): string | null {
+	const dock = mount(DownloadDock, { target });
+	flushSync();
+	target.querySelector<HTMLButtonElement>('button[aria-controls="dl-dock-pop"]')!.click();
+	flushSync();
+	const row = document.querySelector('#dl-dock-pop .dl-row')!;
+	expect(words(row)).toContain(TITLE);
+	const named = row.querySelector('.dl-row-audio')?.textContent ?? null;
+	unmount(dock);
+	return named;
+}
 const status = () => words(dialog()!.querySelector('[role="status"]'));
 const inputs = () => Array.from(dialog()!.querySelectorAll<HTMLInputElement>('input.dl-input-num'));
 function press(label: string) {
@@ -373,6 +389,61 @@ for (const on of [false, true]) {
 			expect(confirm().disabled).toBe(false);
 			confirm().click();
 			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'dub' });
+		});
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`"This episode" for a video that fell back to the subtitles, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		it.each([
+			['the show has no dub', false],
+			['the show has a dub', true]
+		])('downloads the subtitled file on screen, where %s', async (_what, dub) => {
+			serve(
+				async () => (dub ? answered(on, DUB_COUNT) : notThere(on)),
+				async () => appConfig('dub'),
+				{ announced: SUB_COUNT }
+			);
+			await openOnPlayer({ audio: 'sub' });
+			await until(() => allTip() !== m.download_range_checking(), "the dub's check");
+			expect(pressed(m.download_mode_this_episode())).toBe(true);
+			// The dub is chosen, so the dialog and the downloads panel say
+			// which audio this file is in.
+			expect(audioNamed()).toBe(m.app_audio_sub());
+			confirm().click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'sub' });
+			expect(panelAudio()).toBe(m.app_audio_sub());
+		});
+
+		it('names no audio for an episode that plays in the one chosen', async () => {
+			serve(
+				async () => answered(on, DUB_COUNT),
+				async () => appConfig('dub'),
+				{ announced: SUB_COUNT }
+			);
+			await openOnPlayer();
+			await until(() => allTip() === null, 'All to be offered');
+			expect(audioNamed()).toBeNull();
+			confirm().click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: '3', mode: 'dub' });
+			expect(panelAudio()).toBeNull();
+		});
+
+		it('leaves All to the audio chosen for the show', async () => {
+			serve(
+				async () => answered(on, DUB_COUNT),
+				async () => appConfig('dub'),
+				{ announced: SUB_COUNT }
+			);
+			await openOnPlayer({ audio: 'sub' });
+			await until(() => allTip() === null, 'All to be offered');
+			press(m.download_mode_all());
+			expect(audioNamed()).toBeNull();
+			confirm().click();
+			expect(downloadStore.items.at(-1)).toMatchObject({ episode: `1-${DUB_COUNT}`, mode: 'dub' });
+			expect(panelAudio()).toBeNull();
 		});
 	});
 }
