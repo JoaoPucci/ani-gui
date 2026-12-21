@@ -196,6 +196,13 @@ const next = () => pagerButton(m.play_episodes_pager_next_aria_label());
 const previous = () => pagerButton(m.play_episodes_pager_previous_aria_label());
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 const jumpBox = () => target.querySelector<HTMLInputElement>('.jump-input')!;
+/** A browser puts the viewer in the box it refuses. */
+const refusesAsBrowsersDo = () =>
+	vi.spyOn(jumpBox(), 'reportValidity').mockImplementation(function (this: HTMLInputElement) {
+		if (this.checkValidity()) return true;
+		this.focus();
+		return false;
+	});
 const jumpGo = () => jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 function type(to: string) {
 	jumpBox().value = to;
@@ -355,6 +362,29 @@ for (const on of [false, true]) {
 			expect(cards()).toEqual(seq(1, 5));
 			expect(jumpBox().value).toBe(to);
 			expect(asks).toEqual(before);
+		});
+
+		it('takes no focus back to refuse a jump the viewer has moved on from', async () => {
+			let land!: () => void;
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			await open(on, { listed: seq(1, 48), announced: 48, late });
+			await jump('70');
+			refusesAsBrowsersDo();
+			next()!.focus();
+			land();
+			await pause(300);
+			expect(document.activeElement).toBe(next()!);
+			expect(jumpBox().value).toBe('70');
+			expect(cards()).toEqual(seq(1, 5));
+		});
+
+		it('puts the viewer back in the box to refuse a jump they wait for', async () => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			refusesAsBrowsersDo();
+			jumpGo().focus();
+			await jump('70');
+			await pause(300);
+			expect(document.activeElement).toBe(jumpBox());
 		});
 
 		it('still reads on for the cards kept after a page that failed', async () => {

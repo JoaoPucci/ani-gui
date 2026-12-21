@@ -281,6 +281,13 @@ async function jump(to: string) {
 	flushSync();
 	await pause(80);
 }
+/** A browser puts the viewer in the box it refuses. */
+const refusesAsBrowsersDo = () =>
+	vi.spyOn(jumpBox(), 'reportValidity').mockImplementation(function (this: HTMLInputElement) {
+		if (this.checkValidity()) return true;
+		this.focus();
+		return false;
+	});
 const jumpGo = () => jumpBox().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 function type(to: string) {
 	jumpBox().value = to;
@@ -540,6 +547,45 @@ for (const on of [false, true]) {
 				expect(tiles()).toEqual(seq(1, 12));
 				expect(jumpBox().value).toBe('3');
 			});
+		});
+
+		it('takes no focus back to refuse a jump the viewer has moved on from', async () => {
+			let land!: () => void;
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			await open(on, { listed: seq(1, 48), announced: 48, late });
+			await submitJump('70');
+			refusesAsBrowsersDo();
+			next()!.focus();
+			land();
+			await pause(300);
+			expect(document.activeElement).toBe(next()!);
+			expect(jumpBox().value).toBe('70');
+			expect(tiles()).toEqual(seq(1, 12));
+		});
+
+		it('puts the viewer back in the box to refuse a jump they wait for', async () => {
+			await open(on, { listed: seq(1, 48), announced: 48 });
+			refusesAsBrowsersDo();
+			jumpGo().focus();
+			await submitJump('70');
+			await pause(300);
+			expect(document.activeElement).toBe(jumpBox());
+		});
+
+		it('goes by the later jump as the answer the first waits for lands', async () => {
+			let land!: () => void;
+			let answerNow!: () => void;
+			const late = { page: 4, until: new Promise<void>((r) => (land = r)) };
+			const held = new Promise<void>((r) => (answerNow = r));
+			const joined = [{ first: 24, last: 25, secs: 2868 }];
+			await open(on, { listed: seq(1, 100), announced: 48, count: 48, joined, late, held });
+			await submitJump('25');
+			await submitJump('70');
+			answerNow();
+			await pause(300);
+			land();
+			await pause(300);
+			expect(tiles()).toEqual(seq(61, 72));
 		});
 
 		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
