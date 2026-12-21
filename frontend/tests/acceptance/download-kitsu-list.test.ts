@@ -328,6 +328,14 @@ for (const on of [false, true]) {
 			await until(() => allCount() === '15', 'All 15');
 		});
 
+		it('takes no list for whole that stops short of an episode playing in the subtitles', async () => {
+			serve({ announced: null, listed: 8, mode: 'dub' });
+			await openOnPlayer('15', { audio: 'sub' });
+			await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+			await pause(50);
+			expect(allTip()).toBe(m.download_range_unchecked());
+		});
+
 		it('goes by no episode playing in the subtitles for the dub it downloads', async () => {
 			// The play fell back to the subtitles: the dub was not shown to
 			// go as far as the episode on screen.
