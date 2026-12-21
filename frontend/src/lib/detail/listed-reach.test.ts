@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { lastListedOut, lastOut, short, type PagerList } from './listed-reach';
+import { endsAtCount, lastListedOut, lastOut, short, type PagerList } from './listed-reach';
 import { pageOf } from './listed-rows';
 
 const list = (listed: number[], more: Partial<PagerList> = {}): PagerList => ({
@@ -30,6 +30,16 @@ describe('listed-reach', () => {
 		expect(lastOut(list([1, 2], { cap: 12, out: 14 }))).toBe(14);
 		expect(lastOut(list([1, 2], { out: 8 }))).toBe(8);
 		expect(lastOut(list([1, 2], { cap: 12 }))).toBe(Infinity);
+	});
+
+	it('ends at its count where every episode of it is there, with room left', () => {
+		const from41 = (to: number) =>
+			Array.from({ length: to - 40 }, (_, i) => ({ number: 41 + i, relative_number: null }));
+		const ends = (to: number, cap: number | null) => endsAtCount(list([], { cap }), from41(to), 60);
+		expect(ends(57, 57)).toBe(true);
+		expect(ends(57, 60)).toBe(false);
+		expect(ends(60, 60)).toBe(false);
+		expect(ends(57, null)).toBe(false);
 	});
 
 	it('names an episode listed and in reach, or none, and the last for a list from 1', () => {

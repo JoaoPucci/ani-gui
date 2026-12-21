@@ -3,7 +3,7 @@
  * the count beside it and what is out ($lib/detail/episode-pager).
  */
 
-import { listedEpisodes } from './listed-episodes';
+import { listedEpisodes, type ListedRow } from './listed-episodes';
 import { wholeNumbers, type ReadList } from './listed-rows';
 
 /** What the pager knows of a show. */
@@ -43,6 +43,18 @@ export function lastListedOut(list: PagerList): number {
 export function readToEnd({ read }: ReadList): boolean {
 	const last = Math.max(0, ...[...read].filter(([, rows]) => rows.length > 0).map(([at]) => at));
 	return [...read.keys()].some((at) => at > last);
+}
+
+/** Whether `rows`, the page of the list that goes to episode `end`, has all
+ *  the count's episodes and stops there, with room left on it. Any other
+ *  short page may only lack the rows Kitsu gives neither title nor date. */
+export function endsAtCount(
+	{ cap, kitsuPageSize }: PagerList,
+	rows: readonly ListedRow[],
+	end: number
+): boolean {
+	const last = wholeNumbers(rows).at(-1) ?? 0;
+	return !!cap && rows.length < kitsuPageSize && last >= cap && last < end;
 }
 
 /** The last episode the page knows of, by the count or by the list. How

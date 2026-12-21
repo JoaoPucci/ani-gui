@@ -17,8 +17,7 @@
 
 import { kitsuPagesForUiPage } from './episode-page-fetch';
 import { episodePages } from './episode-pager';
-import type { ListedRow } from './listed-episodes';
-import { lastListedOut, lastOut, readPast, type PagerList } from './listed-reach';
+import { endsAtCount, lastListedOut, lastOut, readPast, type PagerList } from './listed-reach';
 import { wholeNumbers, type ReadList } from './listed-rows';
 
 /** The page of the list to read next for page `page` of the grid, null
@@ -37,18 +36,6 @@ function pageAfterCount(list: PagerList, page: number): number | null {
 	if (endsAtCount(list, rows, end)) return null;
 	const out = lastOut(list);
 	return out > end && !readPast(list, out) && lastListedOut(list) > 0 ? at + 1 : null;
-}
-
-/** Whether `rows`, the page of the list that goes to episode `end`, has all
- *  the count's episodes and stops there, with room left on it. Any other
- *  short page may only lack the rows Kitsu gives neither title nor date. */
-function endsAtCount(
-	{ cap, kitsuPageSize }: PagerList,
-	rows: readonly ListedRow[],
-	end: number
-): boolean {
-	const last = wholeNumbers(rows).at(-1) ?? 0;
-	return !!cap && rows.length < kitsuPageSize && last >= cap && last < end;
 }
 
 /** One that may hold the page's episodes earlier than their numbers say. */
