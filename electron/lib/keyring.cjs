@@ -14,9 +14,9 @@
 //
 // Nothing here times a call out. A keyring waiting on its unlock prompt
 // is waiting on the user, and a write cut off while the helper still
-// holds it could land after the app reported it failed. Nothing here
-// deletes or rewrites a token file either: a read that fails leaves the
-// file where it was.
+// holds it could land after the app reported it failed. Nor does a read
+// that fails delete or rewrite the token file: only a sign-out deletes
+// it (clearToken), without asking the keyring.
 //
 // On Windows the keyring is DPAPI, which answers in-process without a
 // prompt, and safeStorage is called directly. macOS is not packaged and
@@ -221,7 +221,23 @@ async function writeToken({ file, fs, keyring, payload }) {
   }
 }
 
+/**
+ * Delete the token file `file()` names. Only a file known to be missing
+ * is one already deleted: one that cannot be reached is still there, and
+ * a sign-out must not say it is gone.
+ */
+function clearToken({ file, fs }) {
+  try {
+    fs.unlinkSync(file());
+    return { ok: true };
+  } catch (err) {
+    if (err?.code === "ENOENT") return { ok: true };
+    return { ok: false, kind: "io_error", message: message(err) };
+  }
+}
+
 module.exports = {
+  clearToken,
   createHelperClient,
   createKeyring,
   helperCommand,

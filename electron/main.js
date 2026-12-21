@@ -143,6 +143,7 @@ const {
   createHelperClient,
   createKeyring,
   helperCommand,
+  clearToken,
   readToken,
   writeToken,
 } = require("./lib/keyring.cjs");
@@ -1176,17 +1177,9 @@ ipc.handle("ani-gui:account:get-token", (_event, provider) =>
 );
 
 /** Delete the persisted token file for the given provider. */
-ipc.handle("ani-gui:account:clear-token", async (_event, provider) => {
-  try {
-    const p = tokenPathFor(provider);
-    if (fs.existsSync(p)) {
-      fs.unlinkSync(p);
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, kind: "io_error", message: String(err.message || err) };
-  }
-});
+ipc.handle("ani-gui:account:clear-token", async (_event, provider) =>
+  clearToken({ file: () => tokenPathFor(provider), fs }),
+);
 
 /**
  * Open an https URL in the OS browser. Used by the /account page's
