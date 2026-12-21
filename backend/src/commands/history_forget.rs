@@ -48,7 +48,7 @@
 //! removed rows' own offsets ([`sweep_offsets`]).
 
 use crate::app::AppState;
-use crate::cache::{meta_cache_delete, meta_cache_delete_prefix};
+use crate::cache::meta_cache_delete;
 use crate::commands::kitsu::{watched_at_key, ALLMANGA_KITSU_VERSION};
 use crate::error::Result;
 
@@ -152,10 +152,17 @@ pub(crate) fn forget_finders(
 /// # Errors
 /// Cache write failures propagate.
 pub(crate) fn forget_all(state: &AppState) -> Result<()> {
-    for prefix in HISTORY_PREFIXES {
-        meta_cache_delete_prefix(&state.cache_pool, prefix)?;
-    }
-    Ok(())
+    forget_all_with(state, || Ok(()))
+}
+
+/// [`forget_all`], kept only if `write` succeeds: the clear's history
+/// write runs inside the cache's transaction, so a write that fails
+/// drops nothing ([`crate::cache::db::meta_cache_delete_prefixes_if`]).
+///
+/// # Errors
+/// Cache failures, and what `write` returned.
+pub(crate) fn forget_all_with(state: &AppState, write: impl FnOnce() -> Result<()>) -> Result<()> {
+    crate::cache::db::meta_cache_delete_prefixes_if(&state.cache_pool, &HISTORY_PREFIXES, write)
 }
 
 /// Drop the numbering offsets of the keys in `removed`: the removed

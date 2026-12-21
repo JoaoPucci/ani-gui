@@ -31,8 +31,13 @@ pub fn history_clear(state: &crate::app::AppState) -> Result<()> {
             crate::commands::history_forget_resolutions::find_resolutions(state, &ids, &known_by)?;
         let rowless: Vec<&str> = found.named.iter().map(String::as_str).collect();
         crate::commands::history_forget::sweep_offsets(state, &rowless);
-        crate::commands::history_forget::forget_all(state)?;
-        held.write(&[])?;
+        // The empty history is written inside the cache's transaction:
+        // a write that fails drops none of what the rows left there,
+        // since the clear is reported failed and the rows stay. A
+        // commit that fails after it leaves the rows' cache with no
+        // rows; a retry clears it, as every prefix goes whatever the
+        // file holds.
+        crate::commands::history_forget::forget_all_with(state, || held.write(&[]))?;
         crate::commands::history_forget::sweep_offsets(state, &ids);
         held.removed_all();
         Ok(())
