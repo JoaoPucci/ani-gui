@@ -340,6 +340,11 @@ for (const on of [false, true]) {
 			expect(await everyPage()).toEqual([[1, ...seq(3, 12)]]);
 		});
 
+		it('has no page for episodes that are not out, where the last one out is not listed', async () => {
+			await open(on, { listed: [...seq(1, 48), ...seq(56, 76)], count: 21, aired: 50 });
+			expect(await everyPage()).toEqual([seq(1, 12), seq(13, 24), seq(25, 36), seq(37, 48)]);
+		});
+
 		it('jumps to no page past the episodes it knows of', async () => {
 			await open(on, { listed: seq(1, 130), announced: 12 });
 			expect(Number(jumpBox().max)).toBe(40);

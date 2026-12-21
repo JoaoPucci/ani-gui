@@ -57,6 +57,8 @@ describe('episodePages', () => {
 		expect(past(seq(1, 70), [1, 2, 3])).toBeNull();
 		expect(past(seq(1, 60), [1, 2, 3])).toBeNull();
 		expect(past(seq(1, 60), [1, 2, 3, 4])).toBe(5);
+		// Nor where the list goes over the last one out.
+		expect(past([...seq(1, 48), ...seq(56, 76)], [1, 2, 3], 50)).toBe(4);
 		// Nor asked after where nothing further is out.
 		expect(past(seq(1, 70), [1, 2, 3], 60)).toBe(5);
 	});
@@ -127,18 +129,18 @@ const wholePages = fc.integer({ min: 1, max: 14 }).map((pages) => seq(1, pages *
 /** Walks the grid from page 1 to its end as the page does, reading the
  *  pages of the list each turn reads and, where there is a next page, the
  *  ones it reads ahead. */
-function walk(listed: number[], cap: number | null) {
+function walk(listed: number[], cap: number | null, out: number | null = null) {
 	const pages = new Set<number>();
 	const seen = new Set<number>();
 	const visited: { at: number; shown: number[] }[] = [];
 	let at: number | null = 1;
 	while (at !== null) {
 		kitsuPagesForUiPage(at, GRID, KITSU).forEach((p) => pages.add(p));
-		const total = episodePages(list(listed, [...pages], { cap }));
+		const total = episodePages(list(listed, [...pages], { cap, out }));
 		if (total === null || at < total) {
 			kitsuPagesForUiPage(at + 1, GRID, KITSU).forEach((p) => pages.add(p));
 		}
-		const now = list(listed, [...pages], { cap });
+		const now = list(listed, [...pages], { cap, out });
 		const shown = new Set([
 			...rowsMissed(now.read, [], at, GRID).map((r) => (r as { number: number }).number),
 			...seq((at - 1) * GRID + 1, Math.min(at * GRID, cap ?? 0))
@@ -210,6 +212,22 @@ describe('the pager (properties)', () => {
 				const { seen } = walk(listed, cap);
 				expect(listed.filter((n) => !seen.has(n))).toEqual([]);
 			})
+		);
+	});
+
+	it('leads past the count only to pages with an episode that is out', () => {
+		fc.assert(
+			fc.property(
+				listing,
+				fc.integer({ min: 1, max: 60 }),
+				fc.integer({ min: 1, max: 160 }),
+				(listed, cap, out) => {
+					fc.pre(listed[0] === 1);
+					const { visited } = walk(listed, cap, out);
+					const past = visited.filter((v) => v.at > Math.ceil(cap / GRID));
+					expect(past.filter((v) => !v.shown.some((n) => n <= out))).toEqual([]);
+				}
+			)
 		);
 	});
 
