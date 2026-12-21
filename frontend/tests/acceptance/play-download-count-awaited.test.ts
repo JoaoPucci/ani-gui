@@ -50,7 +50,7 @@ import type {
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '7391';
 const TITLE = 'Player Uncounted Show';
@@ -227,6 +227,33 @@ for (const on of [false, true]) {
 			show.release();
 			await until(() => allTip() !== m.download_range_checking(), 'the check to be in');
 			expect(allTip()).toBe(m.download_disabled_all_tooltip());
+		});
+
+		it.each([
+			['failed', () => errorAnswer(503)],
+			[
+				'came to no verdict',
+				() =>
+					HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: false, episode_count: null, unsettled: 'unanswered' })
+					)
+			]
+		])('says All could not be checked once the check %s', async (_how, answer) => {
+			serve(on, 24);
+			let end!: () => void;
+			const held = new Promise<void>((r) => (end = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability`, async () => {
+					await held;
+					return answer();
+				})
+			);
+			await openDownload();
+			expect(allTip()).toBe(m.download_range_checking());
+			end();
+			await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+			expect(allTip()).toBe(m.download_range_unchecked());
+			expect(confirm().disabled).toBe(false);
 		});
 
 		it('takes a range within the first ten without waiting, naming the count as checked', async () => {

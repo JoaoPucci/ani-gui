@@ -23,8 +23,10 @@
  * sent ($lib/history/pill-read): past either
  * the row is given up, and its card says it could not check, its
  * artwork kept, until the check lands. The show page bounds its own
- * lookup with the same class, its one row the lookup. The card's click
- * reads the count itself and does not wait.
+ * lookup with the same class, its one row the lookup, and the download
+ * dialogs of the show page and the player their wait on it
+ * ($lib/download/check-wait). The card's click reads the count itself
+ * and does not wait.
  */
 
 import { SvelteSet } from 'svelte/reactivity';

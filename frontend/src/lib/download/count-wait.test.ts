@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { countStillOut, namesNothingYet } from './count-wait';
+import {
+	allOffReason,
+	checkCouldNotTell,
+	checkStanding,
+	countStillOut,
+	namesNothingYet
+} from './count-wait';
 
 describe('countStillOut', () => {
 	const landed = { landed: true, failed: false, loading: false };
@@ -71,5 +77,70 @@ describe('namesNothingYet', () => {
 				expect(namesNothingYet({ ...checked, mode: 'all' })).toBe(s.countAwaited && !counted);
 			})
 		);
+	});
+});
+
+describe('checkCouldNotTell', () => {
+	it('is a check that is over and gave no verdict on the show', () => {
+		expect(checkCouldNotTell({ settled: true, listed: null })).toBe(true);
+		expect(checkCouldNotTell({ settled: false, listed: null })).toBe(false);
+	});
+
+	it('is never one that gave a verdict', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), (settled, listed) => {
+				expect(checkCouldNotTell({ settled, listed })).toBe(false);
+			})
+		);
+	});
+});
+
+describe('checkStanding', () => {
+	const listed = fc.constantFrom(null, true, false);
+
+	it('waits on nothing and could not check, once the wait on it is given up', () => {
+		fc.assert(
+			fc.property(fc.boolean(), listed, (answered, l) => {
+				expect(checkStanding({ answered, settled: false, givenUp: true, listed: l })).toEqual({
+					out: false,
+					moving: false,
+					unchecked: true
+				});
+			})
+		);
+	});
+
+	it('is as the lookup says it while it is waited on', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), listed, (answered, settled, l) => {
+				expect(checkStanding({ answered, settled, givenUp: false, listed: l })).toEqual({
+					out: !answered,
+					moving: !settled,
+					unchecked: checkCouldNotTell({ settled, listed: l })
+				});
+			})
+		);
+	});
+});
+
+describe('allOffReason', () => {
+	const state = fc.record({
+		countPending: fc.boolean(),
+		countAwaited: fc.boolean(),
+		countUnchecked: fc.boolean()
+	});
+
+	it('says it is checking while a count can still come, whatever failed before', () => {
+		fc.assert(
+			fc.property(state, (s) => {
+				expect(allOffReason(s) === 'checking').toBe(s.countPending || s.countAwaited);
+			})
+		);
+	});
+
+	it('tells a check that failed from a show without a count', () => {
+		const over = { countPending: false, countAwaited: false };
+		expect(allOffReason({ ...over, countUnchecked: true })).toBe('unchecked');
+		expect(allOffReason({ ...over, countUnchecked: false })).toBe('uncounted');
 	});
 });

@@ -109,8 +109,11 @@
 	import { rememberPickMoved } from '$lib/play/caption-repick';
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
-	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
+	import { CheckWait } from '$lib/download/check-wait.svelte';
+	import { checkStanding } from '$lib/download/count-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
+	import { thisFileRange } from '$lib/download/this-file';
 	import { buildMediaUrl } from '$lib/play/media-url';
 	import { speedRate } from '$lib/play/speed-label';
 	import type { CaptionTarget } from '$lib/play/caption-pick';
@@ -1892,6 +1895,10 @@
 	// behind the answer read once more or given up
 	// ($lib/detail/availability-lookup). A jump's aim waits for it.
 	let availabilitySettled = $state(false);
+	// How long the download dialog waits on that answer
+	// ($lib/download/check-wait).
+	const downloadCheckWait = new CheckWait();
+	onDestroy(() => downloadCheckWait.end());
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from an
 	// earlier lookup — `showListed` keeps an earlier answer in the same
@@ -1955,7 +1962,12 @@
 						if (!r && availabilityResolved) jumpAim = null;
 						availabilityResolved = r;
 					},
-					setSettled: (s) => (availabilitySettled = s),
+					setSettled: (s) => {
+						availabilitySettled = s;
+						downloadCheckWait.settled(s);
+					},
+					// Bounded from its sending, as the show page's check is.
+					onSent: () => downloadCheckWait.sent(),
 					setListed: (l) => (warmListed = l)
 				}
 			)
@@ -4307,10 +4319,43 @@
 	// confirmed, the download lives in the global download store and
 	// surfaces in the topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
-	let downloadArgs = $state<DownloadArgs | null>(null);
-	// The video playing as the dialog opened, named as one when it holds
-	// several episodes ($lib/play/playing-unit).
-	let downloadRange = $state<string | null>(null);
+	// The args Download built at its click. The dialog is handed them with
+	// the audio and quality the page reads now, so one opened before the
+	// Settings land starts what they name, not what the page read at the
+	// click ($lib/download/build-args `withPageChoice`). The audio the
+	// viewer chose for the show is the page's whatever the Settings say.
+	let builtDownloadArgs = $state<DownloadArgs | null>(null);
+	const downloadArgs = $derived(
+		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+	);
+	// The video playing as the dialog opened: its episodes, named as one
+	// when it holds several ($lib/play/playing-unit), and whether it fell
+	// back to the subtitles. One that did not plays in the show's audio,
+	// which the page may learn from its Settings after the dialog opened.
+	let downloadPlaying = $state({ range: null as string | null, subbed: false, episode: 1 });
+	const downloadRange = $derived(
+		thisFileRange({
+			playing: { range: downloadPlaying.range, audio: downloadPlaying.subbed ? 'sub' : audio },
+			audio,
+			episode: downloadPlaying.episode,
+			offered
+		})
+	);
+	/** How the check of the show's episodes stands for the dialog, which
+	 *  waits on it for a bound ($lib/download/count-wait). */
+	const downloadCheck = $derived(
+		checkStanding({
+			answered: availabilityResolved,
+			settled: availabilitySettled,
+			givenUp: downloadCheckWait.givenUp,
+			listed: warmListed
+		})
+	);
+	/** The Settings turned the open dialog to another audio, whose check is
+	 *  out: the count it offered was the audio's before. */
+	const downloadRechecking = $derived(
+		builtDownloadArgs !== null && builtDownloadArgs.mode !== audio && downloadCheck.out
+	);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -4328,12 +4373,15 @@
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || !downloadOpen) return;
-		const mode = audio;
-		downloadRange = unitLabel;
-		downloadArgs = buildDownloadArgs({
+		downloadPlaying = {
+			range: unitLabel,
+			subbed: subbedOf(page.url.searchParams),
+			episode: episodeNum
+		};
+		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
-			mode,
+			mode: audio,
 			// The download quality, not a level picked in the player.
 			quality: downloadQuality(config),
 			kitsuId: id,
@@ -6080,7 +6128,9 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
 	thisRange={downloadRange}
-	countAwaited={!availabilitySettled}
+	countPending={downloadRechecking}
+	countAwaited={downloadCheck.moving}
+	countUnchecked={downloadCheck.unchecked}
 	onClose={() => (downloadModalOpen = false)}
 />
 

@@ -6,12 +6,14 @@
 // backend opened it on, then lets go of it: From and To are empty and
 // take nothing, no total shows and Start download waits, since the count
 // the check brings could take that range back. Once the check is in
-// with the same count, Range asks for its opening range afresh. All, off
-// while no count is known, says the dialog is checking until then.
+// with the same count, Range asks for its opening range afresh. A range
+// the viewer typed is theirs: it stays through the check, and only the
+// count it brings can refuse it. All, off while no count is known, says
+// the dialog is checking until then.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { confirmProps } from './download-confirm-props.svelte';
@@ -31,6 +33,7 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	confirmProps.open = true;
 	confirmProps.countPending = false;
+	confirmProps.countUnchecked = false;
 	confirmProps.availableEpisodes = COUNT;
 	confirmProps.defaultDir = '/dl';
 	confirmProps.quality = 'best';
@@ -110,8 +113,11 @@ async function openDialog(announced: number | null, showThisEpisode = false) {
 			get countPending() {
 				return confirmProps.countPending;
 			},
+			get countUnchecked() {
+				return confirmProps.countUnchecked;
+			},
 			onClose: () => (confirmProps.open = false)
-		}
+		} as ComponentProps<typeof DownloadConfirm>
 	});
 	await until(() => button(m.download_mode_range()) !== null, 'the dialog');
 }
@@ -265,6 +271,25 @@ describe('download dialog — what the page reads late', () => {
 		expect(asked).toBe(1);
 	});
 
+	it.each([
+		['Range', 'the show page', false, m.download_mode_range],
+		['Range', 'the player', true, m.download_mode_range],
+		['All', 'the player', true, m.download_mode_all]
+	])(
+		'keeps %s, as the viewer chose, when the Settings name another quality, on %s',
+		async (_mode, _page, showThisEpisode, label) => {
+			await openDialog(COUNT, showThisEpisode);
+			button(label())!.click();
+			await pause(50);
+			expect(button(label())!.getAttribute('aria-pressed')).toBe('true');
+			const before = asked;
+			confirmProps.quality = '720';
+			await pause(50);
+			expect(button(label())!.getAttribute('aria-pressed')).toBe('true');
+			expect(asked).toBe(before);
+		}
+	);
+
 	it('keeps the question still out when the quality the Settings name lands', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
@@ -312,16 +337,71 @@ describe('download dialog — a range the viewer typed', () => {
 		expect(asked).toBe(1);
 	});
 
-	it('is let go of by a check, whose count opens the dialog afresh', async () => {
-		await openDialog(COUNT);
+	/** The dialog in Range on `COUNT` episodes, the viewer's `first` to
+	 *  `last` in it, and the check of another audio out. */
+	async function typeThenCheck(first: string, last: string, showThisEpisode = false) {
+		await openDialog(COUNT, showThisEpisode);
 		button(m.download_mode_range())!.click();
 		await until(() => to()?.value === String(COUNT), 'the opening range');
-		type(to(), '5');
+		type(from(), first);
+		type(to(), last);
+		// The count known until then goes with the check.
+		confirmProps.availableEpisodes = null;
 		confirmProps.countPending = true;
-		await until(() => to().value === '', 'Range to let go of its range');
+		await pause(50);
+	}
+	const confirm = () => button(m.download_button_confirm())!;
+	const error = () => target.querySelector('[role="alert"]')?.textContent?.trim() ?? null;
+
+	it.each([
+		['the show page', false],
+		['the player', true]
+	])('stays while the episodes are checked again, and after, on %s', async (_page, showThis) => {
+		await typeThenCheck('3', '5', showThis);
+		expect(chosen(m.download_mode_range())).toBe(true);
+		expect([from().value, to().value]).toEqual(['3', '5']);
+		// The viewer can go on typing: nothing takes the range back.
+		expect([from().disabled, to().disabled]).toEqual([false, false]);
+		// Start download waits for the check, and nothing is asked for.
+		expect(confirm().disabled).toBe(true);
+		expect(confirm().getAttribute('aria-busy')).toBe('true');
+		expect(target.textContent).toContain(m.download_range_checking());
+		expect(asked).toBe(1);
+		type(to(), '6');
+
 		confirmProps.availableEpisodes = COUNT - 1;
 		confirmProps.countPending = false;
-		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
+		await until(() => !confirm().disabled, 'Start download');
+		await pause(50);
+		expect(chosen(m.download_mode_range())).toBe(true);
+		expect([from().value, to().value]).toEqual(['3', '6']);
+		expect(error()).toBeNull();
+		expect(asked).toBe(1);
+	});
+
+	it('is refused, still in Range, when the count the check brings ends before it', async () => {
+		await typeThenCheck('3', '20');
+		expect(error()).toBeNull();
+		confirmProps.availableEpisodes = 12;
+		confirmProps.countPending = false;
+		await until(() => error() !== null, 'the error');
+		expect(error()).toBe(m.download_range_error_end_over_max({ max: '12' }));
+		expect(chosen(m.download_mode_range())).toBe(true);
+		expect([from().value, to().value]).toEqual(['3', '20']);
+		expect(confirm().disabled).toBe(true);
+		expect(confirm().getAttribute('aria-busy')).toBeNull();
+	});
+
+	it('is let go of when the viewer leaves Range while the check is out', async () => {
+		await typeThenCheck('3', '5');
+		button(m.download_mode_all())!.click();
+		await until(() => to() === null, 'All');
+		button(m.download_mode_range())!.click();
+		await until(() => to() !== null, 'Range');
+		expect([from().value, to().value]).toEqual(['', '']);
+		expect([from().disabled, to().disabled]).toEqual([true, true]);
+		confirmProps.countPending = false;
+		await until(() => to().value === String(COUNT), 'the opening range asked afresh');
 	});
 
 	it('is gone once the dialog is closed, or the viewer left Range', async () => {
@@ -343,8 +423,100 @@ describe('download dialog — a range the viewer typed', () => {
 		await until(() => to() === null, 'All');
 		button(m.download_mode_range())!.click();
 		await until(() => to()?.value === String(COUNT), 'the opening range asked afresh');
+		// Nothing typed since: another count fills Range afresh.
 		confirmProps.availableEpisodes = COUNT + 1;
-		await until(() => chosen(m.download_mode_all()), 'the dialog on All again');
+		await until(() => to().value === String(COUNT + 1), 'the opening range of the new count');
+	});
+});
+
+describe('download dialog — a Range the viewer pressed, as the count moves', () => {
+	const chosen = (label: string) => button(label)!.getAttribute('aria-pressed') === 'true';
+	const confirm = () => button(m.download_button_confirm())!;
+	const both: [string, boolean][] = [
+		['the show page', false],
+		['the player', true]
+	];
+
+	/** The opening ranges, each held until `answer`. The backend opens a
+	 *  download on episode 2, so a range the dialog made up shows. */
+	function holdRanges() {
+		const out: (() => void)[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				asked += 1;
+				const body = (await request.json()) as StepsAsks;
+				await new Promise<void>((r) => out.push(r));
+				const steps = fakeSteps(body.asks).map((s) => ({
+					...s,
+					download: { ...s.download, from: 2 }
+				}));
+				return HttpResponse.json<{ steps: Steps[] }>({ steps });
+			})
+		);
+		return { answer: () => out.splice(0).forEach((end) => end()), waiting: () => out.length };
+	}
+
+	const moves: [string, number | null, number | null][] = [
+		['comes', null, COUNT],
+		['grows', COUNT, COUNT + 10],
+		['shrinks', COUNT, 12],
+		['goes', COUNT, null]
+	];
+	const cases = both.flatMap(([where, showThis]) =>
+		moves.map(([how, before, after]) => ({ how, where, showThis, before, after }))
+	);
+
+	it.each(cases)(
+		'stays, filled with the range asked for it, when a count $how, on $where',
+		async ({ showThis, before, after }) => {
+			const ranges = holdRanges();
+			confirmProps.availableEpisodes = before;
+			await openDialog(null, showThis);
+			// Pressed, even where the dialog opened on it by itself.
+			button(m.download_mode_range())!.click();
+			await until(() => ranges.waiting() === 1, 'the opening range to be asked');
+			ranges.answer();
+			await until(() => to()?.value === String(before ?? 10), 'the opening range');
+
+			confirmProps.availableEpisodes = after;
+			flushSync();
+			// Start download takes nothing the inputs do not show.
+			expect(confirm().disabled).toBe(true);
+			expect([from().value, to().value]).toEqual(['', '']);
+			await until(() => ranges.waiting() === 1, 'the range of the new count to be asked');
+			expect(chosen(m.download_mode_range())).toBe(true);
+			expect(confirm().disabled).toBe(true);
+			expect(confirm().getAttribute('aria-busy')).toBe('true');
+			ranges.answer();
+			await until(() => to().value === String(after ?? 10), 'the range of the new count');
+			expect(from().value).toBe('2');
+			expect(chosen(m.download_mode_range())).toBe(true);
+			expect(confirm().disabled).toBe(false);
+			await pause(50);
+			expect(asked).toBe(2);
+		}
+	);
+
+	it('is the only Range that stays: one the dialog opened on turns to All', async () => {
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		await until(() => to()?.value === '10', 'the opening range');
+		confirmProps.availableEpisodes = COUNT;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
+		await pause(50);
+		expect(asked).toBe(1);
+	});
+
+	it('is forgotten once the dialog is closed', async () => {
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		button(m.download_mode_range())!.click();
+		button(m.download_button_cancel())!.click();
+		await until(() => to() === null, 'the dialog to close');
+		confirmProps.open = true;
+		await until(() => to()?.value === '10', 'the opening range');
+		confirmProps.availableEpisodes = COUNT;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
 	});
 });
 
@@ -366,6 +538,22 @@ describe('download dialog — why All is off', () => {
 		await until(() => allTip() !== m.download_range_checking(), 'the check to be in');
 		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('true');
 		expect(allTip()).toBe(m.download_disabled_all_tooltip());
+	});
+
+	it.each([
+		['the show page', false],
+		['the player', true]
+	])('says it could not check, once the check failed, on %s', async (_page, showThisEpisode) => {
+		confirmProps.availableEpisodes = null;
+		confirmProps.countPending = true;
+		confirmProps.countUnchecked = true;
+		await openDialog(null, showThisEpisode);
+		// While it is asked again, it is checking.
+		expect(allTip()).toBe(m.download_range_checking());
+		confirmProps.countPending = false;
+		await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+		expect(allTip()).toBe(m.download_range_unchecked());
+		expect(button(m.download_mode_all())!.getAttribute('aria-disabled')).toBe('true');
 	});
 
 	it('has no tooltip once the check brings a count', async () => {

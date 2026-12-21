@@ -460,6 +460,62 @@ describe("the show page's download dialog, with a count that can still grow", ()
 	});
 });
 
+/** The two ways a check says nothing of a show: it failed, or it was
+ *  answered with no verdict. */
+const saidNothing: [string, () => HttpResponse<AvailabilityResponse> | HttpResponse<never>][] = [
+	['failed', () => errorAnswer(503)],
+	[
+		'came to no verdict',
+		() =>
+			HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({ available: false, episode_count: null, unsettled: 'unanswered' })
+			)
+	]
+];
+
+for (const on of [false, true]) {
+	describe(`the show page's download dialog, whose check said nothing, with the switch ${on ? 'on' : 'off'}`, () => {
+		it.each(saidNothing)('says All could not be checked once the check %s', async (how, answer) => {
+			// The check that would count the show did not, so the dialog does
+			// not say All is off for the show.
+			switchState(on, `said-nothing-${how}`);
+			serve(on, null);
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+				http.post(`${API_BASE}/api/availability`, () => answer())
+			);
+			await openUncounted();
+			await until(() => allTip() !== m.download_range_checking(), 'the check to be over');
+			expect(allTip()).toBe(m.download_range_unchecked());
+			// The first ten can still be asked for.
+			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+		});
+
+		it('says so once the check of the audio the Settings name failed', async () => {
+			// The subtitles were counted; the dub could not be.
+			switchState(on, 'recheck-failed');
+			const show = serve(on, null);
+			let failDub!: () => void;
+			const dubFails = new Promise<void>((r) => (failDub = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+					const body = (await request.json()) as { mode?: string };
+					if (body.mode !== 'dub')
+						return HttpResponse.json<AvailabilityResponse | ShowOffer>(answered(on, SUB_COUNT));
+					show.seen.dubAsked = true;
+					await dubFails;
+					return errorAnswer(503);
+				})
+			);
+			await openThenTurn(show);
+			expect(allTip()).toBe(m.download_range_checking());
+			failDub();
+			await until(() => range().join('-') === '1-10', 'the opening range');
+			expect(allTip()).toBe(m.download_range_unchecked());
+		});
+	});
+}
+
 for (const on of [false, true]) {
 	describe(`the show page's download dialog, checked again, with the switch ${on ? 'on' : 'off'}`, () => {
 		it('says All is checking and asks for one range, once the check is in without a count', async () => {
@@ -498,6 +554,34 @@ for (const on of [false, true]) {
 			expect(show.seen.ranges).toBe(1);
 		});
 
+		it.each([
+			['no count', null],
+			['another count', 120]
+		])(
+			'stays in the Range the viewer pressed, on the count of the dub, for a show announced with %s',
+			async (_what, announced) => {
+				switchState(on, `recheck-pressed-${announced}`);
+				const show = serve(on, 70, { announced });
+				app = mount(DetailPage, { target });
+				await until(() => downloadButton()?.disabled === false, 'Download offered');
+				downloadButton()!.click();
+				await until(() => pressed(m.download_mode_all()), 'the dialog on All');
+				dialogButton(m.download_mode_range())!.click();
+				await until(() => range().join('-') === '1-90', 'the opening range');
+				show.releaseSettings();
+				await until(() => show.seen.dubAsked, "the dub's check");
+				await until(() => range().join('') === '', 'Range to let go of its range');
+				expect(pressed(m.download_mode_range())).toBe(true);
+				expect(dialogButton(m.download_button_confirm())!.disabled).toBe(true);
+				show.releaseDub();
+				await until(() => range().join('-') === '1-70', "the dub's range");
+				expect(pressed(m.download_mode_range())).toBe(true);
+				expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+				await pause(50);
+				expect(show.seen.ranges).toBe(2);
+			}
+		);
+
 		it('offers the first ten of a show nothing counts and Kitsu lists no episodes of', async () => {
 			switchState(on, 'recheck-unlisted');
 			const show = serve(on, null, { listed: false });
@@ -509,6 +593,42 @@ for (const on of [false, true]) {
 			);
 			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
 			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+		});
+
+		it.each([
+			['stays in Range with it when the dub holds it', 70, null],
+			['is refused in Range when the dub ends before it', 40, 40]
+		])('keeps the range the viewer typed: it %s', async (_what, dub, refusedAt) => {
+			// The subtitles' 90 episodes held the range. The Settings then
+			// turn the page to the dub, whose check decides.
+			switchState(on, `recheck-typed-${dub}`);
+			const show = serve(on, dub);
+			app = mount(DetailPage, { target });
+			await until(() => downloadButton()?.disabled === false, 'Download offered');
+			downloadButton()!.click();
+			await until(() => pressed(m.download_mode_all()), 'the dialog on All');
+			dialogButton(m.download_mode_range())!.click();
+			await until(() => range().join('-') === '1-90', 'the opening range');
+			typeRange('30', '50');
+			show.releaseSettings();
+			await until(() => show.seen.dubAsked, "the dub's check");
+			await pause(50);
+			const start = () => dialogButton(m.download_button_confirm())!;
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(range()).toEqual(['30', '50']);
+			expect(start().getAttribute('aria-busy')).toBe('true');
+
+			show.releaseDub();
+			await until(() => start().getAttribute('aria-busy') === null, "the dub's check to be in");
+			await pause(50);
+			expect(pressed(m.download_mode_range())).toBe(true);
+			expect(range()).toEqual(['30', '50']);
+			expect(start().disabled).toBe(refusedAt !== null);
+			const alert = dialog()!.querySelector('[role="alert"]');
+			expect(alert && words(alert)).toBe(
+				refusedAt === null ? null : m.download_range_error_end_over_max({ max: String(refusedAt) })
+			);
+			expect(show.seen.ranges).toBe(1);
 		});
 
 		it('asks for no range when the check brings a count', async () => {

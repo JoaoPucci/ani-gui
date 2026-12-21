@@ -12,7 +12,8 @@
  *  failed. The list can only lower a count that is known, and a turn of
  *  the grid away from its first page brings none. */
 export function countStillOut(page: {
-	/** The show's answer is all in, any source read behind it included. */
+	/** The show's answer is all in, any source read behind it included, or
+	 *  is waited on no more. */
 	settled: boolean;
 	/** The count known, null when nothing counts the show. */
 	count: number | null;
@@ -23,6 +24,63 @@ export function countStillOut(page: {
 	const { settled, count, list } = page;
 	if (!settled) return true;
 	return count === null && (!list.landed || (list.failed && list.loading));
+}
+
+/** Whether the check of the show's episodes came to nothing: it is over
+ *  and gave no verdict on the show ($lib/detail/availability-lookup
+ *  `setListed`), as one that failed gives none. A check that found the
+ *  show and could not count its episodes did come to something. */
+export function checkCouldNotTell(check: {
+	/** The check is over, any source read behind it included. */
+	settled: boolean;
+	/** Its verdict on whether the show can be played. */
+	listed: boolean | null;
+}): boolean {
+	return check.settled && check.listed === null;
+}
+
+/** What the pages tell their download dialog of the check of the show's
+ *  episodes. A check the page gave up waiting on ($lib/download/check-wait)
+ *  stands as one that failed. */
+export interface CheckStanding {
+	/** Its answer is out: the episodes the dialog may offer are not known
+	 *  yet. */
+	out: boolean;
+	/** The count can still move: its answer is out, or a source is still
+	 *  being read behind it. */
+	moving: boolean;
+	/** It came to nothing. */
+	unchecked: boolean;
+}
+
+/** How the page's check of the show's episodes stands. */
+export function checkStanding(check: {
+	/** The check answered or failed. */
+	answered: boolean;
+	/** So did any source read behind its answer. */
+	settled: boolean;
+	/** The wait on it is over with it still out. */
+	givenUp: boolean;
+	/** Its verdict on whether the show can be played. */
+	listed: boolean | null;
+}): CheckStanding {
+	return {
+		out: !check.answered && !check.givenUp,
+		moving: !check.settled && !check.givenUp,
+		unchecked: check.givenUp || checkCouldNotTell(check)
+	};
+}
+
+/** Why All is off while no count is known: one can still come
+ *  (`checking`), the check that would bring it came to nothing
+ *  (`unchecked`), or the show has none (`uncounted`). */
+export function allOffReason(dialog: {
+	countPending: boolean;
+	countAwaited: boolean;
+	countUnchecked: boolean;
+}): 'checking' | 'unchecked' | 'uncounted' {
+	if (dialog.countPending || dialog.countAwaited) return 'checking';
+	return dialog.countUnchecked ? 'unchecked' : 'uncounted';
 }
 
 /** Whether the dialog names nothing yet in the mode it is in: the

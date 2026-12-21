@@ -60,9 +60,9 @@ export interface RangeSeed {
 	/** The viewer typed in the inputs: the ask still out is aborted, and
 	 *  the range is theirs until the next ask or drop. */
 	typed(): void;
-	/** The dialog left Range, closed, or went, or lets go of its range for
-	 *  a check of the episodes: the ask still out is aborted, and nothing
-	 *  typed is held. */
+	/** The dialog left Range, closed, or went, or lets go of a range the
+	 *  viewer did not type for a check of the episodes: the ask still out
+	 *  is aborted, and nothing typed is held. */
 	drop(): void;
 	/** Whether the range the inputs hold is one the viewer typed, which
 	 *  what the page reads late does not replace. */
