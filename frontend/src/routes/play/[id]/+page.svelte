@@ -2456,6 +2456,8 @@
 	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
 	let jumpBox = $state<HTMLInputElement | null>(null);
 	let jumpLooking = $state(false);
+	/** The viewer's own doing ends a look. A strip that turns for playback
+	 *  or an earlier jump leaves it be. */
 	function dropLook() {
 		jumpLook.end();
 		jumpLooking = false;
@@ -2589,9 +2591,7 @@
 	let jumpAim = $state<JumpAim | null>(null);
 	$effect(() => {
 		const aim = jumpAim;
-		// It waits while a later jump is looked for, which takes its place
-		// or is refused.
-		if (aim === null || jumpLooking) return;
+		if (aim === null) return;
 		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const settled = availabilitySettled;
 		untrack(() => {

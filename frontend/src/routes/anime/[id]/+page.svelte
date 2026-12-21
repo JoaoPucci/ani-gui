@@ -952,6 +952,8 @@
 	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
 	let jumpBox = $state<HTMLInputElement | null>(null);
 	let jumpLooking = $state(false);
+	/** The viewer's own doing ends a look. A page that turns for an earlier
+	 *  jump leaves it be. */
 	function dropLook() {
 		jumpLook.end();
 		jumpLooking = false;
@@ -974,7 +976,6 @@
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		beyondReads.end();
-		dropLook();
 		await fetchEpisodePage(p, {
 			uiPageSize: UI_PAGE_SIZE,
 			kitsuPageSize: KITSU_PAGE_SIZE,
@@ -1090,7 +1091,8 @@
 		// Only an answer still out can move the episode's tile.
 		jumpAim = availabilitySettled ? null : { episode: n, page: target };
 		jumpAimKey = rowKey;
-		gotoPage(target);
+		// While a page loads, the one asked for is what the grid lands on.
+		gotoPage(target, episodesLoading ? 'asked' : 'drawn');
 		jumpInput = '';
 	}
 
@@ -1120,15 +1122,6 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const key = rowKey;
-		// It waits while a later jump is looked for, which takes its place
-		// or is refused. With no answer in yet, it waits on another audio
-		// picked meanwhile as it does at any time.
-		if (jumpLooking) {
-			untrack(() => {
-				if (!availabilityResolved) jumpAimKey = key;
-			});
-			return;
-		}
 		const tilePage = followPage(pagerList, aim.episode, aim.page);
 		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
