@@ -22,22 +22,24 @@ export interface KnownEpisodes {
 	playing: number | null;
 }
 
-/** How many episodes Kitsu's list counts the show by, null when it is
- *  not known to be whole: it may go on ($lib/detail/listed-episodes), or
- *  it stops short of an episode known to exist, one that has aired or
- *  the one playing. A list that holds no episodes counts none: the show
- *  has no count, not a count of 0. */
-function listedWhole({ rows, cap, airing, playing }: KnownEpisodes): number | null {
-	const listed = listedEpisodes({ rows, cap });
-	const reaches = Math.max(airing?.aired ?? 0, Math.floor(playing ?? 0));
-	return listed !== null && listed >= Math.max(1, reaches) ? listed : null;
+/** The show's count where no check gave one: Kitsu's list, when that is
+ *  known to be whole, else the announced total. A list is not whole when
+ *  it may go on ($lib/detail/listed-episodes), or stops short of an
+ *  episode known to exist, one that has aired or the one playing. What it
+ *  does list is there all the same, so a total it has outrun gives way to
+ *  it. A list that holds no episodes counts none: the show has no count,
+ *  not a count of 0. */
+function kitsuCount({ rows, announced, cap, airing, playing }: KnownEpisodes): number | null {
+	const listed = listedEpisodes({ rows, cap }) || null;
+	if (listed === null) return announced;
+	const known = Math.max(airing?.aired ?? 0, Math.floor(playing ?? 0));
+	if (listed >= known) return listed;
+	return announced === null ? null : Math.max(announced, listed);
 }
 
-/** The last episode to offer: the source's count, or where no check
- *  counted the show that of Kitsu's list, when the list is whole, else
- *  the announced total. None goes past what has aired, and with none of
- *  them what has aired is the count. Null when nothing counts the
- *  show. */
+/** The last episode to offer: the source's count, else Kitsu's. Neither
+ *  goes past what has aired, and with neither what has aired is the
+ *  count. Null when nothing counts the show. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	return airedCap(known.playable ?? listedWhole(known) ?? known.announced, known.airing);
+	return airedCap(known.playable ?? kitsuCount(known), known.airing);
 }

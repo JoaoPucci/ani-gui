@@ -1,8 +1,8 @@
 /**
  * What the download dialog says once a show's sources are all in and
  * none has it in the audio the page plays ($lib/download/count-wait
- * `checkStanding`): it downloads no episode of that audio but the one
- * playing.
+ * `checkStanding`): it starts no download but "This episode", which the
+ * player goes on offering.
  */
 
 import { asksOtherAudio } from '$lib/detail/unavailable-copy';
@@ -13,15 +13,15 @@ import { deadEndMessage } from '$lib/play/reload-offer';
 /** The dialog's words for it, null while no such answer is in: the
  *  player's for a show it cannot play in `mode`, which name the other
  *  audio where that is known to be there. Where it is not, those say the
- *  title cannot be downloaded, which "This episode" beside them belies:
- *  the dialog says there that all of it cannot. */
+ *  title cannot be downloaded, beside a "This episode" the dialog still
+ *  offers: it says there that all of it cannot. */
 export function noneHere(dialog: {
 	/** The sources are all in, and none has the show in `mode`. */
 	none: boolean;
 	mode: 'sub' | 'dub';
 	/** What is known of the other audio. */
 	otherAudio: OtherAudio;
-	/** Whether the dialog offers "This episode", which still works. */
+	/** Whether the dialog offers "This episode". */
 	showThisEpisode: boolean;
 }): string | null {
 	const { none, mode, otherAudio, showThisEpisode } = dialog;

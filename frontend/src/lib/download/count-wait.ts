@@ -88,7 +88,8 @@ export function countUnread(reads: {
 	 *  failed, and whether the page waits on one no more. */
 	list: { read: boolean; failed: boolean; givenUp: boolean };
 }): boolean {
-	return reads.unchecked;
+	const { unchecked, list } = reads;
+	return unchecked || (!list.read && (list.failed || list.givenUp));
 }
 
 /** Why All is off while no count is known: one can still come

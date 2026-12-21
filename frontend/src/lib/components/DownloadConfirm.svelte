@@ -64,10 +64,12 @@
 		 *  last episode known, or past the fallback cap, waits for it too.
 		 *  Everything else goes on as it is. */
 		countAwaited?: boolean;
-		/** The check of the show's episodes came to nothing: it failed, gave
-		 *  no verdict, or was out for longer than the page waits
-		 *  ($lib/download/check-wait). With no count known, All then says it could not
-		 *  be checked, rather than that it is off for the show. */
+		/** What would count the show could not be read
+		 *  ($lib/download/count-wait `countUnread`): the check of its
+		 *  episodes failed, gave no verdict, or was out for longer than the
+		 *  page waits ($lib/download/check-wait), or Kitsu's list was not
+		 *  read. With no count known, All then says it could not be checked,
+		 *  rather than that it is off for the show. */
 		countUnchecked?: boolean;
 		/** Set once the sources are all in and none has the show in the
 		 *  audio of `args`: what the dialog says of it
