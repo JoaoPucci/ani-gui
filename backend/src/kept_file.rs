@@ -100,11 +100,15 @@ pub fn missing(path: &Path) -> std::io::Result<bool> {
             }
         }
     }
+    // Nothing all the way up: a relative path names a file never
+    // written; a full one has lost its drive.
     if path.is_absolute() {
-        return Err(Error::other(format!(
-            "nothing is at the root of {}",
-            path.display()
-        )));
+        return Err(root_gone(path));
     }
     Ok(true)
+}
+
+/// The error for a full path with nothing at its root.
+fn root_gone(path: &Path) -> Error {
+    Error::other(format!("nothing is at the root of {}", path.display()))
 }
