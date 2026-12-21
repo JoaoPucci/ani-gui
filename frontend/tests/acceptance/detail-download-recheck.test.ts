@@ -554,6 +554,34 @@ for (const on of [false, true]) {
 			expect(show.seen.ranges).toBe(1);
 		});
 
+		it.each([
+			['no count', null],
+			['another count', 120]
+		])(
+			'stays in the Range the viewer pressed, on the count of the dub, for a show announced with %s',
+			async (_what, announced) => {
+				switchState(on, `recheck-pressed-${announced}`);
+				const show = serve(on, 70, { announced });
+				app = mount(DetailPage, { target });
+				await until(() => downloadButton()?.disabled === false, 'Download offered');
+				downloadButton()!.click();
+				await until(() => pressed(m.download_mode_all()), 'the dialog on All');
+				dialogButton(m.download_mode_range())!.click();
+				await until(() => range().join('-') === '1-90', 'the opening range');
+				show.releaseSettings();
+				await until(() => show.seen.dubAsked, "the dub's check");
+				await until(() => range().join('') === '', 'Range to let go of its range');
+				expect(pressed(m.download_mode_range())).toBe(true);
+				expect(dialogButton(m.download_button_confirm())!.disabled).toBe(true);
+				show.releaseDub();
+				await until(() => range().join('-') === '1-70', "the dub's range");
+				expect(pressed(m.download_mode_range())).toBe(true);
+				expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
+				await pause(50);
+				expect(show.seen.ranges).toBe(2);
+			}
+		);
+
 		it('offers the first ten of a show nothing counts and Kitsu lists no episodes of', async () => {
 			switchState(on, 'recheck-unlisted');
 			const show = serve(on, null, { listed: false });

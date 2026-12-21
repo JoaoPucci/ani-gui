@@ -269,6 +269,9 @@ for (const on of [false, true]) {
 			check.land();
 			await until(() => allTip() === null, 'All to be offered');
 			expect(words(dialogButton(m.download_mode_all()))).toContain(String(SUB_COUNT));
+			// Range, pressed and not typed in, takes the late count.
+			await until(() => range().join('-') === `1-${SUB_COUNT}`, 'the range of the count');
+			expect(pressed(m.download_mode_range())).toBe(true);
 		});
 
 		it.each(pages)(
@@ -307,6 +310,8 @@ for (const on of [false, true]) {
 				dub.land();
 				await until(() => allTip() === null, 'All to be offered');
 				expect(words(dialogButton(m.download_mode_all()))).toContain(String(DUB_COUNT));
+				await until(() => range().join('-') === `1-${DUB_COUNT}`, 'the range of the count');
+				expect(pressed(m.download_mode_range())).toBe(true);
 			}
 		);
 	});

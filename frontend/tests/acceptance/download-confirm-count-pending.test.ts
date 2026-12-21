@@ -13,7 +13,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount, type ComponentProps } from 'svelte';
+import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { confirmProps } from './download-confirm-props.svelte';
@@ -423,8 +423,100 @@ describe('download dialog — a range the viewer typed', () => {
 		await until(() => to() === null, 'All');
 		button(m.download_mode_range())!.click();
 		await until(() => to()?.value === String(COUNT), 'the opening range asked afresh');
+		// Nothing typed since: another count fills Range afresh.
 		confirmProps.availableEpisodes = COUNT + 1;
-		await until(() => chosen(m.download_mode_all()), 'the dialog on All again');
+		await until(() => to().value === String(COUNT + 1), 'the opening range of the new count');
+	});
+});
+
+describe('download dialog — a Range the viewer pressed, as the count moves', () => {
+	const chosen = (label: string) => button(label)!.getAttribute('aria-pressed') === 'true';
+	const confirm = () => button(m.download_button_confirm())!;
+	const both: [string, boolean][] = [
+		['the show page', false],
+		['the player', true]
+	];
+
+	/** The opening ranges, each held until `answer`. The backend opens a
+	 *  download on episode 2, so a range the dialog made up shows. */
+	function holdRanges() {
+		const out: (() => void)[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				asked += 1;
+				const body = (await request.json()) as StepsAsks;
+				await new Promise<void>((r) => out.push(r));
+				const steps = fakeSteps(body.asks).map((s) => ({
+					...s,
+					download: { ...s.download, from: 2 }
+				}));
+				return HttpResponse.json<{ steps: Steps[] }>({ steps });
+			})
+		);
+		return { answer: () => out.splice(0).forEach((end) => end()), waiting: () => out.length };
+	}
+
+	const moves: [string, number | null, number | null][] = [
+		['comes', null, COUNT],
+		['grows', COUNT, COUNT + 10],
+		['shrinks', COUNT, 12],
+		['goes', COUNT, null]
+	];
+	const cases = both.flatMap(([where, showThis]) =>
+		moves.map(([how, before, after]) => ({ how, where, showThis, before, after }))
+	);
+
+	it.each(cases)(
+		'stays, filled with the range asked for it, when a count $how, on $where',
+		async ({ showThis, before, after }) => {
+			const ranges = holdRanges();
+			confirmProps.availableEpisodes = before;
+			await openDialog(null, showThis);
+			// Pressed, even where the dialog opened on it by itself.
+			button(m.download_mode_range())!.click();
+			await until(() => ranges.waiting() === 1, 'the opening range to be asked');
+			ranges.answer();
+			await until(() => to()?.value === String(before ?? 10), 'the opening range');
+
+			confirmProps.availableEpisodes = after;
+			flushSync();
+			// Start download takes nothing the inputs do not show.
+			expect(confirm().disabled).toBe(true);
+			expect([from().value, to().value]).toEqual(['', '']);
+			await until(() => ranges.waiting() === 1, 'the range of the new count to be asked');
+			expect(chosen(m.download_mode_range())).toBe(true);
+			expect(confirm().disabled).toBe(true);
+			expect(confirm().getAttribute('aria-busy')).toBe('true');
+			ranges.answer();
+			await until(() => to().value === String(after ?? 10), 'the range of the new count');
+			expect(from().value).toBe('2');
+			expect(chosen(m.download_mode_range())).toBe(true);
+			expect(confirm().disabled).toBe(false);
+			await pause(50);
+			expect(asked).toBe(2);
+		}
+	);
+
+	it('is the only Range that stays: one the dialog opened on turns to All', async () => {
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		await until(() => to()?.value === '10', 'the opening range');
+		confirmProps.availableEpisodes = COUNT;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
+		await pause(50);
+		expect(asked).toBe(1);
+	});
+
+	it('is forgotten once the dialog is closed', async () => {
+		confirmProps.availableEpisodes = null;
+		await openDialog(null);
+		button(m.download_mode_range())!.click();
+		button(m.download_button_cancel())!.click();
+		await until(() => to() === null, 'the dialog to close');
+		confirmProps.open = true;
+		await until(() => to()?.value === '10', 'the opening range');
+		confirmProps.availableEpisodes = COUNT;
+		await until(() => chosen(m.download_mode_all()), 'the dialog on All');
 	});
 });
 

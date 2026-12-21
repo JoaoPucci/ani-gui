@@ -66,3 +66,64 @@ describe('followPending', () => {
 		);
 	});
 });
+
+describe('followPending with the count the range is asked for', () => {
+	type Follow = (pending: boolean, openInRange: boolean, count: number | null) => void;
+	const counted = (initial = false) => {
+		const { acts, follow } = recorded(initial);
+		return { acts, follow: follow as Follow };
+	};
+
+	it('asks afresh for another count, whichever way it moved', () => {
+		const { acts, follow } = counted();
+		follow(false, true, null);
+		expect(acts).toEqual([]);
+		follow(false, true, 24);
+		follow(false, true, 24);
+		follow(false, true, 12);
+		expect(acts).toEqual(['ask', 'ask']);
+	});
+
+	it('asks once for a count that moved with the check that brought it', () => {
+		const { acts, follow } = counted();
+		follow(false, true, 24);
+		follow(true, true, null);
+		follow(true, true, 12);
+		follow(false, true, 12);
+		expect(acts).toEqual(['letGo', 'ask']);
+	});
+
+	it('asks nothing for a count that moved out of Range', () => {
+		const { acts, follow } = counted();
+		follow(false, false, 24);
+		follow(false, false, 12);
+		follow(false, true, 12);
+		expect(acts).toEqual([]);
+	});
+
+	it('acts on each change seen open in Range, and on a count only while nothing is pending', () => {
+		const count = fc.constantFrom<number | null>(null, 12, 24);
+		fc.assert(
+			fc.property(
+				fc.array(fc.tuple(fc.boolean(), fc.boolean(), count), { maxLength: 30 }),
+				(seen) => {
+					const { acts, follow } = counted();
+					const expected: string[] = [];
+					let pendingBefore = false;
+					let countBefore: number | null | undefined;
+					for (const [pending, openInRange, max] of seen) {
+						follow(pending, openInRange, max);
+						const moved = countBefore !== undefined && max !== countBefore;
+						if (openInRange) {
+							if (pending && !pendingBefore) expected.push('letGo');
+							if (!pending && (pendingBefore || moved)) expected.push('ask');
+						}
+						pendingBefore = pending;
+						countBefore = max;
+					}
+					expect(acts).toEqual(expected);
+				}
+			)
+		);
+	});
+});
