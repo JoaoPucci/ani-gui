@@ -136,10 +136,15 @@ function kitsuEpisodes(n: number): KitsuEpisode[] {
 }
 
 /** The backend of a show Kitsu lists full pages of episodes of and
- *  announces `announced` of (null when it names no count), whose subtitles hold `SUB_COUNT` episodes and whose dub holds
+ *  announces `announced` of (null when it names no count),
+ *  or lists none of with `listed` false, whose subtitles hold `SUB_COUNT` episodes and whose dub holds
  *  `dubCount`. The Settings, saying dub, wait for `releaseSettings`, and
  *  the dub's check for `releaseDub`. Counts the opening ranges asked. */
-function serve(on: boolean, dubCount: number | null, announced: number | null = null) {
+function serve(
+	on: boolean,
+	dubCount: number | null,
+	{ announced = null, listed = true }: { announced?: number | null; listed?: boolean } = {}
+) {
 	let releaseSettings!: () => void;
 	const settingsHeld = new Promise<void>((r) => (releaseSettings = r));
 	let releaseDub!: () => void;
@@ -159,7 +164,7 @@ function serve(on: boolean, dubCount: number | null, announced: number | null = 
 		),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) =>
 			HttpResponse.json<KitsuEpisode[]>(
-				kitsuEpisodes(Number(new URL(request.url).searchParams.get('page') ?? '1'))
+				listed ? kitsuEpisodes(Number(new URL(request.url).searchParams.get('page') ?? '1')) : []
 			)
 		),
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
@@ -244,7 +249,7 @@ for (const on of [false, true]) {
 			// the check brings the same count: the dialog stays in the Range
 			// the viewer chose.
 			switchState(on, 'recheck-chosen');
-			const show = serve(on, 120, 120);
+			const show = serve(on, 120, { announced: 120 });
 			await openThenTurn(show);
 			dialogButton(m.download_mode_range())!.click();
 			await pause(50);
@@ -256,6 +261,19 @@ for (const on of [false, true]) {
 			await until(() => range().join('-') === '1-120', 'the opening range');
 			await pause(50);
 			expect(show.seen.ranges).toBe(1);
+		});
+
+		it('offers the first ten of a show nothing counts and Kitsu lists no episodes of', async () => {
+			switchState(on, 'recheck-unlisted');
+			const show = serve(on, null, { listed: false });
+			await openThenTurn(show);
+			show.releaseDub();
+			await until(() => range().join('-') === '1-10', 'the opening range');
+			expect(words(dialog()!.querySelector('.dl-range-total'))).toContain(
+				m.download_range_max_prefix({ max: 10 })
+			);
+			expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(false);
 		});
 
 		it('asks for no range when the check brings a count', async () => {
