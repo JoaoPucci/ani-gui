@@ -117,9 +117,22 @@
 		}
 	});
 
+	// Whether the range held is one the viewer typed: it is theirs until
+	// the dialog closes or leaves Range, or a check lets go of it.
+	let typedRange = false;
+	function onTyped() {
+		typedRange = true;
+		seed.typed();
+	}
+	/** An opening range still out answers to nothing, and nothing typed is
+	 *  held. */
+	function dropRange() {
+		typedRange = false;
+		seed.drop();
+	}
 	/** Range holds nothing, and asks for nothing. */
 	function letGo() {
-		seed.drop();
+		dropRange();
 		startEp = null;
 		endEp = null;
 	}
@@ -175,6 +188,9 @@
 			// the count (most common intent — grab the season); fall
 			// back to Range when count is unknown.
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
+			// A count or the Settings landing late take no range the viewer
+			// typed.
+			if (typedRange) return;
 			startEp = clickedEp;
 			endEp = clickedEp;
 			mode = desiredMode;
@@ -185,13 +201,13 @@
 			if (desiredMode === 'range') untrack(enterRange);
 		} else {
 			// Closed: an opening range still out answers to nothing.
-			seed.drop();
+			dropRange();
 		}
 	});
 	// Out of Range, an opening range still out answers to nothing: it is
 	// written only in Range, and every way back into Range asks afresh.
 	$effect(() => {
-		if (mode !== 'range') seed.drop();
+		if (mode !== 'range') dropRange();
 	});
 	// The episodes offered being checked again (`countPending`): Range
 	// lets go of what it holds, and asks afresh once they are in
@@ -463,7 +479,7 @@
 							max={rangeMax}
 							bind:value={startEp}
 							disabled={countPending}
-							oninput={seed.typed}
+							oninput={onTyped}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -476,7 +492,7 @@
 							max={rangeMax}
 							bind:value={endEp}
 							disabled={countPending}
-							oninput={seed.typed}
+							oninput={onTyped}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
