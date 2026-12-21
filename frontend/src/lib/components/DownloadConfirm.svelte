@@ -16,6 +16,7 @@
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
+	import { folderFill } from '$lib/download/folder-fill';
 	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor, waitsOnCount } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
@@ -79,7 +80,7 @@
 		availableEpisodes != null && announcedEpisode != null && availableEpisodes < announcedEpisode
 	);
 	// Why All is off, while no count is known: the check that may bring
-	// one is still out, or it brought none.
+	// one is still out, or it is in and there is none.
 	const allOffWhy = $derived(
 		countPending || countAwaited ? m.download_range_checking() : m.download_disabled_all_tooltip()
 	);
@@ -147,11 +148,14 @@
 	let rangeAsking = $state(false);
 	let rangeUnchecked = $state(false);
 
-	// The folder the dialog opens on, on its own: the pages read the
-	// default once and may hand it after the dialog opened, and that
-	// moves neither the choice of episodes nor Range's question.
+	// The folder the dialog holds ($lib/download/folder-fill), on its own:
+	// the pages read the default once and may hand it after the dialog
+	// opened, and that moves neither the choice of episodes nor Range's
+	// question.
+	const fillFolder = folderFill();
 	$effect(() => {
-		if (open) dir = args?.download_dir ? args.download_dir : defaultDir;
+		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
+		dir = untrack(() => fillFolder(isOpen, handed, dir));
 	});
 	$effect(() => {
 		if (open) {
