@@ -4351,11 +4351,6 @@
 			listed: warmListed
 		})
 	);
-	/** The Settings turned the open dialog to another audio, whose check is
-	 *  out: the count it offered was the audio's before. */
-	const downloadRechecking = $derived(
-		builtDownloadArgs !== null && builtDownloadArgs.mode !== audio && downloadCheck.out
-	);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -6128,7 +6123,7 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
 	thisRange={downloadRange}
-	countPending={downloadRechecking}
+	countPending={downloadCheck.out}
 	countAwaited={downloadCheck.moving}
 	countUnchecked={downloadCheck.unchecked}
 	onClose={() => (downloadModalOpen = false)}

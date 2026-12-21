@@ -84,7 +84,7 @@ export function allOffReason(dialog: {
 }
 
 /** Whether the dialog names nothing yet in the mode it is in: the
- *  episodes it offers are being checked again, Range's opening range is
+ *  episodes it offers are being checked, Range's opening range is
  *  out, or All has no count and one can still come. "This episode" waits
  *  on nothing. */
 export function namesNothingYet(dialog: {

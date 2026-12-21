@@ -44,8 +44,10 @@
 		 *  downloads, when it holds more than one ("1–2",
 		 *  $lib/download/this-file). */
 		thisRange?: string | null;
-		/** The episodes the dialog may offer are being checked again: the
-		 *  page's check of an audio its late Settings turned it to.
+		/** The episodes the dialog may offer are being checked: the page's
+		 *  first check of the show, on the player, which offers its download
+		 *  before that is in, or the check of an audio its late Settings
+		 *  turned it to.
 		 *  All and Range then name no count, Range's inputs hold nothing
 		 *  and take nothing, and Start download waits, as while Range's
 		 *  own opening range is out; the count that check brings could
@@ -56,8 +58,7 @@
 		 *  waits, and the count the check brings is what can refuse it. */
 		countPending?: boolean;
 		/** Something that may bring the show's count is still out: the check
-		 *  of its episodes on the player, which offers its download before
-		 *  that is in, a source still being read behind that check's answer,
+		 *  of its episodes, a source still being read behind that check's answer,
 		 *  or, while nothing counts the show, Kitsu's list on the show page.
 		 *  While no count is known the dialog says it is checking, rather
 		 *  than that there is none, and All waits for it. A range past the
@@ -113,8 +114,8 @@
 	// nothing and Start download waits: a range shown then could be taken
 	// back by the answer.
 	const seed = rangeSeed({
-		// No answer is written while the episodes offered are being checked
-		// again: Range asks afresh once they are in.
+		// No answer is written while the episodes offered are being checked:
+		// Range asks once they are in.
 		inRange: () => mode === 'range' && !countPending,
 		apply: (range) => {
 			startEp = range.start;
@@ -140,7 +141,7 @@
 		endEp = null;
 	}
 	/** The dialog enters Range: it asks for the opening range, or holds
-	 *  nothing while the episodes offered are being checked again. An
+	 *  nothing while the episodes offered are being checked. An
 	 *  answer asked for then would never be written; Range asks once they
 	 *  are in. */
 	function enterRange() {
@@ -234,7 +235,7 @@
 	$effect(() => {
 		if (mode !== 'range') seed.drop();
 	});
-	// The episodes offered being checked again (`countPending`): Range
+	// The episodes offered being checked (`countPending`): Range
 	// lets go of what it holds, and asks afresh once they are in. It asks
 	// afresh for a count that moves with no check out too. A range the
 	// viewer typed is left as it is ($lib/download/pending-range).
@@ -501,7 +502,7 @@
 							aria-invalid={endInvalid}
 						/>
 						{#if countPending}
-							<!-- No count while the episodes offered are checked again. -->
+							<!-- No count while the episodes offered are checked. -->
 						{:else if maxEpisode}
 							<span class="dl-range-total">
 								{m.download_range_of({ total: maxEpisode })}
