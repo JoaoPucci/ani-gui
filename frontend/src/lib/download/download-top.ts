@@ -37,27 +37,26 @@ function lastListed(rows: readonly ListedRow[] | null): number {
 	return Math.max(...[...numbers].filter((n) => n <= numbers.size));
 }
 
-/** The show's count where no check gave one. The announced total, or
+/** The show's count by what Kitsu says of it. The announced total, or
  *  the last episode listed when the list has outrun it: what is listed
  *  is there. With none announced, Kitsu's list when that is known to be
  *  whole: it neither may go on ($lib/detail/listed-episodes) nor stops
- *  short of an episode known to exist, one that has aired or the one
- *  playing. A list that holds no episodes counts none: the show has no
- *  count, not a count of 0. */
-function kitsuCount({ rows, announced, cap, airing, playing }: KnownEpisodes): number | null {
+ *  short of the episode playing. A list that holds no episodes counts
+ *  none: the show has no count, not a count of 0. */
+function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | null {
 	if (announced !== null) return Math.max(announced, lastListed(rows));
 	const listed = listedEpisodes({ rows, cap }) || null;
-	const known = Math.max(airing?.aired ?? 0, Math.floor(playing ?? 0));
-	return listed !== null && listed >= known ? listed : null;
+	return listed !== null && listed >= Math.floor(playing ?? 0) ? listed : null;
 }
 
-/** The last episode to offer: the source's count, else Kitsu's. Neither
- *  goes past what has aired, and with neither what has aired is the
- *  count. Kitsu's and what has aired give way to the episode playing,
- *  which is out whatever they say. Null when nothing counts the show. */
+/** The last episode to offer. The source's count, no further than what
+ *  has aired. With none, what has aired where that is known, whatever is
+ *  announced or listed: a season can run longer than announced. Else
+ *  Kitsu's count. Those two give way to the episode playing, which is out
+ *  whatever they say. Null when nothing counts the show. */
 export function downloadTop(known: KnownEpisodes): number | null {
 	const { playable, airing, playing } = known;
 	if (playable !== null) return airedCap(playable, airing);
-	const top = airedCap(kitsuCount(known), airing);
+	const top = airing?.aired ?? kitsuCount(known);
 	return top === null ? null : Math.max(top, Math.floor(playing ?? 0));
 }
