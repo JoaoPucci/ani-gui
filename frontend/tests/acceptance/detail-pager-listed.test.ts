@@ -225,7 +225,8 @@ for (const on of [false, true]) {
 			['a gap wider than a page', { listed: [1, 2, ...seq(40, 45)] }],
 			['more than was announced', { listed: seq(1, 24), announced: 12 }],
 			["more than the source's count", { listed: seq(1, 24), announced: 24, count: 12 }],
-			['more than either', { listed: seq(1, 45), announced: 5, count: 12 }]
+			['more than either', { listed: seq(1, 45), announced: 5, count: 12 }],
+			['far more than was announced', { listed: seq(1, 130), announced: 12 }]
 		])('reaches every episode listed: %s', async (_what, show) => {
 			const asked = await open(on, show);
 			const pages = await everyPage();

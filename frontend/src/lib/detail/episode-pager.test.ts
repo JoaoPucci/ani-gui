@@ -7,7 +7,7 @@ import {
 	pageBefore,
 	type PagerList
 } from './episode-pager';
-import { rowsMissed, wholeNumbers } from './listed-rows';
+import { rowsMissed } from './listed-rows';
 import { kitsuPagesForUiPage } from './episode-page-fetch';
 
 const GRID = 12;
@@ -33,13 +33,26 @@ const list = (listed: number[], pages: number[], more: Partial<PagerList> = {}):
 describe('episodePages', () => {
 	it.each([
 		['the count, where the list ends before it', seq(1, 12), 24, 2],
-		['the list, where it goes past the count', seq(1, 20), 12, 2],
 		['the count, for a list numbered on from an earlier season', seq(13, 24), 12, 1],
 		['the list, for one with a gap on its first page', [1, ...seq(3, 20)], null, 2],
 		['one page, for a short list', seq(1, 8), null, 1],
 		['one page, for a list that holds nothing', [], null, 1]
 	])('is %s', (_what, listed, cap, pages) => {
 		expect(episodePages(list(listed, [1], { cap }))).toBe(pages);
+	});
+
+	it('is the list, where it goes past the count and was read to its end', () => {
+		expect(episodePages(list(seq(1, 20), [1, 2], { cap: 12 }))).toBe(2);
+	});
+
+	it('is not known for a list past its count that may go on', () => {
+		const past = (listed: number[], pages: number[], out: number | null = null) =>
+			episodePages(list(listed, pages, { cap: 12, out }));
+		expect(past(seq(1, 70), [1, 2, 3])).toBeNull();
+		expect(past(seq(1, 60), [1, 2, 3])).toBeNull();
+		expect(past(seq(1, 60), [1, 2, 3, 4])).toBe(5);
+		// Nor asked after where nothing further is out.
+		expect(past(seq(1, 70), [1, 2, 3], 60)).toBe(5);
 	});
 
 	it('is not known for a list nothing counts', () => {
@@ -126,13 +139,15 @@ describe('the pager (properties)', () => {
 		);
 	});
 
-	it('reaches every episode of the list it read, whatever the count', () => {
+	it('reaches every episode listed, whatever the count', () => {
 		fc.assert(
 			fc.property(listing, fc.integer({ min: 1, max: 60 }), (listed, cap) => {
 				fc.pre(listed[0] <= cap);
-				const { seen, pages } = walk(listed, cap);
-				const known = [...read(listed, [...pages]).values()].flatMap(wholeNumbers);
-				expect(known.filter((n) => !seen.has(n))).toEqual([]);
+				// A count that ends the grid where a page of the list ends too
+				// (at 60) leaves nothing read to say the list goes on.
+				fc.pre(cap <= 48);
+				const { seen } = walk(listed, cap);
+				expect(listed.filter((n) => !seen.has(n))).toEqual([]);
 			})
 		);
 	});
