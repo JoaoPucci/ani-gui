@@ -26,29 +26,39 @@ export interface KnownEpisodes {
 	inOther: boolean;
 }
 
-/** The last episode among the rows, up to `end`: a number past it raises
- *  nothing, since a stray one can stand in a list. 0 for a list that does not start at
- *  episode 1: one that numbers a season on from the season before says
- *  nothing of how far this one goes. */
-function lastListed(rows: readonly ListedRow[] | null, end: number): number {
-	const numbers = (rows ?? [])
+/** The whole episodes among the rows. A number past the page of the list
+ *  they were read on is left out, since a stray one can stand in it. */
+function wholeListed(rows: readonly ListedRow[] | null): number[] {
+	return (rows ?? [])
 		.map((row) => row.number ?? row.relative_number)
-		.filter((n): n is number => n !== null && Number.isInteger(n) && n >= 1 && n <= end);
-	return numbers.includes(1) ? Math.max(...numbers) : 0;
+		.filter(
+			(n): n is number =>
+				n !== null && Number.isInteger(n) && n >= 1 && n <= EPISODES_KITSU_PAGE_SIZE
+		);
+}
+
+/** The last episode listed, 0 for a list that does not start at episode
+ *  1: one that numbers a season on from the season before says nothing of
+ *  how far this one goes. */
+function lastListed(listed: readonly number[]): number {
+	return listed.includes(1) ? Math.max(...listed) : 0;
 }
 
 /** The show's count by what Kitsu says of it. The announced total, or
  *  the last episode on the list's first page when that is further on:
  *  what is listed is there. With none announced, Kitsu's list when that
  *  is known to be whole: it neither may go on ($lib/detail/listed-episodes)
- *  nor stops short of the episode playing. A list that holds no episodes
- *  counts none: the show has no count, not a count of 0. */
+ *  nor stops short of the episode playing. One that
+ *  holds an episode past a page of the grid is not whole, however few it
+ *  counts: it leaves some out. A list that holds no episodes counts none:
+ *  the show has no count, not a count of 0. */
 function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | null {
-	if (announced !== null) return Math.max(announced, lastListed(rows, EPISODES_KITSU_PAGE_SIZE));
-	const listed = listedEpisodes({ rows, cap }) || null;
-	if (listed === null) return null;
+	const listed = wholeListed(rows);
+	if (announced !== null) return Math.max(announced, lastListed(listed));
+	const counted = listedEpisodes({ rows, cap }) || null;
+	if (counted === null || listed.some((n) => n > GRID_PAGE_SIZE)) return null;
 	// The list may leave an episode out before its last.
-	const last = Math.max(listed, lastListed(rows, GRID_PAGE_SIZE));
+	const last = Math.max(counted, lastListed(listed));
 	return last >= Math.floor(playing ?? 0) ? last : null;
 }
 
