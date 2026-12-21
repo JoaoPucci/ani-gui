@@ -107,10 +107,9 @@
 		lastListedOut,
 		pageAfter,
 		pageBefore,
-		rowsMissed,
-		wholeNumbers,
 		type PagerList
 	} from '$lib/detail/episode-pager';
+	import { rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';

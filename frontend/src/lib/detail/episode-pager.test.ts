@@ -5,10 +5,9 @@ import {
 	lastListedOut,
 	pageAfter,
 	pageBefore,
-	rowsMissed,
-	wholeNumbers,
 	type PagerList
 } from './episode-pager';
+import { rowsMissed, wholeNumbers } from './listed-rows';
 import { kitsuPagesForUiPage } from './episode-page-fetch';
 
 const GRID = 12;
@@ -29,13 +28,6 @@ const list = (listed: number[], pages: number[], more: Partial<PagerList> = {}):
 	pageSize: GRID,
 	kitsuPageSize: KITSU,
 	...more
-});
-
-describe('wholeNumbers', () => {
-	it('keeps the whole episodes, in order, by either number a row has', () => {
-		const rows = [row(3), { number: null, relative_number: 2 }, row(2.5), row(0), row(null)];
-		expect(wholeNumbers(rows)).toEqual([2, 3]);
-	});
 });
 
 describe('episodePages', () => {
@@ -164,16 +156,5 @@ describe('the pager (properties)', () => {
 				}
 			)
 		);
-	});
-});
-
-describe('rowsMissed', () => {
-	it('brings the rows of a page read elsewhere in the list, once each', () => {
-		const listed = [1, ...seq(3, 70)];
-		// 61 is on the list's third page, one before the grid's sixth looks.
-		const there = read(listed, [3, 4]);
-		const windowed = seq(62, 70).map(row);
-		expect(wholeNumbers(rowsMissed(there, windowed, 6, GRID))).toEqual([61]);
-		expect(rowsMissed(there, windowed, 7, GRID)).toEqual([]);
 	});
 });
