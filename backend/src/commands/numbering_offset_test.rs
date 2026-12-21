@@ -444,3 +444,18 @@ fn a_put_or_a_forget_out_of_reach_leaves_the_store_as_it_is() {
         );
     }
 }
+
+#[test]
+fn a_store_that_is_a_link_is_written_through_it() {
+    for case in crate::unreachable_cases::linked("ani-gui-offsets", b"show-1\t12\n") {
+        let state = make_state_at(case.app.join("history"));
+        put(&state, "show-2", 24);
+        assert!(case.still_linked(), "{}", case.name);
+        assert_eq!(
+            std::fs::read_to_string(&case.real).expect("the store"),
+            "show-1\t12\nshow-2\t24\n",
+            "{}",
+            case.name
+        );
+    }
+}

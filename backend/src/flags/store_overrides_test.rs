@@ -159,3 +159,20 @@ async fn a_save_with_the_file_out_of_reach_fails_and_keeps_the_others() {
         assert_eq!(std::fs::read(&path).expect("read"), kept, "{}", case.name);
     }
 }
+
+#[tokio::test]
+async fn an_overrides_file_that_is_a_link_is_written_through_it() {
+    let kept = crate::flags::overrides::serialize(&set(&[(A, true)]));
+    for case in crate::unreachable_cases::linked("flag-overrides.json", &kept) {
+        let path = case.app.join("flag-overrides.json");
+        let store = FlagStore::fixed(TEST_DECLS).with_overrides_file(Some(path));
+        assert!(store.save_override(B, Some(false)).await.is_ok());
+        assert!(case.still_linked(), "{}", case.name);
+        assert_eq!(
+            read(&case.real, TEST_DECLS),
+            set(&[(A, true), (B, false)]),
+            "{}",
+            case.name
+        );
+    }
+}

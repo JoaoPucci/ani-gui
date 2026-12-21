@@ -60,3 +60,29 @@ fn a_history_on_a_drive_that_has_gone_is_an_error() {
         .expect("a letter with no drive");
     assert!(read_all(&gone.join("ani-gui").join("history")).is_err());
 }
+
+/// A history linked to a file kept elsewhere stays linked, and that file
+/// is the one written.
+#[test]
+fn a_history_that_is_a_link_is_written_through_it() {
+    for case in cases::linked("history", b"3\tshow-1\tThe Show\n") {
+        let path = case.app.join("history");
+        upsert_and_write(&path, parse("1\tshow-2\tAnother\n").remove(0)).expect("written");
+        assert!(case.still_linked(), "{}", case.name);
+        assert_eq!(
+            read_all(&case.real).expect("the file").len(),
+            2,
+            "{}",
+            case.name
+        );
+        assert!(
+            !cases_sidecar(&case.app).exists(),
+            "{}: nothing left beside the link",
+            case.name
+        );
+    }
+}
+
+fn cases_sidecar(app: &std::path::Path) -> std::path::PathBuf {
+    app.join("history.new")
+}

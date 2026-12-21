@@ -266,3 +266,15 @@ fn a_read_only_record_is_refused_and_kept() {
     assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
     crate::whole_file_cases::writable_again(&path);
 }
+
+#[test]
+fn a_record_that_is_a_link_is_written_through_it() {
+    for case in crate::unreachable_cases::linked(FILE_NAME, b"{}") {
+        let path = path_in(&case.app);
+        let mut rec = Record::default();
+        rec.seen.insert("watch-order".into());
+        save(&path, &rec).expect("saved");
+        assert!(case.still_linked(), "{}", case.name);
+        assert_eq!(load(&case.real), Loaded::Record(rec), "{}", case.name);
+    }
+}

@@ -141,3 +141,63 @@ fn link_file(to: &Path, at: &Path) {
 fn link_folder(to: &Path, at: &Path) {
     std::os::windows::fs::symlink_dir(to, at).expect("link");
 }
+
+/// A file the app keeps that is a link, in reach, to a file kept
+/// elsewhere (a sync folder): by a full path, by a relative one, and
+/// through a second link.
+pub(crate) struct Linked {
+    /// What the case is, for a failure's message.
+    pub(crate) name: &'static str,
+    /// The folder the app is given; the file in it is the link.
+    pub(crate) app: PathBuf,
+    /// The file the links end at.
+    pub(crate) real: PathBuf,
+    link: (PathBuf, PathBuf),
+    _dir: tempfile::TempDir,
+}
+
+/// Every [`Linked`] case for the file called `file`, holding `body`.
+pub(crate) fn linked(file: &str, body: &[u8]) -> Vec<Linked> {
+    let ways: &[&'static str] = &[
+        "the file is a link by a full path",
+        "the file is a link by a relative path",
+        "the file is a link to a link",
+    ];
+    ways.iter()
+        .enumerate()
+        .map(|(way, &name)| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let app = dir.path().join("app");
+            let synced = dir.path().join("synced");
+            std::fs::create_dir_all(&app).expect("the app's folder");
+            std::fs::create_dir_all(&synced).expect("the synced folder");
+            let real = synced.join(file);
+            std::fs::write(&real, body).expect("the file");
+            let to = match way {
+                0 => real.clone(),
+                1 => Path::new("..").join("synced").join(file),
+                _ => {
+                    let middle = dir.path().join("middle");
+                    link_file(&real, &middle);
+                    middle
+                }
+            };
+            let at = app.join(file);
+            link_file(&to, &at);
+            Linked {
+                name,
+                app,
+                real,
+                link: (at, to),
+                _dir: dir,
+            }
+        })
+        .collect()
+}
+
+impl Linked {
+    /// Whether the link still stands as it was made.
+    pub(crate) fn still_linked(&self) -> bool {
+        std::fs::read_link(&self.link.0).is_ok_and(|to| to == self.link.1)
+    }
+}
