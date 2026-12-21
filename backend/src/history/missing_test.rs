@@ -48,3 +48,15 @@ fn a_linked_folder_with_no_history_in_it_yet_is_an_empty_one() {
         assert_eq!(read_all(&path).expect("read").len(), 1, "{}", case.name);
     }
 }
+
+/// A drive letter nothing is on: the drive the history was kept on has
+/// gone, and with it every folder on the way up.
+#[cfg(windows)]
+#[test]
+fn a_history_on_a_drive_that_has_gone_is_an_error() {
+    let gone = ('D'..='Z')
+        .map(|letter| std::path::PathBuf::from(format!("{letter}:\\")))
+        .find(|root| std::fs::symlink_metadata(root).is_err())
+        .expect("a letter with no drive");
+    assert!(read_all(&gone.join("ani-gui").join("history")).is_err());
+}
