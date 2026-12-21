@@ -1,3 +1,12 @@
+/**
+ * How the player's download dialog names the file "This episode"
+ * downloads. The video playing says what it holds ($lib/play/playing-unit),
+ * and that is the file downloaded while the download is in its audio. In
+ * another audio it is another file, the one that audio's check names
+ * ($lib/availability/episode-joins), and one episode until it does.
+ */
+
+import { joinedRange, joinStartingAt } from '$lib/availability/episode-joins';
 import type { OfferedEpisodes } from '$lib/availability/episode-offer';
 
 /** The episodes "This episode" downloads as one file, as the player's
@@ -12,5 +21,7 @@ export function thisFileRange(ask: {
 	/** What the check of that audio says of its files. */
 	offered: OfferedEpisodes | null;
 }): string | null {
-	return ask.playing.range;
+	if (ask.playing.audio === ask.audio) return ask.playing.range;
+	const join = joinStartingAt(ask.episode, ask.offered);
+	return join && joinedRange(join);
 }

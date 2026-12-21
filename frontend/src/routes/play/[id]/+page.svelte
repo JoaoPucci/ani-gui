@@ -109,9 +109,10 @@
 	import { rememberPickMoved } from '$lib/play/caption-repick';
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
-	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { checkCouldNotTell } from '$lib/download/count-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
+	import { thisFileRange } from '$lib/download/this-file';
 	import { buildMediaUrl } from '$lib/play/media-url';
 	import { speedRate } from '$lib/play/speed-label';
 	import type { CaptionTarget } from '$lib/play/caption-pick';
@@ -4308,10 +4309,30 @@
 	// confirmed, the download lives in the global download store and
 	// surfaces in the topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
-	let downloadArgs = $state<DownloadArgs | null>(null);
-	// The video playing as the dialog opened, named as one when it holds
-	// several episodes ($lib/play/playing-unit).
-	let downloadRange = $state<string | null>(null);
+	// The args Download built at its click. The dialog is handed them with
+	// the audio and quality the page reads now, so one opened before the
+	// Settings land starts what they name, not what the page read at the
+	// click ($lib/download/build-args `withPageChoice`). The audio the
+	// viewer chose for the show is the page's whatever the Settings say.
+	let builtDownloadArgs = $state<DownloadArgs | null>(null);
+	const downloadArgs = $derived(
+		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+	);
+	// The video playing as the dialog opened, and its audio: named as one
+	// when it holds several episodes ($lib/play/playing-unit).
+	let downloadPlaying = $state<{ range: string | null; audio: 'sub' | 'dub'; episode: number }>({
+		range: null,
+		audio: 'sub',
+		episode: 1
+	});
+	const downloadRange = $derived(
+		thisFileRange({ playing: downloadPlaying, audio, episode: downloadPlaying.episode, offered })
+	);
+	/** The Settings turned the open dialog to another audio, whose check is
+	 *  out: the count it offered was the audio's before. */
+	const downloadRechecking = $derived(
+		builtDownloadArgs !== null && builtDownloadArgs.mode !== audio && !availabilityResolved
+	);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -4329,12 +4350,11 @@
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || !downloadOpen) return;
-		const mode = audio;
-		downloadRange = unitLabel;
-		downloadArgs = buildDownloadArgs({
+		downloadPlaying = { range: unitLabel, audio: playingAudio, episode: episodeNum };
+		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
-			mode,
+			mode: audio,
 			// The download quality, not a level picked in the player.
 			quality: downloadQuality(config),
 			kitsuId: id,
@@ -6081,6 +6101,7 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableTop(playableEpisodeCount, offered), airing)}
 	thisRange={downloadRange}
+	countPending={downloadRechecking}
 	countAwaited={!availabilitySettled}
 	countUnchecked={checkCouldNotTell({ settled: availabilitySettled, listed: warmListed })}
 	onClose={() => (downloadModalOpen = false)}

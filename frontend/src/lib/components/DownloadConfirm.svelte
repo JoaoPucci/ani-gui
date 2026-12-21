@@ -39,12 +39,12 @@
 		 *  there, so Range with equal start/end covers the single-ep
 		 *  case. When false, default mode is "range". */
 		showThisEpisode?: boolean;
-		/** On the player: the episodes the video playing holds, when it
-		 *  holds more than one ("1–2", $lib/play/playing-unit), which
-		 *  "This episode" downloads as the one file. */
+		/** On the player: the episodes of the one file "This episode"
+		 *  downloads, when it holds more than one ("1–2",
+		 *  $lib/download/this-file). */
 		thisRange?: string | null;
 		/** The episodes the dialog may offer are being checked again: the
-		 *  show page's check of an audio its late Settings turned it to.
+		 *  page's check of an audio its late Settings turned it to.
 		 *  All and Range then name no count, Range's inputs hold nothing
 		 *  and take nothing, and Start download waits, as while Range's
 		 *  own opening range is out; the count that check brings could
@@ -179,6 +179,11 @@
 		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
 		dir = untrack(() => fillFolder(isOpen, handed, dir));
 	});
+	// The episode the dialog opened from.
+	const clickedEp = $derived.by(() => {
+		const episode = args ? Number.parseInt(args.episode, 10) : 1;
+		return Number.isFinite(episode) && episode > 0 ? episode : 1;
+	});
 	$effect(() => {
 		if (open) {
 			busy = false;
@@ -187,9 +192,10 @@
 			// a reactive dep, and the user clicking Range/All would
 			// immediately retrigger this effect and snap state back to
 			// the modal-open defaults (i.e. the picker locks on This).
-			// Compute every initial value into a local before writing.
-			const initial = args ? Number.parseInt(args.episode, 10) : 1;
-			const clickedEp = Number.isFinite(initial) && initial > 0 ? initial : 1;
+			// Compute every initial value into a local before writing. The
+			// audio and quality of `args` are not among them: the Settings
+			// landing late change those, and take back no choice made here.
+			const opensOn = clickedEp;
 			// On /play: This is the obvious default (current ep). On the
 			// detail page where This is hidden, prefer All when we know
 			// the count (most common intent — grab the season); fall
@@ -198,8 +204,8 @@
 			// A count, the Settings landing late or the check they send take
 			// no range the viewer typed.
 			if (seed.typedHeld()) return;
-			startEp = clickedEp;
-			endEp = clickedEp;
+			startEp = opensOn;
+			endEp = opensOn;
 			mode = desiredMode;
 			// Starting directly in Range (detail page, count unknown):
 			// seed with the backend's opening range (the whole listed range
