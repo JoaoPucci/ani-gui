@@ -10,8 +10,8 @@
  *   guard busy/title → busy on → settings → episode resolution
  *   (an exact probed cap as-is; otherwise ONE interactive lookup;
  *   the last watched episode again when it was left part-way, stopped
- *   at the aired count, the schedule asked as busy goes on) → cap
- *   write-back → play resolution (the backend asked to write no
+ *   at the aired count, the schedule asked once the settings are in)
+ *   → cap write-back → play resolution (the backend asked to write no
  *   history, `recordLater`) → navigate → once the navigation landed on
  *   the player of that session (`landed`), watched + tracker fan-out
  *   (fire-and-forget). A play
@@ -21,10 +21,13 @@
  *   and records nothing. A click whose navigation claim lapsed
  *   meanwhile (claimNavigation) neither navigates, records nor reports,
  *   and clears busy; one that lapsed before its play was asked for asks
- *   for none. One that lapsed while settings
- *   loaded sends no cap lookup either, and one that lapsed by the time
- *   the row was read warms nothing. onFailure gets the claim, to ask
- *   once the failure is worded.
+ *   for none. One that lapsed while settings loaded sends no cap
+ *   lookup either and asks no schedule, and one that lapsed by the
+ *   time the row was read warms nothing. onFailure gets the claim, to
+ *   ask once the failure is worded. A click whose settings have not
+ *   answered five seconds after it ($lib/history/resume-waits) gives
+ *   up: it asks for nothing and plays nothing, clears busy and says so
+ *   (gaveUp), and settings that answer later do not revive it.
  */
 
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
@@ -38,6 +41,7 @@ import { guessRow } from '$lib/play/play-origin';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { airingAsked, settingsInTime } from './resume-waits';
 import { newResumeRun, resumeSettleSteps, trackedResumeDeps } from './start-resume-settle';
 
 export interface ResumePlayArgs {
@@ -88,7 +92,12 @@ export interface StartResumeDeps {
 	 *  threw. `error` is the play's own failure when there was one, or
 	 *  else the throw. Omitted, nothing is said. */
 	failed?: (title: string, error: unknown) => void;
-	/** Awaits the page's shared settings load (resolveResumeSettings). */
+	/** Says the click gave up: the settings had not answered in time, so
+	 *  the audio to play in is not known. Omitted, nothing is said. */
+	gaveUp?: (title: string) => void;
+	/** Awaits the page's shared settings load (resolveResumeSettings),
+	 *  which has no limit of its own: the click waits for it only so
+	 *  long ($lib/history/resume-waits). */
 	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
 	/** The audio the clicked show plays in, given the settings' mode as
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
@@ -234,11 +243,7 @@ async function resume(
 	const asFound = deps.since?.() ?? (() => true);
 	deps.onBusy(match.id);
 	deps.onProgress(null);
-	// The show's airing, asked now and read once the cap and the row
-	// have settled: the click decides against the aired count the
-	// card knows then.
-	// One that cannot be read is unknown, which gates nothing.
-	const airingIn = Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
+	const askSettings = settingsInTime(deps);
 	// Home may still be asking which line the card stands for: the
 	// click's claim and busy state come first, the line once known.
 	// Home waits for one more ask when the last failed. One that still
@@ -248,14 +253,22 @@ async function resume(
 	const lineUnread = asked === null;
 	const line = asked ?? entry.id;
 
-	const settings = await deps.getSettings();
-	const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
+	const settings = await askSettings();
 	// The viewer moved on while settings loaded: nothing of the
 	// click's provider work, the cap lookup included, is theirs.
 	if (!stillHere()) {
 		deps.onBusy(null);
 		return;
 	}
+	if (!settings) {
+		deps.onBusy(null);
+		deps.gaveUp?.(title);
+		return;
+	}
+	const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
+	// Read once the cap and the row have settled: the click decides
+	// against the aired count the card knows then.
+	const airingIn = airingAsked(deps, match);
 	const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
 	const resolved = await resolveResumeCount(
 		deps.getPlayableCount(entry.id),

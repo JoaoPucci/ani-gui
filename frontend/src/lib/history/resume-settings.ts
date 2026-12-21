@@ -6,7 +6,9 @@
  * would hand a DUB user the wrong variant for both the click-time
  * cap lookup and playback. So the click awaits the same shared
  * settings promise the loader's getMode uses; the fallbacks apply
- * only when settings genuinely failed to load.
+ * only when settings genuinely failed to load. A read that has not
+ * answered is neither: the click waits for it for a while, then gives
+ * up ($lib/history/resume-waits).
  */
 
 import type { Config } from '$lib/api';

@@ -1303,6 +1303,10 @@
 				message: describePlayFailure(e, { otherAudio: null }),
 				guess: undefined
 			}),
+		// The settings had not answered in time. A later click plays once
+		// they have.
+		gaveUp: (title) =>
+			(resumeFailure = { title, message: m.detail_ep_recheck_failed(), guess: undefined }),
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
 		// A show with its own audio plays in it.
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
