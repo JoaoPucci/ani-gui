@@ -271,6 +271,25 @@ describe('download dialog — what the page reads late', () => {
 		expect(asked).toBe(1);
 	});
 
+	it.each([
+		['Range', 'the show page', false, m.download_mode_range],
+		['Range', 'the player', true, m.download_mode_range],
+		['All', 'the player', true, m.download_mode_all]
+	])(
+		'keeps %s, as the viewer chose, when the Settings name another quality, on %s',
+		async (_mode, _page, showThisEpisode, label) => {
+			await openDialog(COUNT, showThisEpisode);
+			button(label())!.click();
+			await pause(50);
+			expect(button(label())!.getAttribute('aria-pressed')).toBe('true');
+			const before = asked;
+			confirmProps.quality = '720';
+			await pause(50);
+			expect(button(label())!.getAttribute('aria-pressed')).toBe('true');
+			expect(asked).toBe(before);
+		}
+	);
+
 	it('keeps the question still out when the quality the Settings name lands', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
