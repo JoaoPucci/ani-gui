@@ -93,6 +93,40 @@ fn the_profile_existed_when_any_of_its_files_is_there() {
 }
 
 #[test]
+fn a_profile_file_out_of_reach_still_says_the_app_ran_here() {
+    // A history on a drive that is not mounted is no sign of a first-ever
+    // install, which would mark every tip offered now as seen, for good.
+    for case in crate::unreachable_cases::all("history") {
+        let history = case.app.join("history");
+        std::fs::write(&history, "3\tshow-1\tThe Show\n").expect("written");
+        if !case.out_of_reach() {
+            continue;
+        }
+        let never = Path::new("/no/such/config.toml");
+        assert!(profile_existed(&[&history, never]), "{}", case.name);
+    }
+}
+
+#[test]
+fn a_record_out_of_reach_is_left_as_it_is_by_the_launch() {
+    for case in crate::unreachable_cases::all(FILE_NAME) {
+        let path = path_in(&case.app);
+        let mut rec = Record::default();
+        rec.seen.insert("watch-order".into());
+        std::fs::write(&path, serde_json::to_vec(&rec).expect("json")).expect("written");
+        if !case.out_of_reach() {
+            continue;
+        }
+
+        boot(&case.app, true, r("0.20.0"));
+
+        assert!(case.still_linked(), "{}", case.name);
+        case.back();
+        assert_eq!(load(&path), Loaded::Record(rec), "{}", case.name);
+    }
+}
+
+#[test]
 fn a_first_ever_launch_records_the_release_it_started_on() {
     let td = tempfile::tempdir().expect("tempdir");
     boot(td.path(), false, r("0.19.0"));
