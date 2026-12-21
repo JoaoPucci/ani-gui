@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
@@ -905,5 +905,64 @@ describe("the list's reads", () => {
 		expect(t.deps.read).toHaveBeenLastCalledWith(true);
 		await t.c.checkOn();
 		expect(t.deps.read).toHaveBeenLastCalledWith();
+	});
+});
+
+describe('a request the backend never answers', () => {
+	const never = () => new Promise<never>(() => {});
+	/** How long a check has, and how long a read after a switch has. */
+	const CHECK = 16_000;
+	const READ = 5_000;
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it("ends a row's check past its bound: it could not be checked, and can be asked again", async () => {
+		const t = control([row('a'), row('b', { on: false })]);
+		await t.c.load();
+		let land!: (answer: SourceCheckAnswer) => void;
+		t.deps.check.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+		void t.c.checkNow('b');
+		await vi.advanceTimersByTimeAsync(CHECK - 1);
+		expect(t.last().checking).toEqual(['b']);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().said).toEqual({ kind: 'unchecked', name: 'name-b', n: 1 });
+		// What a late answer says is not drawn.
+		land(checked(row('a'), row('b', { on: false, reachable: false, health_stamp: 9 })));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.last().rows[1].reachable).toBe(true);
+		await t.c.checkNow('b');
+		expect(t.deps.check).toHaveBeenCalledTimes(2);
+		expect(t.last().said).toEqual({ kind: 'reachable', name: 'name-b', n: 2 });
+	});
+
+	it('ends "Check now" once the one that never answers is past its bound', async () => {
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		t.deps.check.mockImplementation((id) =>
+			id === 'a' ? never() : Promise.resolve(checked(row('a'), row('b')))
+		);
+		void t.c.checkOn();
+		await vi.advanceTimersByTimeAsync(CHECK);
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().said).toMatchObject({
+			kind: 'all',
+			told: [{ kind: 'unchecked' }, { kind: 'reachable' }]
+		});
+	});
+
+	it('saves the switches pressed after one whose rows are never read again', async () => {
+		const t = control([row('a'), row('b'), row('c')]);
+		await t.c.load();
+		t.deps.read.mockImplementationOnce(never);
+		void t.c.toggle('a');
+		void t.c.toggle('b');
+		await vi.advanceTimersByTimeAsync(READ - 1);
+		expect(t.deps.saveOff).toHaveBeenCalledTimes(1);
+		expect(t.last().waiting).toEqual(['b']);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(t.deps.saveOff).toHaveBeenCalledTimes(2);
+		expect(t.last().waiting).toEqual([]);
+		expect(t.c.pending()).toBe(false);
 	});
 });
