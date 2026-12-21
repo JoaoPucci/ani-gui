@@ -9,7 +9,7 @@ const choice = fc.record<StartChoice>({
 	mode: fc.constantFrom('this', 'range', 'all'),
 	episode: fc.constantFrom('3', '1-12', '2-4'),
 	typed: fc.boolean(),
-	maxEpisode: fc.constantFrom(null, 5, 12),
+	maxEpisode: fc.constantFrom(null, 0, 5, 12),
 	refused: fc.boolean()
 });
 
@@ -61,7 +61,7 @@ function outcome(first: StartChoice, then: StartChoice): string | 'unchecked' | 
 	if (first.mode === 'all')
 		return then.mode === 'all' && then.maxEpisode ? then.episode : 'unchecked';
 	if (first.typed) return then.refused ? null : first.episode;
-	if (first.maxEpisode && !then.maxEpisode) return 'unchecked';
+	if (then.maxEpisode === 0 || (first.maxEpisode && !then.maxEpisode)) return 'unchecked';
 	// Never past the last episode now known, nor past the ones shown.
 	const [from, to = from] = first.episode.split('-').map(Number);
 	const last = Math.min(to, then.maxEpisode ?? to);

@@ -68,13 +68,15 @@ let answer: () => void;
 interface Show {
 	/** How many episodes the source lists, per audio: null when it does
 	 *  not say, 'none' when it has no such show. */
-	listed: { sub: number | null; dub: number | null | 'none' };
+	listed: { sub: number | null | 'none'; dub: number | null | 'none' };
 	/** The last episode the history holds, if any. */
 	watched?: string;
 	/** What the settings read answers once let go. */
 	settings?: 'dub' | 'fails';
 	/** Holds the Dub listing's answer. */
 	dubListing?: Promise<void>;
+	/** Holds the Sub listing's answer. */
+	subListing?: Promise<void>;
 }
 
 beforeEach(() => {
@@ -158,7 +160,7 @@ function serve(show: Show) {
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const { mode } = (await request.json()) as AvailabilityArgs;
-			if (mode === 'dub') await show.dubListing;
+			await (mode === 'dub' ? show.dubListing : show.subListing);
 			const count = mode === 'dub' ? show.listed.dub : show.listed.sub;
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
@@ -335,13 +337,42 @@ describe('show page — pressed before the settings arrive, the default Dub', ()
 		await until(() => overlay() === null, 'the page let go', 1000);
 	});
 
+	it('a tile plays nothing when the listing, in after the press, has no such show', async () => {
+		let list!: () => void;
+		const subListing = new Promise<void>((resolve) => (list = resolve));
+		serve({ listed: { sub: 'none', dub: 12 }, settings: 'fails', subListing });
+		app = mount(DetailPage, { target });
+		await until(() => tile(7)?.getAttribute('aria-disabled') === 'false', 'the tiles');
+		const before = started();
+		tile(7)!.click();
+		await until(() => overlay() !== null, 'the busy look');
+		list();
+		await until(() => tile(7)!.getAttribute('aria-disabled') === 'true', 'the listing');
+		answer();
+		await until(() => overlay() === null, 'the press to end');
+		await fetches.settled('the press to settle');
+		expect(plays()).toEqual([]);
+		expect(started()).toBe(before);
+	});
+
+	/** The warms sent, as `plays` words them. */
+	const warms = () =>
+		fetches.sent
+			.filter((f) => f.path === '/api/play' && f.body.prefetch === true)
+			.map((f) => `${String(f.body.episode)} ${String(f.body.mode)}`);
+
+	it('warms the episode it resumes from in Sub, however late the settings read fails', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		await open({ listed: { sub: null, dub: null }, watched: '3.5', settings: 'fails' });
+		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+		expect(warms()).toEqual([]);
+		answer();
+		await until(() => warms().includes('3.5 sub'), 'the warm');
+	});
+
 	it('warms the episode it resumes from in Dub, once that is known', async () => {
 		// A row an earlier version numbered otherwise, and a source that
 		// counts nothing: the page resolves the episode to put it right.
-		const warms = () =>
-			fetches.sent
-				.filter((f) => f.path === '/api/play' && f.body.prefetch === true)
-				.map((f) => `${String(f.body.episode)} ${String(f.body.mode)}`);
 		await open({ listed: { sub: null, dub: null }, watched: '3.5' });
 		expect(warms()).toEqual([]);
 		answer();

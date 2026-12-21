@@ -47,6 +47,7 @@ import type {
 	AvailabilityArgs,
 	AvailabilityResponse,
 	Config,
+	HistoryNumber,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode,
@@ -100,7 +101,7 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 interface Show {
 	/** How many episodes the source lists, per audio: null when it does
 	 *  not say, 'none' when it has no such show. */
-	listed?: { sub: number; dub: number | null | 'none' };
+	listed?: { sub: number | null; dub: number | null | 'none' };
 	/** How many Kitsu and the schedule know of; null for neither, with
 	 *  Kitsu's list of them unread. */
 	announced?: 12 | null;
@@ -108,9 +109,20 @@ interface Show {
 	settings?: Partial<Config> | 'fails';
 	/** Holds the Dub listing's answer. */
 	dubListing?: Promise<void>;
+	/** The last episode the history holds, if any. */
+	watched?: string;
+	/** Holds the row read again after the listing. */
+	rowAgain?: Promise<void>;
 }
 
-function serve({ listed = { sub: 12, dub: 12 }, announced = 12, settings, dubListing }: Show) {
+function serve({
+	listed = { sub: 12, dub: 12 },
+	announced = 12,
+	settings,
+	dubListing,
+	watched,
+	rowAgain
+}: Show) {
 	const opened = new Promise<void>((resolve) => (answer = resolve));
 	const named = settings ?? { mode: 'dub', download_quality: '720' };
 	server.use(
@@ -142,8 +154,14 @@ function serve({ listed = { sub: 12, dub: 12 }, announced = 12, settings, dubLis
 				: HttpResponse.json<KitsuEpisode[]>([])
 		),
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
-			HttpResponse.json<HistoryRowByKitsu | null>(null)
+			HttpResponse.json<HistoryRowByKitsu | null>(
+				watched ? { ep_no: watched, id: 'provider-1', title: TITLE } : null
+			)
 		),
+		http.get(`${API_BASE}/api/history/:id/number`, async () => {
+			await rowAgain;
+			return HttpResponse.json<HistoryNumber | null>(watched ? { ep_no: watched } : null);
+		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const { mode } = (await request.json()) as AvailabilityArgs;
@@ -430,6 +448,35 @@ describe('the dialog the show page opened before the settings arrive', () => {
 		expect(download()).toBeUndefined();
 	});
 
+	it('does not open when that is learned while Download itself waited', async () => {
+		let read!: () => void;
+		const rowAgain = new Promise<void>((resolve) => (read = resolve));
+		serve({ ...NO_DUB, watched: '3', rowAgain });
+		setUrl(`/anime/${KITSU_ID}`, {});
+		app = mount(DetailPage, { target });
+		await until(() => download()?.disabled === false, 'Download');
+		await until(() => fetches.sent.some((f) => f.path.endsWith('/number')), 'the row read again');
+		download()!.click();
+		answer();
+		await until(() => download() === undefined, 'the notice in place of Download');
+		read();
+		await fetches.settled('the row');
+		await new Promise((r) => setTimeout(r, 300));
+		expect(dialog()).toBeNull();
+	});
+
+	it('opens at once for a row the page has yet to put right', async () => {
+		// The warm that puts it right goes in the audio of the settings, and
+		// the dialog does not wait for that.
+		serve({ listed: { sub: null, dub: null }, watched: '3.5' });
+		setUrl(`/anime/${KITSU_ID}`, {});
+		app = mount(DetailPage, { target });
+		await until(() => download()?.disabled === false, 'Download');
+		await quiet();
+		download()!.click();
+		await until(() => dialog() !== null, 'the dialog', 1000);
+	});
+
 	it('goes with its show, when the page moves on to another', async () => {
 		await openOnShowPage();
 		setParams({ id: '43' });
@@ -438,6 +485,22 @@ describe('the dialog the show page opened before the settings arrive', () => {
 		answer();
 		await fetches.settled('the settings to land');
 		expect(downloads()).toEqual([]);
+	});
+
+	it('leaves the page saying what the source lists when Kitsu could not be read', async () => {
+		serve({ listed: { sub: 5, dub: 5 } });
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				errorAnswer(503, { kind: 'network', key: 'error.network' })
+			)
+		);
+		setUrl(`/anime/${KITSU_ID}`, {});
+		app = mount(DetailPage, { target });
+		await until(() => download()?.disabled === false, 'Download');
+		await quiet();
+		expect(words(target)).toContain(
+			`${m.detail_episodes_range_of({ aired: '5', total: '12' }).trim()} ${m.detail_episodes_range_listed_suffix().trim()}`
+		);
 	});
 
 	it('gives up a typed range for All, and goes back to a range when nothing counts All', async () => {
