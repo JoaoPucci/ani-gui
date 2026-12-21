@@ -22,14 +22,19 @@ export interface KnownEpisodes {
 	playing: number | null;
 }
 
-/** The last episode among the rows read, 0 for a list that does not
- *  start at episode 1: one that numbers a season on from the season
- *  before says nothing of how far this one goes. */
+/** How far the rows read say the show goes: the last episode numbered no
+ *  higher than there are episodes among them, so a stray number raises
+ *  nothing. 0 for a list that does not start at episode 1: one that
+ *  numbers a season on from the season before says nothing of how far
+ *  this one goes. */
 function lastListed(rows: readonly ListedRow[] | null): number {
-	const numbers = (rows ?? [])
-		.map((row) => row.number ?? row.relative_number)
-		.filter((n): n is number => n !== null && Number.isInteger(n));
-	return numbers.includes(1) ? Math.max(...numbers) : 0;
+	const numbers = new Set(
+		(rows ?? [])
+			.map((row) => row.number ?? row.relative_number)
+			.filter((n): n is number => n !== null && Number.isInteger(n) && n >= 1)
+	);
+	if (!numbers.has(1)) return 0;
+	return Math.max(...[...numbers].filter((n) => n <= numbers.size));
 }
 
 /** The show's count where no check gave one. The announced total, or
