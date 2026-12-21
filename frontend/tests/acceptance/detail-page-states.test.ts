@@ -445,7 +445,7 @@ describe('a show page with the video sources on', () => {
 		});
 	});
 
-	it('opens Download on the end of the run past a gap while Play names a held one', async () => {
+	it("names no episode in Download's Range while Play names a held one", async () => {
 		launchWithSources();
 		useBackend(() => elevenHeld(), { watched: 10 });
 		app = mount(DetailPage, { target });
@@ -466,12 +466,11 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(button(m.download_mode_range())).toBeDefined(), {
 			timeout: 5000
 		});
-		// Range opens on the episode Download was asked from until the
-		// season's range lands: never one held. The dialog reaches the
-		// runs past a gap, so that is the last episode of the run.
+		// Range names no episode until the season's range lands, so never
+		// the held one Play names.
 		button(m.download_mode_range())!.click();
 		await tick();
-		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10');
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('');
 	});
 
 	it('names nothing, and marks nothing held, while where Play goes is asked in the other audio', async () => {
@@ -599,7 +598,7 @@ describe('a show page with the video sources on', () => {
 			b.textContent?.includes(label)
 		);
 
-	it('opens Download on the last episode before a hole Play names', async () => {
+	it("names no episode in Download's Range while Play names one in a hole", async () => {
 		launchWithSources();
 		useBackend(() => offer(false), { watched: 4 });
 		app = mount(DetailPage, { target });
@@ -611,9 +610,11 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(actionButton(m.download_mode_range())).toBeDefined(), {
 			timeout: 5000
 		});
+		// Range names no episode until the season's range lands, so never
+		// the one in the hole Play names.
 		actionButton(m.download_mode_range())!.click();
 		await tick();
-		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('4');
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('');
 	});
 
 	it('draws an unaired film as unaired alone, with no held lines', async () => {
@@ -645,7 +646,7 @@ describe('a show page with the video sources on', () => {
 		expect(actionsText()).not.toContain(m.detail_ep_held());
 	});
 
-	it('offers Download from the first episode that plays when the first is held', async () => {
+	it('offers Download when the first episode is held, its Range naming none yet', async () => {
 		launchWithSources();
 		useBackend(() => ({
 			...offer(false),
@@ -671,10 +672,10 @@ describe('a show page with the video sources on', () => {
 		});
 		actionButton(m.download_mode_range())!.click();
 		await tick();
-		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('2');
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('');
 	});
 
-	it('opens Download within its window when the run past a gap lies beyond it', async () => {
+	it('opens Download within its window when the run past a gap lies beyond it, its Range naming none yet', async () => {
 		launchWithSources();
 		// Nothing plays up to the count, a run plays from 6, and only 4
 		// episodes of the airing show have aired, which ends the window
@@ -712,7 +713,7 @@ describe('a show page with the video sources on', () => {
 		expect(all?.querySelector('.dl-mode-num')?.textContent).toBe('4');
 		actionButton(m.download_mode_range())!.click();
 		await tick();
-		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('1');
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('');
 	});
 
 	it('lets the download window reach the runs that play past a gap', async () => {

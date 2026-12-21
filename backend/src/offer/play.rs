@@ -13,10 +13,9 @@
 //! and [`AniError::EpisodeUnavailable`] when every source asked said it
 //! does not have the episode.
 //!
-//! A source with a list of its own may come to remember a show's
-//! address there (the plug point a later part fills). It is read
-//! inside that source, behind [`crate::sources::Source`]:
-//! nothing here changes when it arrives.
+//! What a source with a list of its own remembers of a show there is
+//! read inside that source, behind [`crate::sources::Source`]: nothing
+//! here reads it.
 
 use std::path::Path;
 use std::sync::Arc;

@@ -136,6 +136,26 @@ describe('lookupOtherAudio — what the availability cache says, never a probe',
 		expect(await answer).toBeNull();
 	});
 
+	it("waits out the backend's wait for the launch's flags", async () => {
+		// The route reads the launch's mode, which waits up to three
+		// seconds for the flags to be decided (backend/src/flags/store.rs
+		// SETTLE_LIMIT): an answer given just after that, in the first
+		// seconds after a launch, is still the one the surface shows.
+		vi.useFakeTimers();
+		const LAUNCH_FLAGS_WAIT_MS = 3000;
+		const late = vi.fn(
+			() =>
+				new Promise<OtherAudio>((r) =>
+					setTimeout(() => r({ show: true, episode: true }), LAUNCH_FLAGS_WAIT_MS + 500)
+				)
+		);
+		const episode = lookupOtherAudio({ kitsuId: '7', mode: 'sub', episode: 1 }, late);
+		const show = lookupOtherAudioShow({ kitsuId: '7', mode: 'sub' }, late);
+		await vi.advanceTimersByTimeAsync(LAUNCH_FLAGS_WAIT_MS + 500);
+		expect(await episode).toBe(true);
+		expect(await show).toBe(true);
+	});
+
 	it('is unknown, and asks nothing, without a show id', async () => {
 		const batch = batchAnswering({ cached: {}, playable_episode_counts: {} });
 		expect(

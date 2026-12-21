@@ -6,7 +6,6 @@ import {
 	inSpans,
 	heldTop,
 	playableTop,
-	downloadOpening,
 	type OfferedEpisodes
 } from './episode-offer';
 import { beyondPlayable } from '$lib/detail/episode-caps';
@@ -154,90 +153,6 @@ describe('heldEpisode', () => {
 				(runs, n) => {
 					const withheld = runs.map((r) => ({ from: r.from, to: r.from + r.len }));
 					expect(heldEpisode(n, { ...none, withheld }, [])).toBe(inSpans(n, withheld));
-				}
-			)
-		);
-	});
-});
-
-describe('downloadOpening', () => {
-	it('opens within the window, though the first past a gap lies beyond it', () => {
-		// Nothing plays up to the count, a run plays from 6, and the
-		// window, which the catalogue's listing ends, stops at 4.
-		const late: OfferedEpisodes = { ...none, alsoPlayable: [{ from: 6, to: 10 }] };
-		expect(downloadOpening(1, 0, late, 4)).toBe(1);
-		expect(downloadOpening(9, 0, late, 4)).toBe(4);
-		expect(downloadOpening(1, 0, late, null)).toBe(6);
-	});
-
-	it('is the episode itself whenever it plays within the window, and never opens past it', () => {
-		const span = fc
-			.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 0, max: 8 }))
-			.map(([from, len]) => ({ from, to: from + len }));
-		fc.assert(
-			fc.property(
-				fc.integer({ min: 1, max: 60 }),
-				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
-				fc.array(span, { maxLength: 4 }),
-				fc.option(fc.integer({ min: 0, max: 60 }), { nil: null }),
-				(episode, count, runs, top) => {
-					const offered: OfferedEpisodes = { ...none, alsoPlayable: runs };
-					const got = downloadOpening(episode, count, offered, top);
-					const windowed = top !== null && top > 0;
-					if (windowed) expect(got).toBeLessThanOrEqual(top);
-					if ((!windowed || episode <= top) && !beyondOffered(episode, count, offered))
-						expect(got).toBe(episode);
-				}
-			)
-		);
-	});
-
-	it('is the episode itself when it plays', () => {
-		expect(downloadOpening(3, 4, holed)).toBe(3);
-		expect(downloadOpening(8, 4, holed)).toBe(8);
-		expect(downloadOpening(7, 7, null)).toBe(7);
-	});
-
-	it('steps back from a hole to the count, and from the held tail to the end of the run', () => {
-		expect(downloadOpening(5, 4, holed)).toBe(4);
-		expect(downloadOpening(11, 4, holed)).toBe(10);
-	});
-
-	it('steps on to the first that plays when none before it does', () => {
-		const firstHeld: OfferedEpisodes = {
-			...none,
-			alsoPlayable: [{ from: 2, to: 10 }],
-			withheld: [{ from: 1, to: 1 }]
-		};
-		expect(downloadOpening(1, 0, firstHeld)).toBe(2);
-		expect(downloadOpening(1, 0, { ...none, withheld: [{ from: 1, to: 1 }] })).toBe(1);
-	});
-
-	it('opens on one that plays, with none between it and the episode, whenever one plays', () => {
-		const span = fc
-			.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 0, max: 8 }))
-			.map(([from, len]) => ({ from, to: from + len }));
-		fc.assert(
-			fc.property(
-				fc.integer({ min: 1, max: 60 }),
-				fc.integer({ min: 0, max: 30 }),
-				fc.array(span, { maxLength: 4 }),
-				(episode, count, runs) => {
-					const offered: OfferedEpisodes = { ...none, alsoPlayable: runs };
-					const plays = (n: number) => n >= 1 && !beyondOffered(n, count, offered);
-					const top = Math.max(count, ...runs.map((r) => r.to), episode);
-					const got = downloadOpening(episode, count, offered);
-					const anyPlays = Array.from({ length: top }, (_, k) => k + 1).some(plays);
-					if (!anyPlays) {
-						expect(got).toBe(episode);
-						return;
-					}
-					expect(plays(got)).toBe(true);
-					const [lo, hi] = got <= episode ? [got, episode] : [episode, got];
-					for (let n = lo + 1; n < hi; n++) expect(plays(n), `episode ${n}`).toBe(false);
-					if (got > episode) {
-						for (let n = 1; n <= episode; n++) expect(plays(n), `episode ${n}`).toBe(false);
-					}
 				}
 			)
 		);

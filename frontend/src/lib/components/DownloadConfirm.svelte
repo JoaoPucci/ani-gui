@@ -10,7 +10,8 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
@@ -40,6 +41,15 @@
 		 *  holds more than one ("1–2", $lib/play/playing-unit), which
 		 *  "This episode" downloads as the one file. */
 		thisRange?: string | null;
+		/** The episodes the dialog may offer are being checked again: the
+		 *  show page's check of an audio its late Settings turned it to.
+		 *  All and Range then name no count, Range's inputs hold nothing
+		 *  and take nothing, and Start download waits, as while Range's
+		 *  own opening range is out; the count that check brings could
+		 *  take back one named before it. Once it is in, Range asks afresh,
+		 *  unless the count it brings resets the dialog to its opening
+		 *  state. */
+		countPending?: boolean;
 		onClose: () => void;
 	}
 	let {
@@ -49,6 +59,7 @@
 		availableEpisodes = null,
 		showThisEpisode = true,
 		thisRange = null,
+		countPending = false,
 		onClose
 	}: Props = $props();
 
@@ -68,15 +79,27 @@
 	// Range's opening range, asked for as the dialog enters Range and
 	// written once it lands, or the whole listed range when it could not
 	// be asked, unless the viewer typed meanwhile or the dialog left Range
-	// ($lib/download/range-seed).
+	// ($lib/download/range-seed). While it is asked for the inputs hold
+	// nothing and Start download waits: a range shown then could be taken
+	// back by the answer.
 	const seed = rangeSeed({
-		inRange: () => mode === 'range',
+		// No answer is written while the episodes offered are being checked
+		// again: Range asks afresh once they are in.
+		inRange: () => mode === 'range' && !countPending,
 		apply: (range) => {
 			startEp = range.start;
 			endEp = range.end;
 		},
 		// The whole listed range, for an ask that could not be answered.
-		opening: knownRange
+		opening: knownRange,
+		state: (s) => {
+			rangeAsking = s === 'asking';
+			rangeUnchecked = s === 'unchecked';
+			if (s === 'asking') {
+				startEp = null;
+				endEp = null;
+			}
+		}
 	});
 
 	let dir = $state('');
@@ -87,8 +110,15 @@
 	// from); "range" surfaces From/To inputs; "all" expands 1..episode_count.
 	type Mode = 'this' | 'all' | 'range';
 	let mode = $state<Mode>('this');
-	let startEp = $state(1);
-	let endEp = $state(1);
+	// Null while empty: an input the viewer cleared (as Svelte binds an
+	// empty number input), or the opening range still being asked for.
+	// Read as numbers, null is 0, as it always was here.
+	let startEp = $state<number | null>(1);
+	let endEp = $state<number | null>(1);
+	// Whether Range's opening range is out, and whether the last one could
+	// not be asked and the whole listed range was written instead.
+	let rangeAsking = $state(false);
+	let rangeUnchecked = $state(false);
 
 	$effect(() => {
 		if (open) {
@@ -125,40 +155,70 @@
 	$effect(() => {
 		if (mode !== 'range') seed.drop();
 	});
+	// The episodes offered being checked again (`countPending`): Range
+	// lets go of what it holds, and asks afresh once they are in
+	// ($lib/download/pending-range).
+	const onPending = followPending(false, {
+		ask: () => seed.ask(maxEpisode),
+		letGo: () => {
+			seed.drop();
+			startEp = null;
+			endEp = null;
+		}
+	});
+	$effect(() => {
+		const pending = countPending;
+		untrack(() => onPending(pending, open && mode === 'range'));
+	});
 	onDestroy(() => seed.drop());
 
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';
 		if (mode === 'all') {
-			const last = maxEpisode ?? Math.floor(endEp);
+			const last = maxEpisode ?? Math.floor(Number(endEp));
 			return `1-${Math.max(1, last)}`;
 		}
 		// range — clamp end to the rangeMax so the unknown-count case
 		// can't ask the provider for episodes 1-200.
-		const s = Math.max(1, Math.floor(startEp));
-		const eRaw = Math.floor(endEp);
+		const s = Math.max(1, Math.floor(Number(startEp)));
+		const eRaw = Math.floor(Number(endEp));
 		const e = Math.max(s, Math.min(rangeMax, eRaw));
 		return s === e ? String(s) : `${s}-${e}`;
 	});
 	const rangeCount = $derived.by(() => {
 		if (mode === 'this') return 1;
 		if (mode === 'all') return Math.max(1, maxEpisode ?? 1);
-		return Math.max(1, Math.floor(endEp) - Math.floor(startEp) + 1);
+		return Math.max(1, Math.floor(Number(endEp)) - Math.floor(Number(startEp)) + 1);
 	});
 
 	// Range validation lives in $lib/download/range-error: null when
-	// valid, the inline error row's message when not.
-	const rangeError = $derived(rangeErrorFor({ mode, startEp, endEp, rangeMax, maxEpisode }));
+	// valid, the inline error row's message when not. A range still being
+	// asked for is neither: it is not shown yet.
+	// So is anything the dialog would name while the episodes it offers are
+	// being checked again (`countPending`).
+	const asking = $derived((countPending && mode !== 'this') || (mode === 'range' && rangeAsking));
+	// Range with an input empty names no range: neither the eyebrow nor
+	// the hint counts one, and the error row says what is missing.
+	const rangeWhole = $derived(startEp !== null && endEp !== null);
+	const rangeError = $derived(
+		asking ? null : rangeErrorFor({ mode, startEp, endEp, rangeMax, maxEpisode })
+	);
 	const startInvalid = $derived(
 		mode === 'range' &&
-			(!Number.isFinite(startEp) || Math.floor(startEp) < 1 || Math.floor(startEp) > rangeMax)
+			!asking &&
+			(startEp === null ||
+				!Number.isFinite(startEp) ||
+				Math.floor(startEp) < 1 ||
+				Math.floor(startEp) > rangeMax)
 	);
 	const endInvalid = $derived(
 		mode === 'range' &&
-			(!Number.isFinite(endEp) ||
+			!asking &&
+			(endEp === null ||
+				!Number.isFinite(endEp) ||
 				Math.floor(endEp) < 1 ||
 				Math.floor(endEp) > rangeMax ||
-				Math.floor(endEp) < Math.floor(startEp))
+				Math.floor(endEp) < Math.floor(Number(startEp)))
 	);
 
 	async function browse() {
@@ -178,7 +238,7 @@
 	}
 
 	function confirm() {
-		if (!args || !dir.trim()) return;
+		if (!args || !dir.trim() || asking) return;
 		// Build the episode arg as either "5" or "5-12" — the backend
 		// accepts both and loops a range sequentially.
 		startDownload({
@@ -225,12 +285,16 @@
 							? thisRange
 								? m.download_eyebrow_value_this_range({ range: thisRange })
 								: m.download_eyebrow_value_this({ episode: args.episode })
-							: mode === 'all'
-								? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
-								: m.download_eyebrow_value_range({
-										start: Math.floor(startEp),
-										end: Math.floor(endEp)
-									})}
+							: asking
+								? m.download_range_checking()
+								: mode === 'all'
+									? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
+									: !rangeWhole
+										? m.download_mode_range()
+										: m.download_eyebrow_value_range({
+												start: Math.floor(Number(startEp)),
+												end: Math.floor(Number(endEp))
+											})}
 					</span>
 				</p>
 				<h2 id="dl-confirm-title" class="dl-title">{args.title}</h2>
@@ -289,7 +353,7 @@
 								onclick={() => maxEpisode && (mode = 'all')}
 							>
 								{m.download_mode_all()}
-								{#if maxEpisode}
+								{#if maxEpisode && !countPending}
 									<span class="dl-mode-num">{maxEpisode}</span>
 								{/if}
 							</button>
@@ -315,7 +379,7 @@
 								onclick={() => maxEpisode && (mode = 'all')}
 							>
 								{m.download_mode_all()}
-								{#if maxEpisode}
+								{#if maxEpisode && !countPending}
 									<span class="dl-mode-num">{maxEpisode}</span>
 								{/if}
 							</button>
@@ -347,7 +411,7 @@
 				</div>
 
 				{#if mode === 'range'}
-					<div class="dl-row dl-row-eps">
+					<div class="dl-row dl-row-eps" aria-busy={asking ? 'true' : undefined}>
 						<input
 							id="dl-start-ep"
 							class="dl-input dl-input-num"
@@ -356,6 +420,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
+							disabled={countPending}
 							oninput={seed.typed}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
@@ -365,14 +430,17 @@
 							class="dl-input dl-input-num"
 							class:dl-input-error={endInvalid}
 							type="number"
-							min={Math.floor(startEp)}
+							min={Math.floor(Number(startEp))}
 							max={rangeMax}
 							bind:value={endEp}
+							disabled={countPending}
 							oninput={seed.typed}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
-						{#if maxEpisode}
+						{#if countPending}
+							<!-- No count while the episodes offered are checked again. -->
+						{:else if maxEpisode}
 							<span class="dl-range-total">
 								{m.download_range_of({ total: maxEpisode })}
 								{#if hasGap && announcedEpisode != null}
@@ -398,6 +466,8 @@
 						{thisRange
 							? m.download_hint_this_range({ range: thisRange })
 							: m.download_hint_this({ episode: args.episode })}
+					{:else if asking}
+						<span role="status">{m.download_range_checking()}</span>
 					{:else if mode === 'all'}
 						{#if maxEpisode}
 							{hasGap
@@ -411,6 +481,11 @@
 						{:else}
 							{m.download_hint_all_unknown()}
 						{/if}
+					{:else if !rangeWhole}
+						<!-- The error row says what is missing. -->
+					{:else if rangeUnchecked}
+						<span role="status">{m.download_range_unchecked()}</span>
+						· {m.download_hint_range({ count: rangeCount })}
 					{:else}
 						{m.download_hint_range({ count: rangeCount })}
 					{/if}
@@ -459,7 +534,8 @@
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={busy || !dir.trim() || rangeError !== null}
+					disabled={busy || asking || !dir.trim() || rangeError !== null}
+					aria-busy={asking ? 'true' : undefined}
 				>
 					{busy ? m.download_button_confirming() : m.download_button_confirm()}
 				</button>

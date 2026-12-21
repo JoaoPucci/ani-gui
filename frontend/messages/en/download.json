@@ -25,6 +25,8 @@
 	"range_announced_suffix": " · {count} announced",
 	"range_max_prefix": "max {max}",
 	"range_unknown_suffix": " · episode count unknown",
+	"range_checking": "Checking…",
+	"range_unchecked": "Couldn't check right now",
 	"hint_this": "Downloads episode {episode} only.",
 	"hint_this_range": "Downloads episodes {range} only.",
 	"hint_all_total": [

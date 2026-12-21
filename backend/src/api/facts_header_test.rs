@@ -3,7 +3,7 @@
 //! writer of it moves the count: a hole noted or dropped, a file kept
 //! as holding two episodes, or its own alone, or forgotten, a file's
 //! length measured or dropped, a page of Kitsu's episodes kept with the
-//! switch on, the cache cleared, and a Settings save that changes the
+//! switch on (or before the launch's flags are decided), the cache cleared, and a Settings save that changes the
 //! list of sources switched off. A card's check that notes a hole is covered beside
 //! the other card checks (`availability_by_number_test`).
 //!
@@ -257,10 +257,48 @@ async fn a_page_of_kitsus_episodes_kept_moves_the_count() {
     );
 }
 
-/// Only the steps route with the switch on reads Kitsu's lengths, so
-/// only then does a page of Kitsu's episodes kept move the count: with
-/// it off, every page the catalogue reads leaves the renderer's steps
-/// answers standing, as before.
+/// A page of Kitsu's episodes fetched while the launch's flags are still
+/// being decided is answered without waiting for them. Whether keeping
+/// it moves the count depends on the mode, which waits up to three
+/// seconds for the flags ([`crate::flags::store::SETTLE_LIMIT`]); a
+/// Home card waits a second for its episode details before it settles
+/// on the poster, and the page itself has nothing to wait on. A count
+/// moved for nothing costs the renderer a re-read of its steps answers.
+#[tokio::test]
+async fn a_page_kept_before_the_flags_are_decided_is_not_held_for_them() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let kitsu = kitsu().await;
+    Mock::given(method("GET"))
+        .and(path("/anime/1/episodes"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"data":[]}"#))
+        .mount(&kitsu)
+        .await;
+    let flags = crate::flags::FlagStore::pending(crate::flags::DECLARED);
+    let state = crate::offer::testing::state(&kitsu.uri(), flags.clone());
+    let before = crate::sources::kept_revision::now();
+    let read = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        crate::commands::kitsu::kitsu_episodes_with(&state, "1", 1, true),
+    )
+    .await;
+    assert!(
+        !flags.is_settled(),
+        "the read decided the launch's flags by waiting them out"
+    );
+    read.expect("the page waited for the launch's flags")
+        .expect("the page read");
+    assert!(
+        crate::sources::kept_revision::now() > before,
+        "a page kept before the mode is known moves the count"
+    );
+}
+
+/// Only the steps route with the switch on reads Kitsu's lengths, so,
+/// once the launch's flags are decided, only then does a page of Kitsu's
+/// episodes kept move the count: with it off, every page the catalogue
+/// reads leaves the renderer's steps answers standing, as before.
 #[tokio::test]
 async fn a_page_of_kitsus_episodes_moves_the_count_only_with_the_switch_on() {
     let kitsu = kitsu().await;

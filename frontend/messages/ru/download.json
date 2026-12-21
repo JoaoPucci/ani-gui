@@ -37,6 +37,8 @@
 	],
 	"range_max_prefix": "макс. {max}",
 	"range_unknown_suffix": " · число эпизодов неизвестно",
+	"range_checking": "Проверка…",
+	"range_unchecked": "Не удалось проверить",
 	"hint_this": "Скачает только эпизод {episode}.",
 	"hint_this_range": "Скачает только эпизоды {range}.",
 	"hint_all_total": [

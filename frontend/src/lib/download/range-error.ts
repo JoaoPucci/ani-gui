@@ -14,18 +14,19 @@ import { m } from '$lib/paraglide/messages';
 
 export function rangeError(input: {
 	mode: 'this' | 'all' | 'range';
-	startEp: number;
-	endEp: number;
+	/** Null for an empty input. */
+	startEp: number | null;
+	endEp: number | null;
 	rangeMax: number;
 	maxEpisode: number | null;
 }): string | null {
 	const { mode, startEp, endEp, rangeMax, maxEpisode } = input;
 	if (mode !== 'range') return null;
-	const s = Math.floor(startEp);
-	const e = Math.floor(endEp);
-	if (!Number.isFinite(startEp) || !Number.isFinite(endEp)) {
+	if (startEp === null || endEp === null || !Number.isFinite(startEp) || !Number.isFinite(endEp)) {
 		return m.download_range_error_not_a_number();
 	}
+	const s = Math.floor(startEp);
+	const e = Math.floor(endEp);
 	if (s < 1 || e < 1) return m.download_range_error_below_one();
 	if (s > rangeMax) {
 		return maxEpisode

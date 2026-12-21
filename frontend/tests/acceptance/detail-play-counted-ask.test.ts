@@ -18,7 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams } from './page-state.svelte';
@@ -45,6 +45,7 @@ import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
+import { downloadStore } from '../../src/lib/download/store.svelte';
 
 import type {
 	AvailabilityResponse,
@@ -480,18 +481,66 @@ for (const on of [false, true]) {
 			late.end();
 		});
 
-		it('drops a Download click that waited on the row while the audio changed', async () => {
+		it('downloads in the audio the Settings name, though the dialog opened before they landed', async () => {
+			// The dialog opens at once, in the audio the page reads before its
+			// Settings land. Once they turn the page to dub, the dialog waits
+			// for the dub's check, naming no count and Start download busy,
+			// and what it then starts is the dub, as the page now reads.
+			switchState(on, 'audio-download-sent');
+			const late = serveLateDub(on);
+			app = mount(DetailPage, { target });
+			await late.ready();
+			downloadButton()!.click();
+			await tick();
+			const dialog = () => target.querySelector<HTMLElement>('[role="dialog"]');
+			expect(dialog()).not.toBeNull();
+			await late.changeAudio();
+			const confirm = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((b) =>
+					words(b).includes(m.download_button_confirm())
+				) ?? null;
+			// The dub's check is out: the dialog names no count, on All or in
+			// Range, and Range's inputs hold nothing and take nothing.
+			expect(words(dialog())).toContain(m.download_range_checking());
+			expect(confirm()!.disabled).toBe(true);
+			expect(confirm()!.getAttribute('aria-busy')).toBe('true');
+			expect(dialog()!.querySelector('.dl-mode-num')).toBeNull();
+			Array.from(dialog()!.querySelectorAll<HTMLButtonElement>('button'))
+				.find((b) => words(b).includes(m.download_mode_range()))!
+				.click();
+			await pause(50);
+			expect(words(dialog())).toContain(m.download_range_checking());
+			expect(dialog()!.querySelector('.dl-mode-num')).toBeNull();
+			// No total, whether "of N" or "max N".
+			expect(dialog()!.querySelector('.dl-range-total')).toBeNull();
+			for (const label of [m.download_range_from_aria_label(), m.download_range_to_aria_label()]) {
+				const input = dialog()!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+				expect(input.value).toBe('');
+				expect(input.disabled).toBe(true);
+			}
+			expect(confirm()!.disabled).toBe(true);
+			const before = downloadStore.items.length;
+			late.end();
+			await until(() => confirm()?.disabled === false, 'Start download to enable');
+			confirm()!.click();
+			await until(() => downloadStore.items.length > before, 'the download');
+			expect(downloadStore.items.at(-1)!.mode).toBe('dub');
+			for (const item of [...downloadStore.items]) downloadStore.cancel(item.id);
+		});
+
+		it('opens Download at once while the row Play goes on from is read again', async () => {
+			// Download shows no episode of Play's on this page, so it waits
+			// neither for the row nor for where Play goes.
 			switchState(on, 'audio-download');
 			const late = serveLateDub(on);
 			app = mount(DetailPage, { target });
 			await late.ready();
 			const before = toastStore.items.length;
 			downloadButton()!.click();
+			await tick();
+			expect(target.querySelector('[role="dialog"]')).not.toBeNull();
 			await late.changeAudio();
-			// The click no longer has a count to act on: it opens nothing,
-			// and says nothing failed.
 			expect(toastStore.items.slice(before).map((t) => t.message)).toEqual([]);
-			expect(target.querySelector('[role="dialog"]')).toBeNull();
 			late.end();
 		});
 	});

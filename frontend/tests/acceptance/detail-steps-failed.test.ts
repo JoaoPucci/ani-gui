@@ -12,8 +12,9 @@
 // - once it failed, Play says it could not check, and a click asks
 //   again and says so again if that fails too; once the backend
 //   answers, the click plays the episode it names;
-// - Download opens its dialog anyway: on the show page the episode only
-//   seeds the dialog, which opens on the whole listed range.
+// - Download opens its dialog anyway, and without waiting: on the show
+//   page the dialog shows no episode of Play's, opening on the whole
+//   listed range, and Range asks for its own.
 //
 // A backend that takes the question and never answers is given up once
 // each ask has waited its bound, and the page then reads as above.
@@ -290,23 +291,49 @@ for (const on of [false, true]) {
 			expect(show.plays).toEqual(['6']);
 		});
 
-		it('shows Download busy while its click waits for where Play goes', async () => {
-			switchState(on, 'download-busy');
-			const show = serve(39, 5);
-			show.state.holding = true;
-			show.state.failing = false;
-			app = mount(DetailPage, { target });
-			await until(
-				() => buttonWith(m.detail_download_button())?.disabled === false && show.state.asked > 0,
-				'Download offered'
-			);
-			buttonWith(m.detail_download_button())!.click();
-			await tick();
-			expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).toBe('true');
-			show.release();
-			await until(() => target.querySelector('[role="dialog"]') !== null, 'the download dialog');
-			expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).not.toBe('true');
-		});
+		// The dialog shows no episode of Play's on the show page: it opens on
+		// All, and Range asks for its own opening range and says "Checking…"
+		// while that is out. So a Download click never waits for Play's
+		// answer.
+		for (const how of ['pending', 'hanging'] as const) {
+			it(`opens Download at once, in Range checking, while where Play goes is ${how}`, async () => {
+				switchState(on, `download-${how}`);
+				const show = serve(how === 'pending' ? 47 : 46, 5);
+				show.state.failing = false;
+				if (how === 'pending') show.state.holding = true;
+				else show.state.hanging = true;
+				app = mount(DetailPage, { target });
+				await until(
+					() => buttonWith(m.detail_download_button())?.disabled === false && show.state.asked > 0,
+					'Download offered'
+				);
+				buttonWith(m.detail_download_button())!.click();
+				await tick();
+				const dialog = target.querySelector('[role="dialog"]');
+				expect(dialog).not.toBeNull();
+				expect(buttonWith(m.detail_download_button())!.getAttribute('aria-busy')).not.toBe('true');
+				Array.from(dialog!.querySelectorAll('button'))
+					.find((b) => (b.textContent ?? '').includes(m.download_mode_range()))!
+					.click();
+				await tick();
+				// Range's own question is out, as Play's is: it names nothing
+				// and Start download waits.
+				expect(dialog!.textContent).toContain(m.download_range_checking());
+				const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) =>
+					(b.textContent ?? '').includes(m.download_button_confirm())
+				)!;
+				expect(confirm.disabled).toBe(true);
+				expect(confirm.getAttribute('aria-busy')).toBe('true');
+				if (how === 'hanging') return;
+				show.release();
+				const to = () =>
+					dialog!.querySelector<HTMLInputElement>(
+						`input[aria-label="${m.download_range_to_aria_label()}"]`
+					)!;
+				await until(() => to().value === '47', 'the opening range');
+				expect(confirm.disabled).toBe(false);
+			});
+		}
 
 		it('opens Download at once, asking nothing again, once where Play goes could not be asked', async () => {
 			switchState(on, 'download-at-once');

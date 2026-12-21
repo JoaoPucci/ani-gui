@@ -51,29 +51,6 @@ export function playableTop(count: number | null, offered: OfferedEpisodes | nul
 	return (offered?.alsoPlayable ?? []).reduce((top, span) => Math.max(top, span.to), count);
 }
 
-/** The episode a download opens on for `asked`, within a window that
- *  ends at `top` when that is known (`asked` past it is taken as
- *  `top`): it, when it plays; else the last that plays before it; else
- *  the first that plays past it, inside the window; else the episode
- *  itself. */
-export function downloadOpening(
-	asked: number,
-	count: number | null,
-	offered: OfferedEpisodes | null,
-	top: number | null = null
-): number {
-	const end = top !== null && top > 0 ? top : Infinity;
-	const episode = Math.min(asked, end);
-	if (!beyondOffered(episode, count, offered)) return episode;
-	const runs = offered?.alsoPlayable ?? [];
-	// Before it: the count, or the end of a run past a gap.
-	const before = [count ?? 0, ...runs.map((run) => run.to)].filter((n) => n >= 1 && n < episode);
-	if (before.length > 0) return Math.max(...before);
-	// Past it: the start of the first run past a gap.
-	const after = runs.map((run) => Math.max(run.from, 1)).filter((n) => n > episode && n <= end);
-	return after.length > 0 ? Math.min(...after) : episode;
-}
-
 /** How far a Continue card or a show page's Play may name, before the
  *  aired count stops it ($lib/detail/episode-caps `resumeCap`): as far
  *  as episodes play, and on through every one held back, so the episode

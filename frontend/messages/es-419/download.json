@@ -34,6 +34,8 @@
 	],
 	"range_max_prefix": "máx. {max}",
 	"range_unknown_suffix": " · cantidad de episodios desconocida",
+	"range_checking": "Revisando…",
+	"range_unchecked": "No se pudo revisar ahora",
 	"hint_this": "Descarga solo el episodio {episode}.",
 	"hint_this_range": "Descarga solo los episodios {range}.",
 	"hint_all_total": [

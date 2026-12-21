@@ -149,8 +149,8 @@ describe('rangeSeed', () => {
 describe('rangeSeed — what the dialog knows without asking', () => {
 	// The range the dialog knows is the fallback for an ask that failed,
 	// as the dialog opened before the backend was asked: while the ask is
-	// out the inputs keep the episode Download was asked from, and the
-	// backend's answer, which may differ, is written over nothing else.
+	// out the inputs hold nothing (below), and the backend's answer, which
+	// may differ, is written over nothing else.
 	const known = (max: number | null) => ({ start: 1, end: max ?? 10 });
 
 	it('writes nothing it knows while the ask is out, then the answer', async () => {
@@ -195,5 +195,110 @@ describe('rangeSeed — what the dialog knows without asking', () => {
 		out[0](null);
 		await settle();
 		expect(apply).not.toHaveBeenCalled();
+	});
+});
+
+describe('rangeSeed — whether the range is still being asked for', () => {
+	// While the ask is out the dialog names no range: a range it showed
+	// then (the episode Download was asked from) could be taken back by
+	// the answer, and a quick confirm would download it. So the seed says
+	// when an ask is out, and how it ended: answered, or written from
+	// what the dialog knows because the ask could not be answered.
+	const known = (max: number | null) => ({ start: 1, end: max ?? 10 });
+
+	function seeded(inRange: () => boolean = () => true) {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const states: string[] = [];
+		// Handed over as a variable: what the seed says is a dependency of
+		// its own.
+		const deps = { inRange, apply, open, opening: known, state: (s: string) => states.push(s) };
+		return { seed: rangeSeed(deps), out, apply, states };
+	}
+
+	it('says an ask is out, then that it was answered once the answer is written', async () => {
+		const { seed, out, apply, states } = seeded();
+		seed.ask(12);
+		expect(states).toEqual(['asking']);
+		out[0]({ start: 2, end: 12 });
+		await settle();
+		expect(apply).toHaveBeenCalledTimes(1);
+		expect(states).toEqual(['asking', 'answered']);
+	});
+
+	it('says the ask went unanswered once the range it knows is written', async () => {
+		const { seed, out, states } = seeded();
+		seed.ask(null);
+		out[0](null);
+		await settle();
+		expect(states).toEqual(['asking', 'unchecked']);
+	});
+
+	it('says nothing is out once the viewer types, or the dialog leaves Range or closes', async () => {
+		for (const end of ['typed', 'drop'] as const) {
+			const { seed, out, states } = seeded();
+			seed.ask(12);
+			seed[end]();
+			expect(states).toEqual(['asking', 'idle']);
+			out[0]({ start: 1, end: 12 });
+			await settle();
+			expect(states, end).toEqual(['asking', 'idle']);
+		}
+	});
+
+	it('says the ask ended though the dialog could not take its answer', async () => {
+		// Start download waits while an ask is out: one that never says it
+		// ended would hold it busy for good.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { open, out } = held();
+			const states: string[] = [];
+			const deps = {
+				inRange: () => true,
+				apply: () => {
+					throw new Error('the dialog is gone');
+				},
+				open,
+				state: (s: string) => states.push(s)
+			};
+			const seed = rangeSeed(deps);
+			seed.ask(12);
+			out[0]({ start: 1, end: 12 });
+			await settle();
+			expect(states).toEqual(['asking', 'answered']);
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it('reads an opener that rejects as an ask that could not be answered', async () => {
+		const apply = vi.fn();
+		const states: string[] = [];
+		const deps = {
+			inRange: () => true,
+			apply,
+			open: () => Promise.reject(new Error('no backend')),
+			opening: known,
+			state: (s: string) => states.push(s)
+		};
+		const seed = rangeSeed(deps);
+		seed.ask(12);
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 12 }]]);
+		expect(states).toEqual(['asking', 'unchecked']);
+	});
+
+	it('says an ask replaced by another is out still, and only the last ends', async () => {
+		const { seed, out, states } = seeded();
+		seed.ask(12);
+		seed.ask(13);
+		expect(states).toEqual(['asking', 'asking']);
+		out[0]({ start: 1, end: 12 });
+		await settle();
+		expect(states).toEqual(['asking', 'asking']);
+		out[1]({ start: 1, end: 13 });
+		await settle();
+		expect(states).toEqual(['asking', 'asking', 'answered']);
 	});
 });

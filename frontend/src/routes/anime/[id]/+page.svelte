@@ -106,12 +106,7 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import {
-		beyondOffered,
-		downloadOpening,
-		heldTop,
-		playableTop
-	} from '$lib/availability/episode-offer';
+	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
 		joinedRange,
@@ -141,12 +136,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';
-	import {
-		actOnAnswer,
-		answerForClick,
-		clickTarget,
-		NOT_ANSWERED
-	} from '$lib/availability/steps-click';
+	import { actOnAnswer, answerForClick, clickTarget } from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
@@ -205,7 +195,7 @@
 	import { downloadDefaultDir as downloadDefaultDirApi } from '$lib/api';
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
-	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -1840,14 +1830,14 @@
 
 	/** The control whose click waits for where Play goes, shown busy
 	 *  meanwhile. */
-	const clickWait = new ClickWait<'play' | 'download' | 'change'>();
+	const clickWait = new ClickWait<'play' | 'change'>();
 	/** Hero CTA target, for a click on `control` made now (`holds`): the
 	 *  backend's answer for the page as it is now, the kept position read
 	 *  again — at once when that is answered, so the click acts in its own
 	 *  turn as it always did, else once it is, the control busy meanwhile;
 	 *  `NOT_ANSWERED` when it could not be asked, and nothing for a click
 	 *  that no longer holds the page ($lib/availability/steps-click). */
-	function playTarget(control: 'play' | 'download' | 'change', holds: () => boolean) {
+	function playTarget(control: 'play' | 'change', holds: () => boolean) {
 		return clickTarget(() => {
 			pageSteps.update(playAsks(playKnown, stepsAsk));
 			return answerForClick(
@@ -2198,7 +2188,14 @@
 	const downloadTop = $derived(
 		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
 	);
-	let downloadArgs = $state<DownloadArgs | null>(null);
+	// The args Download built at its click. The dialog is handed them with
+	// the audio and quality the page reads now, so one opened before the
+	// Settings land starts what they name, not what the page read at the
+	// click ($lib/download/build-args `withPageChoice`).
+	let builtDownloadArgs = $state<DownloadArgs | null>(null);
+	const downloadArgs = $derived(
+		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+	);
 	let downloadDefaultDir = $state('');
 	void pageReads
 		.keep(downloadDefaultDirApi({ signal: pageReads.signal }))
@@ -2210,41 +2207,26 @@
 	function onDownload() {
 		return settleOnThrow('show page: Download could not start', downloadPressed);
 	}
-	async function downloadPressed() {
-		if (!detail || nothingAiredYet || airingIsPending) return;
-		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
+	function downloadPressed() {
 		// As Play's: nothing to act on while a check is out.
 		if (!detail || nothingAiredYet || airingIsPending || !playKnown) return;
-		// The dialog here hides "This episode": the episode Play names
-		// only seeds it, and it opens on All, or on Range's whole listed
-		// range. So where Play goes not being known opens it from the
-		// first episode rather than not at all.
-		// Once the question failed, the dialog opens at once rather than
-		// wait for it again. The click counts either way: a click still
-		// waiting is passed over.
-		const holds = actions.click();
-		const target = pageSteps.failed() ? NOT_ANSWERED : playTarget('download', holds);
-		await actOnAnswer(target, openDownload, () => openDownload(1));
-	}
-	/** Download's click, once it knows the episode the dialog opens on. */
-	function openDownload(named: number) {
-		if (!detail || nothingAiredYet || airingIsPending) return;
-		// Play may name an episode held back, past the last that plays or
-		// in a hole: the dialog opens within its window, on an episode
-		// that plays ($lib/availability/episode-offer).
-		const episode = downloadOpening(named, playableEpisodeCount, offered, downloadTop);
-		const mode = audio;
-		const quality = downloadQuality(config);
+		// The dialog here hides "This episode": it opens on All, or on
+		// Range, which asks for its own opening range and waits on that
+		// ($lib/download/range-seed). No episode of Play's shows in it, so
+		// the click opens it at once rather than wait for where Play goes.
+		// The click counts: a Play or Change click still waiting is passed
+		// over.
+		actions.click();
 		// `episode_count` must stay Kitsu's announced total — that's
 		// what the backend picker compares against the provider's planned
 		// `episodeCount`. The modal's range cap (the provider's released-
 		// so-far count) is a separate concern, passed via DownloadConfirm's
 		// `availableEpisodes` prop.
-		downloadArgs = buildDownloadArgs({
+		builtDownloadArgs = buildDownloadArgs({
 			detail,
-			episode,
-			mode,
-			quality,
+			episode: 1,
+			mode: audio,
+			quality: downloadQuality(config),
 			kitsuId: id,
 			version: versionChoice,
 			caption: storedCaption(id)
@@ -2529,7 +2511,6 @@
 									class="btn btn-outline"
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
-									aria-busy={clickWait.is('download') ? 'true' : undefined}
 									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">↓</span>
@@ -3190,6 +3171,7 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadTop}
 	showThisEpisode={false}
+	countPending={!playKnown}
 	onClose={() => (downloadModalOpen = false)}
 />
 

@@ -8,7 +8,9 @@
 //! copy per number, and no show without a MyAnimeList number.
 //!
 //! The client that reads its pages is
-//! [`crate::scraper::direct::DirectClient`]. Nothing here asks it yet.
+//! [`crate::scraper::direct::DirectClient`], which the registry builds
+//! for every request made of megaplay
+//! ([`crate::sources::registry::clients::pages_for`]).
 
 use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 
