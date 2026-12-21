@@ -340,3 +340,26 @@ test("a failure that cannot be printed still reads as none", () => {
   };
   assert.deepEqual(readGeometry("window-geometry.json", unprintable, () => {}), {});
 });
+
+test("a sizes file that is a link is written through it, and the link stays", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const synced = path.join(dir, "synced");
+  fs.mkdirSync(synced);
+  const real = path.join(synced, "window-geometry.json");
+  fs.writeFileSync(real, "{}");
+  const file = path.join(dir, "window-geometry.json");
+  const to = path.join("synced", "window-geometry.json");
+  try {
+    fs.symlinkSync(to, file, "file");
+  } catch (error) {
+    // Windows grants links only to an elevated user or in developer
+    // mode; CI's runners are elevated.
+    if (error.code === "EPERM") return t.skip("this user may not make links");
+    throw error;
+  }
+  const size = { width: 1920, height: 1048 };
+  saveGeometry(file, wayland, size, fs, () => {});
+  assert.equal(fs.readlinkSync(file), to);
+  assert.deepEqual(initialSize(readGeometry(real, fs), wayland), size);
+});
