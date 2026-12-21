@@ -248,6 +248,19 @@ for (const on of [false, true]) {
 				await until(() => allCount() === '8', 'All 8');
 			});
 
+			it('refuses no episode of a list without the first one, with nothing announced', async () => {
+				serve({ announced: null, listed: 8, missing: 1 });
+				await open();
+				await until(() => allCount() === '8', 'All 8');
+				dialogButton(m.download_mode_range()).click();
+				const inputs = () => [
+					...dialog()!.querySelectorAll<HTMLInputElement>('input.dl-input-num')
+				];
+				await until(() => inputs()[1]?.value === '8', 'the opening range');
+				expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+				expect(dialogButton(m.download_button_confirm()).disabled).toBe(false);
+			});
+
 			it('takes no list for whole that leaves one out and goes on past a page', async () => {
 				serve({ announced: null, listed: 20, missing: 2 });
 				await open();
