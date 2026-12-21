@@ -584,8 +584,17 @@ describe("a guessed card's failed resume", () => {
 		);
 		const overlay = target.querySelector<HTMLElement>('[role="alertdialog"]')!;
 		expect(overlay.textContent).toContain(m.home_resume_guess_note({ title: BC_TITLE }));
-		expect(button(m.home_link_pick_button(), overlay)).not.toBeNull();
+		const pick = button(m.home_link_pick_button(), overlay);
+		expect(pick).not.toBeNull();
 		expect(target.querySelector('[role="status"].backdrop')).toBeNull();
+
+		// The pick checks again, and says so when that never answers.
+		const before = checks;
+		pick!.click();
+		await until(() => checks > before, 'the check again');
+		await vi.advanceTimersByTimeAsync(5000);
+		await until(() => toastWith(m.home_link_check_failed()) !== undefined, 'the notice');
+		expect(dialog()?.open ?? false).toBe(false);
 	});
 
 	it('opens the picker from the overlay, which goes', async () => {

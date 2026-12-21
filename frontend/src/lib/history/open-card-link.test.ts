@@ -1,6 +1,6 @@
 // Opening Home's picker for a guessed Continue card.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import {
 	failedResumeGuess,
@@ -129,6 +129,49 @@ describe('openCardLink, nobody holding its promise', () => {
 		expect(await openCardLink(null, '42', episode, deps)).toBe('unread');
 		expect(log.filter((l) => l === 'check-failed')).toHaveLength(1);
 		expect(logged).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('openCardLink — a check that does not answer', () => {
+	const WAIT_MS = 5000;
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it('says after five seconds that the card could not be checked, and a late answer opens nothing', async () => {
+		const { deps, log } = world(
+			() => new Promise((resolve) => setTimeout(() => resolve(true), WAIT_MS * 2))
+		);
+		let opening: string | null = null;
+		void openCardLink('r1', 'm1', () => 3, deps).then((o) => (opening = o));
+		await vi.advanceTimersByTimeAsync(WAIT_MS - 1);
+		expect(opening).toBeNull();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(opening).toBe('unread');
+		await vi.advanceTimersByTimeAsync(WAIT_MS * 2);
+		expect(log).toEqual(['dismiss', 'check:r1:m1', 'check-failed']);
+	});
+
+	it('opens for a card found guessed in time, else says so once, whenever it answers (property)', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.option(fc.integer({ min: 0, max: WAIT_MS * 3 }), { nil: null })
+					.filter((ms) => ms !== WAIT_MS),
+				async (ms) => {
+					const { deps, log } = world(
+						() =>
+							new Promise((resolve) => {
+								if (ms !== null) setTimeout(() => resolve(true), ms);
+							})
+					);
+					void openCardLink('r1', 'm1', () => 3, deps);
+					await vi.advanceTimersByTimeAsync(WAIT_MS * 4);
+					const last = ms !== null && ms < WAIT_MS ? 'start:3' : 'check-failed';
+					expect(log).toEqual(['dismiss', 'check:r1:m1', last]);
+				}
+			),
+			{ numRuns: 60 }
+		);
 	});
 });
 
