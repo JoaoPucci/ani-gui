@@ -61,9 +61,13 @@ export function nothingOn(list: ReadList, page: number): boolean {
 	);
 }
 
-/** Whether the list was read to its end: a page of it is not full. */
-export const readToEnd = ({ read, kitsuPageSize }: ReadList) =>
-	[...read.values()].some((rows) => rows.length < kitsuPageSize);
+/** Whether the list was read past its end: a page of it holds nothing,
+ *  and none read after it does. A short page is not the end, as the rows
+ *  Kitsu gives neither title nor date are left out of it. */
+export function readToEnd({ read }: ReadList): boolean {
+	const last = Math.max(0, ...[...read].filter(([, rows]) => rows.length > 0).map(([at]) => at));
+	return [...read.keys()].some((at) => at > last);
+}
 
 /** The last episode listed before page `page` and the first one after
  *  it, by their tiles, when the list goes over that page with nothing on
