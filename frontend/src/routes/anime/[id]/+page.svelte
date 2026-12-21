@@ -2192,6 +2192,16 @@
 			airing
 		)
 	);
+	/** Whether the count the download dialog goes by can still move: the
+	 *  show's answer is not all in, or nothing counts the show yet and
+	 *  Kitsu's list is being read, for the first time or again after it
+	 *  failed. The list can only lower a count that is known, and a turn
+	 *  of the grid's pages brings none. */
+	const downloadCountAwaited = $derived(
+		!availabilitySettled ||
+			((downloadTop ?? detail?.episode_count ?? null) === null &&
+				(rawWindowed === null || (episodesError !== null && episodesLoading)))
+	);
 	// The args Download built at its click. The dialog is handed them with
 	// the audio and quality the page reads now, so one opened before the
 	// Settings land starts what they name, not what the page read at the
@@ -3176,7 +3186,7 @@
 	availableEpisodes={downloadTop}
 	showThisEpisode={false}
 	countPending={!playKnown}
-	countAwaited={!availabilitySettled || rawWindowed === null || episodesLoading}
+	countAwaited={downloadCountAwaited}
 	onClose={() => (downloadModalOpen = false)}
 />
 
