@@ -370,12 +370,22 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(1, 48), announced: 48, late });
 			await jump('70');
 			refusesAsBrowsersDo();
+			next()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 			next()!.focus();
 			land();
 			await pause(300);
 			expect(document.activeElement).toBe(next()!);
 			expect(jumpBox().value).toBe('70');
 			expect(cards()).toEqual(seq(1, 5));
+		});
+
+		it('leaves the keys to the page while it looks', async () => {
+			const late = { page: 4, until: new Promise<void>(() => {}) };
+			await open(on, { listed: seq(1, 48), announced: 48, late });
+			jumpGo().focus();
+			await jump('70');
+			expect(jumpGo().disabled).toBe(true);
+			expect(document.activeElement).not.toBe(jumpBox());
 		});
 
 		it('puts the viewer back in the box to refuse a jump they wait for', async () => {

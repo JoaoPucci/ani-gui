@@ -555,12 +555,22 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(1, 48), announced: 48, late });
 			await submitJump('70');
 			refusesAsBrowsersDo();
+			next()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 			next()!.focus();
 			land();
 			await pause(300);
 			expect(document.activeElement).toBe(next()!);
 			expect(jumpBox().value).toBe('70');
 			expect(tiles()).toEqual(seq(1, 12));
+		});
+
+		it('leaves the keys to the page while it looks', async () => {
+			const late = { page: 4, until: new Promise<void>(() => {}) };
+			await open(on, { listed: seq(1, 48), announced: 48, late });
+			jumpGo().focus();
+			await submitJump('70');
+			expect(jumpGo().disabled).toBe(true);
+			expect(document.activeElement).not.toBe(jumpBox());
 		});
 
 		it('puts the viewer back in the box to refuse a jump they wait for', async () => {
@@ -586,6 +596,20 @@ for (const on of [false, true]) {
 			land();
 			await pause(300);
 			expect(tiles()).toEqual(seq(61, 72));
+		});
+
+		it.runIf(on)('goes back to an earlier jump once the later is refused', async () => {
+			let answerNow!: () => void;
+			const held = new Promise<void>((r) => (answerNow = r));
+			const joined = [{ first: 24, last: 25, secs: 2868 }];
+			await open(on, { listed: seq(1, 48), announced: 48, count: 48, joined, held });
+			await submitJump('25');
+			await submitJump('70');
+			await pause(300);
+			expect(tiles()[0]).toBe(25);
+			answerNow();
+			await pause(300);
+			expect(tiles()[0]).toBe(13);
 		});
 
 		it.each(['70.5', '99999', '0', '-5'])('refuses %s without a look', async (to) => {
