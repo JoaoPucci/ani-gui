@@ -11,8 +11,9 @@
  * again ($lib/history/card-relink.ts): the picker opens only on a card
  * still guessed, and only if no remove, clear or resume began while the
  * check was out. A check that could not be read, or has not answered in
- * time, says so, and leaves the pill to try again; a card settled since the cards were read, or matched
- * again since its check began, opens nothing.
+ * time, says so, and leaves the pill to try again; a card settled since
+ * the cards were read, or matched again since its check began, opens
+ * nothing.
  *
  * Home is an adapter: it hands in the busy flags, the overlay, the
  * check, the notice and the picker.
@@ -132,11 +133,10 @@ export interface FailedResumeDeps {
 /** The pick a failed resume offers: for a guess still standing, and
  *  for one whose check could not be read, or has not answered in time
  *  (the resume's loading overlay is up until then), since the pick
- *  checks again;
- *  none for a play no guess opened, one whose card line could not be
- *  read (`unread`: the row it played may not be the line), or a card
- *  settled since the cards were read or matched again since the check
- *  began. `null` when the viewer moved on meanwhile, so nothing is
+ *  checks again; none for a play no guess opened, one whose card line
+ *  could not be read (`unread`: the row it played may not be the line),
+ *  or a card settled since the cards were read or matched again since
+ *  the check began. `null` when the viewer moved on meanwhile, so nothing is
  *  shown at all. */
 export async function failedResumeGuess(
 	args: { guess?: boolean; row?: string; matchId: string; episode: number; unread?: boolean },
