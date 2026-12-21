@@ -8,9 +8,11 @@ import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
 import { within } from '$lib/within';
 import type { StartResumeDeps } from './start-resume';
 
-/** How long a click waits on a read the backend answers from its own
- *  files, which nothing else limits. The loading overlay is up and
- *  every card is held meanwhile. */
+/** How long a click on a Continue card waits for each answer that has no
+ *  limit fit for a click: the settings and the card's history row, which
+ *  the backend reads from its own files and nothing limits, and a guessed
+ *  card's check ($lib/history/open-card-link), which reads the history
+ *  and can search Kitsu. */
 export const CLICK_WAIT_MS = 5000;
 
 /** Starts a click's clock. The answer asks for the settings the click
