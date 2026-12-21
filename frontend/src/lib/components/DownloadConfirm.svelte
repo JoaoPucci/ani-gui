@@ -39,10 +39,14 @@
 		 *  there, so Range with equal start/end covers the single-ep
 		 *  case. When false, default mode is "range". */
 		showThisEpisode?: boolean;
-		/** On the player: the episodes of the one file "This episode"
-		 *  downloads, when it holds more than one ("1–2",
-		 *  $lib/download/this-file). */
+		/** On the player: "This episode" downloads the video playing, whose
+		 *  episodes these are when it holds more than one ("1–2",
+		 *  $lib/play/playing-unit). */
 		thisRange?: string | null;
+		/** The audio that video plays in. The other one for an episode that
+		 *  fell back to the subtitles, while All and Range stay in the
+		 *  audio of `args`. */
+		thisAudio?: 'sub' | 'dub' | null;
 		/** The episodes the dialog may offer are being checked: the page's
 		 *  first check of the show, on the player, which offers its download
 		 *  before that is in, or the check of an audio its late Settings
@@ -87,6 +91,7 @@
 		availableEpisodes = null,
 		showThisEpisode = true,
 		thisRange = null,
+		thisAudio = null,
 		countPending = false,
 		countAwaited = false,
 		countUnchecked = false,
@@ -346,6 +351,7 @@
 		// accepts both and loops a range sequentially.
 		startDownload({
 			...args,
+			mode: mode === 'this' && thisAudio ? thisAudio : args.mode,
 			episode: episodeArg,
 			download_dir: dir,
 			destDir: dir
