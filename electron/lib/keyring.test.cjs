@@ -13,10 +13,13 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { PassThrough } = require("node:stream");
 const { spawn } = require("node:child_process");
+const nodeFs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const fc = require("fast-check");
 
 const {
+  clearToken,
   createHelperClient,
   createKeyring,
   helperCommand,
@@ -335,6 +338,12 @@ test("encryption is real when available and not one of the obfuscating fallbacks
 
 // ─── readToken / writeToken ───────────────────────────────────────
 
+function memStat(store, p) {
+  if (p === "/" || store.has(p) || [...store.keys()].some((k) => k.startsWith(`${p}/`)))
+    return {};
+  throw Object.assign(new Error(`ENOENT ${p}`), { code: "ENOENT" });
+}
+
 function memFs(files = {}) {
   const store = new Map(
     Object.entries(files).map(([k, v]) => [k, Buffer.from(v)]),
@@ -342,6 +351,9 @@ function memFs(files = {}) {
   return {
     store,
     existsSync: (p) => store.has(p),
+    // The root, a file and the folders above one are there.
+    lstatSync: (p) => memStat(store, p),
+    statSync: (p) => memStat(store, p),
     readFileSync: (p) => {
       if (!store.has(p)) throw new Error(`ENOENT ${p}`);
       return store.get(p);
@@ -428,6 +440,41 @@ test("an invalid provider path is decrypt_error, as before", async () => {
   });
 });
 
+test("clearing a token deletes its file, and one never saved is cleared already", (t) => {
+  const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-token-"));
+  t.after(() => nodeFs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "anilist.bin");
+  nodeFs.writeFileSync(file, "enc:{}");
+  assert.deepEqual(clearToken({ file: () => file, fs: nodeFs }), { ok: true });
+  assert.equal(nodeFs.existsSync(file), false);
+  assert.deepEqual(clearToken({ file: () => file, fs: nodeFs }), { ok: true });
+});
+
+test("clearing a token that cannot be reached fails, and never says it is gone", () => {
+  // What a file in a folder that may not be opened answers: existsSync
+  // says no, and only the deletion says why.
+  const shut = {
+    existsSync: () => false,
+    unlinkSync: () => {
+      throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    },
+  };
+  const r = clearToken({ file: () => FILE, fs: shut });
+  assert.equal(r.ok, false);
+  assert.equal(r.kind, "io_error");
+  assert.match(r.message, /EACCES/);
+});
+
+test("clearing under an invalid provider fails, as before", () => {
+  const r = clearToken({
+    file: () => {
+      throw new Error("invalid provider slug");
+    },
+    fs: memFs(),
+  });
+  assert.deepEqual(r, { ok: false, kind: "io_error", message: "invalid provider slug" });
+});
+
 test("a keyring that has not answered leaves the read pending, not failed", async () => {
   const fs = memFs({ [FILE]: "enc:{}" });
   const keyring = keyringOf({ decrypt: () => new Promise(() => {}) });
@@ -496,4 +543,79 @@ test("a failed encryption is io_error and leaves the saved token as it was", asy
   const r = await writeToken({ file: () => FILE, fs, keyring, payload: {} });
   assert.deepEqual(r, { ok: false, kind: "io_error", message: "locked" });
   assert.equal(fs.store.get(FILE).toString(), "enc:old");
+});
+
+// A token file that is there and out of reach is not a missing one: the
+// account would show as signed out, where the renderer has a state of
+// its own for a token it could not read.
+test("a token file out of reach is an io_error, not not_found", async (t) => {
+  const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-token-"));
+  t.after(() => {
+    try {
+      nodeFs.chmodSync(path.join(dir, "shut"), 0o755);
+    } catch {}
+    nodeFs.rmSync(dir, { recursive: true, force: true });
+  });
+  const gone = path.join(dir, "gone");
+  const cases = [];
+  try {
+    nodeFs.symlinkSync(path.join(gone, "anilist.bin"), path.join(dir, "file-link"), "file");
+    cases.push(["a file link to a drive that has gone", path.join(dir, "file-link")]);
+    nodeFs.symlinkSync(gone, path.join(dir, "folder-link"), "dir");
+    cases.push(["a folder link to a drive that has gone", path.join(dir, "folder-link", "anilist.bin")]);
+  } catch (error) {
+    // Windows grants links only to an elevated user or in developer
+    // mode; CI's runners are elevated.
+    if (error.code !== "EPERM") throw error;
+  }
+  if (process.platform !== "win32") {
+    nodeFs.mkdirSync(path.join(dir, "shut", "tokens"), { recursive: true });
+    nodeFs.writeFileSync(path.join(dir, "shut", "tokens", "anilist.bin"), "enc:{}");
+    nodeFs.chmodSync(path.join(dir, "shut"), 0o000);
+    let opened = false;
+    try {
+      nodeFs.readdirSync(path.join(dir, "shut"));
+      opened = true;
+    } catch {}
+    // A user every folder lets in (root) has nothing to see.
+    if (!opened) cases.push(["a folder that may not be opened", path.join(dir, "shut", "tokens", "anilist.bin")]);
+  }
+  if (cases.length === 0) return t.skip("this user may not make links");
+  for (const [name, file] of cases) {
+    const keyring = keyringOf();
+    const r = await readToken({ file: () => file, fs: nodeFs, keyring });
+    assert.equal(r.kind, "io_error", name);
+    assert.deepEqual(keyring.asked, [], name);
+  }
+  const r = await readToken({ file: () => path.join(dir, "anilist.bin"), fs: nodeFs, keyring: keyringOf() });
+  assert.deepEqual(r, { ok: false, kind: "not_found" });
+});
+
+// Disconnect is what the account page offers for a sign-in it could not
+// read, so a clear must not take a link that leads nowhere for a token
+// never saved, nor delete the link.
+test("clearing a token behind a link that leads nowhere fails, and keeps the link", (t) => {
+  const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-token-"));
+  t.after(() => nodeFs.rmSync(dir, { recursive: true, force: true }));
+  const gone = path.join(dir, "gone");
+  const fileLink = path.join(dir, "file-link");
+  const folderLink = path.join(dir, "folder-link");
+  try {
+    nodeFs.symlinkSync(path.join(gone, "anilist.bin"), fileLink, "file");
+    nodeFs.symlinkSync(gone, folderLink, "dir");
+  } catch (error) {
+    // Windows grants links only to an elevated user or in developer
+    // mode; CI's runners are elevated.
+    if (error.code === "EPERM") return t.skip("this user may not make links");
+    throw error;
+  }
+  for (const [name, file, link] of [
+    ["a file link", fileLink, fileLink],
+    ["a folder link", path.join(folderLink, "anilist.bin"), folderLink],
+  ]) {
+    const r = clearToken({ file: () => file, fs: nodeFs });
+    assert.equal(r.ok, false, name);
+    assert.equal(r.kind, "io_error", name);
+    assert.ok(nodeFs.lstatSync(link).isSymbolicLink(), `${name} stays`);
+  }
 });

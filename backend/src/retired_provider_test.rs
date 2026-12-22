@@ -608,6 +608,32 @@ fn an_unreadable_history_stops_the_whole_sweep() {
 }
 
 #[test]
+fn a_history_out_of_reach_stops_the_whole_sweep() {
+    // The stamp and the mapping belong to a retired provider's row that
+    // is in the history; with the history read as empty they would be
+    // taken for a removed row's, and dropped.
+    for case in crate::unreachable_cases::all("history") {
+        let state = state_in(&case.app);
+        std::fs::write(&state.history_path, "3\told-show-1\tOld Show\n").unwrap();
+        put(&state, "watched-at:v1:old-show-1", "1");
+        let before = snapshot(&state, &case.app);
+        if !case.out_of_reach() {
+            continue;
+        }
+
+        assert_eq!(
+            sweep(&state),
+            RetiredSweepReport::default(),
+            "{}",
+            case.name
+        );
+
+        case.back();
+        assert_eq!(snapshot(&state, &case.app), before, "{}", case.name);
+    }
+}
+
+#[test]
 fn an_unreadable_cache_stops_the_whole_sweep() {
     let dir = tempfile::tempdir().unwrap();
     let state = state_in(dir.path());

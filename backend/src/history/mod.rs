@@ -126,18 +126,21 @@ pub struct HistoryEntry {
 
 /// Parse the entire history file into a `Vec<HistoryEntry>`.
 ///
-/// A missing file returns `Ok(vec![])`. Malformed lines are silently
-/// dropped — the script's shell parser does the same when the column count
-/// doesn't match.
+/// A file that was never written returns `Ok(vec![])`. Malformed lines
+/// are silently dropped — the script's shell parser does the same when
+/// the column count doesn't match.
+///
+/// Every writer of the file reads it here first and writes nothing when
+/// the read fails, so a history that is only out of reach — behind a
+/// link that leads nowhere, or in a folder that may not be opened — has
+/// to be an error: read as empty, the next play would put a one-row
+/// history in its place ([`crate::kept_file`]).
 ///
 /// # Errors
-/// Returns [`AniError::Io`] when the file exists but cannot be read.
+/// Returns [`AniError::Io`] when the file is there, or may be, and
+/// cannot be read.
 pub fn read_all(path: &Path) -> Result<Vec<HistoryEntry>> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let body = std::fs::read_to_string(path)?;
-    Ok(parse(&body))
+    Ok(crate::kept_file::read_text(path)?.map_or_else(Vec::new, |body| parse(&body)))
 }
 
 /// Parse a TSV body into entries. Pure function, no I/O.
@@ -341,14 +344,15 @@ pub fn remove_by_id(entries: &mut Vec<HistoryEntry>, id: &str) -> bool {
 }
 
 /// Atomically write the entire history file, through `history.new`
-/// beside it ([`crate::whole_file`]): a write cut short leaves the
+/// beside it, or beside the file a link at its name ends at
+/// ([`crate::kept_file::replace`]): a write cut short leaves the
 /// history as it was, and a write that fails leaves no `.new` behind.
 ///
 /// # Errors
 /// Returns [`AniError::Io`] for I/O failures (including write or rename);
 /// the path and the reason are in the default log.
 pub fn write_atomic(path: &Path, entries: &[HistoryEntry]) -> Result<()> {
-    crate::whole_file::replace(path, ".new", serialize(entries).as_bytes())?;
+    crate::kept_file::replace(path, ".new", serialize(entries).as_bytes())?;
     Ok(())
 }
 
@@ -872,6 +876,10 @@ mod guard_tests;
 #[cfg(test)]
 #[path = "own_number_test.rs"]
 mod own_number_tests;
+
+#[cfg(test)]
+#[path = "missing_test.rs"]
+mod missing_tests;
 
 #[cfg(test)]
 #[path = "write_test.rs"]

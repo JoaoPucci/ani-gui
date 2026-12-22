@@ -71,20 +71,26 @@ function remember(store, display, bounds) {
  * loses only its line.
  */
 function readGeometry(file, fs, logError = console.error) {
+  return readSizes(file, fs, logError).sizes;
+}
+
+/** readGeometry's sizes, and whether the file is there and could not
+ *  be read (`unread`): what it holds is then not known. */
+function readSizes(file, fs, logError) {
   const fallBack = (why) => {
     try {
       logError(`[main] ${path.basename(file)} ${why()}; the window opens without its remembered size`);
     } catch {
       // The line is lost; the window opens all the same.
     }
-    return {};
+    return { sizes: {}, unread: false };
   };
   let text;
   try {
     text = fs.readFileSync(file, "utf-8");
   } catch (err) {
-    if (err?.code === "ENOENT") return {};
-    return fallBack(() => `could not be read (${err?.code ?? err?.message ?? err})`);
+    if (err?.code === "ENOENT") return { sizes: {}, unread: false };
+    return { ...fallBack(() => `could not be read (${err?.code ?? err?.message ?? err})`), unread: true };
   }
   let value;
   try {
@@ -93,7 +99,7 @@ function readGeometry(file, fs, logError = console.error) {
     return fallBack(() => `is not JSON (${err?.message ?? err})`);
   }
   return value && typeof value === "object" && !Array.isArray(value)
-    ? value
+    ? { sizes: value, unread: false }
     : fallBack(() => "is not a JSON object");
 }
 
@@ -119,6 +125,19 @@ function writeGeometry(file, store, fs) {
   } catch {
     // The next launch makes the window at the work area instead.
   }
+}
+
+/**
+ * Remember in `file` that `display` granted the maximized `size`,
+ * beside the sizes already there. A file that is there and could not be
+ * read is left as it is: the sizes it holds for other displays would be
+ * written over. This launch's size is then not remembered.
+ */
+function saveGeometry(file, display, size, fs, logError = console.error) {
+  const { sizes, unread } = readSizes(file, fs, logError);
+  if (unread) return;
+  const next = remember(sizes, display, size);
+  if (next !== sizes) writeGeometry(file, next, fs);
 }
 
 /** How long after the reveal begins its granted size is still being
@@ -167,5 +186,6 @@ module.exports = {
   onceLogger,
   readGeometry,
   remember,
+  saveGeometry,
   writeGeometry,
 };

@@ -14,15 +14,16 @@
 //
 // Nothing here times a call out. A keyring waiting on its unlock prompt
 // is waiting on the user, and a write cut off while the helper still
-// holds it could land after the app reported it failed. Nothing here
-// deletes or rewrites a token file either: a read that fails leaves the
-// file where it was.
+// holds it could land after the app reported it failed. Nor does a read
+// that fails delete or rewrite the token file: only a sign-out deletes
+// it (clearToken), without asking the keyring.
 //
 // On Windows the keyring is DPAPI, which answers in-process without a
 // prompt, and safeStorage is called directly. macOS is not packaged and
 // is called directly too, though its Keychain can prompt and block the
 // same way; it is not handled here.
 
+const path = require("node:path");
 const { KEYRING_HELPER_SWITCH, REPLY_MARK } = require("./keyring-helper.cjs");
 
 /**
@@ -184,7 +185,11 @@ const message = (err) => String((err && err.message) || err);
 async function readToken({ file, fs, keyring }) {
   try {
     const p = file();
-    if (!fs.existsSync(p)) return { ok: false, kind: "not_found" };
+    if (!fs.existsSync(p)) {
+      const unreached = outOfReach(p, fs);
+      if (unreached) return { ok: false, kind: "io_error", message: message(unreached) };
+      return { ok: false, kind: "not_found" };
+    }
     // The file is there but the keychain that wrote it is not usable
     // (or never was): refuse rather than hand back a plaintext-fallback
     // token.
@@ -195,6 +200,34 @@ async function readToken({ file, fs, keyring }) {
     return { ok: true, payload: JSON.parse(plain) };
   } catch (err) {
     return { ok: false, kind: "decrypt_error", message: message(err) };
+  }
+}
+
+/**
+ * Why the token file at `p`, which does not exist by `existsSync`, may
+ * still be there: the error of the first look that is not "not found",
+ * or null when nothing is there. A link that leads nowhere (a drive not
+ * mounted) and a folder that may not be opened are both "not there" to
+ * `existsSync`, as the backend's `kept_file` explains for its own files;
+ * the nearest thing that is there must be a folder that can be reached.
+ */
+function outOfReach(p, fs) {
+  try {
+    for (let at = p; ; at = path.dirname(at)) {
+      try {
+        fs.lstatSync(at);
+      } catch (err) {
+        if (err?.code !== "ENOENT") return err;
+        // Nothing all the way up: the drive itself has gone.
+        if (path.dirname(at) === at) return err;
+        continue;
+      }
+      // A link that leads nowhere throws here.
+      fs.statSync(at);
+      return null;
+    }
+  } catch (err) {
+    return err;
   }
 }
 
@@ -221,7 +254,44 @@ async function writeToken({ file, fs, keyring, payload }) {
   }
 }
 
+/**
+ * Delete the token file `file()` names. Only a file known to be missing
+ * is one already deleted: one that cannot be reached is still there, and
+ * a sign-out must not say it is gone.
+ */
+function clearToken({ file, fs }) {
+  try {
+    const p = file();
+    // A link that leads nowhere is not deleted: it is the user's, and
+    // what it names may come back with its drive.
+    const unreached = isLink(p, fs) ? outOfReach(p, fs) : null;
+    if (unreached) return { ok: false, kind: "io_error", message: message(unreached) };
+    try {
+      fs.unlinkSync(p);
+    } catch (err) {
+      // "Not found" is a token never saved only when nothing on the way
+      // to it leads nowhere.
+      if (err?.code !== "ENOENT") throw err;
+      const gone = outOfReach(p, fs);
+      if (gone) throw gone;
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, kind: "io_error", message: message(err) };
+  }
+}
+
+/** Whether `p` is itself a link; a look that fails says no. */
+function isLink(p, fs) {
+  try {
+    return fs.lstatSync?.(p)?.isSymbolicLink?.() === true;
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
+  clearToken,
   createHelperClient,
   createKeyring,
   helperCommand,

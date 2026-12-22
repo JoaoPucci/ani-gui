@@ -26,7 +26,17 @@ async fn call(
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let app = router_at(r(at)).with_state(Arc::new(test_app_state(td)));
+    call_over(test_app_state(td), at, method, uri, body).await
+}
+
+async fn call_over(
+    state: AppState,
+    at: &str,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let app = router_at(r(at)).with_state(Arc::new(state));
     let req = Request::builder()
         .method(method)
         .uri(uri)
@@ -272,4 +282,114 @@ async fn the_routes_serve_the_registry_they_are_given() {
         .collect();
     assert_eq!(ids, ["watch-order"]);
     assert_eq!(body["tips"][0]["surface"], json!("play"));
+}
+
+// — a record that is there and cannot be read ————————————————————————
+
+/// The record as it was left: one tip closed.
+const CLOSED: &str = r#"{"seen":["watch-order"]}"#;
+
+/// The answer to a request made while the record is out of reach, once
+/// the record is found as it was with the drive back.
+async fn asked_out_of_reach(
+    case: &crate::unreachable_cases::Case,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> Option<(StatusCode, Value)> {
+    let td = TempDir::new().expect("tempdir");
+    let mut state = test_app_state(&td);
+    state.state_dir.clone_from(&case.app);
+    let path = path_in(&case.app);
+    std::fs::write(&path, CLOSED).expect("the record");
+    if !case.out_of_reach() {
+        return None;
+    }
+    let answer = call_over(state, "0.19.0", method, uri, body).await;
+    assert!(case.still_linked(), "{uri}: {}", case.name);
+    case.back();
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the record"),
+        CLOSED,
+        "{uri}: {}",
+        case.name
+    );
+    Some(answer)
+}
+
+#[tokio::test]
+async fn a_record_out_of_reach_offers_no_tips_and_is_not_written() {
+    for case in crate::unreachable_cases::all("onboarding.json") {
+        let Some((status, body)) = asked_out_of_reach(&case, "GET", "/api/onboarding", None).await
+        else {
+            continue;
+        };
+        assert_eq!(status, StatusCode::OK, "{}", case.name);
+        assert_eq!(
+            body,
+            json!({ "version": "0.19.0", "tips": [] }),
+            "{}",
+            case.name
+        );
+    }
+}
+
+/// The Debug page's list and every close need the record: without it
+/// they fail, and write none in its place.
+#[tokio::test]
+async fn a_close_with_the_record_out_of_reach_fails_and_writes_nothing() {
+    for (method, uri, body) in [
+        ("GET", "/api/onboarding/debug", None),
+        (
+            "POST",
+            "/api/onboarding/seen",
+            Some(json!({ "id": "franchise-page" })),
+        ),
+        (
+            "PUT",
+            "/api/onboarding/debug/seen",
+            Some(json!({ "id": "watch-order", "seen": false })),
+        ),
+    ] {
+        for case in crate::unreachable_cases::all("onboarding.json") {
+            let Some((status, answer)) = asked_out_of_reach(&case, method, uri, body.clone()).await
+            else {
+                continue;
+            };
+            assert_eq!(
+                status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{uri}: {}",
+                case.name
+            );
+            assert_eq!(answer["key"], json!("error.io.generic"), "{uri}");
+        }
+    }
+}
+
+/// A record that can be read and is damaged is an update's empty one:
+/// its tips are offered, and the next close replaces it.
+#[tokio::test]
+async fn a_damaged_record_offers_the_tips_and_is_replaced_by_the_next_close() {
+    let td = TempDir::new().expect("tempdir");
+    let path = record_path(&td);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("mkdir");
+    std::fs::write(&path, b"{not json").expect("written");
+
+    let (_, body) = call(&td, "0.19.0", "GET", "/api/onboarding", None).await;
+    assert_eq!(body["tips"][0]["pending"], json!(true));
+
+    let (status, _) = call(
+        &td,
+        "0.19.0",
+        "POST",
+        "/api/onboarding/seen",
+        Some(json!({ "id": "watch-order" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let Loaded::Record(rec) = load(&path) else {
+        panic!("the record was replaced");
+    };
+    assert!(rec.seen.contains("watch-order"));
 }

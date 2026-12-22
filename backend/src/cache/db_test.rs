@@ -733,3 +733,29 @@ fn a_cache_the_0_17_0_code_made_opens_unchanged() {
 
     assert_eq!(upgrade_invariants(&path), before);
 }
+
+#[test]
+fn a_delete_of_several_prefixes_takes_all_of_them_or_none() {
+    let pool = open_in_memory().expect("pool opens");
+    meta_cache_put(&pool, "play:a", "{}", 3600).expect("a row");
+    meta_cache_put(&pool, "stamp:b", "{}", 3600).expect("a row");
+    meta_cache_put(&pool, "other:c", "{}", 3600).expect("another");
+    // The second prefix's delete is refused: the first's is undone.
+    pool.get()
+        .expect("checkout")
+        .execute_batch(
+            "CREATE TRIGGER refuse BEFORE DELETE ON meta_cache \
+             WHEN old.key LIKE 'stamp:%' BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        .expect("trigger");
+    assert!(meta_cache_delete_prefixes(&pool, &["play:", "stamp:"]).is_err());
+    assert!(meta_cache_get(&pool, "play:a").expect("read").is_some());
+    pool.get()
+        .expect("checkout")
+        .execute_batch("DROP TRIGGER refuse")
+        .expect("dropped");
+    meta_cache_delete_prefixes(&pool, &["play:", "stamp:"]).expect("deleted");
+    assert!(meta_cache_get(&pool, "play:a").expect("read").is_none());
+    assert!(meta_cache_get(&pool, "stamp:b").expect("read").is_none());
+    assert!(meta_cache_get(&pool, "other:c").expect("read").is_some());
+}

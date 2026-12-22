@@ -46,6 +46,9 @@
 		/** The row is still loading: its region is busy, for a screen
 		 *  reader, while what it holds stands in for the cards. */
 		busy?: boolean;
+		/** An id for the scroll region, for a page that moves focus to
+		 *  the row itself. */
+		regionId?: string;
 		children: Snippet;
 	}
 
@@ -60,6 +63,7 @@
 		headerActions,
 		surface = 'plain',
 		busy = false,
+		regionId,
 		children
 	}: Props = $props();
 
@@ -255,6 +259,7 @@
 			onfocusin={(e) => revealFocused(e.target as HTMLElement, scrollerEl, scrollBehavior())}
 			ondragstart={(e) => e.preventDefault()}
 			role="region"
+			id={regionId}
 			aria-label={eyebrow}
 			aria-busy={busy ? 'true' : undefined}
 			tabindex="0"

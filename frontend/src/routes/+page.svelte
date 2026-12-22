@@ -5,8 +5,10 @@
        backend picks them ($lib/hero/rotation), full-bleed cover with
        parallax + scrim,
        "View" call. NO autoplay, NO carousel.
-    2. Continue Watching: hidden when historyList() is empty; otherwise a
-       horizontal strip whose cards lean on an oversized mono episode number.
+    2. Continue Watching: hidden when historyList() is empty; a note with
+       the file error and a Try again when it could not be read
+       ($lib/home/history-read); otherwise a horizontal strip whose cards
+       lean on an oversized mono episode number.
     3. Watch Later: the signed-in trackers' Plan-to-Watch lists.
     4. Trending strip: every other trending show, in trending order.
     5. Top Rated: kitsuTopRated().
@@ -14,7 +16,7 @@
   they land, so a row on screen is never pushed or pulled by another.
 -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
 	import { heroParallaxTransform } from '$lib/motion/parallax';
@@ -164,6 +166,12 @@
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from '$lib/hero/prefs';
 	import { NO_SPLIT, pickTrending, type TrendingSplit } from '$lib/hero/rotation';
 	import { HISTORY_WAIT_MS, homeRows, keepShown, type HomeRows } from '$lib/home/rows';
+	import {
+		createHistoryRead,
+		createLandingGrace,
+		focusOnceDrawn,
+		retrySaid
+	} from '$lib/home/history-read';
 	import { loadDiscoveryRows, LOADING, type RowLoad } from '$lib/rows/discovery';
 	import { heroState } from '$lib/hero/state';
 	import HeroFramingSwitch from '$lib/hero/HeroFramingSwitch.svelte';
@@ -243,6 +251,21 @@
 	// Whether the history read has run past HISTORY_WAIT_MS unanswered
 	// ($lib/home/rows).
 	let historyWaitOver = $state(false);
+	// A history read that failed, and why: the row shows its note, with
+	// a Try again ($lib/home/history-read).
+	let historyFailed = $state(false);
+	let historyError = $state<unknown>(null);
+	let readingHistory = $state(false);
+	// What the row's status line says of a Try again.
+	let historyAnnounce = $state('');
+	// Continue watching's own region, where a Try again that landed
+	// leaves the keyboard.
+	const CONTINUE_REGION = 'continue-watching-row';
+	// The button a Try again was pressed on, and the grace its landing
+	// gives the Clear history it turns into ($lib/home/history-read).
+	let retryPressed: Element | null = null;
+	const landingGrace = createLandingGrace();
+	let retryHistory = $state<() => void>(() => {});
 	// The watched-at stamps the strip is sorted by, kept for the
 	// dedupe: the card for a show is the row watched last, as the
 	// detail page resumes it.
@@ -555,6 +578,12 @@
 		setBusy: (busy) => (clearBusy = busy),
 		close: () => (clearConfirmOpen = false)
 	});
+	// Clear history from the row's header, which a Try again's landing
+	// has just turned it into under the pointer: a double click's second
+	// click opens nothing.
+	function clearAfterGrace() {
+		if (landingGrace.allows()) openClearConfirm();
+	}
 	function openClearConfirm() {
 		if (deleteRun.busy || resumeOverlayUp()) return;
 		clearRun.open(() => (clearConfirmOpen = true));
@@ -702,6 +731,7 @@
 			homeRows({
 				history,
 				historyWaitOver,
+				historyFailed,
 				watchLater: {
 					accountsKnown,
 					signedIn: wlSignedIn,
@@ -779,14 +809,43 @@
 		const historyWait = setTimeout(() => (historyWaitOver = true), HISTORY_WAIT_MS);
 		// A link landing meanwhile reads the cards once this load has
 		// published, never under it ($lib/history/card-relink.ts `hold`).
-		const firstLoad = pageReads
-			.keep(
-				Promise.all([
-					historyList({ signal }),
-					watchedAtAll({ signal }).catch(() => ({}) as Record<string, number>)
-				])
-			)
-			.then(([h, watchedAt]) => {
+		// The first read, and the note's Try again after one that failed
+		// ($lib/home/history-read).
+		const readHistory = createHistoryRead({
+			read: () =>
+				pageReads.keep(
+					Promise.all([
+						historyList({ signal }),
+						watchedAtAll({ signal }).catch(() => ({}) as Record<string, number>)
+					])
+				),
+			fail: (e) => {
+				historyError = e;
+				historyFailed = true;
+				history = [];
+			},
+			broken: () => {
+				history = [];
+			},
+			busy: (on) => {
+				readingHistory = on;
+			},
+			retrying: () => {
+				retryPressed = document.activeElement;
+				historyAnnounce = m.home_strip_continue_reading();
+			},
+			retried: (outcome) => {
+				if (outcome === 'landed') landingGrace.landed();
+				historyAnnounce = retrySaid(
+					outcome,
+					{ landed: m.home_strip_continue_loaded, failed: m.home_strip_continue_failed },
+					(history?.length ?? 0) === 0
+				);
+				if (outcome === 'landed')
+					void focusOnceDrawn(CONTINUE_REGION, tick, document, retryPressed);
+			},
+			land: ([h, watchedAt]) => {
+				historyFailed = false;
 				// Continue Watching ordering: stamped rows on top,
 				// most recently watched first. Rows with no stamp (a
 				// failed stamp write, or a row an older version wrote
@@ -899,11 +958,10 @@
 							)
 					});
 				});
-			})
-			.catch(() => {
-				history = [];
-			});
-		relink.hold(firstLoad);
+			}
+		});
+		relink.hold(readHistory());
+		retryHistory = () => relink.hold(readHistory({ retry: true }));
 
 		// The retry loop above sits out breaker cooldowns between
 		// probes, so it comfortably outlives a user who lands on home
@@ -1727,13 +1785,17 @@
 	{/if}
 {/snippet}
 
+<!-- One action for the row's two states, so a Try again that brings
+     the cards in leaves the keyboard where it pressed, on what is now
+     the row's Clear history. -->
 {#snippet continueActions()}
 	<RowAction
-		label={m.home_clear_history_action()}
-		icon="clear-history"
-		tone="quiet"
+		label={historyFailed ? m.home_strip_continue_retry() : m.home_clear_history_action()}
+		icon={historyFailed ? 'refresh' : 'clear-history'}
+		tone={historyFailed ? 'default' : 'quiet'}
+		busy={historyFailed && readingHistory}
 		shape={rowActionShape}
-		onclick={openClearConfirm}
+		onclick={historyFailed ? retryHistory : clearAfterGrace}
 	/>
 {/snippet}
 
@@ -1746,16 +1808,22 @@
 	</div>
 {/if}
 
-<!-- Continue Watching: only when history is non-empty -->
+<!-- Continue Watching: only when history is non-empty, or as a note
+     with a Try again when the history could not be read: a history out
+     of reach is not an empty one. One strip for both, as Watch later's. -->
 {#if rows.continue === 'shown'}
 	<Strip
 		surface={rowSurface}
 		eyebrow={m.home_strip_continue_eyebrow()}
-		caption={m.home_strip_continue_caption()}
+		caption={historyFailed ? m.home_strip_continue_failed() : m.home_strip_continue_caption()}
+		regionId={CONTINUE_REGION}
 		cardWidth="16rem"
 		padBlock="var(--space-4) var(--space-3)"
 		headerActions={continueActions}
 	>
+		{#if historyFailed}
+			<p class="watch-later-empty">{describeError(historyError)}</p>
+		{/if}
 		{#each dedupedHistory as entry (entry.id)}
 			{@const known = historyMatches[entry.id]}
 			<!-- A card of a show still airing waits, briefly, for its first
@@ -2095,6 +2163,9 @@
 
 <!-- The Watch Later refresh's announcement; see watch-later-freshness. -->
 <p class="wl-announce" role="status">{wl.announce}</p>
+
+<!-- What a Try again of Continue watching came to ($lib/home/history-read). -->
+<p class="wl-announce" role="status">{historyAnnounce}</p>
 
 <!-- Trending strip (the tail; the head is the hero) -->
 {#if rows.trending === 'skeleton'}

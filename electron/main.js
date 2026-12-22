@@ -112,8 +112,7 @@ const {
   initialSize,
   onceLogger,
   readGeometry,
-  remember,
-  writeGeometry,
+  saveGeometry,
 } = require("./lib/window-geometry.cjs");
 const { bootedWith, launchFlagsOf, waitForLaunchFlags } = require("./lib/launch-flags.cjs");
 const { applyReducedMotion, execText } = require("./lib/reduced-motion.cjs");
@@ -144,6 +143,7 @@ const {
   createHelperClient,
   createKeyring,
   helperCommand,
+  clearToken,
   readToken,
   writeToken,
 } = require("./lib/keyring.cjs");
@@ -737,11 +737,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // Wayland exposes no real window position, so a later maximize, or a
   // maximized window moved by keyboard, could be on any monitor.
   const granted = grantedSizeRecorder({
-    save: (size) => {
-      const stored = readGeometry(geometryFile(), fs, logGeometry);
-      const next = remember(stored, display, size);
-      if (next !== stored) writeGeometry(geometryFile(), next, fs);
-    },
+    save: (size) => saveGeometry(geometryFile(), display, size, fs, logGeometry),
   });
   const rememberMaximized = () => {
     if (win.isDestroyed() || !win.isMaximized() || win.isFullScreen()) return;
@@ -1181,17 +1177,9 @@ ipc.handle("ani-gui:account:get-token", (_event, provider) =>
 );
 
 /** Delete the persisted token file for the given provider. */
-ipc.handle("ani-gui:account:clear-token", async (_event, provider) => {
-  try {
-    const p = tokenPathFor(provider);
-    if (fs.existsSync(p)) {
-      fs.unlinkSync(p);
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, kind: "io_error", message: String(err.message || err) };
-  }
-});
+ipc.handle("ani-gui:account:clear-token", async (_event, provider) =>
+  clearToken({ file: () => tokenPathFor(provider), fs }),
+);
 
 /**
  * Open an https URL in the OS browser. Used by the /account page's
