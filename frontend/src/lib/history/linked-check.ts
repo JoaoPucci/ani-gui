@@ -39,8 +39,10 @@ export interface LinkedCheckDeps {
 		count: number | null,
 		approximate: boolean
 	) => void;
-	/** `row`'s check is sent. */
-	sent: (row: string) => void;
+	/** `row`'s card begins to wait for its check: its bound runs from
+	 *  here ($lib/history/checked-rows.svelte). Said as the check is
+	 *  sent. */
+	waiting: (row: string) => void;
 	/** `row`'s check landed. */
 	checked: (row: string, match: KitsuAnimeRef | null) => void;
 	/** Whether `row` is still linked to `match`. */
@@ -74,7 +76,7 @@ async function check(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef | 
 	}
 	const mode = (await orNull(() => deps.mode(match.id))) ?? 'sub';
 	const probed = await orNull(() =>
-		deps.fetch(match, mode, deps.signal, () => markSent(deps, row, match))
+		deps.fetch(match, mode, deps.signal, () => markWaiting(deps, row, match))
 	);
 	if (deps.signal.aborted || !deps.current(row, match)) return;
 	const count = probed?.episode_count ?? null;
@@ -96,13 +98,13 @@ function orNull<T>(read: () => Promise<T>): Promise<T | null> {
 	return pending.catch(() => null);
 }
 
-/** The probe of a row still linked to `match` is sent: its bound runs.
- *  A callback that throws here leaves the probe going; the row, with no
- *  bound to give it up, is given up now, and its check landing takes it
- *  back. */
-function markSent(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef) {
+/** A row still linked to `match` begins to wait for its check: its
+ *  bound runs. A callback that throws here leaves the probe going; the
+ *  row, with no bound to give it up, is given up now, and its check
+ *  landing takes it back. */
+function markWaiting(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef) {
 	try {
-		if (deps.current(row, match)) deps.sent(row);
+		if (deps.current(row, match)) deps.waiting(row);
 	} catch (thrown) {
 		settleThrown(deps, row, match, thrown);
 	}

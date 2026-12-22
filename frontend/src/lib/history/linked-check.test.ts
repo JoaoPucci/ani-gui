@@ -49,7 +49,7 @@ function harness(linked: () => KitsuAnimeRef | null = () => null) {
 				events.push(`publish ${row} ${m?.id ?? null} ${count} ${approximate}`);
 			}
 		),
-		sent: vi.fn((row: string) => events.push(`sent ${row}`)),
+		waiting: vi.fn((row: string) => events.push(`waiting ${row}`)),
 		checked: vi.fn((row: string, m: KitsuAnimeRef | null) =>
 			events.push(`checked ${row} ${m?.id ?? null}`)
 		),
@@ -75,7 +75,7 @@ describe('makeLinkedCheck', () => {
 		await flush();
 		// Drawn as the linked show, the row taken as unchecked first, the
 		// probe sent in the show's own audio.
-		expect(h.events).toEqual(['forget row', 'publish row 7 12 true', 'fetch dub', 'sent row']);
+		expect(h.events).toEqual(['forget row', 'publish row 7 12 true', 'fetch dub', 'waiting row']);
 		expect(h.deps.fetch.mock.calls[0][2]).toBe(h.deps.signal);
 		h.answer({ episode_count: 10, episode_count_approximate: false });
 		await done;
@@ -193,14 +193,14 @@ describe('makeLinkedCheck', () => {
 			expect(h.events.slice(2)).toEqual(['checked row 1']);
 		});
 
-		it('gives the row up while its probe is out when saying it was sent throws, and checks it once it lands', async () => {
+		it('gives the row up while its probe is out when saying it began to wait throws, and checks it once it lands', async () => {
 			const h = harness();
-			h.deps.sent.mockImplementationOnce(boom);
+			h.deps.waiting.mockImplementationOnce(boom);
 			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 			try {
 				const done = makeLinkedCheck(h.deps)('row', show('1'));
 				await flush();
-				// No bound runs for a check never marked sent: given up now.
+				// No bound runs for a row never marked waiting: given up now.
 				expect(h.events.slice(2)).toEqual(['fetch sub', 'failed row']);
 				h.answer({ episode_count: 10 });
 				await expect(done).resolves.toBeUndefined();
@@ -219,7 +219,7 @@ describe('makeLinkedCheck', () => {
 			await flush();
 			h.answer({ episode_count: 10 });
 			expect(await logs(() => done)).toBe(1);
-			expect(h.events.slice(2)).toEqual(['fetch sub', 'sent row', 'failed row']);
+			expect(h.events.slice(2)).toEqual(['fetch sub', 'waiting row', 'failed row']);
 		});
 
 		it('gives the row up when drawing its count or checking it throws', async () => {
