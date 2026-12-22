@@ -114,3 +114,56 @@ async fn a_part_the_kept_owners_list_reads_them_from_the_row() {
         "the row listed the part: nothing asked again"
     );
 }
+
+/// AniList answering every request with `status`, saying to come back
+/// in `retry_after` seconds when it gives one.
+async fn anilist_answering(status: u16, retry_after: Option<u64>) -> MockServer {
+    let server = MockServer::start().await;
+    let mut answer = ResponseTemplate::new(status).set_body_string("{}");
+    if let Some(secs) = retry_after {
+        answer = answer.insert_header("retry-after", secs.to_string());
+    }
+    Mock::given(method("POST"))
+        .respond_with(answer)
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn a_refused_read_of_who_is_filed_is_not_asked_again_before_its_retry_after() {
+    let kitsu = MockServer::start().await;
+    bebop(&kitsu).await;
+    let anilist = anilist_answering(429, Some(120)).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let first = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(first.query.filing, Filing::Unread, "refused: not read");
+    let asked = (requests(&anilist).await, mapping_reads(&kitsu, 1).await);
+    assert!(asked.0 > 0, "AniList was asked");
+    // The next check, of this launch or the next, inside the two
+    // minutes AniList asked for.
+    let again = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(again.query.filing, Filing::Unread);
+    assert_eq!(
+        (requests(&anilist).await, mapping_reads(&kitsu, 1).await),
+        asked,
+        "asked again before AniList's retry-after"
+    );
+    assert!(filing_rows(&s).is_empty(), "a refusal files nothing");
+}
+
+#[tokio::test]
+async fn a_read_of_who_is_filed_that_failed_otherwise_is_asked_again() {
+    let kitsu = MockServer::start().await;
+    bebop(&kitsu).await;
+    let anilist = anilist_answering(500, None).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let first = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(first.query.filing, Filing::Unread);
+    let asked = requests(&anilist).await;
+    read(&s, &ask("1"), &[], &anilist).await;
+    assert!(
+        requests(&anilist).await > asked,
+        "a failure with no time to wait keeps nothing"
+    );
+}
