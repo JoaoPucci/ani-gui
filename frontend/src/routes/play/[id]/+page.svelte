@@ -4184,9 +4184,13 @@
 		// ($lib/play/step-enabled): none from a single video, nor while a
 		// switch is on its way or would refuse where it goes.
 		if (!enabledSteps.next) return;
-		// The step waits for the audio its question is asked in, as a
-		// press does.
-		if (stepsMode === null) return void inKnownAudio(onVideoEnded);
+		// Whether it steps, and where to, is read from the settings: the
+		// end waits for them as a press does, but is no press of the
+		// viewer's, so it shows nothing busy and gives up without a word.
+		if (stepsMode === null) {
+			void settingsPress.wait()?.then((came) => came === 'in' && onVideoEnded());
+			return;
+		}
 		withSteps((steps) => {
 			const decision = decideAutoPlayNext({
 				enabled: autoPlayNext,
