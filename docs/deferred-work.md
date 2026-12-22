@@ -430,8 +430,8 @@ starting it, and delete it when you find it done.
   rows recorded their page; numbering whose resolution row is already
   gone (a hand-off that never started, a re-resolve that landed on
   another key, an evicted row); a row of the same show under another
-  key; and a numbering file that cannot be written, whose failure is
-  logged while the removal succeeds. Each of the first four is a link
+  key; and a numbering file that cannot be read or written, whose
+  failure is logged while the removal succeeds. Each of the first four is a link
   nothing stores, so closing one means storing it, and the change that
   made removal thorough chose not to add new records.
 

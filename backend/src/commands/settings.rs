@@ -14,7 +14,11 @@ use crate::error::Result;
 /// # Errors
 /// Inherits from [`crate::config::read_config`].
 pub fn settings_get(state: &AppState) -> Result<Config> {
-    read_config(&state.config_path)
+    // Logged here, once per read the Settings page makes: the other
+    // readers take the defaults, on every image a page asks for.
+    read_config(&state.config_path).inspect_err(|e| {
+        tracing::warn!(path = %state.config_path.display(), error = ?e, "could not read the settings");
+    })
 }
 
 /// Replace the settings file with `cfg`. Atomic.

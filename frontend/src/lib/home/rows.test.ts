@@ -55,6 +55,18 @@ describe('homeRows', () => {
 		expect(kinds({ ...settled, history: [] })).toEqual(['absent', 'shown', 'shown', 'shown']);
 	});
 
+	it('shows Continue watching, as its note, when the history could not be read', () => {
+		// A history that is there and cannot be read is not an empty one:
+		// the row says so where its cards would be, with a Try again.
+		expect(kinds({ ...settled, history: [], historyFailed: true })).toEqual([
+			'shown',
+			'shown',
+			'shown',
+			'shown'
+		]);
+		expect(kinds({ ...settled, history: null, historyFailed: true })[0]).toBe('shown');
+	});
+
 	it('draws nothing below Watch later until the saved sign-ins have been read', () => {
 		expect(kinds(wl({ accountsKnown: false, cards: null }))).toEqual([
 			'shown',

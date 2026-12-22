@@ -43,6 +43,9 @@ export interface HomeRowsInput {
 	history: readonly unknown[] | null;
 	/** Whether the history read has run past HISTORY_WAIT_MS unanswered. */
 	historyWaitOver?: boolean;
+	/** Whether the history read failed: the history is there and could
+	 *  not be read. */
+	historyFailed?: boolean;
 	watchLater: WatchLaterInput;
 	/** The trending shows the row lists (the hero's are not among them). */
 	trending: ListInput;
@@ -70,8 +73,14 @@ function listLoad(input: ListInput): RowLoad<true> {
 /** Continue watching has no skeleton: most viewers with no history
  *  would see one come and go. Until the read answers it is not known
  *  to be there; once the read has run past its wait, it is left out
- *  until it answers, so a read that hangs holds nothing for good. */
-function continueLoad(history: readonly unknown[] | null, waitOver: boolean): RowLoad<true> {
+ *  until it answers, so a read that hangs holds nothing for good. A
+ *  read that failed is there: the row is its note, with a Try again. */
+function continueLoad(
+	history: readonly unknown[] | null,
+	waitOver: boolean,
+	failed: boolean
+): RowLoad<true> {
+	if (failed) return THERE;
 	if (history === null) return waitOver ? NOT_THERE : PENDING;
 	return history.length > 0 ? THERE : NOT_THERE;
 }
@@ -92,7 +101,7 @@ function watchLaterLoad(wl: WatchLaterInput): RowLoad<true> {
 /** What the home page draws for each row. */
 export function homeRows(input: HomeRowsInput): HomeRows {
 	const [cw, wl, trending, topRated] = discoveryView([
-		continueLoad(input.history, input.historyWaitOver === true),
+		continueLoad(input.history, input.historyWaitOver === true, input.historyFailed === true),
 		watchLaterLoad(input.watchLater),
 		listLoad(input.trending),
 		listLoad(input.topRated)

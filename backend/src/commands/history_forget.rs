@@ -51,7 +51,7 @@
 //! removed rows' own offsets ([`sweep_offsets`]).
 
 use crate::app::AppState;
-use crate::cache::{meta_cache_delete, meta_cache_delete_prefix};
+use crate::cache::meta_cache_delete;
 use crate::commands::kitsu::{watched_at_key, ALLMANGA_KITSU_VERSION};
 use crate::error::Result;
 
@@ -150,16 +150,29 @@ pub(crate) fn forget_finders(
     Ok(())
 }
 
-/// Delete everything every history row left in the cache. The offsets
-/// go after the rows ([`sweep_offsets`]).
+/// Delete everything every history row left in the cache, all of it or
+/// none ([`crate::cache::db::meta_cache_delete_prefixes`]), then what the
+/// video sources remember of every show
+/// ([`crate::sources::registry::memory::forget_all`]). Clear history
+/// calls it once the empty history is written; the offsets go between
+/// the two ([`sweep_offsets`]). A failure in either part fails the clear,
+/// and a retry drops the rest, since every prefix goes whatever the
+/// history holds.
 ///
 /// # Errors
 /// Cache write failures propagate.
-pub(crate) fn forget_all(state: &AppState) -> Result<()> {
-    for prefix in HISTORY_PREFIXES {
-        meta_cache_delete_prefix(&state.cache_pool, prefix)?;
-    }
+pub(crate) fn forget_all_after(state: &AppState) -> Result<()> {
+    crate::cache::db::meta_cache_delete_prefixes(&state.cache_pool, &HISTORY_PREFIXES)?;
     crate::sources::registry::memory::forget_all(state)
+}
+
+/// [`forget_all_after`], for the tests that clear the cache alone.
+///
+/// # Errors
+/// As [`forget_all_after`].
+#[cfg(test)]
+pub(crate) fn forget_all(state: &AppState) -> Result<()> {
+    forget_all_after(state)
 }
 
 /// Drop the numbering offsets of the keys in `removed`: the removed

@@ -137,3 +137,42 @@ async fn two_saves_in_flight_both_land() {
     b.expect("b");
     assert_eq!(read(&path, TEST_DECLS), set(&[(A, true), (B, true)]));
 }
+
+/// A save reads the file for the other overrides first: with the file
+/// out of reach it fails, and the overrides in it stay.
+#[tokio::test]
+async fn a_save_with_the_file_out_of_reach_fails_and_keeps_the_others() {
+    for case in crate::unreachable_cases::all("flag-overrides.json") {
+        let path = case.app.join("flag-overrides.json");
+        let kept = crate::flags::overrides::serialize(&set(&[(A, true)]));
+        std::fs::write(&path, &kept).expect("write");
+        let store = FlagStore::fixed(TEST_DECLS).with_overrides_file(Some(path.clone()));
+        if !case.out_of_reach() {
+            continue;
+        }
+
+        let saved = store.save_override(B, Some(true)).await;
+
+        assert!(saved.is_err(), "{}", case.name);
+        assert!(case.still_linked(), "{}", case.name);
+        case.back();
+        assert_eq!(std::fs::read(&path).expect("read"), kept, "{}", case.name);
+    }
+}
+
+#[tokio::test]
+async fn an_overrides_file_that_is_a_link_is_written_through_it() {
+    let kept = crate::flags::overrides::serialize(&set(&[(A, true)]));
+    for case in crate::unreachable_cases::linked("flag-overrides.json", &kept) {
+        let path = case.app.join("flag-overrides.json");
+        let store = FlagStore::fixed(TEST_DECLS).with_overrides_file(Some(path));
+        assert!(store.save_override(B, Some(false)).await.is_ok());
+        assert!(case.still_linked(), "{}", case.name);
+        assert_eq!(
+            read(&case.real, TEST_DECLS),
+            set(&[(A, true), (B, false)]),
+            "{}",
+            case.name
+        );
+    }
+}

@@ -129,18 +129,26 @@ pub fn with_set(
 /// or not an overrides file.
 #[must_use]
 pub fn read(path: &Path, decls: &[FlagDecl]) -> Overrides {
-    std::fs::read(path)
-        .map(|bytes| parse(decls, &bytes))
-        .unwrap_or_default()
+    try_read(path, decls).unwrap_or_default()
 }
 
-/// Write `overrides` to `path`, whole or not at all: to a `.part` file
-/// beside it first, then renamed over it ([`crate::whole_file`]).
+/// [`read`] for a caller that writes what it makes of them: a file that
+/// is there and cannot be read is an error, not one with none in it.
+///
+/// # Errors
+/// The read's failure, unless the file was never written.
+pub fn try_read(path: &Path, decls: &[FlagDecl]) -> std::io::Result<Overrides> {
+    Ok(crate::kept_file::read(path)?.map_or_else(Overrides::new, |bytes| parse(decls, &bytes)))
+}
+
+/// Write `overrides` to `path`, or to the file a link there ends at,
+/// whole or not at all: to a `.part` file beside it first, then renamed
+/// over it ([`crate::kept_file::replace`]).
 ///
 /// # Errors
 /// The I/O error that stopped the write.
 pub fn write(path: &Path, overrides: &Overrides) -> std::io::Result<()> {
-    crate::whole_file::replace(path, ".part", &serialize(overrides))
+    crate::kept_file::replace(path, ".part", &serialize(overrides))
 }
 
 #[cfg(test)]

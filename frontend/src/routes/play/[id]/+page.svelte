@@ -341,6 +341,7 @@
 	import { switchShow, type SwitchRequest, type SwitchShowDeps } from '$lib/play/switch-show';
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
 	import { createSettingsPress } from '$lib/play/settings-press';
+	import { createAutoPlayWait } from '$lib/play/auto-play-wait';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
@@ -4171,44 +4172,46 @@
 	});
 	// The switch waiting for the settings: its own busy look.
 	let autoPlayWaiting = $state(false);
+	/** The switch and an episode's end before the settings are in: both
+	 *  wait for them, and the end takes a press of the switch made before
+	 *  it decides ($lib/play/auto-play-wait). */
+	const autoPlayWait = createAutoPlayWait({
+		wait: () => settingsPress.wait(),
+		busy: (waiting) => (autoPlayWaiting = waiting)
+	});
 	/** The switch turns the value the settings hold: pressed before they
 	 *  are read, it waits for them, for at most five seconds, then turns
 	 *  what they hold or gives up and says so; once their read has failed
 	 *  it turns the value shown ($lib/play/settings-press). The wait
-	 *  holds nothing else of the page: it looks busy on the switch alone,
-	 *  and an episode ending meanwhile still takes its step. */
+	 *  holds nothing else of the page: it looks busy on the switch alone.
+	 *  The press shows its value at once; its save is not waited for, so
+	 *  an end that waited on it goes by the value it shows. */
 	function toggleAutoPlayNext() {
-		if (autoPlayWaiting) return;
-		const wait = settingsPress.wait();
-		if (!wait) return void pressAutoPlay(autoPlayNext);
-		autoPlayWaiting = true;
-		void wait.then((came) => {
-			autoPlayWaiting = false;
-			if (came === 'in') void pressAutoPlay(autoPlayNext);
-			else if (came === 'late') notifyUnchecked();
-		});
+		autoPlayWait.press(() => void pressAutoPlay(autoPlayNext), notifyUnchecked);
 	}
 
-	/** Wired to <video onended>. Consults the pure decision function
-	 *  with the current toggle + episode position; if the answer is
-	 *  "advance," reuses the prev/next switchToEpisode pipeline. The
-	 *  episode ending is no choice of the viewer's: while it waits for
-	 *  the answer, a step the viewer took that still waits stays theirs,
-	 *  and one they take since passes it over. */
-	function onVideoEnded(waited = false) {
+	/** Wired to <video onended>. The episode ending is no choice of the
+	 *  viewer's: while it waits for the answer, a step the viewer took
+	 *  that still waits stays theirs, and one they take since passes it
+	 *  over. */
+	function onVideoEnded() {
 		// Auto-play takes only the step the Next button and `n` take
 		// ($lib/play/step-enabled): none from a single video, nor while a
 		// switch is on its way or would refuse where it goes.
 		if (!enabledSteps.next) return;
 		// Whether it steps is a setting, and where to is asked in the
 		// audio they name: before they are in, the end waits for them, for
-		// at most five seconds. It is no press of the viewer's, so it shows
-		// nothing busy and says nothing. Past the wait it goes by the value
-		// the page holds, off before any settings were read.
-		if (!waited) {
-			const wait = settingsPress.wait();
-			if (wait) return void wait.then((came) => came !== 'left' && onVideoEnded(true));
-		}
+		// at most five seconds, and for a press of the switch made
+		// meanwhile ($lib/play/auto-play-wait). It is no press of the
+		// viewer's, so it shows nothing busy and says nothing. Past the
+		// wait it goes by the value the page holds, off before any
+		// settings were read.
+		autoPlayWait.end(decideAtEnd);
+	}
+	/** Consults the pure decision function with the current toggle and
+	 *  the backend's step on from the episode playing; if the answer is
+	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
+	function decideAtEnd() {
 		if (stepsMode === null) return;
 		withSteps((steps) => {
 			const decision = decideAutoPlayNext({

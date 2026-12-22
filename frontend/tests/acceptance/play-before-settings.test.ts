@@ -357,6 +357,20 @@ describe('player — an episode that ends before the settings arrive', () => {
 		expect(played()).toEqual(['2 dub']);
 	});
 
+	it('plays nothing once they are in when the viewer has gone back into the episode meanwhile', async () => {
+		await open(undefined, 'dub', true);
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		// A seek back to watch a scene again: the video is no longer at
+		// its end.
+		const video = playerVideo();
+		Object.defineProperty(video, 'ended', { value: false, configurable: true });
+		video.dispatchEvent(new Event('seeking'));
+		answer();
+		await fetches.settled('the settings to land');
+		expect(plays()).toEqual([]);
+	});
+
 	it('says nothing, and shows nothing busy, when they never come', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		await open(undefined, 'dub', true);
@@ -451,6 +465,66 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 			'the notice that it did not save'
 		);
 		expect(on()).toBe(false);
+	});
+
+	it('after a failed read, saves the presses in the order they were made, a slow read again included', async () => {
+		// Turned on, then off, while the settings read again for the first
+		// press is slow: the off is saved last, as the switch shows it.
+		await open(undefined, 'fails');
+		answer();
+		await fetches.settled('the settings read to fail');
+		let slow!: () => void;
+		const held = new Promise<void>((r) => (slow = r));
+		let reads = 0;
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				reads += 1;
+				if (reads === 1) await held;
+				return HttpResponse.json<Config>(appConfig('dub'));
+			})
+		);
+		autoPlay()!.click();
+		await until(() => on(), 'the switch on');
+		await until(() => reads === 1, 'the first read again out');
+		// The read held for the first press: every other request, the
+		// second press's read and save among them, is waited for.
+		const heldRead = fetches.sent.filter((f) => f.method === 'GET' && isSettings(f)).at(-1)!;
+		autoPlay()!.click();
+		await until(() => !on(), 'the switch off');
+		await fetches.settled('all but the held read to settle', { except: (f) => f === heldRead });
+		slow();
+		await fetches.settled('the saves to settle');
+		expect(saved()).toEqual([true, false]);
+		expect(on()).toBe(false);
+	});
+
+	it('an episode that ends first takes a press made while it waits: turned off, it does not step', async () => {
+		// The show has its own audio, so where Next goes is asked at once;
+		// whether the end steps waits for the settings, and for the press.
+		rememberAudio(KITSU_ID, 'dub');
+		await open(undefined, 'dub', true);
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		autoPlay()!.click();
+		await until(() => waiting(), "the switch's busy look");
+		answer();
+		await until(() => saved().length > 0, 'the save');
+		expect(saved()).toEqual([false]);
+		await fetches.settled('the end to settle');
+		expect(plays()).toEqual([]);
+	});
+
+	it('an episode that ends first takes a press made while it waits: turned on, it steps', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		await open();
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		autoPlay()!.click();
+		await until(() => waiting(), "the switch's busy look");
+		answer();
+		await until(() => played().length > 0, 'the play');
+		expect(saved()).toEqual([true]);
+		expect(played()).toEqual(['2 dub']);
 	});
 });
 

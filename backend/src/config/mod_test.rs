@@ -455,3 +455,63 @@ fn a_read_only_config_is_refused_and_kept() {
     assert!(!crate::whole_file_cases::sidecar(&path, ".new").exists());
     crate::whole_file_cases::writable_again(&path);
 }
+
+/// A settings file that is there and cannot be reached is not a fresh
+/// install: its defaults would be shown as the user's settings.
+#[test]
+fn read_config_out_of_reach_is_an_error() {
+    for case in crate::unreachable_cases::all("config.toml") {
+        let path = case.app.join("config.toml");
+        std::fs::write(&path, "locale = \"ja\"\n").expect("written");
+        if !case.out_of_reach() {
+            continue;
+        }
+        assert!(read_config(&path).is_err(), "{}", case.name);
+    }
+}
+
+/// A save while the settings file is out of reach is refused, and the
+/// link stays to bring the user's own settings back.
+#[test]
+fn write_config_out_of_reach_fails_and_leaves_the_link() {
+    for case in crate::unreachable_cases::all("config.toml") {
+        let path = case.app.join("config.toml");
+        std::fs::write(&path, "locale = \"ja\"\n").expect("written");
+        if !case.out_of_reach() {
+            continue;
+        }
+        assert!(
+            write_config(&path, &Config::default()).is_err(),
+            "{}",
+            case.name
+        );
+        assert!(case.still_linked(), "{}", case.name);
+        case.back();
+        assert_eq!(
+            read_config(&path).expect("back").locale,
+            "ja",
+            "{}",
+            case.name
+        );
+    }
+}
+
+/// A settings file linked to one kept elsewhere stays linked, and that
+/// file is the one saved.
+#[test]
+fn write_config_through_a_link_keeps_it() {
+    for case in crate::unreachable_cases::linked("config.toml", b"locale = \"ja\"\n") {
+        let path = case.app.join("config.toml");
+        let mut cfg = read_config(&path).expect("read through the link");
+        assert_eq!(cfg.locale, "ja", "{}", case.name);
+        cfg.locale = "pt-BR".into();
+        write_config(&path, &cfg).expect("saved");
+        assert!(case.still_linked(), "{}", case.name);
+        assert_eq!(
+            read_config(&case.real).expect("the file").locale,
+            "pt-BR",
+            "{}",
+            case.name
+        );
+    }
+}
