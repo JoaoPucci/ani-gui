@@ -54,25 +54,28 @@ impl<'a> Filing<'a> {
     /// Where episode `episode` goes, `filed` as its source names it:
     /// beside what a released version filed, or under the catalogue's
     /// `title`. A name found is kept, and asked first from then on.
+    ///
+    /// # Errors
+    /// None yet: the shape the next change fills.
     pub(super) fn place(
         &mut self,
         filed: Option<&ListedRow>,
         title: &str,
         episode: &str,
-    ) -> EpisodePlace {
+    ) -> crate::error::Result<EpisodePlace> {
         let (state, kitsu, chosen) = (self.state, self.kitsu, self.chosen);
         let twice = *self.twice.get_or_insert_with(|| listed_twice(state, kitsu));
         let names = self
             .names
             .get_or_insert_with(|| filing_names(state, kitsu, chosen));
         let Some((name, place)) = filed_place(chosen, filed, names, episode, twice) else {
-            return new_place(chosen, filed, title, episode, twice);
+            return Ok(new_place(chosen, filed, title, episode, twice));
         };
         keep_name(state, kitsu, chosen, &name, title);
         // The rest of a range keeps the folder found.
         names.retain(|n| n != &name);
         names.insert(0, name);
-        place
+        Ok(place)
     }
 }
 
@@ -81,9 +84,12 @@ impl<'a> Filing<'a> {
 /// ([`crate::commands::history_claim::row_identity`]): the one it
 /// records, or its show's mapping for a row from before rows recorded
 /// one. They are the names its downloads of the show were filed under.
-pub(super) fn released_titles(state: &AppState, kitsu: &str) -> Vec<String> {
+///
+/// # Errors
+/// None yet: the shape the next change fills.
+pub(super) fn released_titles(state: &AppState, kitsu: &str) -> crate::error::Result<Vec<String>> {
     let gone = crate::commands::history_claim::id_gone(state, kitsu).unwrap_or(false);
-    crate::history::read_all(&state.history_path)
+    Ok(crate::history::read_all(&state.history_path)
         .unwrap_or_default()
         .into_iter()
         .filter(|row| crate::history::neutral::kitsu_of(&row.id).is_none())
@@ -92,7 +98,7 @@ pub(super) fn released_titles(state: &AppState, kitsu: &str) -> Vec<String> {
                 .is_ok_and(|identity| identity.names(kitsu, gone))
         })
         .map(|row| row.title)
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -192,7 +198,7 @@ fn filed_place(
 /// can be another show's name, and its folder that show's.
 fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> Vec<String> {
     let mut names: Vec<String> = kept_name(state, kitsu, chosen).into_iter().collect();
-    names.extend(released_titles(state, kitsu));
+    names.extend(released_titles(state, kitsu).unwrap_or_default());
     names
 }
 

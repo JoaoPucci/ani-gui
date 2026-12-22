@@ -105,7 +105,29 @@ async fn the_titles_of_released_rows_for_the_entry_are_the_ones_read() {
         },
     )
     .expect("row");
-    assert_eq!(released_titles(&seated.state, "1"), ["Show One (TV)"]);
+    assert_eq!(
+        released_titles(&seated.state, "1").expect("the history"),
+        ["Show One (TV)"]
+    );
+}
+
+/// A history out of reach, behind a link that leads nowhere (a drive
+/// not mounted), is not a history with no rows naming the show: the
+/// names a released version filed it under cannot be known
+/// ([`crate::kept_file`]).
+#[tokio::test]
+async fn the_released_titles_of_a_history_out_of_reach_are_an_error() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    released_row(&seated.state, "Show One (TV)");
+    let away = tempfile::tempdir().expect("the drive");
+    let gone = away.path().join("history");
+    std::fs::remove_file(&seated.state.history_path).expect("the history moves");
+    crate::unreachable_cases::link_file(&gone, &seated.state.history_path);
+    assert!(
+        matches!(released_titles(&seated.state, "1"), Err(AniError::Io)),
+        "out of reach"
+    );
 }
 
 /// A folder tree as 0.19.x writes it for a show its provider titles
@@ -294,7 +316,7 @@ async fn a_name_tagged_for_the_uncensored_copy_names_a_file_a_source_asked_by_nu
     let chosen = tempfile::tempdir().expect("dir");
     std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
     let mut filing = Filing::new(&seated.state, "1", chosen.path());
-    let place = filing.place(None, "Show 1", "3");
+    let place = filing.place(None, "Show 1", "3").expect("placed");
     assert_eq!(place.dir, chosen.path().join("Old Show"));
     assert_eq!(place.stem, "Old Show Episode 3");
 }
@@ -310,7 +332,7 @@ async fn a_show_listed_twice_on_a_row_past_its_window_is_still_listed_twice() {
     let chosen = tempfile::tempdir().expect("dir");
     std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
     let mut filing = Filing::new(&seated.state, "1", chosen.path());
-    let place = filing.place(None, "Show 1", "3");
+    let place = filing.place(None, "Show 1", "3").expect("placed");
     assert_eq!(place.stem, "Old Show Episode 3");
 }
 
@@ -466,7 +488,7 @@ async fn a_released_row_from_before_the_kitsu_column_is_read_by_its_mapping() {
         crate::commands::kitsu::allmanga_kitsu_put(&seated.state, &id, entry).expect("mapping");
     }
     assert_eq!(
-        released_titles(&seated.state, "1"),
+        released_titles(&seated.state, "1").expect("the history"),
         ["Show One: The Series"]
     );
 }
@@ -594,6 +616,42 @@ async fn a_download_of_a_show_a_released_version_filed_goes_beside_it() {
     assert_eq!(done.dest_dir, folder.to_string_lossy());
     assert!(folder.join("Show One (TV) Episode 2.mp4").exists());
     assert!(!dest.path().join("Show 1").exists());
+}
+
+/// A download of a show whose history is out of reach fails, and files
+/// nothing: where a released version filed the show is read from the
+/// history, and filed under the catalogue's title the episode would land
+/// in a second folder beside the first.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_with_the_history_out_of_reach_fails_and_files_nothing() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let (bin, dest, away) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+        tempfile::tempdir().expect("the drive"),
+    );
+    std::fs::create_dir(dest.path().join("Show One (TV)")).expect("the old folder");
+    let log = bin.path().join("calls.log");
+    stage_tool(bin.path(), &log);
+    crate::unreachable_cases::link_file(&away.path().join("history"), &seated.state.history_path);
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "episode": "2", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    let failed = download_with_tools(
+        &seated.state,
+        on(&seated.state),
+        &args,
+        &bin.path().display().to_string(),
+        |_| {},
+    )
+    .await;
+    assert!(matches!(failed, Err(AniError::Io)), "{failed:?}");
+    assert!(!log.exists(), "no transfer was started");
+    assert!(!dest.path().join("Show 1").exists(), "no second folder");
 }
 
 #[cfg(unix)]
@@ -831,9 +889,11 @@ async fn the_rest_of_a_range_keeps_the_folder_its_first_episode_found() {
     let chosen = tempfile::tempdir().expect("dir");
     let folder = released_tree(chosen.path());
     let mut filing = Filing::new(&seated.state, "", chosen.path());
-    let first = filing.place(Some(&filed("1", None)), "Show 1", "1");
+    let first = filing
+        .place(Some(&filed("1", None)), "Show 1", "1")
+        .expect("placed");
     assert_eq!(first.dir, folder);
-    let second = filing.place(None, "Show 1", "2");
+    let second = filing.place(None, "Show 1", "2").expect("placed");
     assert_eq!(second.dir, folder);
     assert_eq!(second.stem, "Show One - The Series Episode 2");
 }
