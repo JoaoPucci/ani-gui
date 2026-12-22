@@ -1106,9 +1106,10 @@
 					onRowChecked: (id, m) => {
 						if (fromLoad(id)) rowChecked(id, m);
 					},
-					// A card's check is out from when it is sent, for at most
-					// a bound ($lib/history/checked-rows.svelte).
-					onRowSent: (id) => {
+					// A card waits for its check for at most a bound, counted
+					// from when it begins to wait, queued behind other rows'
+					// checks or not ($lib/history/checked-rows.svelte).
+					onRowWaiting: (id) => {
 						if (fromLoad(id)) checkedRows.start(id);
 					},
 					// A row whose probe threw: its card waits for it no longer.

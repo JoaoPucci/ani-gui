@@ -17,10 +17,12 @@
  * keeps its artwork and the show it names ($lib/history/look-book) —
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
- * way. A row waits for its check a bound from when it is sent
- * ($lib/availability/check-bound, which says what it covers), and a pill
- * pressed before then bounds the wait from the press until the check is
- * sent ($lib/history/pill-read): past either
+ * way. A Continue row waits for its check a bound from when it begins
+ * to wait, its probe queued, whether or not the probe has been sent
+ * yet ($lib/availability/check-bound, which says what it covers); the
+ * show page's lookup and the download dialogs' wait count theirs from
+ * the send, and a press before then bounds the wait from the press
+ * until the check is sent ($lib/history/pill-read): past either
  * the row is given up, and its card says it could not check, its
  * artwork kept, until the check lands. The show page bounds its own
  * lookup with the same class, its one row the lookup, and the download
@@ -43,7 +45,7 @@ export class CheckedRows {
 	readonly #bounds: RowBounds;
 
 	/** `after` runs a row's bound: by default, `CHECK_BOUND_MS` from
-	 *  when the row's check is sent, or its pill pressed before that
+	 *  {@link start} or {@link pressed}, whichever comes first
 	 *  ($lib/availability/check-bound). */
 	constructor(
 		after: AfterBound = (fn) => {
@@ -60,10 +62,11 @@ export class CheckedRows {
 		this.#bounds.end();
 	}
 
-	/** `row` begins to wait for its check: past the bound with its check
-	 *  still out, it is given up. Once for each row, except that a check
-	 *  sent while only a press's bound runs ({@link pressed}) is bounded
-	 *  from its send instead. */
+	/** `row` begins to wait for its check (Home's load: its probe is
+	 *  queued; elsewhere: its check is sent): past the bound with its
+	 *  check still out, it is given up. Once for each row, except that a
+	 *  row started while only a press's bound runs ({@link pressed}) is
+	 *  bounded from here instead. */
 	start(row: string): void {
 		// The press's bound gives way to the check's own, unless the row
 		// is given up already.
