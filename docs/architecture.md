@@ -867,9 +867,15 @@ row it keeps, and a replay reads it back from the row; the label reads
 it with `GET /api/play/source?session=<id>`
 (`backend/src/api/play_source.rs`), mounted beside the overrides'
 routes and compiled out with them. The renderer draws the label only
-when that route answers for the session on screen, and draws nothing
-while a switch or recovery is out, so a release, whose backend answers
-404, has no label (`frontend/src/lib/play/source-label.svelte.ts`). It
+when that route answers for the session on screen, so a release, whose
+backend answers 404, has no label
+(`frontend/src/lib/play/source-label.svelte.ts`). Once a switch, a
+recheck or a recovery starts the play that will replace the stream, the
+label is blank until that play's session is on screen, or, when the
+play fails or a recheck does not switch, until the stream still on
+screen is shown again with its label. A recovery's first step, which
+drops the failed stream's cached row, leaves the failed stream and its
+label up. It
 is English only: it is for checking a build, not for viewers. A row
 kept by a version before the label names no origin, and the label then
 says `not recorded`.
