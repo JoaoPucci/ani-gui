@@ -17,7 +17,7 @@ import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
-import { homeHandlers, kitsuRef } from './home-handlers';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
 import { watchPageFetches, type PageFetch } from './page-fetches';
 import { forgetNavigationListeners, startNavigation } from './navigation';
@@ -53,10 +53,12 @@ import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { isModalOpen } from '../../src/lib/components/modal-layer';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
+import { CHECK_BOUND_MS } from '../../src/lib/availability/check-bound';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
 	CardLine,
+	Config,
 	KitsuAnimeRef,
 	KitsuEpisode,
 	LinkCandidate,
@@ -283,6 +285,14 @@ async function linkFromFailedResume(row: string, title: string) {
 	await pickAndLink(title);
 }
 
+/** A search typed into the open picker, and sent. */
+function searchPicker(query: string) {
+	const input = dialog()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+	input.value = query;
+	input.dispatchEvent(new Event('input', { bubbles: true }));
+	input.form!.requestSubmit();
+}
+
 async function pickAndLink(title: string) {
 	const row = () =>
 		Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
@@ -448,6 +458,72 @@ describe("a guessed Continue card's pill", () => {
 		await settle();
 		expect(storedAudio(JOJO_RIGHT)).toBe('dub');
 	});
+
+	it('opens the picker past the check’s bound while the settings hang, naming no episode and linking nothing', async () => {
+		// The card's check asks in the audio the settings name, so it waits
+		// for them; the pill waits for the check, and past its bound opens
+		// the picker naming no episode. Without one the candidates cannot
+		// be measured, so none is offered and a search fails too: nothing
+		// is linked, and no audio is carried, even once the settings land.
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		let answer!: () => void;
+		const opened = new Promise<void>((resolve) => (answer = resolve));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await opened;
+				return HttpResponse.json<Config>(appConfig());
+			})
+		);
+		await openHome((f) => f.path === '/api/settings', [BC_CARD, JOJO_CARD, KNOWN]);
+		await until(() => pill(BC_CARD) !== null, 'the pill');
+		pill(BC_CARD)!.click();
+		await tick();
+		expect(pill(BC_CARD)!.getAttribute('aria-busy')).toBe('true');
+		await settle((f) => f.path === '/api/settings');
+		expect(dialog()?.open).not.toBe(true);
+		await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS + 100);
+		await until(() => dialog()?.open === true, 'the picker');
+		expect(dialog()!.textContent).toContain(
+			m.detail_link_dialog_body_no_episode({ title: BC_TITLE })
+		);
+		const listed = () => dialog()!.querySelectorAll('li button').length;
+		await until(
+			() => (dialog()!.textContent ?? '').includes(m.detail_link_candidates_failed()),
+			'the candidates to fail'
+		);
+		expect(listed()).toBe(0);
+		answer();
+		await settle();
+		searchPicker(BC_RIGHT_TITLE);
+		await settle();
+		expect(dialog()!.textContent).toContain(m.detail_link_candidates_failed());
+		expect(listed()).toBe(0);
+		expect(backend.linkCalls).toEqual([]);
+		expect(storedAudio(BC_RIGHT)).toBeUndefined();
+	});
+
+	for (const own of ['dub', undefined] as const) {
+		it(`links, once the settings read has failed, carrying ${own ? 'the card’s own audio' : 'no audio for a card with none'}`, async () => {
+			// The card's check asks in Sub once the read has failed, so the
+			// pill opens on its episode and a link is made with no settings
+			// ever in. What is carried is the card's own choice: the Sub the
+			// failed read falls back on is no choice of the viewer's.
+			if (own) rememberAudio(BC_GUESS, own);
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 }))
+			);
+			await openHome();
+			pill(BC_CARD)!.click();
+			await until(() => dialog()?.open === true, 'the picker');
+			await pickAndLink(BC_RIGHT_TITLE);
+			await until(
+				() => toastWith(m.detail_link_done_toast({ title: BC_RIGHT_TITLE })) !== undefined,
+				'the notice'
+			);
+			await settle();
+			expect(storedAudio(BC_RIGHT)).toBe(own);
+		});
+	}
 
 	it('links only the JoJo card, and the 2012 row comes out as a card of its own', async () => {
 		await openHome();
