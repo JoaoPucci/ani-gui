@@ -38,9 +38,10 @@ export function decideAutoPlayNext({
 	totalEpisodes,
 	extras = [],
 	handedOff = false,
-	stepOpen = true
+	stepOpen = true,
+	atEnd = true
 }: AutoPlayInput): AutoPlayDecision {
-	if (!enabled || handedOff || !stepOpen) return { advance: false };
+	if (!enabled || handedOff || !atEnd || !stepOpen) return { advance: false };
 	const target = nextEpisode(episodeNum, extras);
 	if (!stepAllowed(target, totalEpisodes, extras)) return { advance: false };
 	return { advance: true, target };

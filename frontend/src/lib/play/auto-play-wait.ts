@@ -1,8 +1,10 @@
 /**
  * The player's Auto-play switch and an episode's end, before the
  * settings are in. Whether auto-play steps is itself a setting, so both
- * wait for the settings ($lib/play/settings-press `wait`), for at most
- * its bound.
+ * wait for the settings ($lib/play/settings-press `wait`), each for at
+ * most its bound from its own start. An end that waits for a press made
+ * meanwhile can so wait past its own bound, by as much as that press's
+ * wait outlasts it.
  *
  * The switch waits with a busy look of its own and holds nothing else of
  * the page: a second press meanwhile is refused, and past the wait it
@@ -37,9 +39,10 @@ export interface AutoPlayWait {
 }
 
 export function createAutoPlayWait(deps: AutoPlayWaitDeps): AutoPlayWait {
-	// The switch's press waiting for the settings, settled once it has
-	// turned, given up, or found the viewer gone.
-	let pressing: Promise<void> | null = null;
+	// The switch's press waiting for the settings, settled with what
+	// came of its wait once it has turned, given up, or found the viewer
+	// gone. Never rejects.
+	let pressing: Promise<SettingsWait> | null = null;
 
 	const run = (what: string, act: () => unknown) => settleOnThrow(`auto-play: ${what}`, act);
 
@@ -51,24 +54,25 @@ export function createAutoPlayWait(deps: AutoPlayWaitDeps): AutoPlayWait {
 			deps.busy(true);
 			pressing = wait.then(async (came) => {
 				pressing = null;
-				deps.busy(false);
+				// Not awaited: each runs at once, so `turn` has turned by
+				// the time an end that waited on the same read reads it.
+				void run('the switch could not let go of its busy look', () => deps.busy(false));
 				if (came === 'in') await run('the switch could not turn', turn);
 				else if (came === 'late') await run('the switch could not say it gave up', gaveUp);
+				return came;
 			});
 		},
 		end(decide) {
 			const decided = () => run('the end could not decide', decide);
-			const wait = deps.wait();
-			if (!wait) {
-				// Settled while a press still finishes its own wait.
-				if (pressing) return void pressing.then(decided);
-				return void decided();
-			}
-			void wait.then(async (came) => {
-				if (came === 'left') return;
-				if (pressing) await pressing;
+			// After the press waiting by then, unless it found the viewer gone.
+			const afterPress = async () => {
+				if (pressing && (await pressing) === 'left') return;
 				await decided();
-			});
+			};
+			const wait = deps.wait();
+			// Settled while a press still finishes its own wait.
+			if (!wait) return void afterPress();
+			void wait.then((came) => (came === 'left' ? undefined : afterPress()));
 		}
 	};
 }

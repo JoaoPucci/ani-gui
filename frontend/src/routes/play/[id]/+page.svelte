@@ -3373,7 +3373,10 @@
 			totalEpisodes,
 			extras: extraNums,
 			// The step the Next button and `n` take, or none.
-			stepOpen: enabledSteps.next
+			stepOpen: enabledSteps.next,
+			// The end can be decided once the settings are in: a viewer
+			// who went back into the episode meanwhile is watching it.
+			atEnd: videoEnded
 		});
 		if (decision.advance) {
 			void switchToEpisode(decision.target);
