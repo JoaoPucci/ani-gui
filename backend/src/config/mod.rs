@@ -159,7 +159,8 @@ impl Default for Config {
 pub fn read_config(path: &Path) -> Result<Config> {
     // A file never written is a fresh install; one behind a link that
     // leads nowhere is not ([`crate::kept_file`]).
-    let Some(body) = crate::kept_file::read_text(path)? else {
+    // Unlogged: the settings are read for every image a page asks for.
+    let Some(body) = crate::kept_file::read_text_unlogged(path)? else {
         return Ok(Config::default());
     };
     let cfg: Config = toml::from_str(&body)?;

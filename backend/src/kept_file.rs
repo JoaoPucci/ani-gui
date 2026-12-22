@@ -54,14 +54,22 @@ pub fn read(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 /// # Errors
 /// As [`read`]; a file that is not UTF-8 is one that could not be read.
 pub fn read_text(path: &Path) -> std::io::Result<Option<String>> {
-    bytes(path)
-        .and_then(|found| {
-            found
-                .map(String::from_utf8)
-                .transpose()
-                .map_err(|e| Error::new(ErrorKind::InvalidData, e))
-        })
-        .inspect_err(|e| unread(path, e))
+    read_text_unlogged(path).inspect_err(|e| unread(path, e))
+}
+
+/// [`read_text`], logging nothing: for a file read on many requests
+/// (the settings, read for every image a page asks for), whose caller
+/// logs the failure where it is shown.
+///
+/// # Errors
+/// As [`read_text`].
+pub fn read_text_unlogged(path: &Path) -> std::io::Result<Option<String>> {
+    bytes(path).and_then(|found| {
+        found
+            .map(String::from_utf8)
+            .transpose()
+            .map_err(|e| Error::new(ErrorKind::InvalidData, e))
+    })
 }
 
 /// Put `bytes` in the file at `path` whole, through the sidecar
