@@ -49,10 +49,27 @@ fn refused_key(mal: u32) -> String {
 /// asks a client past its limit to wait a minute.
 const REFUSAL_KEPT_MAX_SECS: u64 = 5 * 60;
 
-/// Remember that the read of who is filed on `mal` failed with `error`,
-/// when it is a refusal that says when to come back: for that long, the
-/// next read does not ask again. Any other failure keeps nothing.
+/// Whether this read is a card's check, background work, whose refusals
+/// are remembered. A read the viewer waits on (a show page, a play)
+/// asks in the viewer's share, which a card check's refusal — most
+/// often the gate's own, the background share spent — says nothing
+/// about; and its own refusal is not handed to the card checks either.
+fn remembers_refusals() -> bool {
+    !matches!(
+        crate::meta::anilist_gate::current_class(),
+        crate::meta::anilist_gate::Class::Interactive
+    )
+}
+
+/// Remember that a card check's read of who is filed on `mal` failed
+/// with `error`, when it is a refusal that says when to come back: for
+/// that long, the next card check does not ask again. Any other
+/// failure, and any read the viewer waits on ([`remembers_refusals`]),
+/// keeps nothing.
 fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::error::AniError) {
+    if !remembers_refusals() {
+        return;
+    }
     let crate::error::AniError::RateLimited {
         retry_after_secs: Some(secs),
         ..
@@ -68,8 +85,9 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// reads it: the tracker episode map's ownership test
 /// ([`crate::commands::tracker_map::owners_of_mal_entry`]), kept
 /// [`OWNERS_KEPT_SECS`]. `None` for a read that failed, which keeps
-/// nothing but a refusal: one that said when to come back is not asked
-/// again before then ([`remember_refusal`]).
+/// nothing but a card check's refusal: one that said when to come back
+/// is not asked again by a card check before then
+/// ([`remember_refusal`]).
 ///
 /// A kept row that lists every owner and not `ours` was kept before
 /// Kitsu mapped `ours` to the entry — `ours` reached the entry by its
@@ -86,11 +104,14 @@ async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     if kept.is_some() {
         return kept;
     }
-    // Refused a moment ago, and told when to come back: not yet.
-    if matches!(
-        crate::cache::meta_cache_get(pool, &refused_key(mal)),
-        Ok(Some(_))
-    ) {
+    // A card check refused a moment ago, and told when to come back:
+    // not yet.
+    if remembers_refusals()
+        && matches!(
+            crate::cache::meta_cache_get(pool, &refused_key(mal)),
+            Ok(Some(_))
+        )
+    {
         return None;
     }
     let (owners, complete) =

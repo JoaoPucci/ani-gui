@@ -177,8 +177,8 @@ pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
 pub(crate) const FOUNDATION_ENTRY: &str = "foundation:entry:v1:";
 /// Who is filed on a MyAnimeList entry, as the catalogue's read of a
 /// show's filing read it of Kitsu (and AniList), per entry, kept
-/// thirty days; and, beside it, that the read was refused, kept as
-/// long as the refusal said to stay away. Written only in the video
+/// thirty days; and, beside it, that a card check's read was refused,
+/// kept as long as the refusal said to stay away. Written only in the video
 /// sources' mode ([`crate::offer::mode`]).
 pub(crate) const FOUNDATION_SHARING: &str = "foundation:sharing:v1:";
 /// A video source's health: whether it answers, and when it is next
