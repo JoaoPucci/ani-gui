@@ -135,3 +135,32 @@ describe('decideAutoPlayNext — a step the player has closed', () => {
 		).toEqual({ advance: true, target: 13 });
 	});
 });
+
+describe('decideAutoPlayNext — an episode no longer at its end', () => {
+	// The decision can come after the end, once the settings are in: a
+	// viewer who sought back or played it again meanwhile is watching it.
+	it('does not advance once the viewer has gone back into it', () => {
+		expect(
+			decideAutoPlayNext({ enabled: true, episodeNum: 1, totalEpisodes: 12, atEnd: false })
+		).toEqual({ advance: false });
+		expect(
+			decideAutoPlayNext({ enabled: true, episodeNum: 1, totalEpisodes: 12, atEnd: true })
+		).toEqual({ advance: true, target: 2 });
+	});
+
+	it('never advances off the end, for any position, count or switch', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 60 }),
+				fc.option(fc.integer({ min: 1, max: 60 }), { nil: null }),
+				fc.boolean(),
+				fc.boolean(),
+				(episodeNum, totalEpisodes, enabled, stepOpen) => {
+					expect(
+						decideAutoPlayNext({ enabled, episodeNum, totalEpisodes, stepOpen, atEnd: false })
+					).toEqual({ advance: false });
+				}
+			)
+		);
+	});
+});

@@ -172,8 +172,87 @@ describe('createAutoPlayWait — an episode that ends', () => {
 	});
 });
 
+describe('createAutoPlayWait — waits that answer apart', () => {
+	// Each wait on the page's settings runs its own clock from its call:
+	// a press made late in an end's wait gives up after the end's.
+	function waits(...answers: (Promise<SettingsWait> | null)[]) {
+		const busy: boolean[] = [];
+		const wait = createAutoPlayWait({
+			wait: () => answers.shift() ?? null,
+			busy: (b) => busy.push(b)
+		});
+		return { wait, busy };
+	}
+	function deferred() {
+		let answer!: (came: SettingsWait) => void;
+		const came = new Promise<SettingsWait>((r) => (answer = r));
+		return { came, answer };
+	}
+
+	it('an end whose wait ran out still waits for a press made during it, then decides as that press left it', async () => {
+		const ended = deferred();
+		const pressed = deferred();
+		const { wait } = waits(ended.came, pressed.came);
+		let on = true;
+		const stepped: boolean[] = [];
+		const gaveUp = vi.fn();
+		wait.end(() => stepped.push(on));
+		wait.press(() => (on = !on), gaveUp);
+		ended.answer('late');
+		await flush();
+		expect(stepped).toEqual([]);
+		pressed.answer('late');
+		await flush();
+		expect(gaveUp).toHaveBeenCalledTimes(1);
+		expect(stepped).toEqual([true]);
+	});
+
+	it('an end once the settings have settled waits for a press still finishing', async () => {
+		const pressed = deferred();
+		const { wait } = waits(pressed.came, null);
+		const order: string[] = [];
+		wait.press(() => order.push('turn'), vi.fn());
+		wait.end(() => order.push('decide'));
+		expect(order).toEqual([]);
+		pressed.answer('in');
+		await flush();
+		expect(order).toEqual(['turn', 'decide']);
+	});
+
+	it('an end decides nothing when the press it waited for found the viewer gone', async () => {
+		for (const ended of [null, Promise.resolve<SettingsWait>('in')]) {
+			const pressed = deferred();
+			const { wait } = waits(pressed.came, ended);
+			const decide = vi.fn();
+			wait.press(vi.fn(), vi.fn());
+			wait.end(decide);
+			pressed.answer('left');
+			await flush();
+			expect(decide, String(ended)).not.toHaveBeenCalled();
+		}
+	});
+});
+
 describe('createAutoPlayWait — a callback that throws', () => {
 	afterEach(() => vi.restoreAllMocks());
+
+	it('a busy look that throws as it lets go still leaves the switch turning and the end deciding', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const read = settingsRead();
+		const wait = createAutoPlayWait({
+			wait: read.wait,
+			busy: (b) => {
+				if (!b) throw new Error('busy');
+			}
+		});
+		const order: string[] = [];
+		wait.press(() => order.push('turn'), vi.fn());
+		wait.end(() => order.push('decide'));
+		read.land();
+		await flush();
+		expect(order).toEqual(['turn', 'decide']);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
 
 	it('is logged, and neither the switch nor the end rejects', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

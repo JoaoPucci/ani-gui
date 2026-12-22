@@ -353,6 +353,20 @@ describe('player — an episode that ends before the settings arrive', () => {
 		expect(played()).toEqual(['2 dub']);
 	});
 
+	it('plays nothing once they are in when the viewer has gone back into the episode meanwhile', async () => {
+		await open(undefined, 'dub', true);
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		// A seek back to watch a scene again: the video is no longer at
+		// its end.
+		const video = playerVideo();
+		Object.defineProperty(video, 'ended', { value: false, configurable: true });
+		video.dispatchEvent(new Event('seeking'));
+		answer();
+		await fetches.settled('the settings to land');
+		expect(plays()).toEqual([]);
+	});
+
 	it('says nothing, and shows nothing busy, when they never come', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		await open(undefined, 'dub', true);
