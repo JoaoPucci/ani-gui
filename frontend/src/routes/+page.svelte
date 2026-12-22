@@ -5,8 +5,10 @@
        backend picks them ($lib/hero/rotation), full-bleed cover with
        parallax + scrim,
        "View" call. NO autoplay, NO carousel.
-    2. Continue Watching: hidden when historyList() is empty; otherwise a
-       horizontal strip whose cards lean on an oversized mono episode number.
+    2. Continue Watching: hidden when historyList() is empty; a note with
+       the file error and a Try again when it could not be read
+       ($lib/home/history-read); otherwise a horizontal strip whose cards
+       lean on an oversized mono episode number.
     3. Watch Later: the signed-in trackers' Plan-to-Watch lists.
     4. Trending strip: every other trending show, in trending order.
     5. Top Rated: kitsuTopRated().
