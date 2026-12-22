@@ -5,7 +5,7 @@
   preserves the back-affordance affordance the standalone BackButton
   used to provide; clicking it takes the user one hop up the trail
   (the second-to-last segment, or the last when the trail ends on a
-  link; $lib/breadcrumb upFrom).
+  link; $lib/breadcrumb-up).
 
   Visual: pill-shaped container, chevron + segments separated by a
   middot (·) for compact spacing. A segment with no link is plain text
@@ -15,13 +15,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { goesBack, upFrom, yieldingSegment, type BreadcrumbSegment } from '$lib/breadcrumb';
+	import { goesBack, yieldingSegment, type BreadcrumbSegment } from '$lib/breadcrumb';
+	import { upFrom } from '$lib/breadcrumb-up';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { m } from '$lib/paraglide/messages';
 
 	let { segments, back = null }: { segments: BreadcrumbSegment[]; back?: string | null } = $props();
 
-	// The chevron walks "up" one level ($lib/breadcrumb).
+	// The chevron walks "up" one level ($lib/breadcrumb-up).
 	const upHref = $derived<string>(upFrom(segments));
 
 	// The label that ellipsises first when the topbar runs short. A

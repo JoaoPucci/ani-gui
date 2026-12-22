@@ -3,10 +3,10 @@ import {
 	defaultTrailFor,
 	goesBack,
 	labelCells,
-	upFrom,
 	withSearchOrigin,
 	yieldingSegment
 } from './breadcrumb';
+import { upFrom } from './breadcrumb-up';
 import fc from 'fast-check';
 import { m } from '$lib/paraglide/messages';
 import { franchiseTrail } from '$lib/watch-order/franchise-page';
