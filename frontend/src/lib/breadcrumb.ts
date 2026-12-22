@@ -98,6 +98,13 @@ export function withSearchOrigin(
 	return [trail[0], { label: m.breadcrumb_search(), href: search }, ...trail.slice(1)];
 }
 
+/** Where the trail's chevron walks "up" one level: the second-to-last
+ *  segment. When there's only one segment (the current page), home, as
+ *  a safe default. */
+export function upFrom(segments: BreadcrumbSegment[]): string {
+	return segments.length >= 2 ? (segments[segments.length - 2].href ?? '/') : '/';
+}
+
 /** Whether following `href` is stepping back to the page behind: it
  *  is that page's address. Stepping back returns to the history entry
  *  as it was left, where opening the address would start it afresh. */

@@ -13,18 +13,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { goesBack, yieldingSegment, type BreadcrumbSegment } from '$lib/breadcrumb';
+	import { goesBack, upFrom, yieldingSegment, type BreadcrumbSegment } from '$lib/breadcrumb';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { m } from '$lib/paraglide/messages';
 
 	let { segments, back = null }: { segments: BreadcrumbSegment[]; back?: string | null } = $props();
 
-	// The chevron walks "up" one level — to the second-to-last
-	// segment. When there's only one segment (the current page), it
-	// links home as a safe default.
-	const upHref = $derived<string>(
-		segments.length >= 2 ? (segments[segments.length - 2].href ?? '/') : '/'
-	);
+	// The chevron walks "up" one level ($lib/breadcrumb).
+	const upHref = $derived<string>(upFrom(segments));
 
 	// The label that ellipsises first when the topbar runs short. A
 	// label carries its whole text as a tooltip while it is cut, so a
