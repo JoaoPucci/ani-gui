@@ -7,7 +7,9 @@
  * that show's count as the catalogue has it, so its card names no
  * episode yet. Then the ordinary availability probe of the linked show
  * is sent, once for the link, as Home's load sends one for each row:
- * the background lane, cache-first on the backend. Once it lands the
+ * the background lane, cache-first on the backend. The card waits for
+ * it from the link, its bound running from then, as a card of the
+ * load's does from when its probe is queued. Once it lands the
  * card is drawn at its count (at the catalogue's when it found none, or
  * failed) and the row counts as checked. A probe that lands after the
  * row was linked again, or after the page was left, does neither.
@@ -23,8 +25,7 @@ export interface LinkedCheckDeps {
 	fetch: (
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub',
-		signal: AbortSignal,
-		onSent?: () => void
+		signal: AbortSignal
 	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
 	/** The audio the show is probed in. */
 	mode: (kitsuId: string) => Promise<'sub' | 'dub'>;
@@ -40,8 +41,9 @@ export interface LinkedCheckDeps {
 		approximate: boolean
 	) => void;
 	/** `row`'s card begins to wait for its check: its bound runs from
-	 *  here ($lib/history/checked-rows.svelte). Said as the check is
-	 *  sent. */
+	 *  here ($lib/history/checked-rows.svelte). Said as the row is
+	 *  linked, before its probe is sent, which can be a while behind
+	 *  the strip's own checks. */
 	waiting: (row: string) => void;
 	/** `row`'s check landed. */
 	checked: (row: string, match: KitsuAnimeRef | null) => void;
@@ -74,10 +76,11 @@ async function check(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef | 
 		deps.checked(row, null);
 		return;
 	}
+	// Waiting from now: the probe can sit queued behind the strip's own
+	// checks before it is sent.
+	markWaiting(deps, row, match);
 	const mode = (await orNull(() => deps.mode(match.id))) ?? 'sub';
-	const probed = await orNull(() =>
-		deps.fetch(match, mode, deps.signal, () => markWaiting(deps, row, match))
-	);
+	const probed = await orNull(() => deps.fetch(match, mode, deps.signal));
 	if (deps.signal.aborted || !deps.current(row, match)) return;
 	const count = probed?.episode_count ?? null;
 	if (typeof count === 'number')
