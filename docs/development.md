@@ -589,6 +589,14 @@ scripts with recording stand-ins for cargo and the other tools and
 holds what they build to that; its header says what it does not see
 ([`architecture.md`](./architecture.md#remote-flags)).
 
+**Which site a video plays from.** The same builds name it in the
+player's controls, beside the time: for example `source: hianime HD-1
+· via zokoanime.video · sub`, for a hianime server row whose embed is
+zokoanime's page. Hover the player to see it; it hides with the
+controls, and changes when another episode or a recovery replaces the
+stream. A release shows nothing there
+([`architecture.md`](./architecture.md#remote-flags)).
+
 **Declaring a flag** (for the change that adds one). Declare it as a
 `pub const FlagDecl` of kind `FlagKind::Rollout`, list it in
 `DECLARED`, read it through that constant, and register a test case for

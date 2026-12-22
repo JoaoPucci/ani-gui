@@ -855,6 +855,25 @@ runs the packaging scripts with recording stand-ins for cargo and the
 other tools, holds what they build to that, and holds the workflows to
 those steps; its header says what it does not see.
 
+The same feature carries the player's source label, so it is in every
+build but a release too. The label names, in the player's controls
+beside the time, where the stream on screen came from: the site that
+served the play, the server row its listing named, the host of the
+player page when it is another site's (a hianime row whose embed is
+zokoanime's page reads `via zokoanime.video`), and the audio, with
+`sub (no dub)` for an episode played subtitled for want of a dub. A
+play records that origin on the session it opens and on the resolution
+row it keeps, and a replay reads it back from the row; the label reads
+it with `GET /api/play/source?session=<id>`
+(`backend/src/api/play_source.rs`), mounted beside the overrides'
+routes and compiled out with them. The renderer draws the label only
+when that route answers for the session on screen, and draws nothing
+while a switch or recovery is out, so a release, whose backend answers
+404, has no label (`frontend/src/lib/play/source-label.svelte.ts`). It
+is English only: it is for checking a build, not for viewers. A row
+kept by a version before the label names no origin, and the label then
+says `not recorded`.
+
 **Rate limits.** `raw.githubusercontent.com` is GitHub's content CDN,
 not the REST API. The request does not count against the 60 requests
 an hour that GitHub allows unauthenticated REST callers, which the
