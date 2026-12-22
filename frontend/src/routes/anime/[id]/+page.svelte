@@ -2284,10 +2284,16 @@
 	}
 
 	/** Whether what Play asks with before it names an episode is in: the
-	 *  source's answer, and what has aired of a show still airing. Change
-	 *  waits for the same, so the picker names the episode Play's rule
-	 *  gives, from the row the page resumes or else the card's line. */
-	const playKnown = $derived(availabilityResolved && !airingIsPending);
+	 *  audio it plays in (the show's own, else the settings', or Sub once
+	 *  their read failed), the source's answer, and what has aired of a
+	 *  show still airing. Change waits for the same, so the picker names
+	 *  the episode Play's rule gives, from the row the page resumes or
+	 *  else the card's line. */
+	const playKnown = $derived(
+		(chosenAudio !== undefined || config !== null || configError !== null) &&
+			availabilityResolved &&
+			!airingIsPending
+	);
 
 	/** Open the change-show picker, once Play could name its episode:
 	 *  naming the one Play opens when the page resumes a row, else asking
