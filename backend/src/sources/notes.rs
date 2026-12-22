@@ -246,3 +246,7 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "notes_anywhere_test.rs"]
 mod anywhere_tests;
+
+#[cfg(test)]
+#[path = "notes_hold_test.rs"]
+mod hold_tests;

@@ -104,6 +104,34 @@ async fn a_noted_not_there_is_not_asked_again_within_the_hour() {
 }
 
 #[tokio::test]
+async fn a_noted_not_there_is_asked_again_for_a_show_not_known_to_have_finished() {
+    // On air, a premiere Kitsu still calls upcoming, and a status not
+    // known: an episode a site lists before its stream works is asked
+    // for again on the next play.
+    for status in [Some("current"), Some("upcoming"), None] {
+        let (pool, log) = (pool(), log());
+        notes::note_not_there_spot(
+            &pool,
+            &spot_of(by_number(0), 3),
+            crate::sources::facts::now(),
+        );
+        let seats = three(
+            &log,
+            [serve(Some(1_440.0)), serve(Some(1_440.0)), serve(None)],
+        );
+        let show = ShowQuery {
+            status: status.map(str::to_string),
+            ..show()
+        };
+        let played = run(&pool, &seats, &asked_of(&show, &ask("3")), &mut |_| {})
+            .await
+            .expect("served");
+        assert_eq!(played.source, by_number(0), "{status:?}");
+        assert_eq!(asked(&log), vec![by_number(0)], "{status:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_show_nobody_carries_is_noted_not_there_on_each() {
     let (pool, log) = (pool(), log());
     let seats = three(

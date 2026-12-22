@@ -1,7 +1,7 @@
 //! A card's yes stands only while what the source holds can be
 //! played: a source whose every episode it holds was noted, within the
 //! hour, as having nothing for it says no to the card until the note
-//! runs out.
+//! runs out. Only a show known to have finished is held so.
 
 use super::*;
 use crate::offer::answer::tests::{seat, show, Fake, Says};
@@ -16,7 +16,14 @@ fn noted(state: &AppState, source: &Fake, episode: u32, at: u64) {
 }
 
 fn single() -> ShowQuery {
-    show(Ceiling::Count(1)).query
+    status(Ceiling::Count(1), Some("finished"))
+}
+
+fn status(ceiling: Ceiling, status: Option<&str>) -> ShowQuery {
+    ShowQuery {
+        status: status.map(str::to_string),
+        ..show(ceiling).query
+    }
 }
 
 #[tokio::test]
@@ -59,7 +66,7 @@ async fn a_yes_with_an_episode_not_noted_stands() {
     assert_eq!(
         traverse_in(
             &state.cache_pool,
-            &show(Ceiling::Count(12)).query,
+            &status(Ceiling::Count(12), Some("finished")),
             Audio::Sub,
             &[seat(&listed)]
         )
@@ -85,4 +92,19 @@ async fn a_source_with_no_note_is_asked_nothing_more() {
     let listed = Fake::listing(Says::Reach(1));
     traverse_in(&state.cache_pool, &single(), Audio::Sub, &[seat(&listed)]).await;
     assert_eq!(listed.sites(), [SiteAccess::Open]);
+}
+
+#[tokio::test]
+async fn a_yes_for_a_show_still_airing_stands_whatever_was_noted() {
+    for kitsu in [Some("current"), Some("upcoming"), None] {
+        let state = state_switched(NOWHERE, true);
+        let listed = Fake::listing(Says::Reach(1));
+        noted(&state, &listed, 1, now());
+        let shown = status(Ceiling::Count(1), kitsu);
+        assert_eq!(
+            traverse_in(&state.cache_pool, &shown, Audio::Sub, &[seat(&listed)]).await,
+            Verdict::Yes,
+            "{kitsu:?}"
+        );
+    }
 }

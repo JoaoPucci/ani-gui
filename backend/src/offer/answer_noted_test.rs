@@ -1,9 +1,11 @@
 //! What a play found missing reaches the check: an episode every
 //! source that holds it noted, within the hour, as having nothing for
 //! it is held back rather than offered, on the show page, on a check
-//! again and in the batch, until the note runs out.
+//! again and in the batch, until the note runs out. Only a show known
+//! to have finished is held so: an episode of one still airing, or
+//! whose status is not known, is offered whatever was noted.
 
-use super::tests::{page, seat, show, Fake, Says};
+use super::tests::{page, seat, show as any_show, Fake, Says};
 use super::*;
 use crate::offer::merge::{Reason, Withheld};
 use crate::offer::testing::{state_switched, NOWHERE};
@@ -14,6 +16,27 @@ use crate::sources::{Ceiling, Source};
 /// The show built for these tests: one episode, as a film or a
 /// one-episode special is.
 const SINGLE: Ceiling = Ceiling::Count(1);
+
+/// The show built for these tests, as far as `ceiling`, finished.
+fn show(ceiling: Ceiling) -> Show {
+    shown(ceiling, Some("finished"))
+}
+
+/// The show built for these tests, as far as `ceiling`, with Kitsu's
+/// `status`.
+fn shown(ceiling: Ceiling, status: Option<&str>) -> Show {
+    let mut show = any_show(ceiling);
+    show.query.status = status.map(str::to_string);
+    show
+}
+
+/// Kitsu's entry for the show as the app keeps it, with `status`: all
+/// the batch has to go by, since it reads no catalogue.
+fn kept_entry(state: &AppState, status: &str) {
+    let body = format!(r#"{{"id":"7","status":"{status}"}}"#);
+    let key = crate::commands::kitsu::anime_detail_key("7");
+    crate::cache::meta_cache_put(&state.cache_pool, &key, &body, 3_600).expect("kept");
+}
 
 /// Note that `source` had nothing for `episode` of the show, at `at`.
 fn noted(state: &AppState, source: &Fake, episode: u32, at: u64) {
@@ -113,6 +136,7 @@ async fn the_batch_says_no_while_every_episode_a_yes_holds_is_noted_not_there() 
     let state = state_switched(NOWHERE, true);
     let on = crate::offer::mode::on_in(&state).await;
     let listed = Fake::listing(Says::Reach(1)).keeping(Audio::Sub, Says::Reach(1));
+    kept_entry(&state, "finished");
     noted(&state, &listed, 1, now());
     let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
     assert_eq!(got.cached.get("7"), Some(&false));
@@ -124,6 +148,7 @@ async fn the_batch_still_says_yes_while_an_episode_a_yes_holds_is_not_noted() {
     let state = state_switched(NOWHERE, true);
     let on = crate::offer::mode::on_in(&state).await;
     let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
+    kept_entry(&state, "finished");
     noted(&state, &listed, 1, now());
     let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
     assert_eq!(got.cached.get("7"), Some(&true));
@@ -134,8 +159,51 @@ async fn the_batch_says_yes_again_once_the_note_runs_out() {
     let state = state_switched(NOWHERE, true);
     let on = crate::offer::mode::on_in(&state).await;
     let listed = Fake::listing(Says::Reach(1)).keeping(Audio::Sub, Says::Reach(1));
+    kept_entry(&state, "finished");
     noted(&state, &listed, 1, now() - NOT_THERE_SECS);
     let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
     assert_eq!(got.cached.get("7"), Some(&true));
     assert_eq!(got.playable_episode_counts.get("7"), Some(&1));
+}
+
+#[tokio::test]
+async fn an_episode_of_a_show_still_airing_is_offered_whatever_was_noted() {
+    // On air, a premiere Kitsu still calls upcoming, a show announced
+    // with no date, and one whose status is not known.
+    for status in [Some("current"), Some("upcoming"), Some("tba"), None] {
+        let state = state_switched(NOWHERE, true);
+        let listed = Fake::listing(Says::Reach(1));
+        noted(&state, &listed, 1, now());
+        let offer = answer(&state, &page(), &shown(SINGLE, status), &[seat(&listed)]).await;
+        assert_eq!(offer.episode_count, Some(1), "{status:?}");
+        assert_eq!(offer.withheld, [], "{status:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_finished_show_a_schedule_says_more_of_is_offered_whatever_was_noted() {
+    let state = state_switched(NOWHERE, true);
+    let listed = Fake::listing(Says::Reach(1));
+    noted(&state, &listed, 1, now());
+    let body = r#"{"aired":1,"next_episode":2,"next_airing_at":2000000000}"#;
+    let key = format!("{}7", crate::cache::families::AIRING);
+    crate::cache::meta_cache_put(&state.cache_pool, &key, body, 3_600).expect("kept");
+    let offer = answer(&state, &page(), &show(SINGLE), &[seat(&listed)]).await;
+    assert_eq!(offer.episode_count, Some(1));
+}
+
+#[tokio::test]
+async fn the_batch_says_yes_for_a_show_still_airing_or_not_known_to_have_finished() {
+    for status in [Some("current"), Some("upcoming"), None] {
+        let state = state_switched(NOWHERE, true);
+        let on = crate::offer::mode::on_in(&state).await;
+        let listed = Fake::listing(Says::Reach(1)).keeping(Audio::Sub, Says::Reach(1));
+        if let Some(status) = status {
+            kept_entry(&state, status);
+        }
+        noted(&state, &listed, 1, now());
+        let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
+        assert_eq!(got.cached.get("7"), Some(&true), "{status:?}");
+        assert_eq!(got.playable_episode_counts.get("7"), Some(&1), "{status:?}");
+    }
 }
