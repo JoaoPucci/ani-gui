@@ -1909,6 +1909,30 @@ describe('switching to the pick', () => {
 			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
 		}
 
+		it("asks the step's preview in no audio before them, and in Dub once they are in", async () => {
+			// The step names the episode "Switch to it now" picks the pick up
+			// at, which the backend answers for the audio the pick plays in.
+			const previews = () =>
+				fetches.sent
+					.filter((f) => f.path === '/api/history/switch-episode')
+					.map((f) => String(f.body.mode));
+			await openPlayer();
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			await fetches.settled('the step to settle', { except: (f) => f.path === '/api/settings' });
+			expect(previews()).toEqual([]);
+			answer();
+			await until(() => previews().length > 0, "the step's preview");
+			expect(previews()).toEqual(['dub']);
+		});
+
 		it('waits for them, claiming no audio for the pick, and switches in Dub', async () => {
 			await switchNow();
 			await until(() => target.ownerDocument.querySelector('.band') !== null, 'the band');
