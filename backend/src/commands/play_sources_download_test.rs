@@ -618,13 +618,14 @@ async fn a_download_of_a_show_a_released_version_filed_goes_beside_it() {
     assert!(!dest.path().join("Show 1").exists());
 }
 
-/// A download of a show whose history is out of reach fails, and files
-/// nothing: where a released version filed the show is read from the
-/// history, and filed under the catalogue's title the episode would land
-/// in a second folder beside the first.
+/// A download of a show whose history is out of reach goes ahead, filed
+/// as for a show with no history: under the catalogue's title. Where a
+/// released version filed the show is not known, and a side file out of
+/// reach is no reason to refuse the episode, as a play out of reach
+/// still plays and only its record is skipped.
 #[cfg(unix)]
 #[tokio::test]
-async fn a_download_with_the_history_out_of_reach_fails_and_files_nothing() {
+async fn a_download_with_the_history_out_of_reach_goes_ahead_as_for_a_show_with_no_history() {
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
     let (bin, dest, away) = (
@@ -641,17 +642,48 @@ async fn a_download_with_the_history_out_of_reach_fails_and_files_nothing() {
         "download_dir": dest.path().to_string_lossy(),
     }))
     .expect("args");
-    let failed = download_with_tools(
+    let done = download_with_tools(
         &seated.state,
         on(&seated.state),
         &args,
         &bin.path().display().to_string(),
         |_| {},
     )
-    .await;
-    assert!(matches!(failed, Err(AniError::Io)), "{failed:?}");
-    assert!(!log.exists(), "no transfer was started");
-    assert!(!dest.path().join("Show 1").exists(), "no second folder");
+    .await
+    .expect("the episode downloads");
+    let folder = dest.path().join("Show 1");
+    assert_eq!(done.dest_dir, folder.to_string_lossy());
+    assert!(folder.join("Show 1 Episode 2.mp4").exists());
+    assert!(log.exists(), "the transfer ran");
+}
+
+/// The filing of a show whose history is out of reach places an episode
+/// as for a show with no history, and says in the log that the history
+/// could not be read, naming the error.
+#[tokio::test]
+async fn a_filing_with_the_history_out_of_reach_places_as_for_no_history_and_warns() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    released_row(&seated.state, "Show One (TV)");
+    let (chosen, away) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("the drive"),
+    );
+    std::fs::create_dir(chosen.path().join("Show One (TV)")).expect("the old folder");
+    std::fs::remove_file(&seated.state.history_path).expect("the history moves");
+    crate::unreachable_cases::link_file(&away.path().join("history"), &seated.state.history_path);
+    let mut filing = Filing::new(&seated.state, "1", chosen.path());
+    let mut placed = None;
+    let lines = crate::default_log::lines(|| placed = Some(filing.place(None, "Show 1", "3")));
+    let place = placed.expect("ran").expect("placed");
+    assert_eq!(place.dir, chosen.path().join("Show 1"));
+    assert_eq!(place.stem, "Show 1 Episode 3");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("WARN") && l.contains("history") && l.contains("io error")),
+        "{lines:?}"
+    );
 }
 
 #[cfg(unix)]
