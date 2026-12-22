@@ -3926,7 +3926,10 @@
 	 *  rejects. */
 	async function recoverFromStaleStream(reason: string): Promise<void> {
 		if (!detail) return;
-		await inKnownAudio(
+		// An episode playing with subtitles in place of the show's audio is
+		// fetched again with them: nothing to wait for.
+		await settingsPress.run(
+			ownAudio() || subbedOf(page.url.searchParams),
 			() =>
 				runRecovery(
 					(r) => recover(reason, r),
