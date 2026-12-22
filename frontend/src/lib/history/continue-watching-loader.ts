@@ -133,8 +133,11 @@ export interface ContinueWatchingLoaderDeps {
  *      /search fallback link. Otherwise → onRowReady(match, null)
  *      IMMEDIATELY: the card renders now, cap falls back to
  *      match.episode_count.
- *   3. Await `getMode` (shared promise, awaited once for the whole
- *      load), then enqueue a checkAvailability probe.
+ *   3. Enqueue a checkAvailability probe, in strip order: a row
+ *      higher in `history` goes ahead of the rows queued below it.
+ *      The card begins to wait for its check now (onRowWaiting).
+ *      Each probe awaits `getMode` (shared promise, read once for
+ *      the whole load) as it is taken.
  *   4. Probes drain through a bounded worker pool (default 4
  *      concurrent). A probe that lands WITH a count fires a second
  *      onRowReady(match, count) so the cap tightens; a countless or
@@ -177,7 +180,15 @@ export async function loadContinueWatchingState(
 	// probes in flight, and the rows still queued are not probed.
 	const signal = deps.signal ?? probeScope.signal();
 
-	const queue: { entry: HistoryEntry; match: KitsuAnimeRef }[] = [];
+	// Kept in strip order (`at`, the row's place in `history`), so the
+	// strip's first cards, the ones on screen, are checked first,
+	// whatever order their matches landed in.
+	const queue: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }[] = [];
+	const enqueue = (job: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }) => {
+		const after = queue.findIndex((q) => q.at > job.at);
+		if (after === -1) queue.push(job);
+		else queue.splice(after, 0, job);
+	};
 	let drainResolve!: () => void;
 	const drainSignal = new Promise<void>((resolve) => {
 		drainResolve = resolve;
@@ -271,7 +282,7 @@ export async function loadContinueWatchingState(
 		}
 	};
 
-	history.forEach((entry) => {
+	history.forEach((entry, at) => {
 		releaseRow(deps.resolveMatch(entry), {
 			matched: (match) => {
 				// Release the card now — the Kitsu match is everything
@@ -280,7 +291,7 @@ export async function loadContinueWatchingState(
 				// count and therefore nothing approximate about it.
 				finalizeRow(entry.id, match, null, false);
 				pendingProbes++;
-				queue.push({ entry, match });
+				enqueue({ entry, match, at });
 				ensureWorkers();
 				// After the pool is pumped: a page whose handler throws
 				// costs the row nothing but this. Its probe still runs,
