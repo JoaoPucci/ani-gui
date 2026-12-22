@@ -4169,11 +4169,24 @@
 		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() }),
 		stored: async () => (await settingsGet()).auto_play_next
 	});
+	// The switch waiting for the settings: its own busy look.
+	let autoPlayWaiting = $state(false);
 	/** The switch turns the value the settings hold: pressed before they
-	 *  are read, it waits for them as a press does, and once their read
-	 *  has failed it turns the value shown ($lib/play/settings-press). */
+	 *  are read, it waits for them, for at most five seconds, then turns
+	 *  what they hold or gives up and says so; once their read has failed
+	 *  it turns the value shown ($lib/play/settings-press). The wait
+	 *  holds nothing else of the page: it looks busy on the switch alone,
+	 *  and an episode ending meanwhile still takes its step. */
 	function toggleAutoPlayNext() {
-		void settingsPress.run(config !== null, () => pressAutoPlay(autoPlayNext));
+		if (autoPlayWaiting) return;
+		const wait = settingsPress.wait();
+		if (!wait) return void pressAutoPlay(autoPlayNext);
+		autoPlayWaiting = true;
+		void wait.then((came) => {
+			autoPlayWaiting = false;
+			if (came === 'in') void pressAutoPlay(autoPlayNext);
+			else if (came === 'late') notifyUnchecked();
+		});
 	}
 
 	/** Wired to <video onended>. Consults the pure decision function
@@ -4182,18 +4195,21 @@
 	 *  episode ending is no choice of the viewer's: while it waits for
 	 *  the answer, a step the viewer took that still waits stays theirs,
 	 *  and one they take since passes it over. */
-	function onVideoEnded() {
+	function onVideoEnded(waited = false) {
 		// Auto-play takes only the step the Next button and `n` take
 		// ($lib/play/step-enabled): none from a single video, nor while a
 		// switch is on its way or would refuse where it goes.
 		if (!enabledSteps.next) return;
-		// Whether it steps, and where to, is read from the settings: the
-		// end waits for them as a press does, but is no press of the
-		// viewer's, so it shows nothing busy and gives up without a word.
-		if (stepsMode === null) {
-			void settingsPress.wait()?.then((came) => came === 'in' && onVideoEnded());
-			return;
+		// Whether it steps is a setting, and where to is asked in the
+		// audio they name: before they are in, the end waits for them, for
+		// at most five seconds. It is no press of the viewer's, so it shows
+		// nothing busy and says nothing. Past the wait it goes by the value
+		// the page holds, off before any settings were read.
+		if (!waited) {
+			const wait = settingsPress.wait();
+			if (wait) return void wait.then((came) => came !== 'left' && onVideoEnded(true));
 		}
+		if (stepsMode === null) return;
 		withSteps((steps) => {
 			const decision = decideAutoPlayNext({
 				enabled: autoPlayNext,
@@ -5715,8 +5731,10 @@
 					<button
 						type="button"
 						class="ep-btn ep-toggle"
+						class:ep-btn-pending={autoPlayWaiting}
 						onclick={toggleAutoPlayNext}
 						aria-pressed={autoPlayNext}
+						aria-busy={autoPlayWaiting ? 'true' : undefined}
 						aria-label={m.play_auto_play_aria_label()}
 						title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
 					>
