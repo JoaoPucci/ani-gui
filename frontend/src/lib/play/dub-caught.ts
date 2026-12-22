@@ -90,9 +90,8 @@ export interface DubSlipCopy {
 
 /** The name the slip is announced by; a show of one video (`single`)
  *  is not called an episode. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 export function dubSlipAria(single: boolean): string {
-	return m.play_dub_slip_aria();
+	return single ? m.play_dub_slip_aria_single() : m.play_dub_slip_aria();
 }
 
 /** The copy of `slip`; `null` when hidden. A show of one video

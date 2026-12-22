@@ -22,7 +22,6 @@ import {
 /** The translated sentence for one parsed report; `single` when the
  *  download is of a show of one video, whose sentence names no
  *  episode. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 export function reportText(s: ProgressStatus, single = false): string {
 	switch (s.key) {
 		case 'already_here':
@@ -36,7 +35,7 @@ export function reportText(s: ProgressStatus, single = false): string {
 		case 'retry_ffmpeg':
 			return m.download_status_retry_ffmpeg();
 		case 'still_looking':
-			return m.download_status_still_looking();
+			return single ? m.download_status_still_looking_single() : m.download_status_still_looking();
 		case 'included': {
 			const named = includedIn(s);
 			return named ? m.download_status_included(named) : (s.path ?? '');
@@ -46,6 +45,7 @@ export function reportText(s: ProgressStatus, single = false): string {
 			return named ? m.download_status_missing_from(named) : (s.path ?? '');
 		}
 		case 'unavailable': {
+			if (single) return m.download_status_unavailable_single();
 			const episode = unavailableEpisode(s);
 			return episode ? m.download_status_unavailable({ episode }) : (s.path ?? '');
 		}

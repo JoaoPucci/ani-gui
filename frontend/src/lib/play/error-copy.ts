@@ -147,14 +147,14 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// the same on every surface. Neither a retry nor the missing-
 		// episode copy fits. A show of one video is not called an
 		// episode.
-		return ctx.single === true ? m.play_play_failure_no_dub_single() : describeError(e);
+		return describeError(e, { single: ctx.single });
 	}
 	const raw = classifierText(e);
 	// Before the episode verdict, whose text it does not contain: the
 	// episode may be there, so neither the episode nor the other audio
 	// is named.
 	if (raw.includes('not_playable_now')) {
-		return ctx.single === true ? m.play_play_failure_not_playable_now_single() : describeError(e);
+		return describeError(e, { single: ctx.single });
 	}
 	if (isEpisodeUnavailable(e)) {
 		// The show is in the catalogue; this episode has no stream in
@@ -172,15 +172,20 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// nothing playable — past searches that answered. The key's own
 		// sentence names the source's video server and the episode,
 		// which is what every surface should say, so no play-surface
-		// variant; and it must be read before the broader branches
-		// below, whose kinds this one stands for.
-		return describeError(e);
+		// variant (a show of one video reads the key's sentence that
+		// names no episode); and it must be read before the broader
+		// branches below, whose kinds this one stands for.
+		return describeError(e, { single: ctx.single });
 	}
 	if (raw.includes('no_results')) {
 		// The one deliberate per-surface difference: the detail page
 		// phrases a catalogue miss definitively (it also gates the
 		// Play CTA proactively); every other surface keeps the hedge.
-		return (ctx.noResults ?? m.play_play_failure_no_results)();
+		// A show of one video reads the hedge that names no episode.
+		if (ctx.noResults) return ctx.noResults();
+		return ctx.single === true
+			? m.play_play_failure_no_results_single()
+			: m.play_play_failure_no_results();
 	}
 	if (raw.includes('scraper')) {
 		return m.play_play_failure_scraper();
@@ -191,5 +196,5 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 	if (raw.includes('network') || raw.includes('gate_refused')) {
 		return m.play_play_failure_network();
 	}
-	return m.play_play_failure_generic();
+	return ctx.single === true ? m.play_play_failure_generic_single() : m.play_play_failure_generic();
 }

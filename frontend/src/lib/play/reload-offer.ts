@@ -123,7 +123,7 @@ export function deadEndMessage(
 				? m.play_error_stream_unavailable_in_dub()
 				: m.play_error_stream_unavailable_in_sub();
 		case 'unaired':
-			return m.detail_ep_unaired_tooltip();
+			return single ? m.detail_ep_unaired_tooltip_single() : m.detail_ep_unaired_tooltip();
 		case 'beyond-playable':
 			return episodeUnavailableCopy(otherAudio, single);
 	}
