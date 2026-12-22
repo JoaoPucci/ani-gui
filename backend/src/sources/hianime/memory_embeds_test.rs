@@ -211,17 +211,38 @@ async fn nothing_kept_of_the_show_names_nothing_and_asks_nothing() {
     assert_eq!(table.asked(), []);
 }
 
-/// The ask fails: nothing is named, and the next check within the hour
-/// does not ask again.
+/// The site answers the ask, with no rows: nothing is named, and the
+/// next check within the hour does not ask again.
 #[tokio::test]
-async fn a_failed_ask_names_nothing_and_is_not_repeated_within_the_hour() {
-    let table = site(Answer::fails(|| AniError::Network), false);
+async fn an_answer_with_no_rows_names_nothing_and_is_not_repeated_within_the_hour() {
+    let table = site(Answer::fails(|| AniError::Upstream { status: 404 }), false);
     let state = state(&table);
     listing_kept(&state).await;
     assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
     assert_eq!(rows_asked(&table), 1);
     assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
     assert_eq!(rows_asked(&table), 1);
+}
+
+/// The ask fails without an answer about the rows: the site did not
+/// answer, ran out of time, or the gate sent nothing. Nothing is named
+/// and nothing kept of it, so the next check asks again.
+#[tokio::test]
+async fn an_ask_with_no_answer_is_asked_again() {
+    let cases: [fn() -> AniError; 4] = [
+        || AniError::Network,
+        || AniError::Timeout,
+        || AniError::GateRefused,
+        || AniError::Upstream { status: 503 },
+    ];
+    for failed in cases {
+        let table = site(Answer::fails(failed), false);
+        let state = state(&table);
+        listing_kept(&state).await;
+        assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+        assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+        assert_eq!(rows_asked(&table), 2, "{:?}", failed());
+    }
 }
 
 /// A listing an earlier version kept has no episode ids: nothing can be
@@ -308,7 +329,12 @@ async fn two_checks_at_once_ask_once() {
         tokio::spawn(async move { embeds(&state, SiteAccess::Open, 1).await })
     };
     gate.asked().await;
-    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    let second = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        embeds(&state, SiteAccess::Open, 1),
+    )
+    .await;
+    assert_eq!(second, Ok(None), "the second check names nothing at once");
     gate.release();
     assert_eq!(first.await.expect("joined"), Some(vec![hd_1(), backup()]));
     assert_eq!(
@@ -357,4 +383,40 @@ async fn with_the_switch_off_nothing_is_asked_or_kept() {
     crate::cache::meta_cache_put(&off.cache_pool, &key, &body, u64::MAX).expect("kept");
     assert_eq!(embeds(&off, SiteAccess::Open, 1).await, None);
     assert_eq!(table.asked(), []);
+}
+
+/// A card's ask that runs out of time may never have left the app's own
+/// pacing: hianime's health is not told of it, as for any paced request.
+#[tokio::test]
+async fn a_paced_ask_out_of_time_leaves_hianime_up() {
+    let table = site(Answer::fails(|| AniError::Timeout), false);
+    let state = state(&table);
+    listing_kept(&state).await;
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    let health = crate::sources::health::kept(&state.cache_pool, SourceId::Hianime);
+    assert!(
+        matches!(health, crate::sources::health::Health::Up { .. }),
+        "{health:?}"
+    );
+}
+
+/// The gate refused the ask, so nothing reached the site: hianime's
+/// health is not told of it.
+#[tokio::test]
+async fn a_refused_ask_tells_hianimes_health_nothing() {
+    let table = site(Answer::fails(|| AniError::GateRefused), false);
+    let state = state(&table);
+    listing_kept(&state).await;
+    crate::sources::health::record(
+        &state.cache_pool,
+        SourceId::Hianime,
+        crate::sources::health::Outcome::Failed(crate::sources::health::Failure::InARow),
+        crate::sources::facts::now(),
+    );
+    let before = crate::sources::health::kept(&state.cache_pool, SourceId::Hianime);
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    assert_eq!(
+        crate::sources::health::kept(&state.cache_pool, SourceId::Hianime),
+        before
+    );
 }

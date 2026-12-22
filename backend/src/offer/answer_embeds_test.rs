@@ -210,3 +210,52 @@ async fn a_series_no_source_by_number_carries_holds_only_its_first_episode() {
         }]
     );
 }
+
+/// On a check again, a listing source whose own site does not answer
+/// is silent: it said nothing, so its rows are not read, and its view
+/// is drawn as any silent source's.
+#[tokio::test]
+async fn a_check_again_leaves_a_silent_listing_source_unread() {
+    let show = pokemon(Some("finished"));
+    let silent = || Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(1));
+    let fakes = with(silent().embedding(1, &named(&pokemon_rows())));
+    let got = offered(&again(), &show, &fakes).await;
+    assert_eq!(fakes[2].embedded(), []);
+    assert_eq!(got, offered(&again(), &show, &with(silent())).await);
+}
+
+/// The longer show every source asked by number says it does not
+/// carry, its listing source keeping twelve episodes and rows for the
+/// first that embed their pages.
+fn longer_kept() -> [Arc<Fake>; 3] {
+    [
+        Fake::numbered(0, Says::NotCarried).keeping(Audio::Sub, Says::NotCarried),
+        Fake::numbered(1, Says::NotCarried).keeping(Audio::Sub, Says::NotCarried),
+        Fake::listing(Says::Reach(12))
+            .keeping(Audio::Sub, Says::Reach(12))
+            .embedding(1, &named(&series_first_rows())),
+    ]
+}
+
+/// A card's offer leaves a longer show as its sources say: the first
+/// episode's rows are not read for it, and it counts all it holds.
+#[tokio::test]
+async fn a_cards_offer_counts_a_longer_show_whole() {
+    let fakes = longer_kept();
+    let mut card = page();
+    card.released.background = true;
+    let got = offered(&card, &series(Some("finished")), &fakes).await;
+    assert_eq!(got.episode_count, Some(12));
+    assert_eq!(fakes[2].embedded(), []);
+}
+
+/// The batch counts a longer show as its sources kept it, rows unread.
+#[tokio::test]
+async fn the_batch_counts_a_longer_show_whole() {
+    let state = state_switched(NOWHERE, true);
+    let fakes = longer_kept();
+    let seated: Vec<_> = fakes.iter().map(seat).collect();
+    let got = kept_count(&state, &series(Some("finished")), Audio::Sub, &seated).await;
+    assert_eq!(got, Some(12));
+    assert_eq!(fakes[2].embedded(), []);
+}
