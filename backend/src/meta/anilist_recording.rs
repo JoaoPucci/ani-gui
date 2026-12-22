@@ -9,10 +9,12 @@
 //! page of ids answers each id as that id's own page does (AniList's own
 //! answers, `tests/fixtures/tracker-map/wire/anilist-mals-*.json`), so
 //! lookups that miss together share requests through the batch's lanes:
-//! the one that opens a lane goes at once, as the single read always
-//! did, and those arriving while it is open ride the next page. A show
-//! page or a play opening a lane waits for nothing; one arriving while a
-//! lane is open waits at most the lane's window.
+//! the one that opens a lane goes as soon as the gate takes it, and
+//! those arriving while it is open ride the next page. A background
+//! lookup the gate holds for its turn waits for that turn as a single
+//! read would, and lookups arriving meanwhile join it. A show page or a
+//! play opening a lane waits for nothing; one arriving while a lane is
+//! open waits at most the lane's window.
 //!
 //! An id several media record is the one case a page cannot hand over as
 //! one node, and the batch asks it alone, as it always was asked: the

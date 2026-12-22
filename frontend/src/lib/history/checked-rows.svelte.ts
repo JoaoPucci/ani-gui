@@ -21,14 +21,14 @@
  * to wait, its probe queued, whether or not the probe has been sent
  * yet ($lib/availability/check-bound, which says what it covers); the
  * show page's lookup and the download dialogs' wait count theirs from
- * the send, and a press before then bounds the wait from the press
- * until the check is sent ($lib/history/pill-read): past either
- * the row is given up, and its card says it could not check, its
- * artwork kept, until the check lands. The show page bounds its own
- * lookup with the same class, its one row the lookup, and the download
- * dialogs of the show page and the player their wait on it
- * ($lib/download/check-wait). The card's click reads the count itself
- * and does not wait.
+ * the send. A card's pill pressed while no bound runs for its row
+ * starts one at the press, which the row's own replaces once it starts
+ * ($lib/history/pill-read): past any of them the row is given up, and
+ * its card says it could not check, its artwork kept, until the check
+ * lands. The show page bounds its own lookup with the same class, its
+ * one row the lookup, and the download dialogs of the show page and
+ * the player their wait on it ($lib/download/check-wait). The card's
+ * click reads the count itself and does not wait.
  */
 
 import { SvelteSet } from 'svelte/reactivity';
