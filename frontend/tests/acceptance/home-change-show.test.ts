@@ -643,6 +643,53 @@ describe('a card linked on Home, checked for the show it is linked to', () => {
 	}
 });
 
+describe('a card linked on Home, its check queued behind checks that never answer', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`says it could not check past the bound from the link, its probe never sent, with the switch ${on ? 'on' : 'off'}`, async () => {
+			factsSeen(`linked-queued-${on}-before`);
+			factsSeen(`linked-queued-${on}`);
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			// Every card's background check hangs, which fills the lane the
+			// linked show's probe goes in: it waits behind them, never sent.
+			// The guess's click reads no count.
+			server.use(
+				http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+					const { background } = (await request.json()) as { background?: boolean };
+					if (background !== false) await new Promise<never>(() => {});
+					return errorAnswer(500);
+				})
+			);
+			const card = () => cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('button.resume-card')!;
+			const hung = (f: PageFetch) => probeFor(BC_GUESS, JOJO_GUESS, KNOWN_ID)(f);
+			await openHome(hung, [BC_CARD, JOJO_CARD, KNOWN]);
+			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+			await settle(hung);
+			expect(probesSent(JOJO_RIGHT)).toBe(0);
+			expect(card().textContent).not.toContain(m.detail_play_unchecked());
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS + 100);
+			await until(
+				() => (card().textContent ?? '').includes(m.detail_play_unchecked()),
+				'the linked card to say it could not check'
+			);
+			expect(probesSent(JOJO_RIGHT)).toBe(0);
+		});
+	}
+});
+
 describe("a card linked on Home, its former show's episode read", () => {
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 	let bridge: FlagsBridge['aniGui'] | null = null;

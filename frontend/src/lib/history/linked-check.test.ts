@@ -73,14 +73,23 @@ describe('makeLinkedCheck', () => {
 		const h = harness();
 		const done = makeLinkedCheck(h.deps)('row', show('7', 12));
 		await flush();
-		// Drawn as the linked show, the row taken as unchecked first, the
-		// probe sent in the show's own audio.
-		expect(h.events).toEqual(['forget row', 'publish row 7 12 true', 'fetch dub', 'waiting row']);
+		// Drawn as the linked show, the row taken as unchecked first and
+		// waiting from then, the probe sent in the show's own audio.
+		expect(h.events).toEqual(['forget row', 'publish row 7 12 true', 'waiting row', 'fetch dub']);
 		expect(h.deps.fetch.mock.calls[0][2]).toBe(h.deps.signal);
 		h.answer({ episode_count: 10, episode_count_approximate: false });
 		await done;
 		expect(h.events.slice(4)).toEqual(['publish row 7 10 false', 'checked row 7']);
 		expect(h.deps.fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('starts the row waiting before its probe is sent, its probe queued behind others', async () => {
+		const h = harness();
+		// A probe held in the limiter behind other cards' checks: never sent.
+		h.deps.fetch.mockImplementationOnce(() => new Promise<Answer>(() => {}));
+		void makeLinkedCheck(h.deps)('row', show('7', 12));
+		await flush();
+		expect(h.events).toEqual(['forget row', 'publish row 7 12 true', 'waiting row']);
 	});
 
 	it('checks the row at the count it drew when the probe finds none, or fails', async () => {
@@ -122,7 +131,7 @@ describe('makeLinkedCheck', () => {
 		h.deps.mode.mockRejectedValueOnce(new Error('no settings'));
 		const done = makeLinkedCheck(h.deps)('row', show('7'));
 		await flush();
-		expect(h.events[2]).toBe('fetch sub');
+		expect(h.events[3]).toBe('fetch sub');
 		h.answer(null);
 		await done;
 	});
@@ -176,7 +185,7 @@ describe('makeLinkedCheck', () => {
 			try {
 				const done = makeLinkedCheck(h.deps)('row', show('7'));
 				await flush();
-				expect(h.events[2]).toBe('fetch sub');
+				expect(h.events[3]).toBe('fetch sub');
 				h.answer({ episode_count: 10 });
 				await done;
 				expect(h.events.slice(4)).toEqual(['publish row 7 10 false', 'checked row 7']);
@@ -190,7 +199,7 @@ describe('makeLinkedCheck', () => {
 			const h = harness();
 			h.deps.fetch.mockImplementationOnce(boom);
 			expect(await logs(() => makeLinkedCheck(h.deps)('row', show('1')))).toBe(1);
-			expect(h.events.slice(2)).toEqual(['checked row 1']);
+			expect(h.events.slice(2)).toEqual(['waiting row', 'checked row 1']);
 		});
 
 		it('gives the row up while its probe is out when saying it began to wait throws, and checks it once it lands', async () => {
@@ -201,7 +210,7 @@ describe('makeLinkedCheck', () => {
 				const done = makeLinkedCheck(h.deps)('row', show('1'));
 				await flush();
 				// No bound runs for a row never marked waiting: given up now.
-				expect(h.events.slice(2)).toEqual(['fetch sub', 'failed row']);
+				expect(h.events.slice(2)).toEqual(['failed row', 'fetch sub']);
 				h.answer({ episode_count: 10 });
 				await expect(done).resolves.toBeUndefined();
 				expect(h.events.slice(4)).toEqual(['publish row 1 10 false', 'checked row 1']);
@@ -213,13 +222,13 @@ describe('makeLinkedCheck', () => {
 
 		it('gives the row up when asking whether it is still linked throws', async () => {
 			const h = harness();
-			// Answered once, as the probe is sent; it throws after the probe.
+			// Answered once, as the row begins to wait; it throws after the probe.
 			h.deps.current.mockImplementationOnce(() => true).mockImplementation(boom);
 			const done = makeLinkedCheck(h.deps)('row', show('1'));
 			await flush();
 			h.answer({ episode_count: 10 });
 			expect(await logs(() => done)).toBe(1);
-			expect(h.events.slice(2)).toEqual(['fetch sub', 'waiting row', 'failed row']);
+			expect(h.events.slice(2)).toEqual(['waiting row', 'fetch sub', 'failed row']);
 		});
 
 		it('gives the row up when drawing its count or checking it throws', async () => {
