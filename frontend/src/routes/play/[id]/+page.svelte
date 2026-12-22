@@ -4169,9 +4169,11 @@
 		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() }),
 		stored: async () => (await settingsGet()).auto_play_next
 	});
+	/** The switch turns the value the settings hold: pressed before they
+	 *  are read, it waits for them as a press does, and once their read
+	 *  has failed it turns the value shown ($lib/play/settings-press). */
 	function toggleAutoPlayNext() {
-		if (!config) return;
-		void pressAutoPlay(autoPlayNext);
+		void settingsPress.run(config !== null, () => pressAutoPlay(autoPlayNext));
 	}
 
 	/** Wired to <video onended>. Consults the pure decision function
