@@ -1368,6 +1368,10 @@
 	// Cheap and effective for franchise neighbours; richer
 	// recommendations come once AniList wires up (M3+).
 	let similar = $state<KitsuAnimeRef[] | null>(null);
+	/** Settles once the settings are in or their read has failed: what
+	 *  lists other shows by the Settings default waits for it. */
+	let settingsLanded: () => void = () => {};
+	const settingsSettled = new Promise<void>((resolve) => (settingsLanded = resolve));
 
 	// Inline status banner for an action that reports something without
 	// navigating — a refused probe, a title the catalogue does not carry.
@@ -1685,10 +1689,13 @@
 					// only dead-end on the Watch click.
 					void reads
 						.keep(
-							kitsuSearch(seed, { signal: reads.signal }).then((hits) => {
+							kitsuSearch(seed, { signal: reads.signal }).then(async (hits) => {
 								const trimmed = hits.filter((h) => h.id !== d.id).slice(0, 12);
 								// A list of other shows: the Settings default, not
-								// this show's own audio.
+								// this show's own audio. Filtered only once the
+								// settings are in, or Sub once their read failed, so
+								// it draws nothing it then takes back.
+								await settingsSettled;
 								const mode: 'sub' | 'dub' = playMode(config);
 								return filterAvailable(trimmed, mode, { signal: reads.signal });
 							})
@@ -1734,6 +1741,7 @@
 							e
 						))
 				)
+				.finally(() => settingsLanded())
 				.then(warmOnceAudioKnown)
 		);
 	});
