@@ -1285,11 +1285,13 @@ async fn an_address_on_another_sites_host_is_not_asked() {
     assert!(m.transport().asked().is_empty());
 }
 
-/// A stream a site served by number names the host whose page it was
-/// read from, a mirror's or another site's a redirect landed on, and
-/// no server: no listing named one.
+/// A stream a site served by number names no server, since no listing
+/// named one, and no host when its page was the site's own, a mirror's
+/// included: only the host of another site's page a redirect landed
+/// on. What is the site's own is the client's to say ([`DirectClient::own`]),
+/// so the code that shows the origin knows no site's hosts.
 #[tokio::test]
-async fn a_stream_names_the_host_of_its_page_and_no_server() {
+async fn a_stream_names_no_server_and_only_another_sites_host() {
     let master = "https://cdn.example/bebop/master.m3u8";
     let host_of = |stream: crate::scraper::provider::ResolvedStream| {
         assert_eq!(stream.read_from.server, None);
@@ -1306,7 +1308,15 @@ async fn a_stream_names_the_host_of_its_page_and_no_server() {
         .await
         .expect("answered")
         .expect("served");
-    assert_eq!(host_of(stream).as_deref(), Some("megaplay.buzz"));
+    assert_eq!(host_of(stream), None);
+    // The same read cut at a time, as a source's play asks it.
+    let by = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let stream = own
+        .resolve_staged_by(MAL, 1, "sub", crate::scraper::hls::MASTER, by)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream), None);
 
     let mirror = "https://megaplay-1.buzz/stream/mal/1/1/sub";
     let mirrored = megaplay_client(
@@ -1324,7 +1334,7 @@ async fn a_stream_names_the_host_of_its_page_and_no_server() {
         .await
         .expect("answered")
         .expect("served");
-    assert_eq!(host_of(stream).as_deref(), Some("megaplay-1.buzz"));
+    assert_eq!(host_of(stream), None);
 
     let landed = "https://megaplay.buzz/stream/s-2/41019/sub";
     let z = zokoanime_client(
