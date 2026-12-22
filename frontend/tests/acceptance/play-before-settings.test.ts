@@ -163,6 +163,7 @@ function serve(listed: { sub: number; dub: number }, settings: 'dub' | 'fails', 
 		http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>(null)),
+		http.put(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 204 })),
 		http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 })),
 		http.post(`${API_BASE}/api/play/syncplay`, () => new HttpResponse(null, { status: 202 }))
 	);
@@ -355,6 +356,60 @@ describe('player — an episode that ends before the settings arrive', () => {
 		answer();
 		await fetches.settled('the settings to land');
 		expect(plays()).toEqual([]);
+	});
+});
+
+describe('player — Auto-play pressed before the settings arrive', () => {
+	// The switch turns the value the settings hold. Pressed before they
+	// are read, it did nothing at all, and for good when they never came.
+	// It waits for them as a press does, then turns what they hold, or
+	// gives up and says so. Once their read has failed it turns at once,
+	// and its save says whether it held.
+	const autoPlay = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_auto_play_aria_label()}"]`
+		);
+	const on = () => autoPlay()?.getAttribute('aria-pressed') === 'true';
+	const saved = () =>
+		fetches.sent
+			.filter((f) => f.method === 'PUT' && f.path === '/api/settings')
+			.map((f) => f.body.auto_play_next);
+
+	it('waits, busy, and turns what they hold once they are in', async () => {
+		await open();
+		autoPlay()!.click();
+		await until(() => busy(), 'the busy look');
+		expect(on()).toBe(false);
+		answer();
+		await until(() => saved().length > 0, 'the save');
+		expect(saved()).toEqual([true]);
+		expect(on()).toBe(true);
+		expect(gaveUp()).toBe(false);
+	});
+
+	it('gives up after five seconds, and settings that come later do not turn it', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		await open();
+		autoPlay()!.click();
+		await until(() => busy(), 'the busy look');
+		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+		expect(gaveUp()).toBe(true);
+		answer();
+		await fetches.settled('the settings to land');
+		expect(on()).toBe(false);
+		expect(saved()).toEqual([]);
+	});
+
+	it('turns at once once their read has failed, and says when its save cannot hold', async () => {
+		await open(undefined, 'fails');
+		answer();
+		await fetches.settled('the settings read to fail');
+		autoPlay()!.click();
+		await until(
+			() => toastStore.items.some((t) => t.message === m.play_auto_play_save_error()),
+			'the notice that it did not save'
+		);
+		expect(on()).toBe(false);
 	});
 });
 
