@@ -227,5 +227,6 @@
 	"ep_held_tooltip": "Indisponível no momento. Clique para verificar de novo.",
 	"ep_held_still": "O episódio {episode} continua indisponível. Tente de novo mais tarde.",
 	"ep_held_still_range": "Os episódios {range} continuam indisponíveis. Tente de novo mais tarde.",
+	"ep_held_still_single": "Indisponível no momento",
 	"ep_joined_tooltip": "Episódios {range} em um só vídeo"
 }

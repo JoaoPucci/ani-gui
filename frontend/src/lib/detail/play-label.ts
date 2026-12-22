@@ -45,6 +45,21 @@ export function isSingleVideo(
 	return false;
 }
 
+/** {@link isSingleVideo} of a show as Kitsu describes it; `false` for
+ *  no show. */
+export function singleOf(
+	show:
+		| {
+				subtype?: string | null;
+				episode_count?: number | null;
+				status?: string | null;
+		  }
+		| null
+		| undefined
+): boolean {
+	return isSingleVideo(show?.subtype, show?.episode_count, show?.status);
+}
+
 /**
  * State returned by {@link computePlayLabel}. The kinds map to:
  *

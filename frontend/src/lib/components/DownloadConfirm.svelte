@@ -31,6 +31,8 @@
 	interface Props {
 		open: boolean;
 		args: DownloadArgs | null;
+		/** The show is one video: a failed download names no episode. */
+		single?: boolean;
 		defaultDir: string;
 		/** The last episode the page offers ($lib/download/download-top),
 		 *  which overrides args.episode_count for "All" and Range's upper
@@ -101,6 +103,7 @@
 	let {
 		open = $bindable(),
 		args,
+		single = false,
 		defaultDir,
 		availableEpisodes = null,
 		showThisEpisode = true,
@@ -401,6 +404,7 @@
 				...args,
 				mode: downloadAudio,
 				otherAudio,
+				single,
 				episode,
 				download_dir: dir,
 				destDir: dir

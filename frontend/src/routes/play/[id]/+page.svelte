@@ -150,6 +150,7 @@
 	import {
 		PLAYED,
 		SKIPPED,
+		dubNoneCopy,
 		failedSwitchShows,
 		subtitlesFollow,
 		type SwitchAsk,
@@ -1816,7 +1817,10 @@
 		letGo: () => (switchBusy = false),
 		tellFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
 		tellStillGated: () =>
-			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, episode) }),
+			toastStore.push({
+				kind: 'info',
+				message: stillHeldNotice(sourcesOn, episode, null, singleVideo)
+			}),
 		writeBack: applyCapGateRefresh
 	});
 	const capGate = createCapGateProbe({
@@ -3550,7 +3554,7 @@
 	/** A play's failure worded without the other audio's answer, for a
 	 *  switch that threw, or whose lookup for that answer did. */
 	function wordFailure(e: unknown): string {
-		return describePlayFailure(e, { otherAudio: null });
+		return describePlayFailure(e, { otherAudio: null, single: singleVideo });
 	}
 
 	async function switchEpisode(
@@ -3671,7 +3675,12 @@
 			// the other audio to its copy throws.
 			(e) =>
 				wordedOrPlain(
-					() => describePlayFailureFromCache(e, { kitsuId: owner.showId, mode, episode: targetEp }),
+					() =>
+						describePlayFailureFromCache(
+							e,
+							{ kitsuId: owner.showId, mode, episode: targetEp },
+							{ single: singleVideo }
+						),
 					() => wordFailure(e)
 				)
 		);
@@ -4494,8 +4503,9 @@
 			// Body text is shaped by describeExternalLaunchFailure so the
 			// spawn case names the binary and the resolve-step branches
 			// reuse describePlayFailure copy.
-			word: async (e) => describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch)),
-			plain: (e) => describeExternalLaunchFailure(e, null),
+			word: async (e) =>
+				describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch), singleVideo),
+			plain: (e) => describeExternalLaunchFailure(e, null, singleVideo),
 			// Success surfaces as a bottom-right toast (4s auto-dismiss
 			// owned by the toast store), naming the player from
 			// the settings, as `kind` reads them. The window really opened, so the
@@ -4573,8 +4583,9 @@
 						caption: storedCaption(id)
 					})
 				),
-			word: async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch)),
-			plain: (e) => describeSyncplayLaunchFailure(e, null),
+			word: async (e) =>
+				describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch), singleVideo),
+			plain: (e) => describeSyncplayLaunchFailure(e, null, singleVideo),
 			played: () =>
 				toastStore.push(
 					syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo, range })
@@ -4850,7 +4861,7 @@
 					     refused, so the overlay says why and sends the viewer
 					     to the show's page, where the audio switch is. -->
 					<p class="player-error-body">
-						{deadEndMessage(reloadEnd, playingAudio, deadEndOtherAudio)}
+						{deadEndMessage(reloadEnd, playingAudio, deadEndOtherAudio, singleVideo)}
 					</p>
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query -->
 					<a
@@ -5531,7 +5542,7 @@
 	<p class="load-tip-said" role="status">{loadTipSaid}</p>
 	<!-- The audio note's words, said from a region there before the note
 	     is: a note created with its words in it is not reliably read. -->
-	<p class="dub-slip-said" role="status">{dubSlipUp ? dubSlipSaid(dubSlip) : ''}</p>
+	<p class="dub-slip-said" role="status">{dubSlipUp ? dubSlipSaid(dubSlip, singleVideo) : ''}</p>
 
 	<div class="watch-column">
 		{#if playLink.slip !== 'none'}
@@ -5554,6 +5565,7 @@
 			<DubSlip
 				slip={dubSlip}
 				waiting={switchBusy}
+				single={singleVideo}
 				onlook={() => void onLookForDub()}
 				onhide={() => (dubSlip = dubSlipDismissed(dubSlip))}
 			/>
@@ -6400,8 +6412,8 @@
 	<!-- Not a failure: what is so, and the one way on. The dub stays the
 	     choice for the next episode ($lib/play/no-dub). -->
 	<ErrorOverlay
-		headline={m.play_dub_none_headline()}
-		body={m.play_dub_none_body()}
+		headline={dubNoneCopy(singleVideo).headline}
+		body={dubNoneCopy(singleVideo).body}
 		onDismiss={() => (noDubOffer = null)}
 		pickLabel={m.play_dub_none_watch_subbed()}
 		onPick={() => {
@@ -6452,6 +6464,7 @@
 <DownloadConfirm
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
+	single={singleVideo}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadLast}
 	thisRange={downloadPlaying.range}

@@ -183,5 +183,6 @@
 	"ep_held_tooltip": "Can't be played right now. Click to check again.",
 	"ep_held_still": "Episode {episode} still can't be played. Try again later.",
 	"ep_held_still_range": "Episodes {range} still can't be played. Try again later.",
+	"ep_held_still_single": "Can't be played right now",
 	"ep_joined_tooltip": "Episodes {range} in one video"
 }

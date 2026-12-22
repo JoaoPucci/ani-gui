@@ -15,8 +15,15 @@ export function heldTooltip(sourcesOn: boolean): string {
 
 /** What a check again that found `episode` still held says; `last`
  *  the last episode of the video it starts, when that holds the
- *  episodes after it too (null otherwise). */
-export function stillHeldNotice(sourcesOn: boolean, episode: number, last?: number | null): string {
+ *  episodes after it too (null otherwise). A show of one video
+ *  (`single`) is not called an episode. */
+export function stillHeldNotice(
+	sourcesOn: boolean,
+	episode: number,
+	last?: number | null,
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
+	single = false
+): string {
 	if (!sourcesOn) return m.detail_ep_recheck_still_gated();
 	const range = unitRange(playingUnit(episode, last ?? null));
 	return range

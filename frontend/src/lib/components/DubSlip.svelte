@@ -27,10 +27,13 @@
 	let {
 		slip,
 		waiting = false,
+		single = false,
 		onlook,
 		onhide
 	}: {
 		slip: Exclude<DubSlip, 'hidden'>;
+		/** The show is one video: the slip names no episode. */
+		single?: boolean;
 		/** Another action holds the page (a switch to another episode):
 		 *  the look waits with the rest. */
 		waiting?: boolean;
@@ -39,7 +42,7 @@
 		onhide: () => void;
 	} = $props();
 
-	const copy = $derived(dubSlipCopy(slip));
+	const copy = $derived(dubSlipCopy(slip, single));
 	const looking = $derived(slip === 'looking');
 
 	let slipEl = $state<HTMLElement | null>(null);

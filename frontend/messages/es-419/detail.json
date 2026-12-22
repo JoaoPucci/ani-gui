@@ -219,5 +219,6 @@
 	"ep_held_tooltip": "No disponible por ahora. Haz clic para volver a revisar.",
 	"ep_held_still": "El episodio {episode} sigue sin estar disponible. Intenta más tarde.",
 	"ep_held_still_range": "Los episodios {range} siguen sin estar disponibles. Intenta más tarde.",
+	"ep_held_still_single": "No disponible por ahora",
 	"ep_joined_tooltip": "Episodios {range} en un solo video"
 }
