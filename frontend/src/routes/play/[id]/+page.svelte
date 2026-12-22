@@ -263,6 +263,7 @@
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
 	import { createSettingsPress } from '$lib/play/settings-press';
 	import { createAutoPlayWait } from '$lib/play/auto-play-wait';
+	import { createAutoPlaySave } from '$lib/play/auto-play-save';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
@@ -3339,22 +3340,17 @@
 	function turnAutoPlayNext() {
 		const next = !autoPlayNext;
 		autoPlayNext = next;
-		// Persist failure doesn't undo the local toggle — the user asked
-		// for it now, and the next play action still runs the updated
-		// decision. The settings file will be re-attempted on the next
-		// change.
-		if (config) {
-			const merged: Config = { ...config, auto_play_next: next };
-			config = merged;
-			void settingsPut(merged).catch(() => {});
-			return;
-		}
-		// The settings could not be read: the turn is saved over them as
-		// read again, when they can be.
-		void settingsGet()
-			.then((stored) => settingsPut({ ...stored, auto_play_next: next }))
-			.catch(() => {});
+		if (config) config = { ...config, auto_play_next: next };
+		void saveAutoPlay(next);
 	}
+	/** The switch's saves, in turn, over the settings the page holds or,
+	 *  when it could not read them, over them read again
+	 *  ($lib/play/auto-play-save). */
+	const saveAutoPlay = createAutoPlaySave({
+		base: () => config,
+		read: () => settingsGet(),
+		write: (c) => settingsPut(c)
+	});
 
 	/** Wired to <video onended>. Whether auto-play steps is a setting:
 	 *  before they are in, the end waits for them, and for a press of
