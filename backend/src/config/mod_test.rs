@@ -313,6 +313,19 @@ fn write_config_is_atomic_via_temp_rename() {
     assert!(!sidecar.exists(), "atomic-rename leaves no .new behind");
 }
 
+// Defaults stand for a file that is not there, and only for that. The
+// app takes what it is given for the viewer's own settings, and its next
+// save writes them out whole.
+#[cfg(unix)]
+#[test]
+fn read_config_rejects_a_file_it_cannot_look_for() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let not_a_folder = dir.path().join("ani-gui");
+    std::fs::write(&not_a_folder, "").expect("write");
+    let r = read_config(&not_a_folder.join("config.toml"));
+    assert!(matches!(r, Err(AniError::Io)), "got {r:?}");
+}
+
 #[test]
 fn read_config_rejects_non_toml_body() {
     let dir = tempfile::tempdir().unwrap();

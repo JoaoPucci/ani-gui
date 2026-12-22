@@ -17,9 +17,10 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
-import { homeHandlers, kitsuRef } from './home-handlers';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
 import { watchPageFetches, type PageFetch } from './page-fetches';
+import { forgetNavigationListeners, startNavigation } from './navigation';
 import { cardLines } from '../../src/test/link-rules-fake';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import type { CardLineRow } from '../../src/lib/api';
@@ -48,6 +49,7 @@ import type {
 	AiringStatus,
 	AvailabilityResponse,
 	CardLine,
+	Config,
 	KitsuAnimeRef,
 	LinkCandidate,
 	LinkOutcome,
@@ -165,6 +167,7 @@ function serve() {
 
 beforeEach(() => {
 	vi.mocked(goto).mockClear();
+	forgetNavigationListeners();
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	FakeEventSource.instances.length = 0;
@@ -395,6 +398,29 @@ describe("a guessed Continue card's pill", () => {
 		await until(() => backend.linkCalls.length > linked, 'the second link');
 		await settle();
 		expect(storedAudio(JOJO_RIGHT)).toBe('dub');
+	});
+
+	it('carries the card’s own audio before the settings have arrived', async () => {
+		rememberAudio(BC_GUESS, 'dub');
+		let answer!: () => void;
+		const opened = new Promise<void>((resolve) => (answer = resolve));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await opened;
+				return HttpResponse.json<Config>(appConfig());
+			})
+		);
+		await openHome((f) => f.path === '/api/settings');
+		pill(BC_CARD)!.click();
+		await until(() => dialog()?.open === true, 'the picker');
+		await pickAndLink(BC_RIGHT_TITLE);
+		await until(
+			() => toastWith(m.detail_link_done_toast({ title: BC_RIGHT_TITLE })) !== undefined,
+			'the notice'
+		);
+		expect(storedAudio(BC_RIGHT)).toBe('dub');
+		answer();
+		await settle();
 	});
 
 	it('links only the JoJo card, and the 2012 row comes out as a card of its own', async () => {
@@ -922,6 +948,19 @@ describe('a card whose guessed play wrote a row on another listing stands for th
 			expect(pill(JOJO_PLAYED)).not.toBeNull();
 		});
 
+		it('its pill says nothing on the next page to a viewer who left meanwhile', async () => {
+			await openWithLinesHung();
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			pill(JOJO_PLAYED)!.click();
+			unmount(app!);
+			app = null;
+			// Checked while a notice would still be up, whenever it came.
+			for (let s = 0; s < 20; s++) {
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+			}
+		});
+
 		it('its resume still plays once the wait is over', async () => {
 			await openWithLinesHung();
 			const streams = FakeEventSource.instances.length;
@@ -1194,6 +1233,53 @@ describe('a link that answers after the user left Home', () => {
 		await until(() => backend.linkCalls.length === 1, 'the link');
 		await until(() => showLine(BC_CARD).includes(BC_RIGHT_TITLE), 'the card as the series');
 		expect(toastWith(m.detail_link_done_toast({ title: BC_RIGHT_TITLE }))).toBeDefined();
+	});
+});
+
+describe('a pill whose card is still being checked when the viewer leaves Home', () => {
+	// The check never answers a viewer who left, and its wait still
+	// ends: nobody on the next page asked about the card.
+	const isCheck = (f: PageFetch) => f.path === '/api/history';
+
+	async function clickWithCheckHeld() {
+		await openHome();
+		const before = fetches.sent.filter(isCheck).length;
+		server.use(
+			http.get(`${API_BASE}/api/history`, async ({ request }) => {
+				await new Promise<void>((resolve) =>
+					request.signal.addEventListener('abort', () => resolve())
+				);
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		pill(BC_CARD)!.click();
+		await until(() => fetches.sent.filter(isCheck).length > before, "the card's check");
+	}
+
+	it('says nothing on the page they went to', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		await clickWithCheckHeld();
+		unmount(app!);
+		app = null;
+		for (let s = 0; s < 8; s++) {
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+		}
+	});
+
+	it('says nothing once they have followed a link away, Home still on screen', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		await clickWithCheckHeld();
+		startNavigation();
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+	});
+
+	it('says so to a viewer still on Home', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		await clickWithCheckHeld();
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(toastWith(m.home_link_check_failed())).toBeDefined();
 	});
 });
 

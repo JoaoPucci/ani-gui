@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import type { KitsuAnimeRef } from '$lib/api';
-import { buildDownloadArgs } from './build-args';
+import { buildDownloadArgs, withPageChoice } from './build-args';
 
 // The detail page was conflating Kitsu's
 // announced total with the provider's currently-released count when
@@ -91,5 +92,39 @@ describe('buildDownloadArgs', () => {
 		expect(args.year).toBe(2026);
 		expect(args.alt_titles).toEqual(['Some Show JP']);
 		expect(args.kitsu_id).toBe('k1');
+	});
+});
+
+describe('withPageChoice', () => {
+	const built = () =>
+		buildDownloadArgs({
+			detail: refWithCount(12),
+			episode: 1,
+			mode: 'sub',
+			quality: 'best',
+			kitsuId: 'k1'
+		});
+
+	it('keeps the same args when the page reads what they hold', () => {
+		const args = built();
+		expect(withPageChoice(args, 'sub', 'best')).toBe(args);
+	});
+
+	it("takes the page's audio and quality, and keeps the rest", () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom<'sub' | 'dub'>('sub', 'dub'),
+				fc.constantFrom('best', '1080', '720', '480'),
+				(mode, quality) => {
+					const args = built();
+					const next = withPageChoice(args, mode, quality);
+					expect(next).toEqual({ ...args, mode, quality });
+					expect(next === args).toBe(mode === 'sub' && quality === 'best');
+					// The args handed in are never changed.
+					expect(args.mode).toBe('sub');
+					expect(args.quality).toBe('best');
+				}
+			)
+		);
 	});
 });

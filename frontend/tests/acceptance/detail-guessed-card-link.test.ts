@@ -17,7 +17,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
-import { homeHandlers, kitsuRef } from './home-handlers';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { watchPageFetches, type PageFetch } from './page-fetches';
 import { groupMembers } from '../../src/test/link-rules-fake';
 import type { LinkGroupRequest } from '../../src/lib/api';
@@ -53,6 +53,8 @@ import { savePosition } from '../../src/lib/play/watch-position';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
+	Config,
+	CreateSessionResponse,
 	HistoryEntry,
 	HistoryNumber,
 	HistoryRowByKitsu,
@@ -60,7 +62,7 @@ import type {
 	LinkOutcome,
 	SkipInterval
 } from '../../src/lib/api';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, sessionAnswer } from '../answers';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -588,6 +590,60 @@ describe('Change, before the page has what Play reads', () => {
 		return target.querySelector('dialog')!.textContent ?? '';
 	}
 
+	it('waits for a row that is put right only once the settings are in', async () => {
+		// An earlier version numbered the recap at 12.5 as 24.5. The source
+		// counts nothing, so the page resolves the episode to put the row
+		// right, in the audio the settings name.
+		delete g.EventSource;
+		rows = [
+			{ ep_no: '5', id: CARD, title: TITLE },
+			{ ep_no: '24.5', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
+		let answer!: () => void;
+		const held = new Promise<void>((r) => (answer = r));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await held;
+				return HttpResponse.json<Config>(appConfig('sub'));
+			}),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: null,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			),
+			http.post(`${API_BASE}/api/play`, () => {
+				rows = rows.map((r) => (r.ep_no === '24.5' ? { ...r, ep_no: '12.5' } : r));
+				return HttpResponse.json<CreateSessionResponse>(
+					sessionAnswer({
+						session_id: 'session-1',
+						media_url: `${API_BASE}/s/session-1/master.m3u8`,
+						media_kind: 'hls',
+						episode: '24.5'
+					})
+				);
+			})
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await settle((f) => f.path === '/api/settings');
+		await pressChange();
+		await settle((f) => f.path === '/api/settings');
+		expect(target.querySelector('dialog')).toBeNull();
+		// Busy all that time: the page is under its loading overlay.
+		expect(target.querySelector('[role="status"].backdrop')).not.toBeNull();
+		expect(button(m.detail_link_change())!.disabled).toBe(true);
+		answer();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		expect(target.querySelector('dialog')!.textContent).toContain(
+			m.detail_link_dialog_body({ episode: '13', title: TITLE })
+		);
+	});
+
 	it('waits for the source’s answer', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
@@ -796,6 +852,37 @@ describe('a show page on screen when a link answers elsewhere', () => {
 });
 
 describe('the audio a correction from the show page carries', () => {
+	it('is the shown show’s own before the settings have arrived', async () => {
+		rememberAudio(GUESS, 'dub');
+		let answer!: () => void;
+		const opened = new Promise<void>((resolve) => (answer = resolve));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await opened;
+				return HttpResponse.json<Config>(appConfig());
+			})
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await pressChange();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const row = () =>
+			Array.from(target.querySelectorAll('dialog li button')).find((b) =>
+				/^Black Clover\s+2017\b/.test((b.textContent ?? '').trim())
+			) as HTMLButtonElement | undefined;
+		await until(() => row() !== undefined, 'the right show among the candidates');
+		row()!.click();
+		await until(
+			() => button(m.detail_link_confirm_button())?.disabled === false,
+			'the Link button'
+		);
+		button(m.detail_link_confirm_button())!.click();
+		await until(() => linkCalls.length === 1, 'the link');
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the page of the right show');
+		expect(storedAudio(RIGHT)).toBe('dub');
+		answer();
+	});
+
 	it('is the shown show’s, even when the link answers on another show’s page', async () => {
 		rememberAudio(GUESS, 'dub');
 		rememberAudio('777', 'sub');

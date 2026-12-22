@@ -10,14 +10,19 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { startDownload } from '$lib/download/start';
+	import { startPress } from '$lib/download/start-press';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { defaultRangeOnEnter } from '$lib/download/default-range';
+	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
+	import { folderFill } from '$lib/download/folder-fill';
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { settleOnThrow } from '$lib/settle-on-throw';
+	import type { SettingsWait } from '$lib/play/settings-press';
 
 	interface Props {
 		open: boolean;
@@ -33,8 +38,17 @@
 		 *  passes true (the playing episode is the obvious default);
 		 *  the detail page passes false — there's no current episode
 		 *  there, so Range with equal start/end covers the single-ep
-		 *  case. When false, default mode is "range". */
+		 *  case. When false it opens on All, or on Range while no
+		 *  count is known. */
 		showThisEpisode?: boolean;
+		/** What a press of Start download waits for, null when nothing is
+		 *  out ($lib/download/start-wait). `counted` says the press goes by
+		 *  the listing. `args` and `availableEpisodes` are read once it is
+		 *  in. */
+		waitToStart?: (counted: boolean) => Promise<SettingsWait> | null;
+		/** What takes focus as the dialog closes when what opened it is no
+		 *  longer on the page. */
+		returnFocus?: () => HTMLElement | null;
 		onClose: () => void;
 	}
 	let {
@@ -43,6 +57,8 @@
 		defaultDir,
 		availableEpisodes = null,
 		showThisEpisode = true,
+		waitToStart,
+		returnFocus,
 		onClose
 	}: Props = $props();
 
@@ -60,48 +76,101 @@
 	const RANGE_FALLBACK_CAP = 10;
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
 
+	// The episode the dialog opened from.
+	const clickedEp = $derived.by(() => {
+		const episode = args ? Number.parseInt(args.episode, 10) : 1;
+		return Number.isFinite(episode) && episode > 0 ? episode : 1;
+	});
+
 	let dir = $state('');
-	let busy = $state(false);
+	// Start download was pressed, and waits (`waitToStart`).
+	let starting = $state(false);
+	// The last press could not be answered: the settings, or the count All
+	// goes by, had not come.
+	let unchecked = $state(false);
 	// Mode picker — three explicit choices instead of asking the user
 	// to derive "I want all episodes" from typing 1..N into From/To.
 	// "this" defaults to args.episode (the episode the user clicked
 	// from); "range" surfaces From/To inputs; "all" expands 1..episode_count.
-	type Mode = 'this' | 'all' | 'range';
-	let mode = $state<Mode>('this');
+	let mode = $state<EpisodeMode>('this');
 	let startEp = $state(1);
 	let endEp = $state(1);
+	// What the viewer pressed ($lib/download/episode-choice), and whether
+	// the range in the inputs is one they typed.
+	const choice = episodeChoice();
+	let rangeTyped = false;
+	function press(pressed: EpisodeMode) {
+		if (!choice.press(pressed, maxEpisode)) return;
+		// Entering Range from another mode: seed with a useful default so
+		// the user doesn't land on clicked-ep..clicked-ep (e.g. 13..13 on
+		// the last episode of a 13-episode show). Pressed again while
+		// already in Range, the inputs keep what they hold.
+		if (pressed === 'range' && mode !== 'range') fillRange();
+		// Another choice gives up a range typed before it.
+		if (pressed !== 'range') rangeTyped = false;
+		mode = pressed;
+	}
+	function fillRange() {
+		const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
+		startEp = r.start;
+		endEp = r.end;
+		rangeTyped = false;
+	}
 
+	// The folder the dialog holds ($lib/download/folder-fill), on its own:
+	// the page can hand the default after the dialog opened, and that
+	// moves no choice of episodes.
+	const fillFolder = folderFill();
+	$effect(() => {
+		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
+		dir = untrack(() => fillFolder(isOpen, handed, dir));
+	});
+	// What it opens on, made again when a count comes or goes.
+	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode }));
 	$effect(() => {
 		if (open) {
-			dir = args?.download_dir && args.download_dir.length > 0 ? args.download_dir : defaultDir;
-			busy = false;
 			// IMPORTANT: never *read* a piece of $state inside this
 			// effect after writing to it elsewhere — any read makes it
 			// a reactive dep, and the user clicking Range/All would
 			// immediately retrigger this effect and snap state back to
 			// the modal-open defaults (i.e. the picker locks on This).
-			// Compute every initial value into a local before writing.
-			const initial = args ? Number.parseInt(args.episode, 10) : 1;
-			const clickedEp = Number.isFinite(initial) && initial > 0 ? initial : 1;
-			// On /play: This is the obvious default (current ep). On the
-			// detail page where This is hidden, prefer All when we know
-			// the count (most common intent — grab the season); fall
-			// back to Range when count is unknown.
-			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
-			let initStart = clickedEp;
-			let initEnd = clickedEp;
-			if (desiredMode === 'range') {
-				// Starting directly in Range (detail page, count unknown):
-				// seed with 1..rangeMax so the user lands on a useful
-				// default rather than clicked-ep..clicked-ep.
-				const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-				initStart = r.start;
-				initEnd = r.end;
-			}
-			startEp = initStart;
-			endEp = initEnd;
+			// Compute every initial value into a local before writing. The
+			// audio and quality of `args` are not among them: settings that
+			// land late change those, and that alone moves no choice made
+			// here.
+			const openedFrom = clickedEp;
+			const desiredMode = openingMode;
+			// Nor does a count take the viewer out of a Range they pressed or
+			// typed in.
+			if (choice.keepsRange(rangeTyped)) return;
+			startEp = openedFrom;
+			endEp = openedFrom;
 			mode = desiredMode;
+			// Starting directly in Range (detail page, count unknown):
+			// seed with 1..rangeMax so the user lands on a useful
+			// default rather than clicked-ep..clicked-ep.
+			if (desiredMode === 'range') untrack(fillRange);
+		} else {
+			choice.closed();
+			rangeTyped = false;
+			untrack(startNow.drop);
 		}
+	});
+	// A range left as the dialog filled it goes by the count there is now.
+	$effect(() => {
+		void maxEpisode;
+		untrack(() => {
+			if (open && mode === 'range' && !rangeTyped) fillRange();
+		});
+	});
+
+	// The modal hands focus back to what opened it as it goes; what was
+	// drawn anew meanwhile left it on nothing.
+	let wasOpen = false;
+	$effect(() => {
+		const closed = wasOpen && !open;
+		wasOpen = open;
+		if (closed && document.activeElement === document.body) returnFocus?.()?.focus();
 	});
 
 	const episodeArg = $derived.by(() => {
@@ -151,24 +220,37 @@
 		if (picked) dir = picked;
 	}
 
+	// A press of Start download, and what it waits for.
+	const startNow = startPress({
+		choice: () => ({
+			mode,
+			episode: episodeArg,
+			typed: rangeTyped,
+			maxEpisode,
+			refused: rangeError !== null
+		}),
+		wait: (counted) => waitToStart?.(counted) ?? null,
+		hold: (busy) => (starting = busy),
+		unchecked: (say) => (unchecked = say),
+		start: (episode) => {
+			if (!args) return;
+			// The episode is either "5" or "5-12" — the backend accepts
+			// both and loops a range sequentially.
+			startDownload({ ...args, episode, download_dir: dir, destDir: dir });
+			open = false;
+			onClose();
+		}
+	});
+
 	function close() {
-		if (busy) return;
+		startNow.drop();
 		open = false;
 		onClose();
 	}
 
 	function confirm() {
 		if (!args || !dir.trim()) return;
-		// Build the episode arg as either "5" or "5-12" — the backend
-		// accepts both and loops a range sequentially.
-		startDownload({
-			...args,
-			episode: episodeArg,
-			download_dir: dir,
-			destDir: dir
-		});
-		open = false;
-		onClose();
+		return settleOnThrow('download: Start download could not go on', startNow.press, startNow.drop);
 	}
 </script>
 
@@ -214,7 +296,8 @@
 				<h2 id="dl-confirm-title" class="dl-title">{args.title}</h2>
 			</header>
 
-			<div class="dl-body">
+			<!-- Held as it was pressed while Start download waits. -->
+			<div class="dl-body" inert={starting}>
 				<span class="dl-label">{m.download_label_episodes()}</span>
 				<!-- Order varies by surface: /play has a clear "current"
 				     episode so This → Range → All keeps the obvious
@@ -229,7 +312,7 @@
 							class="dl-mode-btn"
 							class:active={mode === 'this'}
 							aria-pressed={mode === 'this'}
-							onclick={() => (mode = 'this')}
+							onclick={() => press('this')}
 						>
 							{m.download_mode_this_episode()}
 							<span class="dl-mode-num">{args.episode}</span>
@@ -239,20 +322,7 @@
 							class="dl-mode-btn"
 							class:active={mode === 'range'}
 							aria-pressed={mode === 'range'}
-							onclick={() => {
-								// Entering Range from another mode: seed with a
-								// useful default so the user doesn't land on
-								// clicked-ep..clicked-ep (e.g. 13..13 on the
-								// last episode of a 13-episode show). Re-clicks
-								// while already in Range are a no-op for the
-								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') {
-									const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-									startEp = r.start;
-									endEp = r.end;
-								}
-								mode = 'range';
-							}}
+							onclick={() => press('range')}
 						>
 							{m.download_mode_range()}
 						</button>
@@ -268,7 +338,7 @@
 								class:dl-mode-btn-disabled={!maxEpisode}
 								aria-pressed={mode === 'all'}
 								aria-disabled={!maxEpisode}
-								onclick={() => maxEpisode && (mode = 'all')}
+								onclick={() => press('all')}
 							>
 								{m.download_mode_all()}
 								{#if maxEpisode}
@@ -294,7 +364,7 @@
 								class:dl-mode-btn-disabled={!maxEpisode}
 								aria-pressed={mode === 'all'}
 								aria-disabled={!maxEpisode}
-								onclick={() => maxEpisode && (mode = 'all')}
+								onclick={() => press('all')}
 							>
 								{m.download_mode_all()}
 								{#if maxEpisode}
@@ -312,20 +382,7 @@
 							class="dl-mode-btn"
 							class:active={mode === 'range'}
 							aria-pressed={mode === 'range'}
-							onclick={() => {
-								// Entering Range from another mode: seed with a
-								// useful default so the user doesn't land on
-								// clicked-ep..clicked-ep (e.g. 13..13 on the
-								// last episode of a 13-episode show). Re-clicks
-								// while already in Range are a no-op for the
-								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') {
-									const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-									startEp = r.start;
-									endEp = r.end;
-								}
-								mode = 'range';
-							}}
+							onclick={() => press('range')}
 						>
 							{m.download_mode_range()}
 						</button>
@@ -342,6 +399,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
+							oninput={() => (rangeTyped = true)}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -353,6 +411,7 @@
 							min={Math.floor(startEp)}
 							max={rangeMax}
 							bind:value={endEp}
+							oninput={() => (rangeTyped = true)}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
@@ -433,17 +492,22 @@
 				</p>
 			</div>
 
+			{#if unchecked}
+				<p class="dl-error" role="alert">{m.detail_ep_recheck_failed()}</p>
+			{/if}
 			<footer class="dl-foot">
-				<button type="button" class="dl-btn dl-btn-quiet" onclick={close} disabled={busy}>
+				<button type="button" class="dl-btn dl-btn-quiet" onclick={close}>
 					{m.download_button_cancel()}
 				</button>
 				<button
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={busy || !dir.trim() || rangeError !== null}
+					disabled={!dir.trim() || rangeError !== null}
+					aria-disabled={starting ? 'true' : undefined}
+					aria-busy={starting ? 'true' : undefined}
 				>
-					{busy ? m.download_button_confirming() : m.download_button_confirm()}
+					{starting ? m.download_button_confirming() : m.download_button_confirm()}
 				</button>
 			</footer>
 		</div>
@@ -724,7 +788,8 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.dl-btn:disabled {
+	.dl-btn:disabled,
+	.dl-btn[aria-disabled='true'] {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
@@ -742,7 +807,7 @@
 		border: 1px solid var(--brand);
 		color: var(--bone-100);
 	}
-	.dl-btn-accent:hover:not(:disabled) {
+	.dl-btn-accent:hover:not(:disabled, [aria-disabled='true']) {
 		background: color-mix(in oklab, var(--brand) 80%, var(--bone-100));
 	}
 	/* A forced-colours theme (a Windows contrast theme) turns every
