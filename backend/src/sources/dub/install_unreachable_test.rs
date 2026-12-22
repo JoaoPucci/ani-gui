@@ -77,3 +77,33 @@ fn a_write_to_a_linked_record_goes_to_the_file_the_link_names() {
         );
     }
 }
+
+/// A linked record that does not parse is set aside beside the file the
+/// link names, as every write through a link goes there: not beside the
+/// link, in the app's folder, where the record it copies is not kept.
+#[test]
+fn a_linked_record_that_does_not_parse_is_set_aside_beside_the_file_the_link_names() {
+    let bad_name = format!("{FILE_NAME}.bad");
+    for case in cases::linked(FILE_NAME, b"not json") {
+        assert!(
+            matches!(
+                count_kept_drawing(&case.app, ORDER[0], || 0),
+                Count::Kept(_)
+            ),
+            "{}: counted on a new record",
+            case.name
+        );
+        assert_eq!(
+            std::fs::read(case.real.with_file_name(&bad_name)).ok(),
+            Some(b"not json".to_vec()),
+            "{}: the copy is beside the file the link names",
+            case.name
+        );
+        assert!(
+            !case.app.join(&bad_name).exists(),
+            "{}: no copy beside the link",
+            case.name
+        );
+        assert!(case.still_linked(), "{}: the link was replaced", case.name);
+    }
+}
