@@ -7173,6 +7173,9 @@
 	   it reads as a note on the chrome rather than part of it. It
 	   shortens before anything else in the row gives way. */
 	.pc-source {
+		/* Shrinks far ahead of the buttons, whose fixed size shrinks too
+		   by default. */
+		flex: 0 1000 auto;
 		min-inline-size: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
