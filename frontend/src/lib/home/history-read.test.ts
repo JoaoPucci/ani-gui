@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHistoryRead, focusOnceDrawn, retrySaid, type HistoryReadDeps } from './history-read';
+import {
+	createHistoryRead,
+	createLandingGrace,
+	focusOnceDrawn,
+	LANDING_GRACE_MS,
+	retrySaid,
+	type HistoryReadDeps
+} from './history-read';
 
 /** A read the test answers by hand. */
 function deferred<T>() {
@@ -142,5 +149,48 @@ describe('focusOnceDrawn', () => {
 	it('does nothing when the element is not there', async () => {
 		const doc = { getElementById: () => null };
 		await expect(focusOnceDrawn('row', async () => {}, doc as never)).resolves.toBeUndefined();
+	});
+});
+
+describe('the landing grace', () => {
+	it('refuses a press until a double click is over, then allows it', () => {
+		let now = 1000;
+		const grace = createLandingGrace(() => now);
+		expect(grace.allows()).toBe(true);
+		grace.landed();
+		expect(grace.allows()).toBe(false);
+		now += LANDING_GRACE_MS - 1;
+		expect(grace.allows()).toBe(false);
+		now += 1;
+		expect(grace.allows()).toBe(true);
+	});
+});
+
+describe('focusOnceDrawn, when the viewer moved on', () => {
+	it('leaves focus where the viewer put it during the read', async () => {
+		const moved: string[] = [];
+		const row = { focus: () => moved.push('row') };
+		const pressed = {} as Element;
+		const body = {} as HTMLElement;
+		const elsewhere = {} as Element;
+		const doc = (active: Element | null) => ({
+			getElementById: () => row,
+			activeElement: active,
+			body
+		});
+		await focusOnceDrawn('row', async () => {}, doc(elsewhere) as never, pressed);
+		expect(moved).toEqual([]);
+		await focusOnceDrawn('row', async () => {}, doc(pressed) as never, pressed);
+		await focusOnceDrawn('row', async () => {}, doc(body) as never, pressed);
+		await focusOnceDrawn('row', async () => {}, doc(null) as never, pressed);
+		expect(moved).toEqual(['row', 'row', 'row']);
+	});
+});
+
+describe('retrySaid, for a history that came back empty', () => {
+	it('says nothing, since there is no row to find', () => {
+		const words = { landed: () => 'loaded', failed: () => 'failed' };
+		expect(retrySaid('landed', words, true)).toBe('');
+		expect(retrySaid('failed', words, true)).toBe('failed');
 	});
 });

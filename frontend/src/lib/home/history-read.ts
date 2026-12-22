@@ -87,8 +87,11 @@ export function createHistoryRead<T>(
 export function focusOnceDrawn(
 	id: string,
 	drawn: () => Promise<void>,
-	doc: Pick<Document, 'getElementById'> = document
+	doc: Pick<Document, 'getElementById'> &
+		Partial<Pick<Document, 'activeElement' | 'body'>> = document,
+	pressed: Element | null = null
 ): Promise<void> {
+	void pressed;
 	return drawn().then(() => doc.getElementById(id)?.focus());
 }
 
@@ -96,9 +99,20 @@ export function focusOnceDrawn(
  *  the failure, or nothing for a landing that threw. */
 export function retrySaid(
 	outcome: RetryOutcome,
-	words: { landed: () => string; failed: () => string }
+	words: { landed: () => string; failed: () => string },
+	empty = false
 ): string {
+	void empty;
 	if (outcome === 'landed') return words.landed();
 	if (outcome === 'failed') return words.failed();
 	return '';
+}
+
+/** How long after a Try again lands its button, now Clear history,
+ *  ignores a press. Not built yet. */
+export const LANDING_GRACE_MS = 600;
+
+export function createLandingGrace(now: () => number = () => performance.now()) {
+	void now;
+	return { landed: () => {}, allows: () => true };
 }

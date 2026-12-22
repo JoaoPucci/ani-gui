@@ -111,6 +111,13 @@ describe('a watch history that cannot be read', () => {
 
 		readable = true;
 		retry!.click();
+		// The second click of a double click, on the button that has just
+		// become Clear history under the pointer, opens nothing.
+		await until(
+			() => retry!.textContent?.includes(m.home_clear_history_action()) ?? false,
+			'the button turned Clear history'
+		);
+		retry!.click();
 		await until(
 			() =>
 				Array.from(target.querySelectorAll('button')).some((b) =>
@@ -118,6 +125,7 @@ describe('a watch history that cannot be read', () => {
 				),
 			'the card'
 		);
+		expect(target.querySelector('[role="dialog"]')).toBeNull();
 		expect(target.textContent).not.toContain(m.home_strip_continue_failed());
 		// The landing is said, and the keyboard moves to the row itself:
 		// the button it pressed is now the row's Clear history, and a
@@ -132,9 +140,10 @@ describe('a watch history that cannot be read', () => {
 		const focused = document.activeElement as HTMLElement | null;
 		expect(focused?.getAttribute('role')).toBe('region');
 		expect(focused?.getAttribute('aria-label')).toBe(m.home_strip_continue_eyebrow());
-		focused?.click();
-		await new Promise((r) => setTimeout(r, 50));
-		expect(target.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')).toBeNull();
+		// Once a double click is over, Clear history is Clear history.
+		await new Promise((r) => setTimeout(r, 700));
+		retry!.click();
+		await until(() => target.querySelector('[role="dialog"]') !== null, 'the Clear confirm');
 	});
 
 	it('still shows nothing when the history is only empty', async () => {
