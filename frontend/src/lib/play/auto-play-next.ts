@@ -24,6 +24,10 @@ export interface AutoPlayInput {
 	handedOff?: boolean;
 	/** The player's Next takes a step ($lib/play/step-enabled); open unless said. */
 	stepOpen?: boolean;
+	/** The episode is still at its end: a viewer who sought back or
+	 *  played it again while the answer was out is watching it, and
+	 *  nothing advances under them. At its end unless said. */
+	atEnd?: boolean;
 }
 
 export type AutoPlayDecision = { advance: true; target: number } | { advance: false };
@@ -34,9 +38,10 @@ export function decideAutoPlayNext({
 	totalEpisodes,
 	extras = [],
 	handedOff = false,
-	stepOpen = true
+	stepOpen = true,
+	atEnd = true
 }: AutoPlayInput): AutoPlayDecision {
-	if (!enabled || handedOff || !stepOpen) return { advance: false };
+	if (!enabled || handedOff || !atEnd || !stepOpen) return { advance: false };
 	const target = nextEpisode(episodeNum, extras);
 	if (!stepAllowed(target, totalEpisodes, extras)) return { advance: false };
 	return { advance: true, target };
