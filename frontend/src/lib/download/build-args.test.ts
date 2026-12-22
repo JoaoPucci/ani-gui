@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { KitsuAnimeRef } from '$lib/api';
 import fc from 'fast-check';
+import type { KitsuAnimeRef } from '$lib/api';
 import { buildDownloadArgs, withPageChoice } from './build-args';
 
 // The detail page was conflating Kitsu's

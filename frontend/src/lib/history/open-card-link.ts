@@ -2,6 +2,9 @@
  * Opening Home's picker for a guessed Continue card — from its pill, or
  * its failed resume's "Pick the right show".
  *
+ * A viewer who left Home while the card was checked is told nothing,
+ * and nothing opens: it is about a card they left behind.
+ *
  * A remove or Clear history holds its dialog while it is out, with
  * nothing over it ($lib/history/confirm-run.ts), and a resume its
  * loading overlay, so nothing opens then; nor for a card no longer on
@@ -41,10 +44,15 @@ export interface OpenCardLinkDeps {
 	checkFailed: () => void;
 	/** Open the picker, naming `episode`. */
 	start: (episode: number | null) => void;
+	/** Whether the viewer is still on the Home the opening was asked on
+	 *  ($lib/navigation/claims). Omitted, they always are. */
+	stillHere?: () => boolean;
 }
 
 /** What came of the opening; `settled` covers a card matched again
- *  since its check began too, and `gone` a card no longer on the page. */
+ *  since its check began too, `gone` a card no longer on the page, and
+ *  `overtaken` a viewer who left, or a remove, clear or resume that
+ *  owns the page. */
 export type CardLinkOpening = 'held' | 'gone' | 'unread' | 'settled' | 'overtaken' | 'opened';
 
 export async function openCardLink(
@@ -62,6 +70,7 @@ export async function openCardLink(
 	// and says the card could not be checked, unless saying so is what
 	// threw or was already tried.
 	let told = false;
+	const stillHere = deps.stillHere ?? (() => true);
 	const telling: OpenCardLinkDeps = {
 		...deps,
 		checkFailed: () => {
@@ -73,11 +82,11 @@ export async function openCardLink(
 	await settleOnThrow(
 		"home: a card's picker could not be opened",
 		async () => {
-			opening = await openingOf(row, matchId, episodeNow, telling);
+			opening = await openingOf(row, matchId, episodeNow, telling, stillHere);
 		},
 		() => {
 			opening = 'unread';
-			if (!told) deps.checkFailed();
+			if (!told && stillHere()) deps.checkFailed();
 		}
 	);
 	return opening;
@@ -97,8 +106,11 @@ async function openingOf(
 	row: string | null,
 	matchId: string,
 	episodeNow: () => number | null | Promise<number | null>,
-	deps: OpenCardLinkDeps
+	deps: OpenCardLinkDeps,
+	stillHere: () => boolean
 ): Promise<CardLinkOpening> {
+	// Left while the card's lines were still being asked.
+	if (!stillHere()) return 'overtaken';
 	if (deps.busy()) return 'held';
 	if (!deps.present()) return 'gone';
 	deps.dismissFailure();
@@ -109,6 +121,7 @@ async function openingOf(
 		return 'unread';
 	}
 	const guessed = await checked(deps, row, matchId);
+	if (!stillHere()) return 'overtaken';
 	// A remove or Clear history may have begun and landed meanwhile.
 	if (!deps.present()) return 'gone';
 	// A remove, clear or resume still running owns the page, and nothing

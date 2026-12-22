@@ -45,7 +45,7 @@ function world(
 			return (play) => w.log.push(play ? 'resume' : 'let go');
 		},
 		storedAudio: () => undefined,
-		sessionAudio: () => 'dub',
+		knownAudio: () => 'dub',
 		carryAudio: (showId, audio) => {
 			w.carried = { showId, audio };
 		},
@@ -143,6 +143,18 @@ describe('switchToPick', () => {
 		await switchToPick(PICK, w.deps);
 		expect(w.requests[0].mode).toBe('sub');
 		expect(w.log).toContain('run:sub:true');
+	});
+
+	it('plays in Sub when no audio is known, and hands none on for a choice (every case)', async () => {
+		for (const own of ['sub', 'dub', undefined] as const) {
+			for (const known of ['sub', 'dub', null] as const) {
+				const w = world({ storedAudio: () => own, knownAudio: () => known });
+				expect(await switchToPick(PICK, w.deps)).toBe('switched');
+				expect(w.requests[0].mode).toBe(own ?? known ?? 'sub');
+				expect(w.log).toContain(`run:${own ?? known ?? 'none'}:true`);
+				expect(w.carried).toBeNull();
+			}
+		}
 	});
 
 	it('says a failed switch failed, releases the episode on screen to play on, and leaves nothing carried', async () => {

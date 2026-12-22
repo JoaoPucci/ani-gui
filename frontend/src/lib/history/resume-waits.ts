@@ -4,7 +4,6 @@
  */
 
 import { within } from '$lib/within';
-import type { StartResumeDeps } from './start-resume';
 
 /** How long a click on a Continue card waits for each answer that has no
  *  limit fit for a click: the settings and the card's history row, which
@@ -14,12 +13,14 @@ import type { StartResumeDeps } from './start-resume';
 export const CLICK_WAIT_MS = 5000;
 
 /** Starts a click's clock. The answer asks for the settings the click
- *  plays with, once its card's line is known, and gives `null` when they
- *  have not come {@link CLICK_WAIT_MS} after the click: the click then
- *  gives up, since the audio to play in is not known. */
-export function settingsInTime(
-	deps: Pick<StartResumeDeps, 'getSettings'>
-): () => Promise<{ mode: 'sub' | 'dub' } | null> {
+ *  plays with (a Continue click's once its card's line is known), and
+ *  gives `null` when they have not come {@link CLICK_WAIT_MS} after the
+ *  click: the click then gives up, since the audio to play in is not
+ *  known. Presses on the show page and the player wait the same way
+ *  ($lib/play/settings-press). */
+export function settingsInTime<T>(deps: {
+	getSettings: () => Promise<T>;
+}): () => Promise<T | null> {
 	const clicked = performance.now();
 	return () => within(CLICK_WAIT_MS - (performance.now() - clicked), deps.getSettings(), null);
 }

@@ -265,6 +265,56 @@ describe('openCardLink — a check that does not answer', () => {
 	});
 });
 
+describe('openCardLink — a viewer who left Home while the card was checked', () => {
+	const WAIT_MS = 5000;
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it('is told nothing, whatever the check answers and whenever it does, and no picker opens (property)', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await fc.assert(
+			fc.asyncProperty(
+				fc.constantFrom<CardCheck | 'throws' | 'never'>(true, false, 'unread', 'throws', 'never'),
+				fc.integer({ min: 0, max: WAIT_MS * 2 }),
+				fc.integer({ min: 0, max: WAIT_MS * 2 }),
+				async (check, answersAt, leavesAt) => {
+					const settlesAt = check === 'never' ? WAIT_MS : Math.min(answersAt, WAIT_MS);
+					fc.pre(leavesAt !== settlesAt && answersAt !== WAIT_MS);
+					const { deps, log } = world(
+						() =>
+							new Promise((resolve, reject) => {
+								if (check === 'never') return;
+								setTimeout(
+									() => (check === 'throws' ? reject(new Error('down')) : resolve(check)),
+									answersAt
+								);
+							})
+					);
+					let here = true;
+					setTimeout(() => (here = false), leavesAt);
+					void openCardLink('r1', 'm1', () => 3, { ...deps, stillHere: () => here });
+					await vi.advanceTimersByTimeAsync(WAIT_MS * 3);
+					const said = log.filter((l) => l === 'check-failed' || l.startsWith('start:'));
+					if (leavesAt < settlesAt) expect(said).toEqual([]);
+					else expect(said).toHaveLength(check === false && answersAt < WAIT_MS ? 0 : 1);
+				}
+			),
+			{ numRuns: 100 }
+		);
+	});
+
+	it('is told nothing of a card whose line could not be read', async () => {
+		const { deps, log } = world(true);
+		expect(await openCardLink(null, '42', () => 3, { ...deps, stillHere: () => false })).toBe(
+			'overtaken'
+		);
+		expect(log).toEqual([]);
+	});
+});
+
 describe('failedResumeGuess', () => {
 	const LINE = { id: 'listing:black-clover-949', title: 'Black Clover' };
 	const args = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };

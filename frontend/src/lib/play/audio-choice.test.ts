@@ -49,6 +49,8 @@ describe('per-show audio', () => {
 		expect(audioFor('', 'sub', s)).toBe('sub');
 		expect(audioFor(null, 'dub', s)).toBe('dub');
 		expect(audioFor('42', 'sub', null)).toBe('sub');
+		// A page whose settings are not in knows no default.
+		expect(audioFor('42', null, s)).toBeNull();
 	});
 
 	it('a corrupt or refusing storage reads as no choice', () => {

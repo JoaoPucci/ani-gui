@@ -13,6 +13,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
+	import { startPress } from '$lib/download/start-press';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
@@ -25,6 +26,7 @@
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { settleOnThrow } from '$lib/settle-on-throw';
+	import type { SettingsWait } from '$lib/play/settings-press';
 
 	interface Props {
 		open: boolean;
@@ -39,7 +41,8 @@
 		 *  passes true (the playing episode is the obvious default);
 		 *  the detail page passes false — there's no current episode
 		 *  there, so Range with equal start/end covers the single-ep
-		 *  case. When false, default mode is "range". */
+		 *  case. When false it opens on All, or on Range while no
+		 *  count is known. */
 		showThisEpisode?: boolean;
 		/** On the player: "This episode" downloads the video playing, whose
 		 *  episodes these are when it holds more than one ("1–2",
@@ -85,6 +88,14 @@
 		 *  hold nothing and take nothing, but for a range the viewer typed,
 		 *  which stays. "This episode" goes on as it is. */
 		noneHere?: string | null;
+		/** What a press of Start download waits for, null when nothing is
+		 *  out ($lib/download/start-wait). `counted` says the press goes by
+		 *  the listing. `args` and `availableEpisodes` are read once it is
+		 *  in. */
+		waitToStart?: (counted: boolean) => Promise<SettingsWait> | null;
+		/** What takes focus as the dialog closes when what opened it is no
+		 *  longer on the page. */
+		returnFocus?: () => HTMLElement | null;
 		onClose: () => void;
 	}
 	let {
@@ -99,6 +110,8 @@
 		countAwaited = false,
 		countUnchecked = false,
 		noneHere = null,
+		waitToStart,
+		returnFocus,
 		onClose
 	}: Props = $props();
 
@@ -178,7 +191,11 @@
 	}
 
 	let dir = $state('');
-	let busy = $state(false);
+	// Start download was pressed, and waits (`waitToStart`).
+	let starting = $state(false);
+	// The last press could not be answered: the settings, or the count All
+	// goes by, had not come.
+	let unchecked = $state(false);
 	// Mode picker — three explicit choices instead of asking the user
 	// to derive "I want all episodes" from typing 1..N into From/To.
 	// "this" defaults to args.episode (the episode the user clicked
@@ -222,7 +239,6 @@
 	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode }));
 	$effect(() => {
 		if (open) {
-			busy = false;
 			// IMPORTANT: never *read* a piece of $state inside this
 			// effect after writing to it elsewhere — any read makes it
 			// a reactive dep, and the user clicking Range/All would
@@ -251,6 +267,7 @@
 			// Closed: an opening range still out answers to nothing.
 			seed.drop();
 			choice.closed();
+			untrack(startNow.drop);
 		}
 	});
 	// Out of Range, an opening range still out answers to nothing: it is
@@ -275,6 +292,15 @@
 	// The audio downloaded, named where it is not the one chosen.
 	const downloadAudio = $derived((mode === 'this' ? thisAudio : null) ?? args?.mode ?? 'sub');
 	const otherAudio = $derived(args !== null && downloadAudio !== args.mode);
+
+	// The modal hands focus back to what opened it as it goes; what was
+	// drawn anew meanwhile left it on nothing.
+	let wasOpen = false;
+	$effect(() => {
+		const closed = wasOpen && !open;
+		wasOpen = open;
+		if (closed && document.activeElement === document.body) returnFocus?.()?.focus();
+	});
 
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';
@@ -349,26 +375,48 @@
 		if (picked) dir = picked;
 	}
 
+	// A press of Start download, and what it waits for.
+	const startNow = startPress({
+		choice: () => ({
+			mode,
+			episode: episodeArg,
+			typed: rangeTyped,
+			maxEpisode,
+			refused: rangeError !== null
+		}),
+		wait: (counted) => waitToStart?.(counted) ?? null,
+		hold: (busy) => (starting = busy),
+		unchecked: (say) => (unchecked = say),
+		start: (episode) => {
+			// The wait can bring word that the show is not there in this
+			// audio: the dialog says so, and nothing starts. A check still
+			// out once the wait is over is not waited for again: the press
+			// goes by the count known ($lib/download/start-press).
+			if (!args || startsNothing) return;
+			// The episode is either "5" or "5-12" — the backend accepts
+			// both and loops a range sequentially.
+			startDownload({
+				...args,
+				mode: downloadAudio,
+				otherAudio,
+				episode,
+				download_dir: dir,
+				destDir: dir
+			});
+			open = false;
+			onClose();
+		}
+	});
+
 	function close() {
-		if (busy) return;
+		startNow.drop();
 		open = false;
 		onClose();
 	}
 
 	function confirm() {
 		if (!args || !dir.trim() || waiting || startsNothing || allUncounted) return;
-		// Build the episode arg as either "5" or "5-12" — the backend
-		// accepts both and loops a range sequentially.
-		startDownload({
-			...args,
-			mode: downloadAudio,
-			otherAudio,
-			episode: episodeArg,
-			download_dir: dir,
-			destDir: dir
-		});
-		open = false;
-		onClose();
+		return settleOnThrow('download: Start download could not go on', startNow.press, startNow.drop);
 	}
 </script>
 
@@ -425,7 +473,8 @@
 				<h2 id="dl-confirm-title" class="dl-title">{args.title}</h2>
 			</header>
 
-			<div class="dl-body">
+			<!-- Held as it was pressed while Start download waits. -->
+			<div class="dl-body" inert={starting}>
 				<span class="dl-label">{m.download_label_episodes()}</span>
 				<!-- Order varies by surface: /play has a clear "current"
 				     episode so This → Range → All keeps the obvious
@@ -633,23 +682,22 @@
 				</p>
 			</div>
 
+			{#if unchecked}
+				<p class="dl-error" role="alert">{m.detail_ep_recheck_failed()}</p>
+			{/if}
 			<footer class="dl-foot">
-				<button type="button" class="dl-btn dl-btn-quiet" onclick={close} disabled={busy}>
+				<button type="button" class="dl-btn dl-btn-quiet" onclick={close}>
 					{m.download_button_cancel()}
 				</button>
 				<button
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={busy ||
-						waiting ||
-						startsNothing ||
-						allUncounted ||
-						!dir.trim() ||
-						rangeError !== null}
-					aria-busy={waiting ? 'true' : undefined}
+					disabled={waiting || startsNothing || allUncounted || !dir.trim() || rangeError !== null}
+					aria-disabled={starting ? 'true' : undefined}
+					aria-busy={starting || waiting ? 'true' : undefined}
 				>
-					{busy ? m.download_button_confirming() : m.download_button_confirm()}
+					{starting ? m.download_button_confirming() : m.download_button_confirm()}
 				</button>
 			</footer>
 		</div>
@@ -933,7 +981,8 @@
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease-out-soft);
 	}
-	.dl-btn:disabled {
+	.dl-btn:disabled,
+	.dl-btn[aria-disabled='true'] {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
@@ -951,7 +1000,7 @@
 		border: 1px solid var(--brand);
 		color: var(--bone-100);
 	}
-	.dl-btn-accent:hover:not(:disabled) {
+	.dl-btn-accent:hover:not(:disabled, [aria-disabled='true']) {
 		background: color-mix(in oklab, var(--brand) 80%, var(--bone-100));
 	}
 	/* A forced-colours theme (a Windows contrast theme) turns every

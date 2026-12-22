@@ -86,6 +86,14 @@ let offered: Set<number>;
 /** How often the card was seen offering no episode at all. */
 let blankDraws = 0;
 let stopWatching = () => {};
+/** Read what the card offers now. */
+let look = () => {};
+/** Every episode offered, the card as it is now among them: it can have
+ *  been drawn since the last timed look. */
+function offeredSoFar(): number[] {
+	look();
+	return [...offered];
+}
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
@@ -254,7 +262,7 @@ async function mountRow(opts: {
 	);
 	app = mount(HomePage, { target });
 	// Every episode the card offers on its way, read as it draws.
-	const watch = setInterval(() => {
+	look = () => {
 		let any = false;
 		for (let n = 1; n <= ANNOUNCED; n++)
 			if (offers(n)) {
@@ -262,7 +270,8 @@ async function mountRow(opts: {
 				any = true;
 			}
 		if (card() && !any) blankDraws++;
-	}, 5);
+	};
+	const watch = setInterval(look, 5);
 	stopWatching = () => clearInterval(watch);
 	await until(() => card() !== null, 'the Continue card');
 	await until(() => probeAnswered, 'the availability probe to be answered');
@@ -326,7 +335,7 @@ for (const on of [false, true])
 			await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 300 });
 			await until(() => offers(5), 'the card to offer episode 5 again');
 			await until(() => card()?.textContent?.includes('The fifth episode') ?? false, 'its title');
-			expect([...offered]).toEqual([5]);
+			expect(offeredSoFar()).toEqual([5]);
 			expect(await playedEpisode()).toBe('5');
 		});
 
@@ -353,7 +362,7 @@ for (const on of [false, true])
 			await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 1500 });
 			await until(() => offers(5), 'the card to offer episode 5 again');
 			await new Promise((r) => setTimeout(r, 1700));
-			expect([...offered]).toEqual([5]);
+			expect(offeredSoFar()).toEqual([5]);
 		});
 
 		it('goes on past a stale schedule to an episode the anime database dates as out', async () => {
@@ -430,7 +439,7 @@ for (const on of [false, true])
 			await mountRow({ watched: 5, aired: 5, probed: null, dated: 7, episodesMs: 300 });
 			await until(() => offers(6), 'the card to offer episode 6');
 			await new Promise((r) => setTimeout(r, 300));
-			expect([...offered]).toEqual([6]);
+			expect(offeredSoFar()).toEqual([6]);
 			expect(blankDraws).toBe(0);
 		});
 
@@ -451,7 +460,7 @@ describe('a Continue card for a show still airing, its check holding episodes ba
 		await mountRow({ watched: 5, aired: 5, probed: 5, held: { from: 6, to: 8 } });
 		await until(() => offers(5), 'the card to offer episode 5 again');
 		expect(offers(6)).toBe(false);
-		expect([...offered]).not.toContain(6);
+		expect(offeredSoFar()).not.toContain(6);
 		expect(await playedEpisode()).toBe('5');
 	});
 
@@ -468,7 +477,7 @@ describe('a Continue card for a show still airing, its check holding episodes ba
 		// held run, as its click does, and both name 6.
 		await mountRow({ watched: 5, aired: 7, probed: null, announced: 5, held: { from: 6, to: 8 } });
 		await until(() => offers(6), 'the card to name episode 6');
-		expect([...offered]).not.toContain(5);
+		expect(offeredSoFar()).not.toContain(5);
 		expect(card()?.classList.contains('resume-card-held')).toBe(true);
 	});
 });

@@ -9,11 +9,11 @@
  * between-episodes band, whatever starts it meanwhile. In a file that
  * holds a later episode too, the place is in the episode the moment is
  * in. The pick plays in its own Sub or Dub, or the session's when it has
- * none stored ($lib/history/carry-audio.ts), and that audio is handed to
- * the next player of the pick ($lib/play/switch-audio.ts) before the
- * switch runs; whatever the switch did, nothing is left carried once it
- * is over: the pick's player takes it as it mounts, and the switch
- * takes back whatever is left. A switch that failed — one whose own
+ * none stored ($lib/history/carry-audio.ts), and that audio, when it is
+ * known, is handed to the next player of the pick
+ * ($lib/play/switch-audio.ts) before the switch runs; whatever the
+ * switch did, nothing is left carried once it is over: the pick's player
+ * takes it as it mounts, and the switch takes back whatever is left. A switch that failed — one whose own
  * effects threw among them — says so, and the episode on screen goes on
  * as it was: playing again if it was playing, or something started it
  * meanwhile. One abandoned — the viewer left — does neither, and so
@@ -59,8 +59,10 @@ export interface PickSwitchDeps {
 	hold: () => (play: boolean) => void;
 	/** The pick's own stored Sub or Dub, if any. */
 	storedAudio: (showId: string) => AudioMode | undefined;
-	/** The Sub or Dub the session plays in. */
-	sessionAudio: () => AudioMode;
+	/** The Sub or Dub the session plays in, when it is known: the show's
+	 *  own, the one it was switched in, or the Settings value. Null when
+	 *  the settings could not be read. */
+	knownAudio: () => AudioMode | null;
 	carryAudio: (showId: string, audio: AudioMode) => void;
 	takeAudio: (showId: string) => void;
 	/** The version and captions remembered for the pick. */
@@ -199,8 +201,11 @@ async function runHeld(
 	let locked = false;
 	let outcome: SwitchOutcome;
 	try {
-		const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
-		deps.carryAudio(pick.id, mode);
+		// With none known it plays in Sub, which is no one's choice: the
+		// pick's player asks the settings for itself.
+		const known = deps.storedAudio(pick.id) ?? deps.knownAudio();
+		const mode = known ?? 'sub';
+		if (known) deps.carryAudio(pick.id, known);
 		const { version, caption } = deps.choices(pick.id);
 		const row = deps.row();
 		locked = true;

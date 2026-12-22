@@ -718,7 +718,7 @@
 		notify: (notice) => toastStore.push(notice),
 		// The card's show's own Sub or Dub, else the Settings default, as
 		// its resume plays it; none known before the settings are read.
-		audioInForce: (shown) => (config ? audioFor(shown, pickAvailabilityMode(config)) : null),
+		audioInForce: (shown) => audioFor(shown, config ? pickAvailabilityMode(config) : null),
 		// The video the card's episode starts, as the card names it: the
 		// picker names it so too ($lib/history/link-unit).
 		unitLast: (kitsuId, episode) =>
@@ -737,9 +737,12 @@
 		episode: () => number | null | Promise<number | null>,
 		/** A history row of the card the picker is for: the card's own,
 		 *  or the line its failed resume played. */
-		card: string
+		card: string,
+		// The press's claim, taken before anything it waits for.
+		stillHere = navigationClaims.claim()
 	) {
 		return runOpenCardLink(row, matchId, episode, {
+			stillHere,
 			// A resume's loading overlay is a modal too: a pill whose
 			// lines answer once one started opens nothing over it.
 			busy: () => deleteRun.busy || clearRun.busy || resumeBusy !== null,
@@ -779,7 +782,8 @@
 					episode === null
 						? (cardSteps.now(entryId)?.resume.episode ?? null)
 						: ((await cardSteps.when(entryId))?.resume.episode ?? episode),
-				entryId
+				entryId,
+				here
 			);
 		};
 		// The card's question is asked once its show's check lands

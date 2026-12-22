@@ -70,6 +70,7 @@
 	import { describedOr } from '$lib/described-or';
 	import { describeError, describePlayFailure as playFailureCopy } from '$lib/play/error-copy';
 	import { settleOnThrow } from '$lib/settle-on-throw';
+	import { createSettingsPress } from '$lib/play/settings-press';
 	import { settlePlay, wordedOrPlain } from '$lib/play/play-settle';
 	import { recheckFailed, recheckStillGated } from '$lib/detail/recheck-outcome';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
@@ -198,6 +199,7 @@
 	import { leftPartWay as keptPartWay, markStarted, movePosition } from '$lib/play/watch-position';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
+	import { withLookup } from '$lib/detail/lookup-join';
 	import { settledWithin } from '$lib/detail/resume-join';
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import { accountStore } from '$lib/account/store.svelte';
@@ -216,6 +218,7 @@
 	import { downloadTop } from '$lib/download/download-top';
 	import { noneHere } from '$lib/download/none-here';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
+	import { startWait } from '$lib/download/start-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
@@ -372,9 +375,9 @@
 	 * The audio mode the re-ask asks about. The provider catalogues sub and
 	 * dub separately and dub lags, so this is part of the question
 	 * rather than a detail of it: the probe sends it, and the context
-	 * the answer is checked against is keyed on it. Settings land after
-	 * the page does, so a click in that gap asks with the fallback and
-	 * the real mode can arrive while the answer is out.
+	 * the answer is checked against is keyed on it: the audio can change
+	 * while the answer is out. A click made before the settings are in
+	 * waits for them rather than ask with the fallback.
 	 */
 	const capGateMode = (): 'sub' | 'dub' => audio;
 	/**
@@ -568,7 +571,10 @@
 	 * schedule and the episode's page past their caches, then treat the
 	 * episode as the fresh answer says ($lib/detail/unaired-click).
 	 */
-	async function onUnairedEpisode(n: number) {
+	function onUnairedEpisode(n: number) {
+		return settingsPress.run(chosenAudio !== undefined, () => unairedPressed(n));
+	}
+	async function unairedPressed(n: number) {
 		await runUnairedClick({
 			show: id ?? null,
 			episode: n,
@@ -607,6 +613,9 @@
 
 	/** Tile click for an episode the cap is currently hiding. */
 	function onRecheckEpisode(n: number) {
+		return settingsPress.run(chosenAudio !== undefined, () => recheckPressed(n));
+	}
+	function recheckPressed(n: number) {
 		recheckEpisode(n, {
 			isBusy: () => actionBusy,
 			hold: () => {
@@ -1307,10 +1316,19 @@
 		}
 	}
 
+	// Whether the row was read before the settings were in, its episode
+	// left unwarmed.
+	let resumeUnwarmed = false;
 	// A resolve of the resume episode that records no watch.
 	// `showId` is the show the row was read for, which the play cache
 	// is keyed and cleared by.
 	function warmResume(ep: number, showId: string) {
+		// In the audio Play goes on in, which can be Settings' to say:
+		// before they are in, the row is read again once they are.
+		if (chosenAudio === undefined && !settingsPress.settled) {
+			resumeUnwarmed = true;
+			return Promise.resolve();
+		}
 		const d = detail;
 		const title = playTitle();
 		if (!d || !title) return Promise.resolve();
@@ -1329,6 +1347,16 @@
 			caption: storedCaption(d.id)
 		});
 		return warmResumeEpisode({ showId, episode: ep, mode, version }, args, playStream);
+	}
+
+	/** The audio is known: the settings are in, or could not be read, or
+	 *  the viewer picked one. The row left unwarmed is read again. An
+	 *  audio that turned has its lookup out by then, which reads the row
+	 *  when it answers. */
+	async function warmOnceAudioKnown() {
+		await tick();
+		if (resumeUnwarmed) resumeRefresh.again();
+		resumeUnwarmed = false;
 	}
 
 	// Synopsis collapse/expand. Default collapsed (long synopses are
@@ -1357,8 +1385,24 @@
 	// disable themselves to keep the user from double-clicking into a second resolve
 	// into a stack of concurrent spawns.
 	let actionBusy = $state(false);
-	// A click waiting on the resume row being read again.
+	// A click waiting on the settings, or on what Play goes on from.
 	let resumeWaiting = $state(false);
+	/** Play and the tiles, pressed before the settings are in, on a show
+	 *  with no Sub or Dub of its own: they play in the Settings default,
+	 *  so they wait for it ($lib/play/settings-press). */
+	const settingsPress = createSettingsPress({
+		busy: () => actionBusy || resumeWaiting,
+		hold: (busy) => (resumeWaiting = busy),
+		claim: claimVisit,
+		gaveUp: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+	});
+	/** Whether an action starting now still belongs to this visit: a
+	 *  navigation away started since leaves it behind too. */
+	function claimVisit(): () => boolean {
+		const atVisit = visit;
+		const here = navigationClaims.claim();
+		return () => visit === atVisit && !gone && here();
+	}
 	let actionProgress = $state<string | null>(null);
 
 	// The show's live list entry, folded from EVERY connected tracker so the
@@ -1538,6 +1582,8 @@
 		episodesLoading = false;
 		similar = null;
 		error = null;
+		// The dialog is about the show left.
+		downloadModalOpen = false;
 		availabilityRow = null;
 		availabilityResolved = false;
 		availabilitySettled = false;
@@ -1554,6 +1600,7 @@
 		watchOrderData = remembered;
 		watchOrderHop = null;
 		resumeRefresh.reset();
+		resumeUnwarmed = false;
 		resetEpisodePageCache(kitsuPageCache);
 		const reads = beginVisit();
 		showReads = reads;
@@ -1674,17 +1721,20 @@
 	});
 
 	onMount(() => {
-		void pageReads
-			.keep(settingsGet({ signal: pageReads.signal }))
-			.then((c) => (config = c))
-			.catch(
-				(e) =>
-					(configError = describedOr(
-						'show page: a failed settings read could not be worded',
-						describeSettingsFailure,
-						e
-					))
-			);
+		settingsPress.follow(
+			pageReads
+				.keep(settingsGet({ signal: pageReads.signal }))
+				.then((c) => (config = c))
+				.catch(
+					(e) =>
+						(configError = describedOr(
+							'show page: a failed settings read could not be worded',
+							describeSettingsFailure,
+							e
+						))
+				)
+				.then(warmOnceAudioKnown)
+		);
 	});
 
 	// Background prefetch: as soon as we have the show title + the
@@ -1880,6 +1930,7 @@
 		// What the storage kept: the player reads the show's audio back
 		// from it, so a pick the storage refused changes nothing here.
 		chosenAudio = pickAudio(id, mode);
+		if (chosenAudio !== undefined) void warmOnceAudioKnown();
 	}
 
 	function notify(msg: string) {
@@ -2207,18 +2258,24 @@
 	/** Play waits for where it goes: before its answer, or on a click. */
 	const playBusy = $derived(playState.kind === 'play' || clickWait.is('play'));
 
-	/** Waits, busy, while the resume row is being read again — it is
-	 *  the one a click goes on from — for at most a bound; whether the
-	 *  click still belongs to this visit after. */
-	async function resumeRowSettled(): Promise<boolean> {
-		const atVisit = visit;
-		// A navigation away started during the wait leaves the click behind
-		// too: the play claims afresh after it, too late to notice.
-		const here = navigationClaims.claim();
-		const current = () => visit === atVisit && !gone && here();
+	/** What Play goes on from, while it is out: the source's answer, asked
+	 *  again when the settings a press waited for turned the audio, and
+	 *  the resume row being read again. */
+	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
+
+	/** The same for Change, which does not wait for the settings itself: a
+	 *  row left unwarmed until they are in is not right yet either. */
+	const resumeRight = withLookup(resumeRefresh, () => !availabilityResolved || resumeUnwarmed);
+
+	/** Waits, busy, while what Play goes on from is out, for at most a
+	 *  bound; whether the click still belongs to this visit after. */
+	async function resumeRowSettled(known = resumeKnown): Promise<boolean> {
+		// The play claims afresh after the wait, too late to notice a
+		// navigation away started during it.
+		const current = claimVisit();
 		resumeWaiting = true;
 		try {
-			await settledWithin(resumeRefresh, RESUME_WAIT_MS, current);
+			await settledWithin(known, RESUME_WAIT_MS, current);
 		} finally {
 			resumeWaiting = false;
 		}
@@ -2241,8 +2298,8 @@
 		// read if it is being read again ($lib/detail/change-show).
 		return openChangeShow({
 			playKnown: () => playKnown,
-			refreshing: () => resumeRefresh.refreshing(),
-			rowSettled: resumeRowSettled,
+			refreshing: resumeRight.refreshing,
+			rowSettled: () => resumeRowSettled(resumeRight),
 			open: () => {
 				// The episode Play would open, asked for first when it is not
 				// in yet, Change busy meanwhile ($lib/availability/steps-click);
@@ -2272,15 +2329,19 @@
 	 *  the press does nothing ($lib/settle-on-throw). The wait lets go of
 	 *  its own busy look, and the play settles its own. */
 	function onPlay() {
-		return settleOnThrow('show page: Play could not start', playPressed);
+		if (playUnaired || airingIsPending) return;
+		return settingsPress.run(chosenAudio !== undefined, () =>
+			settleOnThrow('show page: Play could not start', playPressed)
+		);
 	}
 	async function playPressed() {
 		if (playUnaired || airingIsPending) return;
-		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		// The page's audio changed meanwhile (Settings read late): its
-		// check is out, and Play has nothing to act on until it is back
-		// ($lib/detail/play-asks).
-		if (playUnaired || airingIsPending || !playKnown) return;
+		if (resumeKnown.refreshing() && !(await resumeRowSettled())) return;
+		// The settings the press waited for can have turned the audio: the
+		// listing the wait brought can say the source has no such show in
+		// it (the notice has replaced Play), and Play has nothing to act on
+		// while its check is still out ($lib/detail/play-asks).
+		if (playUnaired || airingIsPending || !playKnown || availability === false) return;
 		// The episode may be asked for first: the click acts on its
 		// answer only while it still holds the page, and says so when it
 		// could not be asked.
@@ -2356,6 +2417,15 @@
 	const downloadArgs = $derived(
 		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
 	);
+	/** What Start download waits for ($lib/download/start-wait): the
+	 *  listing is the check of the show's episodes the dialog waits on. */
+	const downloadWait = (counted: boolean) =>
+		startWait(
+			{ settings: settingsPress, listingOut: () => downloadCheck.out, claim: claimVisit },
+			counted
+		);
+	// Download, drawn anew when the listing is looked up again.
+	let downloadButton = $state<HTMLButtonElement | null>(null);
 	let downloadDefaultDir = $state('');
 	void pageReads
 		.keep(downloadDefaultDirApi({ signal: pageReads.signal }))
@@ -2413,7 +2483,7 @@
 		// The shown show's own Sub or Dub, else the Settings default —
 		// asked of the show the link was made for, which the page may have
 		// moved on from when the link answers.
-		audioInForce: (shown) => (config ? audioFor(shown, playMode(config)) : null),
+		audioInForce: (shown) => audioFor(shown, config ? playMode(config) : null),
 		here: () => page.url.pathname,
 		// The page's own links are heard below, as every other one is.
 		refresh: () => {},
@@ -2453,6 +2523,11 @@
 		// Honour the availability gate — episode tiles call this too,
 		// not just the masthead Play CTA. Without this guard a click
 		// on a tile fires startPlay → resolve → NoResults overlay.
+		if (availability === false) return;
+		return settingsPress.run(chosenAudio !== undefined, () => pickPressed(n));
+	}
+	function pickPressed(n: number) {
+		// The listing can have come in while the press waited.
 		if (availability === false) return;
 		void startPlay(n);
 	}
@@ -2676,6 +2751,7 @@
 								<button
 									type="button"
 									class="btn btn-outline"
+									bind:this={downloadButton}
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
 									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
@@ -3085,8 +3161,8 @@
 												if (air.unaired) return void onUnairedEpisode(num ?? 0);
 												// Cap-gated is not "disabled": the count is a
 												// mount-time snapshot, so re-ask before refusing.
-												if (capGated) onRecheckEpisode(num ?? 0);
-												else onPickEpisode(num ?? 0);
+												if (capGated) void onRecheckEpisode(num ?? 0);
+												else void onPickEpisode(num ?? 0);
 											}}
 										>
 											<span class="ep-thumb">
@@ -3192,8 +3268,8 @@
 												if (availability === false) return;
 												if (airingIsPending) return;
 												if (air.unaired) return void onUnairedEpisode(n);
-												if (capGated) onRecheckEpisode(n);
-												else onPickEpisode(n);
+												if (capGated) void onRecheckEpisode(n);
+												else void onPickEpisode(n);
 											}}
 										>
 											<span class="ep-thumb">
@@ -3356,6 +3432,8 @@
 		otherAudio: noticeOtherAudio,
 		showThisEpisode: false
 	})}
+	waitToStart={downloadWait}
+	returnFocus={() => downloadButton}
 	onClose={() => (downloadModalOpen = false)}
 />
 

@@ -158,17 +158,19 @@ impl Default for Config {
 
 /// Read the config file at `path`. Missing-file returns
 /// `Config::default()` so a fresh install behaves like an unconfigured
-/// `ani-cli` user.
+/// `ani-cli` user. Only a file known to be missing does: one that cannot
+/// be looked for is an error, since the app would take the defaults for
+/// the user's own settings and save them over the file.
 ///
 /// # Errors
-/// - [`AniError::Io`] if the file exists but cannot be read.
+/// - [`AniError::Io`] if the file cannot be read, or looked for.
 /// - [`AniError::Config`] if the file isn't valid TOML or has
 ///   incompatible types.
 pub fn read_config(path: &Path) -> Result<Config> {
-    if !path.exists() {
-        return Ok(Config::default());
-    }
-    let body = std::fs::read_to_string(path)?;
+    let body = match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
+        read => read?,
+    };
     let cfg: Config = toml::from_str(&body)?;
     Ok(cfg)
 }
