@@ -3381,8 +3381,14 @@
 		isSpawnFailure: boolean;
 	} | null>(null);
 	/** What the external player and Watch together hand is known: the
-	 *  show's title and the settings their handlers read. */
-	const playerHandoffReady = $derived(!!detail?.canonical_title && config !== null);
+	 *  show's title. What they read of the settings is waited for by the
+	 *  press ({@link inSettings}, {@link onSyncplay}). */
+	const playerHandoffReady = $derived(!!detail?.canonical_title);
+	/** The external player, pressed before the settings are in, waits for
+	 *  them, busy, for at most five seconds, then goes on, or gives up and
+	 *  says so; a read that failed leaves nothing to wait for
+	 *  ($lib/play/settings-press). It names the player they set. */
+	const inSettings = (act: () => unknown) => settingsPress.run(config !== null, act);
 	/** What a download hands is known: the show, and what has aired, which
 	 *  caps the episodes it offers. */
 	const downloadReady = $derived(detail !== null && !airingIsPending);
@@ -3552,13 +3558,20 @@
 	});
 	function onOpenExternal(): Promise<void> {
 		if (!externalOpen) return Promise.resolve();
+		return inSettings(openExternal);
+	}
+	function openExternal(): Promise<void> {
+		// The item's rule as it reads once the settings are in.
+		if (!externalOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return Promise.resolve();
+		if (!title) return Promise.resolve();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
-		const cfg = config;
+		// The player the backend opens is its settings'; one the page could
+		// not read is named as no player in particular.
+		const kind = config?.external_player_kind ?? 'custom';
 		const mode = audio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
@@ -3602,13 +3615,13 @@
 			plain: (e) => describeExternalLaunchFailure(e, null),
 			// Success surfaces as a bottom-right toast (4s auto-dismiss
 			// owned by the toast store), naming the player from
-			// cfg.external_player_kind. The window really opened, so the
+			// the settings, as `kind` reads them. The window really opened, so the
 			// toast is shown whatever page the viewer is on.
 			played: () =>
 				toastStore.push(
 					externalLaunchSuccessToast({
 						episode: ep,
-						kind: cfg.external_player_kind,
+						kind,
 						isSingleVideo: singleVideo
 					})
 				),
@@ -3626,8 +3639,15 @@
 	// install link as the action affordance.
 	function onSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
+		// It hands the audio the video plays in, and nothing else of the
+		// settings: known at once from the show's own choice, else waited
+		// for.
+		return inKnownAudio(handToSyncplay);
+	}
+	function handToSyncplay(): Promise<void> {
+		if (!syncplayOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return Promise.resolve();
+		if (!title) return Promise.resolve();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
