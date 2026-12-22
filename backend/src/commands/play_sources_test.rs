@@ -288,6 +288,41 @@ fn the_version_said_to_have_played_is_the_copy_that_served() {
     }
 }
 
+proptest! {
+    /// Whatever the stream names of its page, the session a play opens
+    /// and the row it keeps name it as the source that served it, and
+    /// the session asks the audio of the play's mode.
+    #[test]
+    fn a_plays_origin_is_its_source_and_the_page_its_stream_names(
+        server in proptest::option::of("[A-Za-z0-9-]{1,8}"),
+        host in proptest::option::of("[a-z0-9-]{1,10}\\.[a-z]{2,4}"),
+        dub in any::<bool>(),
+    ) {
+        let mut resolved = listed("3", None, false);
+        resolved.played.served.stream.read_from = crate::scraper::provider::ReadFrom {
+            server: server.clone(),
+            host: host.clone(),
+        };
+        let expected = crate::scraper::play_origin::PlayOrigin {
+            site: resolved.played.source.label().to_string(),
+            server,
+            host,
+        };
+        let session = session_args(&resolved.played, if dub { "dub" } else { "sub" });
+        prop_assert_eq!(session.origin.as_ref(), Some(&expected));
+        prop_assert_eq!(
+            session.audio,
+            Some(if dub {
+                crate::scraper::audio_track::Wanted::Dubbed
+            } else {
+                crate::scraper::audio_track::Wanted::Original
+            })
+        );
+        let watch = watch_of("1", &resolved, "3");
+        prop_assert_eq!(kept_row(&watch, &resolved.played, None).origin, Some(expected));
+    }
+}
+
 /// The session a play opens, and the row it keeps for mark-watched,
 /// name where the stream came from: the source that served it, the
 /// server its listing named, and the host of its page as the stream

@@ -22,6 +22,8 @@ proptest::proptest! {
         offset in 0u32..1000,
         tags in proptest::collection::vec("[a-z0-9.]{1,8}", 0..3),
         tag in proptest::option::of("[a-z0-9.]{1,8}"),
+        server in proptest::option::of("[A-Za-z0-9-]{1,8}"),
+        host in proptest::option::of("[a-z0-9-]{1,10}\\.[a-z]{2,4}"),
     ) {
         let resolved = NativeResolved {
             slug: slug.clone(),
@@ -41,7 +43,11 @@ proptest::proptest! {
             other_copies: Vec::new(),
             listing: Vec::new(),
             unread_past: None,
-            heard: None, read_from: Default::default(),
+            heard: None,
+            read_from: crate::scraper::provider::ReadFrom {
+                server: server.clone(),
+                host: host.clone(),
+            },
         };
         let row = cached_resolution_for(&resolved);
         proptest::prop_assert_eq!(row.upstream_url, master_url);
@@ -50,5 +56,15 @@ proptest::proptest! {
         proptest::prop_assert_eq!(row.show_title, title);
         proptest::prop_assert_eq!(row.resolved_slot, Some(slot));
         proptest::prop_assert!(matches!(row.media_kind, MediaKind::Hls));
+        // Where the stream came from, for a debug build's player: the
+        // provider, and the server and page host the stream names.
+        proptest::prop_assert_eq!(
+            row.origin,
+            Some(crate::scraper::play_origin::PlayOrigin {
+                site: resolved.provider.label().to_string(),
+                server,
+                host,
+            })
+        );
     }
 }
