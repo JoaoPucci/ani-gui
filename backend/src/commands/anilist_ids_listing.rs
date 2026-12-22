@@ -52,3 +52,7 @@ pub(crate) async fn media_ids_recording_mal(
 #[cfg(test)]
 #[path = "anilist_ids_listing_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "anilist_ids_listing_batch_test.rs"]
+mod batch_tests;
