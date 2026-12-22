@@ -61,7 +61,8 @@ fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 }
 
 /// The record at `path`, to be changed: none yet is an empty one. A
-/// record that does not parse is copied aside, to `.bad` beside it, and
+/// record that does not parse is copied aside, to `.bad` beside it (beside
+/// the file a link there ends at, where the record is written), and
 /// one that rechecks every trusted source starts
 /// ([`checking_every_trusted_source`]); a file that cannot be read is
 /// an error, so that nothing writes over what it could not read.
@@ -79,7 +80,9 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     // record's mode, and put in place as the record is ([`replaced`]).
     // A read-only `.bad` left before refuses it on Windows: the
     // set-aside is refused and logged, and the record stays as it was.
-    if let Err(e) = replaced(&path.with_extension("json.bad"), &bytes) {
+    if let Err(e) =
+        crate::kept_file_link::written_at(path).and_then(|at| replaced(&aside(&at), &bytes))
+    {
         tracing::warn!(
             error = %e,
             "sources: the dub self-check's record did not parse, and could not be set aside"
@@ -88,6 +91,13 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     }
     tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
     Ok(checking_every_trusted_source())
+}
+
+/// Where the record at `at` is set aside: `.bad` added to its name.
+fn aside(at: &Path) -> std::path::PathBuf {
+    let mut name = at.file_name().unwrap_or_default().to_os_string();
+    name.push(".bad");
+    at.with_file_name(name)
 }
 
 /// The record started in place of one that did not parse: the hits it
