@@ -148,24 +148,28 @@ impl Default for Config {
 /// Read the config file at `path`. Missing-file returns
 /// `Config::default()` so a fresh install behaves like an unconfigured
 /// `ani-cli` user. Only a file known to be missing does: one that cannot
-/// be looked for is an error, since the app would take the defaults for
-/// the user's own settings and save them over the file.
+/// be looked for, or that a link leads to and is not there (a drive not
+/// mounted), is an error, since the app would take the defaults for the
+/// user's own settings and save them over the file.
 ///
 /// # Errors
 /// - [`AniError::Io`] if the file cannot be read, or looked for.
 /// - [`AniError::Config`] if the file isn't valid TOML or has
 ///   incompatible types.
 pub fn read_config(path: &Path) -> Result<Config> {
-    let body = match std::fs::read_to_string(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
-        read => read?,
+    // A file never written is a fresh install; one behind a link that
+    // leads nowhere is not ([`crate::kept_file`]).
+    let Some(body) = crate::kept_file::read_text(path)? else {
+        return Ok(Config::default());
     };
     let cfg: Config = toml::from_str(&body)?;
     Ok(cfg)
 }
 
-/// Atomically write `cfg` to `path`, through `config.toml.new` beside
-/// it ([`crate::whole_file`]). Creates the parent directory if absent.
+/// Atomically write `cfg` to `path`, or to the file a link there ends
+/// at, through `config.toml.new` beside it
+/// ([`crate::kept_file::replace`]). Creates the parent directory if
+/// absent. A link that leads nowhere is refused, and stays.
 ///
 /// # Errors
 /// - [`AniError::Io`] on filesystem failures; the path and the reason
@@ -173,7 +177,7 @@ pub fn read_config(path: &Path) -> Result<Config> {
 /// - [`AniError::Config`] if TOML serialization fails (shouldn't in practice).
 pub fn write_config(path: &Path, cfg: &Config) -> Result<()> {
     let body = toml::to_string_pretty(cfg).map_err(|_| AniError::Config)?;
-    crate::whole_file::replace(path, ".new", body.as_bytes()).map_err(|_| AniError::Io)
+    crate::kept_file::replace(path, ".new", body.as_bytes()).map_err(|_| AniError::Io)
 }
 
 #[cfg(test)]
