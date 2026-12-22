@@ -50,24 +50,32 @@ pub(crate) async fn media_ids_recording_mal(
     // Shared within a gate class only: a show page's read never takes a
     // card check's answer, which the gate may have turned away sooner.
     let class = crate::meta::anilist_gate::current_class();
-    let ids = RECORDING_IN_FLIGHT
-        .run(format!("{lane}\u{0}{class:?}\u{0}{mal_id}"), || {
-            crate::meta::anilist_recording::recording_coalesced(
+    // Kept before the shared read ends, so a read of the same id
+    // arriving as it ends finds the row rather than asking again.
+    RECORDING_IN_FLIGHT
+        .run(format!("{lane}\u{0}{class:?}\u{0}{mal_id}"), || async {
+            let ids = crate::meta::anilist_recording::recording_coalesced(
                 &state.meta_http,
                 &lane,
                 mal_id,
                 anilist_base,
             )
+            .await?;
+            keep_recording_row(state, &key, &ids);
+            Ok(ids)
         })
-        .await?;
+        .await
+}
+
+/// Keep `ids`, the AniList media recording a MAL id, under `key`.
+fn keep_recording_row(state: &AppState, key: &str, ids: &[u32]) {
     let body: Vec<String> = ids.iter().map(u32::to_string).collect();
     let ttl = if ids.is_empty() {
         ANILIST_ID_MAP_MISS_TTL
     } else {
         ANILIST_ID_MAP_TTL
     };
-    let _ = meta_cache_put(&state.cache_pool, &key, &body.join(","), ttl.as_secs());
-    Ok(ids)
+    let _ = meta_cache_put(&state.cache_pool, key, &body.join(","), ttl.as_secs());
 }
 
 /// Keep, with the video sources on, which AniList media record the
