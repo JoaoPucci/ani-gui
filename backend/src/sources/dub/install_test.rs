@@ -595,13 +595,15 @@ fn a_set_aside_that_cannot_be_put_in_place_leaves_no_temporary_copy() {
 }
 
 /// A record that is a link to a read-only file elsewhere, in a synced
-/// folder say, is replaced by the next write without the file it
-/// pointed at losing its read-only attribute: only the link is the
-/// record's, and the rename replaces the link. Windows only; a process
-/// that may not make links checks nothing.
+/// folder say, is written through the link, as every file the app keeps
+/// is ([`crate::kept_file`]): the file it names is the one to keep
+/// current. On Windows that file refuses the rename over it, as a
+/// read-only record does: the write is refused and logged, the link
+/// stays, and the file keeps its contents and its read-only attribute.
+/// Windows only; a process that may not make links checks nothing.
 #[cfg(windows)]
 #[test]
-fn a_record_linked_elsewhere_leaves_the_linked_file_read_only() {
+fn a_record_linked_to_a_read_only_file_refuses_the_write_and_keeps_the_link() {
     let dir = tempfile::tempdir().expect("dir");
     let elsewhere = tempfile::tempdir().expect("elsewhere");
     let target = elsewhere.path().join("kept.json");
@@ -613,17 +615,12 @@ fn a_record_linked_elsewhere_leaves_the_linked_file_read_only() {
         return;
     }
     record(dir.path(), ORDER[0], Found::Unknown);
-    assert_eq!(
-        read(dir.path()).sources[ORDER[0].label()].unknown,
-        1,
-        "the write is kept"
-    );
     assert!(
-        !std::fs::symlink_metadata(path_in(dir.path()))
+        std::fs::symlink_metadata(path_in(dir.path()))
             .expect("the record")
             .file_type()
             .is_symlink(),
-        "the link is replaced by the record"
+        "the link stays"
     );
     assert_eq!(std::fs::read(&target).expect("still there"), b"{}");
     assert!(

@@ -1,0 +1,79 @@
+//! The self-check's record when it is there and out of reach, or a
+//! link to a record kept elsewhere ([`crate::unreachable_cases`]): an
+//! install's record behind a link that leads nowhere is not a record
+//! never written, and a write to a linked record keeps the file the
+//! link names current.
+
+use super::*;
+use crate::sources::registry::ORDER;
+use crate::unreachable_cases::{self as cases};
+
+/// A record that counted seven plays of the first source.
+fn kept() -> Vec<u8> {
+    let mut record = Record::default();
+    record.sources.insert(
+        ORDER[0].label().to_string(),
+        Watched {
+            seen: 7,
+            offset: Some(3),
+            ..Watched::default()
+        },
+    );
+    serde_json::to_vec(&record).expect("record")
+}
+
+#[test]
+fn a_record_out_of_reach_reads_as_unreadable_and_is_never_written_over() {
+    for case in cases::all(FILE_NAME) {
+        let bytes = kept();
+        std::fs::write(path_in(&case.app), &bytes).expect("the record");
+        if !case.out_of_reach() {
+            continue;
+        }
+        assert_eq!(shown(&case.app), None, "{}: shown as unreadable", case.name);
+        assert_eq!(
+            under_full_check(&case.app, ORDER[0]),
+            Some(UNREADABLE_SINCE),
+            "{}: no source trusted on it",
+            case.name
+        );
+        assert_eq!(
+            count_kept_drawing(&case.app, ORDER[0], || 0),
+            Count::NotKept,
+            "{}: nothing counted",
+            case.name
+        );
+        record(&case.app, ORDER[0], Found::Clean);
+        assert!(case.still_linked(), "{}: the link was replaced", case.name);
+        case.back();
+        assert_eq!(
+            std::fs::read(path_in(&case.app)).expect("the record"),
+            bytes,
+            "{}: unchanged",
+            case.name
+        );
+    }
+}
+
+#[test]
+fn a_write_to_a_linked_record_goes_to_the_file_the_link_names() {
+    for case in cases::linked(FILE_NAME, &kept()) {
+        assert!(
+            matches!(
+                count_kept_drawing(&case.app, ORDER[0], || 0),
+                Count::Kept(_)
+            ),
+            "{}: counted from the record it names",
+            case.name
+        );
+        assert!(case.still_linked(), "{}: the link was replaced", case.name);
+        let written: Record =
+            serde_json::from_slice(&std::fs::read(&case.real).expect("the file")).expect("parses");
+        assert_eq!(
+            written.sources[ORDER[0].label()].seen,
+            8,
+            "{}: the file the link names holds the count",
+            case.name
+        );
+    }
+}

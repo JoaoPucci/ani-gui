@@ -283,3 +283,7 @@ mod tests;
 #[cfg(test)]
 #[path = "install_recheck_test.rs"]
 mod recheck_tests;
+
+#[cfg(test)]
+#[path = "install_unreachable_test.rs"]
+mod unreachable_tests;
