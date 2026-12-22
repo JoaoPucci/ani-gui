@@ -18,7 +18,7 @@
 	"ep_unaired_recheck_tooltip": "Aún no se ha emitido. Haz clic para volver a revisar el calendario.",
 	"ep_unaired_still": "Aún no se ha emitido. El calendario está al día.",
 	"ep_unaired_tooltip": "Este episodio aún no se ha emitido.",
-	"ep_unaired_tooltip_single": "Este episodio aún no se ha emitido.",
+	"ep_unaired_tooltip_single": "Este anime aún no se ha estrenado.",
 	"episode_frame_num_key": "ep",
 	"episode_length_suffix": "{minutes} min",
 	"episode_placeholder_meta": "—",
@@ -220,6 +220,6 @@
 	"ep_held_tooltip": "No disponible por ahora. Haz clic para volver a revisar.",
 	"ep_held_still": "El episodio {episode} sigue sin estar disponible. Intenta más tarde.",
 	"ep_held_still_range": "Los episodios {range} siguen sin estar disponibles. Intenta más tarde.",
-	"ep_held_still_single": "No disponible por ahora",
+	"ep_held_still_single": "Este anime todavía no se puede reproducir. Inténtalo más tarde.",
 	"ep_joined_tooltip": "Episodios {range} en un solo video"
 }

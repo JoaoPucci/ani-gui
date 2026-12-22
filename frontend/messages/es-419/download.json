@@ -191,7 +191,7 @@
 	"status_repackage_retry": "yt-dlp no pudo reempaquetar el stream. Reintentando con ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp falló. Reintentando con ffmpeg.",
 	"status_still_looking": "Seguimos buscando el episodio…",
-	"status_still_looking_single": "Seguimos buscando el episodio…",
+	"status_still_looking_single": "Todavía buscando…",
 	"status_included": "El episodio {episode} está incluido en el episodio {first}, que ya se descargó.",
 	"status_missing_from": "El episodio {episode} no está disponible por separado. Puede estar dentro del archivo del episodio {first}, que ya estaba en la carpeta.",
 	"status_unavailable": "El episodio {episode} no está disponible para esta descarga, así que se omitió.",
