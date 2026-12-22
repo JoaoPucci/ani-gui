@@ -135,7 +135,7 @@ async function openingOf(
 	// Read once the check is in: a page that landed meanwhile moved the
 	// card, and the picker names the episode it offers now.
 	const episode = await episodeNow();
-	if (deps.busy()) return 'overtaken';
+	if (!stillHere() || deps.busy()) return 'overtaken';
 	if (!deps.present()) return 'gone';
 	deps.start(episode);
 	return 'opened';
