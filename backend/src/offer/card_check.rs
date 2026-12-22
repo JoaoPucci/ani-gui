@@ -159,3 +159,7 @@ mod tests;
 #[cfg(test)]
 #[path = "card_noted_test.rs"]
 mod noted_tests;
+
+#[cfg(test)]
+#[path = "card_embeds_test.rs"]
+mod embeds_tests;

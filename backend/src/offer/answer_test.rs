@@ -72,6 +72,10 @@ pub(crate) struct Fake {
     pub(crate) shown: Mutex<Option<ShowQuery>>,
     /// Held shut while a test wants the site's answer to stay out.
     gate: tokio::sync::Semaphore,
+    /// The pages its rows name for an episode, when it names any.
+    embeds: Mutex<Option<crate::sources::Embeds>>,
+    /// How its site stood each time it was asked for those pages.
+    embedded: Mutex<Vec<SiteAccess>>,
 }
 
 const fn slot(audio: Audio) -> usize {
@@ -90,6 +94,8 @@ impl Fake {
             put: Mutex::new(Vec::new()),
             shown: Mutex::new(None),
             gate: tokio::sync::Semaphore::new(OPEN_WIDE as usize),
+            embeds: Mutex::new(None),
+            embedded: Mutex::new(Vec::new()),
         })
     }
 
@@ -119,6 +125,21 @@ impl Fake {
     pub(crate) fn keeping(self: Arc<Self>, audio: Audio, says: Says) -> Arc<Self> {
         self.kept.lock().expect("kept")[slot(audio)] = Some(says);
         self
+    }
+
+    /// Naming `pages` for `episode`, in whatever audio it is asked.
+    pub(crate) fn embedding(self: Arc<Self>, episode: u32, pages: &[&str]) -> Arc<Self> {
+        *self.embeds.lock().expect("embeds") = Some(crate::sources::Embeds {
+            episode,
+            pages: pages.iter().map(|page| (*page).to_string()).collect(),
+        });
+        self
+    }
+
+    /// How its site stood each time it was asked for the pages its
+    /// rows name.
+    pub(crate) fn embedded(&self) -> Vec<SiteAccess> {
+        self.embedded.lock().expect("embedded").clone()
     }
 
     pub(crate) fn put(&self) -> Vec<Put> {
@@ -178,6 +199,16 @@ impl Source for Fake {
         _ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
         Err(SourceError::Inconclusive)
+    }
+
+    async fn embeds(
+        &self,
+        cx: &Cx,
+        _show: &ShowQuery,
+        _audio: Audio,
+    ) -> Option<crate::sources::Embeds> {
+        self.embedded.lock().expect("embedded").push(cx.site);
+        self.embeds.lock().expect("embeds").clone()
     }
 }
 

@@ -254,3 +254,7 @@ mod kept_tests;
 #[cfg(test)]
 #[path = "answer_noted_test.rs"]
 mod noted_tests;
+
+#[cfg(test)]
+#[path = "answer_embeds_test.rs"]
+mod embeds_tests;

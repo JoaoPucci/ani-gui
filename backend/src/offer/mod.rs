@@ -60,3 +60,7 @@ pub use mode::{Mode, SourcesOn};
 #[cfg(test)]
 #[path = "testing_test.rs"]
 pub(crate) mod testing;
+
+#[cfg(test)]
+#[path = "embeds_fixture_test.rs"]
+pub(crate) mod embeds_fixture;
