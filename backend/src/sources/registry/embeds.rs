@@ -9,7 +9,8 @@ use crate::sources::Audio;
 
 /// What a check heard a source asked by number say it lacks, in the
 /// audio the check asked about: a MyAnimeList entry's every episode,
-/// or one episode of it.
+/// or one episode of it. The checks read one episode's pages, and key
+/// every lack to it ([`crate::offer::embeds`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lacking {
     /// The source that said so.
