@@ -110,9 +110,10 @@ proptest! {
     fn a_lack_is_of_the_first_episode_as_its_entry_numbers_it(
         mal_id in proptest::option::of(1u32..90_000),
         filing in filing(),
+        id in proptest::sample::select(crate::sources::registry::ORDER.to_vec()),
     ) {
         let show = show(mal_id, filing);
-        let got = lacking(&show, SourceId::Zokoanime);
+        let got = lacking(&show, id);
         let expected = match (filing, mal_id) {
             (Filing::Alone, Some(entry)) => Some((entry, 1)),
             (Filing::Shared { lead, count }, Some(entry)) if count >= 1 => {
@@ -122,7 +123,7 @@ proptest! {
         };
         prop_assert_eq!(
             got.map(|lack| (lack.source, lack.entry, lack.episode)),
-            expected.map(|(entry, at)| (SourceId::Zokoanime, entry, Some(at)))
+            expected.map(|(entry, at)| (id, entry, Some(at)))
         );
     }
 }
