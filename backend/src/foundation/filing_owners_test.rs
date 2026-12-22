@@ -130,19 +130,24 @@ async fn anilist_answering(status: u16, retry_after: Option<u64>) -> MockServer 
     server
 }
 
+/// `read` as a card's check makes it: background work.
+async fn card_read(state: &Arc<AppState>, ask: &Ask<'_>, anilist: &MockServer) -> Show {
+    crate::meta::anilist_gate::in_background(read(state, ask, &[], anilist)).await
+}
+
 #[tokio::test]
 async fn a_refused_read_of_who_is_filed_is_not_asked_again_before_its_retry_after() {
     let kitsu = MockServer::start().await;
     bebop(&kitsu).await;
     let anilist = anilist_answering(429, Some(120)).await;
     let s = state_switched(&kitsu.uri(), true);
-    let first = read(&s, &ask("1"), &[], &anilist).await;
+    let first = card_read(&s, &ask("1"), &anilist).await;
     assert_eq!(first.query.filing, Filing::Unread, "refused: not read");
     let asked = (requests(&anilist).await, mapping_reads(&kitsu, 1).await);
     assert!(asked.0 > 0, "AniList was asked");
-    // The next check, of this launch or the next, inside the two
+    // The next card check, of this launch or the next, inside the two
     // minutes AniList asked for.
-    let again = read(&s, &ask("1"), &[], &anilist).await;
+    let again = card_read(&s, &ask("1"), &anilist).await;
     assert_eq!(again.query.filing, Filing::Unread);
     assert_eq!(
         (requests(&anilist).await, mapping_reads(&kitsu, 1).await),
@@ -150,6 +155,39 @@ async fn a_refused_read_of_who_is_filed_is_not_asked_again_before_its_retry_afte
         "asked again before AniList's retry-after"
     );
     assert!(filing_rows(&s).is_empty(), "a refusal files nothing");
+}
+
+#[tokio::test]
+async fn a_card_checks_refusal_is_not_handed_to_a_read_the_viewer_waits_on() {
+    // The gate turns a card's check away when the background share is
+    // spent, saying when to come back; a show page or a play asks in
+    // the viewer's share, which that refusal says nothing about.
+    let kitsu = MockServer::start().await;
+    bebop(&kitsu).await;
+    let anilist = anilist_answering(429, Some(120)).await;
+    let s = state_switched(&kitsu.uri(), true);
+    card_read(&s, &ask("1"), &anilist).await;
+    let asked = requests(&anilist).await;
+    read(&s, &ask("1"), &[], &anilist).await;
+    assert!(
+        requests(&anilist).await > asked,
+        "a show page's read was turned away by a card check's refusal"
+    );
+}
+
+#[tokio::test]
+async fn a_refusal_of_a_read_the_viewer_waits_on_is_not_remembered() {
+    let kitsu = MockServer::start().await;
+    bebop(&kitsu).await;
+    let anilist = anilist_answering(429, Some(120)).await;
+    let s = state_switched(&kitsu.uri(), true);
+    read(&s, &ask("1"), &[], &anilist).await;
+    let asked = requests(&anilist).await;
+    card_read(&s, &ask("1"), &anilist).await;
+    assert!(
+        requests(&anilist).await > asked,
+        "a card check was turned away by a show page's refusal"
+    );
 }
 
 #[tokio::test]
