@@ -113,14 +113,14 @@ function kitsuEpisodes(count: number): KitsuEpisode[] {
 	}));
 }
 
-function serve(listed: { sub: number; dub: number }, settings: 'dub' | 'fails') {
+function serve(listed: { sub: number; dub: number }, settings: 'dub' | 'fails', autoPlay = false) {
 	const opened = new Promise<void>((resolve) => (answer = resolve));
 	server.use(
 		http.get(`${API_BASE}/api/settings`, async () => {
 			await opened;
 			return settings === 'fails'
 				? errorAnswer(500, { kind: 'io', key: 'error.io' })
-				: HttpResponse.json<Config>(appConfig('dub'));
+				: HttpResponse.json<Config>({ ...appConfig('dub'), auto_play_next: autoPlay });
 		}),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
@@ -214,15 +214,25 @@ function moreItem(label: string): HTMLButtonElement | undefined {
 /** The player on episode 1, up and quiet but for its settings read. */
 async function open(
 	listed: { sub: number; dub: number } = { sub: 12, dub: 12 },
-	settings: 'dub' | 'fails' = 'dub'
+	settings: 'dub' | 'fails' = 'dub',
+	autoPlay = false
 ) {
-	serve(listed, settings);
+	serve(listed, settings, autoPlay);
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
 	// Next names no episode until its steps are asked, which they are in
 	// the audio the settings name.
 	await until(() => card(3) !== null && next() !== null, 'the tiles and Next');
 	await fetches.settled('the page to settle', { except: isSettings });
+}
+
+/** The video on screen ends. The element says so too: the slot the
+ *  player's own controls move it into, once the settings turn them on,
+ *  reads its ended state from it. */
+function endVideo() {
+	const video = playerVideo();
+	Object.defineProperty(video, 'ended', { value: true, configurable: true });
+	video.dispatchEvent(new Event('ended'));
 }
 
 /** The stream on screen fails as one whose address went stale does. */
@@ -315,6 +325,36 @@ describe('player — another episode picked before the settings arrive, the defa
 		await until(() => played().length > 0, 'the play');
 		expect(played()).toEqual(['4 dub']);
 		expect(new Set(listings().slice(asked))).toEqual(new Set(['dub']));
+	});
+});
+
+describe('player — an episode that ends before the settings arrive', () => {
+	// Whether the next one plays is itself a setting, and where it goes is
+	// asked in the audio they name: the end waits for them, as a press
+	// does, but it is no press of the viewer's. It shows nothing busy, and
+	// says nothing when they never come.
+	it('plays the next one in Dub once they are in, with auto-play on', async () => {
+		await open(undefined, 'dub', true);
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		expect(plays()).toEqual([]);
+		answer();
+		await until(() => played().length > 0, 'the play');
+		expect(played()).toEqual(['2 dub']);
+	});
+
+	it('says nothing, and shows nothing busy, when they never come', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		await open(undefined, 'dub', true);
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		expect(busy()).toBe(false);
+		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+		expect(gaveUp()).toBe(false);
+		expect(busy()).toBe(false);
+		answer();
+		await fetches.settled('the settings to land');
+		expect(plays()).toEqual([]);
 	});
 });
 
