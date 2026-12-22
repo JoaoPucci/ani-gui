@@ -103,7 +103,8 @@ function kept(
  * the interactive lane, answering the count and whether it came from
  * the search hit. Its answer is kept through `keep`, as a background
  * check's is, only when the click asks for it (`keepIt`): a click in
- * another audio than the card's says nothing of the card.
+ * another audio than the card's says nothing of the card. `signal`
+ * ends its request: the click gave it up.
  */
 export function makeInteractiveCount(
 	checkAvailabilityFn: Parameters<typeof makeFetchAvailability>[0],
@@ -111,12 +112,13 @@ export function makeInteractiveCount(
 ): (
 	match: KitsuAnimeRef,
 	mode: 'sub' | 'dub',
-	keepIt: boolean
+	keepIt: boolean,
+	signal?: AbortSignal
 ) => Promise<{ count: number | null; approximate: boolean }> {
 	const kept = makeKeptFetchAvailability(checkAvailabilityFn, keep, { background: false });
 	const plain = makeFetchAvailability(checkAvailabilityFn, { background: false });
-	return (match, mode, keepIt) =>
-		(keepIt ? kept : plain)(match, mode).then((r) => ({
+	return (match, mode, keepIt, signal) =>
+		(keepIt ? kept : plain)(match, mode, signal).then((r) => ({
 			count: r?.episode_count ?? null,
 			approximate: r?.episode_count_approximate === true
 		}));

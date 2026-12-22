@@ -8,7 +8,8 @@
  *
  * Sequencing contract (pinned by start-resume.test.ts):
  *   guard busy/title → busy on → settings → count resolution (an exact
- *   probed cap as-is; otherwise ONE interactive lookup; the schedule
+ *   probed cap as-is; otherwise ONE interactive lookup, given up past the check bound
+ *   like a held card's check again; the schedule
  *   asked once the settings are in) → the backend's steps asked where
  *   Continue goes, with that count raised past a gap and through the
  *   episodes held back, then stopped at the aired count (`clickCap`) —
@@ -32,7 +33,14 @@
  *   (gaveUp), and settings that answer later do not revive it.
  */
 
-import { airingAsked, clickCap, clickCount, clickMode, letGo, playArgs } from './resume-asks';
+import {
+	airingAsked,
+	boundedClickCount,
+	clickCap,
+	clickMode,
+	letGo,
+	playArgs
+} from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
@@ -148,7 +156,10 @@ export interface StartResumeDeps {
 		mode: 'sub' | 'dub',
 		/** Whether what the lookup says may be kept for the card: only
 		 *  when it was asked in the card's own audio. */
-		keep: boolean
+		keep: boolean,
+		/** Ends the lookup's request: the click gave it up past the check
+		 *  bound ($lib/availability/check-bound). */
+		signal?: AbortSignal
 	) => Promise<{ count: number | null; approximate: boolean }>;
 	/** getOrFire + playStream, reporting progress labels. */
 	resolvePlay: (
@@ -323,9 +334,13 @@ async function resume(
 	// read is unknown, which gates nothing.
 	const airingIn = airingAsked(deps.airingFor, match);
 	const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-	const { count, approximate } = await clickCount(deps, entry.id, () =>
-		deps.fetchInteractiveCount(match, mode, own)
+	const counted = await boundedClickCount(deps, entry.id, (signal) =>
+		deps.fetchInteractiveCount(match, mode, own, signal)
 	);
+	// A lookup still out past the check bound was given up, as a held
+	// card's check again is: nothing goes by a count nobody gave.
+	if (!counted) return letGo(deps, stillHere);
+	const { count, approximate } = counted;
 	// The row as it reads now: the lookup that settled the cap pays
 	// for the listing that puts its numbering right, and the card
 	// read it before. A position kept under what it read as moves.

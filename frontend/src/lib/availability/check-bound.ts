@@ -21,7 +21,8 @@
  * waiting. Past this bound the page says it could not check, which is
  * true by then, and names the episode once the check lands, having named
  * none before. The check again a click on a held Continue card or on an
- * episode past the count makes is given up here instead, its request
+ * episode past the count makes, and the count a Continue click looks up
+ * ($lib/history/resume-asks), are given up here instead, their requests
  * ended ($lib/availability/check-in-time).
  */
 export const CHECK_BOUND_MS = 60_000 + 10_000;

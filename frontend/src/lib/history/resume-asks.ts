@@ -3,7 +3,8 @@
  * ($lib/history/start-resume): the audio it plays in, the count it goes
  * by, and the cap its steps are asked with — stopped at the show's
  * aired count, which it asks for once its settings are in; what it asks
- * its play with; and how it lets go when its steps cannot be had. Split
+ * its play with; and how it lets go when its steps cannot be had, or its
+ * count lookup is given up. Split
  * from the click for the per-file complexity bar.
  */
 
@@ -11,6 +12,7 @@ import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { guessRow } from '$lib/play/play-origin';
 import { resolveResumeCount } from './resume-episode';
+import { checkInTime } from '$lib/availability/check-in-time';
 import type { ResumePlayArgs, StartResumeDeps } from './start-resume';
 
 /** The audio the click plays in: the one the viewer took for it (the
@@ -54,6 +56,28 @@ export function clickCount(
 		() => ({ count: deps.getPlayableCount(row), approximate: approximate() }),
 		approximate()
 	);
+}
+
+/** {@link clickCount}, with the lookup given the bound every check a
+ *  viewer waits on has ($lib/availability/check-in-time): one still out
+ *  past it is given up, its request ended through the signal `fetch` is
+ *  handed, and the click goes by no count at all (null). A lookup that
+ *  fails within it is no answer, and the click goes by the count known,
+ *  as before. */
+export async function boundedClickCount(
+	deps: Pick<StartResumeDeps, 'getPlayableCount' | 'isPlayableCountApproximate'>,
+	row: string,
+	fetch: (signal: AbortSignal) => Promise<{ count: number | null; approximate: boolean }>
+): Promise<{ count: number | null; approximate: boolean } | null> {
+	let givenUp = false;
+	const counted = await clickCount(deps, row, async () => {
+		const stop = new AbortController();
+		const answer = await checkInTime(fetch(stop.signal), () => stop.abort());
+		if (answer) return answer;
+		givenUp = true;
+		throw new Error('resume-asks: the count lookup was given up past the check bound');
+	});
+	return givenUp ? null : counted;
 }
 
 /** What the play of `line` is asked with: a guess names its row. No
