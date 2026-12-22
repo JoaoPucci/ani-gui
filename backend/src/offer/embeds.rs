@@ -82,9 +82,8 @@ pub(crate) async fn told(
 /// the others': not carried where the show is one episode and its
 /// pages all stand on a lack of it by every source asked by number,
 /// and, on the show page and a check again, without the first episode
-/// where they stand on a lack of it. Its site is asked as
-/// `cx` says, and only when every source asked by number lacks that
-/// episode.
+/// where they stand on a lack of it. Its site is asked as `cx` says,
+/// and only when every source asked by number lacks that episode.
 pub(crate) async fn heeded(
     pool: &SqlitePool,
     cx: &Cx,

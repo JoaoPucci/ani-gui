@@ -12,9 +12,9 @@
 //!   each row of its listing is and hianime's id of it, each extra's
 //!   label and row, its numbering shift, and the count past which its
 //!   listing was left unread, if it was; the number an earlier version
-//!   gave a recap; and how the numbered copy's numbered address counts past an extra
-//!   listed mid-season, on each host and in each audio a row showed it
-//!   for; and when the listing was heard
+//!   gave a recap; and how the numbered copy's numbered address counts
+//!   past an extra listed mid-season, on each host and in each audio a
+//!   row showed it for; and when the listing was heard
 //!   ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
 //!   episode of one copy, with the row the episode sits in. They are
