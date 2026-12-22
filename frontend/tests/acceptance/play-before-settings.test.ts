@@ -25,6 +25,7 @@ import { forgetNavigationListeners, openPlayerAt, startNavigation } from './navi
 import { watchPageFetches, type PageFetch } from './page-fetches';
 import { playerVideo, playerVideoInSlot } from './player-video';
 import { m } from '../../src/lib/paraglide/messages';
+import { externalOpenLabel } from '../../src/lib/play/external-label';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -161,7 +162,9 @@ function serve(listed: { sub: number; dub: number }, settings: 'dub' | 'fails') 
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
 		http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
-		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>(null))
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>(null)),
+		http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 })),
+		http.post(`${API_BASE}/api/play/syncplay`, () => new HttpResponse(null, { status: 202 }))
 	);
 }
 
@@ -194,6 +197,19 @@ const busy = () =>
 	target.querySelector('[role="status"].backdrop') !== null ||
 	target.querySelector('.player-frame.player-busy') !== null;
 const gaveUp = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+/** The handoffs the page asked the backend for, at `path`. */
+const handed = (path: string) => fetches.sent.filter((f) => f.path === path).length;
+/** The item labelled `label` in the player's More menu, the menu opened. */
+function moreItem(label: string): HTMLButtonElement | undefined {
+	if (!target.querySelector('button[role="menuitem"]')) {
+		target
+			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
+			.click();
+	}
+	return Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find(
+		(b) => (b.textContent ?? '').includes(label)
+	);
+}
 
 /** The player on episode 1, up and quiet but for its settings read. */
 async function open(
@@ -299,6 +315,70 @@ describe('player — another episode picked before the settings arrive, the defa
 		await until(() => played().length > 0, 'the play');
 		expect(played()).toEqual(['4 dub']);
 		expect(new Set(listings().slice(asked))).toEqual(new Set(['dub']));
+	});
+});
+
+describe('player — the episode handed elsewhere before the settings arrive', () => {
+	// The external player and Watch together were held, greyed out, until
+	// the settings were in, and for good when they never answered. Each
+	// takes a press as the rest of the player does: it waits for them,
+	// busy, for at most five seconds, then hands the episode on, or gives
+	// up and says so. A failed read leaves nothing to wait for.
+	const handoffs = [
+		['the external player', () => externalOpenLabel('custom'), '/api/play/external'],
+		['Watch together', () => m.play_hamburger_syncplay_label(), '/api/play/syncplay']
+	] as const;
+
+	for (const [what, label, path] of handoffs) {
+		it(`${what} waits, busy, and hands the episode on once they are in`, async () => {
+			await open();
+			await until(() => moreItem(label()) !== undefined, `the ${what} item`);
+			expect(moreItem(label())!.disabled).toBe(false);
+			moreItem(label())!.click();
+			await until(() => busy(), 'the busy look');
+			await fetches.settled('the press to settle', { except: isSettings });
+			expect(handed(path)).toBe(0);
+			answer();
+			await until(() => handed(path) === 1, 'the handoff');
+			expect(gaveUp()).toBe(false);
+		});
+
+		it(`${what} gives up after five seconds, and settings that come later do not bring it back`, async () => {
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			await open();
+			await until(() => moreItem(label()) !== undefined, `the ${what} item`);
+			moreItem(label())!.click();
+			await until(() => busy(), 'the busy look');
+			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+			expect(busy()).toBe(false);
+			expect(gaveUp()).toBe(true);
+			answer();
+			await fetches.settled('the settings to land');
+			expect(handed(path)).toBe(0);
+		});
+
+		it(`${what} hands the episode on at once once the settings read has failed`, async () => {
+			await open(undefined, 'fails');
+			answer();
+			await fetches.settled('the settings read to fail');
+			await until(() => moreItem(label())?.disabled === false, `the ${what} item`);
+			moreItem(label())!.click();
+			await until(() => handed(path) === 1, 'the handoff');
+			expect(gaveUp()).toBe(false);
+		});
+	}
+
+	it('names no player it does not know in the notice of an external launch after a failed read', async () => {
+		await open(undefined, 'fails');
+		answer();
+		await fetches.settled('the settings read to fail');
+		await until(() => moreItem(externalOpenLabel('custom'))?.disabled === false, 'the item');
+		moreItem(externalOpenLabel('custom'))!.click();
+		const opened = m.play_external_sent_toast({
+			episode: 1,
+			player: m.play_external_player_custom_label()
+		});
+		await until(() => toastStore.items.some((t) => t.message === opened), 'the notice');
 	});
 });
 
