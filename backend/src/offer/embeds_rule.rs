@@ -27,3 +27,11 @@ pub fn stands_on_lack(pages: &[String], audio: Audio, lacking: &[Lacking]) -> bo
     let _ = (pages, audio, lacking);
     false
 }
+
+#[cfg(test)]
+#[path = "embeds_rule_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "embeds_rule_prop_test.rs"]
+mod prop_tests;
