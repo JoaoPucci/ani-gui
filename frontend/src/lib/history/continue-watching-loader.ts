@@ -91,8 +91,9 @@ export interface ContinueWatchingLoaderDeps {
 	onRowWaiting?: (entryId: string) => void;
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
-	/** Fired once for a row whose probe threw before its check was said
-	 *  to land: its card waits for that check no longer. Not fired once
+	/** Fired for a row whose probe threw before its check was said to
+	 *  land, and for one whose `onRowWaiting` threw: its card waits for
+	 *  that check no longer. Not fired once
 	 *  the load's signal aborted, nor for a row `shouldProbe` turns away
 	 *  by then. */
 	onRowFailed?: (entryId: string) => void;
@@ -293,10 +294,17 @@ export async function loadContinueWatchingState(
 				pendingProbes++;
 				enqueue({ entry, match, at });
 				ensureWorkers();
-				// After the pool is pumped: a page whose handler throws
-				// costs the row nothing but this. Its probe still runs,
-				// and is sent later than this returns.
-				deps.onRowWaiting?.(entry.id);
+				// After the pool is pumped, so the probe is sent later
+				// than this returns whatever the page does. A handler
+				// that throws leaves the row with no bound to give it
+				// up: it is given up now, keeping its card, and its
+				// check landing takes it back.
+				try {
+					deps.onRowWaiting?.(entry.id);
+				} catch (thrown) {
+					console.warn('continue-watching: a row could not begin to wait', thrown);
+					deps.onRowFailed?.(entry.id);
+				}
 			},
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {
