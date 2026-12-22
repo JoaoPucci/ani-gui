@@ -108,3 +108,55 @@ async fn a_yes_for_a_show_still_airing_stands_whatever_was_noted() {
         );
     }
 }
+
+/// A film a source asked by number was found with by a play rather
+/// than a walk: no walk vouches for how far the source goes, but it
+/// covers the film's count, which a note of its only episode exhausts.
+/// The card's yes is a no for the note's hour.
+#[tokio::test]
+async fn a_film_found_by_a_play_and_noted_not_there_is_a_no() {
+    use crate::sources::by_number::{kept, testing::StoodIn};
+    use crate::sources::facts::ShowScope;
+    use crate::sources::registry::ORDER;
+    let providers = crate::provider_set::ProviderSet::for_tests()
+        .with_site(ORDER[0], Arc::new(StoodIn::holding(4401, [1])));
+    let state = crate::offer::testing::state_providing(
+        NOWHERE,
+        crate::offer::mode::decided(true),
+        providers,
+    );
+    let on = crate::offer::mode::on_in(&state).await;
+    let seats = crate::offer::standing::seated(&state, on);
+    let seat = seats
+        .iter()
+        .find(|seat| seat.source.descriptor().id == ORDER[0])
+        .expect("seated");
+    let film = ShowQuery {
+        kitsu_id: "7".into(),
+        title: "A film".into(),
+        aliases: Vec::new(),
+        mal_id: Some(4401),
+        episode_count: Some(1),
+        year: None,
+        subtype: Some("movie".into()),
+        status: Some("finished".into()),
+        filing: Filing::Alone,
+        episodes: Vec::new(),
+    };
+    let scope = ShowScope::new(ORDER[0], "7", Audio::Sub);
+    kept::widen(
+        &state.cache_pool,
+        &scope,
+        kept::Place {
+            entry: 4401,
+            first: 1,
+        },
+        1,
+        None,
+    );
+    notes::note_not_there_at(&state.cache_pool, &scope, "m4401", 1, now());
+    assert_eq!(
+        crate::offer::noted::told(&state.cache_pool, seat, &film, Audio::Sub, Said::Yes).await,
+        Said::No
+    );
+}
