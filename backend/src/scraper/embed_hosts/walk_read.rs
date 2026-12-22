@@ -4,7 +4,9 @@
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
-use crate::scraper::provider::{is_cloudflare_interstitial, ResolvedStream, StreamSource};
+use crate::scraper::provider::{
+    is_cloudflare_interstitial, ReadFrom, ResolvedStream, StreamSource,
+};
 
 use super::super::embed::{decode_embed, embed_origin, is_not_found_page, EmbedPayload};
 use super::super::megaplay::{media_id, sources_url};
@@ -170,7 +172,14 @@ impl<F: Fetch> HostWalk<F> {
             url,
             referer: source.referer,
             subtitles: source.subtitles,
-            read_from: Default::default(),
+            // The server is the walk's to name: one page read alone
+            // ([`crate::scraper::direct`]) was named by no listing.
+            read_from: ReadFrom {
+                server: None,
+                host: url::Url::parse(served_by)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_ascii_lowercase)),
+            },
         })
     }
 }

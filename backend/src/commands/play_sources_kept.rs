@@ -7,6 +7,7 @@ use crate::app::AppState;
 use crate::commands::play::PlayArgs;
 use crate::commands::play_native_record::Watch;
 use crate::commands::play_native_versions::VersionKind;
+use crate::commands::play_origin::PlayOrigin;
 use crate::commands::play_resolution_cache::CachedResolution;
 use crate::commands::play_sources_guess::Guess;
 use crate::commands::session::{CreateSessionArgs, CreateSessionResponse};
@@ -129,8 +130,14 @@ pub(crate) fn kept_row(
         kitsu_id: None,
         versions: Vec::new(),
         version,
-        origin: None,
+        origin: Some(origin_of(played)),
     }
+}
+
+/// Where the stream `played` served came from: the source, the server
+/// and the page's host as it read them.
+fn origin_of(played: &crate::offer::run::Played) -> PlayOrigin {
+    PlayOrigin::of(played.source.label(), &played.served.stream.read_from)
 }
 
 /// What the session of a play `played` served in `mode` is opened on:
@@ -143,7 +150,7 @@ pub(crate) fn session_args(played: &crate::offer::run::Played, mode: &str) -> Cr
         upstream_url: stream.url.clone(),
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
-        origin: None,
+        origin: Some(origin_of(played)),
     }
 }
 

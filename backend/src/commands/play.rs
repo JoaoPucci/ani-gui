@@ -700,7 +700,7 @@ where
         upstream_url: native.master_url,
         referer: cached_resolution.referer,
         subtitles: cached_resolution.subtitles,
-        origin: None,
+        origin: cached_resolution.origin,
     };
     let mut resp = CreateSessionResponse {
         episode: Some(episode),
@@ -755,7 +755,12 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         kitsu_id: None,
         versions: native.versions.clone(),
         version: native.version,
-        origin: None,
+        // Where the stream came from, which a replay names as this
+        // play does.
+        origin: Some(crate::commands::play_origin::PlayOrigin::of(
+            native.provider.label(),
+            &native.read_from,
+        )),
     }
 }
 

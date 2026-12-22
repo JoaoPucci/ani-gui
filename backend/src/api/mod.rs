@@ -38,6 +38,8 @@ mod link_rules;
 mod onboarding;
 mod play_finished;
 pub(crate) mod play_routes;
+#[cfg(feature = "flag-overrides")]
+mod play_source;
 mod refill;
 pub(crate) mod sources;
 mod sse_abort;
@@ -114,11 +116,12 @@ fn ani_error_payload(e: &AniError) -> serde_json::Value {
     payload
 }
 
-/// The Debug page's flag override routes, in a build that has them
-/// (`flag_overrides`); none in a release.
+/// The routes only a build with the `flag-overrides` feature serves:
+/// the Debug page's flag overrides (`flag_overrides`) and the player's
+/// source label (`play_source`); none in a release.
 fn flag_overrides_router() -> Router<Arc<AppState>> {
     #[cfg(feature = "flag-overrides")]
-    let router = flag_overrides::router();
+    let router = flag_overrides::router().merge(play_source::router());
     #[cfg(not(feature = "flag-overrides"))]
     let router = Router::new();
     router

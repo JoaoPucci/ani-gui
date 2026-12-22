@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::scraper::direct::DirectSite;
 use crate::scraper::provider::ReadFrom;
 
 /// Where a play's stream came from. See the module docs.
@@ -30,13 +31,20 @@ impl PlayOrigin {
     /// `read_from` names.
     #[must_use]
     pub fn of(site: &str, read_from: &ReadFrom) -> Self {
-        let _ = read_from;
         Self {
             site: site.to_string(),
-            server: None,
-            host: None,
+            server: read_from.server.clone(),
+            host: read_from.host.clone().filter(|host| !own_host(site, host)),
         }
     }
+}
+
+/// Whether `host` is `site`'s own: a site read by number serves its
+/// pages from its own host, megaplay from its numbered mirrors too
+/// ([`DirectSite::of_page`]). A site with a list of its own (hianime)
+/// serves none of its streams' pages.
+fn own_host(site: &str, host: &str) -> bool {
+    DirectSite::of_page(&format!("https://{host}/")).is_some_and(|own| own.name() == site)
 }
 
 #[cfg(test)]
