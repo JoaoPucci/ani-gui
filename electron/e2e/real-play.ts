@@ -162,6 +162,9 @@ export async function routeRealPlay(
 		if (p === '/api/settings') return j({ ...defaultSettings, ...settings });
 		// The hero's pick is the backend's own, made from the stubbed list.
 		if (p === '/api/home/hero') return r.continue();
+		// Where the session's stream came from is the backend's, read off
+		// the session the seeded row opened (a debug build's player label).
+		if (p === '/api/play/source') return r.continue();
 		if (p === '/api/kitsu/trending-anilist') return j(trending);
 		if (p === '/api/kitsu/top-rated') return j(topRated);
 		if (p.startsWith('/api/image')) return answer(r, { status: 503 });

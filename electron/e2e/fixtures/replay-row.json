@@ -10,7 +10,8 @@
     "show_id": "hianime:e2e-replay-show-1",
     "show_title": "E2E Replay Show",
     "played": null,
-    "subtitles": []
+    "subtitles": [],
+    "origin": { "site": "hianime", "server": "HD-1", "host": "zokoanime.video" }
   },
   "sample": {
     "request": {
