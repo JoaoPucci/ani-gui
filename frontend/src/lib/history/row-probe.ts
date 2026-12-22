@@ -65,3 +65,29 @@ function stillProbed(deps: Pick<ContinueWatchingLoaderDeps, 'shouldProbe'>, row:
 		return true;
 	}
 }
+
+/** Queue `job` behind the jobs from rows before it in the strip (`at`,
+ *  the row's place in the history), so the strip's first cards, the
+ *  ones on screen, are checked first whatever order their matches
+ *  landed in. */
+export function inStripOrder<J extends { at: number }>(queue: J[], job: J): void {
+	const after = queue.findIndex((q) => q.at > job.at);
+	if (after === -1) queue.push(job);
+	else queue.splice(after, 0, job);
+}
+
+/** Tell the page that `row` begins to wait for its check. A handler
+ *  that throws leaves the row with no bound to give it up: it is given
+ *  up now (`onRowFailed`), keeping its card, the throw logged, and its
+ *  check landing takes it back. */
+export function rowWaiting(
+	deps: Pick<ContinueWatchingLoaderDeps, 'onRowWaiting' | 'onRowFailed'>,
+	row: string
+): void {
+	try {
+		deps.onRowWaiting?.(row);
+	} catch (thrown) {
+		console.error('continue-watching: a row could not begin to wait', thrown);
+		deps.onRowFailed?.(row);
+	}
+}

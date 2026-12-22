@@ -1,7 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
-import { probeRow, rowMode, settledProbe } from './row-probe';
+import { inStripOrder, probeRow, rowMode, rowWaiting, settledProbe } from './row-probe';
 import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
@@ -93,9 +93,9 @@ export interface ContinueWatchingLoaderDeps {
 	onRowSent?: (entryId: string) => void;
 	/** Fired for a row whose probe threw before its check was said to
 	 *  land, and for one whose `onRowWaiting` threw: its card waits for
-	 *  that check no longer. Not fired once
-	 *  the load's signal aborted, nor for a row `shouldProbe` turns away
-	 *  by then. */
+	 *  that check no longer. Not fired for a probe that threw once the
+	 *  load's signal aborted, nor for a row `shouldProbe` turns away by
+	 *  then. */
 	onRowFailed?: (entryId: string) => void;
 	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
@@ -185,11 +185,6 @@ export async function loadContinueWatchingState(
 	// strip's first cards, the ones on screen, are checked first,
 	// whatever order their matches landed in.
 	const queue: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }[] = [];
-	const enqueue = (job: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }) => {
-		const after = queue.findIndex((q) => q.at > job.at);
-		if (after === -1) queue.push(job);
-		else queue.splice(after, 0, job);
-	};
 	let drainResolve!: () => void;
 	const drainSignal = new Promise<void>((resolve) => {
 		drainResolve = resolve;
@@ -292,19 +287,11 @@ export async function loadContinueWatchingState(
 				// count and therefore nothing approximate about it.
 				finalizeRow(entry.id, match, null, false);
 				pendingProbes++;
-				enqueue({ entry, match, at });
+				inStripOrder(queue, { entry, match, at });
 				ensureWorkers();
 				// After the pool is pumped, so the probe is sent later
-				// than this returns whatever the page does. A handler
-				// that throws leaves the row with no bound to give it
-				// up: it is given up now, keeping its card, and its
-				// check landing takes it back.
-				try {
-					deps.onRowWaiting?.(entry.id);
-				} catch (thrown) {
-					console.warn('continue-watching: a row could not begin to wait', thrown);
-					deps.onRowFailed?.(entry.id);
-				}
+				// than this returns whatever the page does.
+				rowWaiting(deps, entry.id);
 			},
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {
