@@ -19,6 +19,7 @@ import type { DownloadItem, ProgressStatus } from './store.svelte';
 
 const stillLooking: ProgressStatus = { key: 'still_looking', path: null };
 const unavailable: ProgressStatus = { key: 'unavailable', path: '1' };
+const alreadyHere: ProgressStatus = { key: 'already_here', path: null };
 
 function item(over: Partial<DownloadItem>): DownloadItem {
 	return {
@@ -51,6 +52,11 @@ describe('the reports of a download of a show of one video', () => {
 	it('say the video is not available without naming an episode', () => {
 		expect(reportText(unavailable, true)).toBe(m.download_status_unavailable_single());
 		expect(reportText(unavailable)).toBe(m.download_status_unavailable({ episode: '1' }));
+	});
+
+	it('say the video is already in the folder without naming an episode', () => {
+		expect(reportText(alreadyHere, true)).toBe(m.download_status_already_here_single());
+		expect(reportText(alreadyHere)).toBe(m.download_status_already_here());
 	});
 
 	it("are worded for the row's show on every surface of the row", () => {

@@ -59,7 +59,11 @@ const button = (words: string) =>
 		(b.textContent ?? '').includes(words)
 	) ?? null;
 
-async function openDialog(single: boolean, showThisEpisode: boolean) {
+async function openDialog(
+	single: boolean,
+	showThisEpisode: boolean,
+	noneHere: string | null = null
+) {
 	dialog = mount(DownloadConfirm, {
 		target,
 		props: {
@@ -69,6 +73,7 @@ async function openDialog(single: boolean, showThisEpisode: boolean) {
 			defaultDir: '/dl',
 			availableEpisodes: 1,
 			showThisEpisode,
+			noneHere,
 			onClose: () => {}
 		} as ComponentProps<typeof DownloadConfirm>
 	});
@@ -98,6 +103,26 @@ describe('the download dialog of a show of one video', () => {
 			expect(started.calls[0]).toMatchObject({ episode: '1', single: true });
 		});
 	}
+
+	it('on the show page, says so and starts nothing when no source has the video', async () => {
+		await openDialog(true, false, 'NONE HERE');
+		expect(target.querySelector('.dl-hint')?.textContent?.trim()).toBe('NONE HERE');
+		const confirm = button(m.download_button_confirm())!;
+		expect(confirm.disabled).toBe(true);
+		confirm.click();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(started.calls).toEqual([]);
+	});
+
+	it('on the player, downloads the video playing, whatever the listing says of the rest', async () => {
+		// The player's word for an audio whose listing has none is about
+		// "all episodes", the choice a film's dialog does not offer.
+		await openDialog(true, true, m.download_disabled_all_tooltip());
+		expect(target.querySelector('.dl-hint')?.textContent?.trim()).toBe(m.download_hint_single());
+		button(m.download_button_confirm())!.click();
+		await until(() => started.calls.length > 0, 'the download to start');
+		expect(started.calls[0]).toMatchObject({ episode: '1', single: true });
+	});
 
 	it('keeps the choice of episodes for a show of episodes', async () => {
 		await openDialog(false, false);

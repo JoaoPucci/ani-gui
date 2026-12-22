@@ -23,7 +23,8 @@ import { dubNoneCopy } from './no-dub';
 import { describeExternalLaunchFailure } from './external-launch-copy';
 import { describeSyncplayLaunchFailure } from './syncplay-toast';
 import { describeError } from './describe-error';
-import { stillHeldNotice } from '$lib/detail/held-copy';
+import { stillHeldNotice, unairedNotice } from '$lib/detail/held-copy';
+import { playTrail } from './play-trail';
 import { singleOf } from '$lib/detail/play-label';
 
 const unavailable = { kind: 'episode_unavailable', key: 'error.play.episode_unavailable' };
@@ -110,6 +111,16 @@ describe('the rest of a play failure of a show of one video', () => {
 		).toBe(m.detail_error_play_no_results());
 	});
 
+	it('names no episode when the source answers it does not have it', () => {
+		const missing = { kind: 'upstream', status: 404, key: 'error.network.upstream' };
+		expect(describePlayFailure(missing, { otherAudio: null, single: true })).toBe(
+			m.play_play_failure_no_results_single()
+		);
+		expect(describePlayFailure(missing, { otherAudio: null })).toBe(
+			m.play_play_failure_no_results()
+		);
+	});
+
 	it('names no episode when it could not start', () => {
 		expect(describePlayFailure(generic, { otherAudio: null, single: true })).toBe(
 			m.play_play_failure_generic_single()
@@ -146,6 +157,22 @@ describe('the player and the show page of a show of one video', () => {
 		expect(deadEndMessage('beyond-playable', 'sub', null)).toBe(
 			m.play_play_failure_episode_unavailable()
 		);
+	});
+
+	it("title the show page's Watch for one not out yet without naming an episode", () => {
+		expect(unairedNotice(true)).toBe(m.detail_ep_unaired_tooltip_single());
+		expect(unairedNotice(false)).toBe(m.detail_ep_unaired_tooltip());
+	});
+
+	it("leave the player's trail at the show, with no episode after it", () => {
+		const trail = (single: boolean) =>
+			playTrail({ title: 'A Film', showHref: '/anime/43', episode: '1', single });
+		expect(trail(true).map((crumb) => crumb.label)).toEqual([m.breadcrumb_home(), 'A Film']);
+		expect(trail(false).map((crumb) => crumb.label)).toEqual([
+			m.breadcrumb_home(),
+			'A Film',
+			m.play_head_title_episode_prefix({ episode: '1' })
+		]);
 	});
 
 	it('say one not out yet without naming an episode', () => {
