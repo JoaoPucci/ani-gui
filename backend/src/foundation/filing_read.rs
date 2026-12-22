@@ -26,14 +26,31 @@ struct Owners {
     complete: bool,
 }
 
-/// How long who is filed on an entry is kept: as long as a settled
-/// filing ([`crate::cache::ttl::TRACKER_MAP_TTL`]), thirty days, so a
-/// launch does not ask it again of Kitsu and AniList for every show it
-/// checks. A part Kitsu maps to the entry later is not in the row, and
-/// its own read asks afresh ([`owners`]); a part already filed keeps its
-/// own filing row for as long as this one, and reads this one again
-/// only once that is gone.
-const OWNERS_KEPT_SECS: u64 = crate::cache::ttl::TRACKER_MAP_TTL.as_secs();
+/// How long who is filed on an entry is kept, in seconds.
+///
+/// As long as a settled filing ([`crate::cache::ttl::TRACKER_MAP_TTL`]),
+/// thirty days, once Kitsu listed every mapping and every part has an
+/// episode count and an end: a launch then does not ask it again of
+/// Kitsu and AniList for every show it checks. A part Kitsu maps to the
+/// entry later is not in the row, and its own read asks afresh
+/// ([`owners`]).
+///
+/// A day otherwise ([`crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL`]):
+/// the row keeps the other parts' counts and dates, which the filing
+/// sums, and a part still airing changes them. Kept longer, a filing
+/// left unexplained, and kept a day so that it is read again soon,
+/// would be read again from the same row.
+pub(super) fn owners_kept_secs(owners: &[KitsuShow], complete: bool) -> u64 {
+    let settled = complete
+        && owners
+            .iter()
+            .all(|k| k.episodes.is_some_and(|n| n > 0) && k.end.is_some());
+    if settled {
+        crate::cache::ttl::TRACKER_MAP_TTL.as_secs()
+    } else {
+        crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL.as_secs()
+    }
+}
 
 fn owners_key(mal: u32) -> String {
     format!("{}m{mal}", crate::cache::families::FOUNDATION_SHARING)
@@ -84,7 +101,7 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// Who is filed on MyAnimeList entry `mal`, as Kitsu's show `ours`
 /// reads it: the tracker episode map's ownership test
 /// ([`crate::commands::tracker_map::owners_of_mal_entry`]), kept
-/// [`OWNERS_KEPT_SECS`]. `None` for a read that failed, which keeps
+/// as long as [`owners_kept_secs`] says. `None` for a read that failed, which keeps
 /// nothing but a card check's refusal: one that said when to come back
 /// is not asked again by a card check before then
 /// ([`remember_refusal`]).
@@ -131,7 +148,8 @@ async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
         complete,
     };
     if let Ok(body) = serde_json::to_string(&read) {
-        let _ = crate::cache::meta_cache_put(pool, &owners_key(mal), &body, OWNERS_KEPT_SECS);
+        let secs = owners_kept_secs(&read.owners, read.complete);
+        let _ = crate::cache::meta_cache_put(pool, &owners_key(mal), &body, secs);
     }
     Some(read)
 }
