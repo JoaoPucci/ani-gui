@@ -273,3 +273,88 @@ async fn the_card_says_no_to_the_film_from_the_rows_its_own_check_sampled() {
         "the walk's own mode question read the rows"
     );
 }
+
+/// The ask is cut off at its time, which it may have spent waiting its
+/// turn: nothing is kept of it, and the next check asks again.
+#[tokio::test(start_paused = true)]
+async fn a_cut_off_ask_names_nothing_and_is_asked_again() {
+    let table = Arc::new(
+        Arc::into_inner(site(true.into(), true))
+            .expect("one")
+            .stalling(),
+    );
+    let state = state(&table);
+    listing_kept(&state).await;
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    assert_eq!(rows_asked(&table), 1);
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    assert_eq!(rows_asked(&table), 2);
+}
+
+/// Two checks asking for the same rows at once ask once: the second
+/// names nothing at once, and the next check reads what the first kept.
+#[tokio::test]
+async fn two_checks_at_once_ask_once() {
+    let (hold, gate) = crate::held::gate();
+    let table = Arc::new(
+        Arc::into_inner(site(true.into(), true))
+            .expect("one")
+            .holding(hold),
+    );
+    let state = state(&table);
+    listing_kept(&state).await;
+    let first = {
+        let state = Arc::clone(&state);
+        tokio::spawn(async move { embeds(&state, SiteAccess::Open, 1).await })
+    };
+    gate.asked().await;
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    gate.release();
+    assert_eq!(first.await.expect("joined"), Some(vec![hd_1(), backup()]));
+    assert_eq!(
+        embeds(&state, SiteAccess::Open, 1).await,
+        Some(vec![hd_1(), backup()])
+    );
+    assert_eq!(rows_asked(&table), 1);
+}
+
+/// What the site answers counts in hianime's health: a site that does
+/// not answer the ask is down.
+#[tokio::test]
+async fn a_site_that_does_not_answer_the_ask_is_down() {
+    let table = site(Answer::fails(|| AniError::Network), false);
+    let state = state(&table);
+    listing_kept(&state).await;
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    let health = crate::sources::health::kept(&state.cache_pool, SourceId::Hianime);
+    assert!(
+        matches!(health, crate::sources::health::Health::Down { .. }),
+        "{health:?}"
+    );
+}
+
+/// With the rollout switch off, nothing is asked, whatever hianime's
+/// memory holds.
+#[tokio::test]
+async fn with_the_switch_off_nothing_is_asked_or_kept() {
+    let on_table = site(true.into(), true);
+    let on = state(&on_table);
+    listing_kept(&on).await;
+    let key = format!(
+        "{}{}:{KITSU}",
+        crate::cache::families::SOURCE_MEMORY,
+        super::DESCRIPTOR.id.label()
+    );
+    let body = crate::cache::meta_cache_get(&on.cache_pool, &key)
+        .expect("read")
+        .expect("kept");
+    let table = site(Answer::fails(|| AniError::Network), false);
+    let off = state_providing(
+        NOWHERE,
+        decided(false),
+        ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(Arc::clone(&table)),
+    );
+    crate::cache::meta_cache_put(&off.cache_pool, &key, &body, u64::MAX).expect("kept");
+    assert_eq!(embeds(&off, SiteAccess::Open, 1).await, None);
+    assert_eq!(table.asked(), []);
+}

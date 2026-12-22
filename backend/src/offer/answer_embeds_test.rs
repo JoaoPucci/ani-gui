@@ -57,6 +57,23 @@ async fn a_check_again_draws_the_film_as_any_no() {
     let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &named(&pokemon_rows())));
     let got = offered(&again(), &show, &fakes).await;
     assert_eq!(got, every_no(&again(), &show).await);
+    assert_eq!(fakes[2].embedded(), [SiteAccess::Open]);
+}
+
+/// On a check again, a source asked by number whose site does not
+/// answer is silent: the "no" it kept from before denies nothing, so
+/// the yes stands and the rows are not read.
+#[tokio::test]
+async fn a_check_again_offers_the_film_when_a_source_asked_falls_silent() {
+    let show = pokemon(Some("finished"));
+    let fakes = [
+        Fake::numbered(0, Says::Down).keeping(Audio::Sub, Says::NotCarried),
+        Fake::numbered(1, Says::NotCarried),
+        Fake::listing(Says::Reach(1)).embedding(1, &named(&pokemon_rows())),
+    ];
+    let got = offered(&again(), &show, &fakes).await;
+    assert_eq!(got.episode_count, Some(1));
+    assert_eq!(fakes[2].embedded(), []);
 }
 
 #[tokio::test]
@@ -166,4 +183,30 @@ async fn a_series_offers_that_episode_when_its_rows_embed_another_form() {
     assert_eq!(got.withheld, []);
     let unread = series_offer(None).await;
     assert_eq!(unread.episode_count, Some(12));
+}
+
+/// A series every source asked by number says it does not carry: they
+/// tell that from its first episode, so its rows speak for that episode
+/// alone. It is held, and the rest is still offered.
+#[tokio::test]
+async fn a_series_no_source_by_number_carries_holds_only_its_first_episode() {
+    let state = state_switched(NOWHERE, true);
+    let listed = Fake::listing(Says::Reach(12))
+        .keeping(Audio::Sub, Says::Reach(12))
+        .embedding(1, &named(&series_first_rows()));
+    let seated = [
+        seat(&Fake::numbered(0, Says::NotCarried)),
+        seat(&Fake::numbered(1, Says::NotCarried)),
+        seat(&listed),
+    ];
+    let got = answer(&state, &page(), &series(Some("finished")), &seated).await;
+    assert_eq!(got.also_playable, [Span { from: 2, to: 12 }]);
+    assert_eq!(
+        got.withheld,
+        [Withheld {
+            from: 1,
+            to: 1,
+            reason: Reason::NotHostedYet,
+        }]
+    );
 }

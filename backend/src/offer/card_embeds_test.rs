@@ -96,3 +96,21 @@ async fn a_yes_from_a_source_asked_by_number_leaves_the_listing_source_unasked()
     assert_eq!(verdict(&finished(), &fakes).await, Verdict::Yes);
     assert_eq!(fakes[2].embedded(), []);
 }
+
+/// A series every source asked by number says it does not carry keeps
+/// its card's yes: they tell that from its first episode, which the
+/// rows speak for alone. Nothing is read for it.
+#[tokio::test]
+async fn a_series_keeps_its_yes_and_is_not_read() {
+    let show = crate::offer::embeds_fixture::series(Some("finished")).query;
+    let fakes = [
+        Fake::numbered(0, Says::NotCarried),
+        Fake::numbered(1, Says::NotCarried),
+        Fake::listing(Says::Reach(12)).embedding(
+            1,
+            &named(&crate::offer::embeds_fixture::series_first_rows()),
+        ),
+    ];
+    assert_eq!(verdict(&show, &fakes).await, Verdict::Yes);
+    assert_eq!(fakes[2].embedded(), []);
+}
