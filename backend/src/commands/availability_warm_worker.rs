@@ -60,8 +60,11 @@ impl Drop for Worker {
 /// Ask AniList, in as few requests as it allows, for what the checks of
 /// `items` — everything handed in since the last seed — will read one
 /// show at a time: one request per id space for their airing rows, so
-/// each probe's per-show seed is a cache hit (see `schedule_seed_ids`).
-/// `anilist_base` is AniList's endpoint, `None` outside tests.
+/// each probe's per-show seed is a cache hit (see `schedule_seed_ids`),
+/// and in the video sources' mode one page per fifty for which media
+/// record their MyAnimeList ids, which each card's check reads for its
+/// show's filing. `anilist_base` is AniList's endpoint, `None` outside
+/// tests.
 pub(super) async fn seed_reads(
     state: &Arc<AppState>,
     items: &[AvailabilityArgs],
@@ -69,6 +72,25 @@ pub(super) async fn seed_reads(
 ) {
     let seed_ids = schedule_seed_ids(state, items);
     crate::commands::airing::seed_airing_rows_batch(state, &seed_ids, anilist_base).await;
+    if !matches!(
+        crate::offer::mode::of(state).await,
+        crate::offer::Mode::Sources(_)
+    ) {
+        return;
+    }
+    let mut shows: Vec<&str> = Vec::new();
+    for args in items {
+        if let Some(id) = args
+            .kitsu_id
+            .as_deref()
+            .and_then(|raw| crate::kitsu_id::require(raw).ok())
+        {
+            if !shows.contains(&id) {
+                shows.push(id);
+            }
+        }
+    }
+    crate::commands::anilist_ids::keep_recordings(state, &shows, anilist_base).await;
 }
 
 /// Probe one item, unless its row is already one the readers serve,

@@ -91,26 +91,10 @@ pub(crate) async fn warm_strip(state: &AppState, kitsu_ids: &[String], anilist_b
     let grouping = futures_util::future::join_all(
         ids.iter()
             .filter(|_| sources)
-            .map(|id| warm_grouping(state, id, anilist_base)),
+            .map(|id| crate::commands::anilist_ids::keep_recording(state, id, anilist_base)),
     );
     crate::meta::anilist_batch::gathered(futures_util::future::join3(stills, banners, grouping))
         .await;
-}
-
-/// Keep which AniList media record `kitsu_id`'s MyAnimeList id, as a
-/// card's check asks it (`anilist_ids::media_ids_recording_mal`), as a
-/// background fill. Nothing for a show Kitsu maps to no MAL id.
-async fn warm_grouping(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) {
-    let Ok(ids) = crate::commands::external_ids::external_ids_for(state, kitsu_id).await else {
-        return;
-    };
-    let Some(mal) = ids.mal else {
-        return;
-    };
-    let _ = crate::meta::anilist_gate::in_background(
-        crate::commands::anilist_ids::media_ids_recording_mal(state, mal, anilist_base),
-    )
-    .await;
 }
 
 /// Remember the banner AniList has for `kitsu_id`, unless Kitsu has a
