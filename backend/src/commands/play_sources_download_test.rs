@@ -316,7 +316,7 @@ async fn a_name_tagged_for_the_uncensored_copy_names_a_file_a_source_asked_by_nu
     let chosen = tempfile::tempdir().expect("dir");
     std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
     let mut filing = Filing::new(&seated.state, "1", chosen.path());
-    let place = filing.place(None, "Show 1", "3").expect("placed");
+    let place = filing.place(None, "Show 1", "3");
     assert_eq!(place.dir, chosen.path().join("Old Show"));
     assert_eq!(place.stem, "Old Show Episode 3");
 }
@@ -332,7 +332,7 @@ async fn a_show_listed_twice_on_a_row_past_its_window_is_still_listed_twice() {
     let chosen = tempfile::tempdir().expect("dir");
     std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
     let mut filing = Filing::new(&seated.state, "1", chosen.path());
-    let place = filing.place(None, "Show 1", "3").expect("placed");
+    let place = filing.place(None, "Show 1", "3");
     assert_eq!(place.stem, "Old Show Episode 3");
 }
 
@@ -675,7 +675,7 @@ async fn a_filing_with_the_history_out_of_reach_places_as_for_no_history_and_war
     let mut filing = Filing::new(&seated.state, "1", chosen.path());
     let mut placed = None;
     let lines = crate::default_log::lines(|| placed = Some(filing.place(None, "Show 1", "3")));
-    let place = placed.expect("ran").expect("placed");
+    let place = placed.expect("ran");
     assert_eq!(place.dir, chosen.path().join("Show 1"));
     assert_eq!(place.stem, "Show 1 Episode 3");
     assert!(
@@ -921,11 +921,9 @@ async fn the_rest_of_a_range_keeps_the_folder_its_first_episode_found() {
     let chosen = tempfile::tempdir().expect("dir");
     let folder = released_tree(chosen.path());
     let mut filing = Filing::new(&seated.state, "", chosen.path());
-    let first = filing
-        .place(Some(&filed("1", None)), "Show 1", "1")
-        .expect("placed");
+    let first = filing.place(Some(&filed("1", None)), "Show 1", "1");
     assert_eq!(first.dir, folder);
-    let second = filing.place(None, "Show 1", "2").expect("placed");
+    let second = filing.place(None, "Show 1", "2");
     assert_eq!(second.dir, folder);
     assert_eq!(second.stem, "Show One - The Series Episode 2");
 }

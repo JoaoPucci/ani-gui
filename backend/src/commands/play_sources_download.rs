@@ -188,7 +188,7 @@ where
         }
         let holding = holds(state, kitsu, &wanted.ask, &resolved);
         let filed = resolved.played.served.listed.as_ref();
-        let place = filing.place(filed, &resolved.show.title, filed_as)?;
+        let place = filing.place(filed, &resolved.show.title, filed_as);
         drop(visits.visit(&place.dir));
         let stream = resolved.played.served.stream;
         let source = StreamSource {

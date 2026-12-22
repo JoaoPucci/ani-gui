@@ -53,31 +53,27 @@ impl<'a> Filing<'a> {
 
     /// Where episode `episode` goes, `filed` as its source names it:
     /// beside what a released version filed, or under the catalogue's
-    /// `title`. A name found is kept, and asked first from then on.
-    ///
-    /// # Errors
-    /// None: a history out of reach is filed as no history
-    /// ([`filing_names`]).
+    /// `title`. A name found is kept, and asked first from then on. A
+    /// history out of reach is filed as no history ([`filing_names`]).
     pub(super) fn place(
         &mut self,
         filed: Option<&ListedRow>,
         title: &str,
         episode: &str,
-    ) -> crate::error::Result<EpisodePlace> {
+    ) -> EpisodePlace {
         let (state, kitsu, chosen) = (self.state, self.kitsu, self.chosen);
         let twice = *self.twice.get_or_insert_with(|| listed_twice(state, kitsu));
-        if self.names.is_none() {
-            self.names = Some(filing_names(state, kitsu, chosen)?);
-        }
-        let names = self.names.get_or_insert_with(Vec::new);
+        let names = self
+            .names
+            .get_or_insert_with(|| filing_names(state, kitsu, chosen));
         let Some((name, place)) = filed_place(chosen, filed, names, episode, twice) else {
-            return Ok(new_place(chosen, filed, title, episode, twice));
+            return new_place(chosen, filed, title, episode, twice);
         };
         keep_name(state, kitsu, chosen, &name, title);
         // The rest of a range keeps the folder found.
         names.retain(|n| n != &name);
         names.insert(0, name);
-        Ok(place)
+        place
     }
 }
 
@@ -202,10 +198,7 @@ fn filed_place(
 ///
 /// A history out of reach names no released title: the download goes
 /// ahead as for a show with no history, and the log says why.
-///
-/// # Errors
-/// None: the shape the next change drops.
-fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> crate::error::Result<Vec<String>> {
+fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> Vec<String> {
     let mut names: Vec<String> = kept_name(state, kitsu, chosen).into_iter().collect();
     match released_titles(state, kitsu) {
         Ok(titles) => names.extend(titles),
@@ -214,7 +207,7 @@ fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> crate::error::R
             "download filing: the history could not be read, filed as for a show with no history"
         ),
     }
-    Ok(names)
+    names
 }
 
 /// Whether a released version filed anything at `place`: the show's
