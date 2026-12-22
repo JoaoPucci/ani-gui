@@ -26,24 +26,37 @@ struct Owners {
     complete: bool,
 }
 
-/// How long who is filed on an entry is kept: a day, so an entry
-/// whose filing cannot be settled (no witness to ask) is not read of
-/// Kitsu on every ask, and a part Kitsu adds is seen the next day.
-const OWNERS_KEPT_SECS: u64 = 24 * 60 * 60;
+/// How long who is filed on an entry is kept: as long as a settled
+/// filing ([`crate::cache::ttl::TRACKER_MAP_TTL`]), thirty days, so a
+/// launch does not ask it again of Kitsu and AniList for every show it
+/// checks. A part Kitsu maps to the entry later is not in the row, and
+/// its own read asks afresh ([`owners`]); a part already filed keeps its
+/// own filing row for as long as this one, and reads this one again
+/// only once that is gone.
+const OWNERS_KEPT_SECS: u64 = crate::cache::ttl::TRACKER_MAP_TTL.as_secs();
 
 fn owners_key(mal: u32) -> String {
     format!("{}m{mal}", crate::cache::families::FOUNDATION_SHARING)
 }
 
-/// Who is filed on MyAnimeList entry `mal`: the tracker episode map's
-/// ownership test ([`crate::commands::tracker_map::owners_of_mal_entry`]),
-/// kept for a day. `None` for a read that failed, which keeps nothing.
-async fn owners(reading: &Reading<'_>, mal: u32) -> Option<Owners> {
+/// Who is filed on MyAnimeList entry `mal`, as Kitsu's show `ours`
+/// reads it: the tracker episode map's ownership test
+/// ([`crate::commands::tracker_map::owners_of_mal_entry`]), kept
+/// [`OWNERS_KEPT_SECS`]. `None` for a read that failed, which keeps
+/// nothing.
+///
+/// A kept row that lists every owner and not `ours` was kept before
+/// Kitsu mapped `ours` to the entry — `ours` reached the entry by its
+/// own mapping, which the ownership test reads — so it does not speak
+/// for `ours`, and the read asks afresh. A row that did not list every
+/// owner is used as it is: it says the set is unknown either way.
+async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     let pool = &reading.state.cache_pool;
     let kept = crate::cache::meta_cache_get(pool, &owners_key(mal))
         .ok()
         .flatten()
-        .and_then(|body| serde_json::from_str::<Owners>(&body).ok());
+        .and_then(|body| serde_json::from_str::<Owners>(&body).ok())
+        .filter(|kept| !kept.complete || kept.owners.iter().any(|k| k.id == ours));
     if kept.is_some() {
         return kept;
     }
@@ -79,7 +92,7 @@ async fn sharing(
     ours: &KitsuAnimeRef,
     mal: u32,
 ) -> Option<Option<Vec<KitsuShow>>> {
-    let Owners { owners, complete } = owners(reading, mal).await?;
+    let Owners { owners, complete } = owners(reading, &ours.id, mal).await?;
     if !complete {
         return Some(None);
     }
