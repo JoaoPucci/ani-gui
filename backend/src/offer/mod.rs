@@ -42,7 +42,6 @@ pub mod answer;
 pub mod card;
 pub mod catalogue;
 pub(crate) mod embeds;
-pub(crate) mod embeds_rule;
 pub mod joined;
 pub mod length_check;
 pub mod merge;

@@ -2,7 +2,7 @@
 //! them: from the rows hianime's memory kept, and, with its site open
 //! and nothing kept, asked of its site once for that episode alone.
 //! Recorded fixtures only: Pokemon Black and White 2's film, whose two
-//! rows both embed zokoanime's page by number.
+//! rows both embed the second source asked by number's page by number.
 
 use std::sync::Arc;
 
@@ -11,30 +11,81 @@ use crate::app::AppState;
 use crate::commands::availability::{check_availability, AvailabilityArgs};
 use crate::commands::listing_picked::{CopyRead, Picked};
 use crate::error::AniError;
-use crate::offer::embeds_fixture::{
-    pokemon_listing, pokemon_site, POKEMON_EPISODE_ID, POKEMON_ROWS, POKEMON_SLUG, POKEMON_TITLE,
-};
 use crate::offer::mode::{decided, on_in};
 use crate::offer::testing::{state_providing, NOWHERE};
 use crate::provider_set::ProviderSet;
-use crate::scraper::provider::{EpisodeRef, ProviderId};
+use crate::scraper::embed_hosts::servers::ServerEmbed;
+use crate::scraper::provider::{BrowseHit, EpisodeRef, ProviderId};
 use crate::scraper::table_provider::{Answer, Asked, TableProvider};
 use crate::scratch::Scratch;
+use crate::sources::registry::memory::testing::page_on;
 use crate::sources::{registry, Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess, SourceId};
 
 const KITSU: &str = "7083";
-const TITLE: &str = POKEMON_TITLE;
-const SLUG: &str = POKEMON_SLUG;
-const EPISODE_ID: u64 = POKEMON_EPISODE_ID;
-const HD_1: &str = POKEMON_ROWS[0];
-const BACKUP: &str = POKEMON_ROWS[1];
+const TITLE: &str = "Pokemon Black and White 2: Introduction Movie";
+const SLUG: &str = "pokemon-black-and-white-2-introduction-movie-701";
+const EPISODE_ID: u64 = 7011;
 
-fn site(mode: Answer<bool>, with_rows: bool) -> Arc<TableProvider> {
-    pokemon_site(mode, with_rows)
+/// The film's first row: the second source asked by number's page by
+/// number for it.
+fn hd_1() -> String {
+    page_on(1, "stream/mal/14123/1/sub")
+}
+
+/// Its backup row, the same page with `?s=backup`.
+fn backup() -> String {
+    page_on(1, "stream/mal/14123/1/sub?s=backup")
+}
+
+fn server(mode: &str, name: &str, url: &str) -> ServerEmbed {
+    ServerEmbed {
+        mode: mode.to_string(),
+        name: name.to_string(),
+        embed_url: url.to_string(),
+    }
+}
+
+/// The episode's rows as hianime lists them: the first row, a dub row
+/// never read for sub, and the backup.
+fn rows() -> Vec<ServerEmbed> {
+    vec![
+        server("sub", "HD-1", &hd_1()),
+        server("dub", "HD-1", &page_on(1, "stream/mal/14123/1/dub")),
+        server("sub", "HD-2", &backup()),
+    ]
 }
 
 fn listing() -> Vec<EpisodeRef> {
-    pokemon_listing()
+    vec![EpisodeRef {
+        id: EPISODE_ID,
+        number: 1,
+        number2: None,
+        former_tag: None,
+        title: None,
+    }]
+}
+
+/// hianime listing the film once; its episode answers `mode` to the
+/// mode question, and lists its rows when `with_rows`.
+fn site(mode: Answer<bool>, with_rows: bool) -> Arc<TableProvider> {
+    let table = TableProvider::new()
+        .answering_as(ProviderId::Hianime)
+        .hits(
+            TITLE,
+            vec![BrowseHit {
+                slug: SLUG.to_string(),
+                title: TITLE.to_string(),
+                kind: None,
+                jname: None,
+            }],
+        )
+        .listing(701, listing())
+        .mode(EPISODE_ID, "sub", mode);
+    Arc::new(if with_rows {
+        table.rows(EPISODE_ID, rows())
+    } else {
+        table
+    })
 }
 
 fn state(table: &Arc<TableProvider>) -> Scratch<Arc<AppState>> {
@@ -114,7 +165,7 @@ async fn the_rows_the_check_sampled_are_read_with_nothing_asked() {
     let asked = table.asked().len();
     for site in [SiteAccess::Closed, SiteAccess::Open] {
         let pages = embeds(&state, site, 1).await;
-        assert_eq!(pages, Some(vec![HD_1.to_string(), BACKUP.to_string()]));
+        assert_eq!(pages, Some(vec![hd_1(), backup()]));
     }
     assert_eq!(table.asked().len(), asked);
 }
@@ -135,7 +186,7 @@ async fn with_no_rows_kept_the_site_is_asked_once_and_the_rows_are_kept() {
     let state = state(&table);
     listing_kept(&state).await;
     let pages = embeds(&state, SiteAccess::Open, 1).await;
-    assert_eq!(pages, Some(vec![HD_1.to_string(), BACKUP.to_string()]));
+    assert_eq!(pages, Some(vec![hd_1(), backup()]));
     assert_eq!(rows_asked(&table), 1);
     let kept = memory::episode(&state.cache_pool, KITSU, &format!("hianime:{SLUG}"), "1");
     assert!(kept.is_some(), "the rows read are kept");
@@ -193,4 +244,32 @@ async fn a_listing_kept_with_no_ids_asks_nothing() {
     crate::cache::meta_cache_put(&state.cache_pool, &key, &body, u64::MAX).expect("kept");
     assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
     assert_eq!(table.asked(), []);
+}
+
+/// The whole card check on recorded fixtures: hianime's check walks the
+/// film's listing, the sources asked by number stood in holding another
+/// entry, and the card is a no from the rows the walk's own mode
+/// question read, with nothing more asked.
+#[tokio::test]
+async fn the_card_says_no_to_the_film_from_the_rows_its_own_check_sampled() {
+    use crate::sources::by_number::testing::StoodIn;
+    use crate::sources::registry::ORDER;
+    let table = site(true.into(), true);
+    let elsewhere = || Arc::new(StoodIn::holding(1, [1]));
+    let providers = ProviderSet::listing(vec![ProviderId::Hianime])
+        .with_stub(Arc::clone(&table))
+        .with_site(ORDER[0], elsewhere())
+        .with_site(ORDER[1], elsewhere())
+        .with_card_pacing(std::time::Duration::ZERO, std::time::Duration::from_secs(5));
+    let state = state_providing(NOWHERE, decided(true), providers);
+    let on = on_in(&state).await;
+    let seated = crate::offer::standing::seated_for_cards(&state, on);
+    let got =
+        crate::offer::card::traverse_in(&state.cache_pool, &show(), Audio::Sub, &seated).await;
+    assert_eq!(got, crate::offer::card::Verdict::No);
+    assert_eq!(
+        rows_asked(&table),
+        1,
+        "the walk's own mode question read the rows"
+    );
 }

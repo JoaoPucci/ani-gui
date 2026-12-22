@@ -1,13 +1,13 @@
-//! The show page, a check again and the batch read hianime's rows as a
-//! card does: a yes from hianime alone whose rows all embed a page a
-//! site asked by number said it lacks is drawn as any no. A series
-//! whose site asked by number lacks only the episode the rows were
-//! read for holds that episode alone.
+//! The show page, a check again and the batch read the listing
+//! source's rows as a card does: a yes from it alone whose rows all
+//! embed a page a source asked by number said it lacks is drawn as any
+//! no. A series whose source asked by number lacks only the episode
+//! the rows were read for holds that episode alone.
 
 use super::tests::{page, seat, Fake, Says};
 use super::*;
 use crate::offer::embeds_fixture::{
-    pokemon, series, OWN_NUMBERING, POKEMON_ROWS, SERIES_FIRST_ROWS,
+    named, own_numbering, pokemon, pokemon_rows, series, series_first_rows,
 };
 use crate::offer::merge::{Reason, Withheld};
 use crate::offer::resume::Span;
@@ -21,7 +21,8 @@ fn again() -> Question {
     asked
 }
 
-/// megaplay and zokoanime saying no, and hianime as `listed`.
+/// Both sources asked by number saying no, and the listing source as
+/// `listed`.
 fn with(listed: Arc<Fake>) -> [Arc<Fake>; 3] {
     [
         Fake::numbered(0, Says::NotCarried),
@@ -44,7 +45,7 @@ async fn every_no(asked: &Question, show: &Show) -> ShowOffer {
 #[tokio::test]
 async fn the_page_draws_the_film_as_any_no() {
     let show = pokemon(Some("finished"));
-    let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &POKEMON_ROWS));
+    let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &named(&pokemon_rows())));
     let got = offered(&page(), &show, &fakes).await;
     assert_eq!(got, every_no(&page(), &show).await);
     assert_eq!(fakes[2].embedded(), [SiteAccess::Open]);
@@ -53,7 +54,7 @@ async fn the_page_draws_the_film_as_any_no() {
 #[tokio::test]
 async fn a_check_again_draws_the_film_as_any_no() {
     let show = pokemon(Some("finished"));
-    let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &POKEMON_ROWS));
+    let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &named(&pokemon_rows())));
     let got = offered(&again(), &show, &fakes).await;
     assert_eq!(got, every_no(&again(), &show).await);
 }
@@ -61,9 +62,9 @@ async fn a_check_again_draws_the_film_as_any_no() {
 #[tokio::test]
 async fn the_page_offers_the_film_when_a_row_embeds_another_form() {
     let show = pokemon(Some("finished"));
-    let mut pages = POKEMON_ROWS.to_vec();
-    pages.push(OWN_NUMBERING);
-    let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &pages));
+    let mut pages = pokemon_rows().to_vec();
+    pages.push(own_numbering());
+    let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &named(&pages)));
     let got = offered(&page(), &show, &fakes).await;
     assert_eq!(got.episode_count, Some(1));
 }
@@ -79,14 +80,15 @@ async fn the_page_offers_the_film_when_its_rows_could_not_be_read() {
 async fn the_page_offers_a_show_not_known_to_have_finished() {
     for status in [Some("current"), Some("upcoming"), None] {
         let show = pokemon(status);
-        let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &POKEMON_ROWS));
+        let fakes = with(Fake::listing(Says::Reach(1)).embedding(1, &named(&pokemon_rows())));
         let got = offered(&page(), &show, &fakes).await;
         assert_eq!(got.episode_count, Some(1), "{status:?}");
         assert_eq!(fakes[2].embedded(), [], "{status:?}");
     }
 }
 
-/// The batch asks no site: the rows are read from what hianime kept.
+/// The batch asks no site: the rows are read from what the listing
+/// source kept.
 #[tokio::test]
 async fn the_batch_says_no_from_kept_rows() {
     let state = state_switched(NOWHERE, true);
@@ -95,7 +97,7 @@ async fn the_batch_says_no_from_kept_rows() {
         Fake::numbered(1, Says::NotCarried).keeping(Audio::Sub, Says::NotCarried),
         Fake::listing(Says::Reach(1))
             .keeping(Audio::Sub, Says::Reach(1))
-            .embedding(1, &POKEMON_ROWS),
+            .embedding(1, &named(&pokemon_rows())),
     ];
     let seated: Vec<_> = fakes.iter().map(seat).collect();
     let show = pokemon(Some("finished"));
@@ -118,22 +120,23 @@ async fn the_batch_says_yes_with_no_rows_kept() {
     assert_eq!(got, Verdict::Yes);
 }
 
-/// A series zokoanime carries but noted its first episode not there
-/// in: hianime's rows for that episode embed zokoanime's page for it,
-/// so it is held, and the rest still plays.
-async fn series_offer(pages: Option<&[&str]>) -> ShowOffer {
+/// A series the second source asked by number carries but noted its
+/// first episode not there in: the listing source's rows for that
+/// episode embed that source's page for it, so it is held, and the
+/// rest still plays.
+async fn series_offer(pages: Option<&[String]>) -> ShowOffer {
     let state = state_switched(NOWHERE, true);
-    let zokoanime = Fake::numbered(1, Says::Reach(12));
-    let scope = ShowScope::new(zokoanime.descriptor().id, "7", Audio::Sub);
+    let second = Fake::numbered(1, Says::Reach(12));
+    let scope = ShowScope::new(second.descriptor().id, "7", Audio::Sub);
     notes::note_not_there(&state.cache_pool, &scope, 1, now());
     let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
     let listed = match pages {
-        Some(pages) => listed.embedding(1, pages),
+        Some(pages) => listed.embedding(1, &named(pages)),
         None => listed,
     };
     let seated = [
         seat(&Fake::numbered(0, Says::NotCarried)),
-        seat(&zokoanime),
+        seat(&second),
         seat(&listed),
     ];
     answer(&state, &page(), &series(Some("finished")), &seated).await
@@ -141,7 +144,7 @@ async fn series_offer(pages: Option<&[&str]>) -> ShowOffer {
 
 #[tokio::test]
 async fn a_series_holds_the_one_episode_its_site_asked_by_number_lacks() {
-    let got = series_offer(Some(&SERIES_FIRST_ROWS)).await;
+    let got = series_offer(Some(&series_first_rows())).await;
     assert_eq!(got.episode_count, Some(0));
     assert_eq!(got.also_playable, [Span { from: 2, to: 12 }]);
     assert_eq!(
@@ -156,7 +159,8 @@ async fn a_series_holds_the_one_episode_its_site_asked_by_number_lacks() {
 
 #[tokio::test]
 async fn a_series_offers_that_episode_when_its_rows_embed_another_form() {
-    let pages = [SERIES_FIRST_ROWS[0], OWN_NUMBERING];
+    let [first, _] = series_first_rows();
+    let pages = [first, own_numbering()];
     let got = series_offer(Some(&pages)).await;
     assert_eq!(got.episode_count, Some(12));
     assert_eq!(got.withheld, []);

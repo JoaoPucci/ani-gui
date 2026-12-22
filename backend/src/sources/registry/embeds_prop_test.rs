@@ -6,16 +6,17 @@ use proptest::prelude::*;
 
 use super::*;
 
-fn site() -> impl Strategy<Value = DirectSite> {
-    prop_oneof![Just(DirectSite::Megaplay), Just(DirectSite::Zokoanime)]
+fn site() -> impl Strategy<Value = SourceId> {
+    prop_oneof![Just(SourceId::Megaplay), Just(SourceId::Zokoanime)]
 }
 
 fn audio() -> impl Strategy<Value = Audio> {
     prop_oneof![Just(Audio::Sub), Just(Audio::Dub)]
 }
 
-fn page(site: DirectSite, entry: u32, episode: u32, audio: Audio, backup: bool) -> String {
+fn page(source: SourceId, entry: u32, episode: u32, audio: Audio, backup: bool) -> String {
     let tail = if backup { "?s=backup" } else { "" };
+    let site = direct_site(source).expect("asked by number");
     format!(
         "{}/stream/mal/{entry}/{episode}/{}{tail}",
         site.base(),
@@ -24,7 +25,7 @@ fn page(site: DirectSite, entry: u32, episode: u32, audio: Audio, backup: bool) 
 }
 
 /// A row by number, as (site, entry, episode, backup).
-fn numbered() -> impl Strategy<Value = (DirectSite, u32, u32, bool)> {
+fn numbered() -> impl Strategy<Value = (SourceId, u32, u32, bool)> {
     (site(), 1u32..50, 1u32..30, any::<bool>())
 }
 
@@ -54,7 +55,7 @@ proptest! {
         let lacking: Vec<Lacking> = rows
             .iter()
             .map(|((s, e, n, _), whole)| Lacking {
-                site: *s,
+                source: *s,
                 entry: *e,
                 episode: (!whole).then_some(*n),
             })
@@ -77,7 +78,7 @@ proptest! {
             .collect();
         let lacking: Vec<Lacking> = rows
             .iter()
-            .map(|(s, e, _, _)| Lacking { site: *s, entry: *e, episode: None })
+            .map(|(s, e, _, _)| Lacking { source: *s, entry: *e, episode: None })
             .collect();
         pages.insert(at.index(pages.len() + 1), odd);
         prop_assert!(!stands_on_lack(&pages, audio, &lacking));
@@ -92,8 +93,8 @@ proptest! {
         more in prop::collection::vec((site(), 1u32..50, prop::option::of(1u32..30)), 0..4),
         audio in audio(),
     ) {
-        let lack = |(site, entry, episode): &(DirectSite, u32, Option<u32>)| Lacking {
-            site: *site,
+        let lack = |(site, entry, episode): &(SourceId, u32, Option<u32>)| Lacking {
+            source: *site,
             entry: *entry,
             episode: *episode,
         };
@@ -128,7 +129,7 @@ proptest! {
             .collect();
         let lacking: Vec<Lacking> = rows
             .iter()
-            .map(|(s, e, _, _)| Lacking { site: *s, entry: *e, episode: None })
+            .map(|(s, e, _, _)| Lacking { source: *s, entry: *e, episode: None })
             .collect();
         prop_assert!(!stands_on_lack(&pages, audio, &lacking));
     }

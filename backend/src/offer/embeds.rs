@@ -1,43 +1,43 @@
 //! A yes from a source with a list of its own, read against what the
 //! same check heard the sources asked by number say.
 //!
-//! hianime's server rows embed other sites' pages. When megaplay and
-//! zokoanime have both said they do not have a show and hianime says
-//! it does, hianime's yes often stands on one of their pages: Pokemon
-//! Black and White 2's film lists two rows, both embedding zokoanime's
-//! page by number for it, which zokoanime has just said it lacks. A
-//! play of it fails at once. So every check that hears that (a card's,
-//! the batch, the show page's, a check again) reads the pages hianime's
-//! rows embed for the show's first episode ([`crate::sources::Source::embeds`]),
-//! and when every one is a page by number of a site the check heard say
-//! it lacks the show in that audio ([`super::embeds_rule`]), hianime's
-//! yes is a no, drawn as any no.
+//! The server rows of a source with a list of its own embed other
+//! sites' pages, and many are a source asked by number's page by
+//! number. When every source asked by number has said it does not
+//! have a show and the listing source says it does, that yes often
+//! stands on one of their pages: a film whose two rows both embed the
+//! page by number of a source that has just said it lacks it. A play
+//! of it can only fail. So every check that hears that (a card's, the
+//! batch, the show page's, a check again) reads the pages the listing
+//! source's rows embed for the show's first episode
+//! ([`crate::sources::Source::embeds`]), and when every one is the page
+//! by number of a source the check heard say it lacks the show in that
+//! audio ([`crate::sources::registry::embeds`]), the yes is a no, drawn
+//! as any no.
 //!
 //! - **Only a show known to have finished** ([`notes::holds_for`]): one
 //!   still airing, or whose status is not known, keeps its yes, and its
 //!   rows are not read.
-//! - **Only where hianime alone claims it**: every source asked by
-//!   number that addresses the show said no. One that did not answer
-//!   leaves the yes.
-//! - **A row in any other form keeps the yes**: megaplay's own
-//!   numbering (`/stream/s-2/<id>/<audio>`), another host, or no row
-//!   read at all.
-//! - **A series whose site asked by number carries it** and lacks only
-//!   the episode the rows were read for has that episode held from
-//!   hianime too, and nothing more.
+//! - **Only where the listing source alone claims it**: every source
+//!   asked by number that addresses the show said no. One that did not
+//!   answer leaves the yes.
+//! - **A row in any other form keeps the yes**: a site's own numbering,
+//!   another host, or no row read at all.
+//! - **A series a source asked by number carries** and lacks only the
+//!   episode the rows were read for has that episode held from the
+//!   listing source too, and nothing more.
 //!
 //! Nothing is kept here: the verdict is read afresh each time from the
-//! rows hianime kept and from what the sources asked by number kept,
-//! so it holds exactly as long as their "not carried" does. hianime
-//! reads the rows from what it remembers before it asks its site, and
-//! asks at most once for the one episode.
+//! rows the listing source kept and from what the sources asked by
+//! number kept, so it holds exactly as long as their "not carried"
+//! does. The listing source reads the rows from what it remembers
+//! before it asks its site, and asks at most once for the one episode.
 
 use crate::cache::SqlitePool;
 use crate::offer::card::Said;
-use crate::offer::embeds_rule::{stands_on_lack, Lacking};
 use crate::offer::merge::{Facts, SourceView};
 use crate::offer::standing::Seated;
-use crate::sources::registry::clients::direct_site;
+use crate::sources::registry::embeds::{stands_on_lack, Lacking};
 use crate::sources::{notes, Addressing, Audio, Cx, Numbered, ShowQuery, SourceId};
 
 /// The episode whose embedded pages a check reads: the show's first,
@@ -164,13 +164,11 @@ fn lack_of(facts: &Facts) -> Option<bool> {
 
 /// What `id`, asked by number, lacks of `show`: the entry it asks the
 /// show by, and of it the show's episode `episode` alone, or every
-/// episode. `None` for a source not asked by number, or a show it
-/// asks by no entry.
+/// episode. `None` for a show it asks by no entry.
 fn lacking(show: &ShowQuery, id: SourceId, episode: Option<u32>) -> Option<Lacking> {
-    let site = direct_site(id)?;
     match show.numbered(episode.unwrap_or(FIRST)) {
         Numbered::At { entry, episode: at } => Some(Lacking {
-            site,
+            source: id,
             entry,
             episode: episode.map(|_| at),
         }),
