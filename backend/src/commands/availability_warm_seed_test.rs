@@ -115,6 +115,25 @@ async fn a_lists_cards_handed_in_together_have_their_grouping_asked_in_one_page(
 }
 
 #[tokio::test]
+async fn past_fifty_cards_the_seed_asks_a_page_per_fifty() {
+    let kitsu = serve(Kitsu, "GET").await;
+    let anilist = serve(AniList, "POST").await;
+    let state = crate::offer::testing::state_switched(&kitsu.uri(), true);
+    let base = anilist.uri();
+    let cards: Vec<AvailabilityArgs> = (1..=60).map(|n| card(&format!("80{n}"))).collect();
+    seed_reads(&state, &cards, Some(&base)).await;
+    let mut pages = grouping_pages(&anilist).await;
+    for page in &mut pages {
+        page.sort_unstable();
+    }
+    assert_eq!(
+        pages,
+        [(1..=50).collect::<Vec<u32>>(), (51..=60).collect()],
+        "sixty cards, a page of fifty and one of ten"
+    );
+}
+
+#[tokio::test]
 async fn with_the_switch_off_the_seed_asks_no_grouping() {
     let kitsu = serve(Kitsu, "GET").await;
     let anilist = serve(AniList, "POST").await;

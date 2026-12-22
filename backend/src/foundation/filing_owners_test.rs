@@ -280,3 +280,17 @@ async fn a_read_of_who_is_filed_that_failed_otherwise_is_asked_again() {
         "a failure with no time to wait keeps nothing"
     );
 }
+
+#[tokio::test]
+async fn a_refusal_of_who_is_filed_is_remembered_no_more_than_five_minutes() {
+    let kitsu = MockServer::start().await;
+    bebop(&kitsu).await;
+    let anilist = anilist_answering(429, Some(3600)).await;
+    let s = state_switched(&kitsu.uri(), true);
+    card_read(&s, &ask("1"), &anilist).await;
+    let refused = format!("{}r1", crate::cache::families::FOUNDATION_SHARING);
+    let kept = crate::cache::meta_cache_row(&s.cache_pool, &refused)
+        .expect("row")
+        .map(|row| row.ttl_seconds);
+    assert_eq!(kept, Some(300), "AniList asked for an hour");
+}
