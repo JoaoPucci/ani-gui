@@ -118,7 +118,9 @@ mod anywhere;
 mod hold;
 pub use anywhere::{anywhere, not_there_anywhere, not_there_upto, note_there_anywhere};
 pub use hold::{holds, holds_for, holds_kept, read_held, writing_hold};
-pub use spot::{note_bad, note_length, note_not_there_spot, note_subtitles, read, Spot};
+pub use spot::{
+    note_bad, note_length, note_not_there_spot, note_subtitles, note_there_spot, read, Spot,
+};
 
 /// The key of a note row: the episode within `at`, where a source
 /// numbers the show from (empty for a source whose numbering is the

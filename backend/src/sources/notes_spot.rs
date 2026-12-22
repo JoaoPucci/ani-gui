@@ -40,6 +40,14 @@ pub fn read(pool: &SqlitePool, spot: &Spot) -> Notes {
     read_key(pool, &spot.key())
 }
 
+/// Note at `spot` that the source has the episode: its "not there"
+/// goes, and what else was noted stays.
+pub fn note_there_spot(pool: &SqlitePool, spot: &Spot) {
+    change(pool, &spot.key(), spot.source, |notes| {
+        notes.not_there_at = None;
+    });
+}
+
 /// Note at `spot` that the source has nothing for the episode, as of
 /// `now`, keeping the rest of what was noted.
 pub fn note_not_there_spot(pool: &SqlitePool, spot: &Spot, now: u64) {
