@@ -53,13 +53,11 @@ pub(super) fn readable(state_dir: &Path) -> Result<Record, Unreadable> {
     found
 }
 
-/// The bytes of the file at `path`, `None` when there is none.
+/// The bytes of the file at `path`, `None` when it was never written.
+/// A record behind a link that leads nowhere, a drive not mounted, is
+/// out of reach, not missing ([`crate::kept_file::read`]).
 fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
+    crate::kept_file::read(path)
 }
 
 /// The record at `path`, to be changed: none yet is an empty one. A
@@ -111,13 +109,16 @@ fn checking_every_trusted_source() -> Record {
     record
 }
 
-/// Write `record` to `path` ([`replaced`]).
+/// Write `record` to `path`, or to the file a link there ends at, as
+/// every file the app keeps is written ([`crate::kept_file::replace`]):
+/// a record kept elsewhere, in a synced folder say, stays the one kept,
+/// and the link stays ([`replaced`]).
 pub(super) fn save(path: &Path, record: &Record) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let bytes = serde_json::to_vec_pretty(record).map_err(std::io::Error::other)?;
-    replaced(path, &bytes)
+    replaced(&crate::kept_file_link::written_at(path)?, &bytes)
 }
 
 #[path = "install_replace.rs"]
