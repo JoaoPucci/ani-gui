@@ -1,0 +1,116 @@
+//! Who is filed on a MyAnimeList entry is kept as long as a settled
+//! filing (thirty days), so a launch does not ask it again of AniList
+//! and Kitsu for every show it checks. A part Kitsu maps to the entry
+//! after the row was kept is not in it, and the row cannot speak for
+//! that part: its own read asks afresh.
+
+use super::*;
+
+/// The key of the row keeping who is filed on entry `mal`.
+fn owners_key(mal: u32) -> String {
+    format!("{}m{mal}", crate::cache::families::FOUNDATION_SHARING)
+}
+
+/// How long the row keeping who is filed on `mal` lives, in seconds.
+fn owners_kept_for(state: &AppState, mal: u32) -> Option<u64> {
+    crate::cache::meta_cache_row(&state.cache_pool, &owners_key(mal))
+        .expect("row")
+        .map(|row| row.ttl_seconds)
+}
+
+/// How many times Kitsu was asked for the mappings to MAL `mal`.
+async fn mapping_reads(server: &MockServer, mal: u32) -> usize {
+    server
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter(|r| r.url.path() == "/mappings")
+        .filter(|r| {
+            r.url
+                .query_pairs()
+                .any(|(k, v)| k == "filter[externalId]" && v == mal.to_string())
+        })
+        .count()
+}
+
+#[tokio::test]
+async fn who_is_filed_on_an_entry_is_kept_thirty_days() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(owners_kept_for(&s, 1), Some(30 * 24 * 60 * 60));
+}
+
+#[tokio::test]
+async fn a_part_mapped_to_the_entry_after_its_owners_were_kept_reads_them_afresh() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "46038",
+        anime("46038", Some(1), "2023-03-03", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_entry(
+        &kitsu,
+        "47132",
+        anime("47132", Some(1), "2023-11-04", Some(51535), "finished"),
+    )
+    .await;
+    // When the first part is read, Kitsu maps only it to the entry; the
+    // second is mapped by the time it is read.
+    Mock::given(method("GET"))
+        .and(path("/mappings"))
+        .and(query_param("filter[externalId]", "51535"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(mapped(&[(
+            "46038",
+            1,
+            "2023-03-03",
+        )])))
+        .up_to_n_times(1)
+        .mount(&kitsu)
+        .await;
+    kitsu_mapped(
+        &kitsu,
+        51535,
+        mapped(&[("46038", 1, "2023-03-03"), ("47132", 1, "2023-11-04")]),
+    )
+    .await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let site = Site::holding(0, &[1, 2]);
+    let part1 = read(&s, &ask("46038"), &[&site], &anilist).await;
+    assert_eq!(part1.query.filing, Filing::Alone, "alone when it was read");
+    assert_eq!(mapping_reads(&kitsu, 51535).await, 1);
+    let part2 = read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(
+        mapping_reads(&kitsu, 51535).await,
+        2,
+        "the kept owners did not list the part, and were read again"
+    );
+    assert_eq!(part2.query.filing, Filing::Shared { lead: 1, count: 1 });
+}
+
+#[tokio::test]
+async fn a_part_the_kept_owners_list_reads_them_from_the_row() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let site = Site::holding(0, &[1, 2]);
+    read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(mapping_reads(&kitsu, 51535).await, 1);
+    let part1 = read(&s, &ask("46038"), &[&site], &anilist).await;
+    assert_eq!(part1.query.filing, Filing::Shared { lead: 0, count: 1 });
+    assert_eq!(
+        mapping_reads(&kitsu, 51535).await,
+        1,
+        "the row listed the part: nothing asked again"
+    );
+}

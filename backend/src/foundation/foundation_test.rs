@@ -1545,3 +1545,6 @@ async fn with_anilist_down_a_source_asked_by_number_settles_nothing_and_keeps_no
 
 #[path = "placing_test.rs"]
 mod card_placing;
+
+#[path = "filing_owners_test.rs"]
+mod filing_owners;
