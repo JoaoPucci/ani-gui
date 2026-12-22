@@ -368,6 +368,19 @@ describe('player — a failed stream fetched again before the settings arrive, t
 		expect(played()).toEqual(['1 dub']);
 	});
 
+	it('is fetched again at once with subtitles when the episode plays with them', async () => {
+		// The episode has no dub, and plays with subtitles in place of the
+		// show's audio, as its address says: the audio it is fetched again
+		// in is known, whatever the settings name.
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4', audio: 'sub' });
+		await open();
+		failStream();
+		await until(() => played().length > 0, 'the play');
+		expect(evicted()).toEqual(['1 sub']);
+		expect(played()).toEqual(['1 sub']);
+		expect(gaveUp()).toBe(false);
+	});
+
 	it('is fetched again in Sub once the settings read has failed', async () => {
 		await open(undefined, 'fails');
 		failStream();
