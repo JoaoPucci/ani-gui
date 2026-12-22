@@ -64,6 +64,7 @@ fn served(languages: &[&str]) -> Served {
             url: "https://cdn.example/master.m3u8".to_string(),
             referer: None,
             subtitles: languages.iter().map(|l| track(l)).collect(),
+            read_from: Default::default(),
         },
         length_secs: Some(1420.5),
         audio_languages: Vec::new(),

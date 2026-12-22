@@ -35,6 +35,7 @@ fn cached_launch_args_lead_with_the_providers_default_track() {
         played: None,
         former_episode: None,
         episode_unverified: false,
+        origin: None,
     };
     let args: crate::commands::play::PlayArgs = serde_json::from_value(
         serde_json::json!({ "title": "Show", "episode": "1", "mode": "sub" }),
@@ -564,6 +565,7 @@ fn a_cached_watch_records_the_episode_played() {
         played: None,
         former_episode: None,
         episode_unverified: false,
+        origin: None,
     };
     let stamped = super::cached_watch(&row(Some(5)), "4");
     assert_eq!(
@@ -596,6 +598,7 @@ fn a_cached_watch_records_the_episode_the_resolve_matched() {
         versions: Vec::new(),
         version: None,
         episode_unverified: false,
+        origin: None,
     };
     assert_eq!(
         super::cached_watch(&row(Some("12.5")), "24.5").ep_no,
@@ -645,6 +648,7 @@ async fn a_cached_handoff_refreshes_the_providers_positive_row() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     let cfg = crate::config::Config {
@@ -730,6 +734,7 @@ fn seed_cached_row(
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 }
@@ -863,6 +868,7 @@ mod row_provider_props {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         }
     }
 
@@ -935,6 +941,7 @@ async fn row_redirecting_elsewhere(
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     (mock, elsewhere)
@@ -1053,6 +1060,7 @@ fn seed_versioned_row(
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 }

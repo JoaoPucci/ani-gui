@@ -173,6 +173,7 @@ fn launch_args_carry_the_resolves_sidecar_tracks() {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     };
     let launch = super::play_handoff::launch_args_for(native, &args_for(), &cfg);
     assert_eq!(
@@ -203,6 +204,7 @@ fn launch_args_carry_the_resolves_referer() {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     };
     let with = super::play_handoff::launch_args_for(
         native(Some("https://embed.example/")),
@@ -248,6 +250,7 @@ fn launch_args_lead_with_the_track_the_built_in_player_starts_on() {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     };
     let launch = super::play_handoff::launch_args_for(native.clone(), &args_for(), &cfg);
     assert_eq!(

@@ -205,6 +205,7 @@ async fn a_cached_syncplay_launch_records_the_watch_after_the_spawn() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 
@@ -287,6 +288,7 @@ async fn a_cached_syncplay_launch_persists_the_shows_kitsu_mapping() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 
@@ -436,6 +438,7 @@ async fn a_syncplay_launch_whose_show_was_removed_during_the_cache_check_stamps_
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     crate::history::upsert_and_write(
@@ -596,6 +599,7 @@ async fn a_guessed_cards_cached_syncplay_launch_of_another_listing_notes_the_car
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 

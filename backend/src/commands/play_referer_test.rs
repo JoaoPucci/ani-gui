@@ -30,6 +30,7 @@ fn native(referer: Option<&str>) -> NativeResolved {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     }
 }
 

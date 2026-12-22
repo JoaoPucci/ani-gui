@@ -700,6 +700,7 @@ where
         upstream_url: native.master_url,
         referer: cached_resolution.referer,
         subtitles: cached_resolution.subtitles,
+        origin: None,
     };
     let mut resp = CreateSessionResponse {
         episode: Some(episode),
@@ -754,6 +755,7 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         kitsu_id: None,
         versions: native.versions.clone(),
         version: native.version,
+        origin: None,
     }
 }
 
@@ -1339,6 +1341,7 @@ pub(crate) mod tests {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         }
     }
 
@@ -1351,6 +1354,7 @@ pub(crate) mod tests {
     ) -> CachedResolution {
         CachedResolution {
             show_id: walked_key("cached-show-1"),
+            origin: None,
             ..cached_blank(upstream_url, referer, kind)
         }
     }
@@ -1763,6 +1767,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
     }
@@ -1813,6 +1818,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
     }
@@ -2257,6 +2263,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let cfg = external_cfg();

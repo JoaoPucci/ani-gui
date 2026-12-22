@@ -187,6 +187,7 @@ async fn a_replay_of_an_unverified_row_says_it_is_unverified() {
     let state = crate::commands::play::tests::state_with_proxy_origin();
     let cached = crate::commands::play_resolution_cache::CachedResolution {
         episode_unverified: true,
+        origin: None,
         ..crate::commands::play::tests::cached_walked(
             format!("{}/video.mp4", server.uri()),
             String::new(),

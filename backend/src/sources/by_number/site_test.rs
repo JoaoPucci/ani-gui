@@ -161,6 +161,7 @@ async fn pages_that_read_no_remembered_address_refuse_it_and_measure_nothing() {
         url: "https://host.invalid/master.m3u8".to_string(),
         referer: None,
         subtitles: Vec::new(),
+        read_from: Default::default(),
     };
     assert_eq!(ByNumberOnly.length(&stream).await, None);
 }
@@ -194,6 +195,7 @@ async fn a_remembered_address_cut_off_while_the_gate_held_it_is_the_gates() {
         url: format!("{}/master.m3u8", site.base()),
         referer: None,
         subtitles: Vec::new(),
+        read_from: Default::default(),
     };
     assert_eq!(Pages::length(&pages, &stream).await, None);
 }

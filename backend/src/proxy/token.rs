@@ -181,6 +181,10 @@ pub struct StreamSession {
     /// proxy serves starts on it ([`crate::scraper::audio_track`]).
     /// `None` serves the host's choice.
     pub audio: Option<crate::scraper::audio_track::Wanted>,
+    /// Where the stream came from, when the play that opened the
+    /// session said: what a debug build's player names it by
+    /// ([`crate::commands::play_origin`]). Nothing the proxy reads.
+    pub origin: Option<crate::commands::play_origin::PlayOrigin>,
 }
 
 impl StreamSession {
@@ -203,6 +207,7 @@ impl StreamSession {
             expires_at: SystemTime::now() + DEFAULT_SESSION_TTL,
             background: false,
             audio: None,
+            origin: None,
         }
     }
 

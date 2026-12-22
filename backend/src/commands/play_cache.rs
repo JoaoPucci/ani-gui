@@ -261,6 +261,7 @@ pub(crate) async fn try_serve_cached(
         subtitles: cached.subtitles.clone(),
         upstream_url: cached.upstream_url.clone(),
         referer: cached.referer.clone(),
+        origin: None,
     };
     let mut resp = create_session_with_kind(state, &session_args, cached.media_kind).ok()?;
     // Tag so the renderer can decide whether a player error is

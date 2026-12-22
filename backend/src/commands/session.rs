@@ -33,6 +33,9 @@ pub struct CreateSessionArgs {
     /// The audio the play's mode asks for, which the session's master
     /// starts on ([`StreamSession::audio`]).
     pub audio: Option<crate::scraper::audio_track::Wanted>,
+    /// Where the stream came from, when the play can say
+    /// ([`StreamSession::origin`]).
+    pub origin: Option<crate::commands::play_origin::PlayOrigin>,
 }
 
 /// What the frontend gets back: a session id, the proxy URL the
@@ -172,6 +175,7 @@ fn create_session_inner(
     }
     session.subtitles = tracks.to_vec();
     session.audio = args.audio;
+    session.origin = args.origin.clone();
     let id = session.id;
     state.sessions.insert(session);
 
@@ -265,6 +269,7 @@ mod tests {
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )
@@ -296,6 +301,7 @@ mod tests {
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )
@@ -320,6 +326,7 @@ mod tests {
                 upstream_url: "not a url".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         );
@@ -337,6 +344,7 @@ mod tests {
                 upstream_url: "file:///etc/passwd".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         );
@@ -354,6 +362,7 @@ mod tests {
                 upstream_url: "http://insecure.example/master.m3u8".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )
@@ -402,6 +411,7 @@ mod tests {
                 upstream_url: "https://video.example/1080/file.mp4".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Mp4,
         )
@@ -425,6 +435,7 @@ mod tests {
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )

@@ -1947,6 +1947,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let router = test_router(Arc::new(state));
@@ -1998,6 +1999,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let router = test_router(Arc::new(state));
@@ -2069,6 +2071,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // A stamp for another row, which no longer matters to a new row.
@@ -2130,6 +2133,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // The stamp names display 4 as slot 5.
@@ -2194,6 +2198,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2254,6 +2259,7 @@ mod tests {
                     played: None,
                     former_episode: None,
                     episode_unverified: false,
+                    origin: None,
                 },
             );
         }
@@ -2334,6 +2340,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Pre-cache the kitsu detail for Part 1 so the guard reads
@@ -2433,6 +2440,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Kitsu slug carries -part-2 → cour_from_slug=Some(2).
@@ -2524,6 +2532,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Kitsu detail has no slug → cour_from_slug=None.
@@ -2626,6 +2635,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
 
@@ -2739,6 +2749,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2800,6 +2811,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2934,6 +2946,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();

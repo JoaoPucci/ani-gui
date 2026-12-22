@@ -1080,6 +1080,7 @@ async fn a_stream_is_measured_through_the_hosts_walk_from_its_smallest_rendition
         url: master.into(),
         referer: Some("https://megaplay.buzz/".into()),
         subtitles: Vec::new(),
+        read_from: Default::default(),
     };
     assert_eq!(c.measured(&stream).await, Some(1_440.5));
     assert!(
@@ -1102,6 +1103,7 @@ async fn a_stream_that_cannot_be_read_has_no_length() {
         url: "https://cdn.invalid/gone/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        read_from: Default::default(),
     };
     assert_eq!(c.measured(&stream).await, None);
 }

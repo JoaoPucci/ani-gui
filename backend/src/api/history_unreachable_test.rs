@@ -63,6 +63,7 @@ fn state_of(td: &TempDir, case: &Case) -> AppState {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     state

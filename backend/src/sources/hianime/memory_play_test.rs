@@ -143,6 +143,7 @@ impl Pages for Addresses {
                 url: master_of(url),
                 referer: None,
                 subtitles: Vec::new(),
+                read_from: Default::default(),
             })),
             Some(Says::Gone) => Ok(None),
             Some(Says::Hangs) => std::future::pending().await,
@@ -152,6 +153,7 @@ impl Pages for Addresses {
                     url: master_of(url),
                     referer: None,
                     subtitles: Vec::new(),
+                    read_from: Default::default(),
                 }))
             }
             Some(Says::FailsAfter(wait)) => {

@@ -86,7 +86,7 @@ proptest! {
                         default: false,
                         url: format!("https://cdn.example/{lang}.vtt"),
                     })
-                    .collect(),
+                    .collect(), read_from: Default::default(),
             },
             length_secs: None,
             audio_languages: Vec::new(),

@@ -116,6 +116,7 @@ fn listed_row_served(row: &str, former: Option<&str>, unverified: bool) -> Resol
                     url: "https://cdn.invalid/master.m3u8".into(),
                     referer: None,
                     subtitles: Vec::new(),
+                    read_from: Default::default(),
                 },
                 length_secs: None,
                 audio_languages: Vec::new(),
@@ -171,7 +172,7 @@ fn a_play_asked_by_a_rows_former_number_records_the_row_it_served() {
     let watch = watch_of("1", &resolved, "24.5");
     assert_eq!(watch.ep_no, "12.5");
 
-    let row = kept_row(&watch, &resolved.played.served, None);
+    let row = kept_row(&watch, &resolved.played, None);
     assert_eq!(row.played.as_deref(), Some("12.5"));
     assert_eq!(row.former_episode.as_deref(), Some("24.5"));
 
@@ -203,7 +204,7 @@ fn a_source_asked_by_number_serves_the_number_asked() {
     resolved.played.served.listed = None;
     let watch = watch_of("1", &resolved, " 3 ");
     assert_eq!(watch.ep_no, "3");
-    let row = kept_row(&watch, &resolved.played.served, None);
+    let row = kept_row(&watch, &resolved.played, None);
     assert_eq!(row.former_episode, None);
     assert!(!row.episode_unverified);
     let session = answered(bare_session(), watch, &resolved.played.served, None);
@@ -217,7 +218,7 @@ fn a_row_past_a_count_no_reading_reached_is_unverified_in_the_row_and_the_sessio
     // renderer writes no tracker progress for it.
     let resolved = listed("25", None, true);
     let watch = watch_of("1", &resolved, "25");
-    let row = kept_row(&watch, &resolved.played.served, None);
+    let row = kept_row(&watch, &resolved.played, None);
     assert!(row.episode_unverified);
     let session = answered(bare_session(), watch, &resolved.played.served, None);
     assert!(session.episode_unverified);

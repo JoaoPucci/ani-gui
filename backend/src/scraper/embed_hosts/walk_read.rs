@@ -170,6 +170,7 @@ impl<F: Fetch> HostWalk<F> {
             url,
             referer: source.referer,
             subtitles: source.subtitles,
+            read_from: Default::default(),
         })
     }
 }

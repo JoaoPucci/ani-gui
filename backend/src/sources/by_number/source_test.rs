@@ -86,6 +86,7 @@ pub(super) fn stream(episode: u32) -> ResolvedStream {
         url: format!("https://cdn.example/{episode}/master.m3u8"),
         referer: None,
         subtitles: Vec::new(),
+        read_from: Default::default(),
     }
 }
 

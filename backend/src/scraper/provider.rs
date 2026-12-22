@@ -219,6 +219,22 @@ pub struct ResolvedStream {
     pub referer: Option<String>,
     /// Sidecar subtitle tracks, outside the playlist.
     pub subtitles: Vec<SubtitleTrack>,
+    /// The player page it was read from. Nothing a play decides by:
+    /// what a debug build's player names its stream by
+    /// ([`crate::commands::play_origin`]).
+    pub read_from: ReadFrom,
+}
+
+/// The player page a stream was read from: the server a listing named
+/// it under, and the host that served the page. Empty for a stream
+/// read from no page the walk of the embed hosts read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadFrom {
+    /// The listing's name for the server whose page it was (`HD-1` in
+    /// hianime's), when a listing named one.
+    pub server: Option<String>,
+    /// The host that served the page, after redirects.
+    pub host: Option<String>,
 }
 
 /// A stream provider: search, episode listing, per-episode audio
@@ -325,6 +341,7 @@ pub trait Provider: Send + Sync {
             url,
             referer: source.referer,
             subtitles: source.subtitles,
+            read_from: ReadFrom::default(),
         })
     }
 
