@@ -1,0 +1,192 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
+import { createAutoPlayWait } from './auto-play-wait';
+import type { SettingsWait } from './settings-press';
+
+/** A settings wait the case answers: every wait asked before it is
+ *  answered gets the same answer, as the page's waits on one read do. */
+function settingsRead() {
+	let settled = false;
+	let answer!: (came: SettingsWait) => void;
+	const came = new Promise<SettingsWait>((r) => (answer = r));
+	return {
+		wait: () => (settled ? null : came),
+		land(to: SettingsWait = 'in') {
+			settled = to === 'in';
+			answer(to);
+		}
+	};
+}
+
+/** Every callback the promises above have queued, run. */
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function harness(read = settingsRead()) {
+	const busy: boolean[] = [];
+	const wait = createAutoPlayWait({ wait: read.wait, busy: (b) => busy.push(b) });
+	return { read, busy, wait };
+}
+
+describe('createAutoPlayWait — the switch', () => {
+	it('turns at once once the settings have settled', () => {
+		const { read, busy, wait } = harness();
+		read.land();
+		const turn = vi.fn();
+		wait.press(turn, vi.fn());
+		expect(turn).toHaveBeenCalledTimes(1);
+		expect(busy).toEqual([]);
+	});
+
+	it('waits, busy, and turns once they are in', async () => {
+		const { read, busy, wait } = harness();
+		const turn = vi.fn();
+		wait.press(turn, vi.fn());
+		expect(turn).not.toHaveBeenCalled();
+		expect(busy).toEqual([true]);
+		read.land();
+		await flush();
+		expect(turn).toHaveBeenCalledTimes(1);
+		expect(busy).toEqual([true, false]);
+	});
+
+	it('gives up past the wait, turning nothing', async () => {
+		const { read, wait } = harness();
+		const turn = vi.fn();
+		const gaveUp = vi.fn();
+		wait.press(turn, gaveUp);
+		read.land('late');
+		await flush();
+		expect(turn).not.toHaveBeenCalled();
+		expect(gaveUp).toHaveBeenCalledTimes(1);
+	});
+
+	it('does nothing, and says nothing, for a viewer who left', async () => {
+		const { read, busy, wait } = harness();
+		const turn = vi.fn();
+		const gaveUp = vi.fn();
+		wait.press(turn, gaveUp);
+		read.land('left');
+		await flush();
+		expect(turn).not.toHaveBeenCalled();
+		expect(gaveUp).not.toHaveBeenCalled();
+		expect(busy).toEqual([true, false]);
+	});
+
+	it('refuses a second press while one waits', async () => {
+		const { read, wait } = harness();
+		const turn = vi.fn();
+		wait.press(turn, vi.fn());
+		wait.press(turn, vi.fn());
+		read.land();
+		await flush();
+		expect(turn).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('createAutoPlayWait — an episode that ends', () => {
+	it('decides at once once the settings have settled', () => {
+		const { read, wait } = harness();
+		read.land();
+		const decide = vi.fn();
+		wait.end(decide);
+		expect(decide).toHaveBeenCalledTimes(1);
+	});
+
+	it('decides once they are in, and past the wait too, but not for a viewer who left', async () => {
+		for (const [to, decides] of [
+			['in', 1],
+			['late', 1],
+			['left', 0]
+		] as const) {
+			const { read, wait } = harness();
+			const decide = vi.fn();
+			wait.end(decide);
+			expect(decide).not.toHaveBeenCalled();
+			read.land(to);
+			await flush();
+			expect(decide, to).toHaveBeenCalledTimes(decides);
+		}
+	});
+
+	it('takes a press made before it, waiting with it', async () => {
+		const { read, wait } = harness();
+		const order: string[] = [];
+		wait.press(() => order.push('turn'), vi.fn());
+		wait.end(() => order.push('decide'));
+		read.land();
+		await flush();
+		expect(order).toEqual(['turn', 'decide']);
+	});
+
+	it('takes a press made while it waits: turning auto-play off then means no step', async () => {
+		const { read, wait } = harness();
+		let on = true;
+		const stepped: boolean[] = [];
+		wait.end(() => stepped.push(on));
+		wait.press(() => (on = !on), vi.fn());
+		read.land();
+		await flush();
+		expect(stepped).toEqual([false]);
+	});
+
+	it('goes by the value as it stands when the press it waited for gave up', async () => {
+		const { read, wait } = harness();
+		let on = false;
+		const stepped: boolean[] = [];
+		wait.end(() => stepped.push(on));
+		wait.press(() => (on = !on), vi.fn());
+		read.land('late');
+		await flush();
+		expect(stepped).toEqual([false]);
+	});
+
+	it('decides once, whatever presses come before the settings land, after every one of them', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(fc.constantFrom('press', 'end'), { minLength: 1, maxLength: 6 }),
+				fc.constantFrom<SettingsWait>('in', 'late'),
+				async (steps, to) => {
+					const { read, wait } = harness();
+					const log: string[] = [];
+					for (const step of steps) {
+						if (step === 'press')
+							wait.press(
+								() => log.push('turn'),
+								() => log.push('gave up')
+							);
+						else wait.end(() => log.push('decide'));
+					}
+					read.land(to);
+					await flush();
+					const ends = steps.filter((s) => s === 'end').length;
+					expect(log.filter((l) => l === 'decide')).toHaveLength(ends);
+					// One press waits at a time; the rest are refused.
+					const presses = steps.includes('press') ? 1 : 0;
+					const said = to === 'in' ? 'turn' : 'gave up';
+					expect(log.filter((l) => l === said)).toHaveLength(presses);
+					// Every end decides after the press that waited.
+					if (presses && ends) expect(log.indexOf(said)).toBeLessThan(log.indexOf('decide'));
+				}
+			)
+		);
+	});
+});
+
+describe('createAutoPlayWait — a callback that throws', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it('is logged, and neither the switch nor the end rejects', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { read, busy, wait } = harness();
+		wait.press(() => {
+			throw new Error('turn');
+		}, vi.fn());
+		wait.end(() => {
+			throw new Error('decide');
+		});
+		read.land();
+		await flush();
+		expect(busy).toEqual([true, false]);
+		expect(logged).toHaveBeenCalledTimes(2);
+	});
+});
