@@ -41,6 +41,47 @@ impl Holdings {
             && self.reach.is_some_and(|reach| episode <= reach)
             && !self.absent.contains(&episode)
     }
+
+    /// What is held with the episodes in `noted` taken out: those of
+    /// them up to the reach join the absent ones, in order and each
+    /// once. A show whose reach was not read keeps what it holds,
+    /// since nothing says how far the noted ones go.
+    #[must_use]
+    pub fn taken_out(mut self, noted: &[u32]) -> Self {
+        let Some(reach) = self.reach else {
+            return self;
+        };
+        let mut absent: Vec<u32> = self
+            .absent
+            .iter()
+            .chain(
+                noted
+                    .iter()
+                    .filter(|episode| (1..=reach).contains(*episode)),
+            )
+            .copied()
+            .collect();
+        absent.sort_unstable();
+        absent.dedup();
+        self.absent = absent;
+        self
+    }
+
+    /// Whether nothing held is left to play: a counted reach whose
+    /// every episode is absent, and no extra.
+    #[must_use]
+    pub fn noted_out(&self) -> bool {
+        let Some(reach) = self.reach.filter(|reach| *reach >= 1) else {
+            return false;
+        };
+        let gone = self
+            .absent
+            .iter()
+            .filter(|episode| (1..=reach).contains(*episode))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        self.extras.is_empty() && u64::try_from(gone).is_ok_and(|gone| gone == u64::from(reach))
+    }
 }
 
 /// What a source says of a show in one audio.

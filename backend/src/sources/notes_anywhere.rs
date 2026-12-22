@@ -19,6 +19,47 @@ pub fn not_there_anywhere(
         .any(|notes| notes.not_there(now))
 }
 
+/// The episodes, from 1 to `upto`, that `scope`'s source still has
+/// nothing for at `now`, as it noted them from any place it numbers
+/// the show from, in order and each once: what the check reads of a
+/// source's holes, in one pass over its rows rather than one per
+/// episode.
+#[must_use]
+pub fn not_there_upto(pool: &SqlitePool, scope: &ShowScope<'_>, upto: u32, now: u64) -> Vec<u32> {
+    let mut episodes: Vec<u32> = rows(pool, scope)
+        .filter_map(|(within, notes)| {
+            let episode = within.rsplit_once('e')?.1.parse::<u32>().ok()?;
+            ((1..=upto).contains(&episode) && notes.not_there(now)).then_some(episode)
+        })
+        .collect();
+    episodes.sort_unstable();
+    episodes.dedup();
+    episodes
+}
+
+/// Every note row of `scope`'s show, by where in the show it is (the
+/// place a source numbers from, and the episode), that can be read.
+fn rows(pool: &SqlitePool, scope: &ShowScope<'_>) -> impl Iterator<Item = (String, Notes)> {
+    let prefix = format!(
+        "{}{}:{}:",
+        crate::cache::families::SOURCE_NOTE,
+        scope.source.label(),
+        scope.audio.mode()
+    );
+    let tail = format!(":{}", scope.kitsu_id);
+    crate::cache::meta_cache_list_prefix(pool, &prefix)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(move |(key, body)| {
+            let within = key
+                .get(prefix.len()..)?
+                .strip_suffix(tail.as_str())?
+                .to_string();
+            let notes = serde_json::from_str::<Notes>(&body).ok()?;
+            Some((within, notes))
+        })
+}
+
 /// Whether a note row changed from `was` to `now` in what the steps
 /// route reads of it: its hole, or its file's length
 /// (`crate::offer::steps_joined`).
@@ -33,21 +74,9 @@ pub fn steps_read_moved(was: &Notes, now: &Notes) -> bool {
 /// be read, is left out.
 #[must_use]
 pub fn anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Vec<Notes> {
-    let prefix = format!(
-        "{}{}:{}:",
-        crate::cache::families::SOURCE_NOTE,
-        scope.source.label(),
-        scope.audio.mode()
-    );
-    let (tail, ending) = (format!(":{}", scope.kitsu_id), format!("e{episode}"));
-    crate::cache::meta_cache_list_prefix(pool, &prefix)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(key, _)| {
-            key[prefix.len()..]
-                .strip_suffix(&tail)
-                .is_some_and(|within| within.ends_with(&ending))
-        })
-        .filter_map(|(_, body)| serde_json::from_str::<Notes>(&body).ok())
+    let ending = format!("e{episode}");
+    rows(pool, scope)
+        .filter(|(within, _)| within.ends_with(&ending))
+        .map(|(_, notes)| notes)
         .collect()
 }

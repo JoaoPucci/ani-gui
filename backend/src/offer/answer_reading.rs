@@ -40,7 +40,9 @@ pub(super) struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    /// What `seat` says with its site `site`.
+    /// What `seat` says with its site `site`, with the episodes it
+    /// noted within the hour as having nothing for taken out
+    /// ([`crate::offer::noted`]).
     pub(super) async fn said(&self, seat: &Seated, site: SiteAccess) -> Facts {
         let cx = Cx {
             class: self.class,
@@ -50,7 +52,16 @@ impl Reading<'_> {
             .source
             .survey(&cx, &self.show.query, self.audio, self.show.ceiling)
             .await;
-        Facts::of(&answer)
+        // What a play found missing is not offered while its note
+        // answers, whichever way the source was asked.
+        crate::offer::noted::heeded(
+            &self.state.cache_pool,
+            seat.source.descriptor().id,
+            &self.show.query.kitsu_id,
+            self.audio,
+            Facts::of(&answer),
+            crate::sources::facts::now(),
+        )
     }
 
     /// Whether a viewer waits on this reading: a card's does not, and
