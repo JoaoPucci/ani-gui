@@ -410,7 +410,9 @@ describe('play route — a handoff entry is held until what it hands is known', 
 		await until(() => !more.disabled && !player.disabled, 'Download open once it is read');
 	});
 
-	it('the external player and Watch together are held until the settings are in', async () => {
+	it('the external player and Watch together are offered before the settings are in', async () => {
+		// A press waits for the settings (play-before-settings): the items
+		// are not held for them.
 		const settings = held();
 		useShowHandlers();
 		server.use(
@@ -425,14 +427,13 @@ describe('play route — a handoff entry is held until what it hands is known', 
 		// With no settings the item names no player kind yet.
 		const external = await menuItem('more', externalOpenLabel('custom'));
 		const together = await menuItem('more', m.play_hamburger_syncplay_label());
-		expect(external.disabled, 'the external player').toBe(true);
-		expect(together.disabled, 'Watch together').toBe(true);
+		await until(() => !external.disabled && !together.disabled, 'both offered');
 
 		settings.release();
 		await until(
 			() => (external.textContent ?? '').includes(externalOpenLabel('mpv')),
 			'the settings in'
 		);
-		await until(() => !external.disabled && !together.disabled, 'both open once they are in');
+		expect(external.disabled || together.disabled).toBe(false);
 	});
 });
