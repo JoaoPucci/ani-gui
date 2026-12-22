@@ -60,6 +60,18 @@ fn rows(pool: &SqlitePool, scope: &ShowScope<'_>) -> impl Iterator<Item = (Strin
         })
 }
 
+/// `scope`'s source has `episode` now: its "not there" is dropped at
+/// every place it numbers the show from, as every place's is read by
+/// the checks ([`not_there_upto`]), not only at the one it was asked at.
+pub fn note_there_anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) {
+    let ending = format!("e{episode}");
+    for (within, notes) in rows(pool, scope) {
+        if let (Some(at), Some(_)) = (within.strip_suffix(&ending), notes.not_there_at) {
+            super::note_there_at(pool, scope, at, episode);
+        }
+    }
+}
+
 /// Whether a note row changed from `was` to `now` in what the steps
 /// route reads of it: its hole, or its file's length
 /// (`crate::offer::steps_joined`).

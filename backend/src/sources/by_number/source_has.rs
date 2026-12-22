@@ -36,7 +36,7 @@ impl ByNumber {
         let by = tokio::time::Instant::now() + within;
         let has = self.heard(self.pages.has_by(entry, episode, audio, by).await)?;
         if has {
-            notes::note_there_at(&self.pool, &scope, &here, number);
+            notes::note_there_anywhere(&self.pool, &scope, number);
         } else {
             notes::note_not_there_at(&self.pool, &scope, &here, number, self.now());
         }

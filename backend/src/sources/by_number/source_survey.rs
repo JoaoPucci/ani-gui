@@ -57,7 +57,7 @@ impl ByNumber {
             let heard = self
                 .walked(show, audio, Walk::rechecking(held, cap))
                 .await?;
-            self.reasked(show, audio, &scope, heard).await?
+            self.reasked(show, audio, &scope, heard).await
         };
         self.kept_walk(&scope, show, entry, cap, &heard)
     }
@@ -119,7 +119,7 @@ impl ByNumber {
             notes::note_not_there_at(&self.pool, scope, &at, *episode, now);
         }
         for episode in &heard.present {
-            notes::note_there_at(&self.pool, scope, &at, *episode);
+            notes::note_there_anywhere(&self.pool, scope, *episode);
         }
         let through = heard.walk.through();
         if through == 0 && heard.first == Some(false) {
