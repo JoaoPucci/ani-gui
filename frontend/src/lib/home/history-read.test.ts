@@ -164,6 +164,13 @@ describe('the landing grace', () => {
 		now += 1;
 		expect(grace.allows()).toBe(true);
 	});
+
+	it('keeps the page clock by default', () => {
+		const grace = createLandingGrace();
+		expect(grace.allows()).toBe(true);
+		grace.landed();
+		expect(grace.allows()).toBe(false);
+	});
 });
 
 describe('focusOnceDrawn, when the viewer moved on', () => {
