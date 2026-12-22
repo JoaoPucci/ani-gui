@@ -386,7 +386,13 @@
 	};
 	// What the switch step says of the pick chosen, for the episode it
 	// picks up ($lib/play/switch-preview).
-	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${switchFrom.episode}`;
+	// Asked in the audio the switch plays the pick in: its own, else this
+	// show's, once that is known. Before then nothing is asked, and an
+	// answer for one audio is not drawn for another.
+	const previewAudio = (to: KitsuAnimeRef) =>
+		storedAudio(to.id) ?? (ownAudio() || configRead ? audio : null);
+	const switchKey = (to: KitsuAnimeRef) =>
+		`${to.id}@${switchFrom.episode}@${previewAudio(to) ?? ''}`;
 	const switchPreview = new SwitchPreview((key) => {
 		const to = playLink.chosen?.ref;
 		return to && switchKey(to) === key
@@ -397,7 +403,8 @@
 		const chosen = playLink.chosen;
 		// Asked only while the picker shows its step, from the place it
 		// opened at.
-		if (playLink.open && chosen && !chosen.current) switchPreview.ask(switchKey(chosen.ref));
+		if (playLink.open && chosen && !chosen.current && previewAudio(chosen.ref) !== null)
+			switchPreview.ask(switchKey(chosen.ref));
 	});
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
