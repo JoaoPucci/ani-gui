@@ -239,7 +239,7 @@
 		dir = untrack(() => fillFolder(isOpen, handed, dir));
 	});
 	// What it opens on, made again when a count comes or goes.
-	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode }));
+	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode, single }));
 	$effect(() => {
 		if (open) {
 			// IMPORTANT: never *read* a piece of $state inside this
@@ -453,25 +453,28 @@
 				     and is the source of truth. -->
 				<p class="dl-eyebrow">
 					<span class="dl-eyebrow-key">{m.download_eyebrow_key()}</span>
-					<span class="dl-eyebrow-rule" aria-hidden="true"></span>
-					<span class="dl-eyebrow-value">
-						{mode === 'this'
-							? thisRange
-								? m.download_eyebrow_value_this_range({ range: thisRange })
-								: m.download_eyebrow_value_this({ episode: args.episode })
-							: asking
-								? m.download_range_checking()
-								: mode === 'all'
-									? startsNothing
-										? m.download_mode_all()
-										: m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
-									: !rangeWhole
-										? m.download_mode_range()
-										: m.download_eyebrow_value_range({
-												start: Math.floor(Number(startEp)),
-												end: Math.floor(Number(endEp))
-											})}
-					</span>
+					<!-- A show of one video: "Download" alone, naming no episode. -->
+					{#if !single}
+						<span class="dl-eyebrow-rule" aria-hidden="true"></span>
+						<span class="dl-eyebrow-value">
+							{mode === 'this'
+								? thisRange
+									? m.download_eyebrow_value_this_range({ range: thisRange })
+									: m.download_eyebrow_value_this({ episode: args.episode })
+								: asking
+									? m.download_range_checking()
+									: mode === 'all'
+										? startsNothing
+											? m.download_mode_all()
+											: m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
+										: !rangeWhole
+											? m.download_mode_range()
+											: m.download_eyebrow_value_range({
+													start: Math.floor(Number(startEp)),
+													end: Math.floor(Number(endEp))
+												})}
+						</span>
+					{/if}
 					{#if otherAudio}
 						<span class="dl-eyebrow-audio">{audioLabel(downloadAudio)}</span>
 					{/if}
@@ -481,148 +484,160 @@
 
 			<!-- Held as it was pressed while Start download waits. -->
 			<div class="dl-body" inert={starting}>
-				<span class="dl-label">{m.download_label_episodes()}</span>
-				<!-- Order varies by surface: /play has a clear "current"
+				<!-- A show of one video has no episodes to choose: the dialog
+				     downloads the video ($lib/download/episode-choice). -->
+				{#if !single}
+					<span class="dl-label">{m.download_label_episodes()}</span>
+					<!-- Order varies by surface: /play has a clear "current"
 				     episode so This → Range → All keeps the obvious
 				     default first. The detail page has no current
 				     referent and the user is more likely to grab the
 				     whole season than to dial in a range, so put All
 				     ahead of Range there. -->
-				<div class="dl-mode" role="group" aria-label={m.download_label_episodes()}>
-					{#if showThisEpisode}
-						<button
-							type="button"
-							class="dl-mode-btn"
-							class:active={mode === 'this'}
-							aria-pressed={mode === 'this'}
-							onclick={() => press('this')}
-						>
-							{m.download_mode_this_episode()}
-							<span class="dl-mode-num">{args.episode}</span>
-						</button>
-						<button
-							type="button"
-							class="dl-mode-btn"
-							class:active={mode === 'range'}
-							aria-pressed={mode === 'range'}
-							onclick={() => press('range')}
-						>
-							{m.download_mode_range()}
-						</button>
-						<!-- aria-disabled keeps the button hoverable so the
-						     custom tooltip fires immediately on hover. The
-						     wrapper carries the tooltip; native title is
-						     dropped because Chromium delays it ~600ms. -->
-						<span class="dl-mode-tip-wrap">
+					<div class="dl-mode" role="group" aria-label={m.download_label_episodes()}>
+						{#if showThisEpisode}
 							<button
 								type="button"
 								class="dl-mode-btn"
-								class:active={mode === 'all'}
-								class:dl-mode-btn-disabled={!maxEpisode}
-								aria-pressed={mode === 'all'}
-								aria-disabled={!maxEpisode}
-								onclick={() => press('all')}
+								class:active={mode === 'this'}
+								aria-pressed={mode === 'this'}
+								onclick={() => press('this')}
 							>
-								{m.download_mode_all()}
-								{#if maxEpisode && !countPending}
-									<span class="dl-mode-num">{maxEpisode}</span>
-								{/if}
+								{m.download_mode_this_episode()}
+								<span class="dl-mode-num">{args.episode}</span>
 							</button>
-							{#if !maxEpisode}
-								<span class="dl-tip" role="tooltip">{allOffWhy}</span>
-							{/if}
-						</span>
-					{:else}
-						<!-- aria-disabled keeps the button hoverable so the
-						     custom tooltip fires immediately on hover. The
-						     wrapper carries the tooltip; native title is
-						     dropped because Chromium delays it ~600ms. -->
-						<span class="dl-mode-tip-wrap">
 							<button
 								type="button"
 								class="dl-mode-btn"
-								class:active={mode === 'all'}
-								class:dl-mode-btn-disabled={!maxEpisode}
-								aria-pressed={mode === 'all'}
-								aria-disabled={!maxEpisode}
-								onclick={() => press('all')}
+								class:active={mode === 'range'}
+								aria-pressed={mode === 'range'}
+								onclick={() => press('range')}
 							>
-								{m.download_mode_all()}
-								{#if maxEpisode && !countPending}
-									<span class="dl-mode-num">{maxEpisode}</span>
-								{/if}
+								{m.download_mode_range()}
 							</button>
-							{#if !maxEpisode}
-								<span class="dl-tip" role="tooltip">{allOffWhy}</span>
-							{/if}
-						</span>
-						<button
-							type="button"
-							class="dl-mode-btn"
-							class:active={mode === 'range'}
-							aria-pressed={mode === 'range'}
-							onclick={() => press('range')}
-						>
-							{m.download_mode_range()}
-						</button>
-					{/if}
-				</div>
-
-				{#if mode === 'range'}
-					<div class="dl-row dl-row-eps" aria-busy={asking ? 'true' : undefined}>
-						<input
-							id="dl-start-ep"
-							class="dl-input dl-input-num"
-							class:dl-input-error={startInvalid}
-							type="number"
-							min="1"
-							max={rangeMax}
-							bind:value={startEp}
-							disabled={rangeHeld && !rangeTyped}
-							oninput={onRangeTyped}
-							aria-label={m.download_range_from_aria_label()}
-							aria-invalid={startInvalid}
-						/>
-						<span class="dl-range-sep" aria-hidden="true">{m.download_range_separator()}</span>
-						<input
-							class="dl-input dl-input-num"
-							class:dl-input-error={endInvalid}
-							type="number"
-							min={Math.floor(Number(startEp))}
-							max={rangeMax}
-							bind:value={endEp}
-							disabled={rangeHeld && !rangeTyped}
-							oninput={onRangeTyped}
-							aria-label={m.download_range_to_aria_label()}
-							aria-invalid={endInvalid}
-						/>
-						{#if rangeHeld}
-							<!-- No count while the episodes offered are checked, nor for none. -->
-						{:else if maxEpisode}
-							<span class="dl-range-total">
-								{m.download_range_of({ total: maxEpisode })}
-								{#if hasGap && announcedEpisode != null}
-									<span class="dl-range-faint"
-										>{m.download_range_announced_suffix({ count: announcedEpisode })}</span
-									>
+							<!-- aria-disabled keeps the button hoverable so the
+						     custom tooltip fires immediately on hover. The
+						     wrapper carries the tooltip; native title is
+						     dropped because Chromium delays it ~600ms. -->
+							<span class="dl-mode-tip-wrap">
+								<button
+									type="button"
+									class="dl-mode-btn"
+									class:active={mode === 'all'}
+									class:dl-mode-btn-disabled={!maxEpisode}
+									aria-pressed={mode === 'all'}
+									aria-disabled={!maxEpisode}
+									onclick={() => press('all')}
+								>
+									{m.download_mode_all()}
+									{#if maxEpisode && !countPending}
+										<span class="dl-mode-num">{maxEpisode}</span>
+									{/if}
+								</button>
+								{#if !maxEpisode}
+									<span class="dl-tip" role="tooltip">{allOffWhy}</span>
 								{/if}
 							</span>
-						{:else if countAwaited}
-							<span class="dl-range-total">{m.download_range_checking()}</span>
 						{:else}
-							<span class="dl-range-total">
-								{m.download_range_max_prefix({ max: rangeMax })}
-								<span class="dl-range-faint">{m.download_range_unknown_suffix()}</span>
+							<!-- aria-disabled keeps the button hoverable so the
+						     custom tooltip fires immediately on hover. The
+						     wrapper carries the tooltip; native title is
+						     dropped because Chromium delays it ~600ms. -->
+							<span class="dl-mode-tip-wrap">
+								<button
+									type="button"
+									class="dl-mode-btn"
+									class:active={mode === 'all'}
+									class:dl-mode-btn-disabled={!maxEpisode}
+									aria-pressed={mode === 'all'}
+									aria-disabled={!maxEpisode}
+									onclick={() => press('all')}
+								>
+									{m.download_mode_all()}
+									{#if maxEpisode && !countPending}
+										<span class="dl-mode-num">{maxEpisode}</span>
+									{/if}
+								</button>
+								{#if !maxEpisode}
+									<span class="dl-tip" role="tooltip">{allOffWhy}</span>
+								{/if}
 							</span>
+							<button
+								type="button"
+								class="dl-mode-btn"
+								class:active={mode === 'range'}
+								aria-pressed={mode === 'range'}
+								onclick={() => press('range')}
+							>
+								{m.download_mode_range()}
+							</button>
 						{/if}
 					</div>
-					{#if rangeError}
-						<p class="dl-error" role="alert" aria-live="polite">{rangeError}</p>
+
+					{#if mode === 'range'}
+						<div class="dl-row dl-row-eps" aria-busy={asking ? 'true' : undefined}>
+							<input
+								id="dl-start-ep"
+								class="dl-input dl-input-num"
+								class:dl-input-error={startInvalid}
+								type="number"
+								min="1"
+								max={rangeMax}
+								bind:value={startEp}
+								disabled={rangeHeld && !rangeTyped}
+								oninput={onRangeTyped}
+								aria-label={m.download_range_from_aria_label()}
+								aria-invalid={startInvalid}
+							/>
+							<span class="dl-range-sep" aria-hidden="true">{m.download_range_separator()}</span>
+							<input
+								class="dl-input dl-input-num"
+								class:dl-input-error={endInvalid}
+								type="number"
+								min={Math.floor(Number(startEp))}
+								max={rangeMax}
+								bind:value={endEp}
+								disabled={rangeHeld && !rangeTyped}
+								oninput={onRangeTyped}
+								aria-label={m.download_range_to_aria_label()}
+								aria-invalid={endInvalid}
+							/>
+							{#if rangeHeld}
+								<!-- No count while the episodes offered are checked, nor for none. -->
+							{:else if maxEpisode}
+								<span class="dl-range-total">
+									{m.download_range_of({ total: maxEpisode })}
+									{#if hasGap && announcedEpisode != null}
+										<span class="dl-range-faint"
+											>{m.download_range_announced_suffix({ count: announcedEpisode })}</span
+										>
+									{/if}
+								</span>
+							{:else if countAwaited}
+								<span class="dl-range-total">{m.download_range_checking()}</span>
+							{:else}
+								<span class="dl-range-total">
+									{m.download_range_max_prefix({ max: rangeMax })}
+									<span class="dl-range-faint">{m.download_range_unknown_suffix()}</span>
+								</span>
+							{/if}
+						</div>
+						{#if rangeError}
+							<p class="dl-error" role="alert" aria-live="polite">{rangeError}</p>
+						{/if}
 					{/if}
 				{/if}
 
 				<p class="dl-hint">
-					{#if mode === 'this'}
+					{#if single}
+						{#if waiting}
+							<span role="status">{m.download_range_checking()}</span>
+						{:else if noneHere !== null}
+							<span role="status">{noneHere}</span>
+						{:else}
+							{m.download_hint_single()}
+						{/if}
+					{:else if mode === 'this'}
 						{thisRange
 							? m.download_hint_this_range({ range: thisRange })
 							: m.download_hint_this({ episode: args.episode })}
