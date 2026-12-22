@@ -119,10 +119,22 @@ describe('a watch history that cannot be read', () => {
 			'the card'
 		);
 		expect(target.textContent).not.toContain(m.home_strip_continue_failed());
-		// The keyboard stays where it pressed: the row's header action,
-		// which is now the row's own.
-		expect(document.activeElement).toBe(retry);
-		expect(retry!.textContent).toContain(m.home_clear_history_action());
+		// The landing is said, and the keyboard moves to the row itself:
+		// the button it pressed is now the row's Clear history, and a
+		// press meant for Try again must not land on it.
+		await until(
+			() =>
+				Array.from(target.querySelectorAll('[role="status"]')).some(
+					(n) => n.textContent === m.home_strip_continue_loaded()
+				),
+			'the landing announced'
+		);
+		const focused = document.activeElement as HTMLElement | null;
+		expect(focused?.getAttribute('role')).toBe('region');
+		expect(focused?.getAttribute('aria-label')).toBe(m.home_strip_continue_eyebrow());
+		focused?.click();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(target.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')).toBeNull();
 	});
 
 	it('still shows nothing when the history is only empty', async () => {

@@ -94,7 +94,7 @@ describe('createHistoryRead', () => {
 			Promise.resolve(['h1'])
 		]);
 		t.deps.retrying = () => said.push('reading');
-		t.deps.retried = (landed) => said.push(landed ? 'landed' : 'failed');
+		t.deps.retried = (outcome) => said.push(outcome);
 		const run = createHistoryRead(t.deps);
 		await run();
 		expect(said).toEqual([]);
@@ -102,5 +102,21 @@ describe('createHistoryRead', () => {
 		expect(said).toEqual(['reading', 'failed']);
 		await run({ retry: true });
 		expect(said).toEqual(['reading', 'failed', 'reading', 'landed']);
+	});
+
+	it('says a Try again whose landing threw, so its start is not left said', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const said: string[] = [];
+		const t = setup([Promise.reject(new Error('refused')), Promise.resolve(['h1'])]);
+		t.deps.land = () => {
+			throw new Error('the landing threw');
+		};
+		t.deps.retrying = () => said.push('reading');
+		t.deps.retried = (outcome) => said.push(outcome);
+		const run = createHistoryRead(t.deps);
+		await run();
+		await run({ retry: true });
+		expect(said).toEqual(['reading', 'broken']);
+		vi.restoreAllMocks();
 	});
 });

@@ -18,6 +18,7 @@
 	"strip_continue_failed": "Не удалось прочитать историю просмотров",
 	"strip_continue_retry": "Повторить",
 	"strip_continue_reading": "Читаем историю просмотров",
+	"strip_continue_loaded": "История просмотров загружена",
 	"resume_ep_key": "ЭП",
 	"resume_episode_label": "Эпизод {episode}",
 	"error_resume_headline": "Не удалось продолжить «{title}»",

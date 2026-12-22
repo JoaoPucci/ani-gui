@@ -21,9 +21,13 @@ export interface HistoryReadDeps<T> {
 	busy: (on: boolean) => void;
 	/** A Try again's read has started. */
 	retrying?: () => void;
-	/** A Try again's read is over: it landed, or failed again. */
-	retried?: (landed: boolean) => void;
+	/** A Try again's read is over: it landed, failed again, or its
+	 *  landing threw. */
+	retried?: (outcome: RetryOutcome) => void;
 }
+
+/** How a Try again ended. */
+export type RetryOutcome = 'landed' | 'failed' | 'broken';
 
 /** How a run was asked for: the page's first read, or a Try again. */
 export interface HistoryReadRun {
@@ -55,12 +59,12 @@ export function createHistoryRead<T>(
 					found = await deps.read();
 				} catch (e) {
 					deps.fail(e);
-					if (retry) deps.retried?.(false);
+					if (retry) deps.retried?.('failed');
 					return;
 				}
 				landed = true;
 				deps.land(found);
-				if (retry) deps.retried?.(true);
+				if (retry) deps.retried?.('landed');
 			},
 			deps.broken
 		).finally(() => {

@@ -815,8 +815,8 @@
 			retrying: () => {
 				historyAnnounce = m.home_strip_continue_reading();
 			},
-			retried: (landed) => {
-				historyAnnounce = landed ? '' : m.home_strip_continue_failed();
+			retried: (outcome) => {
+				historyAnnounce = outcome === 'failed' ? m.home_strip_continue_failed() : '';
 			},
 			land: ([h, watchedAt]) => {
 				historyFailed = false;

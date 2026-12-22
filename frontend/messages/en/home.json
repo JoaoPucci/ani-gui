@@ -18,6 +18,7 @@
 	"strip_continue_failed": "Couldn't read your watch history",
 	"strip_continue_retry": "Try again",
 	"strip_continue_reading": "Reading your watch history",
+	"strip_continue_loaded": "Watch history loaded",
 	"resume_ep_key": "EP",
 	"resume_episode_label": "Episode {episode}",
 	"error_resume_headline": "Couldn't resume {title}",
