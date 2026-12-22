@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { withLookup } from './lookup-join';
 import { joinResumeRefresh, settledWithin } from './resume-join';
 
-const entry = { id: 'hianime:show-4', ep_no: '24.5', title: 'Show' };
+const entry = { id: 'listing:show-4', ep_no: '24.5', title: 'Show' };
 
 describe('withLookup', () => {
 	afterEach(() => void vi.useRealTimers());
