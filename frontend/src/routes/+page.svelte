@@ -251,6 +251,8 @@
 	let historyFailed = $state(false);
 	let historyError = $state<unknown>(null);
 	let readingHistory = $state(false);
+	// What the row's status line says of a Try again.
+	let historyAnnounce = $state('');
 	let retryHistory = $state<() => void>(() => {});
 	// The watched-at stamps the strip is sorted by, kept for the
 	// dedupe: the card for a show is the row watched last, as the
@@ -810,6 +812,12 @@
 			busy: (on) => {
 				readingHistory = on;
 			},
+			retrying: () => {
+				historyAnnounce = m.home_strip_continue_reading();
+			},
+			retried: (landed) => {
+				historyAnnounce = landed ? '' : m.home_strip_continue_failed();
+			},
 			land: ([h, watchedAt]) => {
 				historyFailed = false;
 				// Continue Watching ordering: stamped rows on top,
@@ -927,7 +935,7 @@
 			}
 		});
 		relink.hold(readHistory());
-		retryHistory = () => relink.hold(readHistory());
+		retryHistory = () => relink.hold(readHistory({ retry: true }));
 
 		// The retry loop above sits out breaker cooldowns between
 		// probes, so it comfortably outlives a user who lands on home
@@ -1751,13 +1759,17 @@
 	{/if}
 {/snippet}
 
+<!-- One action for the row's two states, so a Try again that brings
+     the cards in leaves the keyboard where it pressed, on what is now
+     the row's Clear history. -->
 {#snippet continueActions()}
 	<RowAction
-		label={m.home_clear_history_action()}
-		icon="clear-history"
-		tone="quiet"
+		label={historyFailed ? m.home_strip_continue_retry() : m.home_clear_history_action()}
+		icon={historyFailed ? 'refresh' : 'clear-history'}
+		tone={historyFailed ? 'default' : 'quiet'}
+		busy={historyFailed && readingHistory}
 		shape={rowActionShape}
-		onclick={openClearConfirm}
+		onclick={historyFailed ? retryHistory : openClearConfirm}
 	/>
 {/snippet}
 
@@ -1770,37 +1782,21 @@
 	</div>
 {/if}
 
-{#snippet continueRetry()}
-	<RowAction
-		label={m.home_strip_continue_retry()}
-		icon="refresh"
-		shape={rowActionShape}
-		busy={readingHistory}
-		onclick={retryHistory}
-	/>
-{/snippet}
-
 <!-- Continue Watching: only when history is non-empty, or as a note
      with a Try again when the history could not be read: a history out
-     of reach is not an empty one. -->
-{#if rows.continue === 'shown' && historyFailed}
+     of reach is not an empty one. One strip for both, as Watch later's. -->
+{#if rows.continue === 'shown'}
 	<Strip
 		surface={rowSurface}
 		eyebrow={m.home_strip_continue_eyebrow()}
-		caption={m.home_strip_continue_failed()}
-		headerActions={continueRetry}
-	>
-		<p class="watch-later-empty">{describeError(historyError)}</p>
-	</Strip>
-{:else if rows.continue === 'shown'}
-	<Strip
-		surface={rowSurface}
-		eyebrow={m.home_strip_continue_eyebrow()}
-		caption={m.home_strip_continue_caption()}
+		caption={historyFailed ? m.home_strip_continue_failed() : m.home_strip_continue_caption()}
 		cardWidth="16rem"
 		padBlock="var(--space-4) var(--space-3)"
 		headerActions={continueActions}
 	>
+		{#if historyFailed}
+			<p class="watch-later-empty">{describeError(historyError)}</p>
+		{/if}
 		{#each dedupedHistory as entry (entry.id)}
 			{@const known = historyMatches[entry.id]}
 			<!-- A card of a show still airing waits, briefly, for its first
@@ -2140,6 +2136,9 @@
 
 <!-- The Watch Later refresh's announcement; see watch-later-freshness. -->
 <p class="wl-announce" role="status">{wl.announce}</p>
+
+<!-- What a Try again of Continue watching came to ($lib/home/history-read). -->
+<p class="wl-announce" role="status">{historyAnnounce}</p>
 
 <!-- Trending strip (the tail; the head is the hero) -->
 {#if rows.trending === 'skeleton'}

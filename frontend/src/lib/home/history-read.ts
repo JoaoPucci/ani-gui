@@ -41,10 +41,12 @@ export function createHistoryRead<T>(
 ): (how?: HistoryReadRun) => Promise<void> {
 	let out: Promise<void> | null = null;
 	let landed = false;
-	return () => {
+	return (how = {}) => {
 		if (landed) return Promise.resolve();
 		if (out) return out;
+		const retry = how.retry === true;
 		deps.busy(true);
+		if (retry) deps.retrying?.();
 		out = settleOnThrow(
 			'home: the watch history could not be put on the page',
 			async () => {
@@ -53,10 +55,12 @@ export function createHistoryRead<T>(
 					found = await deps.read();
 				} catch (e) {
 					deps.fail(e);
+					if (retry) deps.retried?.(false);
 					return;
 				}
 				landed = true;
 				deps.land(found);
+				if (retry) deps.retried?.(true);
 			},
 			deps.broken
 		).finally(() => {
