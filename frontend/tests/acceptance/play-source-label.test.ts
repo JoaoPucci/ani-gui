@@ -126,11 +126,15 @@ function kitsuEpisodes(count: number): KitsuEpisode[] {
 
 /** The pages' answers; `sources` answers the label's route per session
  *  (a debug build), none of them leaving the tier's 404 (a release). */
-function serve(sources?: Record<string, PlaySource>) {
+function serve(sources?: Record<string, PlaySource>, { autoPlayNext = false } = {}) {
 	fetches = watchPageFetches();
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () =>
-			HttpResponse.json<Config>({ ...appConfig(), use_custom_player_controls: true })
+			HttpResponse.json<Config>({
+				...appConfig(),
+				use_custom_player_controls: true,
+				auto_play_next: autoPlayNext
+			})
 		),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({
@@ -162,6 +166,7 @@ function serve(sources?: Record<string, PlaySource>) {
 		),
 		http.get(`${API_BASE}/api/history`, () => HttpResponse.json<HistoryEntry[]>([])),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
 	);
@@ -180,6 +185,8 @@ function serve(sources?: Record<string, PlaySource>) {
 
 const label = () => target.querySelector<HTMLElement>('[data-testid="player-source"]');
 const labelText = () => label()?.textContent?.trim() ?? null;
+const reloadButton = () =>
+	target.querySelector<HTMLButtonElement>('.player-error button.player-error-reload');
 const nextButton = () =>
 	target.querySelector<HTMLButtonElement>(
 		`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
@@ -239,48 +246,72 @@ describe('play route — the source label', () => {
 		expect(label()).toBeNull();
 	});
 
-	it("says nothing while a switch's play is on its way, then names the new session's source", async () => {
-		// The page may have warmed a stream for the next episode beside
-		// the switch's own: each is landed on a session of its own, and
-		// each of those answers the second source.
-		serve({
-			'session-1': LISTED,
-			'session-2': BY_NUMBER,
-			'session-3': BY_NUMBER,
-			'session-4': BY_NUMBER
-		});
-		const video = await open(3, 'session-1');
-		await until(() => labelText() !== null, 'the source label');
-		await until(() => nextButton()?.disabled === false, 'Next enabled');
-		nextButton()!.click();
-		const landed = new Set<FakeEventSource>();
-		const open4 = () =>
-			FakeEventSource.instances.filter(
-				(i) => !landed.has(i) && new URL(i.url).searchParams.get('episode') === '4'
+	// Each way the page replaces the stream on screen: Next, auto-play at
+	// the end of an episode, and Reload over a stream that failed, which
+	// fetches the same episode again.
+	const WAYS = [
+		{ way: 'Next', to: '4' },
+		{ way: 'auto-play', to: '4' },
+		{ way: 'Reload', to: '3' }
+	] as const;
+	for (const { way, to } of WAYS) {
+		it(`says nothing while ${way}'s play is on its way, then names the new session's source`, async () => {
+			// The page may have warmed a stream for the next episode beside
+			// the switch's own: each is landed on a session of its own, and
+			// each of those answers the second source.
+			serve(
+				{
+					'session-1': LISTED,
+					'session-2': BY_NUMBER,
+					'session-3': BY_NUMBER,
+					'session-4': BY_NUMBER
+				},
+				{ autoPlayNext: way === 'auto-play' }
 			);
-		await until(() => open4().length > 0, "the switch's play asked");
-		expect(label()).toBeNull();
-		let sessions = 1;
-		await until(() => {
-			for (const stream of open4()) {
-				const session = `session-${++sessions}`;
-				landed.add(stream);
-				stream.dispatch(
-					'done',
-					wire<CreateSessionResponse>(
-						sessionAnswer({
-							session_id: session,
-							media_url: `${API_BASE}/s/${session}/video.mp4`,
-							media_kind: 'mp4',
-							episode: '4'
-						})
-					)
-				);
+			const video = await open(3, 'session-1');
+			await until(() => labelText() !== null, 'the source label');
+			if (way === 'Reload') {
+				// The stream fails as Chromium reports it: the error overlay
+				// takes the player's place, its controls and label with it.
+				Object.defineProperty(video, 'error', { value: { code: 3 }, configurable: true });
+				video.dispatchEvent(new Event('error'));
+				await until(() => reloadButton() !== null, 'the Reload');
+				expect(label()).toBeNull();
+				reloadButton()!.click();
+			} else {
+				await until(() => nextButton()?.disabled === false, 'the next episode reachable');
+				if (way === 'Next') nextButton()!.click();
+				else video.dispatchEvent(new Event('ended'));
 			}
-			const src = video.getAttribute('src') ?? '';
-			return src !== '' && !src.includes('/session-1/');
-		}, 'the new stream attached');
-		video.dispatchEvent(new Event('playing'));
-		await until(() => labelText() === 'source: site-c · sub', "the new session's source");
-	});
+			const landed = new Set<FakeEventSource>();
+			const opened = () =>
+				FakeEventSource.instances.filter(
+					(i) => !landed.has(i) && new URL(i.url).searchParams.get('episode') === to
+				);
+			await until(() => opened().length > 0, `${way}'s play asked`);
+			expect(label()).toBeNull();
+			let sessions = 1;
+			await until(() => {
+				for (const stream of opened()) {
+					const session = `session-${++sessions}`;
+					landed.add(stream);
+					stream.dispatch(
+						'done',
+						wire<CreateSessionResponse>(
+							sessionAnswer({
+								session_id: session,
+								media_url: `${API_BASE}/s/${session}/video.mp4`,
+								media_kind: 'mp4',
+								episode: to
+							})
+						)
+					);
+				}
+				const src = video.getAttribute('src') ?? '';
+				return src !== '' && !src.includes('/session-1/');
+			}, 'the new stream attached');
+			video.dispatchEvent(new Event('playing'));
+			await until(() => labelText() === 'source: site-c · sub', "the new session's source");
+		});
+	}
 });
