@@ -27,7 +27,9 @@ fn audio_of(asked: &ShowAsk) -> Audio {
 /// of the show `asked` names, in its audio, as each noted it: a plain
 /// hole. Not one when a source was never asked, or none is on, or the
 /// page plays a copy other than the numbered one
-/// ([`ShowAsk::kept_show`]).
+/// ([`ShowAsk::kept_show`]), or the show is not known to have finished
+/// ([`crate::sources::notes::holds_kept`]): a site can list an episode
+/// just aired before its stream works.
 fn hole(
     state: &Arc<AppState>,
     seated: &[super::super::standing::Seated],
@@ -39,6 +41,7 @@ fn hole(
     };
     let now = crate::sources::facts::now();
     !seated.is_empty()
+        && crate::sources::notes::holds_kept(&state.cache_pool, kitsu, None)
         && seated.iter().all(|seat| {
             let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio_of(asked));
             crate::sources::notes::not_there_anywhere(&state.cache_pool, &scope, episode, now)

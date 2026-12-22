@@ -26,17 +26,24 @@ pub fn holds(status: Option<&str>, next: Option<u32>) -> bool {
 /// schedule as the app keeps it. Nothing is asked for.
 #[must_use]
 pub fn holds_for(pool: &SqlitePool, show: &ShowQuery) -> bool {
-    let status = show.status.clone().or_else(|| {
+    holds_kept(pool, &show.kitsu_id, show.status.as_deref())
+}
+
+/// [`holds_for`] for the show `kitsu_id` names, whose status is
+/// `status` when it was read, else Kitsu's entry as the app keeps it.
+#[must_use]
+pub fn holds_kept(pool: &SqlitePool, kitsu_id: &str, status: Option<&str>) -> bool {
+    let status = status.map(str::to_string).or_else(|| {
         kept_field(
             pool,
-            &crate::commands::kitsu::anime_detail_key(&show.kitsu_id),
+            &crate::commands::kitsu::anime_detail_key(kitsu_id),
             "status",
         )
         .and_then(|status| status.as_str().map(str::to_string))
     });
     let next = kept_field(
         pool,
-        &format!("{}{}", crate::cache::families::AIRING, show.kitsu_id),
+        &format!("{}{kitsu_id}", crate::cache::families::AIRING),
         "next_episode",
     )
     .and_then(|next| next.as_u64())
