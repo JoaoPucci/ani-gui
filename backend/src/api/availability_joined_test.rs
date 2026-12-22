@@ -148,10 +148,19 @@ fn holed(state: &AppState) {
     }
 }
 
+/// Kitsu's entry for show 1 as the app keeps it, with `status`: what
+/// the steps route, which reads no catalogue, goes by.
+fn kept_entry(state: &AppState, status: &str) {
+    let body = format!(r#"{{"id":"1","status":"{status}"}}"#);
+    let key = crate::commands::kitsu::anime_detail_key("1");
+    crate::cache::meta_cache_put(&state.cache_pool, &key, &body, 3_600).expect("kept");
+}
+
 #[tokio::test]
 async fn a_hole_every_source_noted_stops_next_there() {
     let kitsu = kitsu().await;
     let state = seated(&kitsu, true);
+    kept_entry(&state, "finished");
     joins::forget(
         &state.cache_pool,
         &ShowScope::new(ORDER[0], "1", Audio::Sub),
@@ -265,6 +274,7 @@ async fn the_kept_files_and_holes_are_the_numbered_copys_alone() {
         &ShowScope::new(ORDER[0], "1", Audio::Sub),
         1,
     );
+    kept_entry(&state, "finished");
     holed(&state);
     let next = |version: Option<&str>| {
         json!({ "asks": [named(json!({ "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "sub" }), version)] })
@@ -417,6 +427,34 @@ async fn nothing_short_of_those_facts_holds_the_later_episode_alone() {
     measured_two(&off, other, Audio::Sub, 24.0 * 60.0);
     joins::note_alone(&off.cache_pool, &ShowScope::new(other, "1", Audio::Sub), 1);
     assert_eq!(into_the_file(&off, "sub").await, past, "switched off");
+}
+
+#[tokio::test]
+async fn a_hole_stops_no_next_of_a_show_not_known_to_have_finished() {
+    // A site can list an episode just aired before its stream works:
+    // on air, or with no status kept, Next stays open on a hole.
+    for status in [Some("current"), Some("upcoming"), None] {
+        let kitsu = kitsu().await;
+        let state = seated(&kitsu, true);
+        if let Some(status) = status {
+            kept_entry(&state, status);
+        }
+        joins::forget(
+            &state.cache_pool,
+            &ShowScope::new(ORDER[0], "1", Audio::Sub),
+            1,
+        );
+        let body = json!({ "asks": [{ "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "sub" }] })
+            .to_string();
+        let router = test_router(Arc::clone(&state));
+        holed(&state);
+        let answered = answered(&router, STEPS, &body).await;
+        assert_eq!(
+            answered["steps"][0]["around"]["next"],
+            json!({ "episode": 2.0, "open": true }),
+            "{status:?}"
+        );
+    }
 }
 
 /// A fact that lapsed, or one a later note contradicts, says nothing:
