@@ -195,6 +195,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/availability", post(availability::check))
         .route("/api/availability/batch", post(availability::batch))
         .route("/api/availability/steps", post(availability::steps))
+        .route("/api/availability/seed", post(availability::seed))
         .route(
             "/api/availability/other-audio",
             post(availability::other_audio),
