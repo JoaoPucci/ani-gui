@@ -14,6 +14,7 @@ use crate::sources::by_number::site::Pages;
 use crate::sources::by_number::walk::MAX_ASKS;
 use crate::sources::facts::ShowScope;
 use crate::sources::health::{self, Health};
+use crate::sources::notes;
 use crate::sources::registry::ORDER;
 use crate::sources::{
     Audio, Ceiling, Cx, Filing, RequestClass, ShowQuery, SiteAccess, Source, SourceError,
@@ -817,5 +818,61 @@ async fn a_check_again_whose_kept_episode_is_gone_reads_what_the_site_has_now() 
     assert_eq!(
         kept::reach(&pool, &scope(), ENTRY).map(|r| r.through),
         Some(40)
+    );
+}
+
+#[tokio::test]
+async fn a_check_again_asks_the_site_again_for_an_episode_it_noted_missing() {
+    // A finished show of 12, seen through 12, with 5 noted missing
+    // since: a check again asks the site for 5 as well as for what the
+    // walk asks, so the press shows what the site has now, and the
+    // note goes once the site has 5 again.
+    let pool = pool();
+    let finished = show(Filing::Alone);
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    source(&site, &pool)
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Unknown)
+        .await
+        .expect("surveyed");
+    notes::note_not_there_at(&pool, &scope(), "m21", 5, clock());
+    let again = Site::carrying(Audio::Sub, 1..=12);
+    let answered = source(&again, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &finished,
+            Audio::Sub,
+            Ceiling::Unknown,
+        )
+        .await;
+    assert_eq!(reach_of(answered), Some(12));
+    assert!(again.asked().contains(&5), "{:?}", again.asked());
+    assert!(!notes::kept_at(&pool, &scope(), "m21", 5).not_there(clock()));
+}
+
+#[tokio::test]
+async fn a_check_again_keeps_the_note_of_an_episode_the_site_still_lacks() {
+    // The same, with the site still missing 5: the note is written
+    // again, from the press, and the episode stays held.
+    let pool = pool();
+    let finished = show(Filing::Alone);
+    source(&Site::carrying(Audio::Sub, 1..=12), &pool)
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Unknown)
+        .await
+        .expect("surveyed");
+    notes::note_not_there_at(&pool, &scope(), "m21", 5, clock() - 600);
+    let again = Site::carrying(Audio::Sub, (1..=12).filter(|e| *e != 5));
+    source(&again, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &finished,
+            Audio::Sub,
+            Ceiling::Unknown,
+        )
+        .await
+        .expect("surveyed");
+    assert!(again.asked().contains(&5), "{:?}", again.asked());
+    assert_eq!(
+        notes::kept_at(&pool, &scope(), "m21", 5).not_there_at,
+        Some(clock())
     );
 }
