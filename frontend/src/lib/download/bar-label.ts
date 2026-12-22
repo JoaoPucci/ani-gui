@@ -21,6 +21,8 @@ export interface DownloadBarItem {
 	/** Where the download stands; a row that carries none counts as
 	 *  running. */
 	status?: DownloadStatus;
+	/** The show is one video. */
+	single?: boolean;
 }
 
 export type DownloadBarLabel =
