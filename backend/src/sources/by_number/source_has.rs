@@ -6,7 +6,8 @@ use crate::sources::{notes, Audio, Cx, ShowQuery, SiteAccess, SourceError};
 
 impl ByNumber {
     /// Whether the site has the show's episode `number` in `audio`:
-    /// a "not there" noted within the hour answers no request, and
+    /// a "not there" noted within the hour answers no request, for a
+    /// show known to have finished ([`notes::holds_for`]), and
     /// otherwise the site's page for it is asked within `within`, its
     /// answer noted and its outcome counted in the source's health.
     /// An episode with no place on the show's entry, or a show whose
@@ -24,6 +25,7 @@ impl ByNumber {
         let scope = self.scope(show, audio);
         let here = place(show, entry).named();
         if kept_answers(cx)
+            && notes::holds_for(&self.pool, show)
             && notes::kept_at(&self.pool, &scope, &here, number).not_there(self.now())
         {
             return Ok(false);
