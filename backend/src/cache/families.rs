@@ -242,6 +242,12 @@ pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";
 /// time limit, written only by that source, and only in the video
 /// sources' mode.
 pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v1:";
+/// That a check asked a video source with a list of its own for the
+/// server rows of one episode of a show, in one audio, and read none,
+/// per source, Kitsu entry, copy, episode and audio: kept an hour, so
+/// the next check does not ask again. Written only in the video
+/// sources' mode.
+pub(crate) const SOURCE_EMBEDS_ASKED: &str = "source-embeds-asked:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -325,6 +331,7 @@ pub fn live() -> Vec<Family> {
         DOWNLOAD_HELD,
         SOURCE_MEMORY,
         SOURCE_MEMORY_ROWS,
+        SOURCE_EMBEDS_ASKED,
         LISTING_TAGS,
     ]
     .into_iter()

@@ -156,6 +156,32 @@ pub fn learn(
     put(pool, &listing_key(kitsu_id), &listing);
 }
 
+/// Keep `episode`, the rows an ask of copy `key`'s episode `label` of
+/// the Kitsu entry `kitsu_id` read on its own, while the listing kept
+/// still gives that episode the row they were read for
+/// ([`Listing::takes_rows`]), and teach what they teach. Nothing is
+/// kept without a listing kept, nor for rows that list nothing.
+pub fn learn_episode(
+    pool: &SqlitePool,
+    _on: SourcesOn,
+    kitsu_id: &str,
+    (key, label): (&str, &str),
+    episode: &Episode,
+) {
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(mut listing) = listing(pool, kitsu_id) else {
+        return;
+    };
+    if !listing.takes_rows(false, key, label, episode) {
+        return;
+    }
+    listing.taught(key, label, episode);
+    put(pool, &rows_key(kitsu_id, key, label), episode);
+    put(pool, &listing_key(kitsu_id), &listing);
+}
+
 /// What hianime's listing of the Kitsu entry `kitsu_id` taught.
 #[must_use]
 pub fn listing(pool: &SqlitePool, kitsu_id: &str) -> Option<Listing> {
