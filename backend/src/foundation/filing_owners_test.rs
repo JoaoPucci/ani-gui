@@ -43,7 +43,82 @@ async fn who_is_filed_on_an_entry_is_kept_thirty_days() {
     anilist_records(&s, 1, &[]);
     let show = read(&s, &ask("1"), &[], &anilist).await;
     assert_eq!(show.query.filing, Filing::Alone);
-    assert_eq!(owners_kept_for(&s, 1), Some(30 * 24 * 60 * 60));
+    assert_eq!(owners_kept_for(&s, 1), Some(30 * DAY));
+}
+
+/// A day, in seconds: how long a row is kept that may change soon.
+const DAY: u64 = 24 * 60 * 60;
+
+#[tokio::test]
+async fn who_is_filed_is_kept_thirty_days_once_every_part_has_finished() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("46038"), &[&Site::holding(0, &[1, 2])], &anilist).await;
+    assert_eq!(owners_kept_for(&s, 51535), Some(30 * DAY));
+}
+
+#[tokio::test]
+async fn who_is_filed_is_kept_a_day_while_another_part_has_no_count_or_end() {
+    // The row keeps the other parts' counts and dates, which the
+    // filing sums: a part still airing changes them within days.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "46038",
+        anime("46038", Some(1), "2023-03-03", Some(51535), "finished"),
+    )
+    .await;
+    let airing = serde_json::json!({
+        "data": [
+            { "id": "m46038", "type": "mappings",
+              "relationships": { "item": { "data": { "type": "anime", "id": "46038" } } } },
+            { "id": "m47132", "type": "mappings",
+              "relationships": { "item": { "data": { "type": "anime", "id": "47132" } } } },
+        ],
+        "included": [
+            { "id": "46038", "type": "anime", "attributes": {
+                "canonicalTitle": "Show 46038", "titles": {}, "abbreviatedTitles": [],
+                "episodeCount": 1, "startDate": "2023-03-03", "endDate": "2023-03-03",
+                "subtype": "special" } },
+            { "id": "47132", "type": "anime", "attributes": {
+                "canonicalTitle": "Show 47132", "titles": {}, "abbreviatedTitles": [],
+                "episodeCount": null, "startDate": "2023-11-04", "endDate": null,
+                "subtype": "special" } },
+        ],
+        "meta": { "count": 2 },
+    });
+    kitsu_entry(
+        &kitsu,
+        "47132",
+        anime("47132", None, "2023-11-04", Some(51535), "current"),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 51535, airing.to_string()).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("46038"), &[&Site::holding(0, &[1, 2])], &anilist).await;
+    assert_eq!(owners_kept_for(&s, 51535), Some(DAY));
+}
+
+#[tokio::test]
+async fn who_is_filed_is_kept_a_day_when_kitsu_did_not_list_every_mapping() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "46038",
+        anime("46038", Some(1), "2023-03-03", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 51535, mapped_of(&[("46038", 1, "2023-03-03")], 3)).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("46038"), &[&Site::holding(0, &[1, 2])], &anilist).await;
+    assert_eq!(owners_kept_for(&s, 51535), Some(DAY));
 }
 
 #[tokio::test]
