@@ -43,6 +43,9 @@ export interface HomeRowsInput {
 	history: readonly unknown[] | null;
 	/** Whether the history read has run past HISTORY_WAIT_MS unanswered. */
 	historyWaitOver?: boolean;
+	/** Whether the history read failed: the history is there and could
+	 *  not be read. */
+	historyFailed?: boolean;
 	watchLater: WatchLaterInput;
 	/** The trending shows the row lists (the hero's are not among them). */
 	trending: ListInput;
