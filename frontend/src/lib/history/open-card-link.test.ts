@@ -64,6 +64,22 @@ describe('openCardLink', () => {
 		expect(log).toEqual(['dismiss', 'check:row-1:42', 'start:5']);
 	});
 
+	it('opens nothing for a viewer who left while the answer was out', async () => {
+		// Home's pill waits for the card's check, up to its bound: a viewer
+		// who left Home, or followed a link, meanwhile is shown no picker.
+		let answer!: (episode: number) => void;
+		const asked = new Promise<number>((r) => (answer = r));
+		let here = true;
+		const { deps, log } = world(true);
+		const opening = openCardLink('row-1', '42', () => asked, { ...deps, stillHere: () => here });
+		await Promise.resolve();
+		await Promise.resolve();
+		here = false;
+		answer(5);
+		expect(await opening).toBe('overtaken');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
+
 	it('opens nothing when a remove or clear began while the answer was out', async () => {
 		let answer!: (episode: number) => void;
 		const asked = new Promise<number>((r) => (answer = r));
