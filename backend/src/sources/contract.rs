@@ -202,6 +202,18 @@ impl Survey {
     }
 }
 
+/// The pages a source's list names for one episode of a show in one
+/// audio: one per server row, in the source's order. What a check
+/// reads to see whose pages a source's yes stands on
+/// ([`crate::offer::embeds`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embeds {
+    /// The episode the rows were listed for, as the show numbers it.
+    pub episode: u32,
+    /// The page each row names.
+    pub pages: Vec<String>,
+}
+
 /// One copy of a show, as the source that lists it tells it apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
@@ -492,6 +504,15 @@ pub trait Source: Send + Sync {
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable {
         let _ = (show, audio);
         KeptPlayable::default()
+    }
+
+    /// The pages the source's list names for one episode of `show` in
+    /// `audio` ([`Embeds`]): read from what it kept, and, with its site
+    /// open to `cx`, asked of the site when nothing is kept. A source
+    /// with no list of its own names none, which is the default.
+    async fn embeds(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Option<Embeds> {
+        let _ = (cx, show, audio);
+        None
     }
 
     /// Whether the source holds the show in `audio` at all: the

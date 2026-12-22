@@ -87,6 +87,11 @@ impl Listing {
                 offset: numbering_offset(copy.episodes),
                 unread_past: copy.unread_past,
                 extras: extras_of(copy.episodes, copy.unread_past.is_some()),
+                ids: copy
+                    .episodes
+                    .iter()
+                    .map(|row| (row.number, row.id))
+                    .collect(),
             })
             .collect();
         let numbered = picked
