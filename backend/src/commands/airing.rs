@@ -115,12 +115,14 @@ fn write_airing_row(state: &AppState, kitsu_id: &str, status: &AiringStatus) {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let ttl = airing_ttl_for(status.next_airing_at, now);
-        let _ = meta_cache_put(
-            &state.cache_pool,
-            &format!("{}{kitsu_id}", crate::cache::families::AIRING),
-            &body,
-            ttl,
-        );
+        crate::sources::notes::writing_hold(&state.cache_pool, kitsu_id, || {
+            let _ = meta_cache_put(
+                &state.cache_pool,
+                &format!("{}{kitsu_id}", crate::cache::families::AIRING),
+                &body,
+                ttl,
+            );
+        });
         // After the put: an availability row put before this scan is
         // cut here, and one put after it re-reads this row and cuts
         // itself, so the two writes cannot both miss each other.

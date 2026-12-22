@@ -65,6 +65,17 @@ pub fn holds_kept(pool: &SqlitePool, kitsu_id: &str, status: Option<&str>) -> bo
     holds(status.as_deref(), next)
 }
 
+/// Run `write`, a write of what [`holds_kept`] reads for `kitsu_id`
+/// (Kitsu's entry, the airing row), and count it as a change of what
+/// the steps route reads ([`crate::sources::kept_revision`]) when it
+/// changed whether a note holds there: a steps answer kept before it
+/// would go on reading the hold as it was.
+pub fn writing_hold(pool: &SqlitePool, kitsu_id: &str, write: impl FnOnce()) {
+    let was = holds_kept(pool, kitsu_id, None);
+    write();
+    crate::sources::kept_revision::moved_if(holds_kept(pool, kitsu_id, None) != was);
+}
+
 /// The field `field` of the row kept at `key`, when there is one and
 /// it reads.
 fn kept_field(pool: &SqlitePool, key: &str, field: &str) -> Option<serde_json::Value> {

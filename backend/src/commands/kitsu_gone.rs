@@ -67,9 +67,11 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
             return;
         }
         let detail = super::kitsu::anime_detail_key(id);
-        if meta_cache_delete(&state.cache_pool, &detail).is_ok()
-            && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok()
-        {
+        let mut deleted = false;
+        crate::sources::notes::writing_hold(&state.cache_pool, id, || {
+            deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok();
+        });
+        if deleted && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok() {
             held.kitsu_gone(id);
         }
     });
