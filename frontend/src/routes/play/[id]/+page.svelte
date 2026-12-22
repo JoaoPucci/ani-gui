@@ -4237,13 +4237,13 @@
 		isSpawnFailure: boolean;
 	} | null>(null);
 	/** What the external player and Watch together hand is known: the
-	 *  show's title. The settings they read are waited for by the press
-	 *  ({@link inSettings}). */
+	 *  show's title. What they read of the settings is waited for by the
+	 *  press ({@link inSettings}, {@link onSyncplay}). */
 	const playerHandoffReady = $derived(!!detail?.canonical_title);
-	/** A handoff pressed before the settings are in waits for them, busy,
-	 *  for at most five seconds, then goes on, or gives up and says so;
-	 *  a read that failed leaves nothing to wait for
-	 *  ($lib/play/settings-press). */
+	/** The external player, pressed before the settings are in, waits for
+	 *  them, busy, for at most five seconds, then goes on, or gives up and
+	 *  says so; a read that failed leaves nothing to wait for
+	 *  ($lib/play/settings-press). It names the player they set. */
 	const inSettings = (act: () => unknown) => settingsPress.run(config !== null, act);
 	/** What a download hands is known: the show, and what has aired, which
 	 *  caps the episodes it offers. */
@@ -4501,7 +4501,10 @@
 	// install link as the action affordance.
 	function onSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
-		return inSettings(handToSyncplay);
+		// It hands the audio the video plays in, and nothing else of the
+		// settings: known at once from the show's own choice or the
+		// address's fallback to subtitles, else waited for.
+		return settingsPress.run(ownAudio() || subbedOf(page.url.searchParams), handToSyncplay);
 	}
 	function handToSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
