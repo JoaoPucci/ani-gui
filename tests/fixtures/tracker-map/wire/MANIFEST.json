@@ -2,6 +2,34 @@
   "$comment": "Bodies the trackers and Kitsu served for the shows the episode map's evidence readers are checked against, captured with the production queries (fields[anime] abbreviated as <ANIME_FIELDS>, the constant in backend/src/meta/kitsu.rs). Re-capture with the request recorded on each entry.",
   "captured_at": "2026-10-18",
   "fixtures": {
+    "anilist-mals-22297.json": {
+      "request": "POST https://graphql.anilist.co — the tracker map's by-MAL page (query MediaIdsByMals($idMals: [Int]) { Page(perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, idMal_in: $idMals) { id idMal } } }) with idMals [22297]",
+      "notes": "The page for MyAnimeList 22297 alone: media 19603, as the batch lists it.",
+      "size": 89,
+      "sha256": "6c195eadb8badbb5136267070be40e72e66b9be2889683b21ecb1d5475f2d96c",
+      "captured_at": "2026-12-22"
+    },
+    "anilist-mals-51535.json": {
+      "request": "POST https://graphql.anilist.co — the tracker map's by-MAL page (query MediaIdsByMals($idMals: [Int]) { Page(perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, idMal_in: $idMals) { id idMal } } }) with idMals [51535]",
+      "notes": "The page for MyAnimeList 51535 alone (Attack on Titan: The Final Season - Final Chapters): media 146984, as the batch lists it.",
+      "size": 90,
+      "sha256": "d9407df4ad109a04d1990d3c4093eba370eef645925bbe85f039862ddd7d3452",
+      "captured_at": "2026-12-22"
+    },
+    "anilist-mals-999999999.json": {
+      "request": "POST https://graphql.anilist.co — the tracker map's by-MAL page (query MediaIdsByMals($idMals: [Int]) { Page(perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, idMal_in: $idMals) { id idMal } } }) with idMals [999999999]",
+      "notes": "The page for an id no media records: an empty page, as the batch leaves it out.",
+      "size": 63,
+      "sha256": "c2e4e96868562803fb75cddd1ef7a9093af0c1091867f1e25af9ef0b86fb3ccd",
+      "captured_at": "2026-12-22"
+    },
+    "anilist-mals-batch.json": {
+      "request": "POST https://graphql.anilist.co — the tracker map's by-MAL page (query MediaIdsByMals($idMals: [Int]) { Page(perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, idMal_in: $idMals) { id idMal } } }) with idMals [22297, 11741, 32032, 51535, 57820, 210, 437, 23135, 999999999]",
+      "notes": "One page naming nine MyAnimeList ids: eight media, one recording each id AniList indexes, and none for 999999999, which no media records.",
+      "size": 272,
+      "sha256": "013a5dde64f7e9112197991b0643150c6bbeadea7d388d7fe2bba20dce0b60fc",
+      "captured_at": "2026-12-22"
+    },
     "anilist-media-11741.json": {
       "request": "POST https://graphql.anilist.co — the media_evidence query for Media(id: 11741)",
       "notes": "Fate/Zero 2nd Season: 12 episodes, 2012-04-08, the same as Kitsu's count.",
