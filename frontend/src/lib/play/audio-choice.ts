@@ -81,11 +81,11 @@ export function pickAudio(
 }
 
 /** The audio a show plays in: its own choice, else `fallback`, the
- *  Settings default. */
-export function audioFor(
+ *  Settings default, or null for a page whose settings are not in. */
+export function audioFor<F extends AudioMode | null>(
 	kitsuId: string | null | undefined,
-	fallback: AudioMode,
+	fallback: F,
 	storage: AudioChoiceStorage | null = defaultStorage()
-): AudioMode {
+): AudioMode | F {
 	return (kitsuId ? storedAudio(kitsuId, storage) : undefined) ?? fallback;
 }

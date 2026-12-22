@@ -93,7 +93,8 @@
 	import { rememberPickMoved } from '$lib/play/caption-repick';
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
-	import { buildDownloadArgs } from '$lib/download/build-args';
+	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
+	import { startWait } from '$lib/download/start-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { buildMediaUrl } from '$lib/play/media-url';
 	import { speedRate } from '$lib/play/speed-label';
@@ -260,6 +261,7 @@
 	import { appLinkDeps, onHistoryLinked } from '$lib/history/link-deps';
 	import { switchShow, type SwitchRequest, type SwitchShowDeps } from '$lib/play/switch-show';
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
+	import { createSettingsPress } from '$lib/play/settings-press';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
@@ -320,9 +322,11 @@
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
 		// The shown show's own Sub or Dub, else the one this session was
-		// switched in, else Settings — asked of the show the link was made
-		// for, whichever page is on screen when it answers.
-		audioInForce: (shown) => audioFor(shown, switchedAudio ?? playMode(config)),
+		// switched in, else Settings, once they are read — asked of the show
+		// the link was made for, whichever page is on screen when it answers.
+		// The Sub played when they could not be read is nobody's choice, and
+		// the pick keeps none.
+		audioInForce: (shown) => audioFor(shown, switchedAudio ?? (config ? playMode(config) : null)),
 		inPlayer: true,
 		// A pick a correction made elsewhere overtook: read the line again,
 		// so the slip shows the answer that stands.
@@ -412,6 +416,29 @@
 	let detailError = $state<string | null>(null);
 	let playerError = $state<string | null>(null);
 	let switchBusy = $state(false);
+	/** What plays another episode or fetches this one again, started
+	 *  before the settings are in, on a show with no Sub or Dub of its
+	 *  own: it plays in the Settings default, so it waits for it
+	 *  ($lib/play/settings-press). */
+	const settingsPress = createSettingsPress({
+		busy: () => switchBusy,
+		hold: (busy) => {
+			switchBusy = busy;
+			if (busy) switchProgress = null;
+		},
+		claim: claimVisit,
+		gaveUp: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+	});
+	/** Whether an action starting now still belongs to this visit: a
+	 *  navigation away started since leaves it behind too. */
+	function claimVisit(): () => boolean {
+		const atVisit = visit;
+		const here = navigationClaims.claim();
+		return () => visit === atVisit && !gone && here();
+	}
+	/** Run `act` once the audio it plays in is known ({@link settingsPress}). */
+	const inKnownAudio = (act: () => unknown, late?: () => void) =>
+		settingsPress.run((chosenAudio ?? switchedAudio) !== undefined, act, late);
 	// The stream's picture is held back while its resume seek is on
 	// its way ($lib/play/resume-hold): the frame keeps its loading
 	// treatment, the picture is hidden and the controls are inert, so
@@ -1424,9 +1451,9 @@
 	 * The audio mode the re-ask asks about. The provider catalogues sub and
 	 * dub separately and dub lags, so this is part of the question
 	 * rather than a detail of it: the probe sends it, and the context
-	 * the answer is checked against is keyed on it. Settings land after
-	 * the page does, so a click in that gap asks with the fallback and
-	 * the real mode can arrive while the answer is out.
+	 * the answer is checked against is keyed on it: the audio can change
+	 * while the answer is out. A click made before the settings are in
+	 * waits for them rather than ask with the fallback.
 	 */
 	const capGateMode = (): 'sub' | 'dub' => audio;
 	/**
@@ -1595,7 +1622,10 @@
 	 * schedule and the episode's page past their caches, then treat the
 	 * episode as the fresh answer says ($lib/detail/unaired-click).
 	 */
-	async function onUnairedEpisode(n: number) {
+	function onUnairedEpisode(n: number) {
+		return inKnownAudio(() => unairedPressed(n));
+	}
+	async function unairedPressed(n: number) {
 		await runUnairedClick({
 			show: id ?? null,
 			episode: n,
@@ -1635,6 +1665,9 @@
 
 	/** Tile click for an episode the cap is currently hiding. */
 	function onRecheckEpisode(n: number) {
+		return inKnownAudio(() => recheckPressed(n));
+	}
+	function recheckPressed(n: number) {
 		if (switchBusy) return;
 		switchBusy = true;
 		// Set, not cleared. `switchToEpisode` leaves its last caption
@@ -2674,14 +2707,16 @@
 		const startReq = stripPager.open(stripPager.pageOf(episodeNum));
 		if (startReq.fetch) void fetchEpisodesPage(startReq.page, startReq.gen, { initial: true });
 
-		void pageReads
-			.keep(settingsGet({ signal: pageReads.signal }))
-			.then((c) => {
-				config = c;
-			})
-			.catch(() => {
-				config = null;
-			});
+		settingsPress.follow(
+			pageReads
+				.keep(settingsGet({ signal: pageReads.signal }))
+				.then((c) => {
+					config = c;
+				})
+				.catch(() => {
+					config = null;
+				})
+		);
 	});
 
 	// Breadcrumb: Home › <title> › EP <n>. Re-runs when the episode
@@ -2783,11 +2818,17 @@
 	 *  back. Forgotten when a stream attaches. */
 	let failedStreamError: string | null = null;
 
-	/** Switch to `targetEp`. Nobody holds the switch's promise, so
-	 *  $lib/play/episode-switch settles a throw in it: the lock goes,
-	 *  the throw is logged, and the viewer sees the play's failure while
-	 *  the switch is still theirs. Never rejects. */
-	function switchToEpisode(targetEp: number): Promise<void> {
+	/** Switch to `targetEp`, once the audio it plays in is known. Nobody
+	 *  holds the switch's promise, so $lib/play/episode-switch settles a
+	 *  throw in it: the lock goes, the throw is logged, and the viewer
+	 *  sees the play's failure while the switch is still theirs. Never
+	 *  rejects. */
+	async function switchToEpisode(targetEp: number): Promise<void> {
+		// What the page refuses now is not waited for.
+		if (!detail || switchBusy || switchRefuses(airingIsPending, standingOf(targetEp))) return;
+		await inKnownAudio(() => runSwitch(targetEp));
+	}
+	function runSwitch(targetEp: number): Promise<void> {
 		return runEpisodeSwitch(targetEp, (sw) => switchEpisode(targetEp, sw), {
 			hold: (episode) => {
 				switchBusy = true;
@@ -3011,6 +3052,13 @@
 	 *  leaves the episode on screen and says so, while the viewer is
 	 *  still on the player. */
 	async function switchToPick() {
+		const pick = playLink.linked;
+		// A pick with its own Sub or Dub plays in it, and else in the
+		// session's.
+		if (pick && storedAudio(pick.id) !== undefined) return runSwitchToPick();
+		await inKnownAudio(runSwitchToPick);
+	}
+	async function runSwitchToPick() {
 		await runPickSwitch(playLink.linked, {
 			busy: () => switchBusy,
 			setBusy: (busy) => {
@@ -3025,7 +3073,7 @@
 			pause: () => videoEl?.pause(),
 			resume: () => void videoEl?.play().catch(() => {}),
 			storedAudio,
-			sessionAudio: () => audio,
+			knownAudio: () => chosenAudio ?? switchedAudio ?? (config ? playMode(config) : null),
 			carryAudio: carrySwitchAudio,
 			takeAudio: (showId) => void takeSwitchAudio(showId),
 			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
@@ -3111,12 +3159,22 @@
 	 *  settles a throw in it: the failed stream's error comes back, with
 	 *  its Reload, while the viewer is still on the visit. Never
 	 *  rejects. */
-	function recoverFromStaleStream(reason: string): Promise<void> {
-		return runRecovery(
-			(r) => recover(reason, r),
-			(error) => (playerError ??= error)
+	async function recoverFromStaleStream(reason: string): Promise<void> {
+		if (!detail) return;
+		await inKnownAudio(
+			() =>
+				runRecovery(
+					(r) => recover(reason, r),
+					(error) => (playerError ??= error)
+				),
+			// Not fetched again: the stream on screen is the failed one.
+			() => (playerError ??= failureNow(reason))
 		);
 	}
+	/** What the overlay says of the failed stream now, or an error worded
+	 *  from `reason` when it says nothing. */
+	const failureNow = (reason: string) =>
+		playerError ?? m.play_error_playback_technical({ detail: reason });
 
 	async function recover(reason: string, r: Recovery) {
 		if (!detail) return;
@@ -3137,10 +3195,8 @@
 			() => gone || !here()
 		);
 		const atSwitch = switchesStarted;
-		// What the overlay says now, or one worded from the reason when it
-		// says nothing, to put back while the stream that failed is still
-		// on screen.
-		const restore = playerError ?? m.play_error_playback_technical({ detail: reason });
+		// To put back while the stream that failed is still on screen.
+		const restore = failureNow(reason);
 		failedStreamError = restore;
 		// Clear the error AFTER the readiness check so a manual Reload
 		// click that races detail loading doesn't wipe the overlay
@@ -3160,9 +3216,10 @@
 		const toast = stallRecoveryToast(reason);
 		if (toast) toastStore.push(toast);
 		const title = detail.canonical_title;
-		// Settings is intentionally NOT a precondition — falling back to
-		// sub matches switchToEpisode's pattern. A permanently null
-		// config (settingsGet rejected) shouldn't leave Reload no-op.
+		// The settings read has ended by now, unless the show has an audio
+		// of its own (recoverFromStaleStream). One that failed leaves the
+		// config null and the audio Sub, as switchToEpisode plays it: it
+		// must not leave Reload doing nothing.
 		const mode = audio;
 		console.info('[play] stale-stream recovery:', reason);
 		try {
@@ -3629,7 +3686,21 @@
 	// confirmed, the download lives in the global download store and
 	// surfaces in the topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
-	let downloadArgs = $state<DownloadArgs | null>(null);
+	// The args Download built at its click. The dialog is handed them with
+	// the audio and quality the page reads now, so one opened before the
+	// Settings land starts what they name, not what the page read at the
+	// click ($lib/download/build-args `withPageChoice`). The audio the
+	// viewer chose for the show is the page's whatever the Settings say.
+	let builtDownloadArgs = $state<DownloadArgs | null>(null);
+	const downloadArgs = $derived(
+		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+	);
+	/** What Start download waits for ($lib/download/start-wait). */
+	const downloadWait = (counted: boolean) =>
+		startWait(
+			{ settings: settingsPress, listingOut: () => !availabilityResolved, claim: claimVisit },
+			counted
+		);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -3647,11 +3718,10 @@
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || !downloadOpen) return;
-		const mode = audio;
-		downloadArgs = buildDownloadArgs({
+		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
-			mode,
+			mode: audio,
 			// The download quality, not a level picked in the player.
 			quality: downloadQuality(config),
 			kitsuId: id,
@@ -5137,7 +5207,7 @@
 										if (air.unaired) return void onUnairedEpisode(n);
 										// Cap-gated is not "disabled": the count is a
 										// snapshot, so re-ask before refusing.
-										if (capGated) onRecheckEpisode(n);
+										if (capGated) void onRecheckEpisode(n);
 										else onPickEpisode(ep);
 									}}
 								>
@@ -5313,6 +5383,7 @@
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableEpisodeCount, airing)}
+	waitToStart={downloadWait}
 	onClose={() => (downloadModalOpen = false)}
 />
 
