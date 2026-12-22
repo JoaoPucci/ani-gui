@@ -74,7 +74,11 @@ pub async fn told(
         class: RequestClass::CardCheck,
         site: SiteAccess::Closed,
     };
-    let kept = Facts::of(&seat.source.survey(&cx, show, audio, Ceiling::Unknown).await);
+    // The show is known to have finished, so Kitsu's count is its
+    // ceiling: a reach kept by a play rather than a walk vouches for
+    // that count alone.
+    let ceiling = show.episode_count.map_or(Ceiling::Unknown, Ceiling::Count);
+    let kept = Facts::of(&seat.source.survey(&cx, show, audio, ceiling).await);
     match heeded(pool, source, show, audio, kept, now) {
         Facts::Carried(held) if held.noted_out() => Said::No,
         _ => said,
