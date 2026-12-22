@@ -56,7 +56,8 @@ impl<'a> Filing<'a> {
     /// `title`. A name found is kept, and asked first from then on.
     ///
     /// # Errors
-    /// None yet: the shape the next change fills.
+    /// [`crate::error::AniError::Io`] when the history cannot be read:
+    /// where a released version filed the show is not known.
     pub(super) fn place(
         &mut self,
         filed: Option<&ListedRow>,
@@ -65,9 +66,10 @@ impl<'a> Filing<'a> {
     ) -> crate::error::Result<EpisodePlace> {
         let (state, kitsu, chosen) = (self.state, self.kitsu, self.chosen);
         let twice = *self.twice.get_or_insert_with(|| listed_twice(state, kitsu));
-        let names = self
-            .names
-            .get_or_insert_with(|| filing_names(state, kitsu, chosen));
+        if self.names.is_none() {
+            self.names = Some(filing_names(state, kitsu, chosen)?);
+        }
+        let names = self.names.get_or_insert_with(Vec::new);
         let Some((name, place)) = filed_place(chosen, filed, names, episode, twice) else {
             return Ok(new_place(chosen, filed, title, episode, twice));
         };
@@ -86,11 +88,12 @@ impl<'a> Filing<'a> {
 /// one. They are the names its downloads of the show were filed under.
 ///
 /// # Errors
-/// None yet: the shape the next change fills.
+/// [`crate::error::AniError::Io`] when the history is there, or may be,
+/// and cannot be read ([`crate::kept_file`]): read as no rows, the
+/// download would be filed in a second folder beside the first.
 pub(super) fn released_titles(state: &AppState, kitsu: &str) -> crate::error::Result<Vec<String>> {
     let gone = crate::commands::history_claim::id_gone(state, kitsu).unwrap_or(false);
-    Ok(crate::history::read_all(&state.history_path)
-        .unwrap_or_default()
+    Ok(crate::history::read_all(&state.history_path)?
         .into_iter()
         .filter(|row| crate::history::neutral::kitsu_of(&row.id).is_none())
         .filter(|row| {
@@ -196,10 +199,13 @@ fn filed_place(
 /// download found there before, then the titles of the released rows
 /// naming the entry. Only names tied to the entry: a title of Kitsu's
 /// can be another show's name, and its folder that show's.
-fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> Vec<String> {
+///
+/// # Errors
+/// As [`released_titles`].
+fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> crate::error::Result<Vec<String>> {
     let mut names: Vec<String> = kept_name(state, kitsu, chosen).into_iter().collect();
-    names.extend(released_titles(state, kitsu).unwrap_or_default());
-    names
+    names.extend(released_titles(state, kitsu)?);
+    Ok(names)
 }
 
 /// Whether a released version filed anything at `place`: the show's
