@@ -23,6 +23,7 @@
 // is called directly too, though its Keychain can prompt and block the
 // same way; it is not handled here.
 
+const path = require("node:path");
 const { KEYRING_HELPER_SWITCH, REPLY_MARK } = require("./keyring-helper.cjs");
 
 /**
@@ -184,7 +185,11 @@ const message = (err) => String((err && err.message) || err);
 async function readToken({ file, fs, keyring }) {
   try {
     const p = file();
-    if (!fs.existsSync(p)) return { ok: false, kind: "not_found" };
+    if (!fs.existsSync(p)) {
+      const unreached = outOfReach(p, fs);
+      if (unreached) return { ok: false, kind: "io_error", message: message(unreached) };
+      return { ok: false, kind: "not_found" };
+    }
     // The file is there but the keychain that wrote it is not usable
     // (or never was): refuse rather than hand back a plaintext-fallback
     // token.
@@ -195,6 +200,34 @@ async function readToken({ file, fs, keyring }) {
     return { ok: true, payload: JSON.parse(plain) };
   } catch (err) {
     return { ok: false, kind: "decrypt_error", message: message(err) };
+  }
+}
+
+/**
+ * Why the token file at `p`, which does not exist by `existsSync`, may
+ * still be there: the error of the first look that is not "not found",
+ * or null when nothing is there. A link that leads nowhere (a drive not
+ * mounted) and a folder that may not be opened are both "not there" to
+ * `existsSync`, as the backend's `kept_file` explains for its own files;
+ * the nearest thing that is there must be a folder that can be reached.
+ */
+function outOfReach(p, fs) {
+  try {
+    for (let at = p; ; at = path.dirname(at)) {
+      try {
+        fs.lstatSync(at);
+      } catch (err) {
+        if (err?.code !== "ENOENT") return err;
+        // Nothing all the way up: the drive itself has gone.
+        if (path.dirname(at) === at) return err;
+        continue;
+      }
+      // A link that leads nowhere throws here.
+      fs.statSync(at);
+      return null;
+    }
+  } catch (err) {
+    return err;
   }
 }
 
