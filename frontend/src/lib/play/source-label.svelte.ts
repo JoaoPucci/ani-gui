@@ -3,7 +3,9 @@
  * screen plays from, the server its listing named, the host of the
  * player page when it is another site's, and the audio. It exists for
  * the maintainer's own tests, so it is English and goes through no
- * translation: a debug string, which the hardcoded-strings rule allows.
+ * translation. The hardcoded-strings rule has no allowance for debug
+ * text: it passes these literals because they are lowercase fragments,
+ * and a literal it would flag needs an `i18n-ignore` marker.
  *
  * What it names is the backend's (`GET /api/play/source`,
  * backend/src/api/play_source.rs), asked for the session on screen.
@@ -33,7 +35,7 @@ export function isPlaySource(answer: unknown): answer is PlaySource {
 	const { origin, audio } = answer as Record<string, unknown>;
 	if (audio !== 'sub' && audio !== 'dub' && audio !== null) return false;
 	if (origin === null) return true;
-	if (typeof origin !== 'object' || origin === undefined) return false;
+	if (typeof origin !== 'object') return false;
 	const { site, server, host } = origin as Record<string, unknown>;
 	return typeof site === 'string' && optionalText(server) && optionalText(host);
 }

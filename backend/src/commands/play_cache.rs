@@ -261,7 +261,8 @@ pub(crate) async fn try_serve_cached(
         subtitles: cached.subtitles.clone(),
         upstream_url: cached.upstream_url.clone(),
         referer: cached.referer.clone(),
-        // What the fresh resolve's session named; none for a row from
+        // What the session of the play that kept the row named, the
+        // released resolve's or a video source's; none for a row from
         // before the field.
         origin: cached.origin.clone(),
     };
