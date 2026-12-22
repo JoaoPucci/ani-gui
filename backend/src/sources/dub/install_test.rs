@@ -598,8 +598,8 @@ fn a_set_aside_that_cannot_be_put_in_place_leaves_no_temporary_copy() {
 /// folder say, is written through the link, as every file the app keeps
 /// is ([`crate::kept_file`]): the file it names is the one to keep
 /// current. On Windows that file refuses the rename over it, as a
-/// read-only record does: the write is refused and logged, the link
-/// stays, and the file keeps its contents and its read-only attribute.
+/// read-only record does: the write is refused, the link stays, and the
+/// file keeps its contents and its read-only attribute.
 /// Windows only; a process that may not make links checks nothing.
 #[cfg(windows)]
 #[test]
