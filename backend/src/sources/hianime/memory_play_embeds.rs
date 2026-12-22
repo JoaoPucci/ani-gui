@@ -10,8 +10,14 @@
 //! check leaves it open and the listing kept the episode's id: one
 //! request, through hianime's own gate at the check's priority, given
 //! [`ROWS_WITHIN`]. Rows it reads are kept as any read's are. An ask
-//! that reads none is kept as asked for [`ASKED_AGAIN_SECS`], so the
-//! next check within it asks nothing.
+//! the site answered with no rows is kept as asked for
+//! [`ASKED_AGAIN_SECS`], so the next check within it asks nothing; one
+//! cut off at its time, which may have spent it waiting its turn at
+//! the gate, is asked again by the next check. Two checks asking for
+//! the same rows at once ask once: the second reads nothing, and the
+//! next check reads what the first kept. What the site answers counts
+//! in hianime's health as any request's does; a cut-off ask counts
+//! nothing. Nothing is asked or kept with the rollout switch off.
 
 use std::time::Duration;
 
@@ -20,7 +26,9 @@ use super::Remembered;
 use crate::cache::{meta_cache_get, meta_cache_put};
 use crate::scraper::gate::ScrapePriority;
 use crate::scraper::provider::ProviderId;
-use crate::sources::{Audio, Cx, ShowQuery, SiteAccess};
+use crate::sources::facts::now;
+use crate::sources::health::{self, Outcome};
+use crate::sources::{Audio, Cx, ShowQuery, SiteAccess, SourceId};
 
 /// How long an ask of one episode's rows is given: a row the site does
 /// not send in that time is not read.
@@ -69,56 +77,118 @@ impl Remembered {
         if meta_cache_get(pool, &asked).ok().flatten().is_some() {
             return None;
         }
-        let Some(rows) = self.rows_of(cx, id, audio).await else {
-            if let Err(error) = meta_cache_put(pool, &asked, "1", ASKED_AGAIN_SECS) {
-                tracing::warn!(?error, "hianime memory: an ask with no rows was not kept");
-            }
-            return None;
+        // Another check asking for the same rows right now: its answer
+        // is kept for the next, and this one asks nothing.
+        let _asking = Asking::take(format!("{}\n{asked}", self.state.config_path.display()))?;
+        let on = match crate::offer::mode::mode(&self.state.flags.current()) {
+            crate::offer::Mode::Sources(on) => on,
+            crate::offer::Mode::Legacy => return None,
         };
-        let pages = in_audio(&rows, audio);
-        if let crate::offer::Mode::Sources(on) =
-            crate::offer::mode::mode(&self.state.flags.current())
-        {
-            memory::learn_episode(
-                pool,
-                on,
-                &show.kitsu_id,
-                (&copy.key, &label),
-                &Episode { slot, rows },
-            );
+        match self.rows_of(cx, id, audio).await {
+            Asked::Read(rows) => {
+                let pages = in_audio(&rows, audio);
+                memory::learn_episode(
+                    pool,
+                    on,
+                    &show.kitsu_id,
+                    (&copy.key, &label),
+                    &Episode { slot, rows },
+                );
+                pages
+            }
+            Asked::NoneRead => {
+                if let Err(error) = meta_cache_put(pool, &asked, "1", ASKED_AGAIN_SECS) {
+                    tracing::warn!(?error, "hianime memory: an ask with no rows was not kept");
+                }
+                None
+            }
+            Asked::CutOff => None,
         }
-        pages
     }
 
     /// The rows hianime's site lists for its episode `id`, asked once
-    /// at `cx`'s priority within [`ROWS_WITHIN`]. `None` when the site
-    /// read none.
-    async fn rows_of(&self, cx: &Cx, id: u64, audio: Audio) -> Option<Vec<Row>> {
+    /// at `cx`'s priority within [`ROWS_WITHIN`].
+    async fn rows_of(&self, cx: &Cx, id: u64, audio: Audio) -> Asked {
         let priority = if cx.class.paced() {
             ScrapePriority::Background
         } else {
             ScrapePriority::Interactive
         };
-        let client = crate::sources::registry::clients::client_for(
+        let Ok(client) = crate::sources::registry::clients::client_for(
             &self.state,
             ProviderId::Hianime,
             priority,
-        )
-        .ok()?;
+        ) else {
+            return Asked::CutOff;
+        };
         // The mode question reads the episode's rows whatever it
-        // answers; a read cut off at its time reads none.
-        if tokio::time::timeout(ROWS_WITHIN, client.has_mode(id, audio.mode()))
-            .await
-            .is_err()
-        {
-            return None;
+        // answers. A read cut off at its time, which may have spent it
+        // waiting its turn at hianime's gate, read nothing of the site.
+        let Ok(answered) =
+            tokio::time::timeout(ROWS_WITHIN, client.has_mode(id, audio.mode())).await
+        else {
+            return Asked::CutOff;
+        };
+        // What the site's answer says of it counts in hianime's health
+        // as any other request's does.
+        let outcome = match &answered {
+            Ok(_) => Some(Outcome::Answered),
+            Err(error) => health::failure_of(error).map(Outcome::Failed),
+        };
+        if let Some(outcome) = outcome {
+            health::record(&self.state.cache_pool, SourceId::Hianime, outcome, now());
         }
         client
             .take_heard_servers()
             .into_iter()
             .find(|(read, _)| *read == id)
-            .map(|(_, rows)| rows.iter().map(Row::from).collect())
-            .filter(|rows: &Vec<Row>| !rows.is_empty())
+            .map(|(_, rows)| rows.iter().map(Row::from).collect::<Vec<Row>>())
+            .filter(|rows| !rows.is_empty())
+            .map_or(Asked::NoneRead, Asked::Read)
+    }
+}
+
+/// What one ask of an episode's rows came to.
+enum Asked {
+    /// The site listed these rows.
+    Read(Vec<Row>),
+    /// The site answered, and no row was read: held off for
+    /// [`ASKED_AGAIN_SECS`].
+    NoneRead,
+    /// Nothing was heard of the site: no client, or the ask ran out of
+    /// its time, perhaps still waiting its turn. Asked again by the
+    /// next check.
+    CutOff,
+}
+
+/// The asks of an episode's rows out now, by the app's config and
+/// where an ask that read none is kept, so each app state's asks are
+/// its own.
+static ASKING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// One ask out, for as long as it is held.
+struct Asking(String);
+
+impl Asking {
+    /// The ask at `key`, unless one is already out.
+    fn take(key: String) -> Option<Self> {
+        let mut out = ASKING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if out.contains(&key) {
+            return None;
+        }
+        out.push(key.clone());
+        Some(Self(key))
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        ASKING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|asking| *asking != self.0);
     }
 }
 
@@ -143,3 +213,7 @@ fn asked_key(kitsu_id: &str, key: &str, label: &str, audio: Audio) -> String {
         audio.mode()
     )
 }
+
+#[cfg(test)]
+#[path = "memory_play_embeds_prop_test.rs"]
+mod prop_tests;
