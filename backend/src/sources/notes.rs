@@ -117,7 +117,7 @@ mod anywhere;
 #[path = "notes_hold.rs"]
 mod hold;
 pub use anywhere::{anywhere, not_there_anywhere, not_there_upto};
-pub use hold::{holds, holds_for, holds_kept};
+pub use hold::{holds, holds_for, holds_kept, read_held};
 pub use spot::{note_bad, note_length, note_not_there_spot, note_subtitles, read, Spot};
 
 /// The key of a note row: the episode within `at`, where a source

@@ -46,6 +46,9 @@ function classifierText(e: unknown): string {
 
 export { describeError } from './describe-error';
 import { describeError } from './describe-error';
+import { episodeUnavailableCopy } from './unavailable-copy';
+
+export { episodeUnavailableCopy } from './unavailable-copy';
 
 export { describeRateLimit, describeSourceAnswer, describeSourceDown } from './source-answer';
 import { describeRateLimit, describeSourceAnswer, describeSourceDown } from './source-answer';
@@ -79,21 +82,6 @@ export interface PlayFailureContext {
  *  failure whose copy depends on the other audio. */
 export function isEpisodeUnavailable(e: unknown): boolean {
 	return classifierText(e).includes('episode_unavailable');
-}
-
-/** The episode verdict's copy: the other audio suggested only on
- *  evidence (`otherAudio === true`), and no episode named for a show
- *  of one video (`single`). The player's overlay for an episode past
- *  what plays says the same ($lib/play/reload-offer). */
-export function episodeUnavailableCopy(otherAudio: OtherAudio, single: boolean): string {
-	if (single) {
-		return otherAudio === true
-			? m.play_play_failure_episode_unavailable_try_other_audio_single()
-			: m.play_play_failure_episode_unavailable_single();
-	}
-	return otherAudio === true
-		? m.play_play_failure_episode_unavailable_try_other_audio()
-		: m.play_play_failure_episode_unavailable();
 }
 
 /** User-facing copy for a play-call failure. The message branches

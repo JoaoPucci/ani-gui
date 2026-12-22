@@ -13,6 +13,20 @@
 use crate::cache::{meta_cache_get, SqlitePool};
 use crate::sources::ShowQuery;
 
+use super::{read, Notes, Spot};
+
+/// What the source noted at `spot`, its "not there" dropped unless
+/// it `held` ([`holds_for`]): a show not known to have finished is
+/// asked again whatever was noted of the episode.
+#[must_use]
+pub fn read_held(pool: &SqlitePool, spot: &Spot, held: bool) -> Notes {
+    let mut noted = read(pool, spot);
+    if !held {
+        noted.not_there_at = None;
+    }
+    noted
+}
+
 /// Whether a "not there" holds for a show whose Kitsu status is
 /// `status` and whose schedule names `next` as the next episode to
 /// air.

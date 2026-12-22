@@ -15,6 +15,9 @@
  *      status, the binary a spawn failed on, the host a lookup failed
  *      for). `tests/arch/error_keys.sh`
  *      holds those catalogues to the backend's published key list.
+ *      For a show of one video (`single`), a key whose message names
+ *      the episode reads its sentence that names none, from
+ *      `messages/<locale>/play.json` (./describe-error-single).
  *   3. The envelope's `kind` — the variant's coarser grouping, for an
  *      envelope with no key, a key this build has no message for, or
  *      a keyed message whose field the envelope does not carry.
@@ -25,6 +28,7 @@
  */
 
 import { m } from '$lib/paraglide/messages';
+import { singleSentence } from './describe-error-single';
 
 type Envelope = Record<string, unknown>;
 
@@ -139,9 +143,6 @@ function byKind(env: Envelope): string | null {
 	return REASON_BY_KIND[kind]();
 }
 
-/** User-facing copy for any failure: a field's more specific reading,
- *  else the key's localized message, else the kind's sentence, else
- *  the generic one — never the detail. */
 /** What `describeError` may be told of the show a failure is about. */
 export interface DescribeErrorContext {
 	/** The show is one video (`$lib/detail/play-label` `isSingleVideo`):
@@ -150,32 +151,19 @@ export interface DescribeErrorContext {
 	single?: boolean;
 }
 
-/** A key's sentence for a show of one video, where its own names the
- *  episode. Read before the key's own, so a film is never told of an
- *  episode. */
-const SINGLE_BY_KEY: Readonly<Record<string, () => string>> = {
-	'error.play.no_dub': m.play_play_failure_no_dub_single,
-	'error.play.not_playable_now': m.play_play_failure_not_playable_now_single,
-	'error.play.stream_server_failed': m.play_play_failure_stream_server_failed_single,
-	'error.stream.invalid_token': m.play_play_failure_invalid_token_single
-};
-
+/** User-facing copy for any failure: a field's more specific reading,
+ *  else, for a show of one video, the key's sentence that names no
+ *  episode ($lib/play/describe-error-single), else the key's localized
+ *  message, else the kind's sentence, else the generic one — never the
+ *  detail. */
 export function describeError(e: unknown, ctx: DescribeErrorContext = {}): string {
 	const env = envelopeOf(e);
 	if (env === null) return m.errors_reason_generic();
 	return (
 		fromFields(env) ??
-		(ctx.single === true ? bySingleKey(env) : null) ??
+		singleSentence(env, ctx.single === true) ??
 		byKey(env) ??
 		byKind(env) ??
 		m.errors_reason_generic()
 	);
-}
-
-/** The key's sentence for a show of one video, or null when its own
- *  names no episode. */
-function bySingleKey(env: Envelope): string | null {
-	const key = env.key;
-	if (typeof key !== 'string' || !Object.hasOwn(SINGLE_BY_KEY, key)) return null;
-	return SINGLE_BY_KEY[key]();
 }

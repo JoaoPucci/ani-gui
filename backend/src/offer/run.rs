@@ -121,14 +121,6 @@ pub async fn run(
     run_since(pool, seats, asked, Since::now(), on_still).await
 }
 
-/// `noted` with its "not there" dropped unless it `held`.
-fn unheld(mut noted: notes::Notes, held: bool) -> notes::Notes {
-    if !held {
-        noted.not_there_at = None;
-    }
-    noted
-}
-
 /// The walk of [`run_since`], [`run_reading`] and [`run_sampling`]:
 /// what it reads of the self-check's record, and whether it samples,
 /// as `install` says.
@@ -155,8 +147,7 @@ async fn run_on(
                 .ask
                 .number()
                 .and_then(|n| seat.source.spot(asked.show, asked.ask.audio, n))
-                .map(|spot| notes::read(pool, &spot))
-                .map(|noted| unheld(noted, held))
+                .map(|spot| notes::read_held(pool, &spot, held))
                 .unwrap_or_default(),
         })
         .collect();
