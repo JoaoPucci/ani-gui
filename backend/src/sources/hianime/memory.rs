@@ -22,7 +22,7 @@
 //!   row that episode ([`current_episode`]); a guessed address reads
 //!   them by their row alone.
 //!
-//! **Learned for nothing.** Only reads hianime already makes write it:
+//! **Learned from reads hianime makes.** Only those write it:
 //! the check's listing and the rows it samples for an audio, and a
 //! play's listing and the rows of the episode it plays
 //! ([`learn`], handed them by the walk's own sink). The one read made
