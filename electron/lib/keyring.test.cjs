@@ -590,3 +590,32 @@ test("a token file out of reach is an io_error, not not_found", async (t) => {
   const r = await readToken({ file: () => path.join(dir, "anilist.bin"), fs: nodeFs, keyring: keyringOf() });
   assert.deepEqual(r, { ok: false, kind: "not_found" });
 });
+
+// Disconnect is what the account page offers for a sign-in it could not
+// read, so a clear must not take a link that leads nowhere for a token
+// never saved, nor delete the link.
+test("clearing a token behind a link that leads nowhere fails, and keeps the link", (t) => {
+  const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-token-"));
+  t.after(() => nodeFs.rmSync(dir, { recursive: true, force: true }));
+  const gone = path.join(dir, "gone");
+  const fileLink = path.join(dir, "file-link");
+  const folderLink = path.join(dir, "folder-link");
+  try {
+    nodeFs.symlinkSync(path.join(gone, "anilist.bin"), fileLink, "file");
+    nodeFs.symlinkSync(gone, folderLink, "dir");
+  } catch (error) {
+    // Windows grants links only to an elevated user or in developer
+    // mode; CI's runners are elevated.
+    if (error.code === "EPERM") return t.skip("this user may not make links");
+    throw error;
+  }
+  for (const [name, file, link] of [
+    ["a file link", fileLink, fileLink],
+    ["a folder link", path.join(folderLink, "anilist.bin"), folderLink],
+  ]) {
+    const r = clearToken({ file: () => file, fs: nodeFs });
+    assert.equal(r.ok, false, name);
+    assert.equal(r.kind, "io_error", name);
+    assert.ok(nodeFs.lstatSync(link).isSymbolicLink(), `${name} stays`);
+  }
+});
