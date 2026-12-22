@@ -142,7 +142,19 @@ function byKind(env: Envelope): string | null {
 /** User-facing copy for any failure: a field's more specific reading,
  *  else the key's localized message, else the kind's sentence, else
  *  the generic one — never the detail. */
-export function describeError(e: unknown): string {
+/** What `describeError` may be told of the show a failure is about. */
+export interface DescribeErrorContext {
+	/** The show is one video (`$lib/detail/play-label` `isSingleVideo`):
+	 *  a key whose sentence names the episode reads its sentence for a
+	 *  show of one video. */
+	single?: boolean;
+}
+
+export function describeError(
+	e: unknown,
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
+	ctx: DescribeErrorContext = {}
+): string {
 	const env = envelopeOf(e);
 	if (env === null) return m.errors_reason_generic();
 	return fromFields(env) ?? byKey(env) ?? byKind(env) ?? m.errors_reason_generic();

@@ -19,8 +19,11 @@ import {
 	type ProgressStatus
 } from './store.svelte';
 
-/** The translated sentence for one parsed report. */
-export function reportText(s: ProgressStatus): string {
+/** The translated sentence for one parsed report; `single` when the
+ *  download is of a show of one video, whose sentence names no
+ *  episode. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
+export function reportText(s: ProgressStatus, single = false): string {
 	switch (s.key) {
 		case 'already_here':
 			return m.download_status_already_here();
@@ -53,7 +56,7 @@ export function reportText(s: ProgressStatus): string {
  *  when the latest line is one, the raw tool line otherwise. */
 export function progressTitle(item: DownloadItem): string {
 	const s = item.progressStatus;
-	return s ? reportText(s) : (item.progress ?? '');
+	return s ? reportText(s, item.single === true) : (item.progress ?? '');
 }
 
 /** What a finished or failed row still has to say, rendered visibly
@@ -68,7 +71,7 @@ export function terminalReportText(item: DownloadItem): string | null {
 	const ended = item.status === 'done' || item.status === 'error';
 	const skipped = ended ? (item.skipped ?? []) : [];
 	const said = [
-		s ? reportText(s) : null,
+		s ? reportText(s, item.single === true) : null,
 		skipped.length > 0
 			? m.download_status_skipped({ count: skipped.length, episodes: skipped.join(', ') })
 			: null

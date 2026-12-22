@@ -51,7 +51,8 @@ export function startDownload(
 		mode: args.mode,
 		quality: args.quality ?? 'best',
 		destDir: args.destDir,
-		otherAudio: args.otherAudio
+		otherAudio: args.otherAudio,
+		single: args.single
 	});
 
 	const ctrl = new AbortController();
@@ -71,7 +72,7 @@ export function startDownload(
 			settleOnThrow(
 				'download: the failure could not be settled',
 				() => settleFailure(id, args, e, args.single === true),
-				() => downloadStore.markError(id, describeDownloadFailure(e))
+				() => downloadStore.markError(id, describeDownloadFailure(e, args.single === true))
 			)
 		);
 
@@ -155,5 +156,5 @@ async function settleFailure(
 	// download where the kind means something download-specific.
 	// A thrown Error's message and a payload's detail are internal
 	// text, not dock copy.
-	downloadStore.markError(id, describeDownloadFailure(e));
+	downloadStore.markError(id, describeDownloadFailure(e, single));
 }

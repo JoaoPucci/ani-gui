@@ -181,9 +181,11 @@
 	"status_repackage_retry": "yt-dlp could not repackage the stream. Retrying with ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp failed. Retrying with ffmpeg.",
 	"status_still_looking": "Still looking for the episode…",
+	"status_still_looking_single": "Still looking for the episode…",
 	"status_included": "Episode {episode} is included in episode {first}, already downloaded.",
 	"status_missing_from": "Episode {episode} isn't available on its own. It may be inside episode {first}'s file, which was already in the folder.",
 	"status_unavailable": "Episode {episode} isn't available for this download, so it was skipped.",
+	"status_unavailable_single": "This video isn't available to download.",
 	"status_skipped": [
 		{
 			"declarations": ["input count", "input episodes"],

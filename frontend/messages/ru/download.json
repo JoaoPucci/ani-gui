@@ -206,9 +206,11 @@
 	"status_repackage_retry": "yt-dlp не смог переупаковать поток. Повторная попытка через ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp завершился с ошибкой. Повторная попытка через ffmpeg.",
 	"status_still_looking": "Всё ещё ищем эпизод…",
+	"status_still_looking_single": "Всё ещё ищем эпизод…",
 	"status_included": "Эпизод {episode} входит в эпизод {first}, он уже скачан.",
 	"status_missing_from": "Эпизод {episode} недоступен отдельно. Он может быть внутри файла эпизода {first}, который уже был в папке.",
 	"status_unavailable": "Эпизод {episode} недоступен для этой загрузки, поэтому пропущен.",
+	"status_unavailable_single": "Это видео недоступно для скачивания.",
 	"status_skipped": [
 		{
 			"declarations": ["input count", "input episodes"],

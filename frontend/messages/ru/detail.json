@@ -18,6 +18,7 @@
 	"ep_unaired_recheck_tooltip": "Ещё не вышел. Нажмите, чтобы снова проверить расписание.",
 	"ep_unaired_still": "Ещё не вышел. Расписание актуально.",
 	"ep_unaired_tooltip": "Этот эпизод ещё не вышел.",
+	"ep_unaired_tooltip_single": "Этот эпизод ещё не вышел.",
 	"episode_frame_num_key": "эп",
 	"episode_length_suffix": "{minutes} мин",
 	"episode_placeholder_meta": "—",

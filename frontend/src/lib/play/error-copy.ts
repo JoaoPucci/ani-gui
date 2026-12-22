@@ -147,14 +147,14 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// the same on every surface. Neither a retry nor the missing-
 		// episode copy fits. A show of one video is not called an
 		// episode.
-		return ctx.single === true ? m.backend_error_play_no_dub_single() : describeError(e);
+		return ctx.single === true ? m.play_play_failure_no_dub_single() : describeError(e);
 	}
 	const raw = classifierText(e);
 	// Before the episode verdict, whose text it does not contain: the
 	// episode may be there, so neither the episode nor the other audio
 	// is named.
 	if (raw.includes('not_playable_now')) {
-		return ctx.single === true ? m.backend_error_play_not_playable_now_single() : describeError(e);
+		return ctx.single === true ? m.play_play_failure_not_playable_now_single() : describeError(e);
 	}
 	if (isEpisodeUnavailable(e)) {
 		// The show is in the catalogue; this episode has no stream in

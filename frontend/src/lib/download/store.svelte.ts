@@ -31,6 +31,8 @@ export interface DownloadItem {
 	mode: string;
 	/** `mode` is not the audio chosen for the show, so the row names it. */
 	otherAudio?: boolean;
+	/** The show is one video: the row names no episode. */
+	single?: boolean;
 	quality: string;
 	destDir: string;
 	status: DownloadStatus;
@@ -202,6 +204,7 @@ class DownloadStore {
 		quality: string;
 		destDir: string;
 		otherAudio?: boolean;
+		single?: boolean;
 	}): string {
 		const id = `dl-${nextId++}`;
 		// Parse `"M-N"` to compute the range size up front so the dock
@@ -217,6 +220,7 @@ class DownloadStore {
 				episode: args.episode,
 				mode: args.mode,
 				otherAudio: args.otherAudio,
+				single: args.single,
 				quality: args.quality,
 				destDir: args.destDir,
 				status: 'pending',

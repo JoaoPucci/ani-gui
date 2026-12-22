@@ -199,9 +199,11 @@
 	"status_repackage_retry": "O yt-dlp não conseguiu reempacotar o stream. Tentando de novo com o ffmpeg.",
 	"status_retry_ffmpeg": "O yt-dlp falhou. Tentando de novo com o ffmpeg.",
 	"status_still_looking": "Ainda procurando o episódio…",
+	"status_still_looking_single": "Ainda procurando o episódio…",
 	"status_included": "O episódio {episode} está incluído no episódio {first}, que já foi baixado.",
 	"status_missing_from": "O episódio {episode} não está disponível separadamente. Ele pode estar dentro do arquivo do episódio {first}, que já estava na pasta.",
 	"status_unavailable": "O episódio {episode} não está disponível para este download, então foi pulado.",
+	"status_unavailable_single": "Este vídeo não está disponível para baixar.",
 	"status_skipped": [
 		{
 			"declarations": ["input count", "input episodes"],

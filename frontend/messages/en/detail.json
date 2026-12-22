@@ -18,6 +18,7 @@
 	"ep_unaired_recheck_tooltip": "Not aired yet. Click to check the schedule again.",
 	"ep_unaired_still": "Still hasn't aired. The schedule is up to date.",
 	"ep_unaired_tooltip": "This episode hasn't aired yet.",
+	"ep_unaired_tooltip_single": "This episode hasn't aired yet.",
 	"episode_frame_num_key": "ep",
 	"episode_length_suffix": "{minutes}m",
 	"episode_placeholder_meta": "—",

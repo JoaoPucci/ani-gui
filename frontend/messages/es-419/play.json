@@ -121,10 +121,15 @@
 	"syncplay_spawn_failed_unnamed": "No se pudo abrir Syncplay porque no hay una ruta configurada. Instala Syncplay o elige el ejecutable en Ajustes.",
 	"episodes_range_of": "{epStart}–{epEnd} de {total}",
 	"play_failure_no_results": "No se encontró este anime en la fuente de streaming. Puede que el episodio no esté disponible. Inténtalo más tarde.",
+	"play_failure_no_results_single": "No se encontró este anime en la fuente de streaming. Puede que el episodio no esté disponible. Inténtalo más tarde.",
 	"play_failure_episode_unavailable": "La fuente de streaming tiene este anime, pero por ahora no hay stream de este episodio con el audio elegido. Prueba otro episodio o inténtalo más tarde.",
 	"play_failure_episode_unavailable_try_other_audio": "La fuente de streaming tiene este anime, pero por ahora no hay stream de este episodio con el audio elegido. Prueba otro episodio, cambia al otro audio o inténtalo más tarde.",
 	"play_failure_episode_unavailable_single": "La fuente de streaming tiene este anime, pero por ahora no hay stream de este episodio con el audio elegido. Prueba otro episodio o inténtalo más tarde.",
 	"play_failure_episode_unavailable_try_other_audio_single": "La fuente de streaming tiene este anime, pero por ahora no hay stream de este episodio con el audio elegido. Prueba otro episodio, cambia al otro audio o inténtalo más tarde.",
+	"play_failure_no_dub_single": "Este episodio no tiene versión doblada. Cambia el audio para verlo subtitulado.",
+	"play_failure_not_playable_now_single": "Este episodio no se puede reproducir ahora. Vuelve a intentarlo en unos minutos.",
+	"play_failure_stream_server_failed_single": "La fuente tiene este anime, pero su servidor de video no entregó un stream reproducible de este episodio. Inténtalo más tarde o prueba otro episodio.",
+	"play_failure_invalid_token_single": "Esta sesión ya no es válida. Puede que un enlace del video haya expirado o que se haya rechazado el inicio de sesión de una cuenta. Inicia el episodio de nuevo o vuelve a conectar la cuenta en Ajustes.",
 	"play_failure_scraper": "No se pudo obtener un stream que funcione ahora mismo. La fuente de streaming parece tener problemas. Inténtalo de nuevo en unos minutos.",
 	"play_failure_timeout": "La fuente de streaming tardó demasiado en responder. Inténtalo de nuevo en unos minutos.",
 	"play_failure_network": "No se pudo conectar con la fuente de streaming. Revisa tu conexión y inténtalo de nuevo.",
@@ -132,6 +137,7 @@
 	"play_failure_rate_limited_wait": "La fuente de streaming está ocupada en este momento. Inténtalo de nuevo en unos {seconds} s.",
 	"play_failure_unreadable": "La fuente de streaming respondió de una forma que esta versión de la app no puede leer. Una actualización podría solucionarlo.",
 	"play_failure_generic": "No se pudo iniciar este episodio ahora mismo. Inténtalo de nuevo en unos minutos.",
+	"play_failure_generic_single": "No se pudo iniciar este episodio ahora mismo. Inténtalo de nuevo en unos minutos.",
 	"progress_searching": "Buscando en {provider}…",
 	"progress_matched": "Encontrado: {title}",
 	"progress_still_working": "Seguimos buscando…",
@@ -199,5 +205,6 @@
 	"dub_none_headline_single": "Este episodio no tiene doblaje",
 	"dub_none_body": "El doblaje sigue activado para los próximos episodios.",
 	"dub_none_watch_subbed": "Ver con subtítulos",
-	"dub_slip_aria": "Sobre el audio de este episodio"
+	"dub_slip_aria": "Sobre el audio de este episodio",
+	"dub_slip_aria_single": "Sobre el audio de este episodio"
 }

@@ -117,13 +117,13 @@ describe('startDownload — a show of one video', () => {
 		await failsWith({ kind: 'not_playable_now', key: 'error.play.not_playable_now' }, true);
 		expect(storeMock.downloadStore.markError).toHaveBeenCalledWith(
 			'dl-1',
-			m.backend_error_play_not_playable_now_single()
+			m.play_play_failure_not_playable_now_single()
 		);
 		storeMock.downloadStore.markError.mockReset();
 		await failsWith({ kind: 'no_dub', key: 'error.play.no_dub', sub_served: false }, true);
 		expect(storeMock.downloadStore.markError).toHaveBeenCalledWith(
 			'dl-1',
-			m.backend_error_play_no_dub_single()
+			m.play_play_failure_no_dub_single()
 		);
 	});
 

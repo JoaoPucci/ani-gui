@@ -44,10 +44,10 @@ describe('a play failure of a show of one video', () => {
 
 	it('names no episode when it cannot be played now or has no dub', () => {
 		expect(describePlayFailure(notNow, { otherAudio: null, single: true })).toBe(
-			m.backend_error_play_not_playable_now_single()
+			m.play_play_failure_not_playable_now_single()
 		);
 		expect(describePlayFailure(noDub, { otherAudio: null, single: true })).toBe(
-			m.backend_error_play_no_dub_single()
+			m.play_play_failure_no_dub_single()
 		);
 	});
 
@@ -70,7 +70,7 @@ describe('a play failure of a show of one video', () => {
 			m.play_play_failure_episode_unavailable_single()
 		);
 		expect(describeSyncplayLaunchFailure(notNow, null, true)).toBe(
-			m.backend_error_play_not_playable_now_single()
+			m.play_play_failure_not_playable_now_single()
 		);
 		expect(describeExternalLaunchFailure(unavailable, null)).toBe(
 			m.play_play_failure_episode_unavailable()

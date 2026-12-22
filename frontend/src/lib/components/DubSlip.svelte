@@ -21,7 +21,7 @@
 	import { tick, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { slide } from '$lib/motion/transitions';
-	import { dubSlipCopy, type DubSlip } from '$lib/play/dub-caught';
+	import { dubSlipAria, dubSlipCopy, type DubSlip } from '$lib/play/dub-caught';
 	import { DubSlipKeeper, focusFollows } from '$lib/play/dub-slip-keeper';
 
 	let {
@@ -67,7 +67,7 @@
 
 <aside
 	class="dub-slip"
-	aria-label={m.play_dub_slip_aria()}
+	aria-label={dubSlipAria(single)}
 	data-testid="dub-slip"
 	data-state={slip}
 	bind:this={slipEl}
