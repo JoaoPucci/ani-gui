@@ -21,10 +21,10 @@ export function stillHeldNotice(
 	sourcesOn: boolean,
 	episode: number,
 	last?: number | null,
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 	single = false
 ): string {
 	if (!sourcesOn) return m.detail_ep_recheck_still_gated();
+	if (single) return m.detail_ep_held_still_single();
 	const range = unitRange(playingUnit(episode, last ?? null));
 	return range
 		? m.detail_ep_held_still_range({ range })

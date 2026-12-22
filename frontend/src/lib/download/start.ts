@@ -138,11 +138,15 @@ async function settleFailure(
 		downloadStore.markError(id, message);
 		return;
 	}
+	// An episode that cannot be played now, or has no dub, reads as the
+	// key's own sentence, as on the play page: for a show of one video,
+	// the sentence that names no episode.
 	if (
 		kind === 'no_results' ||
 		kind === 'upstream' ||
 		kind === 'parse_failed' ||
-		kind === 'timeout'
+		kind === 'timeout' ||
+		(single && (kind === 'not_playable_now' || kind === 'no_dub'))
 	) {
 		downloadStore.markError(id, describePlayFailure(e, { otherAudio: null, single }));
 		return;

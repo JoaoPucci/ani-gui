@@ -26,9 +26,10 @@ import { isNoDub } from './failure-kind';
  *  says the dub stays on for later episodes. A show of one video
  *  (`single`) has no later episode, so its notice is the headline
  *  alone, naming no episode. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 export function dubNoneCopy(single: boolean): { headline: string; body: string | null } {
-	return { headline: m.play_dub_none_headline(), body: m.play_dub_none_body() };
+	return single
+		? { headline: m.play_dub_none_headline_single(), body: null }
+		: { headline: m.play_dub_none_headline(), body: m.play_dub_none_body() };
 }
 
 /** Who asked for a switch, and in which audio. */

@@ -85,8 +85,12 @@ export function isEpisodeUnavailable(e: unknown): boolean {
  *  evidence (`otherAudio === true`), and no episode named for a show
  *  of one video (`single`). The player's overlay for an episode past
  *  what plays says the same ($lib/play/reload-offer). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 export function episodeUnavailableCopy(otherAudio: OtherAudio, single: boolean): string {
+	if (single) {
+		return otherAudio === true
+			? m.play_play_failure_episode_unavailable_try_other_audio_single()
+			: m.play_play_failure_episode_unavailable_single();
+	}
 	return otherAudio === true
 		? m.play_play_failure_episode_unavailable_try_other_audio()
 		: m.play_play_failure_episode_unavailable();
@@ -143,14 +147,14 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// the same on every surface. Neither a retry nor the missing-
 		// episode copy fits. A show of one video is not called an
 		// episode.
-		return describeError(e);
+		return ctx.single === true ? m.backend_error_play_no_dub_single() : describeError(e);
 	}
 	const raw = classifierText(e);
 	// Before the episode verdict, whose text it does not contain: the
 	// episode may be there, so neither the episode nor the other audio
 	// is named.
 	if (raw.includes('not_playable_now')) {
-		return describeError(e);
+		return ctx.single === true ? m.backend_error_play_not_playable_now_single() : describeError(e);
 	}
 	if (isEpisodeUnavailable(e)) {
 		// The show is in the catalogue; this episode has no stream in

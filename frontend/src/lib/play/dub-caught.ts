@@ -90,9 +90,8 @@ export interface DubSlipCopy {
 
 /** The copy of `slip`; `null` when hidden. A show of one video
  *  (`single`) is not called an episode. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 export function dubSlipCopy(slip: DubSlip, single = false): DubSlipCopy | null {
-	const caught = m.play_dub_caught();
+	const caught = single ? m.play_dub_caught_single() : m.play_dub_caught();
 	switch (slip) {
 		case 'hidden':
 			return null;
@@ -104,7 +103,7 @@ export function dubSlipCopy(slip: DubSlip, single = false): DubSlipCopy | null {
 			return { text: m.play_dub_caught_found(), action: null, busy: false };
 		case 'not_found':
 			return {
-				text: m.play_dub_caught_not_found(),
+				text: single ? m.play_dub_caught_not_found_single() : m.play_dub_caught_not_found(),
 				action: null,
 				busy: false
 			};
