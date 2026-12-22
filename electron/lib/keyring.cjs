@@ -261,11 +261,32 @@ async function writeToken({ file, fs, keyring, payload }) {
  */
 function clearToken({ file, fs }) {
   try {
-    fs.unlinkSync(file());
+    const p = file();
+    // A link that leads nowhere is not deleted: it is the user's, and
+    // what it names may come back with its drive.
+    const unreached = isLink(p, fs) ? outOfReach(p, fs) : null;
+    if (unreached) return { ok: false, kind: "io_error", message: message(unreached) };
+    try {
+      fs.unlinkSync(p);
+    } catch (err) {
+      // "Not found" is a token never saved only when nothing on the way
+      // to it leads nowhere.
+      if (err?.code !== "ENOENT") throw err;
+      const gone = outOfReach(p, fs);
+      if (gone) throw gone;
+    }
     return { ok: true };
   } catch (err) {
-    if (err?.code === "ENOENT") return { ok: true };
     return { ok: false, kind: "io_error", message: message(err) };
+  }
+}
+
+/** Whether `p` is itself a link; a look that fails says no. */
+function isLink(p, fs) {
+  try {
+    return fs.lstatSync?.(p)?.isSymbolicLink?.() === true;
+  } catch {
+    return false;
   }
 }
 
