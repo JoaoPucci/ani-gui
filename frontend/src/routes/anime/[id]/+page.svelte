@@ -2287,14 +2287,24 @@
 	/** Whether what Play asks with before it names an episode is in: the
 	 *  audio it plays in (the show's own, else the settings', or Sub once
 	 *  their read failed), the source's answer, and what has aired of a
-	 *  show still airing. Change waits for the same, so the picker names
-	 *  the episode Play's rule gives, from the row the page resumes or
-	 *  else the card's line. */
+	 *  show still airing. Change's picker opens only on the same, so it
+	 *  names the episode Play's rule gives, from the row the page resumes
+	 *  or else the card's line. */
 	const playKnown = $derived(
 		(chosenAudio !== undefined || config !== null || configError !== null) &&
 			availabilityResolved &&
 			!airingIsPending
 	);
+
+	/** Change is offered once Play is: once the source's answer is in
+	 *  and what has aired of a show still airing has been read. */
+	const changeOffered = $derived(availabilityResolved && !airingIsPending);
+	/** Change pressed: as Play, before the settings are in on a show with
+	 *  no Sub or Dub of its own it waits for them, busy, and past the
+	 *  wait gives up and says so ($lib/play/settings-press). */
+	function onChange() {
+		return settingsPress.run(chosenAudio !== undefined, startLinkPicker);
+	}
 
 	/** Open the change-show picker, once Play could name its episode:
 	 *  naming the one Play opens when the page resumes a row, else asking
@@ -2620,9 +2630,9 @@
 									bind:this={changeButton}
 									type="button"
 									class="guess-note-change"
-									disabled={!playKnown || resumeWaiting}
+									disabled={!changeOffered || resumeWaiting}
 									aria-busy={changeBusy ? 'true' : undefined}
-									onclick={() => void startLinkPicker()}>{m.detail_link_change()}</button
+									onclick={() => void onChange()}>{m.detail_link_change()}</button
 								>
 							{/if}
 						</p>
