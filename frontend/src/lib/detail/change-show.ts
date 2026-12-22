@@ -1,7 +1,8 @@
 /**
  * When the show page's Change opens the change-show picker: once the
- * page has what its Play reads before it names an episode (the source's
- * answer, what has aired of a show still airing), and, when the row
+ * page has what its Play reads before it names an episode (the audio it
+ * plays in, the source's answer, what has aired of a show still airing),
+ * and, when the row
  * Play goes on from is being read again, or waits for the audio to be
  * known before it can be put right, once that has settled.
  * The picker then names the episode Play's rule gives from the page as

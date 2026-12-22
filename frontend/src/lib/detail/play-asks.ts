@@ -3,9 +3,10 @@
  * ($lib/availability/steps-book): its question, under the key `page`,
  * once the check has come back, and none before.
  *
- * Play's question names the show's episode count as its cap. The page
- * asks once the check has come back and, for a show still airing, what
- * has aired is known (`countKnown`): the count is then the source's, or
+ * Play's question names the show's episode count as its cap, and the
+ * audio Play plays in. The page asks once that audio is known, the check
+ * has come back and, for a show still airing, what has aired is known
+ * (`countKnown`): the count is then the source's, or
  * Kitsu's when the check failed or established nothing. Before that the
  * page holds Kitsu's count, or none, and may still replace it. An
  * answer to a question asked with a count the page then replaces can

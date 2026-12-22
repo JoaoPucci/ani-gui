@@ -8,9 +8,9 @@
  *
  * Sequencing contract (pinned by start-resume.test.ts):
  *   guard busy/title → busy on → settings → count resolution (an exact
- *   probed cap as-is; otherwise ONE interactive lookup, given up past the check bound
- *   like a held card's check again; the schedule
- *   asked once the settings are in) → the backend's steps asked where
+ *   probed cap as-is; otherwise ONE interactive lookup, which past the
+ *   check bound gives the click up as a held card's check again is; the
+ *   schedule asked once the settings are in) → the backend's steps asked where
  *   Continue goes, with that count raised past a gap and through the
  *   episodes held back, then stopped at the aired count (`clickCap`) —
  *   the last watched episode again when it was left part-way → cap

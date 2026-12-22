@@ -61,9 +61,9 @@ export function clickCount(
 /** {@link clickCount}, with the lookup given the bound every check a
  *  viewer waits on has ($lib/availability/check-in-time): one still out
  *  past it is given up, its request ended through the signal `fetch` is
- *  handed, and the click goes by no count at all (null). A lookup that
- *  fails within it is no answer, and the click goes by the count known,
- *  as before. */
+ *  handed, and so is the click (null): it goes by no count at all. A
+ *  lookup that fails within the bound is no answer, and the click goes
+ *  by the count known, as before. */
 export async function boundedClickCount(
 	deps: Pick<StartResumeDeps, 'getPlayableCount' | 'isPlayableCountApproximate'>,
 	row: string,

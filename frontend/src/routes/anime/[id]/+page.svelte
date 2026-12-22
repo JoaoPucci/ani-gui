@@ -2263,8 +2263,9 @@
 	 *  the resume row being read again. */
 	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
 
-	/** The same for Change, which does not wait for the settings itself: a
-	 *  row left unwarmed until they are in is not right yet either. */
+	/** The same for Change, which waits for the settings only as Play's
+	 *  episode does (`playKnown`): a row left unwarmed until they are in
+	 *  is not right yet either. */
 	const resumeRight = withLookup(resumeRefresh, () => !availabilityResolved || resumeUnwarmed);
 
 	/** Waits, busy, while what Play goes on from is out, for at most a
