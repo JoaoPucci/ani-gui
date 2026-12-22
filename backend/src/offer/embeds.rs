@@ -124,9 +124,8 @@ struct ToRead {
 
 /// What `views`, what each of `seats` says of `show`, leave to read:
 /// `None` unless a source with a list of its own that answered holds
-/// something, every
-/// source asked by number (one at least) lacks the first episode, and
-/// the show is known to have finished.
+/// something, every source asked by number (one at least) lacks the
+/// first episode, and the show is known to have finished.
 fn to_read(
     pool: &SqlitePool,
     show: &ShowQuery,

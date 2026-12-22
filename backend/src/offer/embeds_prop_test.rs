@@ -43,13 +43,13 @@ fn filing() -> impl Strategy<Value = Filing> {
     ]
 }
 
-fn show(mal_id: Option<u32>, filing: Filing, episode_count: Option<u32>) -> ShowQuery {
+fn show(mal_id: Option<u32>, filing: Filing) -> ShowQuery {
     ShowQuery {
         kitsu_id: "7".to_string(),
         title: String::new(),
         aliases: Vec::new(),
         mal_id,
-        episode_count,
+        episode_count: None,
         year: None,
         subtype: None,
         status: None,
@@ -111,7 +111,7 @@ proptest! {
         mal_id in proptest::option::of(1u32..90_000),
         filing in filing(),
     ) {
-        let show = show(mal_id, filing, None);
+        let show = show(mal_id, filing);
         let got = lacking(&show, SourceId::Zokoanime);
         let expected = match (filing, mal_id) {
             (Filing::Alone, Some(entry)) => Some((entry, 1)),
