@@ -132,6 +132,29 @@ async fn a_noted_not_there_is_asked_again_for_a_show_not_known_to_have_finished(
 }
 
 #[tokio::test]
+async fn a_noted_not_there_goes_once_the_source_serves_the_episode() {
+    // On air, the noted source is asked again and serves the episode:
+    // its note goes, so Kitsu calling the show finished within the
+    // hour does not hold back the episode it just played.
+    let (pool, log) = (pool(), log());
+    let spot = spot_of(by_number(0), 3);
+    notes::note_not_there_spot(&pool, &spot, crate::sources::facts::now());
+    let seats = three(
+        &log,
+        [serve(Some(1_440.0)), serve(Some(1_440.0)), serve(None)],
+    );
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show()
+    };
+    let played = run(&pool, &seats, &asked_of(&airing, &ask("3")), &mut |_| {})
+        .await
+        .expect("served");
+    assert_eq!(played.source, by_number(0));
+    assert_eq!(notes::read(&pool, &spot).not_there_at, None);
+}
+
+#[tokio::test]
 async fn a_show_nobody_carries_is_noted_not_there_on_each() {
     let (pool, log) = (pool(), log());
     let seats = three(
