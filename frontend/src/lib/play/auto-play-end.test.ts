@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Steps } from '$lib/availability/steps';
 import { decideAtEnd, type AutoPlayEndDeps } from './auto-play-end';
+import { createAutoPlayWait } from './auto-play-wait';
 
 /** An answer for the episode playing whose step on goes to `episode`. */
 function answer(episode = 4, open = true): Steps {
@@ -85,4 +86,34 @@ describe('decideAtEnd', () => {
 		expect(shut.advance).not.toHaveBeenCalled();
 		expect(shut.unchecked).not.toHaveBeenCalled();
 	});
+});
+
+describe('decideAtEnd after the end waited for the settings', () => {
+	/** Every callback the promises above have queued, run. */
+	const flush = () => new Promise((r) => setTimeout(r, 0));
+
+	it.each([
+		['the steps could not be asked', undefined],
+		['the answer names no step around the episode', { ...answer(), around: undefined }],
+		['the answer gives an open step', answer()]
+	])(
+		'with Next turned off during the wait, neither steps nor says anything when %s',
+		async (_case, steps) => {
+			let land!: (came: 'in') => void;
+			const read = new Promise<'in'>((r) => (land = r));
+			let settled = false;
+			const wait = createAutoPlayWait({ wait: () => (settled ? null : read), busy: () => {} });
+			let nextOpen = true;
+			const deps = page(steps, { stepOpen: () => nextOpen });
+			wait.end(() => decideAtEnd(deps));
+			// A switch the viewer started, or a step that shut, while the
+			// end waited.
+			nextOpen = false;
+			settled = true;
+			land('in');
+			await flush();
+			expect(deps.advance).not.toHaveBeenCalled();
+			expect(deps.unchecked).not.toHaveBeenCalled();
+		}
+	);
 });
