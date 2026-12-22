@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHistoryRead, type HistoryReadDeps } from './history-read';
+import { createHistoryRead, focusOnceDrawn, retrySaid, type HistoryReadDeps } from './history-read';
 
 /** A read the test answers by hand. */
 function deferred<T>() {
@@ -118,5 +118,29 @@ describe('createHistoryRead', () => {
 		await run({ retry: true });
 		expect(said).toEqual(['reading', 'broken']);
 		vi.restoreAllMocks();
+	});
+});
+
+describe('retrySaid', () => {
+	const words = { landed: () => 'loaded', failed: () => 'failed' };
+	it('says the landing and the failure, and nothing for a landing that threw', () => {
+		expect(retrySaid('landed', words)).toBe('loaded');
+		expect(retrySaid('failed', words)).toBe('failed');
+		expect(retrySaid('broken', words)).toBe('');
+	});
+});
+
+describe('focusOnceDrawn', () => {
+	it('focuses the element only once the page has drawn', async () => {
+		const order: string[] = [];
+		const el = { focus: () => order.push('focus') };
+		const doc = { getElementById: (id: string) => (id === 'row' ? el : null) };
+		await focusOnceDrawn('row', async () => void order.push('drawn'), doc as never);
+		expect(order).toEqual(['drawn', 'focus']);
+	});
+
+	it('does nothing when the element is not there', async () => {
+		const doc = { getElementById: () => null };
+		await expect(focusOnceDrawn('row', async () => {}, doc as never)).resolves.toBeUndefined();
 	});
 });
