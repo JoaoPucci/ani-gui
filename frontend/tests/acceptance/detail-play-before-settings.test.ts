@@ -204,6 +204,14 @@ const played = () =>
 const listings = () =>
 	fetches.sent.filter((f) => f.path === '/api/availability').map((f) => f.body.mode);
 const isSettings = (f: PageFetch) => f.path === '/api/settings';
+/** The audio each of the page's own questions of where Play goes is
+ *  asked in. */
+const stepsAsked = () =>
+	fetches.sent
+		.filter((f) => f.path === '/api/availability/steps')
+		.flatMap((f) => (f.body.asks as { mode?: string }[]) ?? [])
+		.map((a) => String(a.mode));
+
 /** What the page keeps of the episodes started, in the browser. */
 const started = () => JSON.stringify(window.localStorage);
 const tile = (n: number) =>
@@ -295,6 +303,41 @@ describe('show page — pressed before the settings arrive, the default Dub', ()
 			expect(plays()).toEqual([]);
 		});
 	}
+
+	it('asks where Play goes only once they are in, never in Sub', async () => {
+		// Play names its episode, and Change opens on it, from the
+		// backend's answer for the audio the page plays in: Sub, before
+		// the settings, is no one's choice.
+		await open({ listed: BOTH, watched: '5' });
+		expect(stepsAsked()).toEqual([]);
+		expect(play()?.textContent).not.toContain(m.detail_play_button_resume({ episode: '6' }));
+		answer();
+		await until(
+			() => play()?.textContent?.includes(m.detail_play_button_resume({ episode: '6' })) === true,
+			'Play to name its episode'
+		);
+		await fetches.settled('the page to settle');
+		expect(stepsAsked().filter((mode) => mode !== 'dub')).toEqual([]);
+	});
+
+	it("asks where Play goes at once in the show's own audio", async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		await open({ listed: BOTH, watched: '5' });
+		// With the settings still out, Play names the episode after the
+		// fifth.
+		await until(
+			() => play()?.textContent?.includes(m.detail_play_button_resume({ episode: '6' })) === true,
+			'Play to name its episode'
+		);
+		expect(stepsAsked().filter((mode) => mode !== 'dub')).toEqual([]);
+	});
+
+	it('asks where Play goes in Sub once the settings read has failed', async () => {
+		await open({ listed: BOTH, watched: '5', settings: 'fails' });
+		expect(stepsAsked()).toEqual([]);
+		answer();
+		await until(() => stepsAsked().includes('sub'), 'Play asked in Sub');
+	});
 
 	it('Play names its episode by the Dub listing, which has fewer', async () => {
 		// Five of the twelve are dubbed and the fifth was watched last:
