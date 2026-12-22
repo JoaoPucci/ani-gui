@@ -303,6 +303,7 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { pageTrail } from '$lib/page-trail';
+	import { playTrail } from '$lib/play/play-trail';
 	import {
 		audioKey,
 		mergeRow,
@@ -3367,12 +3368,15 @@
 	// gets no href in the trail. Named through the keeper, so the
 	// layout's reset for the navigation keeps it whichever runs first.
 	$effect(() => {
-		const title = detail?.canonical_title ?? null;
-		pageTrail.name(page.url.pathname, [
-			{ label: m.breadcrumb_home(), href: '/' },
-			{ label: title ?? m.breadcrumb_anime(), href: showHref, show: true },
-			{ label: m.play_head_title_episode_prefix({ episode: playingShort }) }
-		]);
+		pageTrail.name(
+			page.url.pathname,
+			playTrail({
+				title: detail?.canonical_title ?? null,
+				showHref,
+				episode: playingShort,
+				single: singleVideo
+			})
+		);
 	});
 
 	// Background prefetch: warm every episode visible in the strip

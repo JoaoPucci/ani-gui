@@ -121,7 +121,7 @@
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
-	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import { heldTooltip, stillHeldNotice, unairedNotice } from '$lib/detail/held-copy';
 	import { dubNoneCopy, failedSwitchShows } from '$lib/play/no-dub';
 	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
 	import {
@@ -2753,7 +2753,7 @@
 									style:--btn-glow="var(--accent)"
 									onclick={onPlay}
 									disabled={actionBusy || resumeWaiting || playUnaired || airingIsPending}
-									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
+									title={playUnaired ? unairedNotice(singleVideo) : undefined}
 									aria-busy={playBusy ? 'true' : undefined}
 								>
 									<span aria-hidden="true">▸</span>
@@ -2789,7 +2789,7 @@
 									bind:this={downloadButton}
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
-									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
+									title={playUnaired ? unairedNotice(singleVideo) : undefined}
 								>
 									<span aria-hidden="true">↓</span>
 									<span>{m.detail_download_button()}</span>

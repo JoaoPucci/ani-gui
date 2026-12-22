@@ -13,6 +13,14 @@ export function heldTooltip(sourcesOn: boolean): string {
 	return sourcesOn ? m.detail_ep_held_tooltip() : m.detail_ep_recheck_idle();
 }
 
+/** What an episode not out yet says, on the show page's Watch and the
+ *  player's overlay; a show of one video (`single`) is not called an
+ *  episode. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
+export function unairedNotice(single: boolean): string {
+	return m.detail_ep_unaired_tooltip();
+}
+
 /** What a check again that found `episode` still held says; `last`
  *  the last episode of the video it starts, when that holds the
  *  episodes after it too (null otherwise). A show of one video

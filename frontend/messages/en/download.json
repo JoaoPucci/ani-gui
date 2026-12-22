@@ -177,6 +177,7 @@
 	"error_ffmpeg_missing_body_darwin": "ani-gui uses ffmpeg to save downloads as MP4, but it isn't installed on this system. Install it via Homebrew with `brew install ffmpeg`, or download a build manually.",
 	"error_ffmpeg_missing_action_label": "Download ffmpeg",
 	"status_already_here": "That episode is already in this folder. Keeping the existing file.",
+	"status_already_here_single": "This video is already in this folder. Keeping the existing file.",
 	"status_abandoned_claim": "An interrupted download left an empty file at {path}. Delete it and try again.",
 	"status_claim_pending": "Another download is publishing {path} and has not finished. Try again shortly.",
 	"status_repackage_retry": "yt-dlp could not repackage the stream. Retrying with ffmpeg.",

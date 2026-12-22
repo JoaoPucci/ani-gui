@@ -202,6 +202,7 @@
 	"error_ffmpeg_missing_body_darwin": "ani-gui использует ffmpeg для сохранения загрузок в MP4, но он не установлен в системе. Установите его через Homebrew командой `brew install ffmpeg` или скачайте сборку вручную.",
 	"error_ffmpeg_missing_action_label": "Скачать ffmpeg",
 	"status_already_here": "Этот эпизод уже есть в этой папке. Существующий файл сохранён.",
+	"status_already_here_single": "Это видео уже есть в этой папке. Существующий файл сохранён.",
 	"status_abandoned_claim": "Прерванная загрузка оставила пустой файл: {path}. Удалите его и попробуйте снова.",
 	"status_claim_pending": "Другая загрузка ещё записывает {path}. Попробуйте снова чуть позже.",
 	"status_repackage_retry": "yt-dlp не смог переупаковать поток. Повторная попытка через ffmpeg.",
