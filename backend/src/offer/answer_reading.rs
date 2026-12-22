@@ -74,14 +74,44 @@ impl Reading<'_> {
     /// What every source has kept, with no site asked.
     pub(super) async fn kept(&self, seated: &[Seated]) -> Vec<SourceView> {
         let mut views = Vec::new();
-        for seat in seated.iter().filter(|seat| self.addresses(seat)) {
+        let addressed: Vec<&Seated> = seated.iter().filter(|seat| self.addresses(seat)).collect();
+        for seat in &addressed {
             views.push(SourceView {
                 standing: seat.standing,
                 facts: self.said(seat, SiteAccess::Closed).await,
                 pending: false,
             });
         }
+        self.heed_embeds(&addressed, &mut views, false).await;
         views
+    }
+
+    /// `views`, what each of `addressed` says, with a yes from a
+    /// source with a list of its own read against what the sources
+    /// asked by number said ([`crate::offer::embeds::heeded`]), its
+    /// site asked only when `open`.
+    pub(super) async fn heed_embeds(
+        &self,
+        addressed: &[&Seated],
+        views: &mut [SourceView],
+        open: bool,
+    ) {
+        let cx = Cx {
+            class: self.class,
+            site: if open {
+                SiteAccess::Open
+            } else {
+                SiteAccess::Closed
+            },
+        };
+        crate::offer::embeds::heeded(
+            &self.state.cache_pool,
+            &cx,
+            (&self.show.query, self.audio),
+            addressed,
+            views,
+        )
+        .await;
     }
 
     pub(super) fn addresses(&self, seat: &Seated) -> bool {

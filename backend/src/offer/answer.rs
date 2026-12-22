@@ -232,13 +232,19 @@ async fn kept_verdict(
         site: SiteAccess::Closed,
     };
     let mut said = Vec::new();
+    let mut denied = super::card::Denied::default();
     for seat in seated
         .iter()
         .filter(|seat| seat.source.descriptor().addressing.addresses(&show.query))
     {
         let answer = seat.source.carries(&cx, &show.query, audio).await;
         let one = Said::of(&answer, seat.standing == Standing::Usable);
-        said.push(crate::offer::noted::told(pool, seat, &show.query, audio, one).await);
+        let one = crate::offer::noted::told(pool, seat, &show.query, audio, one).await;
+        said.push(
+            denied
+                .told(pool, &cx, seat, (&show.query, audio), one)
+                .await,
+        );
     }
     card::verdict(&said)
 }

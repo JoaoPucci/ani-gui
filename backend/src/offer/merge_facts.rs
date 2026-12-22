@@ -36,7 +36,7 @@ impl Holdings {
     }
 
     /// Whether whole episode `episode` is held.
-    pub(super) fn holds(&self, episode: u32) -> bool {
+    pub(crate) fn holds(&self, episode: u32) -> bool {
         episode >= 1
             && self.reach.is_some_and(|reach| episode <= reach)
             && !self.absent.contains(&episode)

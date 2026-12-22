@@ -15,14 +15,25 @@ impl Reading<'_> {
     /// allow it.
     pub(super) async fn asked(&self, seated: &[Seated]) -> Vec<SourceView> {
         let mut views: Vec<SourceView> = Vec::new();
-        for seat in seated.iter().filter(|seat| self.addresses(seat)) {
+        let addressed: Vec<&Seated> = seated.iter().filter(|seat| self.addresses(seat)).collect();
+        for seat in &addressed {
             let view = match seat.source.descriptor().addressing {
                 Addressing::ByTrackerNumber => self.by_number(seat, &views).await,
                 Addressing::ByOwnListing => self.by_listing(seat, &views).await,
             };
             views.push(view);
         }
+        let open = self.may_ask_a_listing(&addressed);
+        self.heed_embeds(&addressed, &mut views, open).await;
         views
+    }
+
+    /// Whether the site of a source with a list of its own among
+    /// `addressed` may be asked.
+    fn may_ask_a_listing(&self, addressed: &[&Seated]) -> bool {
+        addressed.iter().any(|seat| {
+            seat.source.descriptor().addressing == Addressing::ByOwnListing && self.may_ask(seat)
+        })
     }
 
     async fn by_number(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
