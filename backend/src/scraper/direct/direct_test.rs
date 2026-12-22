@@ -1226,6 +1226,45 @@ async fn a_remembered_address_is_asked_as_the_catalogue_that_listed_it_asks_it()
     assert_eq!(stream.url, zmaster);
 }
 
+/// A stream read at an address another catalogue listed keeps the host
+/// of its page, the site's own included: that catalogue's row was
+/// served from this site's page, which is what a debug build's player
+/// names it by (`via <host>`). Only a read by number leaves the site's
+/// own host out.
+#[tokio::test]
+async fn a_remembered_address_keeps_the_host_of_its_page() {
+    let master = "https://cdn.example/copy/master.m3u8";
+    let m = megaplay_client(
+        Hosts::new()
+            .page(MEGAPLAY_COPY, megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let stream = m
+        .resolve_at(MEGAPLAY_COPY, crate::scraper::hls::MASTER, LISTED_BY)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.read_from.host.as_deref(), Some("megaplay.buzz"));
+    assert_eq!(stream.read_from.server, None);
+    let zmaster = "https://zcdn.example/copy/master.m3u8";
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(13, "sub"), zokoanime_player(zmaster))
+            .page(zmaster, MASTER),
+    );
+    let stream = z
+        .resolve_at(
+            &zokoanime(13, "sub"),
+            crate::scraper::hls::MASTER,
+            LISTED_BY,
+        )
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.read_from.host.as_deref(), Some("zokoanime.video"));
+}
+
 #[tokio::test]
 async fn a_remembered_address_answering_its_card_or_not_found_or_gone_is_gone() {
     let m = megaplay_client(Hosts::new().page(MEGAPLAY_COPY, megaplay_card()));
