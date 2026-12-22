@@ -1479,7 +1479,10 @@
 	) {
 		if (heldBusy !== null || resumeBusy) return;
 		const here = navigationClaims.claim();
-		const mode = modeOf(match.id) ?? 'sub';
+		// A held card exists only once its check is in, so the settings
+		// are read, or the read failed: then the show's own audio, else
+		// Sub that once, as its check was asked.
+		const mode = audioFor(match.id, config ? pickAvailabilityMode(config) : 'sub');
 		void checkHeldAgain(episode, {
 			ask: (signal) =>
 				makeFetchAvailability(checkAvailability, { background: false, bypassCache: true })(
