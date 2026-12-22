@@ -2579,8 +2579,9 @@
      own content is not announced when it changes. -->
 <p class="held-announce" role="status">{heldBusy !== null ? m.home_card_held_checking() : ''}</p>
 
-<!-- What a Try again of Continue watching came to ($lib/home/history-read). -->
-<p class="wl-announce" role="status">{historyAnnounce}</p>
+<!-- What a Try again of Continue watching came to ($lib/home/history-read),
+     from a region of its own, as the held card says its check. -->
+<p class="history-announce" role="status">{historyAnnounce}</p>
 
 <!-- Trending strip (the tail; the head is the hero) -->
 {#if rows.trending === 'skeleton'}
@@ -3089,7 +3090,8 @@
 		visibility: hidden;
 	}
 	.wl-announce,
-	.held-announce {
+	.held-announce,
+	.history-announce {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;
