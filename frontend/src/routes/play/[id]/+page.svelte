@@ -262,6 +262,7 @@
 	import { switchShow, type SwitchRequest, type SwitchShowDeps } from '$lib/play/switch-show';
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
 	import { createSettingsPress } from '$lib/play/settings-press';
+	import { createAutoPlayWait } from '$lib/play/auto-play-wait';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
@@ -3315,28 +3316,56 @@
 		void switchToEpisode(n);
 	}
 
+	// The switch waiting for the settings: its own busy look.
+	let autoPlayWaiting = $state(false);
+	/** The switch and an episode's end before the settings are in: both
+	 *  wait for them, and the end takes a press of the switch made before
+	 *  it decides ($lib/play/auto-play-wait). */
+	const autoPlayWait = createAutoPlayWait({
+		wait: () => settingsPress.wait(),
+		busy: (waiting) => (autoPlayWaiting = waiting)
+	});
 	/** Inline toggle handler for the "Auto-play on/off" button next to
-	 *  the episode-nav cluster. Updates local state immediately, then
-	 *  persists to settings so the choice carries across sessions and
-	 *  is reflected on the Settings page. */
+	 *  the episode-nav cluster. It turns the value the settings hold, so
+	 *  pressed before they are read it waits for them. */
 	function toggleAutoPlayNext() {
-		if (!config) return;
+		autoPlayWait.press(turnAutoPlayNext, () =>
+			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		);
+	}
+	/** Updates local state immediately, then persists to settings so the
+	 *  choice carries across sessions and is reflected on the Settings
+	 *  page. */
+	function turnAutoPlayNext() {
 		const next = !autoPlayNext;
 		autoPlayNext = next;
-		const merged: Config = { ...config, auto_play_next: next };
-		config = merged;
-		void settingsPut(merged).catch(() => {
-			// Persist failure doesn't undo the local toggle — the user
-			// asked for it now, and the next play action still runs the
-			// updated decision. The settings file will be re-attempted
-			// on the next change.
-		});
+		// Persist failure doesn't undo the local toggle — the user asked
+		// for it now, and the next play action still runs the updated
+		// decision. The settings file will be re-attempted on the next
+		// change.
+		if (config) {
+			const merged: Config = { ...config, auto_play_next: next };
+			config = merged;
+			void settingsPut(merged).catch(() => {});
+			return;
+		}
+		// The settings could not be read: the turn is saved over them as
+		// read again, when they can be.
+		void settingsGet()
+			.then((stored) => settingsPut({ ...stored, auto_play_next: next }))
+			.catch(() => {});
 	}
 
-	/** Wired to <video onended>. Consults the pure decision function
-	 *  with the current toggle + episode position; if the answer is
-	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
+	/** Wired to <video onended>. Whether auto-play steps is a setting:
+	 *  before they are in, the end waits for them, and for a press of
+	 *  the switch made meanwhile ($lib/play/auto-play-wait). */
 	function onVideoEnded() {
+		autoPlayWait.end(decideAtEnd);
+	}
+	/** Consults the pure decision function with the current toggle +
+	 *  episode position; if the answer is "advance," reuses the
+	 *  prev/next switchToEpisode pipeline. */
+	function decideAtEnd() {
 		const decision = decideAutoPlayNext({
 			enabled: autoPlayNext,
 			handedOff: handoff.handedOff,
@@ -4734,6 +4763,7 @@
 						class="ep-btn ep-toggle"
 						onclick={toggleAutoPlayNext}
 						aria-pressed={autoPlayNext}
+						aria-busy={autoPlayWaiting ? 'true' : undefined}
 						aria-label={m.play_auto_play_aria_label()}
 						title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
 					>
@@ -5664,6 +5694,14 @@
 	}
 	.ep-toggle[aria-pressed='true']:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--accent) 42%, var(--ink-050));
+	}
+	/* Waiting for the settings before it turns: dimmed, as a step whose
+	   answer is out reads. */
+	.ep-toggle[aria-busy='true'] {
+		cursor: progress;
+	}
+	.ep-toggle[aria-busy='true'] > * {
+		opacity: 0.4;
 	}
 
 	/* A narrow column. A short window narrows it as much as a narrow
