@@ -85,8 +85,9 @@ impl<'a> Filing<'a> {
 ///
 /// # Errors
 /// [`crate::error::AniError::Io`] when the history is there, or may be,
-/// and cannot be read ([`crate::kept_file`]): read as no rows, the
-/// download would be filed in a second folder beside the first.
+/// and cannot be read ([`crate::kept_file`]), not the no rows of a
+/// history never written: the filing names the error in the log
+/// ([`filing_names`]).
 pub(super) fn released_titles(state: &AppState, kitsu: &str) -> crate::error::Result<Vec<String>> {
     let gone = crate::commands::history_claim::id_gone(state, kitsu).unwrap_or(false);
     Ok(crate::history::read_all(&state.history_path)?
