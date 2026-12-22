@@ -1,6 +1,7 @@
-//! Who is filed on a MyAnimeList entry is kept as long as a settled
+//! Who is filed on a MyAnimeList entry, once settled (every mapping
+//! listed, every part counted and ended), is kept as long as a settled
 //! filing (thirty days), so a launch does not ask it again of AniList
-//! and Kitsu for every show it checks. A part Kitsu maps to the entry
+//! and Kitsu for every show it checks; a day before then. A part Kitsu maps to the entry
 //! after the row was kept is not in it, and the row cannot speak for
 //! that part: its own read asks afresh.
 

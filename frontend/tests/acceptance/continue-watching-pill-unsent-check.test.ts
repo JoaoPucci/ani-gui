@@ -7,11 +7,11 @@
 // long as the probes ahead of it take; one that never answers holds it
 // there. Its "Not what you watched?" pill waits for the card's check.
 // When the bound on that check ran from when it was sent, a pill
-// pressed on a queued card waited with no limit; the card's bound now
-// runs from when it begins to wait, and the pill waits the card's bound
-// from the press as well, so past it the picker opens naming no
-// episode, the card saying it could not check, as for a check out past
-// its bound.
+// pressed on a queued card waited with no limit. A pill pressed while
+// no bound runs for its card starts one at the press; on Home the
+// card's bound now runs from when it begins to wait, and the press
+// keeps that one. Past either, the picker opens naming no episode, the
+// card saying it could not check, as for a check out past its bound.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
