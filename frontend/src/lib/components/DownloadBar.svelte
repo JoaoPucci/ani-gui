@@ -60,7 +60,9 @@
 			<span></span>
 		</span>
 		<span class="dl-bar-label">
-			{#if label?.kind === 'single'}
+			{#if label?.kind === 'video'}
+				<span class="dl-bar-title">{label.title}</span>
+			{:else if label?.kind === 'single'}
 				<span class="dl-bar-title">{label.title}</span>
 				<span class="dl-bar-sep" aria-hidden="true">·</span>
 				<span class="dl-bar-suffix">

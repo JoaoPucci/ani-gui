@@ -205,12 +205,14 @@ function stylesheetOffenders(path: string, text: string, css: string, offset: nu
 /** `!important` motion properties in a component's inline styles. */
 function inlineOffenders(path: string, text: string, ast: SvelteAst): string[] {
 	const offenders: string[] = [];
+	// Where a node sits is counted only for an offender: counting it for
+	// every node walks the file's text once per node.
+	const at = (node: { start: number }) => where(path, lineOf(text, node.start));
 	walk(ast.fragment, (node) => {
-		const at = where(path, lineOf(text, node.start));
 		if (node.type === 'StyleDirective') {
 			const modifiers = (node.modifiers as string[]) ?? [];
 			if (MOTION_PROPERTY.test(node.name as string) && modifiers.includes('important')) {
-				offenders.push(`${at} style:${node.name}|important`);
+				offenders.push(`${at(node)} style:${node.name}|important`);
 			}
 			return;
 		}
@@ -227,7 +229,7 @@ function inlineOffenders(path: string, text: string, ast: SvelteAst): string[] {
 		}
 		decls.walkDecls((decl) => {
 			if (decl.important && MOTION_PROPERTY.test(decl.prop)) {
-				offenders.push(`${at} style="${decl.prop}: ${decl.value} !important"`);
+				offenders.push(`${at(node)} style="${decl.prop}: ${decl.value} !important"`);
 			}
 		});
 	});

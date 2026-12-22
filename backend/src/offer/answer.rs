@@ -177,7 +177,7 @@ pub(crate) async fn kept_verdicts_of(
                 episode: None,
             },
         );
-        match kept_verdict(&show, audio, seated).await {
+        match kept_verdict(&state.cache_pool, &show, audio, seated).await {
             Verdict::NotKnown => {}
             Verdict::No => {
                 answer.cached.insert(id.clone(), false);
@@ -218,8 +218,15 @@ async fn kept_count(
 }
 
 /// The verdict on `show` in `audio` from what the sources `seated`
-/// have kept, with no site asked.
-async fn kept_verdict(show: &Show, audio: Audio, seated: &[Seated]) -> Verdict {
+/// have kept, with no site asked, a yes from a source left with
+/// nothing to play by what plays found missing read as a no, as a
+/// card's check reads it ([`crate::offer::noted::told`]).
+async fn kept_verdict(
+    pool: &crate::cache::SqlitePool,
+    show: &Show,
+    audio: Audio,
+    seated: &[Seated],
+) -> Verdict {
     let cx = Cx {
         class: RequestClass::CardCheck,
         site: SiteAccess::Closed,
@@ -230,7 +237,8 @@ async fn kept_verdict(show: &Show, audio: Audio, seated: &[Seated]) -> Verdict {
         .filter(|seat| seat.source.descriptor().addressing.addresses(&show.query))
     {
         let answer = seat.source.carries(&cx, &show.query, audio).await;
-        said.push(Said::of(&answer, seat.standing == Standing::Usable));
+        let one = Said::of(&answer, seat.standing == Standing::Usable);
+        said.push(crate::offer::noted::told(pool, seat, &show.query, audio, one).await);
     }
     card::verdict(&said)
 }
@@ -242,3 +250,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "answer_kept_test.rs"]
 mod kept_tests;
+
+#[cfg(test)]
+#[path = "answer_noted_test.rs"]
+mod noted_tests;

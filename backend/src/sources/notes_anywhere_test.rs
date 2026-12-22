@@ -82,3 +82,28 @@ fn an_episode_noted_there_is_no_hole() {
     );
     assert!(!not_there_anywhere(&pool, &SCOPE, 2, NOW));
 }
+
+#[test]
+fn the_episodes_still_noted_not_there_up_to_a_reach_are_read_together() {
+    let pool = pool();
+    note_not_there_at(&pool, &SCOPE, "m21", 5, NOW);
+    note_not_there_at(&pool, &SCOPE, "", 2, NOW);
+    note_not_there_at(&pool, &SCOPE, "m21@3", 2, NOW);
+    note_not_there_at(&pool, &SCOPE, "m21", 9, NOW);
+    note_not_there_at(&pool, &SCOPE, "m21", 3, NOW - NOT_THERE_SECS);
+    note_not_there_at(&pool, &SCOPE, "m21", 4, NOW);
+    note_there_at(&pool, &SCOPE, "m21", 4);
+    for other in [
+        ShowScope::new(ORDER[0], "11", Audio::Sub),
+        ShowScope::new(ORDER[0], "21", Audio::Sub),
+        ShowScope::new(ORDER[0], "1", Audio::Dub),
+        ShowScope::new(ORDER[1], "1", Audio::Sub),
+    ] {
+        note_not_there_at(&pool, &other, "m21", 6, NOW);
+    }
+    // In order, each once, none past the reach, none aged out, none
+    // noted there since, and none of another show, audio or source.
+    assert_eq!(not_there_upto(&pool, &SCOPE, 8, NOW), [2, 5]);
+    assert_eq!(not_there_upto(&pool, &SCOPE, 9, NOW), [2, 5, 9]);
+    assert_eq!(not_there_upto(&pool, &SCOPE, 0, NOW), [0_u32; 0]);
+}

@@ -93,3 +93,13 @@ describe('formatDownloadBarLabel', () => {
 		});
 	});
 });
+
+describe('formatDownloadBarLabel — a show of one video', () => {
+	it('names the title alone, with no episode', () => {
+		expect(
+			formatDownloadBarLabel([
+				{ title: 'A Film', episode: '1', rangeTotal: null, currentEp: null, single: true }
+			])
+		).toEqual({ kind: 'video', title: 'A Film' });
+	});
+});

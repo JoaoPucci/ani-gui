@@ -20,7 +20,11 @@ import { describePlayFailure, type OtherAudio } from './error-copy';
  *  with the episode number by the caller. `otherAudio` is what the
  *  availability cache says about the other audio, for the episode
  *  verdict (see `describePlayFailure`). */
-export function describeExternalLaunchFailure(e: unknown, otherAudio: OtherAudio): string {
+export function describeExternalLaunchFailure(
+	e: unknown,
+	otherAudio: OtherAudio,
+	single = false
+): string {
 	const obj = typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : null;
 	if (obj && obj.kind === 'player_spawn_failed' && typeof obj.binary === 'string') {
 		// No program to name: a blank Custom command, which waiting
@@ -32,5 +36,5 @@ export function describeExternalLaunchFailure(e: unknown, otherAudio: OtherAudio
 	// step) reuse the embedded path's copy so the user sees a
 	// polished message instead of a debug-y "External player
 	// failed: <kind>".
-	return describePlayFailure(e, { otherAudio });
+	return describePlayFailure(e, { otherAudio, single });
 }

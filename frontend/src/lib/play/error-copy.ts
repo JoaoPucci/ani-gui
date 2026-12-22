@@ -46,6 +46,9 @@ function classifierText(e: unknown): string {
 
 export { describeError } from './describe-error';
 import { describeError } from './describe-error';
+import { episodeUnavailableCopy } from './unavailable-copy';
+
+export { episodeUnavailableCopy } from './unavailable-copy';
 
 export { describeRateLimit, describeSourceAnswer, describeSourceDown } from './source-answer';
 import { describeRateLimit, describeSourceAnswer, describeSourceDown } from './source-answer';
@@ -68,6 +71,10 @@ export interface PlayFailureContext {
 	otherAudio: OtherAudio;
 	/** The surface's own catalogue-miss phrasing, if it has one. */
 	noResults?: () => string;
+	/** The show is one video (`$lib/detail/play-label` `isSingleVideo`):
+	 *  the copy then names no episode. Absent, the copy for a show of
+	 *  episodes. */
+	single?: boolean;
 }
 
 /** Whether a play failure is the episode verdict: the show was
@@ -91,7 +98,9 @@ export function isEpisodeUnavailable(e: unknown): boolean {
  *  cannot be played right now (the key's own sentence, read before
  *  the episode verdict, so neither the episode nor the other audio is
  *  named); no_dub → every file served as the dub was the original
- *  audio (the key's own sentence, by the kind alone);
+ *  audio (the key's own sentence, by the kind alone); for a show of
+ *  one video (`ctx.single`) these two and the episode verdict name no
+ *  episode;
  *  episode_unavailable → the show is there and this episode is not,
  *  suggesting the other audio only when `ctx.otherAudio` is true;
  *  stream_server_failed → the show is there and its video server
@@ -104,7 +113,7 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 	if (rateLimited !== null) return rateLimited;
 	const sourceDown = describeSourceDown(e);
 	if (sourceDown !== null) return sourceDown;
-	const answered = describeSourceAnswer(e);
+	const answered = describeSourceAnswer(e, ctx.single === true);
 	if (answered !== null) return answered;
 	if (isUnreadableAnswer(e)) {
 		// The source answered, and this version could not read what it
@@ -124,15 +133,16 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// The episode is there, in the original audio, and has no dub:
 		// the key's own sentence says so and points at the subtitles,
 		// the same on every surface. Neither a retry nor the missing-
-		// episode copy fits.
-		return describeError(e);
+		// episode copy fits. A show of one video is not called an
+		// episode.
+		return describeError(e, { single: ctx.single });
 	}
 	const raw = classifierText(e);
 	// Before the episode verdict, whose text it does not contain: the
 	// episode may be there, so neither the episode nor the other audio
 	// is named.
 	if (raw.includes('not_playable_now')) {
-		return describeError(e);
+		return describeError(e, { single: ctx.single });
 	}
 	if (isEpisodeUnavailable(e)) {
 		// The show is in the catalogue; this episode has no stream in
@@ -142,9 +152,7 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// suggested only when the cache vouches for it: sent to an
 		// audio known to have nothing, the user finds Play hidden
 		// there with no reason given, and an unknown is no better.
-		return ctx.otherAudio === true
-			? m.play_play_failure_episode_unavailable_try_other_audio()
-			: m.play_play_failure_episode_unavailable();
+		return episodeUnavailableCopy(ctx.otherAudio, ctx.single === true);
 	}
 	if (raw.includes('stream_server_failed')) {
 		// The show is in the catalogue and its stream server did not
@@ -152,15 +160,20 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// nothing playable — past searches that answered. The key's own
 		// sentence names the source's video server and the episode,
 		// which is what every surface should say, so no play-surface
-		// variant; and it must be read before the broader branches
-		// below, whose kinds this one stands for.
-		return describeError(e);
+		// variant (a show of one video reads the key's sentence that
+		// names no episode); and it must be read before the broader
+		// branches below, whose kinds this one stands for.
+		return describeError(e, { single: ctx.single });
 	}
 	if (raw.includes('no_results')) {
 		// The one deliberate per-surface difference: the detail page
 		// phrases a catalogue miss definitively (it also gates the
 		// Play CTA proactively); every other surface keeps the hedge.
-		return (ctx.noResults ?? m.play_play_failure_no_results)();
+		// A show of one video reads the hedge that names no episode.
+		if (ctx.noResults) return ctx.noResults();
+		return ctx.single === true
+			? m.play_play_failure_no_results_single()
+			: m.play_play_failure_no_results();
 	}
 	if (raw.includes('scraper')) {
 		return m.play_play_failure_scraper();
@@ -171,5 +184,5 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 	if (raw.includes('network') || raw.includes('gate_refused')) {
 		return m.play_play_failure_network();
 	}
-	return m.play_play_failure_generic();
+	return ctx.single === true ? m.play_play_failure_generic_single() : m.play_play_failure_generic();
 }

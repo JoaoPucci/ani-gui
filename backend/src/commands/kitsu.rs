@@ -1110,12 +1110,14 @@ pub(crate) fn warm_anime_detail_cache(state: &AppState, detail: &KitsuAnimeRef) 
         .flatten();
     let cache = || {
         if let Some(body) = &body {
-            let _ = meta_cache_put(
-                &state.cache_pool,
-                &anime_detail_key(&detail.id),
-                body,
-                anime_detail_ttl(detail.status.as_deref()),
-            );
+            crate::sources::notes::writing_hold(&state.cache_pool, &detail.id, || {
+                let _ = meta_cache_put(
+                    &state.cache_pool,
+                    &anime_detail_key(&detail.id),
+                    body,
+                    anime_detail_ttl(detail.status.as_deref()),
+                );
+            });
         }
     };
     let _ = super::kitsu_gone::served_now_then(state, &detail.id, cache, |_| {});
@@ -1406,7 +1408,9 @@ async fn anime_detail_fetch(
     super::kitsu_gone::publish_served(state, id, fetched, || {
         if let Some(body) = body.as_ref().filter(|_| held.is_none() && !unasked) {
             let ttl = anime_detail_ttl(detail.status.as_deref());
-            let _ = meta_cache_put(&state.cache_pool, key, body, ttl);
+            crate::sources::notes::writing_hold(&state.cache_pool, id, || {
+                let _ = meta_cache_put(&state.cache_pool, key, body, ttl);
+            });
         }
     })?;
     if let Some(body) = &body {

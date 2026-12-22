@@ -36,6 +36,13 @@ impl Walk<'_, '_> {
         }
         self.unnoted[i] = copy == CopyServed::Other;
         if let Some(spot) = self.spot(i) {
+            // Served, the source has the episode: a "not there" it
+            // noted goes, so a show found finished since does not hold
+            // back what it just played. Another copy says nothing of
+            // the numbered one's.
+            if copy != CopyServed::Other {
+                notes::note_there_spot(self.pool, &spot);
+            }
             let languages = served
                 .subtitle_languages()
                 .into_iter()

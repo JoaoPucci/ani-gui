@@ -42,9 +42,10 @@ export function dubSlipDrawn(slip: DubSlip, guessSlipOpen: boolean, fullscreen: 
 /** What the slip says to assistive tech as it stands: its sentence,
  *  with what its button does while it looks. Said from a region that
  *  is there before the slip is, since a slip created with its words in
- *  it is not reliably announced. Empty while hidden. */
-export function dubSlipSaid(slip: DubSlip): string {
-	const copy = dubSlipCopy(slip);
+ *  it is not reliably announced. Empty while hidden. A show of one
+ *  video (`single`) is not called an episode. */
+export function dubSlipSaid(slip: DubSlip, single = false): string {
+	const copy = dubSlipCopy(slip, single);
 	if (copy === null) return '';
 	return copy.busy && copy.action !== null ? `${copy.text} ${copy.action}` : copy.text;
 }

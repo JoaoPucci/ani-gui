@@ -41,6 +41,8 @@ use crate::sources::{
 mod has;
 #[path = "source_play.rs"]
 mod play;
+#[path = "source_reask.rs"]
+mod reask;
 #[path = "source_survey.rs"]
 mod survey;
 #[cfg(test)]

@@ -121,8 +121,8 @@
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
-	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
-	import { failedSwitchShows } from '$lib/play/no-dub';
+	import { heldTooltip, stillHeldNotice, unairedNotice } from '$lib/detail/held-copy';
+	import { dubNoneCopy, failedSwitchShows } from '$lib/play/no-dub';
 	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
@@ -505,7 +505,12 @@
 		tellStillGated: () =>
 			toastStore.push({
 				kind: 'info',
-				message: stillHeldNotice(sourcesOn, episode, joinStartingAt(episode, offered)?.last)
+				message: stillHeldNotice(
+					sourcesOn,
+					episode,
+					joinStartingAt(episode, offered)?.last,
+					singleVideo
+				)
 			}),
 		writeBack: applyCapGateRefresh
 	});
@@ -1884,7 +1889,7 @@
 				describePlayFailureFromCache(
 					e,
 					{ kitsuId, mode, episode },
-					{ noResults: m.detail_error_play_no_results }
+					{ noResults: m.detail_error_play_no_results, single: singleVideo }
 				),
 			() => wordFailure(e)
 		);
@@ -1892,7 +1897,11 @@
 	/** The same copy without the other audio's answer, for a play that
 	 *  threw before its failure was worded. */
 	function wordFailure(e: unknown): string {
-		return playFailureCopy(e, { otherAudio: null, noResults: m.detail_error_play_no_results });
+		return playFailureCopy(e, {
+			otherAudio: null,
+			noResults: m.detail_error_play_no_results,
+			single: singleVideo
+		});
 	}
 
 	// The watch-order strip, its place in the masthead eyebrow, and what
@@ -2744,7 +2753,7 @@
 									style:--btn-glow="var(--accent)"
 									onclick={onPlay}
 									disabled={actionBusy || resumeWaiting || playUnaired || airingIsPending}
-									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
+									title={playUnaired ? unairedNotice(singleVideo) : undefined}
 									aria-busy={playBusy ? 'true' : undefined}
 								>
 									<span aria-hidden="true">▸</span>
@@ -2780,7 +2789,7 @@
 									bind:this={downloadButton}
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
-									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
+									title={playUnaired ? unairedNotice(singleVideo) : undefined}
 								>
 									<span aria-hidden="true">↓</span>
 									<span>{m.detail_download_button()}</span>
@@ -3424,8 +3433,8 @@
 {#if noDubOffer}
 	<!-- Not a failure: what is so, and the one way on. -->
 	<ErrorOverlay
-		headline={m.play_dub_none_headline()}
-		body={m.play_dub_none_body()}
+		headline={dubNoneCopy(singleVideo).headline}
+		body={dubNoneCopy(singleVideo).body}
 		onDismiss={() => (noDubOffer = null)}
 		pickLabel={m.play_dub_none_watch_subbed()}
 		onPick={() => {
@@ -3439,6 +3448,7 @@
 <DownloadConfirm
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
+	single={singleVideo}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadLast}
 	showThisEpisode={false}

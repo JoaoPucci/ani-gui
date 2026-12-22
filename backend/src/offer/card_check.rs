@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::{verdict, Said, Verdict};
 use crate::app::AppState;
+use crate::cache::SqlitePool;
 use crate::commands::availability::AvailabilityArgs;
 use crate::foundation::witness::Witness;
 use crate::foundation::{placing, Ask, Show};
@@ -24,7 +25,7 @@ pub async fn check(state: &Arc<AppState>, on: SourcesOn, args: &AvailabilityArgs
     crate::meta::anilist_gate::in_background(async {
         let seated = standing::seated_for_cards(state, on);
         let show = placed(state, on, args).await;
-        let (verdict, heard) = heard(&show.query, audio_of(args), &seated).await;
+        let (verdict, heard) = heard(&state.cache_pool, &show.query, audio_of(args), &seated).await;
         for (id, said) in heard {
             crate::sources::verdicts::count_card(&state.cache_pool, id, card_of(said));
         }
@@ -83,18 +84,33 @@ fn handed(mut show: Show, args: &AvailabilityArgs) -> Show {
     show
 }
 
-/// [`heard`]'s verdict alone.
+/// [`heard`]'s verdict alone, over a cache with no notes in it.
 #[cfg(test)]
 pub(crate) async fn traverse(show: &ShowQuery, audio: Audio, seated: &[Seated]) -> Verdict {
-    heard(show, audio, seated).await.0
+    let pool = crate::cache::open_in_memory().expect("in-memory cache");
+    traverse_in(&pool, show, audio, seated).await
+}
+
+/// [`heard`]'s verdict alone, reading the notes in `pool`.
+#[cfg(test)]
+pub(crate) async fn traverse_in(
+    pool: &SqlitePool,
+    show: &ShowQuery,
+    audio: Audio,
+    seated: &[Seated],
+) -> Verdict {
+    heard(pool, show, audio, seated).await.0
 }
 
 /// The verdict on `show` in `audio` from the sources `seated`, asked
 /// in their order: a source that can be asked is asked, answering
 /// from what it kept where that settles it; one that cannot is read
-/// for what it kept. The first yes ends it. With the verdict,
-/// what each source asked told the card.
+/// for what it kept. The first yes ends it, but for one from a source
+/// left with nothing to play by what plays found missing, read from
+/// `pool` ([`crate::offer::noted::told`]), which is a no. With the
+/// verdict, what each source asked told the card, as it said it.
 async fn heard(
+    pool: &SqlitePool,
     show: &ShowQuery,
     audio: Audio,
     seated: &[Seated],
@@ -116,8 +132,9 @@ async fn heard(
         };
         let answer = seat.source.carries(&cx, show, audio).await;
         let one = Said::of(&answer, usable);
-        said.push(one);
         heard.push((seat.source.descriptor().id, one));
+        let one = crate::offer::noted::told(pool, seat, show, audio, one).await;
+        said.push(one);
         if one == Said::Yes {
             break;
         }
@@ -138,3 +155,7 @@ const fn card_of(said: Said) -> crate::sources::verdicts::Card {
 #[cfg(test)]
 #[path = "card_check_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "card_noted_test.rs"]
+mod noted_tests;

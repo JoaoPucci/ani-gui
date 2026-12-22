@@ -133,6 +133,10 @@ async fn run_on(
     install: sample::Install<'_>,
 ) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
     let now = crate::sources::facts::now();
+    // A show not known to have finished is asked again whatever was
+    // noted of the episode: a site can list one just aired before its
+    // stream works.
+    let held = notes::holds_for(pool, asked.show);
     let views: Vec<View> = seats
         .iter()
         .map(|seat| View {
@@ -143,7 +147,7 @@ async fn run_on(
                 .ask
                 .number()
                 .and_then(|n| seat.source.spot(asked.show, asked.ask.audio, n))
-                .map(|spot| notes::read(pool, &spot))
+                .map(|spot| notes::read_held(pool, &spot, held))
                 .unwrap_or_default(),
         })
         .collect();

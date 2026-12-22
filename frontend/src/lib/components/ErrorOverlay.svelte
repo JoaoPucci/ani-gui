@@ -37,8 +37,9 @@
 		/** Short eyebrow line — `Couldn't play episode N` style. */
 		headline: string;
 		/** Full sentence the user reads. Should suggest what to try
-		 *  next ("try again in a few minutes", "check connection"). */
-		body: string;
+		 *  next ("try again in a few minutes", "check connection").
+		 *  `null` for a notice whose headline says it all. */
+		body: string | null;
 		/** Override the default dismiss label. Useful if a future
 		 *  variant wants "Try external player" or similar. When
 		 *  omitted, falls back to the localized `errors.dismiss_default_label`. */
@@ -93,14 +94,16 @@
 	role="alertdialog"
 	aria-modal="true"
 	aria-labelledby="{uid}-headline"
-	aria-describedby="{uid}-body"
+	aria-describedby={body === null ? undefined : `${uid}-body`}
 	tabindex="-1"
 	onclick={onBackdropClick}
 	use:modal={{ onEscape: () => onDismiss() }}
 >
 	<div class="card" role="document">
 		<p id="{uid}-headline" class="headline">{headline}</p>
-		<p id="{uid}-body" class="body">{body}</p>
+		{#if body !== null}
+			<p id="{uid}-body" class="body">{body}</p>
+		{/if}
 		<div class="actions">
 			{#if hasAction}
 				<!-- External URL — `resolve()` is for SvelteKit route

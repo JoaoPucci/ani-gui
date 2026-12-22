@@ -21,16 +21,19 @@
 	import { tick, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { slide } from '$lib/motion/transitions';
-	import { dubSlipCopy, type DubSlip } from '$lib/play/dub-caught';
+	import { dubSlipAria, dubSlipCopy, type DubSlip } from '$lib/play/dub-caught';
 	import { DubSlipKeeper, focusFollows } from '$lib/play/dub-slip-keeper';
 
 	let {
 		slip,
 		waiting = false,
+		single = false,
 		onlook,
 		onhide
 	}: {
 		slip: Exclude<DubSlip, 'hidden'>;
+		/** The show is one video: the slip names no episode. */
+		single?: boolean;
 		/** Another action holds the page (a switch to another episode):
 		 *  the look waits with the rest. */
 		waiting?: boolean;
@@ -39,7 +42,7 @@
 		onhide: () => void;
 	} = $props();
 
-	const copy = $derived(dubSlipCopy(slip));
+	const copy = $derived(dubSlipCopy(slip, single));
 	const looking = $derived(slip === 'looking');
 
 	let slipEl = $state<HTMLElement | null>(null);
@@ -64,7 +67,7 @@
 
 <aside
 	class="dub-slip"
-	aria-label={m.play_dub_slip_aria()}
+	aria-label={dubSlipAria(single)}
 	data-testid="dub-slip"
 	data-state={slip}
 	bind:this={slipEl}

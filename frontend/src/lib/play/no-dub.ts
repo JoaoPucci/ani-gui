@@ -19,7 +19,18 @@
  * and any failure is the failure overlay, as released.
  */
 
+import { m } from '$lib/paraglide/messages';
 import { isNoDub } from './failure-kind';
+
+/** What the no-dub notice says: its headline, and its body, which
+ *  says the dub stays on for later episodes. A show of one video
+ *  (`single`) has no later episode, so its notice is the headline
+ *  alone, naming no episode. */
+export function dubNoneCopy(single: boolean): { headline: string; body: string | null } {
+	return single
+		? { headline: m.play_dub_none_headline_single(), body: null }
+		: { headline: m.play_dub_none_headline(), body: m.play_dub_none_body() };
+}
 
 /** Who asked for a switch, and in which audio. */
 export interface SwitchAsked {

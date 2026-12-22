@@ -18,6 +18,7 @@
 	"ep_unaired_recheck_tooltip": "Not aired yet. Click to check the schedule again.",
 	"ep_unaired_still": "Still hasn't aired. The schedule is up to date.",
 	"ep_unaired_tooltip": "This episode hasn't aired yet.",
+	"ep_unaired_tooltip_single": "This title hasn't come out yet.",
 	"episode_frame_num_key": "ep",
 	"episode_length_suffix": "{minutes}m",
 	"episode_placeholder_meta": "—",
@@ -183,5 +184,6 @@
 	"ep_held_tooltip": "Can't be played right now. Click to check again.",
 	"ep_held_still": "Episode {episode} still can't be played. Try again later.",
 	"ep_held_still_range": "Episodes {range} still can't be played. Try again later.",
+	"ep_held_still_single": "This title still can't be played. Try again later.",
 	"ep_joined_tooltip": "Episodes {range} in one video"
 }
