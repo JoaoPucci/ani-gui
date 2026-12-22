@@ -99,9 +99,13 @@ export function withSearchOrigin(
 }
 
 /** Where the trail's chevron walks "up" one level: the second-to-last
- *  segment. When there's only one segment (the current page), home, as
- *  a safe default. */
+ *  segment, the one above the page the trail ends on. A trail that ends
+ *  on a link names no current page (the player's for a film ends at
+ *  the show), so up is that link. When there's only one segment (the
+ *  current page), home, as a safe default. */
 export function upFrom(segments: BreadcrumbSegment[]): string {
+	const last = segments.at(-1);
+	if (last?.href !== undefined) return last.href;
 	return segments.length >= 2 ? (segments[segments.length - 2].href ?? '/') : '/';
 }
 

@@ -4,7 +4,8 @@
   contributes its own segments after data loads. The leading chevron
   preserves the back-affordance affordance the standalone BackButton
   used to provide; clicking it takes the user one hop up the trail
-  (the second-to-last segment, if any).
+  (the second-to-last segment, or the last when the trail ends on a
+  link; $lib/breadcrumb upFrom).
 
   Visual: pill-shaped container, chevron + segments separated by a
   middot (·) for compact spacing. Last segment is plain text in
