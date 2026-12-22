@@ -43,8 +43,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use super::{
-    Audio, Ceiling, Cx, Descriptor, Embeds, EpisodeAsk, Served, ShowQuery, SiteAccess, Source,
-    SourceError, Survey,
+    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Served, ShowQuery, SiteAccess, Source, SourceError,
+    Survey,
 };
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
@@ -128,8 +128,14 @@ impl Source for ListingSource {
     }
 
     /// What its memory names, when it remembers anything.
-    async fn embeds(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Option<Embeds> {
-        self.memory.as_ref()?.embeds(cx, show, audio).await
+    async fn embeds(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<Vec<String>> {
+        self.memory.as_ref()?.embeds(cx, show, audio, episode).await
     }
 
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {

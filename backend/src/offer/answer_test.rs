@@ -72,8 +72,9 @@ pub(crate) struct Fake {
     pub(crate) shown: Mutex<Option<ShowQuery>>,
     /// Held shut while a test wants the site's answer to stay out.
     gate: tokio::sync::Semaphore,
-    /// The pages its rows name for an episode, when it names any.
-    embeds: Mutex<Option<crate::sources::Embeds>>,
+    /// The pages its rows name for an episode, and that episode, when
+    /// it names any.
+    embeds: Mutex<Option<(u32, Vec<String>)>>,
     /// How its site stood each time it was asked for those pages.
     embedded: Mutex<Vec<SiteAccess>>,
 }
@@ -129,10 +130,10 @@ impl Fake {
 
     /// Naming `pages` for `episode`, in whatever audio it is asked.
     pub(crate) fn embedding(self: Arc<Self>, episode: u32, pages: &[&str]) -> Arc<Self> {
-        *self.embeds.lock().expect("embeds") = Some(crate::sources::Embeds {
+        *self.embeds.lock().expect("embeds") = Some((
             episode,
-            pages: pages.iter().map(|page| (*page).to_string()).collect(),
-        });
+            pages.iter().map(|page| (*page).to_string()).collect(),
+        ));
         self
     }
 
@@ -206,9 +207,15 @@ impl Source for Fake {
         cx: &Cx,
         _show: &ShowQuery,
         _audio: Audio,
-    ) -> Option<crate::sources::Embeds> {
+        episode: u32,
+    ) -> Option<Vec<String>> {
         self.embedded.lock().expect("embedded").push(cx.site);
-        self.embeds.lock().expect("embeds").clone()
+        self.embeds
+            .lock()
+            .expect("embeds")
+            .clone()
+            .filter(|(named, _)| *named == episode)
+            .map(|(_, pages)| pages)
     }
 }
 
