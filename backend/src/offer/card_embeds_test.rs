@@ -94,3 +94,34 @@ async fn a_yes_from_a_site_asked_by_number_leaves_hianime_unasked() {
     assert_eq!(verdict(&finished(), &fakes).await, Verdict::Yes);
     assert_eq!(fakes[2].embedded(), []);
 }
+
+/// The whole check, with hianime's check walking its recorded listing
+/// and megaplay and zokoanime stood in, holding another entry: the rows
+/// the walk sampled for the film are read, and nothing more is asked.
+#[tokio::test]
+async fn the_film_is_a_no_from_the_rows_hianime_s_own_check_sampled() {
+    use crate::offer::embeds_fixture::{pokemon_site, POKEMON_EPISODE_ID};
+    use crate::provider_set::ProviderSet;
+    use crate::scraper::provider::ProviderId;
+    use crate::scraper::table_provider::Asked;
+    use crate::sources::by_number::testing::StoodIn;
+    use crate::sources::registry::ORDER;
+    let table = pokemon_site(true.into(), true);
+    let elsewhere = || Arc::new(StoodIn::holding(1, [1]));
+    let providers = ProviderSet::listing(vec![ProviderId::Hianime])
+        .with_stub(Arc::clone(&table))
+        .with_site(ORDER[0], elsewhere())
+        .with_site(ORDER[1], elsewhere())
+        .with_card_pacing(std::time::Duration::ZERO, std::time::Duration::from_secs(5));
+    let state = crate::offer::testing::state_providing(
+        NOWHERE,
+        crate::offer::mode::decided(true),
+        providers,
+    );
+    let on = crate::offer::mode::on_in(&state).await;
+    let seated = standing::seated_for_cards(&state, on);
+    let got = traverse_in(&state.cache_pool, &finished(), Audio::Sub, &seated).await;
+    assert_eq!(got, Verdict::No);
+    let rows_read = table.count(|asked| matches!(asked, Asked::Mode(POKEMON_EPISODE_ID, _)));
+    assert_eq!(rows_read, 1, "the walk's own mode question read the rows");
+}
