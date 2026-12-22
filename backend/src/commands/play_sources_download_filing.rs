@@ -56,8 +56,8 @@ impl<'a> Filing<'a> {
     /// `title`. A name found is kept, and asked first from then on.
     ///
     /// # Errors
-    /// [`crate::error::AniError::Io`] when the history cannot be read:
-    /// where a released version filed the show is not known.
+    /// None: a history out of reach is filed as no history
+    /// ([`filing_names`]).
     pub(super) fn place(
         &mut self,
         filed: Option<&ListedRow>,
@@ -200,11 +200,20 @@ fn filed_place(
 /// naming the entry. Only names tied to the entry: a title of Kitsu's
 /// can be another show's name, and its folder that show's.
 ///
+/// A history out of reach names no released title: the download goes
+/// ahead as for a show with no history, and the log says why.
+///
 /// # Errors
-/// As [`released_titles`].
+/// None: the shape the next change drops.
 fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> crate::error::Result<Vec<String>> {
     let mut names: Vec<String> = kept_name(state, kitsu, chosen).into_iter().collect();
-    names.extend(released_titles(state, kitsu)?);
+    match released_titles(state, kitsu) {
+        Ok(titles) => names.extend(titles),
+        Err(error) => tracing::warn!(
+            %error,
+            "download filing: the history could not be read, filed as for a show with no history"
+        ),
+    }
     Ok(names)
 }
 
