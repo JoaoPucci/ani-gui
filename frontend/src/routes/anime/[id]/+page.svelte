@@ -1389,7 +1389,8 @@
 	let resumeWaiting = $state(false);
 	/** Play and the tiles, pressed before the settings are in, on a show
 	 *  with no Sub or Dub of its own: they play in the Settings default,
-	 *  so they wait for it ($lib/play/settings-press). */
+	 *  so they wait for it ($lib/play/settings-press). Change, which
+	 *  names the episode Play names, waits the same way. */
 	const settingsPress = createSettingsPress({
 		busy: () => actionBusy || resumeWaiting,
 		hold: (busy) => (resumeWaiting = busy),

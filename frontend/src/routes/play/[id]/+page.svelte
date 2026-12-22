@@ -596,7 +596,8 @@
 	/** What plays another episode or fetches this one again, started
 	 *  before the settings are in, on a show with no Sub or Dub of its
 	 *  own: it plays in the Settings default, so it waits for it
-	 *  ($lib/play/settings-press). */
+	 *  ($lib/play/settings-press). Previous and Next, whose question
+	 *  names that audio, and the handoffs wait the same way. */
 	const settingsPress = createSettingsPress({
 		busy: () => switchBusy,
 		hold: (busy) => {
