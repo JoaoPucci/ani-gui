@@ -230,8 +230,8 @@ pub struct ResolvedStream {
 /// read from no page the walk of the embed hosts read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadFrom {
-    /// The listing's name for the server whose page it was (`HD-1` in
-    /// hianime's), when a listing named one.
+    /// The listing's name for the server whose page it was (`HD-1`),
+    /// when a listing named one.
     pub server: Option<String>,
     /// The host that served the page, after redirects.
     pub host: Option<String>,

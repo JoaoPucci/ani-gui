@@ -1518,18 +1518,21 @@ async fn a_row_as_long_as_the_track_cap_is_not_replayed() {
 #[tokio::test]
 async fn a_replays_session_names_the_origin_its_row_kept() {
     let origin = crate::commands::play_origin::PlayOrigin {
-        site: "hianime".into(),
+        site: "site-a".into(),
         server: Some("HD-1".into()),
-        host: Some("zokoanime.video".into()),
+        host: Some("host-b.example".into()),
     };
     for kept in [Some(origin), None] {
-        let td = tempfile::tempdir().expect("td");
-        let state = state_in(&td);
-        let args = cached_args();
-        let _cdn = row_redirecting_elsewhere(&state, &args, "hianime:the-show-77").await;
+        let server = MockServer::start().await;
+        let state = state_with_proxy_origin();
         let cached = CachedResolution {
             origin: kept.clone(),
-            ..row_of(&state, &args).expect("seeded")
+            ..row_with_track(
+                &server,
+                ResponseTemplate::new(200)
+                    .set_body_bytes(b"WEBVTT\n\n00:00.000 --> 00:01.000\nhi\n".to_vec()),
+            )
+            .await
         };
         let resp = try_serve_cached(&state, &cached, Default::default())
             .await

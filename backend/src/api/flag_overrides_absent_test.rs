@@ -48,7 +48,7 @@ async fn there_is_no_play_source_route() {
         subtitles: Vec::new(),
         audio: None,
         origin: Some(crate::commands::play_origin::PlayOrigin {
-            site: "megaplay".into(),
+            site: "site-a".into(),
             server: None,
             host: None,
         }),

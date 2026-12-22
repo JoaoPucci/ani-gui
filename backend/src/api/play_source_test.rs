@@ -54,9 +54,9 @@ async fn a_session_names_the_site_server_and_host_its_stream_came_from_and_its_a
         &state,
         "dub",
         Some(PlayOrigin {
-            site: "hianime".into(),
+            site: "site-a".into(),
             server: Some("HD-1".into()),
-            host: Some("zokoanime.video".into()),
+            host: Some("host-b.example".into()),
         }),
     );
     let (status, body) = get(&state, &format!("/api/play/source?session={id}")).await;
@@ -64,7 +64,7 @@ async fn a_session_names_the_site_server_and_host_its_stream_came_from_and_its_a
     assert_eq!(
         body,
         json!({
-            "origin": { "site": "hianime", "server": "HD-1", "host": "zokoanime.video" },
+            "origin": { "site": "site-a", "server": "HD-1", "host": "host-b.example" },
             "audio": "dub"
         })
     );
@@ -73,7 +73,7 @@ async fn a_session_names_the_site_server_and_host_its_stream_came_from_and_its_a
         &state,
         "sub",
         Some(PlayOrigin {
-            site: "megaplay".into(),
+            site: "site-c".into(),
             server: None,
             host: None,
         }),
@@ -82,7 +82,7 @@ async fn a_session_names_the_site_server_and_host_its_stream_came_from_and_its_a
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        json!({ "origin": { "site": "megaplay" }, "audio": "sub" })
+        json!({ "origin": { "site": "site-c" }, "audio": "sub" })
     );
 }
 

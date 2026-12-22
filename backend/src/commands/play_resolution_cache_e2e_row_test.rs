@@ -118,15 +118,13 @@ fn a_row_seeded_by_the_fixture_insert_is_read_and_replayable() {
     assert_eq!(cached.played.as_deref(), Some("6"));
     assert_eq!(cached.subtitles.len(), 1);
     // Where the row's stream came from, which a debug build's player
-    // names (electron/e2e/player-source-label.spec.ts).
-    assert_eq!(
-        cached.origin,
-        Some(crate::commands::play_origin::PlayOrigin {
-            site: "hianime".into(),
-            server: Some("HD-1".into()),
-            host: Some("zokoanime.video".into()),
-        })
-    );
+    // names (electron/e2e/player-source-label.spec.ts): the fixture's
+    // site, server and host, each read back.
+    let origin = cached.origin.as_ref().expect("the row names an origin");
+    let named = &f["row"]["origin"];
+    assert_eq!(origin.site, text(named, "site"));
+    assert_eq!(origin.server.as_deref(), Some(text(named, "server")));
+    assert_eq!(origin.host.as_deref(), Some(text(named, "host")));
     assert_eq!(
         crate::commands::play_cache::cached_row_provider(&cached),
         Some(crate::scraper::provider::ProviderId::Hianime)

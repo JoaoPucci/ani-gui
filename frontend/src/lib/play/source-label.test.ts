@@ -17,27 +17,27 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
-const hianime: PlaySource = {
-	origin: { site: 'hianime', server: 'HD-1', host: 'zokoanime.video' },
+const listed: PlaySource = {
+	origin: { site: 'site-a', server: 'HD-1', host: 'host-b.example' },
 	audio: 'sub'
 };
-const megaplay: PlaySource = { origin: { site: 'megaplay' }, audio: 'dub' };
+const byNumber: PlaySource = { origin: { site: 'site-c' }, audio: 'dub' };
 
 describe('sourceLabel', () => {
 	it('names the site, the server, the host of another site and the audio', () => {
-		expect(sourceLabel(hianime, false)).toBe('source: hianime HD-1 · via zokoanime.video · sub');
-		expect(sourceLabel(megaplay, false)).toBe('source: megaplay · dub');
+		expect(sourceLabel(listed, false)).toBe('source: site-a HD-1 · via host-b.example · sub');
+		expect(sourceLabel(byNumber, false)).toBe('source: site-c · dub');
 		expect(
-			sourceLabel({ origin: { site: 'zokoanime', host: 'megaplay.buzz' }, audio: 'sub' }, false)
-		).toBe('source: zokoanime · via megaplay.buzz · sub');
+			sourceLabel({ origin: { site: 'site-b', host: 'host-d.example' }, audio: 'sub' }, false)
+		).toBe('source: site-b · via host-d.example · sub');
 	});
 
 	it('says when the episode plays subtitled for want of a dub', () => {
-		expect(sourceLabel(hianime, true)).toBe(
-			'source: hianime HD-1 · via zokoanime.video · sub (no dub)'
+		expect(sourceLabel(listed, true)).toBe(
+			'source: site-a HD-1 · via host-b.example · sub (no dub)'
 		);
 		// A dub that plays is the dub, whatever the address says.
-		expect(sourceLabel(megaplay, true)).toBe('source: megaplay · dub');
+		expect(sourceLabel(byNumber, true)).toBe('source: site-c · dub');
 	});
 
 	it('says so when the play could not tell where its stream came from', () => {
@@ -72,13 +72,13 @@ describe('sourceLabel', () => {
 
 describe('isPlaySource', () => {
 	it('takes the answer the route sends and nothing else', () => {
-		expect(isPlaySource(hianime)).toBe(true);
-		expect(isPlaySource(megaplay)).toBe(true);
+		expect(isPlaySource(listed)).toBe(true);
+		expect(isPlaySource(byNumber)).toBe(true);
 		expect(isPlaySource({ origin: null, audio: null })).toBe(true);
 		expect(isPlaySource(null)).toBe(false);
 		expect(isPlaySource({ audio: 'sub' })).toBe(false);
 		expect(isPlaySource({ origin: { server: 'HD-1' }, audio: 'sub' })).toBe(false);
-		expect(isPlaySource({ origin: { site: 'megaplay' }, audio: 'both' })).toBe(false);
+		expect(isPlaySource({ origin: { site: 'site-c' }, audio: 'both' })).toBe(false);
 	});
 });
 
@@ -90,24 +90,24 @@ describe('SourceLabel', () => {
 		const label = new SourceLabel(() => answer.promise);
 		label.follow('s1');
 		expect(label.textFor('s1', now)).toBeNull();
-		answer.resolve(hianime);
+		answer.resolve(listed);
 		await vi.waitFor(() =>
-			expect(label.textFor('s1', now)).toBe('source: hianime HD-1 · via zokoanime.video · sub')
+			expect(label.textFor('s1', now)).toBe('source: site-a HD-1 · via host-b.example · sub')
 		);
 		expect(label.textFor('s1', { busy: false, subbed: true })).toBe(
-			'source: hianime HD-1 · via zokoanime.video · sub (no dub)'
+			'source: site-a HD-1 · via host-b.example · sub (no dub)'
 		);
 	});
 
 	it('says nothing while another play is on its way', async () => {
-		const label = new SourceLabel(async () => hianime);
+		const label = new SourceLabel(async () => listed);
 		label.follow('s1');
 		await vi.waitFor(() => expect(label.textFor('s1', now)).not.toBeNull());
 		expect(label.textFor('s1', { busy: true, subbed: false })).toBeNull();
 	});
 
 	it('asks once per session, and says nothing of a session it does not follow', async () => {
-		const read = vi.fn(async () => hianime);
+		const read = vi.fn(async () => listed);
 		const label = new SourceLabel(read);
 		label.follow('s1');
 		label.follow('s1');
@@ -124,13 +124,13 @@ describe('SourceLabel', () => {
 		const label = new SourceLabel(read);
 		label.follow('s1');
 		label.follow('s2');
-		first.resolve(hianime);
+		first.resolve(listed);
 		await first.promise;
 		await Promise.resolve();
 		expect(label.textFor('s1', now)).toBeNull();
 		expect(label.textFor('s2', now)).toBeNull();
-		second.resolve(megaplay);
-		await vi.waitFor(() => expect(label.textFor('s2', now)).toBe('source: megaplay · dub'));
+		second.resolve(byNumber);
+		await vi.waitFor(() => expect(label.textFor('s2', now)).toBe('source: site-c · dub'));
 		// Back on the first: read again, nothing until it answers.
 		const again = deferred<PlaySource>();
 		read.mockImplementation(() => again.promise);
@@ -150,7 +150,7 @@ describe('SourceLabel', () => {
 	});
 
 	it('asks nothing for a page with no session', () => {
-		const read = vi.fn(async () => hianime);
+		const read = vi.fn(async () => listed);
 		const label = new SourceLabel(read);
 		label.follow('');
 		expect(read).not.toHaveBeenCalled();

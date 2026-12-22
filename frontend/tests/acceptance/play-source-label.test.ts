@@ -208,27 +208,27 @@ async function open(episode: number, session: string, query: Record<string, stri
 	return video;
 }
 
-const HIANIME: PlaySource = {
-	origin: { site: 'hianime', server: 'HD-1', host: 'zokoanime.video' },
+const LISTED: PlaySource = {
+	origin: { site: 'site-a', server: 'HD-1', host: 'host-b.example' },
 	audio: 'sub'
 };
-const MEGAPLAY: PlaySource = { origin: { site: 'megaplay' }, audio: 'sub' };
+const BY_NUMBER: PlaySource = { origin: { site: 'site-c' }, audio: 'sub' };
 
 describe('play route — the source label', () => {
 	it("names the site, the server row, the other site's host and the audio in the controls", async () => {
-		serve({ 'session-1': HIANIME });
+		serve({ 'session-1': LISTED });
 		await open(3, 'session-1');
 		await until(() => label() !== null, 'the source label');
-		expect(labelText()).toBe('source: hianime HD-1 · via zokoanime.video · sub');
+		expect(labelText()).toBe('source: site-a HD-1 · via host-b.example · sub');
 		// Part of the player's chrome, so it hides with it.
 		expect(label()!.closest('.player-controls')).not.toBeNull();
 	});
 
 	it('says the episode plays subtitled for want of a dub', async () => {
-		serve({ 'session-1': HIANIME });
+		serve({ 'session-1': LISTED });
 		await open(3, 'session-1', { audio: 'sub' });
 		await until(() => label() !== null, 'the source label');
-		expect(labelText()).toBe('source: hianime HD-1 · via zokoanime.video · sub (no dub)');
+		expect(labelText()).toBe('source: site-a HD-1 · via host-b.example · sub (no dub)');
 	});
 
 	it('draws no label in a release, whose backend has no route for it', async () => {
@@ -242,12 +242,12 @@ describe('play route — the source label', () => {
 	it("says nothing while a switch's play is on its way, then names the new session's source", async () => {
 		// The page may have warmed a stream for the next episode beside
 		// the switch's own: each is landed on a session of its own, and
-		// each of those answers megaplay.
+		// each of those answers the second source.
 		serve({
-			'session-1': HIANIME,
-			'session-2': MEGAPLAY,
-			'session-3': MEGAPLAY,
-			'session-4': MEGAPLAY
+			'session-1': LISTED,
+			'session-2': BY_NUMBER,
+			'session-3': BY_NUMBER,
+			'session-4': BY_NUMBER
 		});
 		const video = await open(3, 'session-1');
 		await until(() => labelText() !== null, 'the source label');
@@ -281,6 +281,6 @@ describe('play route — the source label', () => {
 			return src !== '' && !src.includes('/session-1/');
 		}, 'the new stream attached');
 		video.dispatchEvent(new Event('playing'));
-		await until(() => labelText() === 'source: megaplay · sub', "the new session's source");
+		await until(() => labelText() === 'source: site-c · sub', "the new session's source");
 	});
 });

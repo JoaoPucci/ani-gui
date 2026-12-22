@@ -62,19 +62,18 @@ fn the_cached_row_carries_the_resolves_referer() {
 #[test]
 fn the_cached_row_names_the_provider_server_and_host_of_the_stream() {
     let native = NativeResolved {
-        provider: crate::scraper::provider::ProviderId::Hianime,
         read_from: crate::scraper::provider::ReadFrom {
             server: Some("HD-1".into()),
-            host: Some("zokoanime.video".into()),
+            host: Some("host-b.example".into()),
         },
         ..native(None)
     };
     assert_eq!(
         cached_resolution_for(&native).origin,
         Some(crate::commands::play_origin::PlayOrigin {
-            site: "hianime".into(),
+            site: native.provider.label().to_string(),
             server: Some("HD-1".into()),
-            host: Some("zokoanime.video".into()),
+            host: Some("host-b.example".into()),
         })
     );
 }
