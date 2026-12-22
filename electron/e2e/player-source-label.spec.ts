@@ -26,16 +26,13 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
 import fs, { existsSync } from 'node:fs';
-import http from 'node:http';
-import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { writeFlagsFile } from './flags-file';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
-import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
+import { clipServer, playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 
 const FLAG = 'video_sources';
-const clip = path.join(__dirname, 'fixtures', 'mp4', 'clip.mp4');
 const settings = { locale: 'en', use_custom_player_controls: true };
 
 test.beforeAll(() => {
@@ -68,27 +65,6 @@ async function launch(on: boolean): Promise<{ app: ElectronApplication; page: Pa
 	return { app, page, profile };
 }
 
-/** A host for the clip, answering byte ranges at once. */
-async function clipServer(): Promise<{ origin: string; close: () => void }> {
-	const body = fs.readFileSync(clip);
-	const server = http.createServer((req, res) => {
-		const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
-		const start = range ? Number(range[1]) : 0;
-		const end = range?.[2] ? Number(range[2]) : body.length - 1;
-		res.writeHead(range ? 206 : 200, {
-			'content-type': 'video/mp4',
-			'content-length': end - start + 1,
-			'accept-ranges': 'bytes',
-			...(range ? { 'content-range': `bytes ${start}-${end}/${body.length}` } : {})
-		});
-		if (req.method === 'HEAD') res.end();
-		else res.end(body.subarray(start, end + 1));
-	});
-	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-	const { port } = server.address() as net.AddressInfo;
-	return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
-}
-
 /** The opacity the label is drawn at: its own times every ancestor's,
  *  up to the player's frame. */
 function drawnOpacity(page: Page): Promise<number> {
@@ -111,7 +87,8 @@ for (const on of [false, true]) {
 			const play = await routeRealPlay(page, {
 				profile,
 				settings,
-				stream: { upstreamUrl: `${media.origin}/clip.mp4`, mediaKind: 'mp4' }
+				stream: { upstreamUrl: `${media.origin}/clip.mp4`, mediaKind: 'mp4' },
+				source: true
 			});
 			await playFromContinue(page, play);
 			const session = new URL(page.url()).searchParams.get('session');
@@ -137,3 +114,54 @@ for (const on of [false, true]) {
 		}
 	});
 }
+
+/** The smallest window the app opens (lib/app-window.cjs), held as the
+ *  page's viewport: the session's window manager may size the window
+ *  itself after launch. */
+const SMALLEST = { width: 960, height: 600 };
+
+/** A server row and host far longer than a row of controls has room
+ *  for, so the label must give way. */
+const LONG = {
+	site: 'site',
+	server: 'a-server-row-with-a-name-far-longer-than-any-listing-gives-one',
+	host: 'a-player-page-host-whose-name-runs-on-past-the-width-of-the-row.example'
+};
+
+test('in the smallest window a long label gives way before the controls do', async () => {
+	test.setTimeout(120_000);
+	const media = await clipServer();
+	const { app, page, profile } = await launch(false);
+	try {
+		const play = await routeRealPlay(page, {
+			profile,
+			settings,
+			stream: { upstreamUrl: `${media.origin}/clip.mp4`, mediaKind: 'mp4', origin: LONG },
+			source: true
+		});
+		await playFromContinue(page, play);
+		await page.setViewportSize(SMALLEST);
+		await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(SMALLEST.width);
+		await page.locator('section.player-frame').hover();
+		const label = page.getByTestId('player-source');
+		await expect(label).toHaveText(/^source: /, { timeout: 30_000 });
+		// Cut short: the label's text runs past the room it was given.
+		const cut = await label.evaluate((el) => ({ text: el.scrollWidth, room: el.clientWidth }));
+		expect(cut.text > cut.room, `the label is cut short: ${JSON.stringify(cut)}`).toBe(true);
+		const row = await page.locator('.pc-buttons-row').evaluate((r) => ({
+			buttons: [...r.querySelectorAll<HTMLElement>('.pc-btn')].map((b) => ({
+				name: b.getAttribute('aria-label'),
+				width: b.getBoundingClientRect().width
+			})),
+			fits: r.scrollWidth <= r.clientWidth
+		}));
+		// The row overflows nothing, and every button keeps its 48px to
+		// within a fraction of one: the buttons may shrink too, but the
+		// label gives way a thousand times as fast.
+		expect(row.fits).toBe(true);
+		for (const b of row.buttons) expect(b.width, String(b.name)).toBeGreaterThan(47.5);
+	} finally {
+		await stopApp(app);
+		media.close();
+	}
+});

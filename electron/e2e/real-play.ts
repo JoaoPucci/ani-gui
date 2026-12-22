@@ -15,12 +15,16 @@
  * written, naming the spec's stream (lib/e2e-replay.cjs).
  *
  * Everything else the pages ask the API is answered by the stubs
- * below, through stubs.ts's `answer`: the show, its episode, a history with the show on it so
- * the Continue card is there to click, and the settings the spec names.
+ * below, through stubs.ts's `answer`: the show, its episode, a history
+ * with the show on it so the Continue card is there to click, and the
+ * settings the spec names. Two requests go to the backend instead: the
+ * hero's pick, and, for a spec that asks, the player's source label.
  * The backend reads its own settings from the profile's config.
  */
 import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
+import http from 'node:http';
+import type net from 'node:net';
 import path from 'node:path';
 import {
 	REPLAY_CONFIG,
@@ -52,6 +56,8 @@ export interface ReplayStream {
 	/** Sidecar tracks the session lists, fetched by the backend from
 	 *  these URLs. */
 	subtitles?: { lang: string; label: string; default: boolean; url: string }[];
+	/** Where the stream came from, in place of the fixture row's. */
+	origin?: { site: string; server?: string; host?: string };
 }
 
 /** Writes the profile's config with replays on, after `before`'s
@@ -99,12 +105,15 @@ export async function routeRealPlay(
 		profile,
 		settings,
 		stream,
-		show
+		show,
+		source = false
 	}: {
 		profile: string;
 		settings: Record<string, unknown>;
 		stream: ReplayStream;
 		show?: ContinueShow;
+		/** Let the player's source label ask the backend. */
+		source?: boolean;
 	}
 ): Promise<RealPlay> {
 	const db = metadataDb(path.join(profile, 'cache'));
@@ -162,9 +171,11 @@ export async function routeRealPlay(
 		if (p === '/api/settings') return j({ ...defaultSettings, ...settings });
 		// The hero's pick is the backend's own, made from the stubbed list.
 		if (p === '/api/home/hero') return r.continue();
-		// Where the session's stream came from is the backend's, read off
-		// the session the seeded row opened (a debug build's player label).
-		if (p === '/api/play/source') return r.continue();
+		// Where the session's stream came from, for a debug build's player
+		// label: the backend's, read off the session the seeded row opened,
+		// for a spec that asks; otherwise answered as below, and no label
+		// is drawn.
+		if (p === '/api/play/source' && source) return r.continue();
 		if (p === '/api/kitsu/trending-anilist') return j(trending);
 		if (p === '/api/kitsu/top-rated') return j(topRated);
 		if (p.startsWith('/api/image')) return answer(r, { status: 503 });
@@ -220,4 +231,26 @@ export async function playFromContinue(page: Page, play: RealPlay): Promise<void
 	await expect
 		.poll(() => play.marked, { message: 'the watch recorded once the player opened' })
 		.toEqual([String(play.episode)]);
+}
+
+/** A host for the e2e clip (fixtures/mp4/clip.mp4), answering byte
+ *  ranges at once, standing in for a provider's CDN. */
+export async function clipServer(): Promise<{ origin: string; close: () => void }> {
+	const body = fs.readFileSync(path.join(__dirname, 'fixtures', 'mp4', 'clip.mp4'));
+	const server = http.createServer((req, res) => {
+		const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
+		const start = range ? Number(range[1]) : 0;
+		const end = range?.[2] ? Number(range[2]) : body.length - 1;
+		res.writeHead(range ? 206 : 200, {
+			'content-type': 'video/mp4',
+			'content-length': end - start + 1,
+			'accept-ranges': 'bytes',
+			...(range ? { 'content-range': `bytes ${start}-${end}/${body.length}` } : {})
+		});
+		if (req.method === 'HEAD') res.end();
+		else res.end(body.subarray(start, end + 1));
+	});
+	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+	const { port } = server.address() as net.AddressInfo;
+	return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
 }

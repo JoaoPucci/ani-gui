@@ -21,12 +21,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
 import fs, { existsSync } from 'node:fs';
-import http from 'node:http';
-import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { appWindow, launchPackagedApp, stopApp } from './launch';
-import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
+import { clipServer, playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 
 const RELEASE = process.env.ANI_GUI_E2E_RELEASE_PACKAGE;
 
@@ -104,27 +102,6 @@ test('the Debug page has no flag overrides panel, and the backend no override ro
 	}
 });
 
-/** A host for the e2e clip, answering byte ranges at once. */
-async function clipServer(): Promise<{ origin: string; close: () => void }> {
-	const body = fs.readFileSync(path.join(__dirname, 'fixtures', 'mp4', 'clip.mp4'));
-	const server = http.createServer((req, res) => {
-		const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
-		const start = range ? Number(range[1]) : 0;
-		const end = range?.[2] ? Number(range[2]) : body.length - 1;
-		res.writeHead(range ? 206 : 200, {
-			'content-type': 'video/mp4',
-			'content-length': end - start + 1,
-			'accept-ranges': 'bytes',
-			...(range ? { 'content-range': `bytes ${start}-${end}/${body.length}` } : {})
-		});
-		if (req.method === 'HEAD') res.end();
-		else res.end(body.subarray(start, end + 1));
-	});
-	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-	const { port } = server.address() as net.AddressInfo;
-	return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
-}
-
 test("the player names no source: the backend has no route for the session's", async () => {
 	test.setTimeout(120_000);
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-release-'));
@@ -140,7 +117,8 @@ test("the player names no source: the backend has no route for the session's", a
 		const play = await routeRealPlay(page, {
 			profile: dir,
 			settings: { locale: 'en', use_custom_player_controls: true },
-			stream: { upstreamUrl: `${media.origin}/clip.mp4`, mediaKind: 'mp4' }
+			stream: { upstreamUrl: `${media.origin}/clip.mp4`, mediaKind: 'mp4' },
+			source: true
 		});
 		const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/play/source');
 		await playFromContinue(page, play);
