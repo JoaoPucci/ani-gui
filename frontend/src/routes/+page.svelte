@@ -166,7 +166,12 @@
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from '$lib/hero/prefs';
 	import { NO_SPLIT, pickTrending, type TrendingSplit } from '$lib/hero/rotation';
 	import { HISTORY_WAIT_MS, homeRows, keepShown, type HomeRows } from '$lib/home/rows';
-	import { createHistoryRead, focusOnceDrawn, retrySaid } from '$lib/home/history-read';
+	import {
+		createHistoryRead,
+		createLandingGrace,
+		focusOnceDrawn,
+		retrySaid
+	} from '$lib/home/history-read';
 	import { loadDiscoveryRows, LOADING, type RowLoad } from '$lib/rows/discovery';
 	import { heroState } from '$lib/hero/state';
 	import HeroFramingSwitch from '$lib/hero/HeroFramingSwitch.svelte';
@@ -256,6 +261,10 @@
 	// Continue watching's own region, where a Try again that landed
 	// leaves the keyboard.
 	const CONTINUE_REGION = 'continue-watching-row';
+	// The button a Try again was pressed on, and the grace its landing
+	// gives the Clear history it turns into ($lib/home/history-read).
+	let retryPressed: Element | null = null;
+	const landingGrace = createLandingGrace();
 	let retryHistory = $state<() => void>(() => {});
 	// The watched-at stamps the strip is sorted by, kept for the
 	// dedupe: the card for a show is the row watched last, as the
@@ -569,6 +578,12 @@
 		setBusy: (busy) => (clearBusy = busy),
 		close: () => (clearConfirmOpen = false)
 	});
+	// Clear history from the row's header, which a Try again's landing
+	// has just turned it into under the pointer: a double click's second
+	// click opens nothing.
+	function clearAfterGrace() {
+		if (landingGrace.allows()) openClearConfirm();
+	}
 	function openClearConfirm() {
 		if (deleteRun.busy || resumeOverlayUp()) return;
 		clearRun.open(() => (clearConfirmOpen = true));
@@ -816,14 +831,18 @@
 				readingHistory = on;
 			},
 			retrying: () => {
+				retryPressed = document.activeElement;
 				historyAnnounce = m.home_strip_continue_reading();
 			},
 			retried: (outcome) => {
-				historyAnnounce = retrySaid(outcome, {
-					landed: m.home_strip_continue_loaded,
-					failed: m.home_strip_continue_failed
-				});
-				if (outcome === 'landed') void focusOnceDrawn(CONTINUE_REGION, tick);
+				if (outcome === 'landed') landingGrace.landed();
+				historyAnnounce = retrySaid(
+					outcome,
+					{ landed: m.home_strip_continue_loaded, failed: m.home_strip_continue_failed },
+					(history?.length ?? 0) === 0
+				);
+				if (outcome === 'landed')
+					void focusOnceDrawn(CONTINUE_REGION, tick, document, retryPressed);
 			},
 			land: ([h, watchedAt]) => {
 				historyFailed = false;
@@ -1776,7 +1795,7 @@
 		tone={historyFailed ? 'default' : 'quiet'}
 		busy={historyFailed && readingHistory}
 		shape={rowActionShape}
-		onclick={historyFailed ? retryHistory : openClearConfirm}
+		onclick={historyFailed ? retryHistory : clearAfterGrace}
 	/>
 {/snippet}
 

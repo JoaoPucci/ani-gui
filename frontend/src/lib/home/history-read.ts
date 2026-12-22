@@ -91,8 +91,12 @@ export function focusOnceDrawn(
 		Partial<Pick<Document, 'activeElement' | 'body'>> = document,
 	pressed: Element | null = null
 ): Promise<void> {
-	void pressed;
-	return drawn().then(() => doc.getElementById(id)?.focus());
+	return drawn().then(() => {
+		// A viewer who went elsewhere during a slow read keeps their place.
+		const active = doc.activeElement ?? null;
+		if (active !== null && active !== doc.body && active !== pressed) return;
+		doc.getElementById(id)?.focus();
+	});
 }
 
 /** What the row's status line says when a Try again ends: the landing,
@@ -102,17 +106,26 @@ export function retrySaid(
 	words: { landed: () => string; failed: () => string },
 	empty = false
 ): string {
-	void empty;
-	if (outcome === 'landed') return words.landed();
+	// An empty history has no row to find: the row simply goes.
+	if (outcome === 'landed') return empty ? '' : words.landed();
 	if (outcome === 'failed') return words.failed();
 	return '';
 }
 
-/** How long after a Try again lands its button, now Clear history,
- *  ignores a press. Not built yet. */
+/** How long after a Try again lands its button, now Clear history under
+ *  the pointer, ignores a press: longer than a double click (500 ms by
+ *  default on Windows and in GNOME). */
 export const LANDING_GRACE_MS = 600;
 
+/** The grace a landing gives the button that turned Clear history. */
 export function createLandingGrace(now: () => number = () => performance.now()) {
-	void now;
-	return { landed: () => {}, allows: () => true };
+	let landedAt = -Infinity;
+	return {
+		/** A Try again has just landed. */
+		landed: () => {
+			landedAt = now();
+		},
+		/** Whether a press of Clear history counts now. */
+		allows: () => now() - landedAt >= LANDING_GRACE_MS
+	};
 }
