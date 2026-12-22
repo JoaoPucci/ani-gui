@@ -56,8 +56,8 @@ describe("a guessed card's pill", () => {
 	it('gives up with its card past the bound, though its check was never sent', async () => {
 		// A row the load has not probed yet (queued behind other rows'
 		// probes, or never probed): the pill's wait is bounded from the
-		// press as the card's check is from when it is sent, and gives up
-		// the same way, the card saying it could not check.
+		// press as the card's check is from when it begins to wait, and
+		// gives up the same way, the card saying it could not check.
 		const { rows, bounds, fire } = rowsBoundByHand();
 		let read: number | undefined | 'out' = 'out';
 		void pillRead('row', deps(rows, undefined)).then((ep) => (read = ep));

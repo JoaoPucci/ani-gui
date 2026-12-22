@@ -5,12 +5,13 @@
 // once).
 // A card further down waits in that queue, its check not sent, for as
 // long as the probes ahead of it take; one that never answers holds it
-// there. Its "Not what you watched?" pill waits for the card's check,
-// and the bound on that check runs from when it is sent, so a pill
-// pressed on a queued card used to wait with no limit. It waits the
-// card's bound from the press instead, and past it the picker opens
-// naming no episode, the card saying it could not check, as for a check
-// out past its bound.
+// there. Its "Not what you watched?" pill waits for the card's check.
+// When the bound on that check ran from when it was sent, a pill
+// pressed on a queued card waited with no limit; the card's bound now
+// runs from when it begins to wait, and the pill waits the card's bound
+// from the press as well, so past it the picker opens naming no
+// episode, the card saying it could not check, as for a check out past
+// its bound.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -31,7 +32,7 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
-// A card's check is given up a second after it is sent.
+// A card's check is given up a second after it begins to wait.
 vi.mock('$lib/availability/check-bound', () => ({ CHECK_BOUND_MS: 1000 }));
 
 import HomePage from '../../src/routes/+page.svelte';
