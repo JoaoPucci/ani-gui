@@ -850,3 +850,47 @@ async fn home_marking_a_guess_that_landed_on_its_card_reads_the_cards_watch() {
     .await;
     assert_ne!(watched_at(&seated.state, &card()), before);
 }
+
+/// Put the history out of reach: its name becomes a link to a drive
+/// that is not there ([`crate::kept_file`]).
+fn history_out_of_reach(state: &AppState, away: &std::path::Path) {
+    std::fs::remove_file(&state.history_path).expect("the history moves");
+    crate::unreachable_cases::link_file(&away.join("history"), &state.history_path);
+}
+
+/// A history out of reach is not a row that records no show: what the
+/// settling source remembers does not settle the guess, as a guessed
+/// play's id is kept back when the row cannot be read
+/// ([`crate::commands::guess_guard::guarded`]).
+#[tokio::test]
+async fn with_the_history_out_of_reach_nothing_settles_a_guess() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    let app = test_router(Arc::clone(&seated.state));
+    assert_eq!(
+        known_now(&app, &card()).await,
+        json!({ "state": "settled" })
+    );
+    let away = tempfile::tempdir().expect("the drive");
+    history_out_of_reach(&seated.state, away.path());
+    assert_eq!(known_now(&app, &card()).await, json!({ "state": "ask" }));
+}
+
+/// A guessed play's watch with the history out of reach names no row,
+/// so nothing records it, rather than a row read as not there.
+#[tokio::test]
+async fn with_the_history_out_of_reach_a_guess_names_no_row_to_record() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let row = card();
+    let guess = crate::commands::play_sources_guess::Guess::named(&row, "1");
+    assert_eq!(guess.watch(&seated.state, "2".into()).show_id, row);
+    let away = tempfile::tempdir().expect("the drive");
+    history_out_of_reach(&seated.state, away.path());
+    let watch = guess.watch(&seated.state, "2".into());
+    assert_eq!(watch.show_id, "");
+    assert_eq!(watch.title, "");
+}
