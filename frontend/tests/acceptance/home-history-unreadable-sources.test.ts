@@ -126,6 +126,15 @@ describe('a watch history that cannot be read, with the video sources on', () =>
 		expect(target.textContent).not.toContain(m.home_strip_continue_failed());
 		expect(checking()).toBe(false);
 		expect(busyInRow()).toEqual([]);
+		// What the Try again came to is said from a status line of its
+		// own: the watch-later list's stays the only one of its kind,
+		// beside the held card's.
+		expect(target.querySelectorAll('.wl-announce')).toHaveLength(1);
+		expect(
+			Array.from(target.querySelectorAll('[role="status"]')).filter(
+				(n) => n.textContent === m.home_strip_continue_loaded()
+			)
+		).toHaveLength(1);
 
 		// The held card is no busier than on any visit: a click checks
 		// its show again, and the check's answer lets it go.
