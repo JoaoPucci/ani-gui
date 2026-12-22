@@ -287,3 +287,49 @@ fn the_version_said_to_have_played_is_the_copy_that_served() {
         );
     }
 }
+
+/// The session a play opens, and the row it keeps for mark-watched,
+/// name where the stream came from: the source that served it, the
+/// server its listing named, and the host of the page when it is
+/// another site's. The session asks the audio of the play's mode.
+#[test]
+fn a_plays_session_and_kept_row_name_the_source_server_and_host_that_served_it() {
+    let mut resolved = listed("3", None, false);
+    resolved.played.source = crate::sources::SourceId::Hianime;
+    resolved.played.served.stream.read_from = crate::scraper::provider::ReadFrom {
+        server: Some("HD-1".into()),
+        host: Some("zokoanime.video".into()),
+    };
+    let expected = crate::commands::play_origin::PlayOrigin {
+        site: "hianime".into(),
+        server: Some("HD-1".into()),
+        host: Some("zokoanime.video".into()),
+    };
+    let session = session_args(&resolved.played, "dub");
+    assert_eq!(session.origin.as_ref(), Some(&expected));
+    assert_eq!(
+        session.audio,
+        Some(crate::scraper::audio_track::Wanted::Dubbed)
+    );
+    let watch = watch_of("1", &resolved, "3");
+    assert_eq!(
+        kept_row(&watch, &resolved.played, None).origin,
+        Some(expected)
+    );
+
+    // A source asked by number, whose page is its own: the site alone.
+    let mut by_number = listed("3", None, false);
+    by_number.played.source = crate::sources::SourceId::Megaplay;
+    by_number.played.served.stream.read_from = crate::scraper::provider::ReadFrom {
+        server: None,
+        host: Some("megaplay.buzz".into()),
+    };
+    assert_eq!(
+        session_args(&by_number.played, "sub").origin,
+        Some(crate::commands::play_origin::PlayOrigin {
+            site: "megaplay".into(),
+            server: None,
+            host: None,
+        })
+    );
+}

@@ -1141,6 +1141,10 @@ mod flag_overrides_tests;
 #[path = "flag_overrides_absent_test.rs"]
 mod flag_overrides_absent_tests;
 
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "play_source_test.rs"]
+mod play_source_tests;
+
 #[cfg(test)]
 #[path = "hero_test.rs"]
 mod hero_tests;

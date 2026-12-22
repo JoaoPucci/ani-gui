@@ -38,3 +38,7 @@ impl PlayOrigin {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "play_origin_test.rs"]
+mod tests;

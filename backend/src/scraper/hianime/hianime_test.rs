@@ -4524,3 +4524,30 @@ async fn a_listing_with_a_row_the_client_could_not_read_is_not_handed_over() {
     let _ = c.has_mode(21429, "dub").await;
     assert!(c.take_heard_servers().is_empty());
 }
+
+/// A stream names the page it was read from: the listing's name for
+/// the server that served it — past a server whose chain did not — and
+/// the host whose page it was, a megaplay mirror's included. What a
+/// debug build's player names the stream by.
+#[tokio::test]
+async fn a_stream_names_the_server_that_served_it_and_the_host_of_its_page() {
+    let read_from = |server: &str, host: &str| crate::scraper::provider::ReadFrom {
+        server: Some(server.into()),
+        host: Some(host.into()),
+    };
+    let stream = client()
+        .stream_for(21455, "sub", "720")
+        .await
+        .expect("resolved");
+    assert_eq!(stream.read_from, read_from("HD-2", "megaplay.buzz"));
+    let stream = client_with_server_budget(100)
+        .stream_for(21448, "sub", "720")
+        .await
+        .expect("served");
+    assert_eq!(stream.read_from, read_from("ZokoAnime", "zokoanime.video"));
+    let stream = client_with_server_budget(100)
+        .stream_for(21452, "sub", "720")
+        .await
+        .expect("served");
+    assert_eq!(stream.read_from.host.as_deref(), Some("megaplay-1.buzz"));
+}

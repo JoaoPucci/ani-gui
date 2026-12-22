@@ -1284,3 +1284,60 @@ async fn an_address_on_another_sites_host_is_not_asked() {
     assert!(failed.is_err(), "{failed:?}");
     assert!(m.transport().asked().is_empty());
 }
+
+/// A stream a site served by number names the host whose page it was
+/// read from, a mirror's or another site's a redirect landed on, and
+/// no server: no listing named one.
+#[tokio::test]
+async fn a_stream_names_the_host_of_its_page_and_no_server() {
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let host_of = |stream: crate::scraper::provider::ResolvedStream| {
+        assert_eq!(stream.read_from.server, None);
+        stream.read_from.host
+    };
+    let own = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let stream = own
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream).as_deref(), Some("megaplay.buzz"));
+
+    let mirror = "https://megaplay-1.buzz/stream/mal/1/1/sub";
+    let mirrored = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .served_from(&megaplay(1, "sub"), mirror)
+            .page(
+                "https://megaplay-1.buzz/stream/getSourcesNew?id=41019&s=bcdn",
+                megaplay_sources(master),
+            )
+            .page(master, MASTER),
+    );
+    let stream = mirrored
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream).as_deref(), Some("megaplay-1.buzz"));
+
+    let landed = "https://megaplay.buzz/stream/s-2/41019/sub";
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(1, "sub"), megaplay_player())
+            .served_from(&zokoanime(1, "sub"), landed)
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let stream = z
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream).as_deref(), Some("megaplay.buzz"));
+}

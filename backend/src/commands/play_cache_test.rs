@@ -1510,3 +1510,32 @@ async fn a_row_as_long_as_the_track_cap_is_not_replayed() {
         "a row at the cap may have been cut for another choice"
     );
 }
+
+// ── a replay names where its stream came from ──────────────────────
+
+/// A replay's session names the origin its row kept, as the fresh
+/// resolve's session did; a row from before the field names none.
+#[tokio::test]
+async fn a_replays_session_names_the_origin_its_row_kept() {
+    let origin = crate::commands::play_origin::PlayOrigin {
+        site: "hianime".into(),
+        server: Some("HD-1".into()),
+        host: Some("zokoanime.video".into()),
+    };
+    for kept in [Some(origin), None] {
+        let td = tempfile::tempdir().expect("td");
+        let state = state_in(&td);
+        let args = cached_args();
+        let _cdn = row_redirecting_elsewhere(&state, &args, "hianime:the-show-77").await;
+        let cached = CachedResolution {
+            origin: kept.clone(),
+            ..row_of(&state, &args).expect("seeded")
+        };
+        let resp = try_serve_cached(&state, &cached, Default::default())
+            .await
+            .expect("replayed");
+        let id = crate::proxy::SessionId::parse(&resp.session_id).expect("session id");
+        let session = state.sessions.get(&id).expect("session");
+        assert_eq!(session.origin, kept);
+    }
+}
