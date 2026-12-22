@@ -14,9 +14,18 @@ fn recording_key(mal_id: u32) -> String {
     )
 }
 
+/// The reads of an id's recording media in flight, by lane, gate class
+/// and id.
+static RECORDING_IN_FLIGHT: std::sync::LazyLock<crate::meta::inflight::Inflight<Result<Vec<u32>>>> =
+    std::sync::LazyLock::new(Default::default);
+
 /// Every AniList media that records MAL's `mal_id`, in AniList id
 /// order; empty when none does. Kept under its own row, its ids joined
 /// by commas (empty for none), for as long as the single translations.
+///
+/// A miss is asked through the grouping read's lane
+/// ([`crate::meta::anilist_recording`]), so ids asked together share a
+/// page, and an id asked again while its read is out shares that read.
 ///
 /// # Errors
 /// Same as [`crate::meta::anilist::media_ids_recording_mal`]. Nothing is
@@ -37,7 +46,19 @@ pub(crate) async fn media_ids_recording_mal(
             return Ok(ids);
         }
     }
-    let ids = crate::meta::anilist::media_ids_recording_mal(&state.meta_http, mal_id, anilist_base)
+    let lane = crate::commands::strip_warm::fill_lane(state, anilist_base);
+    // Shared within a gate class only: a show page's read never takes a
+    // card check's answer, which the gate may have turned away sooner.
+    let class = crate::meta::anilist_gate::current_class();
+    let ids = RECORDING_IN_FLIGHT
+        .run(format!("{lane}\u{0}{class:?}\u{0}{mal_id}"), || {
+            crate::meta::anilist_recording::recording_coalesced(
+                &state.meta_http,
+                &lane,
+                mal_id,
+                anilist_base,
+            )
+        })
         .await?;
     let body: Vec<String> = ids.iter().map(u32::to_string).collect();
     let ttl = if ids.is_empty() {
