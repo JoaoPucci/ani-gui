@@ -198,6 +198,12 @@ async function open(episode: number, session: string, query: Record<string, stri
 	await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
 	const video = playerVideo();
 	video.play = (() => Promise.resolve()) as unknown as HTMLVideoElement['play'];
+	// The stream the element plays, read back as it was set.
+	Object.defineProperty(video, 'src', {
+		configurable: true,
+		get: () => video.getAttribute('src') ?? '',
+		set: (src: string) => video.setAttribute('src', src)
+	});
 	video.dispatchEvent(new Event('playing'));
 	return video;
 }
@@ -247,26 +253,33 @@ describe('play route — the source label', () => {
 		await until(() => labelText() !== null, 'the source label');
 		await until(() => nextButton()?.disabled === false, 'Next enabled');
 		nextButton()!.click();
+		const landed = new Set<FakeEventSource>();
 		const open4 = () =>
-			FakeEventSource.instances.filter((i) => new URL(i.url).searchParams.get('episode') === '4');
+			FakeEventSource.instances.filter(
+				(i) => !landed.has(i) && new URL(i.url).searchParams.get('episode') === '4'
+			);
 		await until(() => open4().length > 0, "the switch's play asked");
 		expect(label()).toBeNull();
 		let sessions = 1;
-		for (const stream of open4()) {
-			const session = `session-${++sessions}`;
-			stream.dispatch(
-				'done',
-				wire<CreateSessionResponse>(
-					sessionAnswer({
-						session_id: session,
-						media_url: `${API_BASE}/s/${session}/video.mp4`,
-						media_kind: 'mp4',
-						episode: '4'
-					})
-				)
-			);
-		}
-		await until(() => !(video.getAttribute('src') ?? '').includes('/session-1/'), 'the new stream');
+		await until(() => {
+			for (const stream of open4()) {
+				const session = `session-${++sessions}`;
+				landed.add(stream);
+				stream.dispatch(
+					'done',
+					wire<CreateSessionResponse>(
+						sessionAnswer({
+							session_id: session,
+							media_url: `${API_BASE}/s/${session}/video.mp4`,
+							media_kind: 'mp4',
+							episode: '4'
+						})
+					)
+				);
+			}
+			const src = video.getAttribute('src') ?? '';
+			return src !== '' && !src.includes('/session-1/');
+		}, 'the new stream attached');
 		video.dispatchEvent(new Event('playing'));
 		await until(() => labelText() === 'source: megaplay · sub', "the new session's source");
 	});
