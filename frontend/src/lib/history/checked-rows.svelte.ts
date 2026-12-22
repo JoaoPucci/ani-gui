@@ -75,9 +75,9 @@ export class CheckedRows {
 	}
 
 	/** A pill was pressed on `row`, whose wait goes on until its check
-	 *  lands: a row whose check is not sent yet is bounded from the press,
-	 *  until the check is sent ({@link start}). Nothing for a row already
-	 *  bounded or checked. */
+	 *  lands: a row not bounded yet is bounded from the press, until it
+	 *  is started ({@link start}). Nothing for a row already bounded or
+	 *  checked. */
 	pressed(row: string): void {
 		this.#bound(row, true);
 	}
@@ -96,7 +96,8 @@ export class CheckedRows {
 
 	/** `row` is to be checked anew, linked to another show say: it is
 	 *  unchecked, not given up, its bound cancelled, and it is bounded
-	 *  again once its new check is sent. A wait on it goes on waiting. */
+	 *  again once it begins to wait for its new check ({@link start}). A
+	 *  wait on it goes on waiting. */
 	forget(row: string): void {
 		this.#rows.delete(row);
 		this.#givenUp.delete(row);
