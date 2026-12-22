@@ -934,3 +934,110 @@ async fn a_check_again_whose_ask_for_a_noted_episode_fails_keeps_what_the_walk_h
     assert!(again.asked().contains(&5), "{:?}", again.asked());
     assert!(notes::kept_at(&pool, &scope(), "m21", 5).not_there(clock()));
 }
+
+#[tokio::test]
+async fn a_check_again_asks_nothing_noted_of_a_show_not_known_to_have_finished() {
+    // On air, a note holds nothing back, so a check again asks the
+    // site for no noted episode beyond its walk.
+    let pool = pool();
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    source(&Site::carrying(Audio::Sub, 1..=12), &pool)
+        .survey(&page(), &airing, Audio::Sub, Ceiling::Count(12))
+        .await
+        .expect("surveyed");
+    notes::note_not_there_at(&pool, &scope(), "m21", 5, clock());
+    let again = Site::carrying(Audio::Sub, 1..=12);
+    source(&again, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &airing,
+            Audio::Sub,
+            Ceiling::Count(12),
+        )
+        .await
+        .expect("surveyed");
+    assert!(!again.asked().contains(&5), "{:?}", again.asked());
+}
+
+#[tokio::test]
+async fn a_check_again_asks_a_noted_episode_its_walk_asked_once() {
+    // The walk asks the reach it kept, 12, which is noted missing too:
+    // it is asked once.
+    let pool = pool();
+    let finished = show(Filing::Alone);
+    source(&Site::carrying(Audio::Sub, 1..=12), &pool)
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Unknown)
+        .await
+        .expect("surveyed");
+    notes::note_not_there_at(&pool, &scope(), "m21", 12, clock());
+    let again = Site::carrying(Audio::Sub, 1..=12);
+    source(&again, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &finished,
+            Audio::Sub,
+            Ceiling::Unknown,
+        )
+        .await
+        .expect("surveyed");
+    assert_eq!(
+        again.asked().iter().filter(|e| **e == 12).count(),
+        1,
+        "{:?}",
+        again.asked()
+    );
+}
+
+#[tokio::test]
+async fn a_check_again_asks_no_noted_episode_past_the_walks_allowance() {
+    // A finished show with no count on a long run: the walk spends its
+    // allowance, and no noted episode is asked past it.
+    let pool = pool();
+    let uncounted = ShowQuery {
+        episode_count: None,
+        ..show(Filing::Alone)
+    };
+    for episode in [3, 5, 6, 7, 9, 10, 11, 13, 14, 15] {
+        notes::note_not_there_at(&pool, &scope(), "m21", episode, clock());
+    }
+    let site = Site::carrying(Audio::Sub, (1..=2520).filter(|e| *e != 2048));
+    source(&site, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &uncounted,
+            Audio::Sub,
+            Ceiling::Unknown,
+        )
+        .await
+        .expect("surveyed");
+    assert_eq!(site.requests(), MAX_ASKS as usize, "{:?}", site.asked());
+}
+
+#[tokio::test]
+async fn a_check_again_asks_a_noted_episode_of_a_shared_entry_by_its_place_on_it() {
+    // The entry's episodes 3 to 5 are this show's 1 to 3, and the
+    // show's 2 is noted missing: the site is asked for the entry's 4,
+    // and the note, kept at the show's place on the entry, goes.
+    let pool = pool();
+    let shared = show(Filing::Shared { lead: 2, count: 3 });
+    source(&Site::carrying(Audio::Sub, 1..=5), &pool)
+        .survey(&page(), &shared, Audio::Sub, Ceiling::Count(3))
+        .await
+        .expect("surveyed");
+    notes::note_not_there_at(&pool, &scope(), "m21@3", 2, clock());
+    let again = Site::carrying(Audio::Sub, 1..=5);
+    source(&again, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &shared,
+            Audio::Sub,
+            Ceiling::Count(3),
+        )
+        .await
+        .expect("surveyed");
+    assert!(again.asked().contains(&4), "{:?}", again.asked());
+    assert!(!notes::kept_at(&pool, &scope(), "m21@3", 2).not_there(clock()));
+}
