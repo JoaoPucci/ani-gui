@@ -783,6 +783,27 @@ describe('Change, before the page has what Play reads', () => {
 		);
 	});
 
+	it('opens once settings that turn the audio to Dub are in, and the source has answered in it', async () => {
+		// The settings name Dub: the source is asked again in it once they
+		// land, and the press waits for that answer too, as Play's does.
+		let answer!: () => void;
+		const held = new Promise<void>((r) => (answer = r));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await held;
+				return HttpResponse.json<Config>(appConfig('dub'));
+			})
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await settle((f) => f.path === '/api/settings');
+		await pressChange();
+		await until(() => overlay() !== null, 'the busy look');
+		answer();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		expect(gaveUp()).toBe(false);
+	});
+
 	it('gives up after five seconds of settings that never answer, as Play does', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		try {

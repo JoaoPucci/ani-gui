@@ -50,6 +50,22 @@ describe('openChangeShow', () => {
 		expect(order).toEqual(['wait', 'open']);
 	});
 
+	it('waits for what Play reads while it is read again, and opens once it is in', async () => {
+		// The settings a press waited for turned the audio: the source is
+		// asked again, and what Play reads is out until it answers.
+		let known = false;
+		const d = deps({
+			playKnown: () => known,
+			refreshing: () => !known,
+			rowSettled: async () => {
+				known = true;
+				return true;
+			}
+		});
+		await openChangeShow(d);
+		expect(d.open).toHaveBeenCalledTimes(1);
+	});
+
 	it('opens nothing when the press no longer holds the page after the wait', async () => {
 		const d = deps({ refreshing: () => true, rowSettled: async () => false });
 		await openChangeShow(d);
