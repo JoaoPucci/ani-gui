@@ -30,11 +30,12 @@ export interface AutoPlayEndDeps {
 	unchecked(): void;
 }
 
-/** The end decides: nothing before the audio is known; otherwise, once
- *  the steps are in, on to the next episode or stay, saying so when it
- *  stayed for want of an answer. */
+/** The end decides: nothing before the audio is known, or once Next no
+ *  longer takes a step (it can shut while the end waits); otherwise,
+ *  once the steps are in, on to the next episode or stay, saying so
+ *  when it stayed for want of an answer. */
 export function decideAtEnd(deps: AutoPlayEndDeps): void {
-	if (!deps.audioKnown()) return;
+	if (!deps.audioKnown() || !deps.stepOpen()) return;
 	deps.withSteps((steps) => {
 		const decision = decideAutoPlayNext({
 			enabled: deps.enabled(),
