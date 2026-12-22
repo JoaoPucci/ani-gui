@@ -1,5 +1,6 @@
 //! What hianime remembers of a show goes with the show's history row,
-//! and all of it when the history is cleared.
+//! and all of it when the history is cleared: by Clear history itself,
+//! once the empty history is written, and not when that write fails.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -90,4 +91,32 @@ async fn clearing_the_history_takes_everything_hianime_remembers() {
     forget_all(&state).expect("cleared");
     assert!(!remembers(&state, "4471"));
     assert!(!remembers(&state, "9001"));
+}
+
+/// Clear history drops the rows' cache once the empty history is
+/// written ([`crate::commands::history_forget::forget_all_after`]): what
+/// hianime remembers goes with it.
+#[tokio::test]
+async fn clear_history_takes_everything_hianime_remembers() {
+    let state = state_switched(NOWHERE, true);
+    crate::history::write_atomic(&state.history_path, &[]).expect("a history");
+    taught(&state, "4471").await;
+    taught(&state, "9001").await;
+    crate::commands::history_clear(&state).expect("cleared");
+    assert!(!remembers(&state, "4471"));
+    assert!(!remembers(&state, "9001"));
+}
+
+/// A Clear history whose write fails keeps the rows, so it keeps what
+/// hianime remembers of them too. The write is refused by a folder at
+/// the sidecar's name, on every platform.
+#[tokio::test]
+async fn a_clear_history_whose_write_fails_keeps_what_hianime_remembers() {
+    let state = state_switched(NOWHERE, true);
+    crate::history::write_atomic(&state.history_path, &[]).expect("a history");
+    let sidecar = state.history_path.with_file_name("history.new");
+    std::fs::create_dir_all(sidecar.join("inside")).expect("the folder");
+    taught(&state, "4471").await;
+    assert!(crate::commands::history_clear(&state).is_err());
+    assert!(remembers(&state, "4471"));
 }
