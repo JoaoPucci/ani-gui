@@ -47,6 +47,7 @@
  * the Reload is what recovers.
  */
 
+import { unairedNotice } from '$lib/detail/held-copy';
 import { availabilityOtherAudio } from '$lib/api';
 import { asksOtherAudio } from '$lib/detail/unavailable-copy';
 import { m } from '$lib/paraglide/messages';
@@ -123,7 +124,7 @@ export function deadEndMessage(
 				? m.play_error_stream_unavailable_in_dub()
 				: m.play_error_stream_unavailable_in_sub();
 		case 'unaired':
-			return single ? m.detail_ep_unaired_tooltip_single() : m.detail_ep_unaired_tooltip();
+			return unairedNotice(single);
 		case 'beyond-playable':
 			return episodeUnavailableCopy(otherAudio, single);
 	}
