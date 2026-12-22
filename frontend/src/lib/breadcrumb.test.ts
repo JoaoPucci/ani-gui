@@ -6,6 +6,7 @@ import {
 	withSearchOrigin,
 	yieldingSegment
 } from './breadcrumb';
+import { upFrom } from './breadcrumb-up';
 import fc from 'fast-check';
 import { m } from '$lib/paraglide/messages';
 import { franchiseTrail } from '$lib/watch-order/franchise-page';
@@ -161,6 +162,30 @@ describe('withSearchOrigin', () => {
 			{ seed: 877037045 }
 		);
 		expect(withSearchOrigin([home, show], '//', '/anime/[id]')).toEqual([home, show]);
+	});
+});
+
+describe('upFrom', () => {
+	it('walks up to the segment before the page the trail ends on', () => {
+		expect(
+			upFrom([
+				{ label: 'Home', href: '/' },
+				{ label: 'Show', href: '/anime/1', show: true },
+				{ label: 'Ep 2' }
+			])
+		).toBe('/anime/1');
+		expect(upFrom([{ label: 'Home' }])).toBe('/');
+	});
+
+	it('walks up to the last segment when the trail ends on a link', () => {
+		// The player's trail for a film ends at the show: the page itself
+		// is not named, so the show is the level above it.
+		expect(
+			upFrom([
+				{ label: 'Home', href: '/' },
+				{ label: 'A Film', href: '/anime/43', show: true }
+			])
+		).toBe('/anime/43');
 	});
 });
 

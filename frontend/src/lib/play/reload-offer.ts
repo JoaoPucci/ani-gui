@@ -47,10 +47,11 @@
  * the Reload is what recovers.
  */
 
+import { unairedNotice } from '$lib/detail/held-copy';
 import { availabilityOtherAudio } from '$lib/api';
 import { asksOtherAudio } from '$lib/detail/unavailable-copy';
 import { m } from '$lib/paraglide/messages';
-import type { OtherAudio } from './error-copy';
+import { episodeUnavailableCopy, type OtherAudio } from './error-copy';
 import { lookupOtherAudio, lookupOtherAudioShow, type OtherAudioRead } from './other-audio';
 import { endedByAny } from '$lib/within';
 import { beginVisit } from '$lib/navigation/visit';
@@ -108,8 +109,14 @@ export function deadEnd(s: EpisodeStanding): DeadEnd | null {
  *  the other audio. The other audio is named only on evidence (`true`):
  *  for a delisted show, the detail page's notice with the audio switch
  *  placed on the show's page rather than below; for an episode past
- *  the count, the play-failure copy for an episode with no stream. */
-export function deadEndMessage(end: DeadEnd, mode: string, otherAudio: OtherAudio): string {
+ *  the count, the play-failure copy for an episode with no stream,
+ *  naming no episode for a show of one video (`single`). */
+export function deadEndMessage(
+	end: DeadEnd,
+	mode: string,
+	otherAudio: OtherAudio,
+	single = false
+): string {
 	switch (end) {
 		case 'delisted':
 			if (otherAudio !== true) return m.detail_unavailable_message();
@@ -117,11 +124,9 @@ export function deadEndMessage(end: DeadEnd, mode: string, otherAudio: OtherAudi
 				? m.play_error_stream_unavailable_in_dub()
 				: m.play_error_stream_unavailable_in_sub();
 		case 'unaired':
-			return m.detail_ep_unaired_tooltip();
+			return unairedNotice(single);
 		case 'beyond-playable':
-			return otherAudio === true
-				? m.play_play_failure_episode_unavailable_try_other_audio()
-				: m.play_play_failure_episode_unavailable();
+			return episodeUnavailableCopy(otherAudio, single);
 	}
 }
 

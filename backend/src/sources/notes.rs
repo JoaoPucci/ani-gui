@@ -10,7 +10,8 @@
 //! the episode, and when ([`note_not_there_at`]), answers for an hour
 //! ([`Notes::not_there`]), long enough that a second ask of the
 //! episode within it does not reach the site, and short enough that
-//! an episode a site adds is seen the same day.
+//! an episode a site adds is seen the same day. It holds an episode
+//! back only for a show known to have finished ([`holds_for`]).
 //!
 //! Three more kinds are noted of a file a play was served
 //! ([`Spot`] says where a source keeps them): its length as measured
@@ -112,8 +113,14 @@ mod spot;
 
 #[path = "notes_anywhere.rs"]
 mod anywhere;
-pub use anywhere::{anywhere, not_there_anywhere};
-pub use spot::{note_bad, note_length, note_not_there_spot, note_subtitles, read, Spot};
+
+#[path = "notes_hold.rs"]
+mod hold;
+pub use anywhere::{anywhere, not_there_anywhere, not_there_upto, note_there_anywhere};
+pub use hold::{holds, holds_for, holds_kept, read_held, writing_hold};
+pub use spot::{
+    note_bad, note_length, note_not_there_spot, note_subtitles, note_there_spot, read, Spot,
+};
 
 /// The key of a note row: the episode within `at`, where a source
 /// numbers the show from (empty for a source whose numbering is the
@@ -246,3 +253,7 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "notes_anywhere_test.rs"]
 mod anywhere_tests;
+
+#[cfg(test)]
+#[path = "notes_hold_test.rs"]
+mod hold_tests;

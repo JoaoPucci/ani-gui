@@ -40,9 +40,10 @@ function singleEpisode(episode: string): number | null {
 }
 
 /** `otherAudio`: the download is in the other audio than the one chosen
- *  for the show, which its row in the downloads panel names. */
+ *  for the show, which its row in the downloads panel names. `single`:
+ *  the show is one video, so a failure names no episode. */
 export function startDownload(
-	args: DownloadArgs & { destDir: string; otherAudio?: boolean }
+	args: DownloadArgs & { destDir: string; otherAudio?: boolean; single?: boolean }
 ): string {
 	const id = downloadStore.add({
 		title: args.title,
@@ -50,7 +51,8 @@ export function startDownload(
 		mode: args.mode,
 		quality: args.quality ?? 'best',
 		destDir: args.destDir,
-		otherAudio: args.otherAudio
+		otherAudio: args.otherAudio,
+		single: args.single
 	});
 
 	const ctrl = new AbortController();
@@ -69,8 +71,8 @@ export function startDownload(
 		.catch((e: unknown) =>
 			settleOnThrow(
 				'download: the failure could not be settled',
-				() => settleFailure(id, args, e),
-				() => downloadStore.markError(id, describeDownloadFailure(e))
+				() => settleFailure(id, args, e, args.single === true),
+				() => downloadStore.markError(id, describeDownloadFailure(e, args.single === true))
 			)
 		);
 
@@ -79,7 +81,12 @@ export function startDownload(
 
 /** Put download `id`'s failure `e` where it belongs: the install
  *  notice for a missing ffmpeg, else the dock row, worded for its kind. */
-async function settleFailure(id: string, args: DownloadArgs, e: unknown): Promise<void> {
+async function settleFailure(
+	id: string,
+	args: DownloadArgs,
+	e: unknown,
+	single: boolean
+): Promise<void> {
 	// ffmpeg_missing is a blocking install-required failure —
 	// route it to the layout-level modal and clear the dock
 	// row so the user sees one clear surface instead of the
@@ -118,12 +125,16 @@ async function settleFailure(id: string, args: DownloadArgs, e: unknown): Promis
 		// verdict is said even when that lookup throws.
 		const message = await wordedOrPlain(
 			() =>
-				describePlayFailureFromCache(e, {
-					kitsuId: args.kitsu_id,
-					mode: args.mode,
-					episode: singleEpisode(args.episode)
-				}),
-			() => describePlayFailure(e, { otherAudio: null })
+				describePlayFailureFromCache(
+					e,
+					{
+						kitsuId: args.kitsu_id,
+						mode: args.mode,
+						episode: singleEpisode(args.episode)
+					},
+					{ single }
+				),
+			() => describePlayFailure(e, { otherAudio: null, single })
 		);
 		downloadStore.markError(id, message);
 		return;
@@ -134,12 +145,13 @@ async function settleFailure(id: string, args: DownloadArgs, e: unknown): Promis
 		kind === 'parse_failed' ||
 		kind === 'timeout'
 	) {
-		downloadStore.markError(id, describePlayFailure(e, { otherAudio: null }));
+		downloadStore.markError(id, describePlayFailure(e, { otherAudio: null, single }));
 		return;
 	}
 	// Everything else: the sentence for its kind, worded for a
-	// download where the kind means something download-specific.
+	// download where the kind means something download-specific, and
+	// naming no episode for a show of one video.
 	// A thrown Error's message and a payload's detail are internal
 	// text, not dock copy.
-	downloadStore.markError(id, describeDownloadFailure(e));
+	downloadStore.markError(id, describeDownloadFailure(e, single));
 }

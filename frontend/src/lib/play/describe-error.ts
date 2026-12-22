@@ -15,6 +15,9 @@
  *      status, the binary a spawn failed on, the host a lookup failed
  *      for). `tests/arch/error_keys.sh`
  *      holds those catalogues to the backend's published key list.
+ *      For a show of one video (`single`), a key whose message names
+ *      the episode reads its sentence that names none, from
+ *      `messages/<locale>/play.json` (./describe-error-single).
  *   3. The envelope's `kind` — the variant's coarser grouping, for an
  *      envelope with no key, a key this build has no message for, or
  *      a keyed message whose field the envelope does not carry.
@@ -25,6 +28,7 @@
  */
 
 import { m } from '$lib/paraglide/messages';
+import { singleSentence } from './describe-error-single';
 
 type Envelope = Record<string, unknown>;
 
@@ -139,11 +143,27 @@ function byKind(env: Envelope): string | null {
 	return REASON_BY_KIND[kind]();
 }
 
+/** What `describeError` may be told of the show a failure is about. */
+export interface DescribeErrorContext {
+	/** The show is one video (`$lib/detail/play-label` `isSingleVideo`):
+	 *  a key whose sentence names the episode reads its sentence for a
+	 *  show of one video. */
+	single?: boolean;
+}
+
 /** User-facing copy for any failure: a field's more specific reading,
- *  else the key's localized message, else the kind's sentence, else
- *  the generic one — never the detail. */
-export function describeError(e: unknown): string {
+ *  else, for a show of one video, the key's sentence that names no
+ *  episode ($lib/play/describe-error-single), else the key's localized
+ *  message, else the kind's sentence, else the generic one — never the
+ *  detail. */
+export function describeError(e: unknown, ctx: DescribeErrorContext = {}): string {
 	const env = envelopeOf(e);
 	if (env === null) return m.errors_reason_generic();
-	return fromFields(env) ?? byKey(env) ?? byKind(env) ?? m.errors_reason_generic();
+	return (
+		fromFields(env) ??
+		singleSentence(env, ctx.single === true) ??
+		byKey(env) ??
+		byKind(env) ??
+		m.errors_reason_generic()
+	);
 }

@@ -37,7 +37,7 @@ export function rowState(item: DownloadItem): RowState {
 					item.speed === null
 						? m.download_dock_state_downloading()
 						: m.download_dock_state_downloading_speed({ speed: formatSpeed(item.speed) }),
-				note: item.progressStatus ? reportText(item.progressStatus) : null
+				note: item.progressStatus ? reportText(item.progressStatus, item.single === true) : null
 			};
 		case 'done':
 			return { state: m.download_dock_state_done(), note: null };

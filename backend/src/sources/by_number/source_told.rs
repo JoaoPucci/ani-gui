@@ -71,7 +71,7 @@ impl ByNumber {
         if has {
             kept::keep_carried(&self.pool, scope, place(show, entry), finished(show), now);
             kept::widen(&self.pool, scope, place(show, entry), 1, None);
-            notes::note_there_at(&self.pool, scope, &place(show, entry).named(), 1);
+            notes::note_there_anywhere(&self.pool, scope, 1);
         } else {
             kept::keep_not_carried(&self.pool, scope, place(show, entry), now);
             notes::note_not_there_at(&self.pool, scope, &place(show, entry).named(), 1, now);
@@ -85,7 +85,7 @@ impl ByNumber {
         if kept::carried(&self.pool, scope, place(show, entry), now) != Some(true) {
             kept::keep_carried(&self.pool, scope, place(show, entry), finished(show), now);
         }
-        notes::note_there_at(&self.pool, scope, &place(show, entry).named(), episode);
+        notes::note_there_anywhere(&self.pool, scope, episode);
     }
 }
 

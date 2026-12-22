@@ -57,6 +57,32 @@ async fn a_not_there_noted_within_the_hour_answers_without_a_page() {
 }
 
 #[tokio::test]
+async fn a_not_there_answers_nothing_for_a_show_not_known_to_have_finished() {
+    // A site can list an episode just aired before its stream works:
+    // on air, announced, or of a status not known, the page is asked
+    // again whatever was noted within the hour.
+    for status in [Some("current"), Some("upcoming"), Some("tba"), None] {
+        let (site, pool) = (Site::carrying(Audio::Sub, [1, 2]), pool());
+        notes::note_not_there_at(&pool, &scope(), "m21", 2, super::tests::clock());
+        let show = crate::sources::ShowQuery {
+            status: status.map(str::to_string),
+            ..show(Filing::Alone)
+        };
+        let has = source(&site, &pool)
+            .has_episode(
+                &open(RequestClass::ViewerPlay),
+                &show,
+                Audio::Sub,
+                2,
+                WITHIN,
+            )
+            .await;
+        assert!(matches!(has, Ok(true)), "{status:?}");
+        assert_eq!(site.asked(), vec![2], "{status:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_closed_site_settles_nothing_and_is_not_asked() {
     let (site, pool) = (Site::carrying(Audio::Sub, [1]), pool());
     let has = source(&site, &pool)

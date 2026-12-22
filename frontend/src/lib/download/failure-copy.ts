@@ -27,7 +27,8 @@ const COPY_BY_KIND: Readonly<Record<string, () => string>> = {
 	scraper: m.download_failure_tool
 };
 
-export function describeDownloadFailure(e: unknown): string {
+/** `single`: the show is one video, so the sentence names no episode. */
+export function describeDownloadFailure(e: unknown, single = false): string {
 	const obj = typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : null;
 	const kind = obj?.kind;
 	// The download-tool variant carries the spawn key when the tool was
@@ -39,5 +40,5 @@ export function describeDownloadFailure(e: unknown): string {
 		return m.download_failure_tool_lost();
 	}
 	if (typeof kind === 'string' && Object.hasOwn(COPY_BY_KIND, kind)) return COPY_BY_KIND[kind]();
-	return describeError(e);
+	return describeError(e, { single });
 }

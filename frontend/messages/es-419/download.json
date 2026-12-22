@@ -37,6 +37,7 @@
 	"range_checking": "Revisando…",
 	"range_unchecked": "No se pudo revisar ahora",
 	"hint_this": "Descarga solo el episodio {episode}.",
+	"hint_single": "Descarga el video.",
 	"hint_this_range": "Descarga solo los episodios {range}.",
 	"hint_all_total": [
 		{
@@ -185,14 +186,17 @@
 	"error_ffmpeg_missing_body_darwin": "ani-gui usa ffmpeg para guardar las descargas como MP4, pero no está instalado en este sistema. Instálalo con Homebrew usando `brew install ffmpeg`, o descarga una compilación manualmente.",
 	"error_ffmpeg_missing_action_label": "Descargar ffmpeg",
 	"status_already_here": "Ese episodio ya está en esta carpeta. Se conserva el archivo existente.",
+	"status_already_here_single": "Este video ya está en esta carpeta. Se conserva el archivo existente.",
 	"status_abandoned_claim": "Una descarga interrumpida dejó un archivo vacío en {path}. Elimínalo e inténtalo de nuevo.",
 	"status_claim_pending": "Otra descarga está publicando {path} y aún no termina. Inténtalo de nuevo en un momento.",
 	"status_repackage_retry": "yt-dlp no pudo reempaquetar el stream. Reintentando con ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp falló. Reintentando con ffmpeg.",
 	"status_still_looking": "Seguimos buscando el episodio…",
+	"status_still_looking_single": "Todavía buscando…",
 	"status_included": "El episodio {episode} está incluido en el episodio {first}, que ya se descargó.",
 	"status_missing_from": "El episodio {episode} no está disponible por separado. Puede estar dentro del archivo del episodio {first}, que ya estaba en la carpeta.",
 	"status_unavailable": "El episodio {episode} no está disponible para esta descarga, así que se omitió.",
+	"status_unavailable_single": "Este video no está disponible para descargar.",
 	"status_skipped": [
 		{
 			"declarations": ["input count", "input episodes"],

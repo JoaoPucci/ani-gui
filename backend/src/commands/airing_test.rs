@@ -583,3 +583,43 @@ async fn seed_airing_rows_batch_seeds_every_mapping_shape_in_two_requests() {
         ]
     );
 }
+
+/// Whether a show's notes hold its episodes back turns on its airing
+/// row as well ([`crate::sources::notes::holds_kept`]): a schedule
+/// naming a next episode lets no note hold. So writing a row that
+/// changes it moves the steps route's count once the row is written:
+/// here a finished show's entry kept, then a schedule naming episode 2.
+#[test]
+fn an_airing_row_that_changes_whether_a_note_holds_moves_the_count() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let state = state_with_kitsu("http://127.0.0.1:9");
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &crate::commands::kitsu::anime_detail_key("4402"),
+        r#"{"status":"finished"}"#,
+        3600,
+    )
+    .expect("the entry");
+    let at_put = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&at_put);
+    let watching = crate::cache::put_observer::observe_puts(move |key| {
+        if key.starts_with(crate::cache::families::AIRING) {
+            seen.set(Some(crate::sources::kept_revision::now()));
+        }
+    });
+    let next = AiringStatus {
+        aired: Some(1),
+        next_episode: Some(2),
+        next_airing_at: Some(4_000_000_000),
+        ..AiringStatus::default()
+    };
+    write_airing_row(&state, "4402", &next);
+    drop(watching);
+    let at_put = at_put.get().expect("the row is written");
+    assert!(
+        crate::sources::kept_revision::now() > at_put,
+        "a row that lets no note hold moves the count after it is written"
+    );
+}

@@ -12,13 +12,13 @@ use crate::sources::{
 };
 
 /// What one walk heard.
-struct Heard {
-    walk: Walk,
+pub(super) struct Heard {
+    pub(super) walk: Walk,
     ended: bool,
     /// What the first episode was heard as, when it was asked.
     first: Option<bool>,
-    present: Vec<u32>,
-    missing: Vec<u32>,
+    pub(super) present: Vec<u32>,
+    pub(super) missing: Vec<u32>,
 }
 
 impl ByNumber {
@@ -48,14 +48,17 @@ impl ByNumber {
         }
         // A check again is what the site says now: nothing is held, and
         // the site is asked again for the episode the kept reach names,
-        // so a walk cut by its allowance is got past on the next check.
+        // so a walk cut by its allowance is got past on the next check,
+        // and for each episode it noted missing ([`Self::reasked`]).
         let held = reach.map_or(0, |reach| reach.through);
-        let walk = if kept_answers(cx) {
-            Walk::from(held, cap)
+        let heard = if kept_answers(cx) {
+            self.walked(show, audio, Walk::from(held, cap)).await?
         } else {
-            Walk::rechecking(held, cap)
+            let heard = self
+                .walked(show, audio, Walk::rechecking(held, cap))
+                .await?;
+            self.reasked(show, audio, &scope, heard).await
         };
-        let heard = self.walked(show, audio, walk).await?;
         self.kept_walk(&scope, show, entry, cap, &heard)
     }
 
@@ -116,7 +119,7 @@ impl ByNumber {
             notes::note_not_there_at(&self.pool, scope, &at, *episode, now);
         }
         for episode in &heard.present {
-            notes::note_there_at(&self.pool, scope, &at, *episode);
+            notes::note_there_anywhere(&self.pool, scope, *episode);
         }
         let through = heard.walk.through();
         if through == 0 && heard.first == Some(false) {

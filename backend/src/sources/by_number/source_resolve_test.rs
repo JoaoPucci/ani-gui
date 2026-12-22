@@ -293,15 +293,16 @@ async fn a_note_kept_at_an_old_place_refuses_no_play_once_the_new_place_is_surve
 
 #[tokio::test]
 async fn a_note_answers_its_hour_after_whether_the_show_is_carried_has_lapsed() {
-    // On air: seen to 10, kept as carried for a day. Two days on, the
-    // reach still stands and "carried" has lapsed; a walk from the
-    // reach finds 11 and 12 missing, which writes no "carried". The
-    // notes it wrote answer a play of 11 within their hour.
+    // Finished, though the walk below is the one an airing show gets:
+    // seen to 10, kept as carried for a day. Two days on, the reach
+    // still stands and "carried" has lapsed; a walk from the reach
+    // finds 11 and 12 missing, which writes no "carried". The notes it
+    // wrote answer a play of 11 within their hour.
     let site = Site::carrying(Audio::Sub, 1..=10);
     let pool = pool();
     let s = source(&site, &pool);
     let airing = crate::sources::ShowQuery {
-        status: Some("current".into()),
+        status: Some("finished".into()),
         ..show(Filing::Alone)
     };
     s.survey(
@@ -329,4 +330,27 @@ async fn a_note_answers_its_hour_after_whether_the_show_is_carried_has_lapsed() 
         "{refused:?}"
     );
     assert_eq!(site.requests(), asked, "the note answered");
+}
+
+#[tokio::test]
+async fn a_note_answers_no_play_of_a_show_not_known_to_have_finished() {
+    // A site can list an episode just aired before its stream works,
+    // so a play of a show still airing asks again whatever was noted.
+    for status in [Some("current"), Some("upcoming"), None] {
+        let site = Site::carrying(Audio::Sub, 1..=4);
+        let pool = pool();
+        kept::keep_carried(&pool, &scope(), ENTRY, true, T0);
+        let s = source(&site, &pool);
+        let airing = crate::sources::ShowQuery {
+            status: status.map(str::to_string),
+            ..show(Filing::Alone)
+        };
+        let _ = s.resolve(&page(), &airing, &ask("7")).await;
+        let again = s.resolve(&page(), &airing, &ask("7")).await;
+        assert!(
+            matches!(again, Err(SourceError::NoSuchEpisode)),
+            "{again:?}"
+        );
+        assert_eq!(site.asked(), vec![7, 7], "{status:?}");
+    }
 }

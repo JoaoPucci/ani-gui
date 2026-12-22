@@ -46,7 +46,11 @@ export function syncplayLaunchSuccessToast(args: {
  *  link live on the play page (i18n keys + the syncplay.pl href).
  *  `otherAudio` is what the availability cache says about the other
  *  audio, for the episode verdict (see `describePlayFailure`). */
-export function describeSyncplayLaunchFailure(e: unknown, otherAudio: OtherAudio): string {
+export function describeSyncplayLaunchFailure(
+	e: unknown,
+	otherAudio: OtherAudio,
+	single = false
+): string {
 	const obj = typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : null;
 	if (obj && obj.kind === 'syncplay_spawn_failed' && typeof obj.binary === 'string') {
 		// Empty-string is the "user cleared the path in Settings"
@@ -60,7 +64,7 @@ export function describeSyncplayLaunchFailure(e: unknown, otherAudio: OtherAudio
 	// Resolve-step failures (scraper / timeout / network) — reuse
 	// the embedded play path's copy so the user sees a polished
 	// message instead of a debug-y "Syncplay failed: <kind>".
-	return describePlayFailure(e, { otherAudio });
+	return describePlayFailure(e, { otherAudio, single });
 }
 
 /** Predicate that gates the play page's "Get Syncplay" affordance.

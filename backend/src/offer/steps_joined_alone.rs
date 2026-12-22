@@ -50,6 +50,9 @@ pub fn alone_for(
     };
     let (pool, audio) = (&state.cache_pool, audio_of(asked));
     let now = crate::sources::facts::now();
+    // Only for a show known to have finished does a note hold anything
+    // ([`notes::holds_kept`]).
+    let held = notes::holds_kept(pool, kitsu, None);
     kept.iter()
         .flat_map(|join| join.first + 1..=join.last)
         .filter(|&episode| {
@@ -59,7 +62,7 @@ pub fn alone_for(
                 // A source that noted since, within the hour such a
                 // note answers for, that it has nothing at the episode
                 // holds nothing there, whatever it was found to hold.
-                !notes::not_there_anywhere(pool, &scope, episode, now)
+                !(held && notes::not_there_anywhere(pool, &scope, episode, now))
                     && (joins::held_alone(pool, &scope, episode - 1)
                         || minutes.is_some_and(|m| measured_alone(pool, &scope, episode, m)))
             })

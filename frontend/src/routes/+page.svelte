@@ -205,12 +205,12 @@
 	import { appLinkDeps, onHistoryLinked } from '$lib/history/link-deps';
 	import { createCardRelink } from '$lib/history/card-relink';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import { isSingleVideo } from '$lib/detail/play-label';
+	import { isSingleVideo, singleOf } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
 	import { pillRead } from '$lib/history/pill-read';
 	import { makeLinkedCheck } from '$lib/history/linked-check';
-	import { failedSwitchShows } from '$lib/play/no-dub';
+	import { dubNoneCopy, failedSwitchShows } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
 	import {
 		cardHeld,
@@ -708,7 +708,10 @@
 	let resumeProgress = $state<string | null>(null);
 	let resumeFailure = $state<{
 		title: string;
-		message: string;
+		/** `null` for a notice whose headline says it all. */
+		message: string | null;
+		/** The show is one video: the no-dub notice names no episode. */
+		single?: boolean;
 		/** A guessed card's failure: its row, guess and episode, for the
 		 *  overlay's "Pick the right show". */
 		guess?: { row: string; matchId: string; title: string; episode: number };
@@ -1633,16 +1636,22 @@
 		// the card, free again, asks again on the next.
 		onUnanswered: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
 		onFailure: async (title, e, args, isCurrent, lineUnread) => {
+			// A show of one video is not called an episode.
+			const single = singleOf(args.match);
 			// The play's own failure is said even when the lookup that adds
 			// the other audio to its copy throws.
 			const message = await wordedOrPlain(
 				() =>
-					describePlayFailureFromCache(e, {
-						kitsuId: args.match.id,
-						mode: args.mode,
-						episode: args.episode
-					}),
-				() => describePlayFailure(e, { otherAudio: null })
+					describePlayFailureFromCache(
+						e,
+						{
+							kitsuId: args.match.id,
+							mode: args.mode,
+							episode: args.episode
+						},
+						{ single }
+					),
+				() => describePlayFailure(e, { otherAudio: null, single })
 			);
 			// Moved on while the message was worded: it is about a click
 			// the viewer left behind.
@@ -1670,7 +1679,7 @@
 				clicked?.match.id === args.match.id &&
 				failedSwitchShows(e, { mode: args.mode, sourcesOn: flagOn('video_sources') }) === 'no-dub'
 			) {
-				resumeFailure = { title, message: m.play_dub_none_body(), noDub: clicked };
+				resumeFailure = { title, message: dubNoneCopy(single).body, noDub: clicked, single };
 				return;
 			}
 			resumeFailure = { title, message, guess };
@@ -1681,7 +1690,7 @@
 		failed: (title, e) =>
 			(resumeFailure = {
 				title,
-				message: describePlayFailure(e, { otherAudio: null }),
+				message: describePlayFailure(e, { otherAudio: null, single: singleOf(lastResume?.match) }),
 				guess: undefined
 			}),
 		// The settings had not answered in time. A later click plays once
@@ -2421,10 +2430,10 @@
 {#if resumeFailure}
 	<ErrorOverlay
 		headline={resumeFailure.noDub
-			? m.play_dub_none_headline()
+			? dubNoneCopy(resumeFailure.single === true).headline
 			: m.home_error_resume_headline({ title: resumeFailure.title })}
 		body={resumeFailure.guess
-			? `${resumeFailure.message} ${m.home_resume_guess_note({ title: resumeFailure.guess.title })}`
+			? `${resumeFailure.message ?? ''} ${m.home_resume_guess_note({ title: resumeFailure.guess.title })}`
 			: resumeFailure.message}
 		onDismiss={() => (resumeFailure = null)}
 		pickLabel={resumeFailure.noDub
