@@ -51,6 +51,7 @@ fn session_on(state: &AppState) -> CreateSessionResponse {
             referer: String::new(),
             subtitles: Vec::new(),
             audio: None,
+            origin: None,
         },
         MediaKind::Hls,
     )

@@ -21,9 +21,7 @@ use crate::app::AppState;
 use crate::commands::play::PlayArgs;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::progress::ProgressLine;
-use crate::commands::session::{
-    create_session_with_kind, CreateSessionArgs, CreateSessionResponse,
-};
+use crate::commands::session::{create_session_with_kind, CreateSessionResponse};
 use crate::error::Result;
 use crate::offer::plan::Copies;
 use crate::offer::play::Wanted;
@@ -285,20 +283,14 @@ where
         }
     }
     let version = played_version(args.version, &resolved.played);
-    let stream = &resolved.played.served.stream;
     // The row mark-watched reads the watch back from.
     crate::commands::play_resolution_cache::store(
         state,
         asked,
         &kept_key(args, &watch),
-        &kept_row(&watch, &resolved.played.served, version),
+        &kept_row(&watch, &resolved.played, version),
     );
-    let session = CreateSessionArgs {
-        audio: crate::scraper::audio_track::Wanted::for_mode(&args.mode),
-        upstream_url: stream.url.clone(),
-        referer: stream.referer.clone().unwrap_or_default(),
-        subtitles: stream.subtitles.clone(),
-    };
+    let session = session_args(&resolved.played, &args.mode);
     let (covers_to, covers_split) = file::served(&state.cache_pool, kitsu, &wanted.ask, &resolved);
     let answer = answered(
         create_session_with_kind(state, &session, MediaKind::Hls)?,
@@ -322,7 +314,9 @@ pub(crate) use file::{nothing_has, numbered_file};
 mod kept;
 #[cfg(test)]
 use kept::watch_of;
-pub(crate) use kept::{answered, kept_key, kept_row, marked_key, played_version, watch_for};
+pub(crate) use kept::{
+    answered, kept_key, kept_row, marked_key, played_version, session_args, watch_for,
+};
 
 #[cfg(test)]
 #[path = "play_sources_test.rs"]

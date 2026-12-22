@@ -700,6 +700,7 @@ where
         upstream_url: native.master_url,
         referer: cached_resolution.referer,
         subtitles: cached_resolution.subtitles,
+        origin: cached_resolution.origin,
     };
     let mut resp = CreateSessionResponse {
         episode: Some(episode),
@@ -754,6 +755,12 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         kitsu_id: None,
         versions: native.versions.clone(),
         version: native.version,
+        // Where the stream came from, which a replay names as this
+        // play does.
+        origin: Some(crate::scraper::play_origin::PlayOrigin::of(
+            native.provider.label(),
+            &native.read_from,
+        )),
     }
 }
 
@@ -1339,6 +1346,7 @@ pub(crate) mod tests {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         }
     }
 
@@ -1351,6 +1359,7 @@ pub(crate) mod tests {
     ) -> CachedResolution {
         CachedResolution {
             show_id: walked_key("cached-show-1"),
+            origin: None,
             ..cached_blank(upstream_url, referer, kind)
         }
     }
@@ -1763,6 +1772,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
     }
@@ -1813,6 +1823,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
     }
@@ -2257,6 +2268,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let cfg = external_cfg();

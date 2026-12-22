@@ -116,6 +116,7 @@ fn listed_row_served(row: &str, former: Option<&str>, unverified: bool) -> Resol
                     url: "https://cdn.invalid/master.m3u8".into(),
                     referer: None,
                     subtitles: Vec::new(),
+                    read_from: Default::default(),
                 },
                 length_secs: None,
                 audio_languages: Vec::new(),
@@ -171,7 +172,7 @@ fn a_play_asked_by_a_rows_former_number_records_the_row_it_served() {
     let watch = watch_of("1", &resolved, "24.5");
     assert_eq!(watch.ep_no, "12.5");
 
-    let row = kept_row(&watch, &resolved.played.served, None);
+    let row = kept_row(&watch, &resolved.played, None);
     assert_eq!(row.played.as_deref(), Some("12.5"));
     assert_eq!(row.former_episode.as_deref(), Some("24.5"));
 
@@ -203,7 +204,7 @@ fn a_source_asked_by_number_serves_the_number_asked() {
     resolved.played.served.listed = None;
     let watch = watch_of("1", &resolved, " 3 ");
     assert_eq!(watch.ep_no, "3");
-    let row = kept_row(&watch, &resolved.played.served, None);
+    let row = kept_row(&watch, &resolved.played, None);
     assert_eq!(row.former_episode, None);
     assert!(!row.episode_unverified);
     let session = answered(bare_session(), watch, &resolved.played.served, None);
@@ -217,7 +218,7 @@ fn a_row_past_a_count_no_reading_reached_is_unverified_in_the_row_and_the_sessio
     // renderer writes no tracker progress for it.
     let resolved = listed("25", None, true);
     let watch = watch_of("1", &resolved, "25");
-    let row = kept_row(&watch, &resolved.played.served, None);
+    let row = kept_row(&watch, &resolved.played, None);
     assert!(row.episode_unverified);
     let session = answered(bare_session(), watch, &resolved.played.served, None);
     assert!(session.episode_unverified);
@@ -285,4 +286,68 @@ fn the_version_said_to_have_played_is_the_copy_that_served() {
             "{asked:?} {which:?} {listed:?}"
         );
     }
+}
+
+proptest! {
+    /// Whatever the stream names of its page, the session a play opens
+    /// and the row it keeps name it as the source that served it, and
+    /// the session asks the audio of the play's mode.
+    #[test]
+    fn a_plays_origin_is_its_source_and_the_page_its_stream_names(
+        server in proptest::option::of("[A-Za-z0-9-]{1,8}"),
+        host in proptest::option::of("[a-z0-9-]{1,10}\\.[a-z]{2,4}"),
+        dub in any::<bool>(),
+    ) {
+        let mut resolved = listed("3", None, false);
+        resolved.played.served.stream.read_from = crate::scraper::provider::ReadFrom {
+            server: server.clone(),
+            host: host.clone(),
+        };
+        let expected = crate::scraper::play_origin::PlayOrigin {
+            site: resolved.played.source.label().to_string(),
+            server,
+            host,
+        };
+        let session = session_args(&resolved.played, if dub { "dub" } else { "sub" });
+        prop_assert_eq!(session.origin.as_ref(), Some(&expected));
+        prop_assert_eq!(
+            session.audio,
+            Some(if dub {
+                crate::scraper::audio_track::Wanted::Dubbed
+            } else {
+                crate::scraper::audio_track::Wanted::Original
+            })
+        );
+        let watch = watch_of("1", &resolved, "3");
+        prop_assert_eq!(kept_row(&watch, &resolved.played, None).origin, Some(expected));
+    }
+}
+
+/// The session a play opens, and the row it keeps for mark-watched,
+/// name where the stream came from: the source that served it, the
+/// server its listing named, and the host of its page as the stream
+/// names it. The session asks the audio of the play's mode.
+#[test]
+fn a_plays_session_and_kept_row_name_the_source_server_and_host_that_served_it() {
+    let mut resolved = listed("3", None, false);
+    resolved.played.served.stream.read_from = crate::scraper::provider::ReadFrom {
+        server: Some("HD-1".into()),
+        host: Some("host-b.example".into()),
+    };
+    let expected = crate::scraper::play_origin::PlayOrigin {
+        site: resolved.played.source.label().to_string(),
+        server: Some("HD-1".into()),
+        host: Some("host-b.example".into()),
+    };
+    let session = session_args(&resolved.played, "dub");
+    assert_eq!(session.origin.as_ref(), Some(&expected));
+    assert_eq!(
+        session.audio,
+        Some(crate::scraper::audio_track::Wanted::Dubbed)
+    );
+    let watch = watch_of("1", &resolved, "3");
+    assert_eq!(
+        kept_row(&watch, &resolved.played, None).origin,
+        Some(expected)
+    );
 }

@@ -35,10 +35,12 @@
 //   backend requires, not by the kinds of their values. A body nested
 //   in another is held only by an entry of its own (`RowMatch`,
 //   `CardRow`); the guess's `hits` has none, and is not held.
-// - The Debug page's flag overrides view (`FlagOverridesView`) is not in
-//   the contract: only a backend built with its `flag-overrides`
-//   feature serves it, and its shape is pinned by the backend's
-//   api/flag_overrides_test.rs and $lib/diagnostics/flag-overrides.test.ts.
+// - The Debug page's flag overrides view (`FlagOverridesView`) and the
+//   player's source label (`PlaySource`) are not in the contract: only
+//   a backend built with its `flag-overrides` feature serves them. The
+//   first's shape is pinned by the backend's api/flag_overrides_test.rs
+//   and $lib/diagnostics/flag-overrides.test.ts, the second's by
+//   api/play_source_test.rs and $lib/play/source-label.test.ts.
 // - Query strings and URL paths the renderer builds as text are not
 //   held, but for the proxy media URL below; nor is the search-page
 //   body, which the backend reads through structs local to its reader.

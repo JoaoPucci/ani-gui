@@ -64,6 +64,7 @@
 		playExternal,
 		playSyncplay,
 		settingsGet,
+		playSource,
 		type AiringStatus,
 		type Config,
 		type DownloadArgs,
@@ -184,6 +185,7 @@
 	import { createSourceScope } from '$lib/play/source-scope';
 	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
+	import { SourceLabel } from '$lib/play/source-label.svelte';
 	import { switchStep } from '$lib/play/switch-opening';
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
@@ -2482,6 +2484,22 @@
 	// is not fetched either ($lib/refill/refill).
 	const pageReads = beginVisit();
 	onDestroy(pageReads.end);
+
+	// In a debug build, where the video on screen plays from: its site,
+	// server row, the host of another site's page, and its audio
+	// ($lib/play/source-label.svelte). Nothing while another play is on
+	// its way, and nothing at all in a release, whose backend has no
+	// route for it.
+	const playedFrom = new SourceLabel((session) =>
+		playSource(session, { signal: pageReads.signal })
+	);
+	$effect(() => playedFrom.follow(sessionId));
+	const playedFromText = $derived(
+		playedFrom.textFor(sessionId, {
+			busy: switchBusy,
+			subbed: subbedOf(page.url.searchParams)
+		})
+	);
 	let showReads: Visit = beginVisit();
 	onDestroy(() => showReads.end());
 
@@ -5005,6 +5023,11 @@
 							{formatTime(duration)}
 						</span>
 
+						{#if playedFromText}
+							<!-- A debug build's own label, in English (no translation). -->
+							<span class="pc-source" data-testid="player-source">{playedFromText}</span>
+						{/if}
+
 						<span class="pc-spacer"></span>
 
 						<div
@@ -7163,6 +7186,22 @@
 	}
 	.pc-spacer {
 		flex: 1;
+	}
+	/* A debug build's source label: small and muted beside the time, so
+	   it reads as a note on the chrome rather than part of it. It
+	   shortens before anything else in the row gives way. */
+	.pc-source {
+		/* Shrinks far ahead of the buttons, whose fixed size shrinks too
+		   by default. */
+		flex: 0 1000 auto;
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		padding-inline-start: 0.75rem;
+		font-family: var(--font-body);
+		font-size: var(--type-micro);
+		color: rgba(255, 255, 255, 0.6);
 	}
 	.pc-btn {
 		display: inline-flex;

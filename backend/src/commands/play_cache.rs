@@ -261,6 +261,10 @@ pub(crate) async fn try_serve_cached(
         subtitles: cached.subtitles.clone(),
         upstream_url: cached.upstream_url.clone(),
         referer: cached.referer.clone(),
+        // What the session of the play that kept the row named, the
+        // released resolve's or a video source's; none for a row from
+        // before the field.
+        origin: cached.origin.clone(),
     };
     let mut resp = create_session_with_kind(state, &session_args, cached.media_kind).ok()?;
     // Tag so the renderer can decide whether a player error is

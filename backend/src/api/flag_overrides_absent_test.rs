@@ -36,3 +36,35 @@ async fn there_is_no_override_route() {
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
     }
 }
+
+/// Nor the player's source label: a release's player names no source.
+#[tokio::test]
+async fn there_is_no_play_source_route() {
+    let td = TempDir::new().expect("tempdir");
+    let state = Arc::new(test_app_state(&td));
+    let args = crate::commands::session::CreateSessionArgs {
+        upstream_url: "https://cdn.example/x/master.m3u8".into(),
+        referer: String::new(),
+        subtitles: Vec::new(),
+        audio: None,
+        origin: Some(crate::scraper::play_origin::PlayOrigin {
+            site: "site-a".into(),
+            server: None,
+            host: None,
+        }),
+    };
+    let id = crate::commands::session::create_session_with_kind(
+        &state,
+        &args,
+        crate::proxy::MediaKind::Hls,
+    )
+    .expect("session")
+    .session_id;
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/play/source?session={id}"))
+        .body(Body::empty())
+        .expect("req");
+    let response = test_router(state).oneshot(req).await.expect("oneshot");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

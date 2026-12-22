@@ -38,6 +38,8 @@ mod link_rules;
 mod onboarding;
 mod play_finished;
 pub(crate) mod play_routes;
+#[cfg(feature = "flag-overrides")]
+mod play_source;
 mod refill;
 pub(crate) mod sources;
 mod sse_abort;
@@ -114,11 +116,12 @@ fn ani_error_payload(e: &AniError) -> serde_json::Value {
     payload
 }
 
-/// The Debug page's flag override routes, in a build that has them
-/// (`flag_overrides`); none in a release.
+/// The routes only a build with the `flag-overrides` feature serves:
+/// the Debug page's flag overrides (`flag_overrides`) and the player's
+/// source label (`play_source`); none in a release.
 fn flag_overrides_router() -> Router<Arc<AppState>> {
     #[cfg(feature = "flag-overrides")]
-    let router = flag_overrides::router();
+    let router = flag_overrides::router().merge(play_source::router());
     #[cfg(not(feature = "flag-overrides"))]
     let router = Router::new();
     router
@@ -1141,6 +1144,10 @@ mod flag_overrides_tests;
 #[path = "flag_overrides_absent_test.rs"]
 mod flag_overrides_absent_tests;
 
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "play_source_test.rs"]
+mod play_source_tests;
+
 #[cfg(test)]
 #[path = "hero_test.rs"]
 mod hero_tests;
@@ -1947,6 +1954,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let router = test_router(Arc::new(state));
@@ -1998,6 +2006,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let router = test_router(Arc::new(state));
@@ -2069,6 +2078,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // A stamp for another row, which no longer matters to a new row.
@@ -2130,6 +2140,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // The stamp names display 4 as slot 5.
@@ -2194,6 +2205,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2254,6 +2266,7 @@ mod tests {
                     played: None,
                     former_episode: None,
                     episode_unverified: false,
+                    origin: None,
                 },
             );
         }
@@ -2334,6 +2347,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Pre-cache the kitsu detail for Part 1 so the guard reads
@@ -2433,6 +2447,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Kitsu slug carries -part-2 → cour_from_slug=Some(2).
@@ -2524,6 +2539,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Kitsu detail has no slug → cour_from_slug=None.
@@ -2626,6 +2642,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
 
@@ -2739,6 +2756,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2800,6 +2818,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2934,6 +2953,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();

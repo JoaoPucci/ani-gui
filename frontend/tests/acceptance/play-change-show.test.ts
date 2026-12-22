@@ -71,6 +71,7 @@ import type {
 	KitsuAnimeRef,
 	KitsuEpisode,
 	LinkOutcome,
+	PlaySource,
 	SkipInterval,
 	SwitchEpisode,
 	SwitchEpisodeRequest
@@ -799,6 +800,35 @@ describe('switching to the pick', () => {
 		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 		expect(marks).toHaveLength(1);
 		expect(marks[0].kitsu_id).toBe(RIGHT);
+	});
+
+	it("names no source while the switch's play is out", async () => {
+		// A debug build's source label (play-source-label.test.ts). The
+		// pick plays on a page of its own (play/[id]/+layout.svelte),
+		// which reads its session's source afresh as any opened player
+		// does; until the switch lands, the page on screen names nothing.
+		const sources: Record<string, PlaySource> = {
+			'session-1': { origin: { site: 'site-a', server: 'HD-1' }, audio: 'sub' }
+		};
+		server.use(
+			http.get(`${API_BASE}/api/play/source`, ({ request }) => {
+				const answer = sources[new URL(request.url).searchParams.get('session') ?? ''];
+				return answer
+					? HttpResponse.json<PlaySource>(answer)
+					: new HttpResponse(null, { status: 404 });
+			})
+		);
+		const label = () =>
+			target.querySelector('[data-testid="player-source"]')?.textContent?.trim() ?? null;
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await until(() => label() === 'source: site-a HD-1 · sub', "the session's source");
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		expect(label()).toBeNull();
+		await answerSwitch();
 	});
 
 	it("asks its own play of the pick, not one some other page warmed for the pick's episode", async () => {

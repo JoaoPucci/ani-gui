@@ -5,7 +5,11 @@
  * Debug page shows no panel, and an overrides file beside the config,
  * where a build with them keeps them (flag-overrides.spec.ts holds that
  * one is read from there), turns nothing on, even in a test run that
- * asks. The rest of the page is there.
+ * asks. The rest of the page is there. Nor does its player name where
+ * a stream came from: the route the label reads is behind the same
+ * feature, so a play's session is not found there and no label is
+ * drawn (player-source-label.spec.ts holds the label on the e2e
+ * package).
  *
  * It runs on the release-shaped package `pnpm run dist` makes, in the
  * e2e workflow's release-shaped job, which names it with
@@ -20,6 +24,7 @@ import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { appWindow, launchPackagedApp, stopApp } from './launch';
+import { clipServer, playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 
 const RELEASE = process.env.ANI_GUI_E2E_RELEASE_PACKAGE;
 
@@ -42,8 +47,8 @@ async function go(page: Page, href: string): Promise<void> {
 	await expect.poll(() => new URL(page.url()).pathname).toBe(href);
 }
 
-test('the Debug page has no flag overrides panel, and the backend no override route', async () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-release-'));
+/** A scratch profile's HOME and XDG directories, under `dir`. */
+function profileEnv(dir: string): Record<string, string> {
 	const env: Record<string, string> = { HOME: dir };
 	for (const [name, sub] of [
 		['XDG_CONFIG_HOME', 'config'],
@@ -53,6 +58,12 @@ test('the Debug page has no flag overrides panel, and the backend no override ro
 	] as const) {
 		env[name] = path.join(dir, sub);
 	}
+	return env;
+}
+
+test('the Debug page has no flag overrides panel, and the backend no override route', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-release-'));
+	const env = profileEnv(dir);
 	const config = path.join(env.XDG_CONFIG_HOME, 'ani-gui');
 	fs.mkdirSync(config, { recursive: true });
 	fs.writeFileSync(
@@ -88,5 +99,41 @@ test('the Debug page has no flag overrides panel, and the backend no override ro
 		expect(put.status).toBe(404);
 	} finally {
 		await stopApp(app);
+	}
+});
+
+test("the player names no source: the backend has no route for the session's", async () => {
+	test.setTimeout(120_000);
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-release-'));
+	writeReplayConfig(dir);
+	const media = await clipServer();
+	const app = await launchPackagedApp(
+		{ ...(process.env as Record<string, string>), ...profileEnv(dir), ANI_GUI_UNATTENDED: '1' },
+		{ binary: RELEASE, profile: dir }
+	);
+	try {
+		const page = await appWindow(app);
+		await page.waitForFunction(() => Boolean(window.aniGui?.apiBase));
+		const play = await routeRealPlay(page, {
+			profile: dir,
+			settings: { locale: 'en', use_custom_player_controls: true },
+			stream: { upstreamUrl: `${media.origin}/clip.mp4`, mediaKind: 'mp4' },
+			source: true
+		});
+		const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/play/source');
+		await playFromContinue(page, play);
+		const session = new URL(page.url()).searchParams.get('session');
+		expect(session, 'the player is on a session').toBeTruthy();
+		// The player asked where its session's stream came from, and the
+		// backend has no such route.
+		const answer = await asked;
+		expect(new URL(answer.url()).searchParams.get('session')).toBe(session);
+		expect(answer.status()).toBe(404);
+		await page.locator('section.player-frame').hover();
+		await expect(page.locator('.pc-buttons-row .pc-time')).toBeVisible();
+		await expect(page.getByTestId('player-source')).toHaveCount(0);
+	} finally {
+		await stopApp(app);
+		media.close();
 	}
 });
