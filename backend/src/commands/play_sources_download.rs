@@ -58,13 +58,7 @@ pub(crate) async fn download_with_tools<F>(
 where
     F: FnMut(DownloadProgress) + Send,
 {
-    let dest = super::download::resolve_dest(args)?;
-    std::fs::create_dir_all(&dest).map_err(|_| AniError::Io)?;
-    let path_env = super::download::tool_search_path(state, path_env);
-    // Refused before any source is asked, as the released download is.
-    if !super::download::a_download_tool_exists(&path_env) {
-        return Err(AniError::FfmpegMissing);
-    }
+    let (dest, path_env) = start::prepared(state, args, path_env)?;
     let kitsu = args
         .kitsu_id
         .as_deref()
@@ -89,10 +83,7 @@ where
         class: crate::sources::RequestClass::ViewerPlay,
     };
     let range = super::download_range::episode_range(&args.episode);
-    let episodes: Vec<String> = match range {
-        Some((first, last)) => (first..=last).map(|n| n.to_string()).collect(),
-        None => vec![args.episode.trim().to_string()],
-    };
+    let episodes = start::episodes(range, &args.episode);
     let mut filing = Filing::new(state, kitsu, &dest);
     super::download::sweep_lock_leftovers(&dest).await;
     let mut visits = super::download::OldScratchVisits::default();
@@ -249,6 +240,9 @@ where
         dest_dir: reveal.folder().to_string_lossy().into_owned(),
     })
 }
+
+#[path = "play_sources_download_start.rs"]
+mod start;
 
 #[path = "play_sources_download_included.rs"]
 mod included;
