@@ -70,6 +70,36 @@ pub(crate) async fn media_ids_recording_mal(
     Ok(ids)
 }
 
+/// Keep, with the video sources on, which AniList media record the
+/// MyAnimeList ids of `kitsu_ids`, the shows of cards about to be
+/// checked one at a time: each card's check reads it for its show's
+/// filing, and asked here together they cost a page per fifty shows
+/// ([`keep_recordings`]). Values that are not Kitsu ids are left out,
+/// and each show is asked once. With the switch off nothing reads it,
+/// and nothing is asked.
+pub(crate) async fn keep_checks_recordings(
+    state: &AppState,
+    kitsu_ids: &[&str],
+    anilist_base: Option<&str>,
+) {
+    if !matches!(
+        crate::offer::mode::of(state).await,
+        crate::offer::Mode::Sources(_)
+    ) {
+        return;
+    }
+    let mut shows: Vec<&str> = Vec::new();
+    for id in kitsu_ids
+        .iter()
+        .filter_map(|raw| crate::kitsu_id::require(raw).ok())
+    {
+        if !shows.contains(&id) {
+            shows.push(id);
+        }
+    }
+    keep_recordings(state, &shows, anilist_base).await;
+}
+
 /// Keep which AniList media record each of `kitsu_ids`' MyAnimeList
 /// ids, as a background fill, asked together: each fifty shows'
 /// mappings first, then their lookups in one gathered moment, so they go

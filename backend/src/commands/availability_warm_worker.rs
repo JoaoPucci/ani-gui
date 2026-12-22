@@ -72,25 +72,11 @@ pub(super) async fn seed_reads(
 ) {
     let seed_ids = schedule_seed_ids(state, items);
     crate::commands::airing::seed_airing_rows_batch(state, &seed_ids, anilist_base).await;
-    if !matches!(
-        crate::offer::mode::of(state).await,
-        crate::offer::Mode::Sources(_)
-    ) {
-        return;
-    }
-    let mut shows: Vec<&str> = Vec::new();
-    for args in items {
-        if let Some(id) = args
-            .kitsu_id
-            .as_deref()
-            .and_then(|raw| crate::kitsu_id::require(raw).ok())
-        {
-            if !shows.contains(&id) {
-                shows.push(id);
-            }
-        }
-    }
-    crate::commands::anilist_ids::keep_recordings(state, &shows, anilist_base).await;
+    let shows: Vec<&str> = items
+        .iter()
+        .filter_map(|args| args.kitsu_id.as_deref())
+        .collect();
+    crate::commands::anilist_ids::keep_checks_recordings(state, &shows, anilist_base).await;
 }
 
 /// Probe one item, unless its row is already one the readers serve,
