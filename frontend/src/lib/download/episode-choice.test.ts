@@ -13,6 +13,14 @@ describe('opensOn', () => {
 		);
 	});
 
+	it('is the video itself for a show of one video, on either page, whatever the count', () => {
+		fc.assert(
+			fc.property(count, fc.boolean(), (maxEpisode, showThisEpisode) => {
+				expect(opensOn({ showThisEpisode, maxEpisode, single: true })).toBe('this');
+			})
+		);
+	});
+
 	it('is All on the show page once a count is known, and Range until then', () => {
 		fc.assert(
 			fc.property(count, (maxEpisode) => {
