@@ -31,11 +31,7 @@ impl Worker {
     async fn run(mut self, state: Arc<AppState>) {
         while let Some((seed, args)) = self.queue.next() {
             self.walking = row_of(&args);
-            // One AniList request per id space for everything handed in
-            // since the last seed, so each probe's per-show seed below
-            // is a cache hit (see `schedule_seed_ids`).
-            let seed_ids = schedule_seed_ids(&state, &seed);
-            crate::commands::airing::seed_airing_rows_batch(&state, &seed_ids, None).await;
+            seed_reads(&state, &seed, None).await;
             warm_one(&state, args).await;
             if let Some(row) = self.walking.take() {
                 self.queue.walked(&row);
@@ -59,6 +55,20 @@ impl Drop for Worker {
         queue.working = false;
         self.queue.busy.send_replace(false);
     }
+}
+
+/// Ask AniList, in as few requests as it allows, for what the checks of
+/// `items` — everything handed in since the last seed — will read one
+/// show at a time: one request per id space for their airing rows, so
+/// each probe's per-show seed is a cache hit (see `schedule_seed_ids`).
+/// `anilist_base` is AniList's endpoint, `None` outside tests.
+pub(super) async fn seed_reads(
+    state: &Arc<AppState>,
+    items: &[AvailabilityArgs],
+    anilist_base: Option<&str>,
+) {
+    let seed_ids = schedule_seed_ids(state, items);
+    crate::commands::airing::seed_airing_rows_batch(state, &seed_ids, anilist_base).await;
 }
 
 /// Probe one item, unless its row is already one the readers serve,
