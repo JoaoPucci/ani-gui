@@ -91,3 +91,11 @@ impl Facts {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "merge_facts_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "merge_facts_prop_test.rs"]
+mod prop_tests;

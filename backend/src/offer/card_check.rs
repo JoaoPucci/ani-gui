@@ -138,3 +138,7 @@ const fn card_of(said: Said) -> crate::sources::verdicts::Card {
 #[cfg(test)]
 #[path = "card_check_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "card_noted_test.rs"]
+mod noted_tests;

@@ -242,3 +242,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "answer_kept_test.rs"]
 mod kept_tests;
+
+#[cfg(test)]
+#[path = "answer_noted_test.rs"]
+mod noted_tests;
