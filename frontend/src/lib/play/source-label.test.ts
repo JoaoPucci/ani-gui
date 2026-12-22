@@ -149,6 +149,17 @@ describe('SourceLabel', () => {
 		expect(odd.textFor('s1', now)).toBeNull();
 	});
 
+	it('says nothing once the page leaves its session for none', async () => {
+		const read = vi.fn(async () => listed);
+		const label = new SourceLabel(read);
+		label.follow('s1');
+		await vi.waitFor(() => expect(label.textFor('s1', now)).not.toBeNull());
+		label.follow('');
+		expect(label.textFor('s1', now)).toBeNull();
+		expect(label.textFor('', now)).toBeNull();
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+
 	it('asks nothing for a page with no session', () => {
 		const read = vi.fn(async () => listed);
 		const label = new SourceLabel(read);
