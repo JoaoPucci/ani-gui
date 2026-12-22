@@ -469,7 +469,12 @@ describe("makeStartResume — the episode is the backend's", () => {
 		});
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
-		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'sub', false);
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(
+			expect.anything(),
+			'sub',
+			false,
+			expect.any(AbortSignal)
+		);
 		expect(h.counts).toEqual([]);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ mode: 'sub' }),
@@ -487,7 +492,12 @@ describe("makeStartResume — the episode is the backend's", () => {
 			null,
 			'sub'
 		);
-		expect(own.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'sub', true);
+		expect(own.deps.fetchInteractiveCount).toHaveBeenCalledWith(
+			expect.anything(),
+			'sub',
+			true,
+			expect.any(AbortSignal)
+		);
 		expect(own.counts).toEqual([['h1', 12]]);
 	});
 
@@ -1262,7 +1272,12 @@ describe('makeStartResume (moved on while a failure is worded)', () => {
 			expect.objectContaining({ mode: 'dub' }),
 			expect.any(Function)
 		);
-		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'dub', true);
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(
+			expect.anything(),
+			'dub',
+			true,
+			expect.any(AbortSignal)
+		);
 
 		const other = makeHarness({
 			modeFor: (kitsuId, fallback) => (kitsuId === 'k1' ? 'dub' : fallback)
