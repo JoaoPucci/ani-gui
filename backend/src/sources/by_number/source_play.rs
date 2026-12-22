@@ -28,7 +28,9 @@ impl ByNumber {
             if kept::carried(&self.pool, &scope, here, now) == Some(false) {
                 return Err(SourceError::NotCarried);
             }
-            if notes::kept_at(&self.pool, &scope, &here.named(), number).not_there(now) {
+            if notes::holds_for(&self.pool, show)
+                && notes::kept_at(&self.pool, &scope, &here.named(), number).not_there(now)
+            {
                 return Err(SourceError::NoSuchEpisode);
             }
         }

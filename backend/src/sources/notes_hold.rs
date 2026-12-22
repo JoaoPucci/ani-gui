@@ -1,0 +1,53 @@
+//! Whether a "not there" holds an episode back ([`super`]). Split from
+//! the notes so each file stays inside the complexity ratchet's
+//! per-file bar.
+//!
+//! Sites list an episode shortly after it airs, and can list it
+//! before its stream works. So a "not there" holds an episode back,
+//! from the pages and from the next play, only for a show known to
+//! have finished: Kitsu calls it finished, and no schedule at hand
+//! names a next episode. Anything else is not held, a status that is
+//! not known included: missing a hold costs one failed play, and a
+//! wrong one hides a new episode.
+
+use crate::cache::{meta_cache_get, SqlitePool};
+use crate::sources::ShowQuery;
+
+/// Whether a "not there" holds for a show whose Kitsu status is
+/// `status` and whose schedule names `next` as the next episode to
+/// air.
+#[must_use]
+pub fn holds(status: Option<&str>, next: Option<u32>) -> bool {
+    status == Some("finished") && next.is_none()
+}
+
+/// Whether a "not there" holds for `show`: its status as the catalogue
+/// read it, else Kitsu's entry as the app keeps it, and AniList's
+/// schedule as the app keeps it. Nothing is asked for.
+#[must_use]
+pub fn holds_for(pool: &SqlitePool, show: &ShowQuery) -> bool {
+    let status = show.status.clone().or_else(|| {
+        kept_field(
+            pool,
+            &crate::commands::kitsu::anime_detail_key(&show.kitsu_id),
+            "status",
+        )
+        .and_then(|status| status.as_str().map(str::to_string))
+    });
+    let next = kept_field(
+        pool,
+        &format!("{}{}", crate::cache::families::AIRING, show.kitsu_id),
+        "next_episode",
+    )
+    .and_then(|next| next.as_u64())
+    .and_then(|next| u32::try_from(next).ok());
+    holds(status.as_deref(), next)
+}
+
+/// The field `field` of the row kept at `key`, when there is one and
+/// it reads.
+fn kept_field(pool: &SqlitePool, key: &str, field: &str) -> Option<serde_json::Value> {
+    let body = meta_cache_get(pool, key).ok()??;
+    let row: serde_json::Value = serde_json::from_str(&body).ok()?;
+    row.get(field).filter(|value| !value.is_null()).cloned()
+}

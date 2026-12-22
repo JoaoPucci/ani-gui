@@ -121,6 +121,14 @@ pub async fn run(
     run_since(pool, seats, asked, Since::now(), on_still).await
 }
 
+/// `noted` with its "not there" dropped unless it `held`.
+fn unheld(mut noted: notes::Notes, held: bool) -> notes::Notes {
+    if !held {
+        noted.not_there_at = None;
+    }
+    noted
+}
+
 /// The walk of [`run_since`], [`run_reading`] and [`run_sampling`]:
 /// what it reads of the self-check's record, and whether it samples,
 /// as `install` says.
@@ -133,6 +141,10 @@ async fn run_on(
     install: sample::Install<'_>,
 ) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
     let now = crate::sources::facts::now();
+    // A show not known to have finished is asked again whatever was
+    // noted of the episode: a site can list one just aired before its
+    // stream works.
+    let held = notes::holds_for(pool, asked.show);
     let views: Vec<View> = seats
         .iter()
         .map(|seat| View {
@@ -144,6 +156,7 @@ async fn run_on(
                 .number()
                 .and_then(|n| seat.source.spot(asked.show, asked.ask.audio, n))
                 .map(|spot| notes::read(pool, &spot))
+                .map(|noted| unheld(noted, held))
                 .unwrap_or_default(),
         })
         .collect();

@@ -11,7 +11,10 @@
 //! and a card's yes from a source left with nothing to play is a no.
 //! Nothing here asks a site: the notes, and what a source has kept,
 //! are read as they are. Once a note runs out the episode is offered
-//! again, and the next play asks the sites afresh.
+//! again, and the next play asks the sites afresh. Only a show known
+//! to have finished is held so ([`notes::holds_for`]): an episode of
+//! one still airing, or whose status is not known, is offered whatever
+//! was noted.
 
 use crate::cache::SqlitePool;
 use crate::offer::card::Said;
@@ -20,14 +23,15 @@ use crate::offer::standing::Seated;
 use crate::sources::facts::{now, ShowScope};
 use crate::sources::{notes, Audio, Ceiling, Cx, RequestClass, ShowQuery, SiteAccess, SourceId};
 
-/// `facts`, what `source` says of the show `kitsu_id` names in
-/// `audio`, with the episodes it still has nothing for at `now`, as
-/// it noted them, taken out of what it holds.
+/// `facts`, what `source` says of `show` in `audio`, with the episodes
+/// it still has nothing for at `now`, as it noted them, taken out of
+/// what it holds: for a show known to have finished alone
+/// ([`notes::holds_for`]).
 #[must_use]
 pub fn heeded(
     pool: &SqlitePool,
     source: SourceId,
-    kitsu_id: &str,
+    show: &ShowQuery,
     audio: Audio,
     facts: Facts,
     now: u64,
@@ -35,10 +39,13 @@ pub fn heeded(
     let Facts::Carried(held) = facts else {
         return facts;
     };
+    if !notes::holds_for(pool, show) {
+        return Facts::Carried(held);
+    }
     let Some(reach) = held.reach.filter(|reach| *reach >= 1) else {
         return Facts::Carried(held);
     };
-    let scope = ShowScope::new(source, kitsu_id, audio);
+    let scope = ShowScope::new(source, &show.kitsu_id, audio);
     Facts::Carried(held.taken_out(&notes::not_there_upto(pool, &scope, reach, now)))
 }
 
@@ -58,7 +65,9 @@ pub async fn told(
     }
     let (source, now) = (seat.source.descriptor().id, now());
     let scope = ShowScope::new(source, &show.kitsu_id, audio);
-    if notes::not_there_upto(pool, &scope, u32::MAX, now).is_empty() {
+    if !notes::holds_for(pool, show)
+        || notes::not_there_upto(pool, &scope, u32::MAX, now).is_empty()
+    {
         return said;
     }
     let cx = Cx {
@@ -66,7 +75,7 @@ pub async fn told(
         site: SiteAccess::Closed,
     };
     let kept = Facts::of(&seat.source.survey(&cx, show, audio, Ceiling::Unknown).await);
-    match heeded(pool, source, &show.kitsu_id, audio, kept, now) {
+    match heeded(pool, source, show, audio, kept, now) {
         Facts::Carried(held) if held.noted_out() => Said::No,
         _ => said,
     }

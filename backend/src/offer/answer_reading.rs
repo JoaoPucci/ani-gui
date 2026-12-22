@@ -57,7 +57,7 @@ impl Reading<'_> {
         crate::offer::noted::heeded(
             &self.state.cache_pool,
             seat.source.descriptor().id,
-            &self.show.query.kitsu_id,
+            &self.show.query,
             self.audio,
             Facts::of(&answer),
             crate::sources::facts::now(),
