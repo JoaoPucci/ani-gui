@@ -478,17 +478,39 @@ describe('the dialog the show page opened before the settings arrive', () => {
 	// on the page replaces Download.
 	const saysNoDub = () => words(dialog()).includes(m.detail_unavailable_message());
 
-	it('downloads nothing, and says so, when the source has no such show in Dub', async () => {
-		await openOnShowPage(NO_DUB);
-		start()!.click();
-		await until(() => waiting(), 'the busy look');
-		answer();
-		await until(saysNoDub, 'the dialog to say so');
-		await fetches.settled('the settings to land');
-		expect(downloads()).toEqual([]);
-		expect(start()!.disabled).toBe(true);
-		expect(download()).toBeUndefined();
-	});
+	// The check said so: the press is over, and nothing says it could not
+	// check, then or once the wait for the listing would have run out.
+	const saysUnchecked = () => words(dialog()).includes(m.detail_ep_recheck_failed());
+	const starting = () => words(start()).includes(m.download_button_confirming());
+
+	for (const [what, choose] of [
+		['All', async () => {}],
+		[
+			'a range left as the dialog filled it',
+			async () => {
+				press(m.download_mode_range());
+				await until(() => to().value === '12', 'the opening range');
+			}
+		]
+	] as const) {
+		it(`downloads nothing, and says only that, for ${what}, when the source has no such show in Dub`, async () => {
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			await openOnShowPage(NO_DUB);
+			await choose();
+			await until(() => start()?.disabled === false, 'Start download');
+			start()!.click();
+			await until(starting, 'the press to wait');
+			answer();
+			await until(saysNoDub, 'the dialog to say so');
+			await until(() => !starting(), 'the press to end', 1000);
+			await vi.advanceTimersByTimeAsync(LISTING_WAIT_MS + 1000);
+			await fetches.settled('the settings to land');
+			expect(downloads()).toEqual([]);
+			expect(start()!.disabled).toBe(true);
+			expect(download()).toBeUndefined();
+			expect(saysUnchecked()).toBe(false);
+		});
+	}
 
 	it('says so when that is learned with no press waiting', async () => {
 		await openOnShowPage(NO_DUB);
