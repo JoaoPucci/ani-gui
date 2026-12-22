@@ -320,7 +320,8 @@ interface RowGeometry {
 	rowHeight: number;
 	text: Box;
 	title: Box;
-	ep: Box;
+	/** Null for a film's row, which names the title alone. */
+	ep: Box | null;
 	mark: Box | null;
 	actions: Box[];
 	report: Box | null;
@@ -343,7 +344,6 @@ function geometry(page: Page) {
 			bottom: popBox.bottom
 		};
 		const rows: RowGeometry[] = Array.from(pop.querySelectorAll('li.dl-row')).map((li) => {
-			const ep = li.querySelector('.dl-row-ep') as HTMLElement;
 			return {
 				status: li.querySelector(':scope > .dl-row-bar')
 					? 'running'
@@ -356,7 +356,7 @@ function geometry(page: Page) {
 				rowHeight: li.clientHeight,
 				text: box(li.querySelector('.dl-row-text'))!,
 				title: box(li.querySelector('.dl-row-title'))!,
-				ep: box(ep)!,
+				ep: box(li.querySelector('.dl-row-ep')),
 				mark: box(
 					li.querySelector(
 						':scope > .dl-row-bar, :scope > span.dl-row-queued, :scope > span.dl-row-error'
@@ -397,15 +397,18 @@ function assertRows(g: Geometry, at: string, count: number) {
 				.toBeGreaterThanOrEqual(order[k - 1].right - EPS);
 		}
 		// Everything inside the row.
-		for (const b of [...line, r.title, r.ep]) {
+		for (const b of [...line, r.title, ...(r.ep ? [r.ep] : [])]) {
 			expect.soft(b.left, where).toBeGreaterThanOrEqual(r.row.left - EPS);
 			expect.soft(b.right, where).toBeLessThanOrEqual(r.row.right + EPS);
 		}
-		// The episode follows the title, whole, inside the text (which
+		// The episode, where the row names one (a film's does not),
+		// follows the title, whole, inside the text (which
 		// clips what leaves it), and some of the title stays on show.
 		expect.soft(r.title.right - r.title.left, `${where}: the title shows`).toBeGreaterThan(32);
-		expect.soft(r.ep.left, where).toBeGreaterThanOrEqual(r.title.right - EPS);
-		expect.soft(r.ep.right, where).toBeLessThanOrEqual(r.text.right + EPS);
+		if (r.ep) {
+			expect.soft(r.ep.left, where).toBeGreaterThanOrEqual(r.title.right - EPS);
+			expect.soft(r.ep.right, where).toBeLessThanOrEqual(r.text.right + EPS);
+		}
 		// The text starts the row.
 		expect.soft(r.text.left - r.row.left, `${where}: the text starts the row`).toBeLessThan(16);
 		// What an ended row has to say goes under the line.
@@ -499,6 +502,9 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 			await expect.poll(() => streamCount(page)).toBe(1);
 			await progress(page, 0, 'Playing episode 1');
 			await checkViews(page, `${locale}-one`, 1);
+			// A film's row names the title alone, with no episode after it.
+			await openDock(page);
+			await expect(page.locator('#dl-dock-pop li.dl-row .dl-row-ep')).toHaveCount(0);
 
 			// Then the rest, one row per state.
 			await startDownload(page, locale, SHOWS.bleach, true); // 1: range, under way, with speed
