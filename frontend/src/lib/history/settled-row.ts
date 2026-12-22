@@ -59,3 +59,21 @@ export async function settledRow(
 	}
 	return rowNow(deps, entryId, now.last);
 }
+
+/** {@link settledRow} for `kitsuId`, keeping what was kept under the
+ *  number the row read as before under the one it reads as now: the
+ *  episode the click goes on from. */
+export async function lastSettled(
+	deps: SettledRowDeps & Pick<StartResumeDeps, 'movePosition'>,
+	entryId: string,
+	card: number | null,
+	unmeasured: boolean,
+	play: Omit<ResumePlayArgs, 'episode'>,
+	stillHere: () => boolean
+): Promise<number | null> {
+	const now = await settledRow(deps, entryId, card, unmeasured, play, stillHere);
+	if (now.former !== null && now.last !== null) {
+		deps.movePosition?.(play.match.id, now.former, now.last);
+	}
+	return now.last;
+}

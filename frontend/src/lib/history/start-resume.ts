@@ -38,7 +38,7 @@ import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
-import { settledRow } from './settled-row';
+import { lastSettled } from './settled-row';
 import { copyAsked } from './copy-asked';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
@@ -331,7 +331,7 @@ async function resume(
 	// read it before. A position kept under what it read as moves.
 	const card = Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null;
 	const guess = deps.isGuess?.(line) ?? false;
-	const now = await settledRow(
+	const last = await lastSettled(
 		deps,
 		entry.id,
 		card,
@@ -344,10 +344,6 @@ async function resume(
 		},
 		stillHere
 	);
-	if (now.former !== null && now.last !== null) {
-		deps.movePosition?.(match.id, now.former, now.last);
-	}
-	const last = now.last;
 	// Where Continue goes from the row as it reads now, within the
 	// settled cap stopped at the aired count (`clickCap`), is the
 	// backend's: on to the next episode, the last one again at the
