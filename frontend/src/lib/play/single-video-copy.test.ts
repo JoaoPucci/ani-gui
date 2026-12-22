@@ -17,11 +17,12 @@ vi.mock('$lib/paraglide/messages', async (importOriginal) => {
 import { m } from '$lib/paraglide/messages';
 import { describePlayFailure } from './error-copy';
 import { deadEndMessage } from './reload-offer';
-import { dubSlipCopy } from './dub-caught';
+import { dubSlipAria, dubSlipCopy } from './dub-caught';
 import { dubSlipSaid } from './dub-slip';
 import { dubNoneCopy } from './no-dub';
 import { describeExternalLaunchFailure } from './external-launch-copy';
 import { describeSyncplayLaunchFailure } from './syncplay-toast';
+import { describeError } from './describe-error';
 import { stillHeldNotice } from '$lib/detail/held-copy';
 import { singleOf } from '$lib/detail/play-label';
 
@@ -78,6 +79,62 @@ describe('a play failure of a show of one video', () => {
 	});
 });
 
+describe('the rest of a play failure of a show of one video', () => {
+	const serverFailed = { kind: 'stream_server_failed', key: 'error.play.stream_server_failed' };
+	const noResults = { kind: 'no_results', key: 'error.search.no_results' };
+	const invalidToken = { kind: 'invalid_token', key: 'error.stream.invalid_token' };
+	const generic = { kind: 'something_else' };
+
+	it('names no episode when its video server did not serve it', () => {
+		expect(describePlayFailure(serverFailed, { otherAudio: null, single: true })).toBe(
+			m.play_play_failure_stream_server_failed_single()
+		);
+		expect(describePlayFailure(serverFailed, { otherAudio: null })).toBe(
+			m.backend_error_play_stream_server_failed()
+		);
+	});
+
+	it('names no episode when the catalogue misses it, unless the surface words that itself', () => {
+		expect(describePlayFailure(noResults, { otherAudio: null, single: true })).toBe(
+			m.play_play_failure_no_results_single()
+		);
+		expect(describePlayFailure(noResults, { otherAudio: null })).toBe(
+			m.play_play_failure_no_results()
+		);
+		expect(
+			describePlayFailure(noResults, {
+				otherAudio: null,
+				single: true,
+				noResults: m.detail_error_play_no_results
+			})
+		).toBe(m.detail_error_play_no_results());
+	});
+
+	it('names no episode when it could not start', () => {
+		expect(describePlayFailure(generic, { otherAudio: null, single: true })).toBe(
+			m.play_play_failure_generic_single()
+		);
+		expect(describePlayFailure(generic, { otherAudio: null })).toBe(m.play_play_failure_generic());
+	});
+
+	it("words a key's own sentence for a show of one video wherever it is described", () => {
+		expect(describeError(invalidToken, { single: true })).toBe(
+			m.play_play_failure_invalid_token_single()
+		);
+		expect(describeError(serverFailed, { single: true })).toBe(
+			m.play_play_failure_stream_server_failed_single()
+		);
+		expect(describeError(notNow, { single: true })).toBe(
+			m.play_play_failure_not_playable_now_single()
+		);
+		expect(describeError(noDub, { single: true })).toBe(m.play_play_failure_no_dub_single());
+		expect(describeError(invalidToken)).toBe(m.backend_error_stream_invalid_token());
+		expect(describeError(invalidToken, { single: false })).toBe(
+			m.backend_error_stream_invalid_token()
+		);
+	});
+});
+
 describe('the player and the show page of a show of one video', () => {
 	it("say the episode past what plays as the episode verdict's own copy", () => {
 		expect(deadEndMessage('beyond-playable', 'sub', true, true)).toBe(
@@ -89,6 +146,11 @@ describe('the player and the show page of a show of one video', () => {
 		expect(deadEndMessage('beyond-playable', 'sub', null)).toBe(
 			m.play_play_failure_episode_unavailable()
 		);
+	});
+
+	it('say one not out yet without naming an episode', () => {
+		expect(deadEndMessage('unaired', 'sub', null, true)).toBe(m.detail_ep_unaired_tooltip_single());
+		expect(deadEndMessage('unaired', 'sub', null)).toBe(m.detail_ep_unaired_tooltip());
 	});
 
 	it('say a check again that finds it still held without naming an episode', () => {
@@ -111,6 +173,8 @@ describe('the player and the show page of a show of one video', () => {
 		expect(dubSlipCopy('not_found', true)?.text).toBe(m.play_dub_caught_not_found_single());
 		expect(dubSlipCopy('caught')?.text).toBe(m.play_dub_caught());
 		expect(dubSlipSaid('caught', true)).toBe(m.play_dub_caught_single());
+		expect(dubSlipAria(true)).toBe(m.play_dub_slip_aria_single());
+		expect(dubSlipAria(false)).toBe(m.play_dub_slip_aria());
 	});
 });
 

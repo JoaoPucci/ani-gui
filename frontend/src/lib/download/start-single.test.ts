@@ -127,6 +127,21 @@ describe('startDownload — a show of one video', () => {
 		);
 	});
 
+	it('names no episode when its session is no longer valid', async () => {
+		await failsWith({ kind: 'invalid_token', key: 'error.stream.invalid_token' }, true);
+		expect(storeMock.downloadStore.markError).toHaveBeenCalledWith(
+			'dl-1',
+			m.play_play_failure_invalid_token_single()
+		);
+	});
+
+	it('marks its row as a show of one video', async () => {
+		await failsWith({ kind: 'invalid_token', key: 'error.stream.invalid_token' }, true);
+		expect(storeMock.downloadStore.add).toHaveBeenCalledWith(
+			expect.objectContaining({ single: true })
+		);
+	});
+
 	it('keeps the copy of a show of episodes otherwise', async () => {
 		await failsWith({ kind: 'not_playable_now', key: 'error.play.not_playable_now' }, undefined);
 		expect(storeMock.downloadStore.markError).toHaveBeenCalledWith(
