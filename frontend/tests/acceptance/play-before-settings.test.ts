@@ -387,6 +387,16 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 		expect(gaveUp()).toBe(false);
 	});
 
+	it('turns off settings that hold it on, whatever it showed before them', async () => {
+		await open(undefined, 'dub', true);
+		autoPlay()!.click();
+		await until(() => busy(), 'the busy look');
+		answer();
+		await until(() => saved().length > 0, 'the save');
+		expect(saved()).toEqual([false]);
+		expect(on()).toBe(false);
+	});
+
 	it('gives up after five seconds, and settings that come later do not turn it', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		await open();
