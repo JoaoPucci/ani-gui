@@ -11,8 +11,8 @@
 // pressed looks busy and waits for it, for at most five seconds, and
 // then plays in Dub, or gives up: nothing asked, a notice, and the
 // stream on screen left as it was, a failed one with its Reload. Next
-// takes no press until then: where it goes is asked in the audio the
-// settings name, and it names no episode before that answer.
+// names no episode until then, since where it goes is asked in the
+// audio the settings name, and a press on it waits as any other does.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -203,8 +203,8 @@ async function open(
 	serve(listed, settings);
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
-	// Next names no episode, and takes no press, until its steps are
-	// asked, which they are in the audio the settings name.
+	// Next names no episode until its steps are asked, which they are in
+	// the audio the settings name.
 	await until(() => card(3) !== null && next() !== null, 'the tiles and Next');
 	await fetches.settled('the page to settle', { except: isSettings });
 }
@@ -217,7 +217,10 @@ function failStream() {
 }
 
 describe('player — another episode picked before the settings arrive, the default Dub', () => {
-	const presses = [['an episode tile', () => card(3)!, '3']] as const;
+	const presses = [
+		['an episode tile', () => card(3)!, '3'],
+		['Next', () => next()!, '2']
+	] as const;
 
 	for (const [what, button, episode] of presses) {
 		it(`${what} waits, busy, and plays in Dub once they are in`, async () => {
@@ -284,36 +287,6 @@ describe('player — another episode picked before the settings arrive, the defa
 			expect(plays()).toEqual([]);
 		});
 	}
-
-	it('Next takes no press until they are in, and then plays in Dub', async () => {
-		await open();
-		expect(next()!.disabled).toBe(true);
-		answer();
-		await until(() => next()?.disabled === false, 'Next');
-		next()!.click();
-		await until(() => played().length > 0, 'the play');
-		expect(played()).toEqual(['2 dub']);
-		expect(plays().filter((p) => p.endsWith('sub'))).toEqual([]);
-	});
-
-	it("Next plays at once in the show's own audio", async () => {
-		rememberAudio(KITSU_ID, 'dub');
-		await open();
-		await until(() => next()?.disabled === false, 'Next');
-		next()!.click();
-		await until(() => played().length > 0, 'the play');
-		expect(played()).toEqual(['2 dub']);
-		expect(gaveUp()).toBe(false);
-	});
-
-	it('Next plays in Sub once the settings read has failed', async () => {
-		await open(undefined, 'fails');
-		answer();
-		await until(() => next()?.disabled === false, 'Next');
-		next()!.click();
-		await until(() => played().length > 0, 'the play');
-		expect(played()).toEqual(['2 sub']);
-	});
 
 	it('a tile past the Sub listing asks the source about Dub', async () => {
 		await open({ sub: 2, dub: 12 });
