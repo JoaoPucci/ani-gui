@@ -53,7 +53,9 @@ export const breadcrumb = writable<BreadcrumbSegment[]>([]);
  *  held, and the top bar has nothing to settle again when it does.
  *  The player is the exception: it names its whole trail, the episode
  *  with it, as it mounts, before the layout's reset (`pageTrail`), and
- *  the trail here is its fallback only. */
+ *  the trail here is its fallback only. For a film it can tell only
+ *  once the show's entry lands, so a film's trail names "Ep 1" until
+ *  then and ends at the title after ($lib/play/play-trail). */
 export function defaultTrailFor(routeId: string | null, path?: string): BreadcrumbSegment[] {
 	if (!routeId || routeId === '/') {
 		return [{ label: m.breadcrumb_home() }];

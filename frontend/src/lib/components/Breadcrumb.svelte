@@ -8,8 +8,9 @@
   link; $lib/breadcrumb upFrom).
 
   Visual: pill-shaped container, chevron + segments separated by a
-  middot (·) for compact spacing. Last segment is plain text in
-  bone-100 weight 600 — it's the "you are here" cue.
+  middot (·) for compact spacing. A segment with no link is plain text
+  in bone-100 weight 600 — it's the "you are here" cue. A trail that
+  ends on a link (the player's for a film) names no current page.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
