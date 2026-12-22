@@ -16,7 +16,7 @@
   they land, so a row on screen is never pushed or pulled by another.
 -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
 	import { heroParallaxTransform } from '$lib/motion/parallax';
@@ -166,7 +166,7 @@
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from '$lib/hero/prefs';
 	import { NO_SPLIT, pickTrending, type TrendingSplit } from '$lib/hero/rotation';
 	import { HISTORY_WAIT_MS, homeRows, keepShown, type HomeRows } from '$lib/home/rows';
-	import { createHistoryRead } from '$lib/home/history-read';
+	import { createHistoryRead, focusOnceDrawn, retrySaid } from '$lib/home/history-read';
 	import { loadDiscoveryRows, LOADING, type RowLoad } from '$lib/rows/discovery';
 	import { heroState } from '$lib/hero/state';
 	import HeroFramingSwitch from '$lib/hero/HeroFramingSwitch.svelte';
@@ -253,6 +253,9 @@
 	let readingHistory = $state(false);
 	// What the row's status line says of a Try again.
 	let historyAnnounce = $state('');
+	// Continue watching's own region, where a Try again that landed
+	// leaves the keyboard.
+	const CONTINUE_REGION = 'continue-watching-row';
 	let retryHistory = $state<() => void>(() => {});
 	// The watched-at stamps the strip is sorted by, kept for the
 	// dedupe: the card for a show is the row watched last, as the
@@ -816,7 +819,11 @@
 				historyAnnounce = m.home_strip_continue_reading();
 			},
 			retried: (outcome) => {
-				historyAnnounce = outcome === 'failed' ? m.home_strip_continue_failed() : '';
+				historyAnnounce = retrySaid(outcome, {
+					landed: m.home_strip_continue_loaded,
+					failed: m.home_strip_continue_failed
+				});
+				if (outcome === 'landed') void focusOnceDrawn(CONTINUE_REGION, tick);
 			},
 			land: ([h, watchedAt]) => {
 				historyFailed = false;
@@ -1790,6 +1797,7 @@
 		surface={rowSurface}
 		eyebrow={m.home_strip_continue_eyebrow()}
 		caption={historyFailed ? m.home_strip_continue_failed() : m.home_strip_continue_caption()}
+		regionId={CONTINUE_REGION}
 		cardWidth="16rem"
 		padBlock="var(--space-4) var(--space-3)"
 		headerActions={continueActions}

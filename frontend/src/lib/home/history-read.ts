@@ -66,11 +66,39 @@ export function createHistoryRead<T>(
 				deps.land(found);
 				if (retry) deps.retried?.('landed');
 			},
-			deps.broken
+			(e) => {
+				deps.broken(e);
+				if (retry) deps.retried?.('broken');
+			}
 		).finally(() => {
 			out = null;
 			deps.busy(false);
 		});
 		return out;
 	};
+}
+
+/**
+ * Move the keyboard to the element `id` names once the page has drawn
+ * what a landing changed: after a Try again brings the cards, the row
+ * itself, since the button that was pressed has become the row's Clear
+ * history and a press meant for Try again must not land on it.
+ */
+export function focusOnceDrawn(
+	id: string,
+	drawn: () => Promise<void>,
+	doc: Pick<Document, 'getElementById'> = document
+): Promise<void> {
+	return drawn().then(() => doc.getElementById(id)?.focus());
+}
+
+/** What the row's status line says when a Try again ends: the landing,
+ *  the failure, or nothing for a landing that threw. */
+export function retrySaid(
+	outcome: RetryOutcome,
+	words: { landed: () => string; failed: () => string }
+): string {
+	if (outcome === 'landed') return words.landed();
+	if (outcome === 'failed') return words.failed();
+	return '';
 }
