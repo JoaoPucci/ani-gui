@@ -757,7 +757,7 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         version: native.version,
         // Where the stream came from, which a replay names as this
         // play does.
-        origin: Some(crate::commands::play_origin::PlayOrigin::of(
+        origin: Some(crate::scraper::play_origin::PlayOrigin::of(
             native.provider.label(),
             &native.read_from,
         )),

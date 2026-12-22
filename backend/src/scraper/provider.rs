@@ -221,7 +221,7 @@ pub struct ResolvedStream {
     pub subtitles: Vec<SubtitleTrack>,
     /// The player page it was read from. Nothing a play decides by:
     /// what a debug build's player names its stream by
-    /// ([`crate::commands::play_origin`]).
+    /// ([`crate::scraper::play_origin`]).
     pub read_from: ReadFrom,
 }
 

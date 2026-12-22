@@ -100,7 +100,7 @@ pub struct NativeResolved {
     /// walk's. `None` for a resolve that knows no hearing.
     pub heard: Option<crate::commands::listing_tags::Hearing>,
     /// The player page the stream was read from: what a debug build's
-    /// player names it by ([`crate::commands::play_origin`]).
+    /// player names it by ([`crate::scraper::play_origin`]).
     pub read_from: crate::scraper::provider::ReadFrom,
 }
 

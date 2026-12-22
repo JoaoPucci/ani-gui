@@ -70,7 +70,7 @@ fn the_cached_row_names_the_provider_server_and_host_of_the_stream() {
     };
     assert_eq!(
         cached_resolution_for(&native).origin,
-        Some(crate::commands::play_origin::PlayOrigin {
+        Some(crate::scraper::play_origin::PlayOrigin {
             site: native.provider.label().to_string(),
             server: Some("HD-1".into()),
             host: Some("host-b.example".into()),

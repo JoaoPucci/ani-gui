@@ -7,13 +7,13 @@ use crate::app::AppState;
 use crate::commands::play::PlayArgs;
 use crate::commands::play_native_record::Watch;
 use crate::commands::play_native_versions::VersionKind;
-use crate::commands::play_origin::PlayOrigin;
 use crate::commands::play_resolution_cache::CachedResolution;
 use crate::commands::play_sources_guess::Guess;
 use crate::commands::session::{CreateSessionArgs, CreateSessionResponse};
 use crate::offer::plan::Which;
 use crate::offer::play::Resolved;
 use crate::proxy::MediaKind;
+use crate::scraper::play_origin::PlayOrigin;
 use crate::sources::Served;
 
 /// The watch a play served for the Kitsu entry `kitsu` describes: the

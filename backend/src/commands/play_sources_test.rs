@@ -299,7 +299,7 @@ fn a_plays_session_and_kept_row_name_the_source_server_and_host_that_served_it()
         server: Some("HD-1".into()),
         host: Some("host-b.example".into()),
     };
-    let expected = crate::commands::play_origin::PlayOrigin {
+    let expected = crate::scraper::play_origin::PlayOrigin {
         site: resolved.played.source.label().to_string(),
         server: Some("HD-1".into()),
         host: Some("host-b.example".into()),

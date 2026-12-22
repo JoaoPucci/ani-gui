@@ -1,6 +1,6 @@
 //! The player's source label, in a build with the `flag-overrides`
 //! feature: where a session's stream came from
-//! ([`crate::commands::play_origin`]) and the audio the session plays.
+//! ([`crate::scraper::play_origin`]) and the audio the session plays.
 //! A release has neither this module nor its route, so there the
 //! player names no source.
 //!
@@ -19,9 +19,9 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
-use crate::commands::play_origin::PlayOrigin;
 use crate::proxy::SessionId;
 use crate::scraper::audio_track::Wanted;
+use crate::scraper::play_origin::PlayOrigin;
 
 /// Mount the route. Called from [`super::flag_overrides_router`].
 pub fn router() -> Router<Arc<AppState>> {

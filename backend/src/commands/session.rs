@@ -35,7 +35,7 @@ pub struct CreateSessionArgs {
     pub audio: Option<crate::scraper::audio_track::Wanted>,
     /// Where the stream came from, when the play can say
     /// ([`StreamSession::origin`]).
-    pub origin: Option<crate::commands::play_origin::PlayOrigin>,
+    pub origin: Option<crate::scraper::play_origin::PlayOrigin>,
 }
 
 /// What the frontend gets back: a session id, the proxy URL the

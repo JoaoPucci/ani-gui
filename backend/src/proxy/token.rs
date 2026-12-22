@@ -183,8 +183,8 @@ pub struct StreamSession {
     pub audio: Option<crate::scraper::audio_track::Wanted>,
     /// Where the stream came from, when the play that opened the
     /// session said: what a debug build's player names it by
-    /// ([`crate::commands::play_origin`]). Nothing the proxy reads.
-    pub origin: Option<crate::commands::play_origin::PlayOrigin>,
+    /// ([`crate::scraper::play_origin`]). Nothing the proxy reads.
+    pub origin: Option<crate::scraper::play_origin::PlayOrigin>,
 }
 
 impl StreamSession {

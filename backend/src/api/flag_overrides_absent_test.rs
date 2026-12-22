@@ -47,7 +47,7 @@ async fn there_is_no_play_source_route() {
         referer: String::new(),
         subtitles: Vec::new(),
         audio: None,
-        origin: Some(crate::commands::play_origin::PlayOrigin {
+        origin: Some(crate::scraper::play_origin::PlayOrigin {
             site: "site-a".into(),
             server: None,
             host: None,

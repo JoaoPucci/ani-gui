@@ -1517,7 +1517,7 @@ async fn a_row_as_long_as_the_track_cap_is_not_replayed() {
 /// resolve's session did; a row from before the field names none.
 #[tokio::test]
 async fn a_replays_session_names_the_origin_its_row_kept() {
-    let origin = crate::commands::play_origin::PlayOrigin {
+    let origin = crate::scraper::play_origin::PlayOrigin {
         site: "site-a".into(),
         server: Some("HD-1".into()),
         host: Some("host-b.example".into()),

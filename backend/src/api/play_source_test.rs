@@ -13,9 +13,9 @@ use tower::ServiceExt;
 use super::test_router;
 use super::tests::{body_string, test_app_state};
 use crate::app::AppState;
-use crate::commands::play_origin::PlayOrigin;
 use crate::commands::session::{create_session_with_kind, CreateSessionArgs};
 use crate::proxy::MediaKind;
+use crate::scraper::play_origin::PlayOrigin;
 
 async fn get(state: &Arc<AppState>, uri: &str) -> (StatusCode, Value) {
     let req = Request::builder()
