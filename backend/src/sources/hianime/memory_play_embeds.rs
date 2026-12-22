@@ -11,19 +11,22 @@
 //! request, through hianime's own gate at the check's priority, given
 //! [`ROWS_WITHIN`]. Rows it reads are kept as any read's are. An ask
 //! the site answered with no rows is kept as asked for
-//! [`ASKED_AGAIN_SECS`], so the next check within it asks nothing; one
-//! cut off at its time, which may have spent it waiting its turn at
-//! the gate, is asked again by the next check. Two checks asking for
-//! the same rows at once ask once: the second reads nothing, and the
-//! next check reads what the first kept. What the site answers counts
-//! in hianime's health as any request's does; a cut-off ask counts
-//! nothing. Nothing is asked or kept with the rollout switch off.
+//! [`ASKED_AGAIN_SECS`], so the next check within it asks nothing. One
+//! the site failed, the gate refused, or cut off at its time (which it
+//! may have spent waiting its turn at the gate) is asked again by the
+//! next check. Two checks asking for the same rows at once ask once:
+//! the second reads nothing, and the next check reads what the first
+//! kept. What the site answers counts in hianime's health as any
+//! check's does; a refused ask, a cut-off one and a paced one out of
+//! time count nothing. Nothing is asked or kept with the rollout
+//! switch off.
 
 use std::time::Duration;
 
 use super::memory::{self, Episode, Row};
 use super::Remembered;
 use crate::cache::{meta_cache_get, meta_cache_put};
+use crate::error::AniError;
 use crate::scraper::gate::ScrapePriority;
 use crate::scraper::provider::ProviderId;
 use crate::sources::facts::now;
@@ -41,8 +44,9 @@ impl Remembered {
     /// The page each of hianime's rows for `show`'s episode `episode`
     /// in `audio` embeds, in hianime's order: from the rows kept, or,
     /// with none kept and `cx` leaving the site open, from one ask of
-    /// the site. `None` when neither reads any, and while hianime is
-    /// switched off.
+    /// the site. `None` when neither reads any, while hianime is
+    /// switched off, with the rollout switch off, and while another
+    /// check's ask for the same rows is out.
     pub(super) async fn embedded(
         &self,
         cx: &Cx,
@@ -123,20 +127,25 @@ impl Remembered {
         };
         // The mode question reads the episode's rows whatever it
         // answers. A read cut off at its time, which may have spent it
-        // waiting its turn at hianime's gate, read nothing of the site.
+        // waiting its turn at hianime's gate, heard nothing of the site.
         let Ok(answered) =
             tokio::time::timeout(ROWS_WITHIN, client.has_mode(id, audio.mode())).await
         else {
             return Asked::CutOff;
         };
         // What the site's answer says of it counts in hianime's health
-        // as any other request's does.
+        // as any check's does. An ask the gate refused reached no site,
+        // and a paced one out of time may never have left the app's own
+        // pacing: neither says anything of the site, nor answers.
         let outcome = match &answered {
-            Ok(_) => Some(Outcome::Answered),
-            Err(error) => health::failure_of(error).map(Outcome::Failed),
+            Ok(_) => Outcome::Answered,
+            Err(AniError::GateRefused) => return Asked::CutOff,
+            Err(AniError::Timeout) if cx.class.paced() => return Asked::CutOff,
+            Err(error) => health::failure_of(error).map_or(Outcome::Answered, Outcome::Failed),
         };
-        if let Some(outcome) = outcome {
-            health::record(&self.state.cache_pool, SourceId::Hianime, outcome, now());
+        health::record(&self.state.cache_pool, SourceId::Hianime, outcome, now());
+        if matches!(outcome, Outcome::Failed(_)) {
+            return Asked::CutOff;
         }
         client
             .take_heard_servers()
@@ -152,12 +161,13 @@ impl Remembered {
 enum Asked {
     /// The site listed these rows.
     Read(Vec<Row>),
-    /// The site answered, and no row was read: held off for
+    /// The site answered, about the rows or with an answer that says
+    /// nothing of the site, and no row was read: held off for
     /// [`ASKED_AGAIN_SECS`].
     NoneRead,
-    /// Nothing was heard of the site: no client, or the ask ran out of
-    /// its time, perhaps still waiting its turn. Asked again by the
-    /// next check.
+    /// Nothing was heard of the rows: no client, the gate refused the
+    /// ask, it ran out of its time (perhaps still waiting its turn), or
+    /// the site failed it. Asked again by the next check.
     CutOff,
 }
 

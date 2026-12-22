@@ -26,10 +26,13 @@
 //!   another host, or no row read at all.
 //! - **Only a show of one episode is made a no**: a source asked by
 //!   number tells "not carried" from the first episode, so for a longer
-//!   show the pages speak for that episode alone. A card keeps its yes,
+//!   show the pages speak for that episode alone. A card's verdict, its
+//!   offer and the batch keep what the sources say, with no rows read,
 //!   and the show page and a check again hold that episode from the
 //!   listing source, and nothing more. So too for a series a source
 //!   asked by number carries and lacks only that episode in.
+//! - **Only a listing source that answered**: on a check again, one
+//!   whose site did not answer is silent, and its rows are not read.
 //!
 //! Nothing is kept here: the verdict is read afresh each time from the
 //! rows the listing source kept and from what the sources asked by
@@ -42,7 +45,7 @@ use crate::offer::card::Said;
 use crate::offer::merge::{Facts, SourceView, Standing};
 use crate::offer::standing::Seated;
 use crate::sources::registry::embeds::{stands_on_lack, Lacking};
-use crate::sources::{notes, Addressing, Audio, Cx, Numbered, ShowQuery, SourceId};
+use crate::sources::{notes, Addressing, Audio, Cx, Numbered, RequestClass, ShowQuery, SourceId};
 
 /// The episode whose embedded pages a check reads: the show's first,
 /// the one a list numbers first. No check asks about an episode of its
@@ -52,8 +55,8 @@ pub(crate) const FIRST: u32 = 1;
 /// What the source at `seat`, with a list of its own, `said` to a
 /// card about `show` in `audio`, as the card is told it, `denied` being
 /// the sources asked by number that the same check heard say no, when
-/// every one that addresses the show did; empty otherwise. A yes whose
-/// pages all stand on their lack is a no.
+/// every one that addresses the show did; empty otherwise. A yes for a
+/// show of one episode whose pages all stand on their lack is a no.
 pub(crate) async fn told(
     pool: &SqlitePool,
     cx: &Cx,
@@ -75,10 +78,11 @@ pub(crate) async fn told(
 }
 
 /// `views`, what each of `seats` says of `show` in `audio`, with the
-/// view of a source with a list of its own read against the others':
-/// not carried where the show is one episode and its pages all stand
-/// on a lack of it by every source asked by number, and otherwise
-/// without the first episode where they stand on a lack of it. Its site is asked as
+/// view of a source with a list of its own that answered read against
+/// the others': not carried where the show is one episode and its
+/// pages all stand on a lack of it by every source asked by number,
+/// and, on the show page and a check again, without the first episode
+/// where they stand on a lack of it. Its site is asked as
 /// `cx` says, and only when every source asked by number lacks that
 /// episode.
 pub(crate) async fn heeded(
@@ -91,6 +95,12 @@ pub(crate) async fn heeded(
     let Some(read) = to_read(pool, show, seats, views) else {
         return;
     };
+    // Only a reading of the show itself holds one episode: a card's
+    // offer and the batch count what the sources hold, and a count
+    // stopped short at the first episode is not one a card can carry.
+    if !read.whole && !matches!(cx.class, RequestClass::ShowPage | RequestClass::Recheck) {
+        return;
+    }
     if !stands(cx, seats[read.listed], (show, audio), &read.lacking).await {
         return;
     }
@@ -114,7 +124,8 @@ struct ToRead {
 }
 
 /// What `views`, what each of `seats` says of `show`, leave to read:
-/// `None` unless a source with a list of its own holds something, every
+/// `None` unless a source with a list of its own that answered holds
+/// something, every
 /// source asked by number (one at least) lacks the first episode, and
 /// the show is known to have finished.
 fn to_read(
@@ -123,10 +134,9 @@ fn to_read(
     seats: &[&Seated],
     views: &[SourceView],
 ) -> Option<ToRead> {
-    let listed = seats
-        .iter()
-        .zip(views)
-        .position(|(seat, view)| listing(seat) && view.facts.held().is_some())?;
+    let listed = seats.iter().zip(views).position(|(seat, view)| {
+        listing(seat) && view.standing != Standing::Silent && view.facts.held().is_some()
+    })?;
     let mut lacks = Vec::new();
     for (seat, view) in seats.iter().zip(views) {
         if !listing(seat) {
