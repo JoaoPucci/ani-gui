@@ -17,6 +17,7 @@
 	"strip_continue_caption": "continue de onde parou",
 	"strip_continue_failed": "Não foi possível ler seu histórico",
 	"strip_continue_retry": "Tentar de novo",
+	"strip_continue_reading": "Lendo seu histórico",
 	"resume_ep_key": "EP",
 	"resume_episode_label": "Episódio {episode}",
 	"error_resume_headline": "Não foi possível retomar {title}",

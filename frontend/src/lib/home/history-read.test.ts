@@ -85,4 +85,22 @@ describe('createHistoryRead', () => {
 		expect(logged.mock.calls.filter((c) => c.includes(thrown))).toHaveLength(1);
 		logged.mockRestore();
 	});
+
+	it('says when a Try again starts and how it ended, and nothing of the first read', async () => {
+		const said: string[] = [];
+		const t = setup([
+			Promise.reject(new Error('refused')),
+			Promise.reject(new Error('refused again')),
+			Promise.resolve(['h1'])
+		]);
+		t.deps.retrying = () => said.push('reading');
+		t.deps.retried = (landed) => said.push(landed ? 'landed' : 'failed');
+		const run = createHistoryRead(t.deps);
+		await run();
+		expect(said).toEqual([]);
+		await run({ retry: true });
+		expect(said).toEqual(['reading', 'failed']);
+		await run({ retry: true });
+		expect(said).toEqual(['reading', 'failed', 'reading', 'landed']);
+	});
 });

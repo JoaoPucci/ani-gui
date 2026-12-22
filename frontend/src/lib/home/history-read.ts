@@ -19,6 +19,15 @@ export interface HistoryReadDeps<T> {
 	broken: (error: unknown) => void;
 	/** A read is out, or is over. */
 	busy: (on: boolean) => void;
+	/** A Try again's read has started. */
+	retrying?: () => void;
+	/** A Try again's read is over: it landed, or failed again. */
+	retried?: (landed: boolean) => void;
+}
+
+/** How a run was asked for: the page's first read, or a Try again. */
+export interface HistoryReadRun {
+	retry?: boolean;
 }
 
 /**
@@ -27,7 +36,9 @@ export interface HistoryReadDeps<T> {
  * history by its own reads. A run always resolves: a landing that throws
  * is logged once and handed to `broken`.
  */
-export function createHistoryRead<T>(deps: HistoryReadDeps<T>): () => Promise<void> {
+export function createHistoryRead<T>(
+	deps: HistoryReadDeps<T>
+): (how?: HistoryReadRun) => Promise<void> {
 	let out: Promise<void> | null = null;
 	let landed = false;
 	return () => {

@@ -97,6 +97,18 @@ describe('a watch history that cannot be read', () => {
 		const retry = buttonNamed(m.home_strip_continue_retry());
 		expect(retry).toBeDefined();
 
+		// A Try again that fails again says so, to a screen reader too:
+		// the note itself reads as it did.
+		retry!.focus();
+		retry!.click();
+		await until(
+			() =>
+				Array.from(target.querySelectorAll('[role="status"]')).some(
+					(n) => n.textContent === m.home_strip_continue_failed()
+				),
+			'the failure announced'
+		);
+
 		readable = true;
 		retry!.click();
 		await until(
@@ -107,6 +119,10 @@ describe('a watch history that cannot be read', () => {
 			'the card'
 		);
 		expect(target.textContent).not.toContain(m.home_strip_continue_failed());
+		// The keyboard stays where it pressed: the row's header action,
+		// which is now the row's own.
+		expect(document.activeElement).toBe(retry);
+		expect(retry!.textContent).toContain(m.home_clear_history_action());
 	});
 
 	it('still shows nothing when the history is only empty', async () => {
