@@ -15,17 +15,36 @@ use super::*;
 use crate::commands::play_resolution_cache::{cache_key, put, CachedResolution};
 use crate::unreachable_cases::{self as cases, Case};
 
-const KEPT: &str =
-    "3\thianime:another-show-12\tAnother Show\n7\thianime:third-show-9\tThird Show\n";
-const PLAYED: &str = "hianime:the-show-77";
+/// A key of the listing source's, for the show `slug` there: the
+/// source is named by the registry, not here.
+fn key(slug: &str) -> String {
+    format!(
+        "{}:{slug}",
+        crate::sources::registry::legacy_walk()[0].label()
+    )
+}
+
+/// The two rows the history holds.
+fn kept() -> String {
+    format!(
+        "3\t{}\tAnother Show\n7\t{}\tThird Show\n",
+        key("another-show-12"),
+        key("third-show-9")
+    )
+}
+
+/// The show a play records.
+fn played() -> String {
+    key("the-show-77")
+}
 
 /// A profile whose history is `case`'s, two rows in it, with a play of
 /// The Show resolved and a mapping kept for a row.
 fn state_of(td: &TempDir, case: &Case) -> AppState {
     let mut state = test_app_state(td);
     state.history_path = case.app.join("history");
-    std::fs::write(&state.history_path, KEPT).expect("the rows");
-    crate::commands::kitsu::allmanga_kitsu_put(&state, "hianime:another-show-12", "12")
+    std::fs::write(&state.history_path, kept()).expect("the rows");
+    crate::commands::kitsu::allmanga_kitsu_put(&state, &key("another-show-12"), "12")
         .expect("a mapping");
     put(
         &state.cache_pool,
@@ -34,7 +53,7 @@ fn state_of(td: &TempDir, case: &Case) -> AppState {
             upstream_url: "https://video.example/720p.mp4".into(),
             referer: String::new(),
             media_kind: crate::proxy::MediaKind::Mp4,
-            show_id: PLAYED.into(),
+            show_id: played(),
             show_title: "The Show".into(),
             resolved_slot: Some(4),
             subtitles: Vec::new(),
@@ -83,14 +102,14 @@ async fn asked_out_of_reach(
     case.back();
     assert_eq!(
         std::fs::read_to_string(&path).expect("the history"),
-        KEPT,
+        kept(),
         "{}: the rows",
         case.name
     );
     let mut state = test_app_state(&td);
     state.cache_pool = pool;
     assert_eq!(
-        crate::commands::kitsu::allmanga_kitsu_get(&state, "hianime:another-show-12")
+        crate::commands::kitsu::allmanga_kitsu_get(&state, &key("another-show-12"))
             .expect("read")
             .as_deref(),
         Some("12"),
@@ -120,7 +139,8 @@ async fn a_play_recorded_out_of_reach_leaves_the_history_as_it_is() {
 
 #[tokio::test]
 async fn a_removal_or_a_clear_out_of_reach_fails_and_removes_nothing() {
-    for uri in ["/api/history", "/api/history/hianime:another-show-12"] {
+    let one = format!("/api/history/{}", key("another-show-12"));
+    for uri in ["/api/history", one.as_str()] {
         for case in cases::all("history") {
             let Some((status, body)) = asked_out_of_reach(&case, "DELETE", uri, "").await else {
                 continue;
@@ -138,10 +158,11 @@ async fn a_removal_or_a_clear_out_of_reach_fails_and_removes_nothing() {
 
 #[tokio::test]
 async fn the_reads_say_the_history_could_not_be_read() {
+    let number = format!("/api/history/{}/number", key("another-show-12"));
     for uri in [
         "/api/history",
         "/api/history/by-kitsu/12",
-        "/api/history/hianime:another-show-12/number",
+        number.as_str(),
         "/api/watched-at",
     ] {
         for case in cases::all("history") {
@@ -185,7 +206,7 @@ async fn a_play_recorded_once_it_is_back_joins_the_rows() {
             .collect();
         assert_eq!(
             ids,
-            ["hianime:another-show-12", "hianime:third-show-9", PLAYED],
+            [key("another-show-12"), key("third-show-9"), played()],
             "{}",
             case.name
         );
@@ -205,22 +226,23 @@ fn a_card_play_with_the_history_out_of_reach_records_nothing_over_the_line() {
         }))
         .expect("args")
     };
-    const LINE: &str = "hianime:black-clover-949";
+    let line = key("black-clover-949");
+    let line = line.as_str();
     for case in cases::all("history") {
         let td = TempDir::new().expect("tempdir");
         let mut state = test_app_state(&td);
         state.history_path = case.app.join("history");
         std::fs::write(
             &state.history_path,
-            format!("3\t{LINE}\tBlack Clover\tkitsu:13209\n"),
+            format!("3\t{line}\tBlack Clover\tkitsu:13209\n"),
         )
         .expect("the line");
-        let kept = |args| crate::commands::guess_guard::line_kept(&state, &args, LINE);
-        assert!(!kept(play(Some(LINE))), "in reach, the line's own show");
+        let kept = |args| crate::commands::guess_guard::line_kept(&state, &args, line);
+        assert!(!kept(play(Some(line))), "in reach, the line's own show");
         if !case.out_of_reach() {
             continue;
         }
-        assert!(kept(play(Some(LINE))), "{}", case.name);
+        assert!(kept(play(Some(line))), "{}", case.name);
         assert!(!kept(play(None)), "{}", case.name);
     }
 }
@@ -247,9 +269,9 @@ async fn a_clear_whose_write_fails_keeps_the_cache() {
         std::fs::create_dir_all(&dir).expect("the state folder");
         state.history_path = dir.join("history");
         if name.starts_with("a folder") {
-            std::fs::write(&state.history_path, KEPT).expect("the rows");
+            std::fs::write(&state.history_path, kept()).expect("the rows");
         }
-        crate::commands::kitsu::allmanga_kitsu_put(&state, "hianime:another-show-12", "12")
+        crate::commands::kitsu::allmanga_kitsu_put(&state, &key("another-show-12"), "12")
             .expect("a mapping");
         #[cfg(unix)]
         if !name.starts_with("a folder") {
@@ -264,7 +286,7 @@ async fn a_clear_whose_write_fails_keeps_the_cache() {
         let (status, body) = ask(state, "DELETE", "/api/history", "").await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{name}: {body}");
         assert_eq!(
-            crate::commands::kitsu::allmanga_kitsu_get(&kept, "hianime:another-show-12")
+            crate::commands::kitsu::allmanga_kitsu_get(&kept, &key("another-show-12"))
                 .expect("the cache"),
             Some("12".to_string()),
             "{name}"
