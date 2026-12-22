@@ -262,6 +262,8 @@
 	import { switchShow, type SwitchRequest, type SwitchShowDeps } from '$lib/play/switch-show';
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
 	import { createSettingsPress } from '$lib/play/settings-press';
+	import { createAutoPlayWait } from '$lib/play/auto-play-wait';
+	import { createAutoPlaySave } from '$lib/play/auto-play-save';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
@@ -3315,28 +3317,51 @@
 		void switchToEpisode(n);
 	}
 
+	// The switch waiting for the settings: its own busy look.
+	let autoPlayWaiting = $state(false);
+	/** The switch and an episode's end before the settings are in: both
+	 *  wait for them, and the end takes a press of the switch made before
+	 *  it decides ($lib/play/auto-play-wait). */
+	const autoPlayWait = createAutoPlayWait({
+		wait: () => settingsPress.wait(),
+		busy: (waiting) => (autoPlayWaiting = waiting)
+	});
 	/** Inline toggle handler for the "Auto-play on/off" button next to
-	 *  the episode-nav cluster. Updates local state immediately, then
-	 *  persists to settings so the choice carries across sessions and
-	 *  is reflected on the Settings page. */
+	 *  the episode-nav cluster. It turns the value the settings hold, so
+	 *  pressed before they are read it waits for them. */
 	function toggleAutoPlayNext() {
-		if (!config) return;
+		autoPlayWait.press(turnAutoPlayNext, () =>
+			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		);
+	}
+	/** Updates local state immediately, then persists to settings so the
+	 *  choice carries across sessions and is reflected on the Settings
+	 *  page. */
+	function turnAutoPlayNext() {
 		const next = !autoPlayNext;
 		autoPlayNext = next;
-		const merged: Config = { ...config, auto_play_next: next };
-		config = merged;
-		void settingsPut(merged).catch(() => {
-			// Persist failure doesn't undo the local toggle — the user
-			// asked for it now, and the next play action still runs the
-			// updated decision. The settings file will be re-attempted
-			// on the next change.
-		});
+		if (config) config = { ...config, auto_play_next: next };
+		void saveAutoPlay(next);
 	}
+	/** The switch's saves, in turn, over the settings the page holds or,
+	 *  when it could not read them, over them read again
+	 *  ($lib/play/auto-play-save). */
+	const saveAutoPlay = createAutoPlaySave({
+		base: () => config,
+		read: () => settingsGet(),
+		write: (c) => settingsPut(c)
+	});
 
-	/** Wired to <video onended>. Consults the pure decision function
-	 *  with the current toggle + episode position; if the answer is
-	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
+	/** Wired to <video onended>. Whether auto-play steps is a setting:
+	 *  before they are in, the end waits for them, and for a press of
+	 *  the switch made meanwhile ($lib/play/auto-play-wait). */
 	function onVideoEnded() {
+		autoPlayWait.end(decideAtEnd);
+	}
+	/** Consults the pure decision function with the current toggle +
+	 *  episode position; if the answer is "advance," reuses the
+	 *  prev/next switchToEpisode pipeline. */
+	function decideAtEnd() {
 		const decision = decideAutoPlayNext({
 			enabled: autoPlayNext,
 			handedOff: handoff.handedOff,
@@ -3344,7 +3369,10 @@
 			totalEpisodes,
 			extras: extraNums,
 			// The step the Next button and `n` take, or none.
-			stepOpen: enabledSteps.next
+			stepOpen: enabledSteps.next,
+			// The end can be decided once the settings are in: a viewer
+			// who went back into the episode meanwhile is watching it.
+			atEnd: videoEnded
 		});
 		if (decision.advance) {
 			void switchToEpisode(decision.target);
@@ -3381,8 +3409,14 @@
 		isSpawnFailure: boolean;
 	} | null>(null);
 	/** What the external player and Watch together hand is known: the
-	 *  show's title and the settings their handlers read. */
-	const playerHandoffReady = $derived(!!detail?.canonical_title && config !== null);
+	 *  show's title. What they read of the settings is waited for by the
+	 *  press ({@link inSettings}, {@link onSyncplay}). */
+	const playerHandoffReady = $derived(!!detail?.canonical_title);
+	/** The external player, pressed before the settings are in, waits for
+	 *  them, busy, for at most five seconds, then goes on, or gives up and
+	 *  says so; a read that failed leaves nothing to wait for
+	 *  ($lib/play/settings-press). It names the player they set. */
+	const inSettings = (act: () => unknown) => settingsPress.run(config !== null, act);
 	/** What a download hands is known: the show, and what has aired, which
 	 *  caps the episodes it offers. */
 	const downloadReady = $derived(detail !== null && !airingIsPending);
@@ -3552,13 +3586,20 @@
 	});
 	function onOpenExternal(): Promise<void> {
 		if (!externalOpen) return Promise.resolve();
+		return inSettings(openExternal);
+	}
+	function openExternal(): Promise<void> {
+		// The item's rule as it reads once the settings are in.
+		if (!externalOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return Promise.resolve();
+		if (!title) return Promise.resolve();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
-		const cfg = config;
+		// The player the backend opens is its settings'; one the page could
+		// not read is named as no player in particular.
+		const kind = config?.external_player_kind ?? 'custom';
 		const mode = audio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
@@ -3602,13 +3643,13 @@
 			plain: (e) => describeExternalLaunchFailure(e, null),
 			// Success surfaces as a bottom-right toast (4s auto-dismiss
 			// owned by the toast store), naming the player from
-			// cfg.external_player_kind. The window really opened, so the
+			// the settings, as `kind` reads them. The window really opened, so the
 			// toast is shown whatever page the viewer is on.
 			played: () =>
 				toastStore.push(
 					externalLaunchSuccessToast({
 						episode: ep,
-						kind: cfg.external_player_kind,
+						kind,
 						isSingleVideo: singleVideo
 					})
 				),
@@ -3626,8 +3667,15 @@
 	// install link as the action affordance.
 	function onSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
+		// It hands the audio the video plays in, and nothing else of the
+		// settings: known at once from the show's own choice, else waited
+		// for.
+		return inKnownAudio(handToSyncplay);
+	}
+	function handToSyncplay(): Promise<void> {
+		if (!syncplayOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
-		if (!title || !config) return Promise.resolve();
+		if (!title) return Promise.resolve();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
@@ -4714,6 +4762,7 @@
 						class="ep-btn ep-toggle"
 						onclick={toggleAutoPlayNext}
 						aria-pressed={autoPlayNext}
+						aria-busy={autoPlayWaiting ? 'true' : undefined}
 						aria-label={m.play_auto_play_aria_label()}
 						title={autoPlayNext ? m.play_auto_play_on_title() : m.play_auto_play_off_title()}
 					>
@@ -5644,6 +5693,14 @@
 	}
 	.ep-toggle[aria-pressed='true']:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--accent) 42%, var(--ink-050));
+	}
+	/* Waiting for the settings before it turns: dimmed, as a step whose
+	   answer is out reads. */
+	.ep-toggle[aria-busy='true'] {
+		cursor: progress;
+	}
+	.ep-toggle[aria-busy='true'] > * {
+		opacity: 0.4;
 	}
 
 	/* A narrow column. A short window narrows it as much as a narrow
