@@ -11,7 +11,7 @@
 // the count: the card replays 4, as released.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type HttpHandler } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
@@ -47,6 +47,7 @@ import type {
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { availabilityAnswer, sessionAnswer, wire } from '../answers';
 import { goto } from '$app/navigation';
+import { rememberAudio } from '../../src/lib/play/audio-choice';
 
 const SHOW = 'Cowboy Bebop';
 
@@ -130,31 +131,42 @@ function offer(back: boolean): ShowOffer {
 	};
 }
 
+/** The audio each check past what is kept was asked in. */
+let againIn: string[] = [];
+
 /** Home with one row, watched to `watched`; each check answered by
  *  `answer(checkedAgain)`, a background one only once `backgroundGate`
- *  resolves when one is given. Returns the checks asked past what is
- *  kept. */
+ *  resolves when one is given; `before` answers ahead of Home's own.
+ *  Returns the checks asked past what is kept. */
 function mountRow(
 	watched: number,
 	answer: (checkedAgain: boolean) => ShowOffer | AvailabilityResponse,
 	mode: 'sub' | 'dub' = 'sub',
 	show: KitsuAnimeRef = kitsuRef('1', SHOW, 10),
-	backgroundGate?: Promise<void>
+	backgroundGate?: Promise<void>,
+	before: HttpHandler[] = []
 ) {
 	const again: boolean[] = [];
+	againIn = [];
 	let checked = false;
 	server.use(
 		...homeHandlers({ history: [{ ep_no: String(watched), id: 'row-1', title: SHOW }], mode }, [
+			...before,
 			http.post(`${API_BASE}/api/availability/batch`, () =>
 				HttpResponse.json<AvailabilityBatchResponse>({ cached: {}, playable_episode_counts: {} })
 			),
 			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
 			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
-				const body = (await request.json()) as { bypass_cache?: boolean; background?: boolean };
+				const body = (await request.json()) as {
+					bypass_cache?: boolean;
+					background?: boolean;
+					mode?: string;
+				};
 				if (body.background !== false) await backgroundGate;
 				if (body.bypass_cache === true) {
 					checked = true;
 					again.push(true);
+					againIn.push(String(body.mode));
 				}
 				return HttpResponse.json<ShowOffer | AvailabilityResponse>(answer(checked));
 			}),
@@ -192,6 +204,24 @@ describe('a Continue card that cannot be played right now', () => {
 		card()!.click();
 		await vi.waitFor(() => expect(played()).toContain('5'), { timeout: 8000 });
 		expect(again).toEqual([true]);
+	});
+
+	it("checks again in the show's own audio when the settings could not be read", async () => {
+		// The show plays in Dub, its own choice. With the settings unread
+		// its card was checked in Dub, and its check again is asked in
+		// Dub too: Sub, the fallback for a failed read, is no one's choice
+		// for a show that has its own.
+		launchedWith(true);
+		rememberAudio('1', 'dub');
+		mountRow(4, (checked) => offer(checked), 'sub', kitsuRef('1', SHOW, 10), undefined, [
+			http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 }))
+		]);
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(() => expect(played()).toContain('5'), { timeout: 8000 });
+		expect(againIn).toEqual(['dub']);
+		expect(plays()[0].get('mode')).toBe('dub');
 	});
 
 	it("says its check from a region of its own, beside the watch-later list's", async () => {
