@@ -1,16 +1,57 @@
 /**
- * Home's read of the watch history. Not built yet.
+ * Home's read of the watch history: the first one, and the Try again
+ * of the note Continue watching shows when a read failed. A history
+ * that is there and cannot be read (a drive not mounted, a folder the
+ * app may not open) is answered with the file error, and is not an
+ * empty one. Kept out of `routes/+page.svelte` so the page stays a thin
+ * adapter (AGENTS.md §2).
  */
+import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface HistoryReadDeps<T> {
+	/** Read the history (and what goes with it). */
 	read: () => Promise<T>;
+	/** Put what the read found on the page. */
 	land: (found: T) => void;
+	/** The read failed: say so where the row would be. */
 	fail: (error: unknown) => void;
+	/** The landing threw: put the page back as it was before a read. */
 	broken: (error: unknown) => void;
+	/** A read is out, or is over. */
 	busy: (on: boolean) => void;
 }
 
+/**
+ * A run of the read. A run while one is out is that run; once a read
+ * has landed, a run reads nothing more, since the page then follows the
+ * history by its own reads. A run always resolves: a landing that throws
+ * is logged once and handed to `broken`.
+ */
 export function createHistoryRead<T>(deps: HistoryReadDeps<T>): () => Promise<void> {
-	void deps;
-	return () => Promise.resolve();
+	let out: Promise<void> | null = null;
+	let landed = false;
+	return () => {
+		if (landed) return Promise.resolve();
+		if (out) return out;
+		deps.busy(true);
+		out = settleOnThrow(
+			'home: the watch history could not be put on the page',
+			async () => {
+				let found: T;
+				try {
+					found = await deps.read();
+				} catch (e) {
+					deps.fail(e);
+					return;
+				}
+				landed = true;
+				deps.land(found);
+			},
+			deps.broken
+		).finally(() => {
+			out = null;
+			deps.busy(false);
+		});
+		return out;
+	};
 }
