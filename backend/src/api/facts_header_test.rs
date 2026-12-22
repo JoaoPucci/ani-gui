@@ -311,3 +311,46 @@ async fn a_page_of_kitsus_episodes_moves_the_count_only_with_the_switch_on() {
         );
     }
 }
+
+/// Whether a show's notes hold its episodes back turns on Kitsu's entry
+/// as the app keeps it ([`crate::sources::notes::holds_kept`]), which
+/// the steps route reads for a hole. So keeping an entry that changes
+/// it moves the count once the row is written: here the first entry
+/// kept for a show, finished, which makes a note hold.
+#[tokio::test]
+async fn an_entry_that_changes_whether_a_note_holds_moves_the_count() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let at_put = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&at_put);
+    let watching = crate::cache::put_observer::observe_puts(move |key| {
+        if key.starts_with(crate::cache::families::KITSU_ANIME) {
+            seen.set(Some(crate::sources::kept_revision::now()));
+        }
+    });
+    crate::commands::kitsu::warm_anime_detail_cache(&seated.state, &finished_entry("4401"));
+    drop(watching);
+    let at_put = at_put.get().expect("the entry is kept");
+    assert!(
+        crate::sources::kept_revision::now() > at_put,
+        "a kept entry that makes a note hold moves the count after its row is written"
+    );
+}
+
+/// Kitsu's entry for `id`, finished, as Kitsu serves it.
+fn finished_entry(id: &str) -> crate::meta::kitsu::KitsuAnimeRef {
+    serde_json::from_value(serde_json::json!({
+        "id": id,
+        "canonical_title": "A Film",
+        "titles": {},
+        "abbreviated_titles": [],
+        "episode_count": 1,
+        "subtype": "movie",
+        "status": "finished",
+        "cover_image": { "tiny": null, "small": null, "large": null, "original": null }
+    }))
+    .expect("an entry")
+}
