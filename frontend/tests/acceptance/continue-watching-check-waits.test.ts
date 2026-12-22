@@ -1,4 +1,5 @@
-// Acceptance: how long a Continue card waits for its check.
+// Acceptance: how long a Continue card waits for its check, and which
+// cards are checked first.
 //
 // A card names no episode until its row's check lands, and Home checks
 // four rows at a time. A card queued behind four checks that never
@@ -6,6 +7,12 @@
 // sent, which never happened. The bound now counts from when the card
 // begins to wait, so past it the card says it could not check, whether
 // its check was ever sent or not.
+//
+// Rows are matched in whatever order their matches land, and each was
+// queued for its check in that order: a card at the end of the strip,
+// matched first, went ahead of the cards on screen. Queued checks now
+// go in strip order, the strip's first cards (the ones on screen)
+// first.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -94,6 +101,10 @@ const card = (n: number) =>
 		c.textContent?.includes(title(n))
 	) ?? null;
 
+/** Whether the strip's row `n` is matched: its card is the clickable
+ *  one, no longer the placeholder drawn from history. */
+const matched = (n: number) => card(n)?.querySelector('button.resume-card') != null;
+
 /** The row of the strip a request's body names, by its show's title. */
 async function rowOf(request: Request): Promise<number | null> {
 	const text = await request.text();
@@ -163,6 +174,37 @@ for (const on of [false, true]) {
 				'the fifth card to say it could not check, past its bound from when it began to wait'
 			);
 			expect(sent).not.toContain(5);
+		});
+
+		it('queued checks go in strip order, whatever order the rows were matched in', async () => {
+			switchState(on, 'check-waits-order');
+			// Matches land last row first. Home sends three background
+			// checks at a time and holds a fourth ready behind them: rows
+			// 6, 5 and 4 go, 3 waits next in line, and rows 2 and 1 queue
+			// behind it, 2 matched first.
+			const release: Array<() => void> = [];
+			const sent = mountStrip(
+				6,
+				(n) => (7 - n) * 60,
+				() => new Promise<void>((r) => release.push(r))
+			);
+			await until(() => sent.length === 3, 'three checks out');
+			expect(sent).toEqual([6, 5, 4]);
+			// A card is drawn from history before its match lands: wait for
+			// both rows' matches, which queue their checks.
+			await until(() => matched(1) && matched(2), 'every row matched');
+			// A check answers: the one next in line goes, and of the rows
+			// queued the strip's first card is handed on behind it.
+			release.shift()?.();
+			await until(() => sent.length === 4, 'a fourth check');
+			expect(sent[3]).toBe(3);
+			release.shift()?.();
+			await until(() => sent.length === 5, 'a fifth check');
+			expect(sent[4]).toBe(1);
+			for (const r of release.splice(0)) r();
+			await until(() => sent.length === 6, 'the last check');
+			expect(sent[5]).toBe(2);
+			for (const r of release.splice(0)) r();
 		});
 	});
 }
