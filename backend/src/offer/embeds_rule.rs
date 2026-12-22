@@ -24,8 +24,31 @@ pub struct Lacking {
 /// thing.
 #[must_use]
 pub fn stands_on_lack(pages: &[String], audio: Audio, lacking: &[Lacking]) -> bool {
-    let _ = (pages, audio, lacking);
-    false
+    !pages.is_empty()
+        && pages.iter().all(|page| {
+            by_number(page, audio).is_some_and(|(site, entry, episode)| {
+                lacking.iter().any(|lack| {
+                    lack.site == site
+                        && lack.entry == entry
+                        && lack.episode.is_none_or(|lacked| lacked == episode)
+                })
+            })
+        })
+}
+
+/// The site, entry and episode `page` is by number in `audio`: a page
+/// at `/stream/mal/<entry>/<episode>/<audio>` on a site's own host.
+/// `None` for any other page.
+fn by_number(page: &str, audio: Audio) -> Option<(DirectSite, u32, u32)> {
+    let site = DirectSite::of_page(page)?;
+    let parsed = url::Url::parse(page).ok()?;
+    let segments: Vec<&str> = parsed.path_segments()?.collect();
+    match segments.as_slice() {
+        ["stream", "mal", entry, episode, mode] if *mode == audio.mode() => {
+            Some((site, entry.parse().ok()?, episode.parse().ok()?))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
