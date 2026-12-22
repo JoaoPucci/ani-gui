@@ -165,8 +165,16 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 const settle = (except?: (f: PageFetch) => boolean) =>
 	fetches.settled('the page to settle', { except });
 
+/** The page's busy look while a press waits, and the notice of a press
+ *  that gave up waiting for the settings ($lib/play/settings-press). */
+const overlay = () => target.querySelector('[role="status"].backdrop');
+const gaveUp = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+/** How long a press waits for the settings ($lib/history/resume-waits). */
+const SETTINGS_WAIT_MS = 5000;
+
 /** Press Change once it is offered: it waits, disabled, for what the
- *  page's Play reads (the source's answer, what has aired). */
+ *  page's Play waits for before it is offered (the source's answer,
+ *  what has aired). */
 async function pressChange() {
 	await until(() => button(m.detail_link_change())?.disabled === false, 'Change offered');
 	button(m.detail_link_change())!.click();
@@ -762,15 +770,50 @@ describe('Change, before the page has what Play reads', () => {
 		await until(hasNote, 'the matched-from line');
 		await settle((f) => f.path === '/api/settings');
 		// Change opens on the episode Play names, which waits for the audio
-		// it is asked in: it is not offered until the settings are in.
-		expect(button(m.detail_link_change())!.disabled).toBe(true);
+		// it is asked in: offered as Play is, a press waits, busy, for the
+		// settings, and opens nothing before them.
+		await pressChange();
+		await until(() => overlay() !== null, 'the busy look');
+		await settle((f) => f.path === '/api/settings');
 		expect(target.querySelector('dialog')).toBeNull();
 		answer();
-		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		expect(target.querySelector('dialog')!.textContent).toContain(
 			m.detail_link_dialog_body({ episode: '13', title: TITLE })
 		);
+	});
+
+	it('gives up after five seconds of settings that never answer, as Play does', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			let answer!: () => void;
+			const held = new Promise<void>((r) => (answer = r));
+			server.use(
+				http.get(`${API_BASE}/api/settings`, async () => {
+					await held;
+					return HttpResponse.json<Config>(appConfig('sub'));
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await settle((f) => f.path === '/api/settings');
+			await pressChange();
+			await until(() => overlay() !== null, 'the busy look');
+			await vi.advanceTimersByTimeAsync(SETTINGS_WAIT_MS + 100);
+			expect(overlay()).toBeNull();
+			expect(gaveUp()).toBe(true);
+			// Not left grey: offered again, and settings that come later do
+			// not open the picker the press gave up on.
+			expect(button(m.detail_link_change())!.disabled).toBe(false);
+			answer();
+			await settle();
+			expect(target.querySelector('dialog')).toBeNull();
+			// Pressed again, with the settings in, it opens.
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	for (const on of [true, false]) {
