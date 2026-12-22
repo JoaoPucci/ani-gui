@@ -27,6 +27,7 @@ export interface DownloadBarItem {
 
 export type DownloadBarLabel =
 	| { kind: 'single'; title: string; episode: string }
+	| { kind: 'video'; title: string }
 	| { kind: 'single-range-progress'; title: string; currentEp: number; total: number }
 	| { kind: 'single-range-static'; title: string; episode: string }
 	| { kind: 'multi'; episodeCount: number }
@@ -44,6 +45,8 @@ export function formatDownloadBarLabel(items: DownloadBarItem[]): DownloadBarLab
 	}
 	if (items.length === 1) {
 		const it = items[0];
+		// A show of one video is named by its title alone.
+		if (it.single === true) return { kind: 'video', title: it.title };
 		if (it.rangeTotal && it.currentEp !== null) {
 			return {
 				kind: 'single-range-progress',

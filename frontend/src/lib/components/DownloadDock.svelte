@@ -201,8 +201,9 @@
 					     their actions. -->
 					<ul class="dl-dock-list" role="none">
 						{#each itemsView as item (item.id)}
-							{@const epLabel =
-								item.rangeTotal && item.currentEp != null
+							{@const epLabel = item.single
+								? null
+								: item.rangeTotal && item.currentEp != null
 									? m.download_dock_ep_label_range_progress({
 											current: item.currentEp,
 											total: item.rangeTotal
@@ -235,8 +236,11 @@
 							<li class="dl-row" data-status={item.status} title={item.title} role="none">
 								<span class="dl-row-text" id="{item.id}-text">
 									<span class="dl-row-title">{item.title}</span>
-									<span class="dl-row-sep" aria-hidden="true">·</span>
-									<span class="dl-row-ep">{epLabel}</span>
+									<!-- A show of one video is named by its title alone. -->
+									{#if epLabel !== null}
+										<span class="dl-row-sep" aria-hidden="true">·</span>
+										<span class="dl-row-ep">{epLabel}</span>
+									{/if}
 									{#if item.otherAudio}
 										<span class="dl-row-sep" aria-hidden="true">·</span>
 										<span class="dl-row-audio">{audioLabel(item.mode)}</span>
