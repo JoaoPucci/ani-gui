@@ -344,6 +344,19 @@ describe('player — an episode that ends before the settings arrive', () => {
 		expect(played()).toEqual(['2 dub']);
 	});
 
+	it('plays the next one once they are in on a show with its own audio, as the settings hold auto-play on', async () => {
+		// Where Next goes is asked at once in the show's own audio, but
+		// whether the end steps at all is still the settings' to say.
+		rememberAudio(KITSU_ID, 'dub');
+		await open(undefined, 'dub', true);
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		expect(plays()).toEqual([]);
+		answer();
+		await until(() => played().length > 0, 'the play');
+		expect(played()).toEqual(['2 dub']);
+	});
+
 	it('says nothing, and shows nothing busy, when they never come', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		await open(undefined, 'dub', true);
@@ -364,12 +377,17 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 	// are read, it did nothing at all, and for good when they never came.
 	// It waits for them as a press does, then turns what they hold, or
 	// gives up and says so. Once their read has failed it turns at once,
-	// and its save says whether it held.
+	// and its save says whether it held. It waits with a busy look of
+	// its own, not the player's episode-switch overlay, and holds nothing
+	// else meanwhile: an episode that ends in that time is not passed
+	// over, and goes by the value the settings hold once they land.
 	const autoPlay = () =>
 		target.querySelector<HTMLButtonElement>(
 			`button[aria-label="${m.play_auto_play_aria_label()}"]`
 		);
 	const on = () => autoPlay()?.getAttribute('aria-pressed') === 'true';
+	/** The switch's own busy look, the player's overlay not shown. */
+	const waiting = () => autoPlay()?.getAttribute('aria-busy') === 'true' && !busy();
 	const saved = () =>
 		fetches.sent
 			.filter((f) => f.method === 'PUT' && f.path === '/api/settings')
@@ -378,7 +396,7 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 	it('waits, busy, and turns what they hold once they are in', async () => {
 		await open();
 		autoPlay()!.click();
-		await until(() => busy(), 'the busy look');
+		await until(() => waiting(), "the switch's busy look");
 		expect(on()).toBe(false);
 		answer();
 		await until(() => saved().length > 0, 'the save');
@@ -390,7 +408,7 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 	it('turns off settings that hold it on, whatever it showed before them', async () => {
 		await open(undefined, 'dub', true);
 		autoPlay()!.click();
-		await until(() => busy(), 'the busy look');
+		await until(() => waiting(), "the switch's busy look");
 		answer();
 		await until(() => saved().length > 0, 'the save');
 		expect(saved()).toEqual([false]);
@@ -401,13 +419,26 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		await open();
 		autoPlay()!.click();
-		await until(() => busy(), 'the busy look');
+		await until(() => waiting(), "the switch's busy look");
 		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
 		expect(gaveUp()).toBe(true);
 		answer();
 		await fetches.settled('the settings to land');
 		expect(on()).toBe(false);
 		expect(saved()).toEqual([]);
+	});
+
+	it('an episode that ends while it waits plays the next once they are in, by the value turned', async () => {
+		await open();
+		autoPlay()!.click();
+		await until(() => waiting(), "the switch's busy look");
+		endVideo();
+		await fetches.settled('the end to settle', { except: isSettings });
+		expect(plays()).toEqual([]);
+		answer();
+		await until(() => played().length > 0, 'the play');
+		expect(saved()).toEqual([true]);
+		expect(played()).toEqual(['2 dub']);
 	});
 
 	it('turns at once once their read has failed, and says when its save cannot hold', async () => {
