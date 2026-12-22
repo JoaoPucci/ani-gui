@@ -463,6 +463,33 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 		expect(gaveUp()).toBe(false);
 	});
 
+	it('after a failed read, saves the presses in the order they were made, a slow read again included', async () => {
+		// Turned on, then off, while the settings read again for the first
+		// press is slow: the off is saved last, as the switch shows it.
+		await open(undefined, 'fails');
+		answer();
+		await fetches.settled('the settings read to fail');
+		let slow!: () => void;
+		const held = new Promise<void>((r) => (slow = r));
+		let reads = 0;
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				reads += 1;
+				if (reads === 1) await held;
+				return HttpResponse.json<Config>(appConfig('dub'));
+			})
+		);
+		autoPlay()!.click();
+		await until(() => on(), 'the switch on');
+		autoPlay()!.click();
+		await until(() => !on(), 'the switch off');
+		await fetches.settled('the faster read to settle', { except: isSettings });
+		slow();
+		await fetches.settled('the saves to settle');
+		expect(saved()).toEqual([true, false]);
+		expect(on()).toBe(false);
+	});
+
 	it('an episode that ends first takes a press made while it waits: turned off, it does not step', async () => {
 		// The show has its own audio, so where Next goes is asked at once;
 		// whether the end steps waits for the settings, and for the press.
