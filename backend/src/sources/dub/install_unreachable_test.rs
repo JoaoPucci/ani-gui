@@ -107,3 +107,27 @@ fn a_linked_record_that_does_not_parse_is_set_aside_beside_the_file_the_link_nam
         assert!(case.still_linked(), "{}: the link was replaced", case.name);
     }
 }
+
+/// The copy takes the name of the file the link ends at, with `.bad`
+/// added: a record kept elsewhere under a name of its own is set aside
+/// beside it under that name, not under the record's.
+#[test]
+fn a_linked_record_kept_under_another_name_is_set_aside_under_that_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app, synced) = (dir.path().join("app"), dir.path().join("synced"));
+    std::fs::create_dir_all(&app).expect("the app's folder");
+    std::fs::create_dir_all(&synced).expect("the synced folder");
+    let real = synced.join("dub.json");
+    std::fs::write(&real, b"not json").expect("the file");
+    cases::link_file(&real, &path_in(&app));
+    assert!(matches!(
+        count_kept_drawing(&app, ORDER[0], || 0),
+        Count::Kept(_)
+    ));
+    assert_eq!(
+        std::fs::read(synced.join("dub.json.bad")).ok(),
+        Some(b"not json".to_vec())
+    );
+    assert!(!synced.join(format!("{FILE_NAME}.bad")).exists());
+    assert!(!app.join(format!("{FILE_NAME}.bad")).exists());
+}
