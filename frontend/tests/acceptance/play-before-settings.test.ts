@@ -368,6 +368,21 @@ describe('player — the episode handed elsewhere before the settings arrive', (
 		});
 	}
 
+	it("Watch together hands the episode on at once in the show's own audio", async () => {
+		// It hands the audio the video plays in, and the backend's own
+		// settings do the rest: nothing to wait for. The external player
+		// still waits, since its notice names the player they set.
+		rememberAudio(KITSU_ID, 'dub');
+		await open();
+		const label = m.play_hamburger_syncplay_label();
+		await until(() => moreItem(label) !== undefined, 'the Watch together item');
+		moreItem(label)!.click();
+		await until(() => handed('/api/play/syncplay') === 1, 'the handoff');
+		const sent = fetches.sent.find((f) => f.path === '/api/play/syncplay')!;
+		expect(sent.body.mode).toBe('dub');
+		expect(gaveUp()).toBe(false);
+	});
+
 	it('names no player it does not know in the notice of an external launch after a failed read', async () => {
 		await open(undefined, 'fails');
 		answer();
