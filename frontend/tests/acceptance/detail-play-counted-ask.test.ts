@@ -282,12 +282,15 @@ function serveLateDub(on: boolean) {
 		})
 	);
 	return {
-		/** Play names the replay, from the check in the subtitles. */
-		ready: () =>
-			until(
-				() => words(playButton()).includes(m.detail_play_button_replay({ episode: '10' })),
-				'Play to name the replay'
-			),
+		/** The page is up on its check in the subtitles, Play naming no
+		 *  episode: what it names waits for the audio it is asked in. */
+		ready: async () => {
+			await until(
+				() => playButton() !== null && downloadButton()?.disabled === false,
+				'Play and Download'
+			);
+			expect(words(playButton())).not.toContain(m.detail_play_button_replay({ episode: '10' }));
+		},
 		/** The Settings land, the page's audio turns to dub and its check
 		 *  goes out; then the row's number lands, ending the click's wait. */
 		async changeAudio() {

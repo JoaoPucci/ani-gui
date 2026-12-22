@@ -761,13 +761,12 @@ describe('Change, before the page has what Play reads', () => {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		await settle((f) => f.path === '/api/settings');
-		await pressChange();
-		await settle((f) => f.path === '/api/settings');
-		expect(target.querySelector('dialog')).toBeNull();
-		// Busy all that time: the page is under its loading overlay.
-		expect(target.querySelector('[role="status"].backdrop')).not.toBeNull();
+		// Change opens on the episode Play names, which waits for the audio
+		// it is asked in: it is not offered until the settings are in.
 		expect(button(m.detail_link_change())!.disabled).toBe(true);
+		expect(target.querySelector('dialog')).toBeNull();
 		answer();
+		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		expect(target.querySelector('dialog')!.textContent).toContain(
 			m.detail_link_dialog_body({ episode: '13', title: TITLE })
