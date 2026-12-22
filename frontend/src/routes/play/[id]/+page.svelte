@@ -2261,7 +2261,12 @@
 	);
 	// Meanwhile they read dimmed, as a shut step does, and a press is
 	// still taken, and waits for that answer ($lib/play/step-press).
-	const stepsOut = $derived(stepsWaiting(stepsAsk !== null, stepsUnanswered, around !== undefined));
+	// Before the audio it is asked in is known nothing is asked: the
+	// steps read dimmed the same, and a press waits for the settings
+	// first ({@link inKnownAudio}).
+	const stepsOut = $derived(
+		stepsMode === null || stepsWaiting(stepsAsk !== null, stepsUnanswered, around !== undefined)
+	);
 	// The step whose press waits for where it goes, shown busy meanwhile.
 	const stepWait = new ClickWait<'previous' | 'next'>();
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -4102,6 +4107,9 @@
 	// way, so auto-play waiting beside it does not go on.
 	function onPrev() {
 		if (!enabledSteps.previous) return;
+		// Where it goes is asked once the audio is known: the press waits
+		// for the settings, then goes as one made then.
+		if (stepsMode === null) return void inKnownAudio(onPrev);
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -4119,6 +4127,7 @@
 	}
 	function onNext() {
 		if (!enabledSteps.next) return;
+		if (stepsMode === null) return void inKnownAudio(onNext);
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -4175,6 +4184,9 @@
 		// ($lib/play/step-enabled): none from a single video, nor while a
 		// switch is on its way or would refuse where it goes.
 		if (!enabledSteps.next) return;
+		// The step waits for the audio its question is asked in, as a
+		// press does.
+		if (stepsMode === null) return void inKnownAudio(onVideoEnded);
 		withSteps((steps) => {
 			const decision = decideAutoPlayNext({
 				enabled: autoPlayNext,
