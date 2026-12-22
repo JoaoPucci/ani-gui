@@ -111,3 +111,7 @@ async fn warm_one(state: &Arc<AppState>, mut args: AvailabilityArgs) {
     }
     tokio::time::sleep(backoff).await;
 }
+
+#[cfg(test)]
+#[path = "availability_warm_seed_test.rs"]
+mod seed_tests;
