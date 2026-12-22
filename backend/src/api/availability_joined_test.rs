@@ -470,6 +470,7 @@ async fn a_lapsed_or_contradicted_fact_holds_nothing_alone() {
     let past = (3.0, 1.0, 3.0);
     let scope = ShowScope::new(other, "1", Audio::Sub);
     let gone = seated(&kitsu, true);
+    kept_entry(&gone, "finished");
     joins::note_alone(&gone.cache_pool, &scope, 1);
     crate::sources::notes::note_not_there_at(
         &gone.cache_pool,
@@ -493,4 +494,34 @@ async fn a_lapsed_or_contradicted_fact_holds_nothing_alone() {
         crate::cache::meta_cache_put(&lapsed.cache_pool, &key, &body, 0).expect("a lapsed row");
     }
     assert_eq!(into_the_file(&lapsed, "sub").await, past, "a lapsed length");
+}
+
+/// The note that contradicts a source holding 2 alone holds nothing
+/// for a show not known to have finished, as a hole's does not: on
+/// air, or with no status kept, the steps go onto 2 on its own, and its
+/// play asks that source again.
+#[tokio::test]
+async fn a_note_contradicts_nothing_alone_for_a_show_not_known_to_have_finished() {
+    let kitsu = kitsu().await;
+    let other = ORDER[1];
+    let scope = ShowScope::new(other, "1", Audio::Sub);
+    for status in [Some("current"), None] {
+        let state = seated(&kitsu, true);
+        if let Some(status) = status {
+            kept_entry(&state, status);
+        }
+        joins::note_alone(&state.cache_pool, &scope, 1);
+        crate::sources::notes::note_not_there_at(
+            &state.cache_pool,
+            &scope,
+            "m1",
+            2,
+            crate::sources::facts::now(),
+        );
+        assert_eq!(
+            into_the_file(&state, "sub").await,
+            (2.0, 2.0, 2.0),
+            "{status:?}"
+        );
+    }
 }
