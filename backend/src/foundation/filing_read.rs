@@ -39,11 +39,37 @@ fn owners_key(mal: u32) -> String {
     format!("{}m{mal}", crate::cache::families::FOUNDATION_SHARING)
 }
 
+/// The key of the row saying the read of who is filed on `mal` was
+/// refused, kept for as long as the refusal said to stay away.
+fn refused_key(mal: u32) -> String {
+    format!("{}r{mal}", crate::cache::families::FOUNDATION_SHARING)
+}
+
+/// The longest a refusal is remembered, whatever it asked for: AniList
+/// asks a client past its limit to wait a minute.
+const REFUSAL_KEPT_MAX_SECS: u64 = 5 * 60;
+
+/// Remember that the read of who is filed on `mal` failed with `error`,
+/// when it is a refusal that says when to come back: for that long, the
+/// next read does not ask again. Any other failure keeps nothing.
+fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::error::AniError) {
+    let crate::error::AniError::RateLimited {
+        retry_after_secs: Some(secs),
+        ..
+    } = error
+    else {
+        return;
+    };
+    let secs = (*secs).clamp(1, REFUSAL_KEPT_MAX_SECS);
+    let _ = crate::cache::meta_cache_put(pool, &refused_key(mal), "", secs);
+}
+
 /// Who is filed on MyAnimeList entry `mal`, as Kitsu's show `ours`
 /// reads it: the tracker episode map's ownership test
 /// ([`crate::commands::tracker_map::owners_of_mal_entry`]), kept
 /// [`OWNERS_KEPT_SECS`]. `None` for a read that failed, which keeps
-/// nothing.
+/// nothing but a refusal: one that said when to come back is not asked
+/// again before then ([`remember_refusal`]).
 ///
 /// A kept row that lists every owner and not `ours` was kept before
 /// Kitsu mapped `ours` to the entry — `ours` reached the entry by its
@@ -60,10 +86,18 @@ async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     if kept.is_some() {
         return kept;
     }
+    // Refused a moment ago, and told when to come back: not yet.
+    if matches!(
+        crate::cache::meta_cache_get(pool, &refused_key(mal)),
+        Ok(Some(_))
+    ) {
+        return None;
+    }
     let (owners, complete) =
         crate::commands::tracker_map::owners_of_mal_entry(reading.state, mal, reading.anilist)
             .await
             .inspect_err(|error| {
+                remember_refusal(pool, mal, error);
                 tracing::debug!(
                     mal,
                     ?error,
