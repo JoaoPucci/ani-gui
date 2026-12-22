@@ -660,6 +660,31 @@ describe('a row beginning to wait for its check', () => {
 		expect(log.indexOf('waiting:h2')).toBeLessThan(log.indexOf('sent:h2'));
 	});
 
+	it('keeps the card and its probe when the page throws on hearing it, and gives the row up', async () => {
+		// A handler that throws leaves the row with no bound to give it
+		// up: it is given up now, the card keeps its match, the probe
+		// still runs, and its answer takes the row back.
+		const ready: Array<[string, string | null]> = [];
+		const failed: string[] = [];
+		const checked: string[] = [];
+		const fetchAvailability = vi.fn(() => Promise.resolve({ episode_count: 12 }));
+		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-h1', 12)),
+			fetchAvailability,
+			getMode: subMode,
+			onRowReady: (id, match) => ready.push([id, match?.id ?? null]),
+			onRowWaiting: () => {
+				throw new Error('the page broke');
+			},
+			onRowFailed: (id) => failed.push(id),
+			onRowChecked: (id) => checked.push(id)
+		});
+		expect(ready.every(([, match]) => match === 'k-h1')).toBe(true);
+		expect(failed).toEqual(['h1']);
+		expect(fetchAvailability).toHaveBeenCalledTimes(1);
+		expect(checked).toEqual(['h1']);
+	});
+
 	it('is not said for a row with no match, which waits for no check', async () => {
 		const waiting: string[] = [];
 		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
