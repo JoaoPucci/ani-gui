@@ -37,6 +37,7 @@
 	"range_checking": "Revisando…",
 	"range_unchecked": "No se pudo revisar ahora",
 	"hint_this": "Descarga solo el episodio {episode}.",
+	"hint_single": "Descarga el video.",
 	"hint_this_range": "Descarga solo los episodios {range}.",
 	"hint_all_total": [
 		{

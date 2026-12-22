@@ -19,6 +19,8 @@ export function opensOn(dialog: {
 	showThisEpisode: boolean;
 	/** The last episode it may offer, null while no count is known. */
 	maxEpisode: number | null;
+	/** The show is one video. */
+	single?: boolean;
 }): EpisodeMode {
 	if (dialog.showThisEpisode) return 'this';
 	return dialog.maxEpisode ? 'all' : 'range';

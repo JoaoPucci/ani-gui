@@ -28,6 +28,7 @@
 	"range_checking": "Checking…",
 	"range_unchecked": "Couldn't check right now",
 	"hint_this": "Downloads episode {episode} only.",
+	"hint_single": "Downloads the video.",
 	"hint_this_range": "Downloads episodes {range} only.",
 	"hint_all_total": [
 		{
