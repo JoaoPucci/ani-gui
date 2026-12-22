@@ -7,7 +7,7 @@ use crate::app::AppState;
 use crate::foundation::Show;
 use crate::offer::merge::{self, Facts, SourceView, Standing};
 use crate::offer::standing::Seated;
-use crate::sources::{Audio, Ceiling, Cx, RequestClass, SiteAccess};
+use crate::sources::{Addressing, Audio, Ceiling, Cx, RequestClass, SiteAccess};
 
 /// Whether the sources read so far reach as far as the show is said
 /// to go, so that the next source asked by number need not be: up to
@@ -89,13 +89,14 @@ impl Reading<'_> {
     /// `views`, what each of `addressed` says, with a yes from a
     /// source with a list of its own read against what the sources
     /// asked by number said ([`crate::offer::embeds::heeded`]), its
-    /// site asked only when `open`.
+    /// site asked only when `asking` and it may be asked.
     pub(super) async fn heed_embeds(
         &self,
         addressed: &[&Seated],
         views: &mut [SourceView],
-        open: bool,
+        asking: bool,
     ) {
+        let open = asking && self.may_ask_a_listing(addressed);
         let cx = Cx {
             class: self.class,
             site: if open {
@@ -119,6 +120,14 @@ impl Reading<'_> {
             .descriptor()
             .addressing
             .addresses(&self.show.query)
+    }
+
+    /// Whether the site of a source with a list of its own among
+    /// `addressed` may be asked.
+    fn may_ask_a_listing(&self, addressed: &[&Seated]) -> bool {
+        addressed.iter().any(|seat| {
+            seat.source.descriptor().addressing == Addressing::ByOwnListing && self.may_ask(seat)
+        })
     }
 
     /// Whether `seat`'s site may be asked at all: a viewer waits, and

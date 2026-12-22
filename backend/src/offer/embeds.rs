@@ -38,14 +38,19 @@
 //! rows the listing source kept and from what the sources asked by
 //! number kept, so it holds exactly as long as their "not carried"
 //! does. The listing source reads the rows from what it remembers
-//! before it asks its site, and asks at most once for the one episode.
+//! before it asks its site, and asks for the one episode once, again
+//! only after an ask that read nothing of the site.
+
+#[path = "embeds_lack.rs"]
+mod lack;
 
 use crate::cache::SqlitePool;
 use crate::offer::card::Said;
-use crate::offer::merge::{Facts, SourceView, Standing};
+use crate::offer::merge::{Facts, SourceView};
 use crate::offer::standing::Seated;
 use crate::sources::registry::embeds::{stands_on_lack, Lacking};
-use crate::sources::{notes, Addressing, Audio, Cx, Numbered, RequestClass, ShowQuery, SourceId};
+use crate::sources::{notes, Audio, Cx, RequestClass, ShowQuery, SourceId};
+use lack::{lacking, one_episode, to_read};
 
 /// The episode whose embedded pages a check reads: the show's first,
 /// the one a list numbers first. No check asks about an episode of its
@@ -111,96 +116,6 @@ pub(crate) async fn heeded(
     };
 }
 
-/// What [`heeded`] reads the pages against.
-struct ToRead {
-    /// Which of the views is the source with a list of its own.
-    listed: usize,
-    /// Whether the pages speak for the whole show: it is one episode,
-    /// and every source asked by number lacks it.
-    whole: bool,
-    /// What each of them lacks.
-    lacking: Vec<Lacking>,
-}
-
-/// What `views`, what each of `seats` says of `show`, leave to read:
-/// `None` unless a source with a list of its own that answered holds
-/// something, every source asked by number (one at least) lacks the
-/// first episode, and the show is known to have finished.
-fn to_read(
-    pool: &SqlitePool,
-    show: &ShowQuery,
-    seats: &[&Seated],
-    views: &[SourceView],
-) -> Option<ToRead> {
-    let listed = seats.iter().zip(views).position(|(seat, view)| {
-        listing(seat) && view.standing != Standing::Silent && view.facts.held().is_some()
-    })?;
-    let mut lacks = Vec::new();
-    for (seat, view) in seats.iter().zip(views) {
-        if !listing(seat) {
-            lacks.push((seat.source.descriptor().id, lack_of(view)?));
-        }
-    }
-    if lacks.is_empty() || !notes::holds_for(pool, show) {
-        return None;
-    }
-    let whole = one_episode(show) && lacks.iter().all(|(_, whole)| *whole);
-    let lacking = lacks
-        .iter()
-        .filter_map(|(id, _)| lacking(show, *id))
-        .collect();
-    Some(ToRead {
-        listed,
-        whole,
-        lacking,
-    })
-}
-
-/// Whether `show` is one episode in all: the only show whose first
-/// episode's rows speak for the whole of it. A source asked by number
-/// tells "not carried" from that first episode, so for a longer show
-/// its "no" may be that episode's alone.
-fn one_episode(show: &ShowQuery) -> bool {
-    show.episode_count == Some(1)
-}
-
-/// Whether `seat` is a source with a list of its own.
-fn listing(seat: &Seated) -> bool {
-    seat.source.descriptor().addressing == Addressing::ByOwnListing
-}
-
-/// What a source asked by number seen as `view` lacks of the first
-/// episode: the whole show (`Some(true)`), that episode alone
-/// (`Some(false)`: it holds the show and, as far as it read, not that
-/// episode), or nothing (`None`). A silent source, asked and not
-/// answering, says nothing, whatever it kept.
-fn lack_of(view: &SourceView) -> Option<bool> {
-    if view.standing == Standing::Silent {
-        return None;
-    }
-    match &view.facts {
-        Facts::NotCarried => Some(true),
-        Facts::Carried(held) if held.reach.is_some() && !held.holds(FIRST) => Some(false),
-        _ => None,
-    }
-}
-
-/// What `id`, asked by number, lacks of `show` when it lacks its first
-/// episode: that episode, as the entry it asks the show by numbers it.
-/// The pages read are the first episode's, so that is all a lack has
-/// to cover, a lack of the whole show included. `None` for a show it
-/// asks by no entry, or whose first episode is not its entry's.
-fn lacking(show: &ShowQuery, id: SourceId) -> Option<Lacking> {
-    match show.numbered(FIRST) {
-        Numbered::At { entry, episode } => Some(Lacking {
-            source: id,
-            entry,
-            episode: Some(episode),
-        }),
-        _ => None,
-    }
-}
-
 /// Whether the pages `seat` names for the first episode of `show` in
 /// `audio`, asked as `cx` says, all stand on `lacking`. Nothing is
 /// asked when nothing is lacking.
@@ -218,7 +133,3 @@ async fn stands(
         .await
         .is_some_and(|pages| stands_on_lack(&pages, audio, lacking))
 }
-
-#[cfg(test)]
-#[path = "embeds_prop_test.rs"]
-mod prop_tests;

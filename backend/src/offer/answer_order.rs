@@ -23,17 +23,8 @@ impl Reading<'_> {
             };
             views.push(view);
         }
-        let open = self.may_ask_a_listing(&addressed);
-        self.heed_embeds(&addressed, &mut views, open).await;
+        self.heed_embeds(&addressed, &mut views, true).await;
         views
-    }
-
-    /// Whether the site of a source with a list of its own among
-    /// `addressed` may be asked.
-    fn may_ask_a_listing(&self, addressed: &[&Seated]) -> bool {
-        addressed.iter().any(|seat| {
-            seat.source.descriptor().addressing == Addressing::ByOwnListing && self.may_ask(seat)
-        })
     }
 
     async fn by_number(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
