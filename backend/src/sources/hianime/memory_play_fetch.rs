@@ -20,13 +20,15 @@ impl Remembered {
     /// reads is passed over; one cut off at its window ([`window`]) is
     /// stepped over like one that failed, and kept. `after` more
     /// addresses may be asked once these are, and are windowed for
-    /// alike: the last of `urls` is then not the last address.
+    /// alike: the last of `urls` is then not the last address. The
+    /// stream is named for the server `server_of` says its address was
+    /// listed under.
     pub(super) async fn tried(
         &self,
         urls: &[String],
         quality: &str,
-        by: Instant,
-        after: usize,
+        (by, after): (Instant, usize),
+        server_of: &(dyn Fn(&str) -> Option<String> + Sync),
     ) -> (Option<ResolvedStream>, Vec<String>) {
         let mut gone = Vec::new();
         // Asked as hianime's own play asks the pages its rows name.
@@ -53,7 +55,8 @@ impl Remembered {
                     error: AniError::Timeout,
                 }));
             match answer {
-                Ok(Some(stream)) => {
+                Ok(Some(mut stream)) => {
+                    stream.read_from.server = server_of(url);
                     let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
                     served.push_front((stream.url.clone(), (*url).clone()));
                     served.truncate(SERVED_KEPT);
@@ -92,7 +95,14 @@ impl Remembered {
             .filter(|row| row.mode == mode)
             .map(|row| row.embed_url.clone())
             .collect();
-        let (served, gone) = self.tried(&urls, quality, by, after).await;
+        // Each address is the server its row was listed under.
+        let server_of = |url: &str| {
+            kept.rows
+                .iter()
+                .find(|row| row.mode == mode && row.embed_url == url)
+                .map(|row| row.name.clone())
+        };
+        let (served, gone) = self.tried(&urls, quality, (by, after), &server_of).await;
         memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
         served
     }
@@ -118,7 +128,8 @@ impl Remembered {
         } = self.guesses(wanted, listing, copy, label)?;
         let pool = &self.state.cache_pool;
         let counts = |row: &memory::Row| listing.counts_by_row(row);
-        let (served, gone) = self.tried(&urls, quality, by, 0).await;
+        // An address guessed by its row was listed under no server.
+        let (served, gone) = self.tried(&urls, quality, (by, 0), &|_| None).await;
         if served.is_none() && gone.len() == urls.len() {
             // Gone at every guess: with rows of its own that play, or a
             // guess still to ask in another audio, the extra stays for
