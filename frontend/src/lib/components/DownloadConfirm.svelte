@@ -341,7 +341,11 @@
 	const pastCap = $derived(countAwaited && !asking && waitsOnCount(rangeInput));
 	const waiting = $derived(asking || pastCap);
 	const rangeError = $derived(waiting || noneHere !== null ? null : rangeErrorFor(rangeInput));
-	const startsNothing = $derived(mode !== 'this' && noneHere !== null);
+	// What no source has: the episodes past this one, or, for a show of
+	// one video on its own page, the video itself. The player is playing
+	// it, whatever the listing says of the audio.
+	const noneOfIt = $derived(noneHere !== null && single && !showThisEpisode);
+	const startsNothing = $derived(noneHere !== null && (mode !== 'this' || noneOfIt));
 	// All chosen for a count the show no longer has: there is no last
 	// episode to name, the hint points to Range, and nothing starts.
 	const allUncounted = $derived(mode === 'all' && !maxEpisode);
@@ -630,9 +634,7 @@
 
 				<p class="dl-hint">
 					{#if single}
-						{#if waiting}
-							<span role="status">{m.download_range_checking()}</span>
-						{:else if noneHere !== null}
+						{#if noneOfIt}
 							<span role="status">{noneHere}</span>
 						{:else}
 							{m.download_hint_single()}

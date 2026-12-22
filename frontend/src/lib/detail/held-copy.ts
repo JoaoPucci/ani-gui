@@ -16,9 +16,8 @@ export function heldTooltip(sourcesOn: boolean): string {
 /** What an episode not out yet says, on the show page's Watch and the
  *  player's overlay; a show of one video (`single`) is not called an
  *  episode. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- read once the copy tells a film apart
 export function unairedNotice(single: boolean): string {
-	return m.detail_ep_unaired_tooltip();
+	return single ? m.detail_ep_unaired_tooltip_single() : m.detail_ep_unaired_tooltip();
 }
 
 /** What a check again that found `episode` still held says; `last`

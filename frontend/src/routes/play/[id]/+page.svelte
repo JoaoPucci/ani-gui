@@ -3362,7 +3362,8 @@
 		);
 	});
 
-	// Breadcrumb: Home › <title> › EP <n>. Re-runs when the episode
+	// Breadcrumb: Home › <title> › EP <n>, ending at the title for a
+	// show of one video ($lib/play/play-trail). Re-runs when the episode
 	// number flips (next/prev buttons replaceState the URL) or when
 	// the title finally lands. The leaf is plain text — current page
 	// gets no href in the trail. Named through the keeper, so the

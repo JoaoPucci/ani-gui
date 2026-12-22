@@ -113,7 +113,7 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 	if (rateLimited !== null) return rateLimited;
 	const sourceDown = describeSourceDown(e);
 	if (sourceDown !== null) return sourceDown;
-	const answered = describeSourceAnswer(e);
+	const answered = describeSourceAnswer(e, ctx.single === true);
 	if (answered !== null) return answered;
 	if (isUnreadableAnswer(e)) {
 		// The source answered, and this version could not read what it

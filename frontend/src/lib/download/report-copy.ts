@@ -25,7 +25,7 @@ import {
 export function reportText(s: ProgressStatus, single = false): string {
 	switch (s.key) {
 		case 'already_here':
-			return m.download_status_already_here();
+			return single ? m.download_status_already_here_single() : m.download_status_already_here();
 		case 'abandoned_claim':
 			return m.download_status_abandoned_claim({ path: s.path ?? '' });
 		case 'claim_pending':
