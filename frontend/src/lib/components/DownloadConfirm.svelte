@@ -382,16 +382,18 @@
 			episode: episodeArg,
 			typed: rangeTyped,
 			maxEpisode,
-			refused: rangeError !== null
+			refused: rangeError !== null,
+			none: startsNothing
 		}),
 		wait: (counted) => waitToStart?.(counted) ?? null,
 		hold: (busy) => (starting = busy),
 		unchecked: (say) => (unchecked = say),
 		start: (episode) => {
 			// The wait can bring word that the show is not there in this
-			// audio: the dialog says so, and nothing starts. A check still
-			// out once the wait is over is not waited for again: the press
-			// goes by the count known ($lib/download/start-press).
+			// audio: the dialog says so, and the press starts nothing and
+			// says nothing more (`none`). A check still out once the wait is
+			// over is not waited for again: the press goes by the count
+			// known ($lib/download/start-press).
 			if (!args || startsNothing) return;
 			// The episode is either "5" or "5-12" — the backend accepts
 			// both and loops a range sequentially.
