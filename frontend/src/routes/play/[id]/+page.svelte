@@ -160,7 +160,6 @@
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
-	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
@@ -342,6 +341,7 @@
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
 	import { createSettingsPress } from '$lib/play/settings-press';
 	import { createAutoPlayWait } from '$lib/play/auto-play-wait';
+	import { decideAtEnd as decideAtEndOf } from '$lib/play/auto-play-end';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
@@ -4208,27 +4208,23 @@
 		// settings were read.
 		autoPlayWait.end(decideAtEnd);
 	}
-	/** Consults the pure decision function with the current toggle and
-	 *  the backend's step on from the episode playing; if the answer is
-	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
-	function decideAtEnd() {
-		if (stepsMode === null) return;
-		withSteps((steps) => {
-			const decision = decideAutoPlayNext({
-				enabled: autoPlayNext,
-				handedOff: handoff.handedOff,
-				next: steps?.around?.next,
-				// The step the Next button and `n` take, or none, as it
-				// reads once the answer is in.
-				stepOpen: enabledSteps.next,
-				atEnd: videoEnded
-			});
-			// Staying for want of an answer is said, not left silent.
-			if (!decision.advance) return decision.unanswered ? notifyUnchecked() : undefined;
-			actions.started();
-			void switchToEpisode(decision.target, undefined, { automatic: true });
-		}, actions.automatic);
-	}
+	/** The end decides with what the page holds once its wait is over
+	 *  ($lib/play/auto-play-end); going on reuses the prev/next
+	 *  switchToEpisode pipeline. */
+	const decideAtEnd = () =>
+		decideAtEndOf({
+			audioKnown: () => stepsMode !== null,
+			stepOpen: () => enabledSteps.next,
+			withSteps: (act) => withSteps(act, actions.automatic),
+			enabled: () => autoPlayNext,
+			handedOff: () => handoff.handedOff,
+			atEnd: () => videoEnded,
+			advance: (target) => {
+				actions.started();
+				void switchToEpisode(target, undefined, { automatic: true });
+			},
+			unchecked: notifyUnchecked
+		});
 
 	// Hand the currently-playing episode off to the user's mpv (or
 	// whichever player they configured). The backend resolves the same
