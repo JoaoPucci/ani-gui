@@ -1054,7 +1054,7 @@ User-editable settings live in `$XDG_CONFIG_HOME/ani-gui/config.toml`. The Setti
 | `locale` | `"en"` | UI locale (the four MVP locales — see [`i18n.md`](./i18n.md)). |
 | `external_player` | `"mpv"` | Command launched by the player's "Open in …" item, and the player Syncplay wraps. Blank, or a bare `mpv` / `vlc` / `iina`, runs that standard program where it is installed (see the "Open in …" item above). A blank Custom command can't launch. For Watch together a blank field passes no player, so Syncplay opens the one configured in Syncplay itself. |
 | `image_cache_cap_mb` | `500` | Cap for the on-disk image cache; LRU evicts above this. |
-| `auto_play_next` | `false` | When the current episode of a series ends, automatically resolve and play the next one. A single video stops at its end, and the player draws no switch for it. |
+| `auto_play_next` | `false` | When the current episode of a series ends, automatically resolve and play the next one. A single video stops at its end, and the player draws no switch for it. The player's switch turns the value the settings hold, so pressed before they are read it waits for them, for at most five seconds, and otherwise turns nothing and says so; once their read has failed it turns the value it shows. |
 | `auto_skip_op` | `false` | When aniskip has an OP interval, jump past it automatically. |
 | `auto_skip_ed` | `false` | Same as above, for the ED. |
 | `use_custom_player_controls` | `true` | Replace the browser's native controls with the in-app two-row bar. The native bar gives free PiP/captions menus; the custom bar keeps the Skip OP/ED button visible during fullscreen. With the native bar, the quality picker is in the ⋯ menu below the player. |
