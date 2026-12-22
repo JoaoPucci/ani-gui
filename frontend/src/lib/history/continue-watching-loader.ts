@@ -85,6 +85,10 @@ export interface ContinueWatchingLoaderDeps {
 	 * left queued when the load's signal aborted.
 	 */
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
+	/** Fired when a row's card begins to wait for its check: its match
+	 *  is known and its probe queued, before the probe is sent, which
+	 *  may be a while behind the probes ahead of it. */
+	onRowWaiting?: (entryId: string) => void;
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
 	/** Fired once for a row whose probe threw before its check was said
@@ -278,6 +282,10 @@ export async function loadContinueWatchingState(
 				pendingProbes++;
 				queue.push({ entry, match });
 				ensureWorkers();
+				// After the pool is pumped: a page whose handler throws
+				// costs the row nothing but this. Its probe still runs,
+				// and is sent later than this returns.
+				deps.onRowWaiting?.(entry.id);
 			},
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {

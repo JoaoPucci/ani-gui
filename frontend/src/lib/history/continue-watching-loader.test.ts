@@ -634,6 +634,44 @@ describe('a row queued for its first probe', () => {
 	});
 });
 
+describe('a row beginning to wait for its check', () => {
+	it('is said as its probe is queued, before the probe is sent, behind the probes ahead of it', async () => {
+		const history = ['1', '2'].map((i) => makeEntry(`h${i}`, '1', `T${i}`));
+		const first = defer<{ episode_count: number }>();
+		const log: string[] = [];
+		const done = loadContinueWatchingState(history, {
+			resolveMatch: (e: HistoryEntry) => Promise.resolve(makeMatch(`k-${e.id}`, 12)),
+			fetchAvailability: (m, _mode, _signal, onSent) => {
+				onSent?.();
+				return m.id === 'k-h1' ? first.promise : Promise.resolve({ episode_count: 12 });
+			},
+			getMode: subMode,
+			probeConcurrency: 1,
+			onRowWaiting: (id) => log.push(`waiting:${id}`),
+			onRowSent: (id) => log.push(`sent:${id}`)
+		});
+		await vi.waitFor(() => expect(log).toContain('sent:h1'));
+		// h2 waits behind h1's probe: waiting, not sent.
+		expect(log).toContain('waiting:h2');
+		expect(log).not.toContain('sent:h2');
+		first.resolve({ episode_count: 12 });
+		await done;
+		expect(log.indexOf('waiting:h1')).toBeLessThan(log.indexOf('sent:h1'));
+		expect(log.indexOf('waiting:h2')).toBeLessThan(log.indexOf('sent:h2'));
+	});
+
+	it('is not said for a row with no match, which waits for no check', async () => {
+		const waiting: string[] = [];
+		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
+			resolveMatch: () => Promise.resolve(null),
+			fetchAvailability: vi.fn(),
+			getMode: subMode,
+			onRowWaiting: (id) => waiting.push(id)
+		});
+		expect(waiting).toEqual([]);
+	});
+});
+
 describe("a row's check landing", () => {
 	// A Continue card waits for its check before it names an episode:
 	// the count it asks where it goes with is then the source's, or the
