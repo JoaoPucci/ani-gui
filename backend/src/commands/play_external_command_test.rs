@@ -317,6 +317,7 @@ async fn a_cached_external_play_records_the_watch_after_the_spawn() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     let before = std::time::SystemTime::now()
@@ -433,6 +434,7 @@ async fn a_cached_external_play_persists_the_shows_kitsu_mapping() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 
@@ -624,6 +626,7 @@ async fn an_external_play_whose_show_was_removed_during_the_cache_check_stamps_n
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     crate::history::upsert_and_write(
@@ -699,6 +702,7 @@ fn two_recaps(state: &crate::app::AppState, upstream: &str, args: &PlayArgs) -> 
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
+            origin: None,
         },
     );
     show
@@ -883,6 +887,7 @@ async fn cache_stream(
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 }
@@ -1231,6 +1236,7 @@ async fn a_cached_dub_handoff_starts_the_player_on_the_dub() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            origin: None,
         },
     );
 

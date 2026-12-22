@@ -9,10 +9,11 @@ use crate::commands::play_native_record::Watch;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::play_resolution_cache::CachedResolution;
 use crate::commands::play_sources_guess::Guess;
-use crate::commands::session::CreateSessionResponse;
+use crate::commands::session::{CreateSessionArgs, CreateSessionResponse};
 use crate::offer::plan::Which;
 use crate::offer::play::Resolved;
 use crate::proxy::MediaKind;
+use crate::scraper::play_origin::PlayOrigin;
 use crate::sources::Served;
 
 /// The watch a play served for the Kitsu entry `kitsu` describes: the
@@ -107,12 +108,13 @@ pub(crate) async fn marked_key(state: &AppState, args: &PlayArgs) -> String {
 }
 
 /// The row mark-watched reads `watch` back from, for the stream
-/// `served` in the copy `version`.
+/// `played` served in the copy `version`.
 pub(crate) fn kept_row(
     watch: &Watch,
-    served: &Served,
+    played: &crate::offer::run::Played,
     version: Option<VersionKind>,
 ) -> CachedResolution {
+    let served = &played.served;
     let stream = &served.stream;
     CachedResolution {
         upstream_url: stream.url.clone(),
@@ -128,6 +130,27 @@ pub(crate) fn kept_row(
         kitsu_id: None,
         versions: Vec::new(),
         version,
+        origin: Some(origin_of(played)),
+    }
+}
+
+/// Where the stream `played` served came from: the source, the server
+/// and the page's host as it read them.
+fn origin_of(played: &crate::offer::run::Played) -> PlayOrigin {
+    PlayOrigin::of(played.source.label(), &played.served.stream.read_from)
+}
+
+/// What the session of a play `played` served in `mode` is opened on:
+/// the stream, its referer and its subtitles, and the audio the mode
+/// asks for.
+pub(crate) fn session_args(played: &crate::offer::run::Played, mode: &str) -> CreateSessionArgs {
+    let stream = &played.served.stream;
+    CreateSessionArgs {
+        audio: crate::scraper::audio_track::Wanted::for_mode(mode),
+        upstream_url: stream.url.clone(),
+        referer: stream.referer.clone().unwrap_or_default(),
+        subtitles: stream.subtitles.clone(),
+        origin: Some(origin_of(played)),
     }
 }
 

@@ -30,6 +30,7 @@ fn native(referer: Option<&str>) -> NativeResolved {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     }
 }
 
@@ -51,5 +52,28 @@ fn the_cached_row_carries_the_resolves_referer() {
         cached_resolution_for(&native(None)).referer,
         "",
         "no referer is the empty string the proxy and the HEAD check read as none"
+    );
+}
+
+/// The row a resolve keeps names where its stream came from — the
+/// provider, the server its listing named, and the host of the page,
+/// another site's — so a replay's session names it as the fresh
+/// resolve's did.
+#[test]
+fn the_cached_row_names_the_provider_server_and_host_of_the_stream() {
+    let native = NativeResolved {
+        read_from: crate::scraper::provider::ReadFrom {
+            server: Some("HD-1".into()),
+            host: Some("host-b.example".into()),
+        },
+        ..native(None)
+    };
+    assert_eq!(
+        cached_resolution_for(&native).origin,
+        Some(crate::scraper::play_origin::PlayOrigin {
+            site: native.provider.label().to_string(),
+            server: Some("HD-1".into()),
+            host: Some("host-b.example".into()),
+        })
     );
 }

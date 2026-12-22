@@ -82,6 +82,22 @@ impl<F: Fetch> DirectClient<F> {
             })
     }
 
+    /// [`Self::streamed`], for a page the site was asked by number: a
+    /// stream from the site's own page, or a mirror's, names no host,
+    /// so only another site's page a redirect landed on is named.
+    pub(super) async fn streamed_by_number(
+        &self,
+        player: Player,
+        quality: &str,
+    ) -> std::result::Result<ResolvedStream, Staged> {
+        let own = self.own(&player.served_by);
+        let mut stream = self.streamed(player, quality).await?;
+        if own {
+            stream.read_from.host = None;
+        }
+        Ok(stream)
+    }
+
     /// [`Self::resolve_staged`], cut at `by`: a cut is
     /// [`AniError::Timeout`] at the stage it came in, the site's pages
     /// while they are read and the stream once a player page named
@@ -108,7 +124,7 @@ impl<F: Fetch> DirectClient<F> {
         let Some(player) = player else {
             return Ok(None);
         };
-        tokio::time::timeout_at(by, self.streamed(player, quality))
+        tokio::time::timeout_at(by, self.streamed_by_number(player, quality))
             .await
             .unwrap_or_else(|_| Err(cut(Stage::Stream)))
             .map(Some)

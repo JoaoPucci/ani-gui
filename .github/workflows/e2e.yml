@@ -19,8 +19,9 @@ name: 'e2e (Playwright + Electron)'
 #     linked, holding no test-run key and no Debug page flag overrides.
 #     It then starts the package under Xvfb for one Playwright spec
 #     (e2e/flag-overrides-release.spec.ts): no overrides panel on the
-#     Debug page, no override route, and a saved overrides file read by
-#     nothing.
+#     Debug page, no override route, a saved overrides file read by
+#     nothing, and no source label on the player, whose route the
+#     backend does not have either.
 #   - `release-backend-windows` builds the Windows backend with the
 #     script a Windows release runs (`pnpm run build:backend`) and
 #     checks it holds no test-run key and no flag overrides. This
@@ -331,9 +332,10 @@ jobs:
         name: The release-shaped package's Debug page has no flag overrides (Playwright under Xvfb)
         # The package started as the e2e suite starts its own, muted and
         # offline: the Debug page shows no overrides panel, the rest of
-        # the page is there, and the backend answers the override routes
-        # 404 (e2e/flag-overrides-release.spec.ts, skipped in the e2e
-        # job, whose package keeps them).
+        # the page is there, the backend answers the override routes
+        # 404, and a play's player draws no source label, whose route
+        # answers 404 as well (e2e/flag-overrides-release.spec.ts,
+        # skipped in the e2e job, whose package keeps them).
         working-directory: electron
         env:
           ANI_GUI_E2E_RELEASE_PACKAGE: ${{ github.workspace }}/electron/dist/linux-unpacked/ani-gui

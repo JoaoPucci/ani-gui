@@ -124,7 +124,7 @@ proptest! {
             version: None,
             played: played.clone(),
             former_episode: None,
-            episode_unverified: false,
+            episode_unverified: false, origin: None,
         };
         let args: crate::commands::play::PlayArgs = serde_json::from_value(serde_json::json!({
             "title": show,
@@ -199,6 +199,7 @@ fn a_numbering_repair_finishing_late_leaves_a_newer_listing() {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     };
     crate::commands::numbering_offset::retag_from_resolve(&state, &native);
     crate::commands::numbering_offset::retag_from_listing(

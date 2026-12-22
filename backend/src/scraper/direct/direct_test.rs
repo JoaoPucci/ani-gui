@@ -1080,6 +1080,7 @@ async fn a_stream_is_measured_through_the_hosts_walk_from_its_smallest_rendition
         url: master.into(),
         referer: Some("https://megaplay.buzz/".into()),
         subtitles: Vec::new(),
+        read_from: Default::default(),
     };
     assert_eq!(c.measured(&stream).await, Some(1_440.5));
     assert!(
@@ -1102,6 +1103,7 @@ async fn a_stream_that_cannot_be_read_has_no_length() {
         url: "https://cdn.invalid/gone/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        read_from: Default::default(),
     };
     assert_eq!(c.measured(&stream).await, None);
 }
@@ -1224,6 +1226,45 @@ async fn a_remembered_address_is_asked_as_the_catalogue_that_listed_it_asks_it()
     assert_eq!(stream.url, zmaster);
 }
 
+/// A stream read at an address another catalogue listed keeps the host
+/// of its page, the site's own included: that catalogue's row was
+/// served from this site's page, which is what a debug build's player
+/// names it by (`via <host>`). Only a read by number leaves the site's
+/// own host out.
+#[tokio::test]
+async fn a_remembered_address_keeps_the_host_of_its_page() {
+    let master = "https://cdn.example/copy/master.m3u8";
+    let m = megaplay_client(
+        Hosts::new()
+            .page(MEGAPLAY_COPY, megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let stream = m
+        .resolve_at(MEGAPLAY_COPY, crate::scraper::hls::MASTER, LISTED_BY)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.read_from.host.as_deref(), Some("megaplay.buzz"));
+    assert_eq!(stream.read_from.server, None);
+    let zmaster = "https://zcdn.example/copy/master.m3u8";
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(13, "sub"), zokoanime_player(zmaster))
+            .page(zmaster, MASTER),
+    );
+    let stream = z
+        .resolve_at(
+            &zokoanime(13, "sub"),
+            crate::scraper::hls::MASTER,
+            LISTED_BY,
+        )
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.read_from.host.as_deref(), Some("zokoanime.video"));
+}
+
 #[tokio::test]
 async fn a_remembered_address_answering_its_card_or_not_found_or_gone_is_gone() {
     let m = megaplay_client(Hosts::new().page(MEGAPLAY_COPY, megaplay_card()));
@@ -1281,4 +1322,71 @@ async fn an_address_on_another_sites_host_is_not_asked() {
         .await;
     assert!(failed.is_err(), "{failed:?}");
     assert!(m.transport().asked().is_empty());
+}
+
+/// A stream a site served by number names no server, since no listing
+/// named one, and no host when its page was the site's own, a mirror's
+/// included: only the host of another site's page a redirect landed
+/// on. What is the site's own is the client's to say ([`DirectClient::own`]),
+/// so the code that shows the origin knows no site's hosts.
+#[tokio::test]
+async fn a_stream_names_no_server_and_only_another_sites_host() {
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let host_of = |stream: crate::scraper::provider::ResolvedStream| {
+        assert_eq!(stream.read_from.server, None);
+        stream.read_from.host
+    };
+    let own = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let stream = own
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream), None);
+    // The same read cut at a time, as a source's play asks it.
+    let by = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let stream = own
+        .resolve_staged_by(MAL, 1, "sub", crate::scraper::hls::MASTER, by)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream), None);
+
+    let mirror = "https://megaplay-1.buzz/stream/mal/1/1/sub";
+    let mirrored = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .served_from(&megaplay(1, "sub"), mirror)
+            .page(
+                "https://megaplay-1.buzz/stream/getSourcesNew?id=41019&s=bcdn",
+                megaplay_sources(master),
+            )
+            .page(master, MASTER),
+    );
+    let stream = mirrored
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream), None);
+
+    let landed = "https://megaplay.buzz/stream/s-2/41019/sub";
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(1, "sub"), megaplay_player())
+            .served_from(&zokoanime(1, "sub"), landed)
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let stream = z
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(host_of(stream).as_deref(), Some("megaplay.buzz"));
 }

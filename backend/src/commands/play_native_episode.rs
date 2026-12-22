@@ -173,6 +173,7 @@ pub async fn resolve_episode<P: Provider + ?Sized>(
         subtitles: super::play_native_resolve::tracks_within_cap(stream.subtitles, wanted),
         slot: ep.number,
         tag: ep.number2.clone(),
+        read_from: stream.read_from,
     })
 }
 
@@ -192,6 +193,8 @@ pub struct ResolvedEpisode {
     pub slot: u32,
     /// The row's display tag, when it carries one.
     pub tag: Option<String>,
+    /// The player page it was read from.
+    pub read_from: crate::scraper::provider::ReadFrom,
 }
 
 /// Whether two episode tags name the same episode. The provider can

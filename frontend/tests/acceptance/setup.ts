@@ -84,6 +84,8 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the Debug page's flag overrides, answered as a release's backend
  *   answers them, which has no such route (404): the page then shows no
  *   overrides section;
+ * - the player's source label, answered as a release's backend answers
+ *   it, which has no such route (404): the player then draws no label;
  * - the background warm of an episode the user has not asked for:
  *   with no EventSource installed it is a plain `/api/play` POST
  *   marked `prefetch`. A play the user asked for carries no
@@ -118,6 +120,7 @@ const incidental = [
 	http.get(`${API_BASE}/api/onboarding`, absentBackend),
 	http.get(`${API_BASE}/api/onboarding/debug`, absentBackend),
 	http.get(`${API_BASE}/api/flags/overrides`, () => new HttpResponse(null, { status: 404 })),
+	http.get(`${API_BASE}/api/play/source`, () => new HttpResponse(null, { status: 404 })),
 	http.post(`${API_BASE}/api/play`, async ({ request, requestId }) => {
 		const body = (await request
 			.clone()

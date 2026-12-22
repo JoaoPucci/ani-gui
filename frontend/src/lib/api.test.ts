@@ -61,6 +61,7 @@ import {
 	onboardingDebug,
 	onboardingDebugSeen,
 	setFlagOverride,
+	playSource,
 	onboardingSeen,
 	onboardingTips,
 	markWatched,
@@ -107,6 +108,7 @@ import {
 	guessSettleNow,
 	type GuessSettle,
 	type FlagOverridesView,
+	type PlaySource,
 	type HeroWalkView,
 	type KitsuAnimeRef,
 	type CardLine,
@@ -2462,6 +2464,22 @@ describe('flag overrides', () => {
 			expect(init?.method).toBe('PUT');
 			expect(JSON.parse(String(init?.body))).toEqual({ value });
 		}
+	});
+});
+
+describe('playSource', () => {
+	it('GETs /api/play/source for the session and returns its answer', async () => {
+		const answer: PlaySource = {
+			origin: { site: 'site-a', server: 'HD-1', host: 'host-b.example' },
+			audio: 'sub'
+		};
+		const fetchMock = mockFetchOnce<PlaySource>(answer);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const signal = new AbortController().signal;
+		expect(await playSource('a b/c', { signal })).toEqual(answer);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/source?session=a%20b%2Fc`);
+		expect(init?.signal).toBe(signal);
 	});
 });
 

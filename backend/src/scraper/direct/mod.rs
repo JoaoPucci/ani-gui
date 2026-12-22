@@ -262,7 +262,7 @@ impl<F: Fetch> DirectClient<F> {
         let Some(player) = self.player(mal, episode, mode).await? else {
             return Ok(None);
         };
-        self.streamed(player, quality).await.map(Some)
+        self.streamed_by_number(player, quality).await.map(Some)
     }
 
     /// The stream the page at `url`, an address on this site's own

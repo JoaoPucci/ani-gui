@@ -4524,3 +4524,31 @@ async fn a_listing_with_a_row_the_client_could_not_read_is_not_handed_over() {
     let _ = c.has_mode(21429, "dub").await;
     assert!(c.take_heard_servers().is_empty());
 }
+
+/// A stream names the page it was read from: the listing's name for
+/// the server that served it — past a server whose chain did not — and
+/// the host whose page it was, after any redirect: the host of the
+/// origin its `Referer` names, a mirror's included. What a debug
+/// build's player names the stream by.
+#[tokio::test]
+async fn a_stream_names_the_server_that_served_it_and_the_host_of_its_page() {
+    let stream = client()
+        .stream_for(21455, "sub", "720")
+        .await
+        .expect("resolved");
+    assert_eq!(stream.read_from.server.as_deref(), Some("HD-2"));
+    for episode in [21455, 21448, 21452, 21456] {
+        let stream = client_with_server_budget(100)
+            .stream_for(episode, "sub", "720")
+            .await
+            .expect("served");
+        let referer = stream.referer.as_deref().expect("a referer");
+        let page = url::Url::parse(referer).expect("an origin");
+        assert!(stream.read_from.server.is_some(), "{episode}");
+        assert_eq!(
+            stream.read_from.host.as_deref(),
+            page.host_str(),
+            "{episode}"
+        );
+    }
+}

@@ -30,6 +30,7 @@ impl Served {
                         url,
                     })
                     .collect(),
+                read_from: Default::default(),
             },
             length_secs,
             audio_languages: Vec::new(),

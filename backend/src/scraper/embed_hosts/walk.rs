@@ -361,7 +361,11 @@ impl<F: Fetch> HostWalk<F> {
                 &self.last_url().expect("noted before the chain"),
             );
             let weather = match outcome {
-                Ok(stream) => return Ok(stream),
+                // Named for the server the listing named it under.
+                Ok(mut stream) => {
+                    stream.read_from.server = Some(server.name.clone());
+                    return Ok(stream);
+                }
                 Err(AniError::NoResults) => match payload_missing_verdict(self.label, &served_by) {
                     Some(e) => e,
                     None => continue,

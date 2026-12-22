@@ -214,6 +214,7 @@ fn stream() -> ResolvedStream {
         url: "https://cdn.invalid/1/1/master.m3u8".to_string(),
         referer: None,
         subtitles: Vec::new(),
+        read_from: Default::default(),
     }
 }
 

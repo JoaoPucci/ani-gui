@@ -60,6 +60,7 @@ fn native() -> NativeResolved {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     }
 }
 

@@ -249,6 +249,7 @@ fn a_session_built_from_a_resolve_carries_its_versions() {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     };
     let mut resp = crate::commands::session::CreateSessionResponse {
         session_id: "s".into(),

@@ -67,9 +67,11 @@ function replayKey(request) {
  * The row a replay serves: the stream at `upstreamUrl`, of
  * `mediaKind` (`"hls"` or `"mp4"`), playing `episode` (the number the
  * session names), with the sidecar `subtitles` the session lists —
- * `{ lang, label, default, url }` each, fetched by the backend.
+ * `{ lang, label, default, url }` each, fetched by the backend — and
+ * the fixture's `origin`, where the stream came from, unless `origin`
+ * names another (`{ site, server, host }`).
  */
-function replayRow({ upstreamUrl, mediaKind, episode = null, subtitles = [] }) {
+function replayRow({ upstreamUrl, mediaKind, episode = null, subtitles = [], origin }) {
   if (mediaKind !== "hls" && mediaKind !== "mp4") {
     throw new Error(`replayRow: no media kind ${mediaKind}`);
   }
@@ -79,6 +81,7 @@ function replayRow({ upstreamUrl, mediaKind, episode = null, subtitles = [] }) {
     media_kind: mediaKind,
     played: episode === null ? null : String(episode),
     subtitles,
+    ...(origin === undefined ? {} : { origin }),
   };
 }
 

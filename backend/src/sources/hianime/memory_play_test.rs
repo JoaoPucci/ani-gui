@@ -143,6 +143,7 @@ impl Pages for Addresses {
                 url: master_of(url),
                 referer: None,
                 subtitles: Vec::new(),
+                read_from: Default::default(),
             })),
             Some(Says::Gone) => Ok(None),
             Some(Says::Hangs) => std::future::pending().await,
@@ -152,6 +153,7 @@ impl Pages for Addresses {
                     url: master_of(url),
                     referer: None,
                     subtitles: Vec::new(),
+                    read_from: Default::default(),
                 }))
             }
             Some(Says::FailsAfter(wait)) => {
@@ -1640,4 +1642,25 @@ async fn an_extras_own_row_keeps_the_time_a_guess_no_site_reads_would_have_had()
         .expect("served from memory");
     assert_eq!(served.stream.url, master_of(&own_13));
     assert_eq!(stood.sites.asked(), [own_13]);
+}
+
+/// A stream played from memory names the server hianime's row named
+/// it under, as a play of hianime's listing would; one played at an
+/// address guessed by its row names none, since no row named it.
+#[tokio::test]
+async fn a_stream_played_from_memory_names_its_rows_server() {
+    let stood = stood(
+        Addresses::default()
+            .says(&copy_1(), Says::Plays)
+            .says(&numbered_13(), Says::Plays),
+    );
+    taught_with_an_appended_recap(&stood.state).await;
+    let served = played(&stood, &CLOSED, "1", Some("uncensored"))
+        .await
+        .expect("its own row");
+    assert_eq!(served.stream.read_from.server.as_deref(), Some("HD-1"));
+    let guessed = played(&stood, &CLOSED, "12.5", None)
+        .await
+        .expect("guessed by its row");
+    assert_eq!(guessed.stream.read_from.server, None);
 }

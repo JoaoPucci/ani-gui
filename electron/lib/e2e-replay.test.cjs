@@ -61,6 +61,10 @@ test("a row is the fixture's with the stream, kind, episode and tracks the spec 
     subtitles,
   });
   assert.equal(replayRow({ upstreamUrl: "u", mediaKind: "hls" }).played, null);
+  // The fixture's origin, unless the spec names another.
+  assert.deepEqual(replayRow({ upstreamUrl: "u", mediaKind: "hls" }).origin, ROW.row.origin);
+  const origin = { site: "s", server: "HD-1", host: "h.example" };
+  assert.deepEqual(replayRow({ upstreamUrl: "u", mediaKind: "hls", origin }).origin, origin);
   assert.throws(() => replayRow({ upstreamUrl: "u", mediaKind: "Hls" }), /media kind/);
 });
 

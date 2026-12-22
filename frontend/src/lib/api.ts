@@ -2187,6 +2187,32 @@ export function flagOverrides(opts: ReadOptions = {}): Promise<FlagOverridesView
 	return getJson<FlagOverridesView>('/api/flags/overrides', opts);
 }
 
+/** Where a session's stream came from (`GET /api/play/source`,
+ *  backend/src/api/play_source.rs): the site that served the play, the
+ *  server its listing named, and the host of the player page when it is
+ *  another site's. */
+export interface PlayOrigin {
+	site: string;
+	server?: string;
+	host?: string;
+}
+
+/** What the player's source label reads of its session: the origin,
+ *  `null` when the play could not say, and the audio the session plays.
+ *  Only a build with the backend's `flag-overrides` feature serves the
+ *  route; a release answers 404, as for a session the backend does not
+ *  hold. */
+export interface PlaySource {
+	origin: PlayOrigin | null;
+	audio: 'sub' | 'dub' | null;
+}
+
+/** Where session `session`'s stream came from. Rejects with a 404 in a
+ *  build without the route. */
+export function playSource(session: string, opts: ReadOptions = {}): Promise<PlaySource> {
+	return getJson<PlaySource>(`/api/play/source?session=${encodeURIComponent(session)}`, opts);
+}
+
 /** Save flag `name`'s override for the next launch: on, off, or `null`
  *  for none. Answers with the view as it now stands. */
 export function setFlagOverride(name: string, value: boolean | null): Promise<FlagOverridesView> {
