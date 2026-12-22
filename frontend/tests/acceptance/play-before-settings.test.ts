@@ -481,9 +481,13 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 		);
 		autoPlay()!.click();
 		await until(() => on(), 'the switch on');
+		await until(() => reads === 1, 'the first read again out');
+		// The read held for the first press: every other request, the
+		// second press's read and save among them, is waited for.
+		const heldRead = fetches.sent.filter((f) => f.method === 'GET' && isSettings(f)).at(-1)!;
 		autoPlay()!.click();
 		await until(() => !on(), 'the switch off');
-		await fetches.settled('the faster read to settle', { except: isSettings });
+		await fetches.settled('all but the held read to settle', { except: (f) => f === heldRead });
 		slow();
 		await fetches.settled('the saves to settle');
 		expect(saved()).toEqual([true, false]);
