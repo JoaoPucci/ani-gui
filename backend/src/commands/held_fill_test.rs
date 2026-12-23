@@ -346,12 +346,12 @@ async fn a_held_back_banner_lands_with_its_detail_row() {
     assert!(body.contains("https://al/b.jpg"), "{body}");
 }
 
-/// A retry counts as waiting from when it ranks to go until its request
-/// takes its turn — through the run's own reads before it, such as the
-/// show's Kitsu detail — so no spare request takes the room it needs in
+/// A retry counts as waiting from when it ranks to go until its run ends
+/// — through the run's own reads before its request, such as the show's
+/// Kitsu detail — so no spare request takes the room it needs in
 /// between.
 #[tokio::test]
-async fn a_retry_counts_as_waiting_through_its_run_until_it_sends() {
+async fn a_retry_counts_as_waiting_through_its_run() {
     let kitsu = MockServer::start().await;
     let mut detail: serde_json::Value = serde_json::from_slice(DETAIL_FIXTURE).expect("fixture");
     detail["data"]["id"] = serde_json::json!("21");
@@ -391,7 +391,9 @@ async fn a_retry_counts_as_waiting_through_its_run_until_it_sends() {
     )
     .await;
     assert_eq!(tickets.len(), 1);
-    held.asked().await;
+    tokio::time::timeout(WAIT, held.asked())
+        .await
+        .expect("the retry's run read the detail");
     assert_eq!(
         gate.retries_waiting(),
         1,
