@@ -7,6 +7,12 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+/// How many least gaps a spare request leaves after the last request:
+/// sent in the middle of a burst, it would hold each request asked just
+/// after it back a gap, and a background fill near the end of its wait
+/// past it.
+pub(crate) const SPARE_QUIET_GAPS: u32 = 4;
+
 /// Who is waiting for an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Class {
@@ -23,7 +29,8 @@ pub(crate) enum Class {
     /// Kitsu entries are filed on it, asked by a list's warm and by its
     /// card checks, and a card check's read of its show's MyAnimeList
     /// number. It takes spare turns only: it stands back while any
-    /// other request waits, never counts as waiting itself, waits up to
+    /// other request waits, leaves only in a quiet gate, a second after
+    /// the last request, never counts as waiting itself, waits up to
     /// a window for its turn rather than being turned away, and leaves
     /// the background fills the reserve of their share — the stills,
     /// banners and airing seeds the screen shows go first.
@@ -113,9 +120,18 @@ impl Ledger {
     /// The earliest instant at or after `now` a request of `class` may
     /// leave: past the cool-down, [`Pace::min_gap`] after the last
     /// request, and late enough that the window ending then holds
-    /// fewer requests than the class may send in it.
+    /// fewer requests than the class may send in it. A spare request
+    /// waits for a quiet gate besides: [`SPARE_QUIET_GAPS`] gaps after
+    /// the last request, never more than half a window, so its turn
+    /// still comes inside its wait.
     pub(crate) fn ready_at(&self, pace: &Pace, class: Class, now: Instant) -> Instant {
-        self.ready_at_within(pace, pace.capacity_for(class), now)
+        let at = self.ready_at_within(pace, pace.capacity_for(class), now);
+        match (class, self.sent.back()) {
+            (Class::Spare, Some(&last)) => {
+                at.max(last + (pace.min_gap * SPARE_QUIET_GAPS).min(pace.window / 2))
+            }
+            _ => at,
+        }
     }
 
     /// [`Ledger::ready_at`] for a sender allowed `cap` requests in a
