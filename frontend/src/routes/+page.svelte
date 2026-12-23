@@ -71,6 +71,7 @@
 		allmangaKitsuMapGet,
 		checkAvailability,
 		continueWarm,
+		availabilitySeed,
 		historyClear,
 		historyCardLines,
 		historyDelete,
@@ -139,7 +140,7 @@
 	import { createCapAuthority } from '$lib/history/cap-authority';
 	import { makeStartResume, type ResumePlayArgs } from '$lib/history/start-resume';
 	import { loadContinueWatchingState } from '$lib/history/continue-watching-loader';
-	import { createWarmWatch, warmContinueStrip, warmTitleMatched } from '$lib/history/strip-warm';
+	import { createWarmWatch, seedTitleMatched, warmContinueStrip } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
 	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
@@ -1114,16 +1115,15 @@
 					onRowChecked: (id, m) => {
 						if (fromLoad(id)) rowChecked(id, m);
 					},
-					// The shows the rows matched by title, warmed once every
-					// row's match has landed, as the recorded ones were
+					// The shows the rows matched by title, seeded once every
+					// row's match has landed, for the read their checks make
 					// ($lib/history/strip-warm).
-					onMatchesSettled: (matched) =>
-						warmWatch.track(
-							warmTitleMatched(loadedRows, matched, stripWarm?.ids ?? new Set(), {
-								warm: continueWarm,
-								signal: pageReads.signal
-							})
-						),
+					onMatchesSettled: (matched) => {
+						seedTitleMatched(loadedRows, matched, stripWarm?.ids ?? new Set(), {
+							seed: availabilitySeed,
+							signal: pageReads.signal
+						});
+					},
 					// A card waits for its check for at most a bound, counted
 					// from when it begins to wait, queued behind other rows'
 					// checks or not ($lib/history/checked-rows.svelte).

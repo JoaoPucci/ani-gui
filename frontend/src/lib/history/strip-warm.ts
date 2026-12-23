@@ -121,12 +121,19 @@ export interface TitleSeedDeps {
 /** Hand the backend the shows the rows matched by title
  *  ({@link titleMatchedIds}), without waiting for it; the shows handed
  *  on, or null when there were none. */
-export const seedTitleMatched: (
+export function seedTitleMatched(
 	history: HistoryEntry[],
 	matches: RowMatches,
 	carried: ReadonlySet<string>,
 	deps: TitleSeedDeps
-) => string[] | null = () => null;
+): string[] | null {
+	const ids = titleMatchedIds(history, matches, carried);
+	if (ids.length === 0) return null;
+	// Nobody waits on it: a seed that fails leaves each card's check to
+	// ask on its own, as before.
+	deps.seed(ids, { signal: deps.signal }).catch(() => {});
+	return ids;
+}
 
 /** The warms Home has sent this visit, for a card to ask whether one
  *  is still out for its show. */
