@@ -276,11 +276,11 @@ impl Captions {
         self.found_in(&tracks)
     }
 
-    /// The order of a listing's tracks: captions turned off order them
-    /// by the app's language, as no choice does.
+    /// The language [`Self::found_in`] looks for once captions are on:
+    /// the one picked, else the app's. `off` never reaches it.
     fn wanted(&self) -> crate::scraper::track_preference::Wanted<'_> {
         crate::scraper::track_preference::Wanted {
-            remembered: self.remembered.as_deref().filter(|c| *c != "off"),
+            remembered: self.remembered.as_deref(),
             locale: &self.locale,
         }
     }

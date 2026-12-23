@@ -61,8 +61,10 @@ export function warmPlayerSteps(
 }
 
 /** The audio the player names in its steps question: the show's own
- *  choice, else the one a switch carried, else the Settings value once
- *  `configRead` says the settings were read. `null` until then. */
+ *  choice, else `switched` — the one a switch carried, or the one the
+ *  session was started in, as the play page passes it — else the
+ *  Settings value once `configRead` says the settings were read. `null`
+ *  until then. */
 export function stepsAudio(
 	chosen: 'sub' | 'dub' | undefined,
 	switched: 'sub' | 'dub' | undefined,
