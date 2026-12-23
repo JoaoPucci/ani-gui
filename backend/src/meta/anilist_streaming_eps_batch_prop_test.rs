@@ -3,9 +3,10 @@
 //! show reads what its own single lookup would read; a show asked in a
 //! page that failed reads the failure, never an empty listing; and a
 //! set of shows no two media share costs one request per id space and
-//! page of fifty; and the pages carry the shows in the order they were
+//! page of fifty; the pages carry the shows in the order they were
 //! asked, so a show asked late never pushes one asked earlier into a
-//! later page.
+//! later page; and each page's shows are answered as that page lands,
+//! not once every page has.
 //!
 //! Every strategy function returns a `BoxedStrategy` (see
 //! `anilist_pages_prop_test.rs` for why).
@@ -13,6 +14,7 @@
 use std::cell::RefCell;
 
 use super::*;
+use crate::meta::anilist_batch::resolve_each;
 use crate::meta::anilist_pages::by_key;
 use crate::meta::anilist_streaming_eps_fake_test::{Asked, FakeAniList, FakeMedia};
 use proptest::prelude::*;
@@ -212,6 +214,135 @@ proptest! {
             .collect();
         prop_assert!(by_id.windows(2).all(|w| w[0] < w[1]), "{:?}", by_id);
     }
+}
+
+/// What happened, in order: a page asked, or a show answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Event {
+    Page(Space),
+    Answered(usize),
+}
+
+/// Run [`resolve_each`] against `fake`; what happened, in order.
+fn events(fake: &FakeAniList, wants: &[Want]) -> Vec<Event> {
+    let seen = RefCell::new(Vec::new());
+    block_on(resolve_each(
+        wants,
+        |space, ids: Vec<u32>| {
+            seen.borrow_mut().push(Event::Page(space));
+            let answer = Ok(page_of(fake, space, &ids));
+            async move { answer }
+        },
+        |want: Want| {
+            let answer = Ok(fake.single_path(want.mal, want.anilist));
+            async move { answer }
+        },
+        |i, _| seen.borrow_mut().push(Event::Answered(i)),
+    ));
+    seen.into_inner()
+}
+
+/// Media each recording its own MAL id, `1..=n`, enough for several
+/// pages.
+fn wide_fake() -> BoxedStrategy<FakeAniList> {
+    (0u32..130)
+        .prop_map(|n| FakeAniList {
+            media: (1..=n)
+                .map(|id| FakeMedia {
+                    id,
+                    mal: Some(id),
+                    listed: id % 3,
+                })
+                .collect(),
+        })
+        .boxed()
+}
+
+/// Shows by MAL id, past the stand-in's range too, enough for several
+/// pages.
+fn many_wants() -> BoxedStrategy<Vec<Want>> {
+    prop::collection::vec(
+        (1u32..160).prop_map(|mal| Want {
+            mal: Some(mal),
+            anilist: None,
+        }),
+        0..170,
+    )
+    .boxed()
+}
+
+proptest! {
+    #[test]
+    fn a_pages_shows_are_answered_before_the_next_page_is_asked(
+        fake in wide_fake(),
+        wants in many_wants(),
+    ) {
+        let seen = events(&fake, &wants);
+        // Each MAL page's place among the events, and each show's answer's.
+        let mal_pages: Vec<usize> = seen
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| **e == Event::Page(Space::Mal))
+            .map(|(at, _)| at)
+            .collect();
+        let answered_at = |i: usize| seen.iter().position(|e| *e == Event::Answered(i));
+        let mut first_asked: Vec<u32> = Vec::new();
+        for mal in wants.iter().filter_map(|w| w.mal) {
+            if !first_asked.contains(&mal) {
+                first_asked.push(mal);
+            }
+        }
+        for (i, w) in wants.iter().enumerate() {
+            // A show the stand-in lists by its MAL id is answered by its
+            // page, before the page after it is asked.
+            let Some(mal) = w.mal.filter(|x| fake.media.iter().any(|m| m.mal == Some(*x))) else {
+                continue;
+            };
+            let page = first_asked.iter().position(|x| *x == mal).unwrap_or_default() / PAGE_CAP;
+            if let Some(next) = mal_pages.get(page + 1) {
+                let at = answered_at(i);
+                prop_assert!(at.is_some_and(|at| at < *next), "show {} answered at {:?}, page {} asked at {}", i, at, page + 1, next);
+            }
+        }
+    }
+}
+
+/// Fifty-one shows, all listed: the first fifty are answered before the
+/// second page is asked, and the last after it.
+#[test]
+fn the_first_pages_shows_are_answered_before_the_second_page_is_asked() {
+    let fake = FakeAniList {
+        media: (1..=(PAGE_CAP as u32 + 1))
+            .map(|id| FakeMedia {
+                id,
+                mal: Some(id),
+                listed: 1,
+            })
+            .collect(),
+    };
+    let wants: Vec<Want> = (1..=(PAGE_CAP as u32 + 1))
+        .map(|mal| Want {
+            mal: Some(mal),
+            anilist: None,
+        })
+        .collect();
+    let seen = events(&fake, &wants);
+    let second = seen
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| **e == Event::Page(Space::Mal))
+        .nth(1)
+        .map(|(at, _)| at)
+        .expect("a second page");
+    for i in 0..PAGE_CAP {
+        let at = seen.iter().position(|e| *e == Event::Answered(i));
+        assert!(
+            at.is_some_and(|at| at < second),
+            "show {i} answered at {at:?}"
+        );
+    }
+    let last = seen.iter().position(|e| *e == Event::Answered(PAGE_CAP));
+    assert!(last.is_some_and(|at| at > second));
 }
 
 /// A page of fifty carries the first fifty shows asked, whatever their
