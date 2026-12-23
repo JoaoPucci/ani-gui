@@ -90,7 +90,7 @@ import {
 	type SkipInterval
 } from '../../src/lib/api';
 import { fakeStep } from '../../src/test/steps-fake';
-import { factsSeen } from '../../src/lib/availability/steps-facts';
+import { factsSeen, sourcesAsked } from '../../src/lib/availability/steps-facts';
 import { m } from '../../src/lib/paraglide/messages';
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -912,6 +912,62 @@ describe('the player across a file that holds two episodes', () => {
 		previousButton()!.click();
 		await until(() => playsOf(4).length > 0, 'episode 4 asked for');
 		expect(video.currentTime).toBe(SPLIT + 30);
+	});
+
+	/** The steps route once a download found that 1 and 2 are one
+	 *  video: from 3, Previous goes to that video, at 1. */
+	function stepsOnceJoinedFound(asked: StepsAsk[]) {
+		return http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			asked.push(...body.asks);
+			return HttpResponse.json<{ steps: Steps[] }>({
+				steps: body.asks.map((a) => {
+					const steps = joinedStep(a, true);
+					return a.playing === 3 && steps.around
+						? { ...steps, around: { ...steps.around, previous: { episode: 1, open: true } } }
+						: steps;
+				})
+			});
+		});
+	}
+
+	it('with the switch on, Previous from 3 goes to the video of 1 and 2 once the backend says a download found it, with nothing pressed meanwhile', async () => {
+		freshSteps('found-joined-on');
+		await openEpisodeOne(null, { episode: 3, on: true });
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		expect(previousButton()!.textContent).toContain(
+			m.play_episode_nav_prev_label({ episode: '2' })
+		);
+		const after: StepsAsk[] = [];
+		server.use(stepsOnceJoinedFound(after));
+		// A download found that 1 and 2 are one video, and the next
+		// backend response says what the sources keep changed.
+		factsSeen('found-joined-on-moved');
+		await until(
+			() =>
+				(previousButton()?.textContent ?? '').includes(
+					m.play_episode_nav_prev_label({ episode: '1' })
+				),
+			'Previous naming 1'
+		);
+		expect(after.filter((a) => a.playing === 3)).toHaveLength(1);
+		previousButton()!.click();
+		await until(() => playsOf(1).length > 0, 'episode 1 asked for');
+		expect(playsOf(2)).toEqual([]);
+	});
+
+	it('with the switch off, a play settling and a backend count moving ask nothing again', async () => {
+		freshSteps('found-joined-off');
+		const { asked } = await openEpisodeOne(null, { episode: 3 });
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		const before = asked.length;
+		sourcesAsked();
+		factsSeen('found-joined-off-moved');
+		await quiet();
+		expect(asked).toHaveLength(before);
+		expect(previousButton()!.textContent).toContain(
+			m.play_episode_nav_prev_label({ episode: '2' })
+		);
 	});
 
 	it('with the switch off, Next plays the next episode', async () => {
