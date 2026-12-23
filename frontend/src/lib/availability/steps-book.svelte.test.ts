@@ -709,6 +709,37 @@ describe('StepsBook drawing an answer that says when to ask again', () => {
 		}
 	});
 
+	it('asks again when a kept answer lapses, not a full interval after a book took it', async () => {
+		// A player opened 50 seconds after another page was answered for
+		// the same place draws that answer at once; it lapses at the
+		// backend's minute, so the Next it closed is asked about again
+		// then, not 60 seconds after the player opened.
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(4_000_000);
+			const ask = vi.fn((a: StepsAsk[]) =>
+				Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 60 })))
+			);
+			const first = new StepsBook(ask);
+			first.update({ a: { cap: 12, playing: 8 } });
+			await first.settled();
+			first.end();
+			await vi.advanceTimersByTimeAsync(50_000);
+			const book = new StepsBook(ask);
+			book.update({ a: { cap: 12, playing: 8 } });
+			expect(book.now('a')?.recheck_in).toBe(60);
+			expect(ask).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(ask).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1);
+			await book.settled();
+			expect(ask).toHaveBeenCalledTimes(2);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks nothing again once the page has gone', async () => {
 		vi.useFakeTimers();
 		try {
