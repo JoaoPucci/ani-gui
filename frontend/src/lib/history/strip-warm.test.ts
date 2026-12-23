@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry } from '$lib/api';
-import { STRIP_WARM_MAX, createWarmWatch, stripWarmIds, warmContinueStrip } from './strip-warm';
+import fc from 'fast-check';
+import {
+	STRIP_WARM_MAX,
+	createWarmWatch,
+	stripWarmIds,
+	titleWarmIds,
+	warmContinueStrip,
+	warmTitleMatched
+} from './strip-warm';
 import type { WarmInFlight, WarmOutcome } from './strip-warm';
 
 function row(id: string, kitsu?: string): HistoryEntry {
@@ -18,6 +26,102 @@ describe('stripWarmIds', () => {
 		const ids = stripWarmIds(history);
 		expect(ids).toHaveLength(STRIP_WARM_MAX);
 		expect(ids[0]).toBe('1');
+	});
+});
+
+describe('titleWarmIds', () => {
+	const none = new Set<string>();
+
+	it('takes the show each row matched by title, in the strip order, once each', () => {
+		const history = [row('a'), row('b', '12'), row('c'), row('d'), row('e', '')];
+		const matches = {
+			a: { id: '31' },
+			b: { id: '12' },
+			c: { id: '33' },
+			d: { id: '31' },
+			e: { id: '35' }
+		};
+		expect(titleWarmIds(history, matches, none)).toEqual(['31', '33', '35']);
+	});
+
+	it('leaves out a row that matched nothing, or whose match has not landed', () => {
+		const history = [row('a'), row('b'), row('c')];
+		expect(titleWarmIds(history, { a: null, c: { id: '33' } }, none)).toEqual(['33']);
+	});
+
+	it('leaves out a show a warm already carried', () => {
+		const history = [row('a', '12'), row('b'), row('c')];
+		const matches = { a: { id: '12' }, b: { id: '12' }, c: { id: '33' } };
+		expect(titleWarmIds(history, matches, new Set(['12']))).toEqual(['33']);
+	});
+
+	it('takes no more than a page of ids', () => {
+		const history = Array.from({ length: STRIP_WARM_MAX + 5 }, (_, i) => row(`r${i}`));
+		const matches = Object.fromEntries(history.map((h, i) => [h.id, { id: `${i + 1}` }]));
+		const ids = titleWarmIds(history, matches, none);
+		expect(ids).toHaveLength(STRIP_WARM_MAX);
+		expect(ids[0]).toBe('1');
+	});
+
+	it('takes, for any strip, exactly the uncarried shows its title-matched rows matched', () => {
+		const rowArb = fc.record({
+			recorded: fc.option(fc.constantFrom('1', '2', '3'), { nil: undefined }),
+			matched: fc.option(fc.constantFrom('1', '2', '3', '4', '5'), { nil: null })
+		});
+		fc.assert(
+			fc.property(
+				fc.array(rowArb, { maxLength: 70 }),
+				fc.subarray(['1', '2', '3', '4', '5']),
+				(rows, carriedIds) => {
+					const history = rows.map((r, i) => row(`r${i}`, r.recorded));
+					const matches = Object.fromEntries(
+						rows.map((r, i) => [`r${i}`, r.matched === null ? null : { id: r.matched }])
+					);
+					const carried = new Set(carriedIds);
+					const ids = titleWarmIds(history, matches, carried);
+					const expected = [
+						...new Set(
+							rows
+								.filter((r) => !r.recorded && r.matched !== null)
+								.map((r) => r.matched as string)
+								.filter((id) => !carried.has(id))
+						)
+					].slice(0, STRIP_WARM_MAX);
+					expect(ids).toEqual(expected);
+				}
+			)
+		);
+	});
+});
+
+describe('warmTitleMatched', () => {
+	it('asks the backend once for the shows matched by title, with the page signal', async () => {
+		const warm = vi.fn(() => Promise.resolve());
+		const signal = new AbortController().signal;
+		const sent = warmTitleMatched(
+			[row('a', '12'), row('b'), row('c')],
+			{ a: { id: '12' }, b: { id: '32' }, c: { id: '33' } },
+			new Set(['12']),
+			{ warm, signal }
+		);
+		expect(warm).toHaveBeenCalledTimes(1);
+		expect(warm).toHaveBeenCalledWith(['32', '33'], { signal });
+		expect([...(sent?.ids ?? [])]).toEqual(['32', '33']);
+		await expect(sent?.settled).resolves.toBe('answered');
+	});
+
+	it('asks nothing when no row was matched by title, or every show was carried', () => {
+		const warm = vi.fn(() => Promise.resolve());
+		expect(warmTitleMatched([row('a', '12')], { a: { id: '12' } }, new Set(), { warm })).toBeNull();
+		expect(warmTitleMatched([row('b')], { b: { id: '32' } }, new Set(['32']), { warm })).toBeNull();
+		expect(warm).not.toHaveBeenCalled();
+	});
+
+	it('ends failed when the warm fails, leaving the cards to fill on their own', async () => {
+		const sent = warmTitleMatched([row('b')], { b: { id: '32' } }, new Set(), {
+			warm: () => Promise.reject(new Error('down'))
+		});
+		await expect(sent?.settled).resolves.toBe('failed');
 	});
 });
 

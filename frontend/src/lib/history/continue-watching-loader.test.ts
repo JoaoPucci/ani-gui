@@ -1043,3 +1043,88 @@ describe('loadContinueWatchingState, a callback that throws', () => {
 		expect(logged.mock.calls[0]).toContain(boom);
 	});
 });
+
+describe("the rows' matches settling", () => {
+	it('is said once, with every match, as the last row matches, before its checks land', async () => {
+		const history = ['a', 'b', 'c'].map((i) => makeEntry(`h-${i}`, '1', i));
+		const late = defer<KitsuAnimeRef | null>();
+		const checks = defer<{ episode_count: number }>();
+		const settled = vi.fn<NonNullable<ContinueWatchingLoaderDeps['onMatchesSettled']>>();
+		const done = loadContinueWatchingState(history, {
+			resolveMatch: (e) =>
+				e.id === 'h-a'
+					? Promise.resolve(makeMatch('k-a', 12))
+					: e.id === 'h-b'
+						? Promise.resolve(null)
+						: late.promise,
+			fetchAvailability: () => checks.promise,
+			getMode: subMode,
+			onMatchesSettled: settled
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(settled).not.toHaveBeenCalled();
+		late.resolve(makeMatch('k-c', 24));
+		await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(1));
+		const matches = settled.mock.calls[0][0];
+		expect(matches['h-a']?.id).toBe('k-a');
+		expect(matches['h-b']).toBeNull();
+		expect(matches['h-c']?.id).toBe('k-c');
+		checks.resolve({ episode_count: 12 });
+		await done;
+		expect(settled).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts a row whose match failed as settled, unmatched', async () => {
+		const settled = vi.fn<NonNullable<ContinueWatchingLoaderDeps['onMatchesSettled']>>();
+		await loadContinueWatchingState([makeEntry('h-x', '1', 'x')], {
+			resolveMatch: () => Promise.reject(new Error('kitsu down')),
+			fetchAvailability: async () => null,
+			getMode: subMode,
+			onMatchesSettled: settled
+		});
+		expect(settled).toHaveBeenCalledTimes(1);
+		expect(settled.mock.calls[0][0]['h-x']).toBeNull();
+	});
+
+	it('is not said for an empty history, nor once the page has been left', async () => {
+		const settled = vi.fn<NonNullable<ContinueWatchingLoaderDeps['onMatchesSettled']>>();
+		await loadContinueWatchingState([], {
+			resolveMatch: async () => null,
+			fetchAvailability: async () => null,
+			getMode: subMode,
+			onMatchesSettled: settled
+		});
+		const leave = new AbortController();
+		const match = defer<KitsuAnimeRef | null>();
+		const done = loadContinueWatchingState([makeEntry('h-y', '1', 'y')], {
+			resolveMatch: () => match.promise,
+			fetchAvailability: async () => null,
+			getMode: subMode,
+			signal: leave.signal,
+			onMatchesSettled: settled
+		});
+		leave.abort();
+		match.resolve(makeMatch('k-y', 12));
+		await done;
+		expect(settled).not.toHaveBeenCalled();
+	});
+
+	it('goes on with the load when the page throws on hearing it, logged', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const checked: string[] = [];
+		const state = await loadContinueWatchingState([makeEntry('h-z', '1', 'z')], {
+			resolveMatch: async () => makeMatch('k-z', 12),
+			fetchAvailability: async () => ({ episode_count: 10 }),
+			getMode: subMode,
+			onMatchesSettled: () => {
+				throw boom;
+			},
+			onRowChecked: (id) => checked.push(id)
+		});
+		expect(state.playableCounts['h-z']).toBe(10);
+		expect(checked).toEqual(['h-z']);
+		expect(logged.mock.calls.some((call) => call.includes(boom))).toBe(true);
+		logged.mockRestore();
+	});
+});

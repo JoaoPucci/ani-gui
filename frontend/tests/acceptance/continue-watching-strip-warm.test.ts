@@ -1,7 +1,9 @@
 // Acceptance: Home asks the backend once, as its history loads, to warm
 // the whole Continue strip's stills and banners — the Kitsu ids its
 // rows recorded, in strip order — instead of leaving each card to ask
-// AniList on its own as its row becomes ready.
+// AniList on its own as its row becomes ready. The rows that recorded
+// no id are matched by title, and once every row's match has landed
+// Home asks once more, for the shows those rows matched.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -84,7 +86,42 @@ describe("Home's Continue strip", () => {
 		app = mount(HomePage, { target });
 		await until(() => warms.length > 0, 'the strip warm');
 		await until(() => order.includes('episodes'), "a card's episodes");
-		expect(warms).toEqual([{ kitsu_ids: ['101', '103'] }]);
+		expect(warms[0]).toEqual({ kitsu_ids: ['101', '103'] });
 		expect(order[0]).toBe('warm');
+	});
+
+	it('asks once more, for the shows the rows matched by title, once their matches land', async () => {
+		const warms: unknown[] = [];
+		let searched = false;
+		server.use(
+			...homeHandlers(
+				{ history: [...ROWS, { ep_no: '2', id: 'listing:show-d-4', title: 'Show D' }] },
+				[
+					http.post(`${API_BASE}/api/continue/warm`, async ({ request }) => {
+						warms.push(await request.json());
+						return new HttpResponse(null, { status: 204 });
+					}),
+					http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+						HttpResponse.json<KitsuAnimeRef>(kitsuRef(String(params.id), `Show ${params.id}`, 12))
+					),
+					http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+						HttpResponse.json<KitsuEpisode[]>([])
+					),
+					http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+						searched = true;
+						const { query } = (await request.json()) as { query: string };
+						const id = query.includes('Show D') ? '104' : '102';
+						return HttpResponse.json<KitsuAnimeRef[]>([kitsuRef(id, query, 12)]);
+					})
+				]
+			)
+		);
+		app = mount(HomePage, { target });
+		await until(() => warms.length >= 2, 'the warm of the title-matched rows');
+		expect(searched).toBe(true);
+		expect(warms).toEqual([{ kitsu_ids: ['101', '103'] }, { kitsu_ids: ['102', '104'] }]);
+		// Nothing more is asked once both warms have gone.
+		await new Promise((r) => setTimeout(r, 300));
+		expect(warms).toHaveLength(2);
 	});
 });
