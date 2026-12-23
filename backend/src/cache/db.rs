@@ -98,7 +98,11 @@ fn open_then<T>(
     path: &Path,
     then: impl FnOnce(&mut rusqlite::Connection) -> T,
 ) -> Result<(SqlitePool, T)> {
-    let manager = SqliteConnectionManager::file(path).with_init(write_ahead);
+    let manager = if write_ahead_holds(path) {
+        SqliteConnectionManager::file(path).with_init(write_ahead)
+    } else {
+        SqliteConnectionManager::file(path)
+    };
     let pool = builder()
         .max_size(4)
         .build(manager)
@@ -131,14 +135,54 @@ fn open_then<T>(
 /// be fetched again.
 ///
 /// The journal mode is the file's, kept across opens; asking for it on
-/// every connection is a no-op once it is set. The log keeps its index
-/// in a shared-memory file beside the cache (`-shm`), which SQLite maps
-/// and locks: a local disk, where the cache directory sits on every
-/// platform we package, can. A mount that cannot map or lock it (some
-/// network and FUSE file systems) fails the cache's reads.
+/// every connection is a no-op once it is set. Asked only where the log
+/// holds ([`write_ahead_holds`]).
 fn write_ahead(conn: &mut rusqlite::Connection) -> rusqlite::Result<()> {
     let _kept: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
     conn.execute_batch("PRAGMA synchronous = NORMAL")
+}
+
+/// Whether the cache at `path` can run in the write-ahead log, put in
+/// it when it can; else it is put back in the rollback journal.
+///
+/// The log keeps its index in a shared-memory file beside the cache
+/// (`-shm`), which SQLite maps and locks. The cache directory is
+/// normally on a local disk, which can; a mount that cannot (some
+/// network and FUSE file systems) lets SQLite take the log and then
+/// refuses every write, and the mode is kept in the file, so the cache
+/// would fail to open on that launch and every later one. A write is
+/// tried here once, before the pool opens. A busy cache — another
+/// backend writing it — is one the log holds for. Any other refusal
+/// puts the cache back in the rollback journal, from a connection in
+/// exclusive locking mode, which keeps the log's index in its own
+/// memory and so can read a cache left in the log on such a mount.
+fn write_ahead_holds(path: &Path) -> bool {
+    let tried = rusqlite::Connection::open(path).and_then(|conn| {
+        let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+        conn.execute_batch("BEGIN IMMEDIATE; COMMIT")
+    });
+    let refused = match tried {
+        Ok(()) => return true,
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if matches!(
+                e.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            ) =>
+        {
+            return true
+        }
+        Err(e) => e,
+    };
+    tracing::warn!(error = %refused, "the cache cannot run in the write-ahead log here; rollback journal");
+    let back = rusqlite::Connection::open(path).and_then(|conn| {
+        conn.execute_batch("PRAGMA locking_mode = EXCLUSIVE")?;
+        let _mode: String = conn.query_row("PRAGMA journal_mode = DELETE", [], |r| r.get(0))?;
+        conn.execute_batch("PRAGMA locking_mode = NORMAL")
+    });
+    if let Err(e) = back {
+        tracing::warn!(error = %e, "the cache could not be put back in the rollback journal");
+    }
+    false
 }
 
 /// [`open_pool`] for the app's launch: once the cache is open, and
