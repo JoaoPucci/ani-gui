@@ -1,6 +1,8 @@
 import type { CreateSessionResponse, PlayProgress, VersionKind } from '$lib/api';
 import { resetPrefetchSlotsForTests, withSlot } from './prefetch-slots';
 import { sweepShow } from './play-cache-sweep';
+import { FailedWarms } from './failed-warms';
+import { heardRevision } from '$lib/availability/steps-facts';
 
 /**
  * In-flight + result cache for `play()` calls. Backs the prefetch
@@ -108,6 +110,9 @@ interface CacheEntry {
 }
 
 const cached = new Map<CacheKey, CacheEntry>();
+/** The page warms that failed, held back from a page's redraws
+ *  ({@link fireWarm}). */
+const failedWarms = new FailedWarms<CacheKey>();
 
 /**
  * Look up an existing entry for `key` or fire a fresh one. Repeated
@@ -223,14 +228,40 @@ export function getOrFire(
  * A page's background warm of `key`, asked from `stand`, the place the
  * viewer stands on the page that asks it: {@link getOrFire} as a
  * background caller, or nothing when the warm is not walked.
+ *
+ * A warm that failed is not walked again while it is asked from where
+ * it failed: from the same `stand`, with no change in what the sources
+ * keep heard since ($lib/availability/steps-facts `heardRevision`,
+ * which moves only with the video sources on). A page's warm effect
+ * runs again on every redraw of what it reads, and a redraw is not a
+ * reason to walk the video sources again: the viewer moving, the page
+ * opened again, or the backend saying the sources keep something new,
+ * is. The show's sweeps forget its failures with its warms, so a page
+ * opened again, or a version or captions choice moved, warms afresh. A
+ * warm aborted (swept, or taken over by a click) learned nothing and
+ * is not held back; a click is never held back, as it does not come
+ * through here. A failure said by the backend in the same breath as a
+ * change it made itself (a walk that noted an episode missing) is told
+ * apart by nothing here: the change reads as new, and the warm is
+ * walked once more, after which that note keeps the sources it named
+ * from being asked again.
  */
 export function fireWarm(
 	key: CacheKey,
 	fire: FireFn,
 	stand: string
 ): Promise<CreateSessionResponse> | null {
-	void stand;
-	return getOrFire(key, fire);
+	const at = () => `${heardRevision()}|${stand}`;
+	if (!cached.has(key) && failedWarms.held(key, at())) return null;
+	const promise = getOrFire(key, fire);
+	const entry = cached.get(key);
+	promise.then(
+		() => failedWarms.forget(key),
+		() => {
+			if (entry && !entry.abortController.signal.aborted) failedWarms.failed(key, at());
+		}
+	);
+	return promise;
 }
 
 /**
@@ -260,6 +291,7 @@ export function getOrFireNow(key: CacheKey, fire: FireFn): Promise<CreateSession
  */
 export function clearForShow(showId: string): void {
 	sweepShow(cached, showId, () => true);
+	failedWarms.sweep(showId, () => true);
 }
 
 /**
@@ -269,6 +301,8 @@ export function clearForShow(showId: string): void {
  */
 export function clearBackgroundForShow(showId: string): void {
 	sweepShow(cached, showId, (_key, entry) => entry.createdInBackground === true);
+	// Every failure held back is a warm's.
+	failedWarms.sweep(showId, () => true);
 }
 
 /**
@@ -288,6 +322,7 @@ export function clearBackgroundForOtherVersions(
 		showId,
 		(key, entry) => entry.createdInBackground === true && !key.endsWith(chosen)
 	);
+	failedWarms.sweep(showId, (key) => !key.endsWith(chosen));
 }
 
 /** Test seam: wipe the whole cache between vitest cases, including
@@ -298,5 +333,6 @@ export function clearBackgroundForOtherVersions(
 export function __resetPlayCacheForTests(): void {
 	for (const entry of cached.values()) entry.abortController.abort();
 	cached.clear();
+	failedWarms.clear();
 	resetPrefetchSlotsForTests();
 }

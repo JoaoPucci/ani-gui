@@ -191,7 +191,13 @@
 		shouldHideControlsInFullscreen,
 		FULLSCREEN_IDLE_HIDE_MS
 	} from '$lib/play/fullscreen-idle';
-	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
+	import {
+		clearBackgroundForShow,
+		clearForShow,
+		fireWarm,
+		getOrFire,
+		makeKey
+	} from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';
@@ -3570,10 +3576,15 @@
 				guessId: playingAs.guessId,
 				shownId: playingAs.shownId
 			});
-			void getOrFire(
+			// Asked from the episode on screen: a warm that failed is not
+			// walked again for a redraw of what this effect reads, only
+			// once the viewer moves or what the sources keep changes
+			// ($lib/play/play-cache).
+			void fireWarm(
 				makeKey(id, targetEp, mode, version, args.guess_row, args.caption, args.card_row),
-				(emit, signal) => playStream(args, emit, signal)
-			).catch(() => {
+				(emit, signal) => playStream(args, emit, signal),
+				`episode-${episodeNum}`
+			)?.catch(() => {
 				/* click surfaces errors when it fires; abort on unmount
 				 *  rejects with "aborted" which we swallow */
 			});
