@@ -130,4 +130,4 @@ async fn warm_banner(state: &AppState, kitsu_id: &str, anilist_base: Option<&str
 
 #[cfg(test)]
 #[path = "strip_warm_test.rs"]
-mod tests;
+pub(crate) mod tests;

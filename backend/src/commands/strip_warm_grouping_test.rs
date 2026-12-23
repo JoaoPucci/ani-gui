@@ -30,7 +30,7 @@ async fn grouping_pages(server: &wiremock::MockServer) -> Vec<Vec<u32>> {
 
 /// Wait, up to five seconds, until every one of `mals` has its grouping
 /// answer kept: the warm hands the read to a task of its own.
-async fn until_kept(state: &AppState, mals: impl IntoIterator<Item = u32> + Clone) {
+pub(crate) async fn until_kept(state: &AppState, mals: impl IntoIterator<Item = u32> + Clone) {
     let kept = || {
         mals.clone().into_iter().all(|mal| {
             matches!(

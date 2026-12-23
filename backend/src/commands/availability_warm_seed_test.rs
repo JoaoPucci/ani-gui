@@ -7,6 +7,7 @@
 //! switch off nothing reads it, and the seed does not ask it.
 
 use super::*;
+use crate::commands::strip_warm::tests::grouping::until_kept;
 
 /// Kitsu answering show `80<n>`'s mappings with MAL id `n`.
 struct Kitsu;
@@ -78,33 +79,6 @@ async fn grouping_pages(server: &wiremock::MockServer) -> Vec<Vec<u32>> {
         .iter()
         .filter_map(|r| asked(&r.body))
         .collect()
-}
-
-/// Wait, up to five seconds, until every one of `mals` has its grouping
-/// answer kept: the warm hands the read to a task of its own.
-async fn until_kept(state: &AppState, mals: impl IntoIterator<Item = u32> + Clone) {
-    let kept = || {
-        mals.clone().into_iter().all(|mal| {
-            matches!(
-                crate::cache::meta_cache_get(
-                    &state.cache_pool,
-                    &format!(
-                        "{}{mal}",
-                        crate::cache::families::ANILIST_MEDIA_RECORDING_MAL
-                    )
-                ),
-                Ok(Some(_))
-            )
-        })
-    };
-    let until = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !kept() {
-        assert!(
-            tokio::time::Instant::now() < until,
-            "the grouping was never kept"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
 }
 
 /// A search's card for Kitsu's show `id`, as its warm hands it in.
