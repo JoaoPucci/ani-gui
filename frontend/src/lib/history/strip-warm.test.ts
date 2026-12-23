@@ -5,6 +5,7 @@ import {
 	STRIP_WARM_MAX,
 	createWarmWatch,
 	stripWarmIds,
+	seedTitleMatched,
 	titleMatchedIds,
 	warmContinueStrip,
 	warmTitleMatched
@@ -91,6 +92,40 @@ describe('titleMatchedIds', () => {
 				}
 			)
 		);
+	});
+});
+
+describe('seedTitleMatched', () => {
+	it('hands the backend the shows matched by title once, with the page signal', () => {
+		const seed = vi.fn(() => Promise.resolve());
+		const signal = new AbortController().signal;
+		const sent = seedTitleMatched(
+			[row('a', '12'), row('b'), row('c')],
+			{ a: { id: '12' }, b: { id: '32' }, c: { id: '33' } },
+			new Set(['12']),
+			{ seed, signal }
+		);
+		expect(seed).toHaveBeenCalledTimes(1);
+		expect(seed).toHaveBeenCalledWith(['32', '33'], { signal });
+		expect(sent).toEqual(['32', '33']);
+	});
+
+	it('hands nothing on when no row was matched by title, or every show was carried', () => {
+		const seed = vi.fn(() => Promise.resolve());
+		expect(seedTitleMatched([row('a', '12')], { a: { id: '12' } }, new Set(), { seed })).toBeNull();
+		expect(seedTitleMatched([row('b')], { b: { id: '32' } }, new Set(['32']), { seed })).toBeNull();
+		expect(seed).not.toHaveBeenCalled();
+	});
+
+	it('swallows a failed seed: the cards check on their own', async () => {
+		const unhandled = vi.fn();
+		process.on('unhandledRejection', unhandled);
+		seedTitleMatched([row('b')], { b: { id: '32' } }, new Set(), {
+			seed: () => Promise.reject(new Error('down'))
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		process.off('unhandledRejection', unhandled);
+		expect(unhandled).not.toHaveBeenCalled();
 	});
 });
 

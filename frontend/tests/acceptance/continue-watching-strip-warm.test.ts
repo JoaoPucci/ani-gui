@@ -3,7 +3,9 @@
 // rows recorded, in strip order — instead of leaving each card to ask
 // AniList on its own as its row becomes ready. The rows that recorded
 // no id are matched by title, and once every row's match has landed
-// Home asks once more, for the shows those rows matched.
+// Home hands the backend the shows those rows matched, for the read
+// their card checks make (POST /api/availability/seed): their stills
+// and banners are left to the cards, as before.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -90,8 +92,9 @@ describe("Home's Continue strip", () => {
 		expect(order[0]).toBe('warm');
 	});
 
-	it('asks once more, for the shows the rows matched by title, once their matches land', async () => {
+	it('seeds the shows the rows matched by title, once their matches land, and warms nothing more', async () => {
 		const warms: unknown[] = [];
+		const seeds: unknown[] = [];
 		let searched = false;
 		server.use(
 			...homeHandlers(
@@ -99,6 +102,10 @@ describe("Home's Continue strip", () => {
 				[
 					http.post(`${API_BASE}/api/continue/warm`, async ({ request }) => {
 						warms.push(await request.json());
+						return new HttpResponse(null, { status: 204 });
+					}),
+					http.post(`${API_BASE}/api/availability/seed`, async ({ request }) => {
+						seeds.push(await request.json());
 						return new HttpResponse(null, { status: 204 });
 					}),
 					http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
@@ -117,11 +124,12 @@ describe("Home's Continue strip", () => {
 			)
 		);
 		app = mount(HomePage, { target });
-		await until(() => warms.length >= 2, 'the warm of the title-matched rows');
+		await until(() => seeds.length >= 1, 'the seed of the title-matched rows');
 		expect(searched).toBe(true);
-		expect(warms).toEqual([{ kitsu_ids: ['101', '103'] }, { kitsu_ids: ['102', '104'] }]);
-		// Nothing more is asked once both warms have gone.
+		expect(seeds).toEqual([{ kitsu_ids: ['102', '104'] }]);
+		// Nothing more is asked once the seed has gone.
 		await new Promise((r) => setTimeout(r, 300));
-		expect(warms).toHaveLength(2);
+		expect(seeds).toHaveLength(1);
+		expect(warms).toEqual([{ kitsu_ids: ['101', '103'] }]);
 	});
 });
