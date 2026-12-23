@@ -267,7 +267,11 @@
 	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
+	import {
+		JumpLook,
+		jumpMax as jumpMaxOf,
+		namedTotal as namedTotalOf
+	} from '$lib/detail/jump-look';
 	import { pressJump } from '$lib/detail/jump-press';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError, describePlayFailure } from '$lib/play/error-copy';
@@ -2556,12 +2560,8 @@
 	// The announced total is not named once the count or the list goes
 	// past it.
 	const lastSeen = $derived(lastKnown(pagerList));
-	const namedTotal = $derived(
-		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
-	);
-	const jumpMax = $derived(
-		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
-	);
+	const namedTotal = $derived(namedTotalOf(detail?.episode_count, lastSeen));
+	const jumpMax = $derived(jumpMaxOf(detail?.episode_count, lastSeen));
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageWhole === UI_PAGE_SIZE));
 
 	// Bounded for any page, a jump far past the end included

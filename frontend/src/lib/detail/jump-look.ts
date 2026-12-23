@@ -21,6 +21,18 @@ export function askedEpisode(text: string | number | null | undefined): number |
 	return Number.isInteger(n) && n >= 1 && n <= MOST_EPISODES ? n : null;
 }
 
+/** The count the strip names as the show's: Kitsu's, while no episode
+ *  known (`lastSeen`) runs past it; else none. */
+export function namedTotal(count: number | null | undefined, lastSeen: number): number | null {
+	return count && lastSeen <= count ? count : null;
+}
+
+/** The jump box's upper limit: Kitsu's count, or the last episode known
+ *  past it; the box's own limit where nothing counts the show. */
+export function jumpMax(count: number | null | undefined, lastSeen: number): number {
+	return count ? Math.max(count, lastSeen) : MOST_EPISODES;
+}
+
 export class JumpLook {
 	#page = 1;
 	#own = new AbortController();
