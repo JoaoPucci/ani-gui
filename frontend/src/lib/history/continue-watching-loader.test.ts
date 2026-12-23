@@ -781,18 +781,19 @@ describe("a load's matches, asked in strip order a few at a time", () => {
 						for (let i = 0; i < 10; i++) await Promise.resolve();
 					};
 					await settle();
-					for (const at of answerOrder) {
-						// Rows not yet asked wait for a turn; answer those
-						// that are, in the order drawn.
-						while (!pending.has(at)) {
-							const first = [...pending.keys()][0];
-							pending.get(first)!();
-							pending.delete(first);
-							await settle();
-						}
-						pending.get(at)?.();
+					const answer = async (at: number) => {
+						pending.get(at)!();
 						pending.delete(at);
+						answered.add(at);
 						await settle();
+					};
+					const answered = new Set<number>();
+					for (const at of answerOrder) {
+						if (answered.has(at)) continue;
+						// A row not yet asked waits for a turn: answer the
+						// rows out ahead of it, oldest first, until it is.
+						while (!pending.has(at)) await answer([...pending.keys()][0]);
+						await answer(at);
 					}
 					await load;
 					expect(asked).toEqual([...Array(n).keys()]);
