@@ -12,24 +12,30 @@
  * What finishing a session's file came to is kept by the session: a
  * settle that lands while the answer is still on its way waits for it,
  * and a player opened on the session again still knows it.
- *
- * Scaffolding: nothing is kept yet, and a late settle records the play.
  */
+
+/** Sessions kept, the oldest let go past this many. */
+const KEPT = 64;
+const ends = new Map<string, Promise<number | null>>();
 
 /** Note that `sessionId`'s file was watched to its end, finishing it
  *  recording what `recorded` answers: the file's last episode, or
  *  `null` for none. */
 export function noteFileEnd(sessionId: string, recorded: Promise<number | null>): void {
-	void sessionId;
-	void recorded;
+	ends.delete(sessionId);
+	ends.set(sessionId, recorded);
+	while (ends.size > KEPT) {
+		const oldest = ends.keys().next().value;
+		if (oldest === undefined) break;
+		ends.delete(oldest);
+	}
 }
 
 /** What finishing `sessionId`'s file recorded, as `noteFileEnd` was
  *  told it; undefined for a session whose file was not watched to its
  *  end. */
 export function fileEndOf(sessionId: string): Promise<number | null> | undefined {
-	void sessionId;
-	return undefined;
+	return ends.get(sessionId);
 }
 
 /** What a late settle's record takes. */
@@ -41,15 +47,24 @@ export interface SettledFinishDeps {
 }
 
 /** Make a late settle's record: once `ended`, finishing the session's
- *  file, recorded an episode, the file is finished again; otherwise the
- *  play is recorded. Never rejects. */
+ *  file, recorded an episode, the file is finished again; otherwise
+ *  (nothing recorded past the play's own episode, or the end failed)
+ *  the play is recorded. Never rejects: a callback that throws is
+ *  logged. */
 export async function recordSettled(
 	ended: Promise<number | null> | undefined,
 	deps: SettledFinishDeps
 ): Promise<void> {
-	void ended;
-	deps.record();
+	const reached = ended ? await ended.catch(() => null) : null;
+	try {
+		if (reached === null) deps.record();
+		else deps.finishAgain();
+	} catch (thrown) {
+		console.error('settled finish: the record could not be made', thrown);
+	}
 }
 
 /** Test seam: forget every file end noted. */
-export function __resetFileEndsForTests(): void {}
+export function __resetFileEndsForTests(): void {
+	ends.clear();
+}
