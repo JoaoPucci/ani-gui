@@ -2,8 +2,10 @@
 // the answer drawn last does.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import type { Steps } from './steps';
-import { Lapse } from './steps-lapse';
+import { factsRevision, keepAll } from './steps-kept';
+import { Lapse, lapseAt } from './steps-lapse';
 import { fakeSteps } from '../../test/steps-fake';
 
 const steps = (recheck_in?: number): Record<string, Steps> => {
@@ -61,5 +63,45 @@ describe('Lapse', () => {
 		lapse.drawn({ steps: steps(60) });
 		vi.advanceTimersByTime(120_000);
 		expect(lapsed).not.toHaveBeenCalled();
+	});
+});
+
+describe('lapseAt', () => {
+	it('is the soonest recheck_in after the draw for answers never kept', () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.option(fc.integer({ min: 0, max: 86_400 }), { nil: undefined }), {
+					maxLength: 5
+				}),
+				fc.integer({ min: 0, max: 2 ** 40 }),
+				(rechecks, now) => {
+					const drawn = Object.fromEntries(
+						rechecks.map((recheck, i) => [`v${i}`, steps(recheck).a])
+					);
+					const said = rechecks.filter((n): n is number => n !== undefined);
+					expect(lapseAt(drawn, now)).toBe(
+						said.length === 0 ? null : now + Math.min(...said) * 1000
+					);
+				}
+			)
+		);
+	});
+
+	it('is when a kept answer lapses, whenever it is drawn', () => {
+		const kept = new Map<string, Steps>();
+		const [one] = Object.values(steps(60));
+		keepAll(kept, [['a', { cap: 12, playing: 5 }]], [one], 1_000_000, factsRevision());
+		expect(lapseAt({ a: one }, 1_000_000 + 50_000)).toBe(1_060_000);
+		// Past it: the time it lapsed, which the timer takes as now.
+		expect(lapseAt({ a: one }, 1_000_000 + 90_000)).toBe(1_060_000);
+	});
+
+	it('takes the soonest of a kept answer and one never kept', () => {
+		const kept = new Map<string, Steps>();
+		const [one] = Object.values(steps(60));
+		keepAll(kept, [['a', { cap: 12, playing: 5 }]], [one], 1_000_000, factsRevision());
+		const fresh = steps(30).a;
+		expect(lapseAt({ a: one, b: fresh }, 1_040_000)).toBe(1_060_000);
+		expect(lapseAt({ a: one, b: fresh }, 1_020_000)).toBe(1_050_000);
 	});
 });
