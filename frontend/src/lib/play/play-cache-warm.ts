@@ -26,11 +26,16 @@ import { failedWarms } from './failed-warms';
  * opened again, or a version or captions choice moved, warms afresh. A
  * warm aborted (swept, or taken over by a click) learned nothing and
  * is not held back; a click is never held back, as it does not come
- * through here. A failure said by the backend in the same breath as a
- * change it made itself (a walk that noted an episode missing) is told
- * apart by nothing here: the change reads as new, and the warm is
- * walked once more, after which that note keeps the sources it named
- * from being asked again.
+ * through here.
+ *
+ * A failure is held at the count heard when it fails, not when it was
+ * fired: a change heard while the walk ran does not walk it again. That
+ * keeps a walk's own write from asking for it once more when the count
+ * it moves arrives before the failure; one arriving after (a walk that
+ * found an episode missing for the first time notes it, which moves the
+ * count) lets the page's next run walk it once more, and the note
+ * written again then, while it still stands, moves nothing (backend `steps_read_moved`), so it is
+ * held after that.
  */
 export function fireWarm(
 	key: CacheKey,
