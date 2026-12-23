@@ -1,6 +1,12 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { detailWarmTargets, planWarm, playPageWarmTargets } from './warm-plan';
+import {
+	detailWarmTargets,
+	planWarm,
+	playPageWarmTargets,
+	stepOnWarmed,
+	stepShut
+} from './warm-plan';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 
 describe('planWarm', () => {
@@ -352,5 +358,52 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 				singleVideo: false
 			})
 		).toEqual([12.2]);
+	});
+});
+
+describe('stepOnWarmed', () => {
+	it('goes on to the step on when it is open', () => {
+		expect(stepOnWarmed({ episode: 6, open: true })).toBe(6);
+	});
+
+	it('goes on to nothing when the step on is shut', () => {
+		// Next and auto-play stop there (an episode nobody has, with the
+		// video sources on): no play goes on to it, and a warm of it is a
+		// walk of the sources for nothing.
+		expect(stepOnWarmed({ episode: 6, open: false })).toBeNull();
+	});
+
+	it('goes on to nothing without an answer', () => {
+		expect(stepOnWarmed(undefined)).toBeNull();
+	});
+});
+
+describe('stepShut', () => {
+	it('names the episode the step on is shut at', () => {
+		expect(stepShut({ episode: 6, open: false })).toBe(6);
+	});
+
+	it('names nothing for a step that is open, or not answered', () => {
+		expect(stepShut({ episode: 6, open: true })).toBeNull();
+		expect(stepShut(undefined)).toBeNull();
+	});
+});
+
+describe('playPageWarmTargets, with the step on shut', () => {
+	it("leaves the shut episode's tile out of the wide fan-out", () => {
+		// Next and auto-play stop there, and no source has it: warming
+		// its tile walks the sources for nothing.
+		expect(
+			playPageWarmTargets({
+				cacheResolutions: true,
+				visible: [4, 5, 6, 7],
+				next: null,
+				shut: 6,
+				airing: aired(12),
+				playableCount: 12,
+				listed: true,
+				singleVideo: false
+			})
+		).toEqual([4, 5, 7]);
 	});
 });

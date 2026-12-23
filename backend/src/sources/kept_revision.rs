@@ -1,5 +1,6 @@
 //! How many times what the steps route reads of the sources' keeping
-//! has changed in this process: a hole noted or dropped, or a file's
+//! has changed in this process: a hole noted or dropped (not one noted
+//! again while it still stands, which is the same hole), or a file's
 //! length measured or dropped ([`super::notes`]), a file found holding
 //! two episodes or its own alone, or forgotten ([`super::joins`]), a
 //! page of Kitsu's episodes kept with the switch on (or before the

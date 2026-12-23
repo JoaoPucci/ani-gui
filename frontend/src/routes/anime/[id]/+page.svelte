@@ -150,6 +150,7 @@
 		getOrFire,
 		makeKey
 	} from '$lib/play/play-cache';
+	import { fireWarm } from '$lib/play/play-cache-warm';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';
@@ -1829,10 +1830,14 @@
 				caption: storedCaption(id, mode)
 			});
 			const warmedVisit = visit;
-			const warm = getOrFire(
+			// Asked from this visit: a warm that failed is not walked again
+			// for a redraw of what this effect reads ($lib/play/play-cache-warm).
+			const warm = fireWarm(
 				makeKey(id, ep, mode, version, undefined, args.caption),
-				(emit, signal) => playStream(args, emit, signal)
+				(emit, signal) => playStream(args, emit, signal),
+				`visit-${warmedVisit}`
 			);
+			if (!warm) continue;
 			// The warm paid for a listing: the resume row is read again —
 			// once per warm, not on every re-run that finds it cached.
 			if (!warmsAnswered.has(warm)) {

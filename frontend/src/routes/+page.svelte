@@ -16,7 +16,7 @@
   they land, so a row on screen is never pushed or pulled by another.
 -->
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
 	import { heroParallaxTransform } from '$lib/motion/parallax';
@@ -127,6 +127,7 @@
 	import { actionShape, loadRowPrefs, saveRowPrefs, type RowPrefs } from '$lib/rows/prefs';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import type { Provider, ProviderState } from '$lib/account/types';
+	import { usableAccount, watchLaterSignIns } from '$lib/account/watch-later-sign-ins';
 	import { accentFor } from '$lib/design/accent';
 	import { resolveHistoryEntry } from '$lib/history/resolve';
 	import {
@@ -1212,18 +1213,27 @@
 		return () => window.removeEventListener('scroll', onScroll);
 	});
 
-	// Watch Later rail. Reactive on accountStore.byProvider so
-	// sign-in / disconnect / token-refresh events during the session
-	// trigger a re-load without a route navigation. It waits for the
-	// saved sign-ins to be known, so its first load reads every
-	// signed-in list rather than none and then some, and for the
-	// settings, so it is filtered once, in the viewer's mode.
+	// Watch Later rail. Reactive on the sign-ins it reads
+	// ($lib/account/watch-later-sign-ins), so a sign-in, a disconnect or
+	// an account switched during the session loads it again without a
+	// route navigation, while a token rotated for the same sign-in, which
+	// changes no list, does not: each load warms the cards with no
+	// verdict. It waits for the saved sign-ins to be known, so its first
+	// load reads every signed-in list rather than none and then some, and
+	// for the settings, so it is filtered once, in the viewer's mode.
+	const signInsRead = $derived(watchLaterSignIns(accountStore.byProvider));
 	$effect(() => {
 		if (!accountsKnown || !settingsRead) return;
 		// Read here, in the effect, so a sign-in or a mode change runs it
 		// again.
+		void signInsRead;
+		// The primary leads the merge where two lists plan one show.
+		void primaryAccountStore.value;
 		const filterMode = pickAvailabilityMode(config);
-		const deps = buildWatchLaterDeps();
+		// The tokens are read as they are now, untracked: a rotated one is
+		// not a reason to load again. Everything else the load reads is
+		// read above.
+		const deps = untrack(buildWatchLaterDeps);
 		void loadWatchLaterRow(deps, filterMode, { opening: true, moved: false });
 	});
 
@@ -1305,12 +1315,7 @@
 			Provider,
 			ProviderState
 		][]) {
-			const acct =
-				state.kind === 'connected' || state.kind === 'expired'
-					? state.account
-					: state.kind === 'error' && state.account
-						? state.account
-						: null;
+			const acct = usableAccount(state);
 			if (acct) credentials[key] = { bearer: acct.access_token, userId: acct.user_id };
 		}
 		// Its reads are Home's: cancelled when Home is left.

@@ -1,6 +1,8 @@
 import type { CreateSessionResponse, PlayProgress, VersionKind } from '$lib/api';
+import type { CacheKey } from './play-cache-key';
 import { resetPrefetchSlotsForTests, withSlot } from './prefetch-slots';
 import { sweepShow } from './play-cache-sweep';
+import { forgetWarmFailures } from './failed-warms';
 
 /**
  * In-flight + result cache for `play()` calls. Backs the prefetch
@@ -22,48 +24,7 @@ import { sweepShow } from './play-cache-sweep';
  * to release entries.
  */
 
-/** Opaque cache key. Constructed via {@link makeKey}. */
-export type CacheKey = string & { readonly __brand: 'PlayCacheKey' };
-
-/**
- * Build a stable, deterministic key from the axes that decide
- * whether two `play()` requests would resolve to the same session.
- * The mode matters because the backend resolves a different embed URL
- * for each — the quality does not, since every play gets the master;
- * the version because each version of a show is
- * its own listing, so a session warmed for one must never answer a
- * request naming another — or naming none. The captions choice because
- * the backend keeps the subtitle tracks a listing past its cap has room
- * for by it, so a session cut for one need not carry the language
- * another names.
- */
-export function makeKey(
-	showId: string,
-	episode: number,
-	mode: string,
-	version?: VersionKind,
-	guessRow?: string,
-	caption?: string,
-	cardRow?: string,
-	place?: number
-): CacheKey {
-	// A guessed card's plays ask whether they landed on that card's own
-	// listing, and a card's play no guess opened whether it keeps the
-	// line's show (`line_kept`): a session fired by any other caller never
-	// answered that for this row. The rows and the captions choice go
-	// before the version, which stays the key's last axis
-	// (clearBackgroundForOtherVersions).
-	const axes: string[] = [showId, String(episode), mode];
-	if (guessRow) axes.push(`guess=${encodeURIComponent(guessRow)}`);
-	if (cardRow) axes.push(`card=${encodeURIComponent(cardRow)}`);
-	if (caption) axes.push(`cc=${encodeURIComponent(caption)}`);
-	// A play asked for a place in a later episode may be answered with
-	// that episode instead ($lib/play/opened-inside): a session fired
-	// for the episode alone never was.
-	if (place !== undefined) axes.push(`place=${place}`);
-	axes.push(version ?? '');
-	return axes.join('|') as CacheKey;
-}
+export { makeKey, type CacheKey } from './play-cache-key';
 
 interface CacheEntry {
 	promise: Promise<CreateSessionResponse>;
@@ -131,7 +92,7 @@ const cached = new Map<CacheKey, CacheEntry>();
  *               replay of the most recent event when this call
  *               attaches mid-flight.
  */
-type FireFn = (
+export type FireFn = (
 	emit: (p: PlayProgress) => void,
 	signal: AbortSignal
 ) => Promise<CreateSessionResponse>;
@@ -219,6 +180,12 @@ export function getOrFire(
 	return entry.promise;
 }
 
+/** The abort signal of the entry for `key`, if one is cached: whether
+ *  a fire's failure was its abort ($lib/play/play-cache-warm). */
+export function entrySignal(key: CacheKey): AbortSignal | undefined {
+	return cached.get(key)?.abortController.signal;
+}
+
 /**
  * {@link getOrFire} for a background caller that must not wait behind
  * the prefetch cap: the entry is a background one — a click attaching
@@ -246,6 +213,7 @@ export function getOrFireNow(key: CacheKey, fire: FireFn): Promise<CreateSession
  */
 export function clearForShow(showId: string): void {
 	sweepShow(cached, showId, () => true);
+	forgetWarmFailures(showId);
 }
 
 /**
@@ -255,6 +223,8 @@ export function clearForShow(showId: string): void {
  */
 export function clearBackgroundForShow(showId: string): void {
 	sweepShow(cached, showId, (_key, entry) => entry.createdInBackground === true);
+	// Every failure held back is a warm's.
+	forgetWarmFailures(showId);
 }
 
 /**
@@ -274,6 +244,7 @@ export function clearBackgroundForOtherVersions(
 		showId,
 		(key, entry) => entry.createdInBackground === true && !key.endsWith(chosen)
 	);
+	forgetWarmFailures(showId, chosen);
 }
 
 /** Test seam: wipe the whole cache between vitest cases, including
@@ -284,5 +255,6 @@ export function clearBackgroundForOtherVersions(
 export function __resetPlayCacheForTests(): void {
 	for (const entry of cached.values()) entry.abortController.abort();
 	cached.clear();
+	forgetWarmFailures();
 	resetPrefetchSlotsForTests();
 }

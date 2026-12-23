@@ -3,12 +3,27 @@
 // action waits for that answer, asking again after a failed one. The rules
 // themselves are the backend's (offer/steps.rs, its own tests).
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
-import { StepsBook } from './steps-book.svelte';
+import { StepsBook as Book } from './steps-book.svelte';
 import { sourcesAsked } from './steps-kept';
 import { factsSeen } from './steps-facts';
 import { fakeSteps } from '../../test/steps-fake';
+
+/** Every book a case opens, ended as the case ends, as a page ends its
+ *  own as it goes: a book left open goes on hearing each change a later
+ *  case says of what the sources keep, and asks its own case's asker
+ *  again for it. */
+const opened: Book[] = [];
+class StepsBook extends Book {
+	constructor(...args: ConstructorParameters<typeof Book>) {
+		super(...args);
+		opened.push(this);
+	}
+}
+afterEach(() => {
+	for (const book of opened.splice(0)) book.end();
+});
 
 /** An ask the test answers by hand, in any order. */
 function gated() {

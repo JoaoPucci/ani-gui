@@ -107,3 +107,58 @@ fn the_episodes_still_noted_not_there_up_to_a_reach_are_read_together() {
     assert_eq!(not_there_upto(&pool, &SCOPE, 9, NOW), [2, 5, 9]);
     assert_eq!(not_there_upto(&pool, &SCOPE, 0, NOW), [0_u32; 0]);
 }
+
+/// A note of the episode's hole, as of `at`, with nothing else noted.
+fn hole_at(at: u64) -> Notes {
+    Notes {
+        not_there_at: Some(at),
+        ..Notes::default()
+    }
+}
+
+#[test]
+fn a_hole_noted_or_dropped_moves_what_the_steps_read() {
+    assert!(anywhere::steps_read_moved(&Notes::default(), &hole_at(NOW)));
+    assert!(anywhere::steps_read_moved(&hole_at(NOW), &Notes::default()));
+}
+
+#[test]
+fn a_hole_noted_again_while_it_still_answers_moves_nothing_the_steps_read() {
+    // A walk that finds the episode still missing writes the note again
+    // with the time it looked: the hole the steps route reads is the
+    // same one, before and after.
+    assert!(!anywhere::steps_read_moved(
+        &hole_at(NOW),
+        &hole_at(NOW + 60)
+    ));
+    assert!(!anywhere::steps_read_moved(
+        &hole_at(NOW),
+        &hole_at(NOW + NOT_THERE_SECS - 1)
+    ));
+}
+
+#[test]
+fn a_hole_noted_again_after_its_note_lapsed_moves_what_the_steps_read() {
+    // The lapsed note read as no hole: the one written now is a hole
+    // again.
+    assert!(anywhere::steps_read_moved(
+        &hole_at(NOW),
+        &hole_at(NOW + NOT_THERE_SECS)
+    ));
+}
+
+#[test]
+fn a_length_measured_or_changed_moves_what_the_steps_read() {
+    let measured = |secs| Notes {
+        length_secs: secs,
+        ..hole_at(NOW)
+    };
+    assert!(anywhere::steps_read_moved(
+        &measured(None),
+        &measured(Some(1_440))
+    ));
+    assert!(anywhere::steps_read_moved(
+        &measured(Some(1_440)),
+        &measured(Some(1_500))
+    ));
+}
