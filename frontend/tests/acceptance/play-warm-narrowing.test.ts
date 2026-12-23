@@ -86,7 +86,12 @@ beforeEach(() => {
 	document.body.appendChild(target);
 });
 
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
 afterEach(() => {
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
 	if (app) unmount(app);
 	app = null;
 	delete g.EventSource;
@@ -176,10 +181,13 @@ describe('play route — background warm width follows the caching setting', () 
 		// With the video sources on, the backend shuts the step on at an
 		// episode no source has: Next and auto-play stop there, so no play
 		// goes on to it, and warming it walks the sources for nothing.
-		// A backend launched afresh: no steps answer an earlier case kept
-		// is taken again.
+		// A backend launched afresh, with the switch on: no steps answer
+		// an earlier case kept is taken again.
 		factsSeen('narrow-hole-before');
 		factsSeen('narrow-hole');
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 		useShowHandlers(appConfig());
 		server.use(
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {

@@ -316,13 +316,15 @@ describe('the play page — a warm that failed', () => {
 		}
 		return warms().length;
 	}
-	/** Fail every warm that opens while `ms` pass. */
-	async function failFor(ms: number) {
-		const deadline = Date.now() + ms;
-		while (Date.now() < deadline) {
+	/** Fail every warm that opens until `done` holds. */
+	async function failUntil(done: () => boolean, what: string) {
+		const deadline = Date.now() + 8000;
+		while (!done()) {
+			if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
 			failOpen();
 			await pause(20);
 		}
+		failOpen();
 	}
 
 	beforeEach(() => {
@@ -345,8 +347,8 @@ describe('the play page — a warm that failed', () => {
 		// The answer lapses and is asked again, and drawn again, several
 		// times over while the page stays open.
 		const before = show.asked.count;
-		await failFor(RECHECK_IN * 1000 * 4);
-		expect(show.asked.count).toBeGreaterThanOrEqual(before + 3);
+		await failUntil(() => show.asked.count >= before + 3, 'the question asked again three times');
+		await pause(100);
 		expect(warms()).toHaveLength(sent);
 	});
 
@@ -362,7 +364,8 @@ describe('the play page — a warm that failed', () => {
 		app = mount(PlayPage, { target });
 		await until(() => warms().length > 0, 'the first warm');
 		const sent = await failUntilQuiet();
-		await failFor(RECHECK_IN * 1000 * 2);
+		const first = show.asked.count;
+		await failUntil(() => show.asked.count >= first + 2, 'the question asked again twice');
 		expect(warms()).toHaveLength(sent);
 		factsSeen('warm-once-player-moved-after');
 		// Each episode is walked once more, and no more after that.
@@ -370,8 +373,8 @@ describe('the play page — a warm that failed', () => {
 		const again = await failUntilQuiet();
 		expect(again).toBe(2 * sent);
 		const before = show.asked.count;
-		await failFor(RECHECK_IN * 1000 * 3);
-		expect(show.asked.count).toBeGreaterThan(before);
+		await failUntil(() => show.asked.count >= before + 2, 'the question asked again twice more');
+		await pause(100);
 		expect(warms()).toHaveLength(again);
 	});
 
