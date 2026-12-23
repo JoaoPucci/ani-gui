@@ -759,3 +759,60 @@ fn a_delete_of_several_prefixes_takes_all_of_them_or_none() {
     assert!(meta_cache_get(&pool, "stamp:b").expect("read").is_none());
     assert!(meta_cache_get(&pool, "other:c").expect("read").is_some());
 }
+
+/// A read answers while another connection writes. In SQLite's default
+/// rollback journal a writer locks readers out for as long as it holds
+/// its write, and on a slow disk every commit waits for the disk: a
+/// launch's dozens of cache writes kept the reads waiting, and a read
+/// that waited past the five-second busy timeout failed, which the app
+/// answered as `error.cache.generic`.
+#[test]
+fn a_read_answers_while_another_connection_holds_a_write() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let path = tmp.path().join("meta.db");
+    let pool = open_pool(&path).expect("file pool");
+    let key = crate::commands::kitsu::anime_detail_key("1");
+    meta_cache_put(&pool, &key, "kept", 3600).expect("put");
+    let writer = rusqlite::Connection::open(&path).expect("second connection");
+    writer
+        .execute_batch(
+            "BEGIN EXCLUSIVE; \
+             INSERT OR REPLACE INTO meta_cache(key, body, fetched_at, ttl_seconds) \
+             VALUES ('other', 'body', 0, 0);",
+        )
+        .expect("a write held open");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        tx.send(meta_cache_get(&pool, &key).ok().flatten()).ok();
+    });
+    let answer = rx.recv_timeout(std::time::Duration::from_secs(2));
+    writer.execute_batch("ROLLBACK").expect("rollback");
+    reader.join().expect("reader");
+    assert_eq!(
+        answer,
+        Ok(Some("kept".to_owned())),
+        "the read waited on the other connection's write"
+    );
+}
+
+/// A commit does not wait for the disk: the cache's connections write
+/// ahead to a log and sync it at checkpoints, not at every commit. What
+/// a crash can lose is the last few commits of a cache, never its
+/// integrity, and every row in it can be fetched again.
+#[test]
+fn the_cache_writes_ahead_and_syncs_at_checkpoints() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let pool = open_pool(&tmp.path().join("meta.db")).expect("file pool");
+    // Every connection the pool opens, not only the first.
+    let held: Vec<_> = (0..2).map(|_| pool.get().expect("checkout")).collect();
+    for conn in &held {
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .expect("journal mode");
+        let sync: i64 = conn
+            .query_row("PRAGMA synchronous", [], |r| r.get(0))
+            .expect("synchronous");
+        assert_eq!(mode, "wal");
+        assert_eq!(sync, 1, "NORMAL");
+    }
+}
