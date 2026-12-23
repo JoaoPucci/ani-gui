@@ -14,7 +14,7 @@
 //! MAL id the first page answered without. The two cannot be one
 //! request: AniList ANDs `idMal_in` with `id_in` on one `media` field.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 
 use crate::error::Result;
@@ -25,6 +25,9 @@ use crate::meta::anilist_pages::{Page, PAGE_CAP};
 #[path = "anilist_batch_answers.rs"]
 mod answers;
 use answers::{answers, Got, Settles, Singles};
+#[path = "anilist_batch_route.rs"]
+mod route;
+use route::{first_asked, Onward};
 #[path = "anilist_batch_coalesce.rs"]
 mod coalesce;
 #[cfg(test)]
@@ -229,30 +232,20 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
     let mal_keys = first_asked(wants.iter().filter_map(|w| w.mal));
     // The shows asked by AniList id: those Kitsu maps to AniList alone,
     // and those whose MAL id AniList answered without.
-    let mut mal_singles = Singles::new();
-    let mut by_id_wanted = Vec::new();
+    let mut onward = Onward::new();
     // The shows a MAL page answers outright (listed, failed, or absent
     // with no AniList id to ask by) are answered as that page lands: a
     // page that waits for its turn does not hold them back. Its shows
     // still to be asked alone, or by AniList id, go once every MAL page
     // is in.
-    for chunk in mal_keys.chunks(PAGE_CAP) {
-        let by_mal = answers(Space::Mal, chunk, &mut ask).await;
-        let in_page: HashSet<u32> = chunk.iter().copied().collect();
-        for (i, w) in wants.iter().enumerate() {
-            let Some(mal) = w.mal.filter(|mal| in_page.contains(mal)) else {
-                continue;
-            };
-            match by_mal.get(mal) {
-                Got::Listing(l) => answer(i, Ok(l)),
-                Got::Failed(e) => answer(i, Err(e)),
-                Got::Single => mal_singles.add(Settles::Key(Space::Mal, mal), *w, i),
-                Got::Unread => mal_singles.add(Settles::Show(*w), *w, i),
-                Got::Absent if w.anilist.is_some() => by_id_wanted.push(i),
-                Got::Absent => answer(i, Ok(T::default())),
-            }
-        }
+    for page in mal_keys.chunks(PAGE_CAP) {
+        let by_mal = answers(Space::Mal, page, &mut ask).await;
+        onward.page(wants, page, &by_mal, &answer);
     }
+    let Onward {
+        singles: mal_singles,
+        by_id: mut by_id_wanted,
+    } = onward;
     for (i, w) in wants.iter().enumerate().filter(|(_, w)| w.mal.is_none()) {
         match w.anilist {
             Some(_) => by_id_wanted.push(i),
@@ -286,12 +279,4 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
         id_singles.run(&single, &answer).await;
     };
     futures_util::future::join(id_branch, mal_singles.run(&single, &answer)).await;
-}
-
-/// `keys` each once, in the order they were first asked: a page carries
-/// the shows asked first, so a show that joins a lane late never pushes
-/// one asked before it into a later page.
-fn first_asked(keys: impl Iterator<Item = u32>) -> Vec<u32> {
-    let mut seen = HashSet::new();
-    keys.filter(|k| seen.insert(*k)).collect()
 }
