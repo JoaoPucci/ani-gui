@@ -43,6 +43,20 @@ export function switchRefuses(
 	return end !== null && !(rechecks && end === 'beyond-playable');
 }
 
+/** What a switch onto an episode does, by its standing judged in the
+ *  audio the switch asks in: refused as {@link switchRefuses} has it;
+ *  with the video sources on (`rechecks`), an episode past the playable
+ *  count is checked again, as its card does, rather than played; any
+ *  other is played. */
+export function switchGate(
+	airingPending: boolean,
+	standing: EpisodeStanding,
+	rechecks: boolean
+): 'refused' | 'recheck' | 'switch' {
+	if (switchRefuses(airingPending, standing, rechecks)) return 'refused';
+	return deadEnd(standing) === 'beyond-playable' ? 'recheck' : 'switch';
+}
+
 /** What the play page knows when it decides. */
 export interface StepFacts {
 	/** The page knows the entry to be one of several episodes: its

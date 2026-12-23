@@ -65,3 +65,41 @@ export function slipOnCaught(
 	if (switching || watched !== current) return slip;
 	return slip === 'hidden' || slip === 'found' ? 'caught' : slip;
 }
+
+/** What the page's slip reads as it stands when a check catches its
+ *  dub. */
+export interface SlipNow {
+	slip: DubSlip;
+	/** The session on screen. */
+	session: string;
+	/** Whether a switch is under way. */
+	switching: boolean;
+}
+
+/** The page's watch on its session's dub check. A session the slip
+ *  was opened for is not watched again: asked again after a switch
+ *  that did not happen, the catch is not said twice. */
+export class CaughtWatch {
+	#said = '';
+
+	/** Watches `session`'s check through `read` while `watching` (the
+	 *  video sources on, a dub play the check may check, no switch under
+	 *  way): the returned stop ends the wait. A catch sets the slip
+	 *  ({@link slipOnCaught}) from the page as it stands then (`now`).
+	 *  Nothing is watched for no session, or one the slip was opened
+	 *  for. */
+	follow(
+		session: string,
+		watching: () => boolean,
+		read: DubCheckRead,
+		page: { now: () => SlipNow; set: (slip: DubSlip) => void }
+	): (() => void) | undefined {
+		if (!watching() || session === '' || session === this.#said) return undefined;
+		return watchDubCheck(session, read, () => {
+			const { slip, session: current, switching } = page.now();
+			const next = slipOnCaught(slip, session, current, switching);
+			if (next === 'caught') this.#said = session;
+			page.set(next);
+		});
+	}
+}

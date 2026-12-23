@@ -150,7 +150,7 @@
 		lookForDub,
 		type DubSlip as DubSlipState
 	} from '$lib/play/dub-caught';
-	import { dubSlipDrawn, dubSlipSaid, slipOnCaught, watchDubCheck } from '$lib/play/dub-slip';
+	import { CaughtWatch, dubSlipDrawn, dubSlipSaid } from '$lib/play/dub-slip';
 	import {
 		PLAYED,
 		SKIPPED,
@@ -172,7 +172,7 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
-	import { stepsEnabled, switchRefuses } from '$lib/play/step-enabled';
+	import { stepsEnabled, switchGate, switchRefuses } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -195,10 +195,11 @@
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { SourceLabel } from '$lib/play/source-label.svelte';
 	import { switchStep } from '$lib/play/switch-opening';
-	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
+	import { switchAudioOf, switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { holdsOf, placeAt, type Place, type ServedFile } from '$lib/play/file-place';
-	import { playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
+	import { pickSwitches, playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
+	import { JoinsHold } from '$lib/play/joins-hold';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { fetchStripPage } from '$lib/play/strip-page-fetch';
@@ -252,7 +253,7 @@
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
-	import { stepsWaiting } from '$lib/play/step-press';
+	import { pressStep, stepsWaiting, type StepWay } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import {
 		episodePages,
@@ -386,17 +387,19 @@
 		to: KitsuAnimeRef,
 		episode: number,
 		as?: SwitchAudio
-	): Promise<SwitchEpisode> => {
-		const mode = as?.mode ?? storedAudio(to.id) ?? audio;
-		const version = askedCopy(to.id, mode, as ? as.version : storedChoice(to.id));
-		return switchEpisodeAsk(
+	): Promise<SwitchEpisode> =>
+		switchEpisodeAsk(
 			{ ask: historySwitchEpisode, airing: (id) => airingGet(id), kept: keptEpisodes },
 			to,
 			episode,
 			fromRow,
-			version ? { mode, version } : { mode }
+			switchAudioOf(to.id, as, {
+				audio,
+				storedAudio,
+				storedChoice,
+				copyOf: (showId, mode, chosen) => askedCopy(showId, mode, chosen)
+			})
 		);
-	};
 	// What the switch step says of the pick chosen, for the episode it
 	// picks up ($lib/play/switch-preview).
 	// Asked in the audio the switch plays the pick in: its own, else this
@@ -2722,13 +2725,15 @@
 	// row to the episode's own card. Only the joins are held: a hole the
 	// last answer drew shows as playable meanwhile, as before the joins
 	// were held, and the steps read the answer on screen.
-	let joinsSeen: { show: string; offered: NonNullable<typeof offered> } | null = null;
-	const stripOffered = $derived.by(() => {
-		const show = detail?.id ?? null;
-		const last = joinsSeen !== null && joinsSeen.show === show ? joinsSeen.offered : null;
-		if (offered !== null && show !== null) joinsSeen = { show, offered };
-		return offered ?? (knownRow === UNKNOWN_ROW && !availabilityResolved ? last : null);
-	});
+	// ($lib/play/joins-hold).
+	const joinsHold = new JoinsHold<NonNullable<typeof offered>>();
+	const stripOffered = $derived(
+		joinsHold.offeredFor(
+			detail?.id ?? null,
+			offered,
+			() => knownRow === UNKNOWN_ROW && !availabilityResolved
+		)
+	);
 	const stripTile = $derived(tileOf(episodeNum, stripOffered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
@@ -3349,19 +3354,16 @@
 	const dubSlipUp = $derived(dubSlipDrawn(dubSlip, playLink.slip !== 'none', isFullscreen));
 	// A dub play the self-check may check: what it found opens the slip.
 	const dubChecked = $derived(dubCheckOf(page.url.searchParams));
-	// The session a caught dub was said for: asked again after a switch
-	// that did not happen, it is not said twice.
-	let caughtSaid = '';
-	// The watch waits out a switch, which may take the viewer elsewhere
-	// or leave them where they are, and asks again once it is over.
+	// The session a caught dub was said for is not said twice
+	// ($lib/play/dub-slip `CaughtWatch`). The watch waits out a switch,
+	// which may take the viewer elsewhere or leave them where they are,
+	// and asks again once it is over.
+	const caughtWatch = new CaughtWatch();
 	$effect(() => {
 		const session = sessionId;
-		if (!sourcesOn || !dubChecked || session === '' || switchBusy) return;
-		if (session === caughtSaid) return;
-		return watchDubCheck(session, dubCheckNow, () => {
-			const next = slipOnCaught(dubSlip, session, sessionId, switchBusy);
-			if (next === 'caught') caughtSaid = session;
-			dubSlip = next;
+		return caughtWatch.follow(session, () => sourcesOn && dubChecked && !switchBusy, dubCheckNow, {
+			now: () => ({ slip: dubSlip, session: sessionId, switching: switchBusy }),
+			set: (next) => (dubSlip = next)
 		});
 	});
 	/** "Look for the dub": the episode again in the dub at the moment on
@@ -3695,14 +3697,12 @@
 		// Judged in the audio the switch asks in: a recovery of a
 		// subtitled episode asks in the subtitles, whatever the dub's
 		// answer says.
-		const standing = standingOf(targetEp, asked.mode);
-		if (switchRefuses(airingIsPending, standing, sourcesOn)) return SKIPPED;
 		// A step onto an episode that cannot be played right now does what
-		// its card does: it checks again, and plays it if it is back.
-		if (deadEnd(standing) === 'beyond-playable') {
-			void onRecheckEpisode(targetEp, ask);
-			return SKIPPED;
-		}
+		// its card does: it checks again, and plays it if it is back
+		// ($lib/play/step-enabled `switchGate`).
+		const gate = switchGate(airingIsPending, standingOf(targetEp, asked.mode), sourcesOn);
+		if (gate === 'recheck') void onRecheckEpisode(targetEp, ask);
+		if (gate !== 'switch') return SKIPPED;
 		const title = detail.canonical_title;
 		if (!title) return SKIPPED;
 		// Where the viewer goes from the episode switched to, asked now,
@@ -4248,50 +4248,28 @@
 	// took is their word on what comes next, even when the answer it
 	// waited for leaves it nowhere to go: it counts as started either
 	// way, so auto-play waiting beside it does not go on.
-	function onPrev() {
-		if (!enabledSteps.previous) return;
-		// Where it goes is asked once the audio is known: the press waits
-		// for the settings, then goes as one made then.
-		if (stepsMode === null) return void inKnownAudio(onPrev);
-		withSteps(
-			(steps) => {
-				actions.started();
-				if (!steps) return notifyUnchecked();
-				const step = steps.around?.previous;
-				// The answer in, the button's rule as it reads now: a step
-				// it would turn away is not a pick.
-				if (!step?.open || !enabledSteps.previous) return;
-				comeBackWith();
-				void switchToEpisode(step.episode);
-			},
-			undefined,
-			() => stepWait.begin('previous')
-		);
+	// ($lib/play/step-press `pressStep`).
+	function onStep(way: StepWay) {
+		pressStep<Steps>(way, {
+			enabled: () => enabledSteps[way],
+			audioKnown: () => stepsMode !== null,
+			inKnownAudio: (again) => void inKnownAudio(again),
+			withSteps: (act, waiting) => withSteps(act, undefined, waiting),
+			waiting: () => stepWait.begin(way),
+			started: () => actions.started(),
+			unchecked: notifyUnchecked,
+			comeBack: comeBackWith,
+			go: (episode) => void switchToEpisode(episode)
+		});
 	}
-	function onNext() {
-		if (!enabledSteps.next) return;
-		if (stepsMode === null) return void inKnownAudio(onNext);
-		withSteps(
-			(steps) => {
-				actions.started();
-				if (!steps) return notifyUnchecked();
-				const step = steps.around?.next;
-				// The answer in, the button's rule as it reads now: a step
-				// it would turn away is not a pick.
-				if (!step?.open || !enabledSteps.next) return;
-				comeBackWith();
-				void switchToEpisode(step.episode);
-			},
-			undefined,
-			() => stepWait.begin('next')
-		);
-	}
+	const onPrev = () => onStep('previous');
+	const onNext = () => onStep('next');
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
 		// The video playing holds it: its card is the one playing, and a
 		// press does nothing ($lib/play/playing-unit).
-		if (n === episodeNum || n === stripTile || unitHolds(unit, n)) return;
+		if (!pickSwitches(n, episodeNum, stripTile, unit)) return;
 		comeBackWith();
 		actions.started();
 		void switchToEpisode(n);
