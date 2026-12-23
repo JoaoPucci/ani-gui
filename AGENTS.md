@@ -134,7 +134,7 @@ Mechanical rules, enforced by `tests/arch/no_reacquired_script.sh` and `tests/ar
 
 ## 6. Frontend conventions (`frontend/`)
 
-- Every user-visible string goes through Paraglide. The `no-hardcoded-strings` ESLint rule enforces this; it allowlists only `aria-*`, `data-testid`, and dev-only strings.
+- Every user-visible string goes through Paraglide. The `no-hardcoded-strings` ESLint rule enforces this by heuristic, in `.svelte`, `.svelte.ts` and `.svelte.js` files anywhere under `frontend/` and in `.ts` modules under `frontend/src/` other than `*.test.ts` and `*.spec.ts`. It flags template text, string and template literals that read as copy (in script or inside a template expression), and the literal value of each user-facing attribute it lists (`aria-label`, `title`, `placeholder`, `alt` and a few more). Other attributes, `data-testid` and the rest of `aria-*` among them, are not read. There is no dev-only exemption: a flagged string that is not copy takes an `i18n-ignore` comment. The rule's header (`frontend/tools/eslint-rules/no-hardcoded-strings.js`) lists what it misses.
 - Every user-visible string, in every locale, follows the copy rules in `docs/i18n.md` ("Writing the copy"): short sentences, no semicolons joining them, no em-dash asides, native phrasing per locale, one phrase per term.
 - Use logical CSS properties (`margin-inline-start`, not `margin-left`) so adding RTL locales later is translation-only.
 - No DOM-snapshot tests. Assert behavior: rendered text via `i18n.m`, role queries, user events.
