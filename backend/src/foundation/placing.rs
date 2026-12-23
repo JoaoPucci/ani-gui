@@ -109,5 +109,11 @@ pub(crate) async fn for_card_asking(
     };
     tokio::time::timeout(super::BUDGET, read)
         .await
-        .unwrap_or_else(|_| Show::unread(ask))
+        .unwrap_or_else(|_| {
+            tracing::debug!(
+                kitsu_id = ask.kitsu_id,
+                "card read past its budget; left unread"
+            );
+            Show::unread(ask)
+        })
 }
