@@ -30,7 +30,7 @@ import type { KitsuAnimeRef } from '../../src/lib/api';
 
 const ROWS = Array.from({ length: 9 }, (_, i) => ({
 	ep_no: '1',
-	id: `hianime:show-${i}-${i}`,
+	id: `listing:show-${i}-${i}`,
 	title: `Show ${i}`,
 	kitsu_id: String(101 + i)
 }));
