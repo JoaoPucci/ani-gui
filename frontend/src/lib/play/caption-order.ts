@@ -1,6 +1,6 @@
 /**
  * The order of the captions menu's entries: the viewer's languages
- * first — the language last picked on the show
+ * first — the language last picked on the show in the audio playing
  * ({@link import('./caption-choice')}), then the app's — and below a
  * divider every other track, alphabetically by the name the menu shows
  * ({@link import('./caption-label')}), in the app language's

@@ -147,8 +147,9 @@ pub struct NativeResolveRequest<'a> {
     /// `best` keeps the adaptive master; anything else selects a
     /// variant from it, falling back to the master on a miss.
     pub quality: &'a str,
-    /// What the viewer wants of the listing — the show's remembered
-    /// captions choice and the UI locale — which decides which
+    /// What the viewer wants of the listing — the captions choice
+    /// remembered for the show in the play's audio and the UI locale —
+    /// which decides which
     /// subtitle tracks a listing past the cap keeps
     /// ([`tracks_within_cap`]).
     pub wanted: crate::scraper::track_preference::Wanted<'a>,

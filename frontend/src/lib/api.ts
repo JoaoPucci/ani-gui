@@ -1027,8 +1027,9 @@ export interface PlayArgs {
 	 *  resolve writes only when the play landed on that row's own
 	 *  listing, and reads it for nothing else. */
 	guess_id?: string;
-	/** The captions choice remembered for the show
-	 *  (`$lib/play/caption-choice.ts`): a BCP 47 tag, or `off`. The
+	/** The captions choice remembered for the show in the play's audio
+	 *  (`$lib/play/caption-choice.ts`): a BCP 47 tag, or `off` — which a
+	 *  dub play names until the viewer turns captions on in one. The
 	 *  backend orders the subtitle tracks it hands an external player,
 	 *  and cuts a listing past its cap, by it. Absent when none is. */
 	caption?: string;
@@ -1257,9 +1258,9 @@ export interface DownloadArgs {
 	download_dir?: string;
 	/** Which version to download — {@link PlayArgs.version}. */
 	version?: VersionKind;
-	/** The captions choice remembered for the show —
-	 *  {@link PlayArgs.caption} — which decides the subtitle tracks a
-	 *  listing past the backend's cap keeps. */
+	/** The captions choice remembered for the show in the download's
+	 *  audio — {@link PlayArgs.caption} — which decides the subtitle
+	 *  tracks a listing past the backend's cap keeps. */
 	caption?: string;
 }
 

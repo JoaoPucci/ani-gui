@@ -26,8 +26,9 @@ export interface BuildDownloadArgsInput {
 	/** The version remembered for the show; a range download starts
 	 *  from it and keeps to it. Omitted when none is. */
 	version?: VersionKind;
-	/** The captions choice remembered for the show (`storedCaption`
-	 *  in `$lib/play/caption-choice.ts`); omitted when none is. */
+	/** The captions choice remembered for the show in `mode`
+	 *  (`storedCaption` in `$lib/play/caption-choice.ts`); omitted when
+	 *  none is. */
 	caption?: string;
 }
 

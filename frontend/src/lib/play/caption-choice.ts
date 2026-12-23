@@ -1,9 +1,16 @@
 /**
  * The captions choice the viewer made on a show, remembered per show
- * so the show's later episodes start on it
+ * and audio so the show's later episodes in that audio start on it
  * ({@link import('./caption-start').startingTrack}): the picked track's
  * language tag, or Off. Picking a track whose language is unknown
  * leaves what was remembered.
+ *
+ * A play in dub starts with captions off until the viewer turns them on
+ * in a dub play of the show: a dub play of a show never picked on in
+ * dub reads Off, whatever its sub plays picked. A play in sub reads the
+ * choice its own plays made. Choices kept before plays recorded their
+ * audio were kept under the key sub choices still use, so each goes on
+ * applying to sub plays, and never to dub.
  *
  * The choices live in local storage beside the version choices
  * (`$lib/versions/version-choice.ts`), keyed the same way by Kitsu id
@@ -25,7 +32,12 @@ export type CaptionChoice = string;
 
 export type CaptionChoiceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const KEY = 'ani-gui.caption-choices';
+/** Where each audio's choices are kept: sub's under the key every
+ *  choice was kept under before plays recorded their audio. */
+const KEYS: Record<AudioMode, string> = {
+	sub: 'ani-gui.caption-choices',
+	dub: 'ani-gui.caption-choices-dub'
+};
 
 /** `[kitsuId, choice]` entries, oldest write first. */
 type Choices = [string, CaptionChoice][];
@@ -41,9 +53,9 @@ export function defaultStorage(): CaptionChoiceStorage | null {
 const isEntry = (c: unknown): c is [string, CaptionChoice] =>
 	Array.isArray(c) && typeof c[0] === 'string' && typeof c[1] === 'string' && c[1] !== '';
 
-function load(storage: CaptionChoiceStorage | null): Choices {
+function load(storage: CaptionChoiceStorage | null, audio: AudioMode): Choices {
 	try {
-		const parsed: unknown = JSON.parse(storage?.getItem(KEY) ?? '[]');
+		const parsed: unknown = JSON.parse(storage?.getItem(KEYS[audio]) ?? '[]');
 		return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
 	} catch {
 		return [];
@@ -57,7 +69,17 @@ export function storedCaption(
 	audio: AudioMode,
 	storage: CaptionChoiceStorage | null = defaultStorage()
 ): CaptionChoice | undefined {
-	return load(storage).find(([id]) => id === kitsuId)?.[1];
+	return captionFor(audio, load(storage, audio).find(([id]) => id === kitsuId)?.[1]);
+}
+
+/** What a play in `audio` starts by, given what was `picked` in the
+ *  show's plays in that audio: the pick, or for a dub play with none,
+ *  Off. */
+export function captionFor(
+	audio: AudioMode,
+	picked: CaptionChoice | undefined
+): CaptionChoice | undefined {
+	return picked ?? (audio === 'dub' ? 'off' : undefined);
 }
 
 /** Remember `choice` for the show, picked in a play in `audio`.
@@ -70,9 +92,12 @@ export function rememberCaption(
 	storage: CaptionChoiceStorage | null = defaultStorage()
 ): boolean {
 	if (!kitsuId || !choice || !storage) return false;
-	const next: Choices = [...load(storage).filter(([id]) => id !== kitsuId), [kitsuId, choice]];
+	const next: Choices = [
+		...load(storage, audio).filter(([id]) => id !== kitsuId),
+		[kitsuId, choice]
+	];
 	try {
-		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_CAPTION_CHOICES)));
+		storage.setItem(KEYS[audio], JSON.stringify(next.slice(-MAX_CAPTION_CHOICES)));
 		return true;
 	} catch {
 		return false;
