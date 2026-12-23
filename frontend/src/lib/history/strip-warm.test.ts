@@ -7,8 +7,7 @@ import {
 	stripWarmIds,
 	seedTitleMatched,
 	titleMatchedIds,
-	warmContinueStrip,
-	warmTitleMatched
+	warmContinueStrip
 } from './strip-warm';
 import type { WarmInFlight, WarmOutcome } from './strip-warm';
 
@@ -126,37 +125,6 @@ describe('seedTitleMatched', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		process.off('unhandledRejection', unhandled);
 		expect(unhandled).not.toHaveBeenCalled();
-	});
-});
-
-describe('warmTitleMatched', () => {
-	it('asks the backend once for the shows matched by title, with the page signal', async () => {
-		const warm = vi.fn(() => Promise.resolve());
-		const signal = new AbortController().signal;
-		const sent = warmTitleMatched(
-			[row('a', '12'), row('b'), row('c')],
-			{ a: { id: '12' }, b: { id: '32' }, c: { id: '33' } },
-			new Set(['12']),
-			{ warm, signal }
-		);
-		expect(warm).toHaveBeenCalledTimes(1);
-		expect(warm).toHaveBeenCalledWith(['32', '33'], { signal });
-		expect([...(sent?.ids ?? [])]).toEqual(['32', '33']);
-		await expect(sent?.settled).resolves.toBe('answered');
-	});
-
-	it('asks nothing when no row was matched by title, or every show was carried', () => {
-		const warm = vi.fn(() => Promise.resolve());
-		expect(warmTitleMatched([row('a', '12')], { a: { id: '12' } }, new Set(), { warm })).toBeNull();
-		expect(warmTitleMatched([row('b')], { b: { id: '32' } }, new Set(['32']), { warm })).toBeNull();
-		expect(warm).not.toHaveBeenCalled();
-	});
-
-	it('ends failed when the warm fails, leaving the cards to fill on their own', async () => {
-		const sent = warmTitleMatched([row('b')], { b: { id: '32' } }, new Set(), {
-			warm: () => Promise.reject(new Error('down'))
-		});
-		await expect(sent?.settled).resolves.toBe('failed');
 	});
 });
 

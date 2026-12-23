@@ -11,9 +11,12 @@
 // waits for it ($lib/history/cap-timers).
 //
 // A row that recorded no Kitsu id is matched by title, a few seconds
-// into the visit. Once every row's match has landed, Home hands the
-// backend the shows those rows matched in a second warm
-// ({@link warmTitleMatched}).
+// into the visit, and is in no warm. Once every row's match has landed,
+// Home hands the shows those rows matched to the backend's seed
+// ({@link seedTitleMatched}), which asks AniList, with the video
+// sources on, the read each of their card checks would otherwise make
+// alone, late, behind a full window. Their stills and banners are left
+// to the cards.
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 
@@ -22,7 +25,7 @@ export const STRIP_WARM_MAX = 50;
 
 /** The Kitsu ids the strip's rows recorded, in strip order, each once,
  *  at most {@link STRIP_WARM_MAX}. Rows without one are matched by
- *  title and fill on their own. */
+ *  title, and fill their stills and banners on their own. */
 export function stripWarmIds(history: HistoryEntry[]): string[] {
 	const ids: string[] = [];
 	for (const entry of history) {
@@ -84,29 +87,13 @@ export function warmContinueStrip(
 	history: HistoryEntry[],
 	deps: StripWarmDeps
 ): WarmInFlight | null {
-	return sentWarm(stripWarmIds(history), deps);
-}
-
-/** A warm of `ids`, sent; null, and nothing sent, when there are none. */
-function sentWarm(ids: string[], deps: StripWarmDeps): WarmInFlight | null {
+	const ids = stripWarmIds(history);
 	if (ids.length === 0) return null;
 	const settled = deps.warm(ids, { signal: deps.signal }).then(
 		(): WarmOutcome => 'answered',
 		(): WarmOutcome => 'failed'
 	);
 	return { ids: new Set(ids), settled };
-}
-
-/** Ask the backend once more, for the shows the rows matched by title
- *  ({@link titleMatchedIds}), as {@link warmContinueStrip} asks for the
- *  recorded ones. Null when there are none. */
-export function warmTitleMatched(
-	history: HistoryEntry[],
-	matches: RowMatches,
-	carried: ReadonlySet<string>,
-	deps: StripWarmDeps
-): WarmInFlight | null {
-	return sentWarm(titleMatchedIds(history, matches, carried), deps);
 }
 
 /** What {@link seedTitleMatched} hands the shows to. */
