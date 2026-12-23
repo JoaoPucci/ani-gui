@@ -1078,3 +1078,147 @@ describe('StepsBook.failed', () => {
 		book.end();
 	});
 });
+
+describe('StepsBook, once a backend response says what the sources keep changed', () => {
+	/** A reader that steps back from episode 3 to episode 2 until a
+	 *  download finds episodes 1–2 one video, then to that video's
+	 *  episode 1. */
+	function joinedLater() {
+		const state = { joined: false };
+		const ask = vi.fn((a: StepsAsk[]) =>
+			Promise.resolve(
+				fakeSteps(a).map((steps) =>
+					state.joined && steps.around
+						? { ...steps, around: { ...steps.around, previous: { episode: 1, open: true } } }
+						: steps
+				)
+			)
+		);
+		return { ask, state };
+	}
+	const on = { aniGui: { flags: { video_sources: true } } };
+	const playing: StepsAsk = { cap: 12, playing: 3 };
+	let said = 0;
+	/** A backend response saying its count of changes moved once, in a
+	 *  window launched with the switch `on` (else off). */
+	function changed(switchOn = true) {
+		if (switchOn) vi.stubGlobal('window', on);
+		try {
+			factsSeen(`changed-${++said}`);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+	// The count the backend said first: where the renderer starts.
+	changed(false);
+
+	/** A book that has answered where the viewer goes from episode 3. */
+	async function answered(ask: (a: StepsAsk[]) => Promise<Steps[]>) {
+		const book = new StepsBook(ask);
+		book.update({ player: playing });
+		await book.settled();
+		expect(book.now('player')?.around?.previous.episode).toBe(2);
+		return book;
+	}
+
+	it('acts on no answer from before the change, and asks the same question again for the new one', async () => {
+		// Episode 3 plays, and Previous names episode 2. A download then
+		// finds episodes 1–2 are one video: the page asks the same, but
+		// Previous must open that video at episode 1.
+		const { ask, state } = joinedLater();
+		const book = await answered(ask);
+		state.joined = true;
+		changed();
+		book.update({ player: playing });
+		expect(book.now('player')).toBeUndefined();
+		// Still named while it is asked again: nothing blinks away.
+		expect(book.drawAnswered('player', playing)?.around?.previous.episode).toBe(2);
+		expect((await book.when('player'))?.around?.previous.episode).toBe(1);
+		expect(book.drawAnswered('player', playing)?.around?.previous.episode).toBe(1);
+		expect(ask).toHaveBeenCalledTimes(2);
+		book.end();
+	});
+
+	it('draws the new answer by itself, the page asking nothing', async () => {
+		// The player's Previous label is drawn from the book: the change
+		// is heard as it is said, not at the next press.
+		const { ask, state } = joinedLater();
+		const book = await answered(ask);
+		state.joined = true;
+		changed();
+		await vi.waitFor(() => expect(book.now('player')?.around?.previous.episode).toBe(1));
+		expect(book.drawAnswered('player', playing)?.around?.previous.episode).toBe(1);
+		expect(ask).toHaveBeenCalledTimes(2);
+		book.end();
+	});
+
+	it('acts on no answer read while the change was said, and asks its question again', async () => {
+		// The response saying it lands while the question is out: the
+		// answer read before it still names episode 2.
+		const { ask: reads, state } = joinedLater();
+		let first = true;
+		const ask = vi.fn(async (a: StepsAsk[]) => {
+			const steps = await reads(a);
+			if (first) {
+				first = false;
+				state.joined = true;
+				changed();
+			}
+			return steps;
+		});
+		const book = new StepsBook(ask);
+		book.update({ player: playing });
+		expect((await book.when('player'))?.around?.previous.episode).toBe(1);
+		expect(ask).toHaveBeenCalledTimes(2);
+		book.end();
+	});
+
+	it('leaves what it draws untouched when the question asked again answers the same', async () => {
+		// A change that moves no step: the page must not draw anew, or
+		// whatever reads the answer (a warm of the episode it names) runs
+		// again for nothing.
+		const { ask } = joinedLater();
+		const book = await answered(ask);
+		const drawn = book.of('player');
+		changed();
+		expect((await book.when('player'))?.around?.previous.episode).toBe(2);
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(book.of('player')).toBe(drawn);
+		book.end();
+	});
+
+	it('asks nothing again with the switch off, where nothing the steps read can change', async () => {
+		const { ask } = joinedLater();
+		const book = await answered(ask);
+		changed(false);
+		book.update({ player: playing });
+		expect(book.now('player')?.around?.previous.episode).toBe(2);
+		expect((await book.when('player'))?.around?.previous.episode).toBe(2);
+		expect(ask).toHaveBeenCalledTimes(1);
+		book.end();
+	});
+
+	it('asks nothing again when a play settles: the backend says whether it changed anything', async () => {
+		// A play or a warm that settled, answered or failed, may have
+		// written nothing the steps read; asking again for each would ask
+		// once per warm, and redraw for a warm that failed.
+		const { ask } = joinedLater();
+		const book = await answered(ask);
+		sourcesAsked(on);
+		expect((await book.when('player'))?.around?.previous.episode).toBe(2);
+		expect(ask).toHaveBeenCalledTimes(1);
+		book.end();
+	});
+
+	it('asks nothing for a page that holds nobody, nor once the page has gone', async () => {
+		const { ask } = joinedLater();
+		const empty = new StepsBook(ask);
+		empty.update({});
+		const gone = await answered(ask);
+		gone.end();
+		changed();
+		await empty.settled();
+		expect(ask).toHaveBeenCalledTimes(1);
+		empty.end();
+	});
+});

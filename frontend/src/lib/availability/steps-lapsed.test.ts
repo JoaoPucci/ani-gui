@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { answeredFor, drawnFor, lapse, LAPSED, type Answer } from './steps-lapsed';
+import { answeredFor, drawnFor, lapse, LAPSED, sameAnswer, type Answer } from './steps-lapsed';
 import { askedBy } from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
@@ -92,5 +92,60 @@ describe('answeredFor', () => {
 				expect(got).toBe(same ? a.steps.a : undefined);
 			})
 		);
+	});
+});
+
+describe('sameAnswer', () => {
+	/** An answer for the place `key`, numbered `seq`, to the viewer
+	 *  `id` whose history names `last`. */
+	const answer = (key: string, seq: number, id: string, last: number): Answer => ({
+		key,
+		seq,
+		steps: { [id]: fakeSteps([{ cap: 12, last_watched: last }])[0] },
+		asked: askedBy([[id, { cap: 12, last_watched: last }]])
+	});
+
+	it('is nothing drawn alike to nothing', () => {
+		expect(sameAnswer(null, answer('A', 1, 'a', 5))).toBe(false);
+	});
+
+	it('holds for answers read apart that answer alike, whatever their numbers', () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom('A', 'B'),
+				fc.integer({ min: 1, max: 20 }),
+				fc.integer({ min: 1, max: 20 }),
+				fc.constantFrom('a', 'b'),
+				fc.integer({ min: 0, max: 12 }),
+				(key, seq, other, id, last) => {
+					expect(sameAnswer(answer(key, seq, id, last), answer(key, other, id, last))).toBe(true);
+				}
+			)
+		);
+	});
+
+	it('fails for another place, viewer or step, and for a lapsed answer', () => {
+		fc.assert(
+			fc.property(
+				fc.record({
+					key: fc.constantFrom('A', 'B'),
+					id: fc.constantFrom('a', 'b'),
+					last: fc.integer({ min: 0, max: 12 })
+				}),
+				fc.record({
+					key: fc.constantFrom('A', 'B'),
+					id: fc.constantFrom('a', 'b'),
+					last: fc.integer({ min: 0, max: 12 })
+				}),
+				(x, y) => {
+					const alike = x.key === y.key && x.id === y.id && x.last === y.last;
+					expect(sameAnswer(answer(x.key, 1, x.id, x.last), answer(y.key, 1, y.id, y.last))).toBe(
+						alike
+					);
+				}
+			)
+		);
+		const a = answer('A', 1, 'a', 5);
+		expect(sameAnswer(lapse(a), a)).toBe(false);
 	});
 });

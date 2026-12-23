@@ -64,9 +64,9 @@ export class LinkPicker {
 	 *  player the one the moment was in as the picker opened), else the
 	 *  one a Continue click on the card plays for the row's guessed
 	 *  show, asked as the surface asks it ({@link LinkDeps.stepsAs}) and
-	 *  as the backend answered it, the last answer while it is asked
-	 *  again. None while no answer is in, or when the surface could not
-	 *  say. */
+	 *  as the backend answered it. None while no answer is in, while
+	 *  it is asked again (its answer lapsed, or the backend said what
+	 *  the sources keep changed), or when the surface could not say. */
 	get episode(): string {
 		return this.offer ? this.episodes.label(this.shownEpisode) : '';
 	}
