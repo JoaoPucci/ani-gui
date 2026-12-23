@@ -220,6 +220,20 @@ export function getOrFire(
 }
 
 /**
+ * A page's background warm of `key`, asked from `stand`, the place the
+ * viewer stands on the page that asks it: {@link getOrFire} as a
+ * background caller, or nothing when the warm is not walked.
+ */
+export function fireWarm(
+	key: CacheKey,
+	fire: FireFn,
+	stand: string
+): Promise<CreateSessionResponse> | null {
+	void stand;
+	return getOrFire(key, fire);
+}
+
+/**
  * {@link getOrFire} for a background caller that must not wait behind
  * the prefetch cap: the entry is a background one — a click attaching
  * while it runs still aborts it and fires its own Interactive request —
