@@ -392,4 +392,21 @@ describe('the play page — a warm that failed', () => {
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-five-again', episode: '5', kind: 'mp4' });
 		await until(() => ofEpisode('6').length === 2, 'the warm of episode 6 asked again');
 	});
+
+	it('warms no tile of the episode Next is shut at, with resolution caching on', async () => {
+		switchState(true, 'warm-once-player-shut-tile');
+		serveShow({
+			count: 12,
+			config: { ...appConfig(), cache_resolutions: true },
+			steps: stoppedAtHole
+		});
+		// Episode 7's strip page shows 6 to 10; Next is shut at 8.
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-seven', episode: '7', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => warms().length > 0, 'the first warm');
+		await failUntilQuiet();
+		const episodes = warms().map((es) => new URL(es.url).searchParams.get('episode'));
+		expect(episodes).not.toContain('8');
+		expect(episodes.length).toBeGreaterThan(0);
+	});
 });
