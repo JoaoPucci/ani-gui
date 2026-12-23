@@ -155,11 +155,11 @@
 		SKIPPED,
 		dubNoneCopy,
 		failedSwitchShows,
-		subtitlesFollow,
 		type SwitchAsk,
 		type SwitchAsked,
 		type SwitchEnd
 	} from '$lib/play/no-dub';
+	import { switchFallingBack } from '$lib/play/no-dub-fallback';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
@@ -3541,23 +3541,14 @@
 		if (!detail || switchBusy || refused) return SKIPPED;
 		let end: SwitchEnd = SKIPPED;
 		await settingsPress.run(ask.mode !== undefined || ownAudio(), async () => {
-			end = await switchFallingBack(targetEp, place, ask);
+			// Played again with subtitles when auto-play met an episode with
+			// no dub ($lib/play/no-dub-fallback).
+			end = await switchFallingBack(ask, {
+				switchOnce: (asked) => switchOnce(targetEp, place, asked),
+				subbed: () => (dubSlip = 'not_found')
+			});
 		});
 		return end;
-	}
-
-	/** The switch, played again with subtitles when auto-play met an
-	 *  episode with no dub ($lib/play/no-dub). Never rejects. */
-	async function switchFallingBack(
-		targetEp: number,
-		place: number | undefined,
-		ask: SwitchAsk
-	): Promise<SwitchEnd> {
-		const end = await switchOnce(targetEp, place, ask);
-		if (end.kind !== 'failed' || !subtitlesFollow(end.error, end.asked)) return end;
-		const subbed = await switchOnce(targetEp, place, { mode: 'sub' });
-		if (subbed.kind === 'played') dubSlip = 'not_found';
-		return subbed;
 	}
 
 	/** One switch, as `switchToEpisode` asks it. Most switches are started
