@@ -96,8 +96,8 @@ async function resolveWithTrust(
 	//    after: each read waits its turn on the API lane the rest of
 	//    Home shares, and one after the other a cold launch drew such a
 	//    row last. It is used only when the mapping does not stand; a
-	//    row whose mapping stands spends one read of the local cache on
-	//    it, which the backend answers without asking Kitsu.
+	//    row whose mapping stands spends one request on the lane for it,
+	//    which the backend answers from its cache without asking Kitsu.
 	// `unread` once a read on the way failed.
 	const read: { unread?: true; trustUnread?: true } = {};
 	const titleMatch = kitsuTitleMatchGet(
@@ -255,7 +255,8 @@ async function guessKitsuMatch(
 	//    behind the strip's other reads. A row whose recorded entry
 	//    Kitsu deleted is the exception: the show page finds that row
 	//    only through this stored match (history_claim.rs `names`), so
-	//    its card waits for the write and a click on it finds its row.
+	//    its card waits for the write: a click finds the row once the
+	//    match is stored.
 	//    A failed write is non-fatal.
 	if (match && !check.failed && !opts.signal?.aborted) {
 		const stored = kitsuTitleMatchPut(
