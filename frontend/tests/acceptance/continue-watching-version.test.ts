@@ -252,6 +252,27 @@ describe("a Continue card tells the player the show's audio it played in", () =>
 		expect(href.searchParams.get('show_audio')).toBe('dub');
 	});
 
+	it('names none when Home could not read the Settings, the show having no audio of its own', async () => {
+		useRecordedShow([]);
+		server.use(http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 })));
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.get('mode')).toBe('sub');
+		const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		expect(href.searchParams.get('show_audio')).toBeNull();
+	});
+
+	it("names the show's own audio when Home could not read the Settings", async () => {
+		rememberAudio('2', 'dub');
+		useRecordedShow([]);
+		server.use(http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 })));
+		app = mount(HomePage, { target });
+
+		await clickCard();
+		const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		expect(href.searchParams.get('show_audio')).toBe('dub');
+	});
+
 	it("names the show's own audio over the Settings default", async () => {
 		rememberAudio('2', 'sub');
 		useRecordedShow([], 'dub');

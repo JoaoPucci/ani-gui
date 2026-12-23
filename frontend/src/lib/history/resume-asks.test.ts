@@ -7,6 +7,7 @@ import {
 	clickCount,
 	clickMode,
 	letGo,
+	ownAudioOf,
 	playArgs,
 	stepsCapOf
 } from './resume-asks';
@@ -166,5 +167,19 @@ describe('clickCap', () => {
 				expect(cap).toBe(raised === null ? out : Math.min(raised, out));
 			})
 		);
+	});
+});
+
+describe('ownAudioOf', () => {
+	it("is the show's own audio, and nothing for a show that follows the default (property)", () => {
+		fc.assert(
+			fc.property(fc.option(audio, { nil: undefined }), (own) => {
+				expect(ownAudioOf((_id, fallback) => own ?? fallback, 'k1')).toBe(own);
+			})
+		);
+	});
+
+	it('is nothing when no show audio can be asked', () => {
+		expect(ownAudioOf(undefined, 'k1')).toBeUndefined();
 	});
 });

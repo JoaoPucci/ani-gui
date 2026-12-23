@@ -15,7 +15,7 @@ describe('resolveResumeSettings', () => {
 		const untouched = Promise.reject(new Error('must not matter'));
 		untouched.catch(() => {});
 		const r = await resolveResumeSettings(cfg('dub'), untouched);
-		expect(r).toEqual({ mode: 'dub' });
+		expect(r).toEqual({ mode: 'dub', read: true });
 	});
 
 	it('awaits the shared settings promise when config has not landed', async () => {
@@ -25,16 +25,17 @@ describe('resolveResumeSettings', () => {
 		// for both the cap lookup and playback; the click must wait
 		// for the same shared settings the loader awaits.
 		const r = await resolveResumeSettings(null, Promise.resolve(cfg('dub')));
-		expect(r).toEqual({ mode: 'dub' });
+		expect(r).toEqual({ mode: 'dub', read: true });
 	});
 
 	it('falls back to sub when settings never load', async () => {
 		const r = await resolveResumeSettings(null, Promise.reject(new Error('settings down')));
-		expect(r).toEqual({ mode: 'sub' });
+		// Sub plays, and it says the settings were not read: nobody chose it.
+		expect(r).toEqual({ mode: 'sub', read: false });
 	});
 
 	it('falls back to sub on a null settings resolution', async () => {
 		const r = await resolveResumeSettings(null, Promise.resolve(null));
-		expect(r).toEqual({ mode: 'sub' });
+		expect(r).toEqual({ mode: 'sub', read: false });
 	});
 });

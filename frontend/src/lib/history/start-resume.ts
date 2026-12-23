@@ -114,7 +114,7 @@ export interface StartResumeDeps {
 	/** Awaits the page's shared settings load (resolveResumeSettings),
 	 *  which has no limit of its own: the click waits for it only so
 	 *  long ($lib/history/resume-waits). */
-	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
+	getSettings: () => Promise<{ mode: 'sub' | 'dub'; read?: boolean }>;
 	/** The audio the clicked show plays in, given the settings' mode as
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */

@@ -28,6 +28,17 @@ export function clickMode(
 	return modeFor ? modeFor(kitsuId, settingsMode) : settingsMode;
 }
 
+/** The clicked show's own Sub or Dub, undefined when it has none
+ *  (`modeFor` gives the default back) or none can be asked. */
+export function ownAudioOf(
+	modeFor: ((kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub') | undefined,
+	kitsuId: string
+): 'sub' | 'dub' | undefined {
+	void modeFor;
+	void kitsuId;
+	return undefined;
+}
+
 /** The cap the steps are asked with: `stepsCap`'s answer from the
  *  settled one, else the settled one. */
 export function stepsCapOf(
