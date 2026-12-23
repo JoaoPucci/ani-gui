@@ -24,7 +24,8 @@ export interface FinishedFile {
 	/** The last episode the file holds, as its play said; `null` when it
 	 *  holds only the episode played. */
 	covers: number | null;
-	/** Whether the play writes to the trackers, as its start did. */
+	/** Whether the play writes to the trackers, as its start did: never
+	 *  for an episode its session could not verify. */
 	mirror: boolean;
 	/** The show's episode count, and whether it finished airing: what
 	 *  completion is judged against. */
@@ -128,11 +129,18 @@ export interface PlayingFile {
 	 *  ($lib/play/guess-hold). Its plays write the trackers then, and so
 	 *  does finishing its file. */
 	guessSettled: boolean;
+	/** Whether the session's episode is one it could not verify (its
+	 *  `episode_unverified`): a row past Kitsu's count that may be an
+	 *  extra the provider appended. Finishing its file writes no tracker,
+	 *  as its play wrote none. */
+	unverified: boolean;
 }
 
 /** What finishing `file` tells the backend and the trackers, built as
  *  a switch builds its play's request; `null` for a file of one
- *  episode, or before the show's detail is read. */
+ *  episode, or before the show's detail is read. The trackers are told
+ *  when the session's plays write them, and its episode is one it could
+ *  verify. */
 export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 	const title = file.show?.canonical_title;
 	if (file.covers === null || file.covers <= file.episode || !file.show || !title) return null;
@@ -153,7 +161,7 @@ export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 		showId: file.showId,
 		episode: file.episode,
 		covers: file.covers,
-		mirror: file.as.mirrors && (!file.fromGuess || file.guessSettled),
+		mirror: file.as.mirrors && !file.unverified && (!file.fromGuess || file.guessSettled),
 		seriesTotal: file.show.episode_count ?? null,
 		seriesFinished: file.show.status === 'finished'
 	};

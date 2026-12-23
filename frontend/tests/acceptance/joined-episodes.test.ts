@@ -113,6 +113,8 @@ import { __resetGuessSettlesForTests, noteGuessSettle } from '../../src/lib/play
 import { accountStore } from '../../src/lib/account/store.svelte';
 import type { GuessSettle } from '../../src/lib/api';
 import type { ListEntry } from '../../src/lib/account/types';
+import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
+import { __resetFileEndsForTests } from '../../src/lib/play/settled-finish';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -326,15 +328,19 @@ describe('the player across a file that holds two episodes', () => {
 			started = true,
 			oneCard = false,
 			extras = [] as string[],
-			guessRow = null as string | null
+			guessRow = null as string | null,
+			unverified = false,
+			autoPlay = true,
+			finishedHeld = null as Promise<void> | null
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
+		const marked: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
 			stepsRoute(on, asked),
 			http.get(`${API_BASE}/api/settings`, () =>
-				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
+				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: autoPlay })
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 				detail
@@ -380,9 +386,14 @@ describe('the player across a file that holds two episodes', () => {
 				`${API_BASE}/api/watch-order/:id/up-next`,
 				() => new HttpResponse(null, { status: 503 })
 			),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+				marked.push((await request.json()) as Record<string, unknown>);
+				return new HttpResponse(null, { status: 204 });
+			}),
 			http.post(`${API_BASE}/api/play/finished`, async ({ request }) => {
 				finished.push((await request.json()) as Record<string, unknown>);
+				// A finish whose answer the case holds on its way.
+				if (finishedHeld) await finishedHeld;
 				return HttpResponse.json<PlayFinished>({ marked: 2 });
 			}),
 			http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
@@ -400,6 +411,9 @@ describe('the player across a file that holds two episodes', () => {
 		if (split !== null) query.split = String(split);
 		// A guessed Continue card's session, as Home opens it.
 		if (guessRow !== null) Object.assign(query, { guess: '1', row: guessRow });
+		// A session whose episode it could not verify, as the page opening
+		// the player carries it ($lib/play/play-url).
+		if (unverified) query.unverified = '1';
 		// The copy the session says served, as the page opening the
 		// player carries it ($lib/play/play-url).
 		if (copy !== null) query.copy = copy;
@@ -420,7 +434,7 @@ describe('the player across a file that holds two episodes', () => {
 		// Not started: the start veil stays up.
 		if (started) video.dispatchEvent(new Event('playing'));
 		await until(() => asked.some((a) => a.playing === episode), 'where the episode playing goes');
-		return { video, finished, asked };
+		return { video, finished, asked, marked };
 	}
 
 	async function playToEnd(video: HTMLVideoElement) {
@@ -445,55 +459,75 @@ describe('the player across a file that holds two episodes', () => {
 		expect(readPosition(KITSU_ID, 2)).toBeNull();
 	});
 
+	/** Connects AniList, and answers the progress writes it is sent. */
+	function trackerWrites() {
+		const writes: { provider: string; body: Record<string, unknown> }[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/account/update/:provider`, async ({ request, params }) => {
+				writes.push({
+					provider: String(params.provider),
+					body: (await request.json()) as Record<string, unknown>
+				});
+				return HttpResponse.json<ListEntry | null>(null);
+			})
+		);
+		accountStore.setConnected('anilist', {
+			access_token: 'anilist-bearer',
+			refresh_token: null,
+			expires_at_epoch_s: 4_000_000_000,
+			user_id: 'user-1',
+			username: 'tester',
+			avatar_url: null
+		});
+		return writes;
+	}
+
+	/** Opens episode 1 of the file in a session (a guessed card's, with
+	 *  `guessRow`, whose play answered `settle`), plays it to its end,
+	 *  and answers what the trackers were told. */
+	async function finishTold({
+		guessRow = null as string | null,
+		settle = null as GuessSettle | null,
+		unverified = false
+	} = {}) {
+		const writes = trackerWrites();
+		// The settle the play that opened the session answered, as the
+		// renderer notes it ($lib/play/guess-session).
+		if (settle) noteGuessSettle({ session_id: 'session-1', guess_settle: settle });
+		// The finished file's answer sent back to the page: a tracker
+		// write, if any, follows it.
+		let answered = false;
+		const onAnswered = ({ request }: { request: Request }) => {
+			if (new URL(request.url).pathname.endsWith('/api/play/finished')) answered = true;
+		};
+		server.events.on('response:mocked', onAnswered);
+		try {
+			const { video, finished } = await openEpisodeOne(2, { guessRow, unverified });
+			await playToEnd(video);
+			await until(() => answered, 'the finished file answered');
+			expect(finished[0]).toMatchObject({ episode: '1', covers: 2 });
+			if (guessRow !== null) expect(finished[0]).toMatchObject({ guess_row: guessRow });
+		} finally {
+			server.events.removeListener('response:mocked', onAnswered);
+		}
+		return writes;
+	}
+
+	/** Longer than a write takes once the finished file answered (the
+	 *  cases that see one), so a write that would follow is seen. */
+	const writeWindow = () => new Promise((r) => setTimeout(r, 300));
+
 	describe("with the switch on, a guessed card's session finishing the file", () => {
 		const ROW = 'listing:gintama-1';
 
-		/** Opens episode 1 of the file in a guessed card's session whose
-		 *  play answered `settle`, plays it to its end, and answers what
-		 *  the trackers were told. */
-		async function finishGuessed(settle: GuessSettle | null) {
-			const writes: { provider: string; body: Record<string, unknown> }[] = [];
-			server.use(
-				http.post(`${API_BASE}/api/account/update/:provider`, async ({ request, params }) => {
-					writes.push({
-						provider: String(params.provider),
-						body: (await request.json()) as Record<string, unknown>
-					});
-					return HttpResponse.json<ListEntry | null>(null);
-				})
-			);
-			accountStore.setConnected('anilist', {
-				access_token: 'anilist-bearer',
-				refresh_token: null,
-				expires_at_epoch_s: 4_000_000_000,
-				user_id: 'user-1',
-				username: 'tester',
-				avatar_url: null
-			});
-			// The settle the play that opened the session answered, as the
-			// renderer notes it ($lib/play/guess-session).
-			if (settle) noteGuessSettle({ session_id: 'session-1', guess_settle: settle });
-			// The finished file's answer sent back to the page: a tracker
-			// write, if any, follows it.
-			let answered = false;
-			const onAnswered = ({ request }: { request: Request }) => {
-				if (new URL(request.url).pathname.endsWith('/api/play/finished')) answered = true;
-			};
-			server.events.on('response:mocked', onAnswered);
-			try {
-				const { video, finished } = await openEpisodeOne(2, { guessRow: ROW });
-				await playToEnd(video);
-				await until(() => answered, 'the finished file answered');
-				expect(finished[0]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
-			} finally {
-				server.events.removeListener('response:mocked', onAnswered);
-			}
-			return writes;
-		}
+		/** Finishes the file in a guessed card's session whose play
+		 *  answered `settle`. */
+		const finishGuessed = (settle: GuessSettle | null) => finishTold({ guessRow: ROW, settle });
 
 		afterEach(() => {
 			accountStore.setDisconnected('anilist');
 			__resetGuessSettlesForTests();
+			__resetFileEndsForTests();
 		});
 
 		it('tells the trackers the last episode the file holds once its guess settled', async () => {
@@ -507,9 +541,174 @@ describe('the player across a file that holds two episodes', () => {
 
 		it('tells the trackers nothing while its guess is unsettled', async () => {
 			const writes = await finishGuessed({ state: 'ask' });
-			// Longer than a settled guess's write takes once the answer is
-			// back (the case above), so a write that would follow is seen.
-			await new Promise((r) => setTimeout(r, 300));
+			await writeWindow();
+			expect(writes).toEqual([]);
+		});
+
+		describe('a guess that settles only after the file ended, auto-play staying on it', () => {
+			const TICKET = 7;
+
+			/** Opens episode 1 of the file in a guessed card's session whose
+			 *  guess is still settling, with auto-play off, and plays it to
+			 *  its end. The settle's read ends, landed, once the case calls
+			 *  `settle`; the finished file answers once it calls `answer`,
+			 *  or at once without `held`. */
+			async function endBeforeSettle({ held = false } = {}) {
+				const writes = trackerWrites();
+				let land!: () => void;
+				const read = new Promise<boolean>((r) => (land = () => r(true)));
+				let answer: () => void = () => {};
+				const finishedHeld = held ? new Promise<void>((r) => (answer = r)) : null;
+				server.use(
+					http.post(`${API_BASE}/api/refills/wait`, async () =>
+						HttpResponse.json<RefillEnded[]>([{ ticket: TICKET, landed: await read }])
+					),
+					http.post(
+						`${API_BASE}/api/refills/release`,
+						() => new HttpResponse(null, { status: 204 })
+					),
+					// What is known once the read landed settles the guess.
+					http.post(`${API_BASE}/api/play/guess-settle`, () =>
+						HttpResponse.json<GuessSettle>({ state: 'settled' })
+					)
+				);
+				noteGuessSettle({
+					session_id: 'session-1',
+					guess_settle: { state: 'settling', ticket: TICKET }
+				});
+				const opened = await openEpisodeOne(2, { guessRow: ROW, autoPlay: false, finishedHeld });
+				await playToEnd(opened.video);
+				await until(() => opened.finished.length > 0, 'the finished file asked');
+				return { ...opened, writes, settle: land, answer };
+			}
+
+			it("tells the trackers the file's last episode, not the first it started on", async () => {
+				const { writes, finished, marked, settle } = await endBeforeSettle();
+				// Unsettled as the file ended: its finish told the trackers
+				// nothing.
+				await writeWindow();
+				expect(writes).toEqual([]);
+				settle();
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				// The file's end is recorded again as the settled session's,
+				// and its first episode is not recorded over it.
+				expect(finished).toHaveLength(2);
+				// As the show, with its Kitsu id on the card's row, as the
+				// settle's record of the play would have been.
+				expect(finished[1]).toMatchObject({
+					episode: '1',
+					guess_row: ROW,
+					kitsu_id: KITSU_ID,
+					covers: 2
+				});
+				expect(marked).toEqual([]);
+			});
+
+			it("tells the trackers the file's last episode when the settle lands while the end's answer is on its way", async () => {
+				const { writes, marked, settle, answer } = await endBeforeSettle({ held: true });
+				try {
+					settle();
+					// The settle's record waits for the end's answer.
+					await writeWindow();
+					expect(writes).toEqual([]);
+					expect(marked).toEqual([]);
+				} finally {
+					answer();
+				}
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				expect(marked).toEqual([]);
+			});
+
+			it("tells the trackers the file's last episode in a player opened on the session again before the end answered", async () => {
+				const { writes, finished, marked, settle, answer } = await endBeforeSettle({ held: true });
+				try {
+					settle();
+					await writeWindow();
+					// The viewer leaves the player and comes back to the session
+					// while the end's answer is still on its way.
+					if (app) unmount(app);
+					app = mount(PlayPage, { target });
+					await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
+					await writeWindow();
+					expect(writes).toEqual([]);
+				} finally {
+					answer();
+				}
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				expect(finished).toHaveLength(2);
+				expect(finished[1]).toMatchObject({ guess_row: ROW, kitsu_id: KITSU_ID, covers: 2 });
+				expect(marked).toEqual([]);
+			});
+
+			it("records nothing once the player is left while the end's answer is on its way, and the file's last episode once it opens on the session again", async () => {
+				const { writes, finished, marked, settle, answer } = await endBeforeSettle({ held: true });
+				try {
+					settle();
+					await writeWindow();
+				} finally {
+					// The viewer leaves the player, and the end answers after.
+					if (app) unmount(app);
+					app = null;
+					answer();
+				}
+				await writeWindow();
+				expect(finished).toHaveLength(1);
+				expect(writes).toEqual([]);
+				expect(marked).toEqual([]);
+				// The settle's record is still due: the player opened on the
+				// session again makes it, once what is known still settles
+				// the guess.
+				app = mount(PlayPage, { target });
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				expect(finished).toHaveLength(2);
+				// As the show, with its Kitsu id on the card's row, as the
+				// settle's record of the play would have been.
+				expect(finished[1]).toMatchObject({
+					episode: '1',
+					guess_row: ROW,
+					kitsu_id: KITSU_ID,
+					covers: 2
+				});
+				expect(marked).toEqual([]);
+			});
+		});
+	});
+
+	describe('with the switch on, finishing the file of an episode its session could not verify', () => {
+		afterEach(() => {
+			accountStore.setDisconnected('anilist');
+			__resetGuessSettlesForTests();
+		});
+
+		it('tells the trackers the last episode the file holds when the episode is verified', async () => {
+			const writes = await finishTold();
+			await until(() => writes.length > 0, 'the tracker written');
+			expect(writes[0]).toMatchObject({ body: { kitsu_id: KITSU_ID, progress: 2 } });
+		});
+
+		it('tells the trackers nothing in a session no guess opened', async () => {
+			// A row past Kitsu's count that may be an extra the provider
+			// appended: the play's own record wrote no tracker for it.
+			const writes = await finishTold({ unverified: true });
+			await writeWindow();
+			expect(writes).toEqual([]);
+		});
+
+		it("tells the trackers nothing in a guessed card's session whose guess settled", async () => {
+			const writes = await finishTold({
+				guessRow: 'listing:gintama-1',
+				settle: { state: 'settled' },
+				unverified: true
+			});
+			await writeWindow();
 			expect(writes).toEqual([]);
 		});
 	});

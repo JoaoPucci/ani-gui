@@ -57,6 +57,9 @@ export function buildPlayQuery(
 	// The dub self-check may check the play: the player asks what it
 	// found ($lib/play/dub-slip).
 	if (session.dub_check === true) parts.push('dubcheck=1');
+	// An episode the session could not verify: finishing its file writes
+	// no tracker, as its play wrote none ($lib/play/finished-file).
+	if (session.episode_unverified === true) parts.push('unverified=1');
 	// Asked with subtitles in place of the show's audio: a reload of the
 	// episode asks for them again.
 	if (opts.subbed === true) parts.push('audio=sub');
@@ -86,6 +89,13 @@ export function choiceAskedOf(params: URLSearchParams): string | null | undefine
  *  play's query): the player then asks what it found. */
 export function dubCheckOf(params: URLSearchParams): boolean {
 	return params.get('dubcheck') === '1';
+}
+
+/** Whether the session's episode is one it could not verify
+ *  (`unverified=1` in the play's query): a row past Kitsu's count that
+ *  may be an extra the provider appended, which writes no tracker. */
+export function unverifiedOf(params: URLSearchParams): boolean {
+	return params.get('unverified') === '1';
 }
 
 /** Whether the play was asked with subtitles in place of the show's
