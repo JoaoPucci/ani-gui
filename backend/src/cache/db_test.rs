@@ -879,11 +879,15 @@ fn a_cache_where_the_log_cannot_keep_its_index_opens_in_the_rollback_journal() {
 /// A cache an earlier launch left in the log, opened where the index
 /// cannot be kept (the same file on another mount), opens in the
 /// rollback journal with its rows.
+///
+/// The file is carried to a directory of its own, as to another mount:
+/// where it was made, an index file a scanner still holds open after
+/// the pool closes could not give way to the directory.
 #[test]
 fn a_cache_left_in_the_log_opens_where_the_index_cannot_be_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("metadata.db");
-    let pool = open_pool(&path).expect("a fresh cache opens");
+    let made = dir.path().join("metadata.db");
+    let pool = open_pool(&made).expect("a fresh cache opens");
     assert_eq!(journal_mode(&pool), "wal");
     meta_cache_put(
         &pool,
@@ -893,6 +897,9 @@ fn a_cache_left_in_the_log_opens_where_the_index_cannot_be_kept() {
     )
     .unwrap();
     drop(pool);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let path = elsewhere.path().join("metadata.db");
+    std::fs::copy(&made, &path).expect("the cache carried over");
     index_refused(&path);
     let pool = open_pool(&path).expect("the cache opens again");
     assert_eq!(journal_mode(&pool), "delete");
