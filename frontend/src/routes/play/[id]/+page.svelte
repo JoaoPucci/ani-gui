@@ -170,7 +170,7 @@
 		forgetHeld,
 		type PlayingFile
 	} from '$lib/play/finished-file';
-	import { fileEndOf, noteFileEnd, recordSettled } from '$lib/play/settled-finish';
+	import { fileEndOf, noteFileEnd, settledRecordOf } from '$lib/play/settled-finish';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
@@ -492,18 +492,20 @@
 			unverified
 		});
 		if (!play) return false;
-		void recordSettled(fileEndOf(sessionId), {
-			record: () => recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers }),
-			finishAgain: () => {
-				const file = finishedFileOf(
-					playingFile(episodeNum, coversTo, true, unverified || unverifiedOf(page.url.searchParams))
-				);
-				// The places in the episodes it holds were forgotten as it
-				// ended: one rewound into since is the viewer's.
-				if (file)
-					return finishFile(file, { finished: playFinished, syncTrackers: syncWatchedToTrackers });
-			}
-		});
+		const late = settledRecordOf(fileEndOf(sessionId));
+		// The end's answer is on its way: tried again once it is told.
+		if (late === 'wait') return false;
+		if (late === 'play') {
+			void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers });
+			return true;
+		}
+		const file = finishedFileOf(
+			playingFile(episodeNum, coversTo, true, unverified || unverifiedOf(page.url.searchParams))
+		);
+		// The places in the episodes it holds were forgotten as it ended:
+		// one rewound into since is the viewer's.
+		if (file)
+			void finishFile(file, { finished: playFinished, syncTrackers: syncWatchedToTrackers });
 		return true;
 	});
 	$effect(() => {
@@ -2370,7 +2372,8 @@
 			// Nothing to tell the backend before the show's detail is read;
 			// the places in the episodes the file holds are forgotten still.
 			if (file) {
-				// Kept by the session, for a settle that lands after
+				// Kept by the session, for a settle that lands after: one
+				// waiting on its answer is tried again once it answers
 				// ($lib/play/settled-finish).
 				noteFileEnd(
 					sessionId,
@@ -2378,7 +2381,8 @@
 						finished: playFinished,
 						syncTrackers: syncWatchedToTrackers,
 						forget
-					})
+					}),
+					() => settledRecord.retry()
 				);
 			} else forgetHeld(id, episode, covers, forget);
 		};
