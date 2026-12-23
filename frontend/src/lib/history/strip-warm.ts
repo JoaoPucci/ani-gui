@@ -9,8 +9,13 @@
 // whole strip together; a card that asks later finds its answer kept,
 // or shares the lookup still out. A card whose show's warm is still out
 // waits for it ($lib/history/cap-timers).
+//
+// A row that recorded no Kitsu id is matched by title, a few seconds
+// into the visit. Once every row's match has landed, Home hands the
+// backend the shows those rows matched in a second warm
+// ({@link warmTitleMatched}).
 
-import type { HistoryEntry } from '$lib/api';
+import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 
 /** The most ids one warm carries: one page of AniList's batch. */
 export const STRIP_WARM_MAX = 50;
@@ -28,6 +33,19 @@ export function stripWarmIds(history: HistoryEntry[]): string[] {
 	}
 	return ids;
 }
+
+/** The rows' matches, by row id, as Home's load has them: a match, or
+ *  null for a row that matched nothing. */
+export type RowMatches = Readonly<Record<string, Pick<KitsuAnimeRef, 'id'> | null | undefined>>;
+
+/** The Kitsu ids the rows matched by title (`matches`), the rows that
+ *  recorded none, in strip order, each once, leaving out the ids a warm
+ *  already carried (`carried`), at most {@link STRIP_WARM_MAX}. */
+export const titleWarmIds: (
+	history: HistoryEntry[],
+	matches: RowMatches,
+	carried: ReadonlySet<string>
+) => string[] = () => [];
 
 export interface StripWarmDeps {
 	/** The backend's warm (`continueWarm` in `$lib/api`). */
@@ -64,6 +82,16 @@ export function warmContinueStrip(
 	);
 	return { ids: new Set(ids), settled };
 }
+
+/** Ask the backend once more, for the shows the rows matched by title
+ *  ({@link titleWarmIds}), as {@link warmContinueStrip} asks for the
+ *  recorded ones. Null when there are none. */
+export const warmTitleMatched: (
+	history: HistoryEntry[],
+	matches: RowMatches,
+	carried: ReadonlySet<string>,
+	deps: StripWarmDeps
+) => WarmInFlight | null = () => null;
 
 /** The warms Home has sent this visit, for a card to ask whether one
  *  is still out for its show. */

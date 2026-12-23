@@ -89,6 +89,11 @@ export interface ContinueWatchingLoaderDeps {
 	 *  is known and its probe queued, before the probe is sent, which
 	 *  may be a while behind the probes ahead of it. */
 	onRowWaiting?: (entryId: string) => void;
+	/** Fired once every row's match has landed, matched or not, with
+	 *  the matches by row id: before the rows' checks have all landed.
+	 *  Not fired for an empty history, nor once the load's signal has
+	 *  aborted. A handler that throws is logged, and the load goes on. */
+	onMatchesSettled?: (matches: Readonly<Record<string, KitsuAnimeRef | null>>) => void;
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
 	/** Fired for a row whose probe threw before its check was said to
