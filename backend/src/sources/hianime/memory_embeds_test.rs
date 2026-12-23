@@ -420,3 +420,80 @@ async fn a_refused_ask_tells_hianimes_health_nothing() {
         before
     );
 }
+
+/// The uncensored copy's id of the film's one episode.
+const UNCENSORED_ID: u64 = 7012;
+
+/// The uncensored copy's row: a page in a site's own numbering.
+fn uncensored_row() -> String {
+    page_on(0, "stream/s-2/145162/sub")
+}
+
+/// Keep hianime's listing of the film in two copies, standard then
+/// uncensored, with the rows of `read`: each an episode id and its
+/// rows.
+async fn two_copies_kept(state: &Arc<AppState>, read: Vec<(u64, Vec<ServerEmbed>)>) {
+    use crate::commands::play_native_versions::VersionKind;
+    let standard = listing();
+    let uncensored = vec![EpisodeRef {
+        id: UNCENSORED_ID,
+        ..listing()[0].clone()
+    }];
+    let picked = Picked {
+        provider: ProviderId::Hianime,
+        copies: vec![
+            CopyRead {
+                kind: Some(VersionKind::Standard),
+                key: format!("hianime:{SLUG}"),
+                title: TITLE,
+                episodes: &standard,
+                unread_past: None,
+            },
+            CopyRead {
+                kind: Some(VersionKind::Uncensored),
+                key: format!("hianime:{SLUG}-uncensored"),
+                title: TITLE,
+                episodes: &uncensored,
+                unread_past: None,
+            },
+        ],
+        unread_past: None,
+        rows: read,
+    };
+    memory::learn(&state.cache_pool, on_in(state).await, KITSU, &picked, None);
+}
+
+/// A show in two copies names the pages every copy's rows embed for
+/// the episode: the uncensored copy's own row stands beside the
+/// standard copy's pages by number.
+#[tokio::test]
+async fn every_copy_that_lists_the_episode_names_its_pages() {
+    let table = site(true.into(), true);
+    let state = state(&table);
+    two_copies_kept(
+        &state,
+        vec![
+            (EPISODE_ID, rows()),
+            (
+                UNCENSORED_ID,
+                vec![server("sub", "HD-1", &uncensored_row())],
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(
+        embeds(&state, SiteAccess::Closed, 1).await,
+        Some(vec![hd_1(), backup(), uncensored_row()])
+    );
+}
+
+/// A copy whose rows are not kept, with the site closed, leaves what
+/// the copies name unknown: nothing is named, and the yes stands.
+#[tokio::test]
+async fn a_copy_whose_rows_are_unknown_names_nothing() {
+    let table = site(true.into(), true);
+    let state = state(&table);
+    two_copies_kept(&state, vec![(EPISODE_ID, rows())]).await;
+    assert_eq!(embeds(&state, SiteAccess::Closed, 1).await, None);
+    assert_eq!(table.asked(), []);
+}
