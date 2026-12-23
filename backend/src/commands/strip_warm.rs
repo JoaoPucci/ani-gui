@@ -33,6 +33,8 @@
 //! detail never looks for one. A
 //! warm whose caller has gone is dropped with it.
 
+use std::sync::Arc;
+
 use crate::app::AppState;
 use crate::cache::meta_cache_get;
 
@@ -51,7 +53,11 @@ pub(crate) fn fill_lane(state: &AppState, anilist_base: Option<&str>) -> String 
 /// Warm the stills and banners of the strip's shows `kitsu_ids`, and
 /// with the video sources on their grouping reads: at most
 /// [`MAX_SHOWS`], each once, ids that are not Kitsu ids left out.
-pub(crate) async fn warm_strip(state: &AppState, kitsu_ids: &[String], anilist_base: Option<&str>) {
+pub(crate) async fn warm_strip(
+    state: &Arc<AppState>,
+    kitsu_ids: &[String],
+    anilist_base: Option<&str>,
+) {
     let mut ids: Vec<&str> = Vec::new();
     for raw in kitsu_ids {
         if let Ok(id) = crate::kitsu_id::require(raw) {

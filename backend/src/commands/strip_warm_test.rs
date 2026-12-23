@@ -64,7 +64,7 @@ fn kitsu_answer(request: &wiremock::Request, covered: &[u32]) -> wiremock::Respo
     }
 }
 
-fn state_with_kitsu_at(uri: &str) -> crate::scratch::Scratch<AppState> {
+fn state_with_kitsu_at(uri: &str) -> crate::scratch::Scratch<std::sync::Arc<AppState>> {
     let dirs = crate::scratch::dir();
     let state = AppState {
         secret: crate::proxy::AppSecret::random(),
@@ -88,7 +88,7 @@ fn state_with_kitsu_at(uri: &str) -> crate::scratch::Scratch<AppState> {
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     };
-    dirs.hold(state)
+    dirs.hold(std::sync::Arc::new(state))
 }
 
 /// Ten shows, Kitsu ids 801..=810, MAL ids 1..=10.
