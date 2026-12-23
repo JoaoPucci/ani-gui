@@ -104,8 +104,9 @@ export function playArgsFor(input: {
 	/** The show a guessed card's session plays once another was picked
 	 *  for the card from it (`sessionShow` in `./session-show`). */
 	shownId?: string;
-	/** The captions choice remembered for the show (`storedCaption` in
-	 *  `$lib/play/caption-choice.ts`); left off when none is. */
+	/** The captions choice remembered for the show in the play's audio
+	 *  (`storedCaption` in `$lib/play/caption-choice.ts`); left off when
+	 *  none is. */
 	caption?: string;
 }): PlayArgs {
 	const args: PlayArgs = {

@@ -153,8 +153,9 @@ pub struct PlayArgs {
     /// play, which names [`Self::guess_row`], and for every other play.
     #[serde(default)]
     pub card_row: Option<String>,
-    /// The captions choice remembered for the show
-    /// (`$lib/play/caption-choice.ts`): a BCP 47 tag, or `off`. `None`
+    /// The captions choice remembered for the show in the play's audio
+    /// (`$lib/play/caption-choice.ts`): a BCP 47 tag, or `off` — which a
+    /// dub play names until the viewer turns captions on in one. `None`
     /// when none is.
     #[serde(default)]
     pub caption: Option<String>,
@@ -259,7 +260,7 @@ impl PlayArgs {
         }
     }
 
-    /// Whether the show's remembered captions choice is Off.
+    /// Whether the captions choice the play names is Off.
     #[must_use]
     pub fn captions_off(&self) -> bool {
         self.caption.as_deref() == Some("off")

@@ -1349,7 +1349,7 @@
 			show: d,
 			kitsuId: d.id,
 			version,
-			caption: storedCaption(d.id)
+			caption: storedCaption(d.id, mode)
 		});
 		return warmResumeEpisode({ showId, episode: ep, mode, version }, args, playStream);
 	}
@@ -1826,7 +1826,7 @@
 				kitsuId: id,
 				prefetch: true,
 				version,
-				caption: storedCaption(id)
+				caption: storedCaption(id, mode)
 			});
 			const warmedVisit = visit;
 			const warm = getOrFire(
@@ -2150,7 +2150,7 @@
 			show,
 			kitsuId: owner.showId,
 			version,
-			caption: storedCaption(owner.showId)
+			caption: storedCaption(owner.showId, mode)
 		});
 		// The episode is marked started as it is chosen; its watch is
 		// recorded only once the player opened on it.
@@ -2450,7 +2450,8 @@
 	// click ($lib/download/build-args `withPageChoice`).
 	let builtDownloadArgs = $state<DownloadArgs | null>(null);
 	const downloadArgs = $derived(
-		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+		builtDownloadArgs &&
+			withPageChoice(builtDownloadArgs, audio, downloadQuality(config), storedCaption(id, audio))
 	);
 	/** What Start download waits for ($lib/download/start-wait): the
 	 *  listing is the check of the show's episodes the dialog waits on. */
@@ -2498,7 +2499,7 @@
 			quality: downloadQuality(config),
 			kitsuId: id,
 			version: versionChoice,
-			caption: storedCaption(id)
+			caption: storedCaption(id, audio)
 		});
 		downloadModalOpen = true;
 	}

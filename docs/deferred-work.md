@@ -670,8 +670,9 @@ starting it, and delete it when you find it done.
   decide from that.
 - **The starting captions on a playlist-only stream.** The app
   applies a session's starting captions — the language last picked on
-  the show (Off included), else the app's language — only where the
-  session lists sidecar subtitle tracks. A stream whose subtitles
+  the show in the audio playing (Off included, and Off for a dub play
+  no captions were turned on in), else the app's language — only where
+  the session lists sidecar subtitle tracks. A stream whose subtitles
   exist only inside its own playlist never gets one, whichever player
   controls are on: hls.js's own choice plays, a language or Off
   picked in the app's captions menu is remembered but not applied on

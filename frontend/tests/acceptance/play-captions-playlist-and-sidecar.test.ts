@@ -377,7 +377,7 @@ describe("with the browser's own controls", () => {
 		await settles();
 		expect(showing(video)).toEqual(['sidecar Français']);
 		expect(engine().subtitleTrack).toBe(-1);
-		expect(storedCaption(KITSU_ID)).toBe('fr');
+		expect(storedCaption(KITSU_ID, 'sub')).toBe('fr');
 	});
 
 	it("does not take hls.js's own switch for the viewer's pick", async () => {
@@ -389,6 +389,6 @@ describe("with the browser's own controls", () => {
 		engine().groupArrives();
 		await settles();
 		expect(showing(video)).toEqual(['sidecar English']);
-		expect(storedCaption(KITSU_ID)).toBeUndefined();
+		expect(storedCaption(KITSU_ID, 'sub')).toBeUndefined();
 	});
 });

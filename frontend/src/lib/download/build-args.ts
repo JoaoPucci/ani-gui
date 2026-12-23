@@ -26,8 +26,9 @@ export interface BuildDownloadArgsInput {
 	/** The version remembered for the show; a range download starts
 	 *  from it and keeps to it. Omitted when none is. */
 	version?: VersionKind;
-	/** The captions choice remembered for the show (`storedCaption`
-	 *  in `$lib/play/caption-choice.ts`); omitted when none is. */
+	/** The captions choice remembered for the show in `mode`
+	 *  (`storedCaption` in `$lib/play/caption-choice.ts`); omitted when
+	 *  none is. */
 	caption?: string;
 }
 
@@ -47,15 +48,19 @@ export function buildDownloadArgs(input: BuildDownloadArgsInput): DownloadArgs {
 	};
 }
 
-/** `args` with the audio and quality the page reads now: the same
- *  object when they are the ones it holds, so a dialog handed it is told
- *  of nothing new. The dialogs of the show page and the player follow
+/** `args` with the audio and quality the page reads now, and the
+ *  captions choice remembered for a play in that audio: the same object
+ *  when they are the ones it holds, so a dialog handed it is told of
+ *  nothing new. The dialogs of the show page and the player follow
  *  their page this way while they are open, so one opened before the
  *  Settings land starts what they name. */
 export function withPageChoice(
 	args: DownloadArgs,
 	mode: 'sub' | 'dub',
-	quality: string
+	quality: string,
+	caption: string | undefined
 ): DownloadArgs {
-	return args.mode === mode && args.quality === quality ? args : { ...args, mode, quality };
+	return args.mode === mode && args.quality === quality && args.caption === caption
+		? args
+		: { ...args, mode, quality, caption };
 }

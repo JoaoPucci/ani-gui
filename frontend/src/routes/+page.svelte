@@ -1580,7 +1580,7 @@
 			// The version remembered for the show, as its detail page
 			// would play it, and the captions choice it starts on.
 			version: storedChoice(a.match.id),
-			caption: storedCaption(a.match.id),
+			caption: storedCaption(a.match.id, a.mode),
 			// A guess names its card's row, and the session answers whether
 			// the play landed on that row's own listing.
 			guessRow: a.row,

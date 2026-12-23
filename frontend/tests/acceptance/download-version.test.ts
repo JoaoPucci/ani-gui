@@ -40,6 +40,7 @@ import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests, type VersionInfo } from '../../src/lib/api';
 import { applyChoice } from '../../src/lib/versions/version-choice';
 import { rememberCaption } from '../../src/lib/play/caption-choice';
+import { rememberAudio } from '../../src/lib/play/audio-choice';
 import { downloadStore } from '../../src/lib/download/store.svelte';
 
 import type {
@@ -620,7 +621,7 @@ describe('play route — a download names the remembered version', () => {
 // subtitle files could leave out the language the viewer picked.
 describe("a download names the show's remembered captions choice", () => {
 	it('names it from the detail page', async () => {
-		rememberCaption(KITSU_ID, 'vi');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
 		await openDetailDownload();
 		dialogButton(m.download_mode_all())!.click();
 		flushSync();
@@ -630,7 +631,7 @@ describe("a download names the show's remembered captions choice", () => {
 	});
 
 	it('names it from the play page', async () => {
-		rememberCaption(KITSU_ID, 'vi');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
 		await openPlayDownload();
 		dialogButton(m.download_mode_this_episode())!.click();
 		flushSync();
@@ -646,5 +647,33 @@ describe("a download names the show's remembered captions choice", () => {
 
 		const dl = await confirmDownload();
 		expect(dl.searchParams.has('caption')).toBe(false);
+	});
+});
+
+// A dub play starts with captions off unless the viewer turned them on
+// in a dub play of the show; a dub download names the same choice.
+describe('a dub download names the captions choice of a dub play', () => {
+	it('names Off from the detail page, whatever the sub plays picked', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
+		await openDetailDownload();
+		dialogButton(m.download_mode_all())!.click();
+		flushSync();
+
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('dub');
+		expect(dl.searchParams.get('caption')).toBe('off');
+	});
+
+	it('names the language turned on in a dub play, from the play page', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'dub', 'vi');
+		await openPlayDownload();
+		dialogButton(m.download_mode_this_episode())!.click();
+		flushSync();
+
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('dub');
+		expect(dl.searchParams.get('caption')).toBe('vi');
 	});
 });

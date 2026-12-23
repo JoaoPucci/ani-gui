@@ -34,8 +34,8 @@ export function handoffArgs(input: {
 	detail: KitsuAnimeRef | null;
 	/** The version the embedded play names for the show. */
 	version?: VersionKind;
-	/** The captions choice remembered for the show, which the external
-	 *  player starts on as the embedded one does. */
+	/** The captions choice remembered for the show in the play's audio,
+	 *  which the external player starts on as the embedded one does. */
 	caption?: string;
 }): PlayArgs {
 	return buildPlayArgs({

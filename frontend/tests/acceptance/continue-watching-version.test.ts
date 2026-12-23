@@ -32,6 +32,9 @@ import HomePage from '../../src/routes/+page.svelte';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { applyChoice } from '../../src/lib/versions/version-choice';
+import { rememberAudio } from '../../src/lib/play/audio-choice';
+import { rememberCaption } from '../../src/lib/play/caption-choice';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 
 import type { CreateSessionResponse, KitsuAnimeRef } from '../../src/lib/api';
 import { sessionAnswer, wire } from '../answers';
@@ -68,6 +71,9 @@ beforeEach(() => {
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
 	);
 	FakeEventSource.instances.length = 0;
+	// A play the case before settled stays in the session cache, and a
+	// card asking for the same key would reuse it.
+	__resetPlayCacheForTests();
 	window.localStorage.clear();
 	g.EventSource = FakeEventSource;
 	target = document.createElement('div');
@@ -205,5 +211,30 @@ describe('a Continue card and the versions of its show, with the video sources s
 		expect((await clickCard()).searchParams.get('version')).toBe('uncensored');
 		await until(() => watched.length > 0, 'the Continue Watching stamp');
 		expect(watched[0].version).toBe('uncensored');
+	});
+});
+
+// A dub play starts with captions off unless the viewer turned them on
+// in a dub play of the show: a card that plays the show in dub names
+// that choice, which the backend orders the session's tracks by.
+describe('a Continue card and the captions of a dub play', () => {
+	it('names Off when nothing was picked in a dub play, whatever the sub plays picked', async () => {
+		rememberAudio('2', 'dub');
+		rememberCaption('2', 'sub', 'es-419');
+		useRecordedShow([]);
+		app = mount(HomePage, { target });
+
+		const play = await clickCard();
+		expect(play.searchParams.get('mode')).toBe('dub');
+		expect(play.searchParams.get('caption')).toBe('off');
+	});
+
+	it('names the language turned on in a dub play of the show', async () => {
+		rememberAudio('2', 'dub');
+		rememberCaption('2', 'dub', 'es-419');
+		useRecordedShow([]);
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.get('caption')).toBe('es-419');
 	});
 });

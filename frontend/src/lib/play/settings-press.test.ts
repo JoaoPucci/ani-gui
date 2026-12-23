@@ -192,4 +192,47 @@ describe('wait', () => {
 			expect(w.press.wait()).toBeNull();
 		}
 	});
+
+	// The player starts a session's captions by the audio it plays in,
+	// and can ask before the page has asked for its settings: such a
+	// wait ends when the read the page asks for later settles, and is
+	// bounded from when it began.
+	it('begun before the page asks for its settings, ends when that read settles (property)', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 0, max: WAIT_MS * 2 }),
+				fc.integer({ min: 1, max: WAIT_MS * 2 }),
+				fc.constantFrom('answers' as const, 'fails' as const),
+				async (askedAt, takes, how) => {
+					fc.pre(askedAt + takes !== WAIT_MS);
+					const press = createSettingsPress({
+						busy: () => false,
+						hold: () => {},
+						claim: () => () => true,
+						gaveUp: () => {}
+					});
+					let came: string | null = null;
+					void press.wait()?.then((c) => (came = c));
+					await vi.advanceTimersByTimeAsync(askedAt);
+					if (askedAt < WAIT_MS) {
+						press.follow(
+							new Promise((resolve, reject) =>
+								setTimeout(
+									() => (how === 'fails' ? reject(new Error('down')) : resolve(undefined)),
+									takes
+								)
+							)
+						);
+					}
+					const inTime = askedAt + takes < WAIT_MS;
+					const endsAt = inTime ? askedAt + takes : WAIT_MS;
+					await vi.advanceTimersByTimeAsync(Math.max(0, endsAt - askedAt - 1));
+					if (endsAt - askedAt > 1) expect(came).toBeNull();
+					await vi.advanceTimersByTimeAsync(WAIT_MS * 3);
+					expect(came).toBe(inTime ? 'in' : 'late');
+				}
+			),
+			{ numRuns: 60 }
+		);
+	});
 });

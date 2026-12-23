@@ -6,22 +6,23 @@
 //!
 //! The order is the one the built-in player starts by
 //! (`$lib/play/caption-start.ts`), so every player starts on the same
-//! track: the language last picked on the show, then the user's
-//! locale's language — each its own region first, then its script,
-//! then any — then the provider's default, then English, then
-//! everything else, a track whose language is unknown last; ties keep
-//! the listing's order. A provider lists its tracks in its own order
+//! track: the language last picked on the show in the play's audio,
+//! then the user's locale's language — each its own region first, then
+//! its script, then any — then the provider's default, then English,
+//! then everything else, a track whose language is unknown last; ties
+//! keep the listing's order. A provider lists its tracks in its own order
 //! (megaplay's is alphabetical by label), so a cut by listing order
 //! alone keeps whatever sorts first.
 
 use crate::scraper::provider::SubtitleTrack;
 
 /// What the viewer wants of a listing: the choice remembered for the
-/// show — a BCP 47 tag; `off` is a choice about showing, not about
-/// order, and is left out — and the UI locale.
+/// show in the play's audio — a BCP 47 tag; `off` is a choice about
+/// showing, not about order, and is left out — and the UI locale.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Wanted<'a> {
-    /// The language last picked on the show, if one was.
+    /// The language last picked on the show in the play's audio, if one
+    /// was.
     pub remembered: Option<&'a str>,
     /// The UI locale (a BCP 47 tag): the one the renderer runs in,
     /// or the app's setting when a request names none.

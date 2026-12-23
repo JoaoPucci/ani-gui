@@ -265,7 +265,7 @@ describe("a pick in the browser's own captions menu", () => {
 		const video = await mountAt('session-1', '1');
 		expect(showing(video)).toBe('English');
 		nativePick(video, 'Español');
-		await until(() => storedCaption(KITSU_ID) === 'es-419', 'the pick remembered');
+		await until(() => storedCaption(KITSU_ID, 'sub') === 'es-419', 'the pick remembered');
 		await nextEpisode(video, 'session-2', '2');
 		expect(showing(video)).toBe('Español');
 	});
@@ -274,7 +274,7 @@ describe("a pick in the browser's own captions menu", () => {
 		handlers();
 		const video = await mountAt('session-1', '1');
 		nativePick(video, 'off');
-		await until(() => storedCaption(KITSU_ID) === 'off', 'Off remembered');
+		await until(() => storedCaption(KITSU_ID, 'sub') === 'off', 'Off remembered');
 		await nextEpisode(video, 'session-2', '2');
 		expect(showing(video)).toBeNull();
 	});
@@ -286,7 +286,7 @@ describe("a pick in the browser's own captions menu", () => {
 		expect(showing(video)).toBe('Português');
 		video.textTracks.dispatchEvent(new Event('change'));
 		await new Promise((r) => setTimeout(r, 50));
-		expect(storedCaption(KITSU_ID)).toBeUndefined();
+		expect(storedCaption(KITSU_ID, 'sub')).toBeUndefined();
 	});
 });
 
@@ -299,6 +299,6 @@ describe("with the app's own controls on", () => {
 		const video = await mountAt('session-1', '1');
 		nativePick(video, 'Español');
 		await new Promise((r) => setTimeout(r, 50));
-		expect(storedCaption(KITSU_ID)).toBeUndefined();
+		expect(storedCaption(KITSU_ID, 'sub')).toBeUndefined();
 	});
 });
