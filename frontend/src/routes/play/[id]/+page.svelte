@@ -193,6 +193,7 @@
 	} from '$lib/play/fullscreen-idle';
 	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
 	import { fireWarm } from '$lib/play/play-cache-warm';
+	import { createVisits } from '$lib/play/warm-stand';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';
@@ -3522,9 +3523,15 @@
 	// admits and refuses them outright while its breaker is open.
 	// Widening the radius here changes how many are queued, not how
 	// many are in flight.
+	// Each visit to an episode, counted anew: the place the warms are
+	// asked from, so a warm that failed is asked again once the viewer
+	// moves, coming back included.
+	const episodeVisit = createVisits<number>();
 	$effect(() => {
 		// A captions pick names another choice: warm again for it.
 		void captionPicks;
+		// Read before anything returns, so every move is counted.
+		const stand = `episode-visit-${episodeVisit(episodeNum)}`;
 		if (!detail || !config || !episodes) return;
 		// Wait for the airing answer — warming on mount with airing
 		// still in flight would resolve greyed-out future episodes.
@@ -3571,14 +3578,14 @@
 				guessId: playingAs.guessId,
 				shownId: playingAs.shownId
 			});
-			// Asked from the episode on screen: a warm that failed is not
-			// walked again for a redraw of what this effect reads, only
-			// once the viewer moves or what the sources keep changes
-			// ($lib/play/play-cache).
+			// Asked from this visit to the episode on screen: a warm that
+			// failed is not walked again for a redraw of what this effect
+			// reads, only once the viewer moves or what the sources keep
+			// changes ($lib/play/play-cache-warm).
 			void fireWarm(
 				makeKey(id, targetEp, mode, version, args.guess_row, args.caption, args.card_row),
 				(emit, signal) => playStream(args, emit, signal),
-				`episode-${episodeNum}`
+				stand
 			)?.catch(() => {
 				/* click surfaces errors when it fires; abort on unmount
 				 *  rejects with "aborted" which we swallow */

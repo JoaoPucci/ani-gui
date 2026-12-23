@@ -1831,7 +1831,7 @@
 			});
 			const warmedVisit = visit;
 			// Asked from this visit: a warm that failed is not walked again
-			// for a redraw of what this effect reads ($lib/play/play-cache).
+			// for a redraw of what this effect reads ($lib/play/play-cache-warm).
 			const warm = fireWarm(
 				makeKey(id, ep, mode, version, undefined, args.caption),
 				(emit, signal) => playStream(args, emit, signal),
