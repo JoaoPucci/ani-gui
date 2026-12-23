@@ -71,4 +71,40 @@ describe('rememberPickMoved — a captions pick and the warms', () => {
 			)
 		);
 	});
+
+	// A dub play starts off when nothing was picked in a dub play of the
+	// show, so Off is what its warms were asked with: a first pick of
+	// Off in a dub play moves nothing, and a pick in one audio never
+	// moves what the other's warms were asked with.
+	it('moves the choice exactly when the pick differs from what its audio read', () => {
+		fc.assert(
+			fc.property(
+				fc.array(
+					fc.tuple(
+						fc.constantFrom('1', '2'),
+						fc.constantFrom<'sub' | 'dub'>('sub', 'dub'),
+						fc.constantFrom('en', 'vi', 'off')
+					),
+					{ maxLength: 30 }
+				),
+				(picks) => {
+					const storage = memory();
+					for (const [show, audio, choice] of picks) {
+						const other = audio === 'sub' ? 'dub' : 'sub';
+						const before = storedCaption(show, audio, storage);
+						const otherBefore = storedCaption(show, other, storage);
+						expect(rememberPickMoved(show, audio, choice, storage)).toBe(before !== choice);
+						expect(storedCaption(show, audio, storage)).toBe(choice);
+						expect(storedCaption(show, other, storage)).toBe(otherBefore);
+					}
+				}
+			)
+		);
+	});
+
+	it('moves nothing on a first pick of Off in a dub play', () => {
+		const storage = memory();
+		expect(rememberPickMoved('42', 'dub', 'off', storage)).toBe(false);
+		expect(rememberPickMoved('42', 'dub', 'en', storage)).toBe(true);
+	});
 });

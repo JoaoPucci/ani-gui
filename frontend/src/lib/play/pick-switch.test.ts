@@ -117,6 +117,26 @@ describe('switchToPick', () => {
 		}
 	});
 
+	it('asks for the captions remembered for a play of the pick in the audio it plays in (every case)', async () => {
+		for (const own of ['sub', 'dub', undefined] as const) {
+			for (const known of ['sub', 'dub', null] as const) {
+				const asked: [string, string][] = [];
+				const w = world({
+					storedAudio: () => own,
+					knownAudio: () => known,
+					choices: (showId, mode) => {
+						asked.push([showId, mode]);
+						return { caption: `${mode}-choice` };
+					}
+				});
+				await switchToPick(PICK, w.deps);
+				const mode = own ?? known ?? 'sub';
+				expect(asked).toEqual([[PICK.id, mode]]);
+				expect(w.requests[0].caption).toBe(`${mode}-choice`);
+			}
+		}
+	});
+
 	it('says a failed switch failed, plays the episode on again if it was playing, and leaves nothing carried', async () => {
 		const w = world({}, 'failed', true);
 		expect(await switchToPick(PICK, w.deps)).toBe('failed');

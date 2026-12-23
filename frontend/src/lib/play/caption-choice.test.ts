@@ -84,6 +84,89 @@ describe('the remembered captions choice', () => {
 	});
 });
 
+// A play in dub starts with captions off unless the viewer turned them
+// on in a dub play of the show; a play in sub keeps the show's choice.
+// A choice remembered before plays recorded their audio was kept with
+// no audio, and goes on applying to sub plays alone.
+describe('the remembered captions choice, per audio', () => {
+	const audios = fc.constantFrom<'sub' | 'dub'>('sub', 'dub');
+	const choices = fc.constantFrom('off', 'en', 'pt-BR', 'es-419', 'zh-Hant');
+	const shows = fc.stringMatching(/^[0-9]{1,3}$/);
+
+	it('reads Off for a dub play of a show never picked on in dub, whatever its sub plays picked', () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.tuple(shows, choices), { maxLength: 20 }),
+				shows,
+				(subPicks, show) => {
+					const s = memory();
+					for (const [id, choice] of subPicks) rememberCaption(id, 'sub', choice, s);
+					expect(storedCaption(show, 'dub', s)).toBe('off');
+				}
+			)
+		);
+	});
+
+	it('reads, for each audio, the last choice picked in a play in that audio', () => {
+		fc.assert(
+			fc.property(fc.array(fc.tuple(shows, audios, choices), { maxLength: 30 }), (picks) => {
+				const s = memory();
+				const last = new Map<string, string>();
+				for (const [id, audio, choice] of picks) {
+					expect(rememberCaption(id, audio, choice, s)).toBe(true);
+					last.set(`${audio}:${id}`, choice);
+				}
+				for (const [id] of picks) {
+					expect(storedCaption(id, 'sub', s)).toBe(last.get(`sub:${id}`));
+					expect(storedCaption(id, 'dub', s)).toBe(last.get(`dub:${id}`) ?? 'off');
+				}
+			})
+		);
+	});
+
+	it('applies a choice kept before plays recorded their audio to sub plays alone', () => {
+		fc.assert(
+			fc.property(fc.array(fc.tuple(shows, choices), { maxLength: 20 }), (kept) => {
+				const s = memory();
+				// As an earlier release left it: one entry per show, no audio.
+				s.data.set('ani-gui.caption-choices', JSON.stringify(kept));
+				for (const [id] of kept) {
+					const first = kept.find(([k]) => k === id)?.[1];
+					expect(storedCaption(id, 'sub', s)).toBe(first);
+					expect(storedCaption(id, 'dub', s)).toBe('off');
+				}
+			})
+		);
+	});
+
+	it('keeps every choice kept before plays recorded their audio when a dub play picks', () => {
+		const s = memory();
+		const kept = JSON.stringify([
+			['42', 'es-419'],
+			['7', 'off']
+		]);
+		s.data.set('ani-gui.caption-choices', kept);
+		rememberCaption('42', 'dub', 'en', s);
+		expect(s.data.get('ani-gui.caption-choices')).toBe(kept);
+		expect(storedCaption('42', 'sub', s)).toBe('es-419');
+		expect(storedCaption('42', 'dub', s)).toBe('en');
+	});
+
+	it('keeps the most recent shows picked on in dub when there are too many', () => {
+		const s = memory();
+		for (let i = 0; i <= MAX_CAPTION_CHOICES; i++) rememberCaption(String(i), 'dub', 'en', s);
+		expect(storedCaption('0', 'dub', s)).toBe('off');
+		expect(storedCaption(String(MAX_CAPTION_CHOICES), 'dub', s)).toBe('en');
+	});
+
+	it('reads a corrupt dub store as no dub choice: Off', () => {
+		const s = memory();
+		rememberCaption('42', 'dub', 'en', s);
+		for (const [k] of s.data) if (k !== 'ani-gui.caption-choices') s.data.set(k, '{not json');
+		expect(storedCaption('42', 'dub', s)).toBe('off');
+	});
+});
+
 describe('captionChoiceOf', () => {
 	const list = [
 		{ kind: 'metadata', language: '' },

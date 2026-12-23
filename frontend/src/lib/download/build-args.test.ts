@@ -127,4 +127,22 @@ describe('withPageChoice', () => {
 			)
 		);
 	});
+
+	it("takes the captions choice for the page's audio, and is the same args only when nothing moved", () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom<'sub' | 'dub'>('sub', 'dub'),
+				fc.constantFrom(undefined, 'off', 'es-419'),
+				fc.constantFrom(undefined, 'off', 'es-419'),
+				(mode, built_caption, caption) => {
+					const args = { ...built(), caption: built_caption };
+					const next = withPageChoice(args, mode, 'best', caption);
+					expect(next.caption).toBe(caption);
+					expect(next.mode).toBe(mode);
+					expect(next === args).toBe(mode === 'sub' && built_caption === caption);
+					expect(args.caption).toBe(built_caption);
+				}
+			)
+		);
+	});
 });

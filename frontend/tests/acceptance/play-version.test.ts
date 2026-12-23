@@ -329,6 +329,62 @@ describe("play route — the show's remembered captions choice", () => {
 	});
 });
 
+// A dub play starts with captions off unless the viewer turned them on
+// in a dub play of the show, and the external player starts as the
+// built-in one would: the backend starts it with its subtitles off for
+// Off. The warms name the same choice, since a switch plays the session
+// its warm resolved.
+describe('play route — the captions choice of a dub play', () => {
+	const captionOf = (es: FakeEventSource) => new URL(es.url).searchParams.get('caption');
+
+	it('names Off on the warms and both hand-offs, whatever the sub plays picked', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'es-419');
+		const posted = fresh();
+		useHandlers(posted);
+		await mountPlaying();
+
+		for (const es of FakeEventSource.instances) expect(captionOf(es)).toBe('off');
+		await clickMenuItem(externalOpenLabel('mpv'));
+		await until(() => posted.external.length === 1, 'the external-player request');
+		expect(posted.external[0].caption).toBe('off');
+
+		await clickMenuItem(m.play_hamburger_syncplay_label());
+		await until(() => posted.syncplay.length === 1, 'the Syncplay request');
+		expect(posted.syncplay[0].caption).toBe('off');
+	});
+
+	it('names the language turned on in a dub play of the show', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'dub', 'es-419');
+		const posted = fresh();
+		useHandlers(posted);
+		await mountPlaying();
+
+		for (const es of FakeEventSource.instances) expect(captionOf(es)).toBe('es-419');
+		await clickMenuItem(externalOpenLabel('mpv'));
+		await until(() => posted.external.length === 1, 'the external-player request');
+		expect(posted.external[0].caption).toBe('es-419');
+
+		await clickMenuItem(m.play_hamburger_syncplay_label());
+		await until(() => posted.syncplay.length === 1, 'the Syncplay request');
+		expect(posted.syncplay[0].caption).toBe('es-419');
+	});
+
+	it('leaves a sub play on the choice its own plays picked', async () => {
+		rememberAudio(KITSU_ID, 'sub');
+		rememberCaption(KITSU_ID, 'dub', 'es-419');
+		const posted = fresh();
+		useHandlers(posted);
+		await mountPlaying();
+
+		for (const es of FakeEventSource.instances) expect(captionOf(es)).toBeNull();
+		await clickMenuItem(externalOpenLabel('mpv'));
+		await until(() => posted.external.length === 1, 'the external-player request');
+		expect('caption' in posted.external[0]).toBe(false);
+	});
+});
+
 describe("play route — the show's own audio", () => {
 	it('is asked for by the warms and both hand-offs, whatever the Settings default', async () => {
 		rememberAudio(KITSU_ID, 'dub');
