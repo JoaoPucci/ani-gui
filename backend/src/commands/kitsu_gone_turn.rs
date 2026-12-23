@@ -28,16 +28,19 @@ static GIVEN_BACK: Condvar = Condvar::new();
 pub(crate) struct Turn(String);
 
 /// Take `id`'s turn on the history at `history`, waiting while another
-/// verdict on it has the turn.
+/// verdict on it has the turn. The wait leaves the async runtime free
+/// ([`crate::history::guard::waiting`]), as a wait on the guard does.
 pub(crate) fn take(history: &Path, id: &str) -> Turn {
     let key = format!("{}\u{0}{id}", history.display());
-    let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
-    while taken.contains(&key) {
-        taken = GIVEN_BACK
-            .wait(taken)
-            .unwrap_or_else(PoisonError::into_inner);
-    }
-    taken.insert(key.clone());
+    crate::history::guard::waiting(|| {
+        let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
+        while taken.contains(&key) {
+            taken = GIVEN_BACK
+                .wait(taken)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        taken.insert(key.clone());
+    });
     Turn(key)
 }
 
