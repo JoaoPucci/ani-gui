@@ -329,9 +329,12 @@ async function resume(
 		return;
 	}
 	const mode = clickMode(modeAsked, deps.modeFor, match.id, settings.mode);
+	// The show's own audio, else the Settings default: the player keeps
+	// it for the session.
+	const showAudio = clickMode(undefined, deps.modeFor, match.id, settings.mode);
 	// What a click asked in another audio than the card's finds says
 	// nothing of the card: neither its lookup nor its count is kept.
-	const own = mode === clickMode(undefined, deps.modeFor, match.id, settings.mode);
+	const own = mode === showAudio;
 	// Read once the cap and the row have settled: the click decides
 	// against the aired count the card knows then. One that cannot be
 	// read is unknown, which gates nothing.
@@ -420,7 +423,16 @@ async function resume(
 		// fails, or that a later one overtook, leaves the history, and the
 		// trackers, as they were.
 		const opened = await openThenRecord(
-			() => deps.navigateToSession(match.id, session, played, guess, line, modeAsked === 'sub'),
+			() =>
+				deps.navigateToSession(
+					match.id,
+					session,
+					played,
+					guess,
+					line,
+					modeAsked === 'sub',
+					showAudio
+				),
 			() => deps.landed(match.id, session.session_id),
 			() => recordResumePlay(deps, args, session, played, series)
 		);

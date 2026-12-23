@@ -1757,14 +1757,15 @@
 		landed: (id, sessionId) => playerOpened(page, resolve('/play/[id]', { id }), sessionId),
 		// Settles once the navigation settled, rejecting when it failed:
 		// the click records the watch only if it landed on the player.
-		navigateToSession: (id, session, ep, guess, row, subbed) =>
+		navigateToSession: (id, session, ep, guess, row, subbed, showAudio) =>
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
 						withGuess(
 							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null, {
-								subbed
+								subbed,
+								showAudio
 							}),
 							guess === true
 						),

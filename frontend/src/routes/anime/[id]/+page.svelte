@@ -2197,7 +2197,9 @@
 					goto(
 						resolve('/play/[id]', { id: owner.showId }) +
 							buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null, {
-								subbed: asked === 'sub'
+								subbed: asked === 'sub',
+								// The show's audio, once known: the player keeps it.
+								showAudio: pickedAudio ?? undefined
 							})
 					),
 				() =>

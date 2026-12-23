@@ -60,6 +60,9 @@ export function buildPlayQuery(
 	// Asked with subtitles in place of the show's audio: a reload of the
 	// episode asks for them again.
 	if (opts.subbed === true) parts.push('audio=sub');
+	// The show's Sub or Dub the play was started in, when what started
+	// it knew it: the player keeps it for the session.
+	if (opts.showAudio) parts.push(`show_audio=${opts.showAudio}`);
 	// The copy chosen when the play was asked, empty for none.
 	if (chosen !== undefined) parts.push(`chose=${encodeURIComponent(chosen ?? '')}`);
 	const covers = session.covers_to;
@@ -94,8 +97,8 @@ export function subbedOf(params: URLSearchParams): boolean {
 /** The show's Sub or Dub the play was started in (`show_audio=` in the
  *  play's query), when what started it knew it. */
 export function startedAudioOf(params: URLSearchParams): AudioMode | undefined {
-	void params;
-	return undefined;
+	const audio = params.get('show_audio');
+	return audio === 'sub' || audio === 'dub' ? audio : undefined;
 }
 
 /** The copy the play's session was served in (`copy=` in the play's
