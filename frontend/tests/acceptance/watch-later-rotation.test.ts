@@ -32,6 +32,7 @@ vi.mock('$app/navigation', () => ({
 import HomePage from '../../src/routes/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { accountStore } from '../../src/lib/account/store.svelte';
+import { primaryAccountStore } from '../../src/lib/account/primary-store.svelte';
 import type { ListEntry, PersistedAccount, Provider } from '../../src/lib/account/types';
 import type { AvailabilityBatchResponse, KitsuAnimeRef } from '../../src/lib/api';
 
@@ -63,6 +64,7 @@ afterEach(() => {
 	target.remove();
 	accountStore.setDisconnected('anilist');
 	accountStore.setDisconnected('mal');
+	primaryAccountStore.set(null);
 });
 
 async function settle(steps = 40) {
@@ -148,5 +150,21 @@ describe('Watch later row — a sign-in renewed', () => {
 		await settle();
 		accountStore.setConnected('mal', account('mal-bearer'));
 		await until(() => backend.reads.includes('mal'), "the new tracker's list read");
+	});
+});
+
+describe('Watch later row — the primary tracker', () => {
+	it('loads the row again when the primary tracker changes', async () => {
+		// The primary decides which tracker's entry leads where two
+		// lists plan the same show: a row merged before the primary was
+		// known is merged again once it is.
+		accountStore.setConnected('mal', account('mal-bearer'));
+		const backend = serve(4713);
+		app = mount(HomePage, { target });
+		await until(() => backend.warms.length === 1, 'the warm of the uncached card');
+		await settle();
+		const reads = backend.reads.length;
+		primaryAccountStore.set('mal');
+		await until(() => backend.reads.length > reads, 'the row loaded again');
 	});
 });
