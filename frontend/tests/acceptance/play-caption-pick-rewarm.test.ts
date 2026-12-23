@@ -238,7 +238,7 @@ describe('play route — a captions pick and the warmed next episode', () => {
 	});
 
 	it('leaves the warms running when the pick is the language already remembered', async () => {
-		rememberCaption(KITSU_ID, 'es-419');
+		rememberCaption(KITSU_ID, 'sub', 'es-419');
 		handlers();
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-3', episode: '3', kind: 'mp4' });
 		app = mount(PlayPage, { target });

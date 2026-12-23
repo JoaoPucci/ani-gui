@@ -13,6 +13,10 @@
  * Continue Watching.
  */
 
+import type { AudioMode } from './audio-choice';
+
+export type { AudioMode };
+
 /** How many shows' choices are kept; the oldest go first. */
 export const MAX_CAPTION_CHOICES = 500;
 
@@ -46,18 +50,22 @@ function load(storage: CaptionChoiceStorage | null): Choices {
 	}
 }
 
-/** The choice remembered for the show, if one is. */
+/** The choice remembered for the show, for a play in `audio`, if one
+ *  is. */
 export function storedCaption(
 	kitsuId: string,
+	audio: AudioMode,
 	storage: CaptionChoiceStorage | null = defaultStorage()
 ): CaptionChoice | undefined {
 	return load(storage).find(([id]) => id === kitsuId)?.[1];
 }
 
-/** Remember `choice` for the show. Whether the storage took it; a page
- *  with no Kitsu id has nothing to remember it under. */
+/** Remember `choice` for the show, picked in a play in `audio`.
+ *  Whether the storage took it; a page with no Kitsu id has nothing to
+ *  remember it under. */
 export function rememberCaption(
 	kitsuId: string,
+	audio: AudioMode,
 	choice: CaptionChoice,
 	storage: CaptionChoiceStorage | null = defaultStorage()
 ): boolean {

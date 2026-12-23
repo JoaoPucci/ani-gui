@@ -22,40 +22,40 @@ function memory(): CaptionChoiceStorage & { data: Map<string, string> } {
 describe('the remembered captions choice', () => {
 	it('is kept per show', () => {
 		const s = memory();
-		expect(rememberCaption('42', 'es-419', s)).toBe(true);
-		expect(rememberCaption('7', 'off', s)).toBe(true);
-		expect(storedCaption('42', s)).toBe('es-419');
-		expect(storedCaption('7', s)).toBe('off');
-		expect(storedCaption('99', s)).toBeUndefined();
+		expect(rememberCaption('42', 'sub', 'es-419', s)).toBe(true);
+		expect(rememberCaption('7', 'sub', 'off', s)).toBe(true);
+		expect(storedCaption('42', 'sub', s)).toBe('es-419');
+		expect(storedCaption('7', 'sub', s)).toBe('off');
+		expect(storedCaption('99', 'sub', s)).toBeUndefined();
 	});
 
 	it('is replaced by the next choice on the same show', () => {
 		const s = memory();
-		rememberCaption('42', 'es-419', s);
-		rememberCaption('42', 'off', s);
-		expect(storedCaption('42', s)).toBe('off');
+		rememberCaption('42', 'sub', 'es-419', s);
+		rememberCaption('42', 'sub', 'off', s);
+		expect(storedCaption('42', 'sub', s)).toBe('off');
 	});
 
 	it('keeps the most recent shows when there are too many', () => {
 		const s = memory();
-		for (let i = 0; i <= MAX_CAPTION_CHOICES; i++) rememberCaption(String(i), 'en', s);
-		expect(storedCaption('0', s)).toBeUndefined();
-		expect(storedCaption(String(MAX_CAPTION_CHOICES), s)).toBe('en');
+		for (let i = 0; i <= MAX_CAPTION_CHOICES; i++) rememberCaption(String(i), 'sub', 'en', s);
+		expect(storedCaption('0', 'sub', s)).toBeUndefined();
+		expect(storedCaption(String(MAX_CAPTION_CHOICES), 'sub', s)).toBe('en');
 	});
 
 	it('reads a corrupt or refused storage as no choice, and remembers nothing without a show', () => {
 		const corrupt = memory();
 		corrupt.data.set('ani-gui.caption-choices', '{not json');
-		expect(storedCaption('42', corrupt)).toBeUndefined();
+		expect(storedCaption('42', 'sub', corrupt)).toBeUndefined();
 		const refusing: CaptionChoiceStorage = {
 			getItem: () => null,
 			setItem: () => {
 				throw new Error('quota');
 			}
 		};
-		expect(rememberCaption('42', 'en', refusing)).toBe(false);
-		expect(rememberCaption('', 'en', memory())).toBe(false);
-		expect(rememberCaption('42', 'en', null)).toBe(false);
+		expect(rememberCaption('42', 'sub', 'en', refusing)).toBe(false);
+		expect(rememberCaption('', 'sub', 'en', memory())).toBe(false);
+		expect(rememberCaption('42', 'sub', 'en', null)).toBe(false);
 	});
 
 	it('round-trips any show and choice, leaving the other shows as they were', () => {
@@ -74,10 +74,10 @@ describe('the remembered captions choice', () => {
 					const s = memory();
 					const last = new Map<string, string>();
 					for (const [id, choice] of writes) {
-						rememberCaption(id, choice, s);
+						rememberCaption(id, 'sub', choice, s);
 						last.set(id, choice);
 					}
-					for (const [id, choice] of last) expect(storedCaption(id, s)).toBe(choice);
+					for (const [id, choice] of last) expect(storedCaption(id, 'sub', s)).toBe(choice);
 				}
 			)
 		);
@@ -119,7 +119,7 @@ describe('the default store', () => {
 		});
 		try {
 			expect(defaultStorage()).toBeNull();
-			expect(storedCaption('42')).toBeUndefined();
+			expect(storedCaption('42', 'sub')).toBeUndefined();
 		} finally {
 			if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
 		}

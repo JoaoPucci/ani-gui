@@ -270,7 +270,7 @@ describe("play route — the show's remembered captions choice", () => {
 	// the backend orders the tracks it hands off by the choice, and
 	// starts the player with its subtitles off when the choice is Off.
 	it('names it on both hand-offs', async () => {
-		rememberCaption(KITSU_ID, 'es-419');
+		rememberCaption(KITSU_ID, 'sub', 'es-419');
 		const posted = fresh();
 		useHandlers(posted);
 		await mountPlaying();
@@ -289,7 +289,7 @@ describe("play route — the show's remembered captions choice", () => {
 	// session its warm resolved, so a warm that named no choice would
 	// hand the switch a session cut without the viewer's language.
 	it('names it on the warms, and a switch plays the session warmed with it', async () => {
-		rememberCaption(KITSU_ID, 'es-419');
+		rememberCaption(KITSU_ID, 'sub', 'es-419');
 		const posted = fresh();
 		useHandlers(posted);
 		await mountPlaying();

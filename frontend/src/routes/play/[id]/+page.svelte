@@ -837,7 +837,7 @@
 	}
 
 	function toggleCcMenu() {
-		if (!ccMenuOpen) ccRemembered = storedCaption(id);
+		if (!ccMenuOpen) ccRemembered = storedCaption(id, audio);
 		ccMenuOpen = !ccMenuOpen;
 	}
 
@@ -933,7 +933,7 @@
 	 *  choice, drop the show's running warms and warm again
 	 *  ($lib/play/caption-repick). */
 	function rememberPick(choice: string) {
-		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', choice)) return;
+		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', audio, choice)) return;
 		clearBackgroundForShow(id);
 		captionPicks += 1;
 	}
@@ -2606,7 +2606,10 @@
 					mediaUrl,
 					sessionId,
 					uiLocale(),
-					storedCaption(id),
+					storedCaption(
+						id,
+						untrack(() => audio)
+					),
 					captionSync ?? undefined
 				)
 			);
@@ -2791,7 +2794,7 @@
 				show: detail,
 				prefetch: true,
 				version,
-				caption: storedCaption(id),
+				caption: storedCaption(id, mode),
 				// The click may take this warm's session: it answers for the
 				// guessed card's row, naming its show, as the click would.
 				kitsuId: playingAs.kitsuId,
@@ -2900,7 +2903,7 @@
 			mode,
 			show,
 			version,
-			caption: storedCaption(owner.showId),
+			caption: storedCaption(owner.showId, mode),
 			kitsuId: as.kitsuId,
 			guessRow: as.guessRow,
 			cardRow: as.cardRow,
@@ -3078,7 +3081,10 @@
 			knownAudio: () => chosenAudio ?? switchedAudio ?? (config ? playMode(config) : null),
 			carryAudio: carrySwitchAudio,
 			takeAudio: (showId) => void takeSwitchAudio(showId),
-			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
+			choices: (showId, mode) => ({
+				version: storedChoice(showId),
+				caption: storedCaption(showId, mode)
+			}),
 			episode: () => episodeNum,
 			row: () => fromRow,
 			claim: () => {
@@ -3237,7 +3243,7 @@
 					show: detail,
 					kitsuId: undefined,
 					version: storedChoice(id),
-					caption: storedCaption(id)
+					caption: storedCaption(id, mode)
 				})
 			);
 		} catch {
@@ -3633,7 +3639,7 @@
 						config: { mode },
 						detail,
 						version: storedChoice(id),
-						caption: storedCaption(id)
+						caption: storedCaption(id, mode)
 					})
 				),
 			// Body text is shaped by describeExternalLaunchFailure so the
@@ -3709,7 +3715,7 @@
 						config: { mode },
 						detail,
 						version: storedChoice(id),
-						caption: storedCaption(id)
+						caption: storedCaption(id, mode)
 					})
 				),
 			word: async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch)),
@@ -3741,7 +3747,8 @@
 	// viewer chose for the show is the page's whatever the Settings say.
 	let builtDownloadArgs = $state<DownloadArgs | null>(null);
 	const downloadArgs = $derived(
-		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+		builtDownloadArgs &&
+			withPageChoice(builtDownloadArgs, audio, downloadQuality(config), storedCaption(id, audio))
 	);
 	/** What Start download waits for ($lib/download/start-wait). */
 	const downloadWait = (counted: boolean) =>
@@ -3774,7 +3781,7 @@
 			quality: downloadQuality(config),
 			kitsuId: id,
 			version: storedChoice(id),
-			caption: storedCaption(id)
+			caption: storedCaption(id, audio)
 		});
 		downloadModalOpen = true;
 	}

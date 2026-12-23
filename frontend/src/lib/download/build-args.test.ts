@@ -107,7 +107,7 @@ describe('withPageChoice', () => {
 
 	it('keeps the same args when the page reads what they hold', () => {
 		const args = built();
-		expect(withPageChoice(args, 'sub', 'best')).toBe(args);
+		expect(withPageChoice(args, 'sub', 'best', undefined)).toBe(args);
 	});
 
 	it("takes the page's audio and quality, and keeps the rest", () => {
@@ -117,7 +117,7 @@ describe('withPageChoice', () => {
 				fc.constantFrom('best', '1080', '720', '480'),
 				(mode, quality) => {
 					const args = built();
-					const next = withPageChoice(args, mode, quality);
+					const next = withPageChoice(args, mode, quality, undefined);
 					expect(next).toEqual({ ...args, mode, quality });
 					expect(next === args).toBe(mode === 'sub' && quality === 'best');
 					// The args handed in are never changed.

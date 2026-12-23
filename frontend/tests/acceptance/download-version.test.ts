@@ -371,7 +371,7 @@ describe('play route — a download names the remembered version', () => {
 // subtitle files could leave out the language the viewer picked.
 describe("a download names the show's remembered captions choice", () => {
 	it('names it from the detail page', async () => {
-		rememberCaption(KITSU_ID, 'vi');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
 		await openDetailDownload();
 		dialogButton(m.download_mode_all())!.click();
 		flushSync();
@@ -381,7 +381,7 @@ describe("a download names the show's remembered captions choice", () => {
 	});
 
 	it('names it from the play page', async () => {
-		rememberCaption(KITSU_ID, 'vi');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
 		await openPlayDownload();
 		dialogButton(m.download_mode_this_episode())!.click();
 		flushSync();

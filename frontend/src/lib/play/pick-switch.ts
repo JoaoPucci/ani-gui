@@ -58,8 +58,9 @@ export interface PickSwitchDeps {
 	knownAudio: () => AudioMode | null;
 	carryAudio: (showId: string, audio: AudioMode) => void;
 	takeAudio: (showId: string) => void;
-	/** The version and captions remembered for the pick. */
-	choices: (showId: string) => { version?: VersionKind; caption?: string };
+	/** The version remembered for the pick, and the captions for a play
+	 *  of it in `mode`. */
+	choices: (showId: string, mode: AudioMode) => { version?: VersionKind; caption?: string };
 	/** The episode playing, and the card row the session is for. */
 	episode: () => number;
 	row: () => string | null;
@@ -107,7 +108,7 @@ async function switched(pick: Pick, deps: PickSwitchDeps): Promise<SwitchOutcome
 	const known = deps.storedAudio(pick.id) ?? deps.knownAudio();
 	const mode = known ?? 'sub';
 	if (known) deps.carryAudio(pick.id, known);
-	const { version, caption } = deps.choices(pick.id);
+	const { version, caption } = deps.choices(pick.id, mode);
 	deps.setBusy(true);
 	const here = deps.claim();
 	let outcome: SwitchOutcome;
