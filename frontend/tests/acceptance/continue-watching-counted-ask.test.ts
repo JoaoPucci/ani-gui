@@ -44,7 +44,7 @@ vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 		askSteps: real.askedAgain(real.bounded(availabilitySteps), [5, 5, 5])
 	};
 });
-// A card's check is given up a second after it is sent.
+// A card's check is given up a second after it begins to wait.
 vi.mock('$lib/availability/check-bound', () => ({ CHECK_BOUND_MS: 1000 }));
 
 import HomePage from '../../src/routes/+page.svelte';

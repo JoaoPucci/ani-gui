@@ -114,3 +114,42 @@ proptest! {
         prop_assert_eq!(place_on(&map, mal), expected);
     }
 }
+
+/// A part with `count` episodes (none when 0), ended or not.
+fn kept_part(index: usize, count: u32, ended: bool) -> KitsuShow {
+    KitsuShow {
+        id: format!("k{index}"),
+        episodes: (count > 0).then_some(count),
+        start: Some("2020-01-01".into()),
+        end: ended.then(|| "2020-03-01".into()),
+    }
+}
+
+proptest! {
+    /// Who is filed on an entry is kept thirty days exactly when Kitsu
+    /// listed every mapping and every part has a count and an end, and
+    /// a day in every other case, whatever order the parts come in.
+    #[test]
+    fn who_is_filed_is_kept_thirty_days_exactly_when_settled(
+        parts in proptest::collection::vec((0u32..30, any::<bool>()), 0..6),
+        complete in any::<bool>(),
+        rotate in 0usize..6,
+    ) {
+        let mut owners: Vec<KitsuShow> = parts
+            .iter()
+            .enumerate()
+            .map(|(i, (count, ended))| kept_part(i, *count, *ended))
+            .collect();
+        if !owners.is_empty() {
+            let by = rotate % owners.len();
+            owners.rotate_left(by);
+        }
+        let settled = complete && parts.iter().all(|(count, ended)| *count > 0 && *ended);
+        let expected = if settled {
+            crate::cache::ttl::TRACKER_MAP_TTL
+        } else {
+            crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL
+        };
+        prop_assert_eq!(owners_kept_secs(&owners, complete), expected.as_secs());
+    }
+}

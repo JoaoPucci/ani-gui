@@ -5,6 +5,7 @@ import type { AvailabilityResponse, KitsuAnimeRef } from '$lib/api';
 const apiMock = vi.hoisted(() => ({
 	availabilityBatch: vi.fn<typeof Api.availabilityBatch>(),
 	availabilityWarm: vi.fn<typeof Api.availabilityWarm>(),
+	availabilitySeed: vi.fn<typeof Api.availabilitySeed>(() => Promise.resolve()),
 	checkAvailability: vi.fn<typeof Api.checkAvailability>(),
 	altTitlesFromKitsu: vi.fn<typeof Api.altTitlesFromKitsu>(() => []),
 	yearFromKitsuRef: vi.fn<typeof Api.yearFromKitsuRef>(() => null)

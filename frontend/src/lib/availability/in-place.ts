@@ -5,7 +5,7 @@
  * stays under the complexity ratchet's high-risk line.
  */
 
-import { availabilityBatch } from '$lib/api';
+import { availabilityBatch, availabilitySeed } from '$lib/api';
 import type { KitsuAnimeRef } from '$lib/api';
 import { probeScope } from './probe-scope';
 import { probeInline } from './progressive';
@@ -15,8 +15,9 @@ import { probeInline } from './progressive';
  *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
  *  before it; each show with none is then checked as a card is, in
  *  the list's order, and each verdict that lands is handed to
- *  `onVerdicts` and moves no card. Resolves once every check has
- *  settled. */
+ *  `onVerdicts` and moves no card. The backend is handed those shows
+ *  first, in one seed ($lib/api `availabilitySeed`). Resolves once
+ *  every check has settled. */
 export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	items: T[],
 	mode: 'sub' | 'dub',
@@ -52,6 +53,14 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	// Taken once, when the page asks: every check this pool sends
 	// belongs to the page that started it.
 	const signal = run ?? probeScope.signal();
+	// Each check reads, alone, which AniList media record its show's
+	// MyAnimeList id: the backend is handed every unchecked card's show
+	// first, to ask that of all of them together. Not waited on, and a
+	// seed that fails leaves each check to ask on its own.
+	void availabilitySeed(
+		unknown.map((i) => i.id),
+		{ signal }
+	).catch(() => {});
 	await probeInline(
 		unknown,
 		mode,

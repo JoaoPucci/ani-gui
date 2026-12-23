@@ -1971,6 +1971,20 @@ export function continueWarm(
 	);
 }
 
+/** Hands the backend the Kitsu shows of the cards a page is about to
+ *  check one at a time, so that, with the video sources on, it asks
+ *  AniList together what each check reads on its own: which media
+ *  record the show's MyAnimeList id. Answers once that is kept;
+ *  aborting `signal` (the search left) drops it. */
+export function availabilitySeed(
+	kitsuIds: string[],
+	opts: { signal?: AbortSignal } = {}
+): Promise<void> {
+	return postJson<unknown>('/api/availability/seed', { kitsu_ids: kitsuIds }, opts).then(
+		() => undefined
+	);
+}
+
 /** Body of `/api/availability/warm`. */
 export interface AvailabilityWarmBody {
 	items: AvailabilityArgs[];

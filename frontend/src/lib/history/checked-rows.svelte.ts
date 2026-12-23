@@ -17,16 +17,18 @@
  * keeps its artwork and the show it names ($lib/history/look-book) —
  * and names the episode once, from the question asked with the checked
  * count (the show's, when the check found none). Its pill waits the same
- * way. A row waits for its check a bound from when it is sent
- * ($lib/availability/check-bound, which says what it covers), and a pill
- * pressed before then bounds the wait from the press until the check is
- * sent ($lib/history/pill-read): past either
- * the row is given up, and its card says it could not check, its
- * artwork kept, until the check lands. The show page bounds its own
- * lookup with the same class, its one row the lookup, and the download
- * dialogs of the show page and the player their wait on it
- * ($lib/download/check-wait). The card's click reads the count itself
- * and does not wait.
+ * way. A Continue row waits for its check a bound from when it begins
+ * to wait, its probe queued, whether or not the probe has been sent
+ * yet ($lib/availability/check-bound, which says what it covers); the
+ * show page's lookup and the download dialogs' wait count theirs from
+ * the send. A card's pill pressed while no bound runs for its row
+ * starts one at the press, which the row's own replaces once it starts
+ * ($lib/history/pill-read): past any of them the row is given up, and
+ * its card says it could not check, its artwork kept, until the check
+ * lands. The show page bounds its own lookup with the same class, its
+ * one row the lookup, and the download dialogs of the show page and
+ * the player their wait on it ($lib/download/check-wait). The card's
+ * click reads the count itself and does not wait.
  */
 
 import { SvelteSet } from 'svelte/reactivity';
@@ -43,7 +45,7 @@ export class CheckedRows {
 	readonly #bounds: RowBounds;
 
 	/** `after` runs a row's bound: by default, `CHECK_BOUND_MS` from
-	 *  when the row's check is sent, or its pill pressed before that
+	 *  {@link start} or {@link pressed}, whichever comes first
 	 *  ($lib/availability/check-bound). */
 	constructor(
 		after: AfterBound = (fn) => {
@@ -60,10 +62,11 @@ export class CheckedRows {
 		this.#bounds.end();
 	}
 
-	/** `row` begins to wait for its check: past the bound with its check
-	 *  still out, it is given up. Once for each row, except that a check
-	 *  sent while only a press's bound runs ({@link pressed}) is bounded
-	 *  from its send instead. */
+	/** `row` begins to wait for its check (Home's load: its probe is
+	 *  queued; elsewhere: its check is sent): past the bound with its
+	 *  check still out, it is given up. Once for each row, except that a
+	 *  row started while only a press's bound runs ({@link pressed}) is
+	 *  bounded from here instead. */
 	start(row: string): void {
 		// The press's bound gives way to the check's own, unless the row
 		// is given up already.
@@ -72,9 +75,9 @@ export class CheckedRows {
 	}
 
 	/** A pill was pressed on `row`, whose wait goes on until its check
-	 *  lands: a row whose check is not sent yet is bounded from the press,
-	 *  until the check is sent ({@link start}). Nothing for a row already
-	 *  bounded or checked. */
+	 *  lands: a row not bounded yet is bounded from the press, until it
+	 *  is started ({@link start}). Nothing for a row already bounded or
+	 *  checked. */
 	pressed(row: string): void {
 		this.#bound(row, true);
 	}
@@ -93,7 +96,8 @@ export class CheckedRows {
 
 	/** `row` is to be checked anew, linked to another show say: it is
 	 *  unchecked, not given up, its bound cancelled, and it is bounded
-	 *  again once its new check is sent. A wait on it goes on waiting. */
+	 *  again once it begins to wait for its new check ({@link start}). A
+	 *  wait on it goes on waiting. */
 	forget(row: string): void {
 		this.#rows.delete(row);
 		this.#givenUp.delete(row);

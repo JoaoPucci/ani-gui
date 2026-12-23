@@ -1,6 +1,10 @@
 /**
  * How long a page waits for a show's availability check, from the
- * moment its request is sent, before it says it could not check.
+ * moment its request is sent, before it says it could not check. A
+ * Continue card counts it from earlier, from when it begins to wait:
+ * its check can sit queued behind other cards' checks, and a card left
+ * grey because the checks ahead of it never answer would otherwise
+ * wait for good ($lib/history/checked-rows.svelte).
  *
  * With the video sources switch off, the backend bounds each walk of
  * the providers behind a check at a minute (`RESOLVE_DEADLINE`,

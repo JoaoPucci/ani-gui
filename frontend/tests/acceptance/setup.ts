@@ -73,8 +73,9 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the title search a page runs to name a show's provider entry;
  * - the backend's answer to which of a guessed Continue row's hits the
  *   row rules out, which a failed call answers with none;
- * - the availability reads and warms the home and list rows send, and
- *   the warm of the Continue strip's stills and banners Home sends;
+ * - the availability reads and warms the home and list rows send, the
+ *   seed the search page sends before it checks its cards, and the
+ *   warm of the Continue strip's stills and banners Home sends;
  * - a signed-in tracker list a list row reads;
  * - where Settings finds the External player type's standard program,
  *   which the hint then names without a location;
@@ -114,6 +115,7 @@ const incidental = [
 	http.post(`${API_BASE}/api/history/guess/ruled-out`, absentBackend),
 	http.post(`${API_BASE}/api/availability/batch`, absentBackend),
 	http.post(`${API_BASE}/api/availability/warm`, absentBackend),
+	http.post(`${API_BASE}/api/availability/seed`, absentBackend),
 	http.post(`${API_BASE}/api/continue/warm`, absentBackend),
 	http.post(`${API_BASE}/api/account/list/:provider`, absentBackend),
 	http.get(`${API_BASE}/api/external-player/standard`, absentBackend),

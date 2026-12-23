@@ -5,11 +5,12 @@
  * ($lib/history/checked-rows.svelte), and is in the book once the page
  * has handed it the asks it reads now, a turn later.
  *
- * The wait is bounded as the card's check is: a check not sent yet,
- * queued behind other rows' probes, has a bound started at the press
- * (one already running is kept), which the check's own replaces once it
- * is sent. Past the bound the row is given up, the card saying it could
- * not check and the picker opening on what it has, naming no episode.
+ * The wait is bounded as the card's check is: a row whose check has no
+ * bound running yet has one started at the press (one already running,
+ * as a card's is from when it began to wait, is kept), which the
+ * check's own replaces once it starts. Past the bound the row is given
+ * up, the card saying it could not check and the picker opening on
+ * what it has, naming no episode.
  */
 
 import type { Steps } from '$lib/availability/steps';

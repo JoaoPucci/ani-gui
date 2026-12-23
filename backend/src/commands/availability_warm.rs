@@ -45,7 +45,8 @@ struct Queue {
     waiting: VecDeque<AvailabilityArgs>,
     /// The rows waiting, and the one being walked.
     rows: HashSet<String>,
-    /// Items handed in whose airing rows are not seeded yet.
+    /// Items handed in whose reads are not seeded yet
+    /// (`worker::seed_reads`).
     unseeded: Vec<AvailabilityArgs>,
     working: bool,
 }

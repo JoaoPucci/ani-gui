@@ -576,3 +576,6 @@ async fn a_warm_of_shows_kitsu_has_covers_for_asks_no_banner_at_all() {
     );
     assert_eq!(asked_for_banners(&anilist).await, vec![]);
 }
+
+#[path = "strip_warm_grouping_test.rs"]
+mod grouping;

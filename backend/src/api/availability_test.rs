@@ -491,3 +491,6 @@ async fn an_answer_ahead_of_a_reading_carries_its_ticket_and_the_wait_route_says
     assert_eq!(offer["pending"], false);
     assert_eq!(landed.refills, None);
 }
+
+#[path = "availability_seed_test.rs"]
+mod seed_tests;
