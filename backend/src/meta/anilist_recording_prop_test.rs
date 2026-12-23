@@ -3,7 +3,9 @@
 //! — every media recording it, in AniList id order, none when none does
 //! — whether a page holds it with others, several media record it, or
 //! more media answer a chunk than a page holds. And ids no two media
-//! share cost one page per fifty, and no single read.
+//! share cost one page per fifty, and no single read; read as the
+//! batch reads its pages, an id several media record costs no single
+//! read either, since its page lists every one of them.
 //!
 //! Every strategy function returns a `BoxedStrategy` (see
 //! `anilist_pages_prop_test.rs` for why).
@@ -11,7 +13,7 @@
 use std::cell::RefCell;
 
 use super::*;
-use crate::meta::anilist_batch::{parse_page, resolve, Space};
+use crate::meta::anilist_batch::{parse_page, parse_page_for, resolve, Space};
 use crate::meta::anilist_pages::PAGE_CAP;
 use proptest::prelude::*;
 
@@ -78,6 +80,29 @@ enum Sent {
 
 /// The batch's answers for `mals`, and what it sent.
 fn run(media: &[(u32, Option<u32>)], mals: &[u32]) -> (Vec<Vec<u32>>, Vec<Sent>) {
+    run_with(media, mals, |body, space| {
+        parse_page(body, space, Recording::FIELDS, Recording::read)
+    })
+}
+
+/// [`run`], with each page read as the batch reads it
+/// ([`parse_page_for`]).
+fn run_as_batch(media: &[(u32, Option<u32>)], mals: &[u32]) -> (Vec<Vec<u32>>, Vec<Sent>) {
+    run_with(media, mals, parse_page_for::<Recording>)
+}
+
+type Parse = fn(
+    &[u8],
+    Space,
+) -> crate::error::Result<
+    crate::meta::anilist_pages::Page<crate::meta::anilist_batch::Keyed<Vec<u32>>>,
+>;
+
+fn run_with(
+    media: &[(u32, Option<u32>)],
+    mals: &[u32],
+    parse: Parse,
+) -> (Vec<Vec<u32>>, Vec<Sent>) {
     let wants: Vec<Want> = mals
         .iter()
         .map(|m| Want {
@@ -95,7 +120,7 @@ fn run(media: &[(u32, Option<u32>)], mals: &[u32]) -> (Vec<Vec<u32>>, Vec<Sent>)
                 assert_eq!(space, Space::Mal, "no lookup is asked by AniList id");
                 sent.borrow_mut().push(Sent::Page(ids.clone()));
                 let body = page_body(media, &ids);
-                async move { parse_page(&body, space, Recording::FIELDS, Recording::read) }
+                async move { parse(&body, space) }
             },
             |want: Want| {
                 let mal = want.mal.expect("every lookup names a MAL id");
@@ -131,5 +156,22 @@ proptest! {
         let distinct: std::collections::BTreeSet<u32> = mals.iter().copied().collect();
         prop_assert!(sent.iter().all(|s| matches!(s, Sent::Page(_))), "{:?}", sent);
         prop_assert_eq!(sent.len(), distinct.len().div_ceil(PAGE_CAP));
+    }
+
+    #[test]
+    fn read_as_the_batch_reads_it_every_id_reads_its_own_answer(media in media(), mals in asked()) {
+        let (got, _) = run_as_batch(&media, &mals);
+        for (mal, answer) in mals.iter().zip(got) {
+            prop_assert_eq!(answer, alone(&media, *mal), "MAL {}", mal);
+        }
+    }
+
+    #[test]
+    fn read_as_the_batch_reads_it_an_id_several_media_record_costs_no_single(
+        media in media(),
+        mals in asked(),
+    ) {
+        let (_, sent) = run_as_batch(&media, &mals);
+        prop_assert!(sent.iter().all(|s| matches!(s, Sent::Page(_))), "{:?}", sent);
     }
 }
