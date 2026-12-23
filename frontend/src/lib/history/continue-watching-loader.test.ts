@@ -711,8 +711,13 @@ describe('rows queued for their checks', () => {
 					const matched = history.map(() => defer<KitsuAnimeRef>());
 					const gate = defer<{ episode_count: number }>();
 					const probed: string[] = [];
+					const asked = new Set<number>();
 					const done = loadContinueWatchingState(history, {
-						resolveMatch: (e: HistoryEntry) => matched[Number(e.id.slice(1))].promise,
+						resolveMatch: (e: HistoryEntry) => {
+							const at = Number(e.id.slice(1));
+							asked.add(at);
+							return matched[at].promise;
+						},
 						fetchAvailability: (m) => {
 							probed.push(m.id);
 							return gate.promise;
@@ -721,15 +726,23 @@ describe('rows queued for their checks', () => {
 						probeConcurrency: 1
 					});
 					// Every row matched, in the order drawn, before the first
-					// probe answers: the first matched holds the one slot, the
-					// rest queue.
+					// probe answers: the first match the loader sees holds the
+					// one slot, the rest queue. A row the loader has not asked
+					// yet, its match waiting a turn, is not seen when its
+					// answer is drawn: it is asked, and lands, only after a
+					// row already asked lands. The first seen is the first
+					// drawn of the rows already asked.
+					let firstSeen: number | undefined;
+					// The rows whose turn has come are asked.
+					for (let k = 0; k < 5; k++) await Promise.resolve();
 					for (const i of matchOrder) {
+						if (firstSeen === undefined && asked.has(i)) firstSeen = i;
 						matched[i].resolve(makeMatch(`k-h${i}`, 12));
 						for (let k = 0; k < 5; k++) await Promise.resolve();
 					}
 					gate.resolve({ episode_count: 12 });
 					await done;
-					const first = `k-h${matchOrder[0]}`;
+					const first = `k-h${firstSeen}`;
 					const rest = history.map((h) => `k-${h.id}`).filter((id) => id !== first);
 					expect(probed).toEqual([first, ...rest]);
 				}
