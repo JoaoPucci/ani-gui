@@ -178,7 +178,9 @@ pub(crate) async fn media_ids_for_mals(
 
 #[path = "anilist_ids_listing.rs"]
 mod listing;
-pub(crate) use listing::{keep_checks_recordings, keep_recording, media_ids_recording_mal};
+pub(crate) use listing::{
+    hand_on_checks_recordings, keep_checks_recordings, media_ids_recording_mal,
+};
 
 #[cfg(test)]
 #[path = "anilist_ids_test.rs"]

@@ -63,8 +63,10 @@ impl Drop for Worker {
 /// each probe's per-show seed is a cache hit (see `schedule_seed_ids`),
 /// and in the video sources' mode one page per fifty for which media
 /// record their MyAnimeList ids, which each card's check reads for its
-/// show's filing. `anilist_base` is AniList's endpoint, `None` outside
-/// tests.
+/// show's filing. The airing rows are awaited; the grouping read takes
+/// AniList's spare turns and is handed on to a task of its own, so the
+/// worker goes on to its checks, which share it while it is out.
+/// `anilist_base` is AniList's endpoint, `None` outside tests.
 pub(super) async fn seed_reads(
     state: &Arc<AppState>,
     items: &[AvailabilityArgs],
@@ -72,11 +74,11 @@ pub(super) async fn seed_reads(
 ) {
     let seed_ids = schedule_seed_ids(state, items);
     crate::commands::airing::seed_airing_rows_batch(state, &seed_ids, anilist_base).await;
-    let shows: Vec<&str> = items
+    let shows: Vec<String> = items
         .iter()
-        .filter_map(|args| args.kitsu_id.as_deref())
+        .filter_map(|args| args.kitsu_id.clone())
         .collect();
-    crate::commands::anilist_ids::keep_checks_recordings(state, &shows, anilist_base).await;
+    crate::commands::anilist_ids::hand_on_checks_recordings(state, shows, anilist_base);
 }
 
 /// Probe one item, unless its row is already one the readers serve,

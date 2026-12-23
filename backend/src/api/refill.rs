@@ -106,11 +106,12 @@ pub(super) struct ContinueWarmBody {
     pub(super) kitsu_ids: Vec<String>,
 }
 
-/// Warm a Continue strip's stills and banners at once, and with the
-/// video sources on its shows' grouping reads (`commands::strip_warm`),
-/// answering once the warm is done. Home asks with its page's signal:
-/// leaving Home closes the request, which drops the warm and every
-/// lookup only it was waiting on.
+/// Warm a Continue strip's stills and banners at once
+/// (`commands::strip_warm`), answering once they are in, and with the
+/// video sources on hand its shows' grouping reads on to a task of their
+/// own. Home asks with its page's signal: leaving Home closes the
+/// request, which drops the warm and every lookup only it was waiting
+/// on, but for the grouping reads already handed on.
 async fn post_continue_warm(
     State(state): State<Arc<AppState>>,
     Json(body): Json<ContinueWarmBody>,

@@ -108,6 +108,23 @@ pub(crate) async fn keep_checks_recordings(
     keep_recordings(state, &shows, anilist_base).await;
 }
 
+/// [`keep_checks_recordings`] in a task of its own, for a caller that
+/// goes on without it: the read takes AniList's spare turns, and may wait
+/// up to a minute for one. A card's check that reads a show's answer
+/// while it is out shares the lookup (the lanes are keyed by `state`).
+pub(crate) fn hand_on_checks_recordings(
+    state: &std::sync::Arc<AppState>,
+    kitsu_ids: Vec<String>,
+    anilist_base: Option<&str>,
+) {
+    let state = std::sync::Arc::clone(state);
+    let anilist_base = anilist_base.map(str::to_owned);
+    tokio::spawn(async move {
+        let shows: Vec<&str> = kitsu_ids.iter().map(String::as_str).collect();
+        keep_checks_recordings(&state, &shows, anilist_base.as_deref()).await;
+    });
+}
+
 /// Keep which AniList media record each of `kitsu_ids`' MyAnimeList
 /// ids, as a background fill, asked together: each fifty shows'
 /// mappings first, then their lookups in one gathered moment, so they go
@@ -139,7 +156,7 @@ pub(crate) async fn keep_recordings(
 /// fill of the grouping read's own class
 /// ([`crate::meta::anilist_gate::Class::Spare`]). Nothing for a show
 /// Kitsu maps to no MAL id, or whose mappings were not read.
-pub(crate) async fn keep_recording(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) {
+async fn keep_recording(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) {
     let Ok(ids) = crate::commands::external_ids::external_ids_for(state, kitsu_id).await else {
         return;
     };
