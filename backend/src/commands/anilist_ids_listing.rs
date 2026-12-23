@@ -136,8 +136,9 @@ pub(crate) async fn keep_recordings(
 
 /// Keep which AniList media record `kitsu_id`'s MyAnimeList id, as a
 /// card's check asks it ([`media_ids_recording_mal`]), as a background
-/// fill. Nothing for a show Kitsu maps to no MAL id, or whose mappings
-/// were not read.
+/// fill of the grouping read's own class
+/// ([`crate::meta::anilist_gate::Class::Spare`]). Nothing for a show
+/// Kitsu maps to no MAL id, or whose mappings were not read.
 pub(crate) async fn keep_recording(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) {
     let Ok(ids) = crate::commands::external_ids::external_ids_for(state, kitsu_id).await else {
         return;
@@ -145,9 +146,10 @@ pub(crate) async fn keep_recording(state: &AppState, kitsu_id: &str, anilist_bas
     let Some(mal) = ids.mal else {
         return;
     };
-    let _ =
-        crate::meta::anilist_gate::in_background(media_ids_recording_mal(state, mal, anilist_base))
-            .await;
+    let _ = crate::meta::anilist_gate::in_background(crate::meta::anilist_gate::as_spare(
+        media_ids_recording_mal(state, mal, anilist_base),
+    ))
+    .await;
 }
 
 #[cfg(test)]

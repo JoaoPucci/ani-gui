@@ -18,6 +18,11 @@ pub(crate) enum Class {
     /// A background fill the gate held back, sent again once the pause
     /// ended (`commands::held_fill`). Ranks after every other request.
     Retry,
+    /// Background work that only feeds other work: the grouping read,
+    /// which AniList media record a show's MyAnimeList id and which
+    /// Kitsu entries are filed on it, asked by a list's warm and by its
+    /// card checks. Scheduled as [`Self::Background`].
+    Spare,
 }
 
 /// How a gate spends its host's budget.
@@ -60,14 +65,14 @@ impl Pace {
     pub(super) fn wait_for(&self, class: Class) -> Duration {
         match class {
             Class::Interactive => self.interactive_wait,
-            Class::Background | Class::Retry => self.background_wait,
+            Class::Background | Class::Retry | Class::Spare => self.background_wait,
         }
     }
 
     pub(super) fn capacity_for(&self, class: Class) -> usize {
         match class {
             Class::Interactive => self.capacity,
-            Class::Background => self.capacity.saturating_sub(self.reserve),
+            Class::Background | Class::Spare => self.capacity.saturating_sub(self.reserve),
             Class::Retry => return self.retry_capacity(),
         }
         .max(1)

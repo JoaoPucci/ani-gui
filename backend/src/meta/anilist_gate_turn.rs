@@ -18,11 +18,23 @@ tokio::task_local! {
 
 /// Run `f` with every AniList request it sends counted as
 /// [`Class::Background`] — or as [`Class::Retry`] inside [`as_retry`],
-/// which a fill's own background scope does not lift.
+/// or [`Class::Spare`] inside [`as_spare`], which a fill's own
+/// background scope does not lift.
 pub(crate) async fn in_background<F: Future>(f: F) -> F::Output {
     let class = match current_class() {
-        Class::Retry => Class::Retry,
+        held @ (Class::Retry | Class::Spare) => held,
         _ => Class::Background,
+    };
+    CLASS.scope(class, f).await
+}
+
+/// Run `f` with every AniList request it sends counted as
+/// [`Class::Spare`], unless it runs for the viewer
+/// ([`Class::Interactive`]) or as a retry, which keep their own class.
+pub(crate) async fn as_spare<F: Future>(f: F) -> F::Output {
+    let class = match current_class() {
+        Class::Background => Class::Spare,
+        other => other,
     };
     CLASS.scope(class, f).await
 }

@@ -65,7 +65,7 @@ mod purpose;
 pub(crate) use purpose::{Ask, Purpose};
 #[path = "anilist_gate_turn.rs"]
 mod turn;
-pub(crate) use turn::{as_retry, current_class, in_background, in_class};
+pub(crate) use turn::{as_retry, as_spare, current_class, in_background, in_class};
 use turn::{sent, Waiting};
 
 struct Gate {

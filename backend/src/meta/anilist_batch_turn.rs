@@ -13,7 +13,7 @@ use crate::meta::anilist_gate::{Class, Place};
 /// its lane: a background lookup the gate would hold back, inside its
 /// wait.
 pub(crate) fn waits_for_turn(class: Class, turn: Option<Duration>) -> bool {
-    class == Class::Background && turn.is_some_and(|wait| !wait.is_zero())
+    matches!(class, Class::Background | Class::Spare) && turn.is_some_and(|wait| !wait.is_zero())
 }
 
 /// What a lane waiting for the gate's turn does next, `left` of its
