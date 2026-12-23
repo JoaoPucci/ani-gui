@@ -1058,11 +1058,12 @@
 				// second onRowReady, and the card names its episode once
 				// its row is checked — the probe landed (onRowChecked),
 				// a click read the count, or the probe sent for a link
-				// landed ($lib/history/checked-rows.svelte). A slow Kitsu
-				// resolution doesn't gate fast rows, and a slow (or
-				// breaker-refused) probe doesn't gate a click: the
-				// click's own live resolution stays the real
-				// availability check.
+				// landed ($lib/history/checked-rows.svelte). Matches are
+				// asked in strip order, six at a time (MATCH_TURNS): a
+				// slow Kitsu resolution holds one turn, not the cards
+				// already drawn, and a slow (or breaker-refused) probe
+				// doesn't gate a click: the click's own live resolution
+				// stays the real availability check.
 				//
 				// resolveHistoryEntry is routed through the loader's
 				// resolveMatch path: that pipeline (resolve.ts) handles

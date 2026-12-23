@@ -1141,3 +1141,98 @@ describe("the rows' matches settling", () => {
 		logged.mockRestore();
 	});
 });
+
+describe("a load's matches, asked in strip order a few at a time", () => {
+	// Every row's match is a read of the backend's API, on the lane the
+	// hero's trending and top-rated reads share, which holds six at
+	// once. Asked all together, a strip of 49 queued the hero and the
+	// cards on screen behind rows nobody could see yet.
+	const rows = (n: number) =>
+		Array.from({ length: n }, (_, i) => makeEntry(`h${i}`, '1', `Show ${i}`));
+
+	it('asks the first six rows at once, and the next as one answers', async () => {
+		const pending = new Map<string, ReturnType<typeof defer<KitsuAnimeRef | null>>>();
+		const asked: string[] = [];
+		const load = loadContinueWatchingState(rows(9), {
+			resolveMatch: (entry) => {
+				asked.push(entry.id);
+				const d = defer<KitsuAnimeRef | null>();
+				pending.set(entry.id, d);
+				return d.promise;
+			},
+			fetchAvailability: async () => null,
+			getMode: subMode
+		});
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(asked).toEqual(['h0', 'h1', 'h2', 'h3', 'h4', 'h5']);
+		pending.get('h3')!.resolve(makeMatch('k3', 12));
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(asked).toEqual(['h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+		// A match that fails frees its turn as one that lands does.
+		pending.get('h0')!.reject(new Error('down'));
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(asked.at(-1)).toBe('h7');
+		for (const id of ['h1', 'h2', 'h4', 'h5', 'h6', 'h7']) pending.get(id)!.resolve(null);
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(asked.at(-1)).toBe('h8');
+		pending.get('h8')!.resolve(null);
+		const state = await load;
+		expect(Object.keys(state.matches)).toHaveLength(9);
+	});
+
+	it('never has more than six out, and asks them in strip order, however they answer', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.integer({ min: 0, max: 20 })
+					.chain((n) =>
+						fc.tuple(fc.constant(n), fc.shuffledSubarray([...Array(n).keys()], { minLength: n }))
+					),
+				async ([n, answerOrder]) => {
+					const pending = new Map<number, () => void>();
+					const asked: number[] = [];
+					let out = 0;
+					let most = 0;
+					const load = loadContinueWatchingState(rows(n), {
+						resolveMatch: (entry) => {
+							const at = Number(entry.id.slice(1));
+							asked.push(at);
+							out++;
+							most = Math.max(most, out);
+							return new Promise((resolve) =>
+								pending.set(at, () => {
+									out--;
+									resolve(null);
+								})
+							);
+						},
+						fetchAvailability: async () => null,
+						getMode: subMode
+					});
+					const settle = async () => {
+						for (let i = 0; i < 10; i++) await Promise.resolve();
+					};
+					await settle();
+					const answer = async (at: number) => {
+						pending.get(at)!();
+						pending.delete(at);
+						answered.add(at);
+						await settle();
+					};
+					const answered = new Set<number>();
+					for (const at of answerOrder) {
+						if (answered.has(at)) continue;
+						// A row not yet asked waits for a turn: answer the
+						// rows out ahead of it, oldest first, until it is.
+						while (!pending.has(at)) await answer([...pending.keys()][0]);
+						await answer(at);
+					}
+					await load;
+					expect(asked).toEqual([...Array(n).keys()]);
+					expect(most).toBeLessThanOrEqual(6);
+				}
+			),
+			{ numRuns: 50 }
+		);
+	});
+});
