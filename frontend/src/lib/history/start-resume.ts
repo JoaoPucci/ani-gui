@@ -38,6 +38,7 @@ import { claimOrHold } from '$lib/navigation/claims';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
 import { guessRow } from '$lib/play/play-origin';
+import { ownAudioOf } from './resume-asks';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
 import { settleOnThrow } from '$lib/settle-on-throw';
@@ -98,7 +99,11 @@ export interface StartResumeDeps {
 	/** Awaits the page's shared settings load (resolveResumeSettings),
 	 *  which has no limit of its own: the click waits for it only so
 	 *  long ($lib/history/resume-waits). */
-	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
+	getSettings: () => Promise<{
+		mode: 'sub' | 'dub';
+		/** False when the mode is the Sub a failed read falls back to. */
+		read?: boolean;
+	}>;
 	/** The audio the clicked show plays in, given the settings' mode as
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
@@ -155,7 +160,11 @@ export interface StartResumeDeps {
 		session: { session_id: string },
 		episode: number,
 		guess?: boolean,
-		row?: string
+		row?: string,
+		/** The show's Sub or Dub the click played in: its own, else the
+		 *  Settings default; only its own when the settings could not be
+		 *  read, and none when it has no audio of its own then. */
+		showAudio?: 'sub' | 'dub'
 	) => Promise<void>;
 	/** Whether the page is on the player of `kitsuId`, on the session
 	 *  `sessionId`: where {@link navigateToSession} lands, unless a later
@@ -267,6 +276,11 @@ async function resume(
 		return;
 	}
 	const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
+	// What the player is told to keep for the session: the show's audio
+	// the click plays in, but for a Sub it fell back to because the
+	// settings could not be read, which is nobody's choice; the player
+	// reads the settings itself.
+	const showAudio = settings.read === false ? ownAudioOf(deps.modeFor, match.id) : mode;
 	// Read once the cap and the row have settled: the click decides
 	// against the aired count the card knows then.
 	const airingIn = airingAsked(deps, match);
@@ -358,7 +372,7 @@ async function resume(
 		// fails, or that a later one overtook, leaves the history, and the
 		// trackers, as they were.
 		const opened = await openThenRecord(
-			() => deps.navigateToSession(match.id, session, played, guess, line),
+			() => deps.navigateToSession(match.id, session, played, guess, line, showAudio),
 			() => deps.landed(match.id, session.session_id),
 			() =>
 				recordResumePlay(deps, args, session, played, {

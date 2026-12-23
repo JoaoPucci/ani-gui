@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { buildPlayQuery, landedOn, onPlayer } from './play-url';
+import { buildPlayQuery, landedOn, onPlayer, startedAudioOf } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -154,6 +154,36 @@ describe('onPlayer', () => {
 					e === null && landedOn(url, '/play/42', 's-1')
 				);
 			})
+		);
+	});
+});
+
+describe('the show audio a play was started in', () => {
+	const paramsOf = (q: string) => new URLSearchParams(q.replace(/^\?/, ''));
+
+	it('is read back as written (property)', () => {
+		fc.assert(
+			fc.property(fc.constantFrom('sub' as const, 'dub' as const), (audio) => {
+				const params = paramsOf(buildPlayQuery(baseSession(), 3, { showAudio: audio }));
+				expect(startedAudioOf(params)).toBe(audio);
+			})
+		);
+	});
+
+	it('is not said when what started the play did not know it', () => {
+		const q = buildPlayQuery(baseSession(), 3);
+		expect(q).not.toContain('show_audio');
+		expect(startedAudioOf(paramsOf(q))).toBeUndefined();
+	});
+
+	it('reads nothing but Sub or Dub as an audio (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.string().filter((v) => v !== 'sub' && v !== 'dub'),
+				(v) => {
+					expect(startedAudioOf(new URLSearchParams({ show_audio: v }))).toBeUndefined();
+				}
+			)
 		);
 	});
 });

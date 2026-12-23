@@ -1824,7 +1824,11 @@
 			const opened = await openThenRecord(
 				() =>
 					goto(
-						resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
+						resolve('/play/[id]', { id: owner.showId }) +
+							buildPlayQuery(outcome.session, played, {
+								// The player keeps the show's audio for the session.
+								showAudio: pickedAudio ?? undefined
+							})
 					),
 				() =>
 					playerOpened(

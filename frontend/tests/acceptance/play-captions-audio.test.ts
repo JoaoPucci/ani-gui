@@ -244,6 +244,23 @@ describe('a play in dub', () => {
 		expect(showing(reloaded)).toBeNull();
 	});
 
+	it('starts off when what started it played the dub and the Settings cannot be read', async () => {
+		handlers();
+		server.use(http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 })));
+		setParams({ id: KITSU_ID });
+		setUrl(`/play/${KITSU_ID}`, {
+			session: 'session-1',
+			episode: '1',
+			kind: 'mp4',
+			show_audio: 'dub'
+		});
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		const video = playerVideo();
+		await until(() => started(video, 'session-1'), "session-1's tracks attached");
+		expect(showing(video)).toBeNull();
+	});
+
 	it('starts off over a choice remembered before plays recorded their audio', async () => {
 		localStorage.setItem('ani-gui.caption-choices', JSON.stringify([[KITSU_ID, 'es-419']]));
 		rememberAudio(KITSU_ID, 'dub');

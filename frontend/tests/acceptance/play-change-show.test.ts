@@ -1103,6 +1103,18 @@ describe('switching to the pick', () => {
 		expect(storedAudio(RIGHT)).toBe('dub');
 	});
 
+	it('carries the audio the session was started in to a pick with none of its own, over the Settings', async () => {
+		// The session was started in Dub; the Settings, read here, say Sub.
+		await openPlayer({ guess: '1', row: CARD, show_audio: 'dub' });
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('dub');
+		expect(storedAudio(RIGHT)).toBe('dub');
+	});
+
 	it('carries the guessed show’s audio when the pick is saved after the viewer left', async () => {
 		rememberAudio(GUESS, 'dub');
 		rememberAudio('777', 'sub');
@@ -1131,6 +1143,39 @@ describe('switching to the pick', () => {
 		app = null;
 		setParams({ id: '777' });
 		setUrl('/play/777');
+		release();
+		await until(() => backend.linkCalls.length === 1, 'the link');
+		await until(() => storedAudio(RIGHT) !== undefined, 'the audio carried');
+		expect(storedAudio(RIGHT)).toBe('dub');
+	});
+
+	it('carries the audio the session was started in when the pick is saved after the viewer left', async () => {
+		// The session was started in Dub; the Settings, read here, say Sub.
+		// The viewer is on a player started in Sub when the pick is saved.
+		let release: () => void = () => {};
+		const saved = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		server.use(
+			http.post(`${API_BASE}/api/history/link`, async () => {
+				await saved;
+			})
+		);
+		await openPlayer({ guess: '1', row: CARD, show_audio: 'dub' });
+		await openPicker();
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the pick among the candidates');
+		row()!.click();
+		const keep = () => button(m.play_link_keep_watching(), dialog()!);
+		await until(() => keep() !== null && !keep()!.disabled, 'Keep watching this');
+		keep()!.click();
+		unmount(app!);
+		app = null;
+		setParams({ id: '777' });
+		setUrl('/play/777', { session: 'session-7', kind: 'mp4', episode: '1', show_audio: 'sub' });
 		release();
 		await until(() => backend.linkCalls.length === 1, 'the link');
 		await until(() => storedAudio(RIGHT) !== undefined, 'the audio carried');
@@ -1202,6 +1247,31 @@ describe('switching to the pick', () => {
 			await until(() => asked().includes('dub'), 'the Dub listing of the pick');
 			await pageSettled();
 			expect(storedAudio(RIGHT)).toBeUndefined();
+		});
+
+		it('switches in the audio the session was started in when they cannot be read, and the pick keeps it for its session', async () => {
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () =>
+					errorAnswer(500, { kind: 'io', key: 'error.io' })
+				)
+			);
+			await openPlayer({ guess: '1', row: CARD, show_audio: 'dub' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('dub');
+			vi.mocked(goto).mockImplementationOnce(async () => {});
+			pickPlay()!.dispatch(
+				'done',
+				JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+			);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+			const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+			expect(href.searchParams.get('show_audio')).toBe('dub');
+			// The pick, with no audio of its own, is given the one watched in.
+			expect(storedAudio(RIGHT)).toBe('dub');
 		});
 
 		it('switches at once in the audio the show watched has of its own, which the pick takes', async () => {

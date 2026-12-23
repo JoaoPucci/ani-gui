@@ -3,9 +3,10 @@
  * ($lib/play/switch-show.ts). The pick plays in its own choice, which a
  * correction gives it from the audio watched in when it had none
  * ($lib/history/carry-audio.ts). When the storage refused that choice,
- * the player the switch opens would fall back to the Settings value for
- * its next episode; the switch leaves the audio here, and the next
- * player of that show takes it once, as it mounts. A player of any
+ * the player the switch opens has none to go by: its address names the
+ * audio (`show_audio=`, $lib/play/play-url), and the switch also leaves
+ * it here, and the next player of that show takes it once, as it
+ * mounts. A player of any
  * other show drops it, and so does a switch that did not open one.
  */
 

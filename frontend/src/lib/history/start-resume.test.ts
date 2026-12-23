@@ -292,7 +292,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			true,
-			'h1'
+			'h1',
+			'sub'
 		);
 	});
 
@@ -367,7 +368,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			true,
-			'h-card'
+			'h-card',
+			'sub'
 		);
 		// The cap is the shown row's, as its progress is.
 		expect(h.counts).toEqual([['h-played', 12]]);
@@ -390,7 +392,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			false,
-			'h1'
+			'h1',
+			'sub'
 		);
 	});
 });
@@ -412,7 +415,8 @@ describe('makeStartResume — an episode left part-way', () => {
 			{ session_id: 's1' },
 			5,
 			false,
-			'h1'
+			'h1',
+			'sub'
 		);
 	});
 
@@ -470,7 +474,8 @@ describe('makeStartResume — the episode is marked started before its watch is 
 			{ session_id: 's1' },
 			6,
 			true,
-			'h1'
+			'h1',
+			'sub'
 		);
 	});
 });
@@ -605,7 +610,8 @@ describe('makeStartResume (the row as it reads now)', () => {
 			expect.anything(),
 			12.5,
 			false,
-			'h1'
+			'h1',
+			'sub'
 		);
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false);
 	});
@@ -1248,5 +1254,50 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 			expect.objectContaining({ recordLater: true }),
 			expect.any(Function)
 		);
+	});
+});
+
+describe("makeStartResume — the show's audio the player is told", () => {
+	it("tells the player the show's audio the click played in: its own, else the Settings default", async () => {
+		// The player keeps that audio for the session, whatever its own
+		// read of the Settings says, or when it fails.
+		for (const [settings, own, expected] of [
+			['dub', undefined, 'dub'],
+			['sub', undefined, 'sub'],
+			['sub', 'dub', 'dub'],
+			['dub', 'sub', 'sub']
+		] as const) {
+			const h = makeHarness({
+				getPlayableCount: () => 12,
+				getSettings: async () => ({ mode: settings }),
+				modeFor: (_id, fallback) => own ?? fallback
+			});
+			const start = makeStartResume(h.deps);
+			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+			expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(expected);
+		}
+	});
+
+	it("names no show audio when the settings could not be read, but the show's own", async () => {
+		// The Sub a click plays then is nobody's choice: the player reads
+		// the settings for itself.
+		for (const [own, expected] of [
+			[undefined, undefined],
+			['dub', 'dub'],
+			['sub', 'sub']
+		] as const) {
+			const h = makeHarness({
+				getPlayableCount: () => 12,
+				getSettings: async () => ({ mode: 'sub' as const, read: false }),
+				modeFor: (_id, fallback) => own ?? fallback
+			});
+			const start = makeStartResume(h.deps);
+			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+			expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+				expect.objectContaining({ mode: own ?? 'sub' }),
+				expect.any(Function)
+			);
+			expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(expected);
+		}
 	});
 });
