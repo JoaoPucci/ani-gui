@@ -27,15 +27,14 @@ export type FileEnd = { state: 'asking' } | { state: 'answered'; marked: number 
 const KEPT = 64;
 const ends = new Map<string, { end: FileEnd }>();
 
+/** The players listening for a file end to answer. */
+const listeners = new Set<() => void>();
+
 /** Note that `sessionId`'s file was watched to its end, finishing it
  *  recording what `recorded` answers: the file's last episode, or
- *  `null` for none. `answered` is told once it answers; a callback that
- *  throws is logged. */
-export function noteFileEnd(
-	sessionId: string,
-	recorded: Promise<number | null>,
-	answered?: () => void
-): void {
+ *  `null` for none. Every listener is told once it answers
+ *  ({@link whenFileEndAnswered}). */
+export function noteFileEnd(sessionId: string, recorded: Promise<number | null>): void {
 	const kept: { end: FileEnd } = { end: { state: 'asking' } };
 	ends.delete(sessionId);
 	ends.set(sessionId, kept);
@@ -49,20 +48,25 @@ export function noteFileEnd(
 		.then((marked) => {
 			// Only this end's entry: a later end of the session has its own.
 			kept.end = { state: 'answered', marked };
-			try {
-				answered?.();
-			} catch (thrown) {
-				console.error('settled finish: the end could not be told', thrown);
+			for (const listener of [...listeners]) {
+				try {
+					listener();
+				} catch (thrown) {
+					console.error('settled finish: the end could not be told', thrown);
+				}
 			}
 		});
 }
 
 /** Listen for every session's file end to answer, so a record waiting
- *  on one is tried again; what is answered stops listening.
- *  Scaffolding: nothing is told yet. */
+ *  on one is tried again, in whichever player holds it: the one that
+ *  saw the file end, or one opened on the session again since. What is
+ *  answered stops listening. */
 export function whenFileEndAnswered(listener: () => void): () => void {
-	void listener;
-	return () => {};
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
 }
 
 /** What finishing `sessionId`'s file came to; undefined for a session
@@ -101,4 +105,5 @@ export function settledFile(
 /** Test seam: forget every file end noted. */
 export function __resetFileEndsForTests(): void {
 	ends.clear();
+	listeners.clear();
 }

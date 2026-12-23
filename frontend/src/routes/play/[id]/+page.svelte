@@ -170,7 +170,13 @@
 		forgetHeld,
 		type PlayingFile
 	} from '$lib/play/finished-file';
-	import { fileEndOf, noteFileEnd, settledFile, settledRecordOf } from '$lib/play/settled-finish';
+	import {
+		fileEndOf,
+		noteFileEnd,
+		settledFile,
+		settledRecordOf,
+		whenFileEndAnswered
+	} from '$lib/play/settled-finish';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
@@ -536,6 +542,9 @@
 	$effect(() => {
 		if (detail) untrack(() => settledRecord.retry());
 	});
+	// A record waiting on the session's file end is tried again once it
+	// answers, whichever player saw the file end ($lib/play/settled-finish).
+	onDestroy(whenFileEndAnswered(() => settledRecord.retry()));
 	$effect(() => {
 		if (playLink.open) return holdPlayback(ownVideo);
 	});
@@ -2378,8 +2387,7 @@
 			// Nothing to tell the backend before the show's detail is read;
 			// the places in the episodes the file holds are forgotten still.
 			if (file) {
-				// Kept by the session, for a settle that lands after: one
-				// waiting on its answer is tried again once it answers
+				// Kept by the session, for a settle that lands after
 				// ($lib/play/settled-finish).
 				noteFileEnd(
 					sessionId,
@@ -2387,8 +2395,7 @@
 						finished: playFinished,
 						syncTrackers: syncWatchedToTrackers,
 						forget
-					}),
-					() => settledRecord.retry()
+					})
 				);
 			} else forgetHeld(id, episode, covers, forget);
 		};
