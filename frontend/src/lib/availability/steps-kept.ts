@@ -63,6 +63,13 @@ export function keepAll(
 	});
 }
 
+/** When `steps`, an answer kept, lapses, in milliseconds: the moment
+ *  it was kept plus its `recheck_in`. Undefined for an answer never
+ *  kept, or one that does not say when to ask again. */
+export function lapsesAt(steps: Steps): number | undefined {
+	return lapses.get(steps);
+}
+
 /** The answer kept for `ask` at `now` (milliseconds), if any. */
 export function keptFor(
 	kept: Map<string, Steps>,
