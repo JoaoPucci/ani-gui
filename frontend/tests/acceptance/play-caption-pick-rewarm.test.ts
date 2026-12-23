@@ -7,7 +7,7 @@
 // keys on the choice: a warm for the old choice never answers a switch
 // asked for the new one.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { tick } from 'svelte';
 import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
@@ -17,6 +17,7 @@ import { page, setParams, setUrl } from './page-state.svelte';
 import { landAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
 import { playerVideo, playerVideoInSlot } from './player-video';
+import { installStableTracks } from './stable-tracks';
 import { m } from '../../src/lib/paraglide/messages';
 
 vi.mock('$app/state', () => ({
@@ -175,12 +176,25 @@ const params = (es: FakeEventSource) => new URL(es.url).searchParams;
 const warmsOf = (episode: string) =>
 	FakeEventSource.instances.filter((es) => params(es).get('episode') === episode);
 
+// The video's tracks as a browser keeps them (stable-tracks.ts): one
+// list per video, which hears its tracks join, so the captions button
+// shows once they have.
+let stableTracks: ReturnType<typeof installStableTracks> | undefined;
+beforeAll(() => {
+	stableTracks = installStableTracks();
+});
+afterAll(() => {
+	stableTracks?.uninstall();
+});
+
 /** Open the captions menu and pick the item named `name`. */
 async function pick(name: string) {
-	const cc = target.querySelector<HTMLButtonElement>(
-		`button[aria-label="${m.play_controls_cc_aria_label()}"]`
-	);
-	cc!.click();
+	const cc = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_controls_cc_aria_label()}"]`
+		);
+	await until(() => cc() !== null, 'the captions button');
+	cc()!.click();
 	await until(() => document.querySelector('#pc-cc-menu') !== null, 'the captions menu');
 	const item = Array.from(
 		document.querySelectorAll<HTMLButtonElement>('#pc-cc-menu [role="menuitemradio"]')
