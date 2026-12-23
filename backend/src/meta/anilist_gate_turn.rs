@@ -58,8 +58,8 @@ pub(crate) fn current_class() -> Class {
 }
 
 /// The earliest a `class` request may leave: the ledger's answer, and
-/// for a retry no sooner than a moment from now while a request of
-/// another class waits (`fresh_waiting`).
+/// for a retry or a spare request no sooner than a moment from now
+/// while a request of another class waits (`fresh_waiting`).
 pub(super) fn ready_at(
     pace: &Pace,
     ledger: &Ledger,
@@ -68,10 +68,16 @@ pub(super) fn ready_at(
     now: Instant,
 ) -> Instant {
     let at = ledger.ready_at(pace, class, now);
-    if class == Class::Retry && fresh_waiting.load(Ordering::SeqCst) > 0 {
+    if stands_back(class) && fresh_waiting.load(Ordering::SeqCst) > 0 {
         return at.max(now + pace.min_gap.max(RETRY_YIELD));
     }
     at
+}
+
+/// Whether a `class` request stands back while another waits — and so
+/// is not counted among those waiting, which nothing stands back for.
+pub(crate) fn stands_back(class: Class) -> bool {
+    matches!(class, Class::Retry | Class::Spare)
 }
 
 /// Counts a request among [`Gate::fresh_waiting`] while it waits.

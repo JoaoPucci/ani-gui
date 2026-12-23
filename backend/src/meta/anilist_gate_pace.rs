@@ -21,7 +21,11 @@ pub(crate) enum Class {
     /// Background work that only feeds other work: the grouping read,
     /// which AniList media record a show's MyAnimeList id and which
     /// Kitsu entries are filed on it, asked by a list's warm and by its
-    /// card checks. Scheduled as [`Self::Background`].
+    /// card checks. It takes spare turns only: it stands back while any
+    /// other request waits, never counts as waiting itself, waits up to
+    /// a window for its turn rather than being turned away, and leaves
+    /// the background fills the reserve of their share — the stills,
+    /// banners and airing seeds the screen shows go first.
     Spare,
 }
 
@@ -65,14 +69,20 @@ impl Pace {
     pub(super) fn wait_for(&self, class: Class) -> Duration {
         match class {
             Class::Interactive => self.interactive_wait,
-            Class::Background | Class::Retry | Class::Spare => self.background_wait,
+            Class::Background | Class::Retry => self.background_wait,
+            // Its turn is never long past a window away: waiting it out
+            // costs AniList nothing, a refusal costs the card its read.
+            Class::Spare => self.window,
         }
     }
 
     pub(super) fn capacity_for(&self, class: Class) -> usize {
         match class {
             Class::Interactive => self.capacity,
-            Class::Background | Class::Spare => self.capacity.saturating_sub(self.reserve),
+            Class::Background => self.capacity.saturating_sub(self.reserve),
+            Class::Spare => self
+                .capacity_for(Class::Background)
+                .saturating_sub(self.reserve),
             Class::Retry => return self.retry_capacity(),
         }
         .max(1)

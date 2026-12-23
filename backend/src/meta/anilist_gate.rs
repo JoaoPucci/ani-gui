@@ -65,7 +65,7 @@ mod purpose;
 pub(crate) use purpose::{Ask, Purpose};
 #[path = "anilist_gate_turn.rs"]
 mod turn;
-pub(crate) use turn::{as_retry, as_spare, current_class, in_background, in_class};
+pub(crate) use turn::{as_retry, as_spare, current_class, in_background, in_class, stands_back};
 use turn::{sent, Waiting};
 
 struct Gate {
@@ -149,8 +149,8 @@ impl Gate {
                 return Err(not_sent(at - now, class, retries, behind_retry));
             }
             // A request of another class counts as waiting from here,
-            // so no retry takes a turn ahead of it.
-            if class != Class::Retry && waiting.is_none() {
+            // so no retry or spare request takes a turn ahead of it.
+            if !stands_back(class) && waiting.is_none() {
                 waiting = Some(Waiting::new(&self.fresh_waiting));
             }
             tokio::time::sleep_until(at).await;
