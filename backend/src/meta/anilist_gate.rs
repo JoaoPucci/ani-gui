@@ -59,7 +59,7 @@ use answer::{authority, not_sent, stay_away};
 pub(crate) use pace::{Class, Ledger, Pace, ANILIST};
 #[path = "anilist_gate_place.rs"]
 mod place;
-pub(crate) use place::{handing, place, turn_in, wait_for, Place};
+pub(crate) use place::{handing, place, retry_place, turn_in, wait_for, Place};
 #[path = "anilist_gate_purpose.rs"]
 mod purpose;
 pub(crate) use purpose::{Ask, Purpose};
@@ -75,6 +75,8 @@ struct Gate {
     /// holding lookups for one ([`Place`]). While any waits, no retry
     /// takes a turn.
     fresh_waiting: AtomicUsize,
+    /// Held-back fills waiting for a retry's turn now ([`RetryPlace`]).
+    retries_waiting: AtomicUsize,
     /// The class of each request let go, in the order it was let go:
     /// what a test reads the order of sending from, which a mock
     /// server's record of what it received does not keep.
@@ -88,6 +90,7 @@ impl Gate {
             pace,
             ledger: Mutex::new(Ledger::default()),
             fresh_waiting: AtomicUsize::new(0),
+            retries_waiting: AtomicUsize::new(0),
             #[cfg(test)]
             let_go: Mutex::new(Vec::new()),
         }

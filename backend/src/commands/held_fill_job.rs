@@ -128,6 +128,9 @@ impl Job {
         turn: &'a tokio::sync::Mutex<()>,
         deadline: Instant,
     ) -> Option<tokio::sync::MutexGuard<'a, ()>> {
+        // Counted as a retry waiting while it does, so no spare request
+        // takes the turn it waits for.
+        let _waiting = crate::meta::anilist_gate::retry_place(self.url());
         loop {
             let ranks = super::registry().may_go(self.ticket, std::time::Instant::now());
             let wait = retry_wait(self.url());

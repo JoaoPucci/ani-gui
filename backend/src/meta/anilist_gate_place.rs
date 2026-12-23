@@ -58,6 +58,24 @@ impl Drop for Place {
 }
 
 /// What a lane hands the requests it sends.
+/// A held-back fill's place while it waits for a retry's turn
+/// (`commands::held_fill`), which it waits for outside the gate: counted
+/// among [`Gate::retries_waiting`] until dropped.
+pub(crate) struct RetryPlace(Arc<Gate>);
+
+/// Take a place among the retries waiting for `url`'s gate.
+pub(crate) fn retry_place(url: &str) -> RetryPlace {
+    let gate = gate_for(url);
+    gate.retries_waiting.fetch_add(1, Ordering::SeqCst);
+    RetryPlace(gate)
+}
+
+impl Drop for RetryPlace {
+    fn drop(&mut self) {
+        self.0.retries_waiting.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 struct Handed {
     place: Option<Place>,
     deadline: Option<Instant>,
