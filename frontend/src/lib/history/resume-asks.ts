@@ -34,9 +34,10 @@ export function ownAudioOf(
 	modeFor: ((kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub') | undefined,
 	kitsuId: string
 ): 'sub' | 'dub' | undefined {
-	void modeFor;
-	void kitsuId;
-	return undefined;
+	if (!modeFor) return undefined;
+	// A show with an audio of its own plays it whatever the default is.
+	const withSub = modeFor(kitsuId, 'sub');
+	return withSub === modeFor(kitsuId, 'dub') ? withSub : undefined;
 }
 
 /** The cap the steps are asked with: `stepsCap`'s answer from the

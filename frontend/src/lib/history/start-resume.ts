@@ -39,6 +39,7 @@ import {
 	clickCap,
 	clickMode,
 	letGo,
+	ownAudioOf,
 	playArgs
 } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
@@ -114,7 +115,11 @@ export interface StartResumeDeps {
 	/** Awaits the page's shared settings load (resolveResumeSettings),
 	 *  which has no limit of its own: the click waits for it only so
 	 *  long ($lib/history/resume-waits). */
-	getSettings: () => Promise<{ mode: 'sub' | 'dub'; read?: boolean }>;
+	getSettings: () => Promise<{
+		mode: 'sub' | 'dub';
+		/** False when the mode is the Sub a failed read falls back to. */
+		read?: boolean;
+	}>;
 	/** The audio the clicked show plays in, given the settings' mode as
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
@@ -192,7 +197,7 @@ export interface StartResumeDeps {
 		/** Asked with subtitles in place of the show's audio. */
 		subbed?: boolean,
 		/** The show's Sub or Dub the click played in: its own, else the
-		 *  Settings default. */
+		 *  Settings default once read. Omitted when neither is known. */
 		showAudio?: 'sub' | 'dub'
 	) => Promise<void>;
 	/** Whether the page is on the player of `kitsuId`, on the session
@@ -329,12 +334,16 @@ async function resume(
 		return;
 	}
 	const mode = clickMode(modeAsked, deps.modeFor, match.id, settings.mode);
-	// The show's own audio, else the Settings default: the player keeps
-	// it for the session.
-	const showAudio = clickMode(undefined, deps.modeFor, match.id, settings.mode);
+	// The show's audio as the card plays it: its own, else the Settings
+	// default.
+	const asShown = clickMode(undefined, deps.modeFor, match.id, settings.mode);
+	// What the player is told to keep for the session: that, but for a
+	// Sub the click fell back to because the settings could not be read,
+	// which is nobody's choice; the player reads the settings itself.
+	const showAudio = settings.read === false ? ownAudioOf(deps.modeFor, match.id) : asShown;
 	// What a click asked in another audio than the card's finds says
 	// nothing of the card: neither its lookup nor its count is kept.
-	const own = mode === showAudio;
+	const own = mode === asShown;
 	// Read once the cap and the row have settled: the click decides
 	// against the aired count the card knows then. One that cannot be
 	// read is unknown, which gates nothing.
