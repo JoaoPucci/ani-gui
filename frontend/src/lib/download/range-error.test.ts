@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { afterEach, describe, expect, it } from 'vitest';
 import { m } from '$lib/paraglide/messages';
 import { getLocale, overwriteGetLocale } from '$lib/paraglide/runtime';
-import { rangeError, waitsOnCount } from './range-error';
+import { inputsInvalid, rangeError, waitsOnCount, type InputsMarked } from './range-error';
 
 const range = (
 	startEp: number | null,
@@ -98,6 +98,78 @@ describe('waitsOnCount', () => {
 					const now = range(start, end, known ? cap : null, cap);
 					const rightForSome = rangeError(range(start, end, 40)) === null;
 					expect(waitsOnCount(now)).toBe(rangeError(now) !== null && rightForSome);
+				}
+			)
+		);
+	});
+});
+
+describe('inputsInvalid', () => {
+	const marked = (over: Partial<InputsMarked> = {}): InputsMarked => ({
+		mode: 'range',
+		startEp: 2,
+		endEp: 5,
+		rangeMax: 12,
+		maxEpisode: 12,
+		waiting: false,
+		none: false,
+		...over
+	});
+
+	it('marks neither input of a range the show has', () => {
+		expect(inputsInvalid(marked())).toEqual({ start: false, end: false });
+	});
+
+	it('marks an input empty, not a number, below 1 or past the last episode', () => {
+		expect(inputsInvalid(marked({ startEp: null }))).toEqual({ start: true, end: false });
+		expect(inputsInvalid(marked({ endEp: null })).end).toBe(true);
+		expect(inputsInvalid(marked({ startEp: Number.NaN })).start).toBe(true);
+		expect(inputsInvalid(marked({ startEp: 0 })).start).toBe(true);
+		expect(inputsInvalid(marked({ endEp: 13 }))).toEqual({ start: false, end: true });
+	});
+
+	it('marks an end before its start, and only the end', () => {
+		expect(inputsInvalid(marked({ startEp: 6, endEp: 5 }))).toEqual({ start: false, end: true });
+		// Within one episode, as the inputs floor them.
+		expect(inputsInvalid(marked({ startEp: 5.9, endEp: 5.1 }))).toEqual({
+			start: false,
+			end: false
+		});
+	});
+
+	it('marks nothing outside Range, while what the dialog names is checked, or when it starts nothing', () => {
+		const wrong = { startEp: null, endEp: 0 };
+		expect(inputsInvalid(marked({ ...wrong, mode: 'all' }))).toEqual({ start: false, end: false });
+		expect(inputsInvalid(marked({ ...wrong, mode: 'this' }))).toEqual({ start: false, end: false });
+		expect(inputsInvalid(marked({ ...wrong, waiting: true }))).toEqual({
+			start: false,
+			end: false
+		});
+		expect(inputsInvalid(marked({ ...wrong, none: true }))).toEqual({ start: false, end: false });
+	});
+
+	it('marks an input exactly when the range is refused for it (property)', () => {
+		const value = fc.option(
+			fc.oneof(fc.integer({ min: -3, max: 40 }), fc.double({ min: -3, max: 40, noNaN: false })),
+			{ nil: null }
+		);
+		fc.assert(
+			fc.property(
+				fc.constantFrom<'this' | 'all' | 'range'>('this', 'all', 'range'),
+				value,
+				value,
+				fc.integer({ min: 1, max: 30 }),
+				fc.boolean(),
+				fc.boolean(),
+				(mode, startEp, endEp, rangeMax, waiting, none) => {
+					const input = marked({ mode, startEp, endEp, rangeMax, waiting, none });
+					const { start, end } = inputsInvalid(input);
+					if (mode !== 'range' || waiting || none) {
+						expect(start || end).toBe(false);
+						return;
+					}
+					// A range neither input is marked for is one the dialog takes.
+					expect(start || end).toBe(rangeError(input) !== null);
 				}
 			)
 		);
