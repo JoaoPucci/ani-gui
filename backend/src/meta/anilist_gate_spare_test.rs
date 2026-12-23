@@ -153,6 +153,45 @@ async fn a_spare_request_never_takes_the_last_turn_a_waiting_retry_has() {
     assert_eq!(gate.let_go(), vec![Class::Background, Class::Spare]);
 }
 
+#[tokio::test]
+async fn a_spare_request_held_for_a_retry_goes_once_the_retry_is_done() {
+    // The same window, the retry's last turn held for it. The retry is
+    // done a moment later, and the spare request, whose own share has
+    // room, goes then rather than at the turn it worked out while the
+    // retry waited, when the first request leaves the window.
+    let server = anilist().await;
+    let uri = server.uri();
+    let gate = share_for_tests(
+        &uri,
+        Pace {
+            window: Duration::from_secs(5),
+            capacity: 6,
+            reserve: 2,
+            min_gap: Duration::from_millis(100),
+            background_wait: Duration::from_secs(5),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
+    let retry_waiting = super::retry_place(&uri);
+    let release = async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        drop(retry_waiting);
+    };
+    let spare = async {
+        tokio::time::timeout(
+            Duration::from_millis(1_500),
+            in_background(as_spare(ask(&uri, GROUPING))),
+        )
+        .await
+    };
+    let (spare, ()) = tokio::join!(spare, release);
+    spare
+        .expect("the spare request waited for the window after the retry was done")
+        .expect("spare");
+    assert_eq!(gate.let_go(), vec![Class::Background, Class::Spare]);
+}
+
 #[test]
 fn a_spare_request_that_stood_back_is_not_logged_as_behind_a_retry() {
     // A sent line's `behind_retry` says a retry sent before it made it
@@ -332,12 +371,21 @@ proptest::proptest! {
         let at = super::turn::ready_at(&pace, &ledger, &fresh, class, now);
         let held = super::turn::beside_retries(&pace, &ledger, &waiting, class, at, now);
         proptest::prop_assert!(held >= at);
+        // Held back, it looks again a moment later, as one standing back
+        // does (50 ms at least), so a retry done meanwhile frees it.
+        let moment = now + pace.min_gap.max(Duration::from_millis(50));
         if class != Class::Spare || retries == 0 {
             proptest::prop_assert_eq!(held, at);
         } else if pace.retry_capacity() > 1 {
-            proptest::prop_assert!(ledger.in_window(&pace, held) + 1 < pace.retry_capacity());
+            if ledger.in_window(&pace, at) + 1 < pace.retry_capacity() {
+                proptest::prop_assert_eq!(held, at);
+            } else {
+                proptest::prop_assert!(held > now);
+                proptest::prop_assert!(held <= at.max(moment));
+            }
         } else {
             proptest::prop_assert!(held > now);
+            proptest::prop_assert!(held <= at.max(moment));
         }
     }
 
