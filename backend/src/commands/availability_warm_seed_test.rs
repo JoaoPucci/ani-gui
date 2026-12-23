@@ -80,6 +80,33 @@ async fn grouping_pages(server: &wiremock::MockServer) -> Vec<Vec<u32>> {
         .collect()
 }
 
+/// Wait, up to five seconds, until every one of `mals` has its grouping
+/// answer kept: the warm hands the read to a task of its own.
+async fn until_kept(state: &AppState, mals: impl IntoIterator<Item = u32> + Clone) {
+    let kept = || {
+        mals.clone().into_iter().all(|mal| {
+            matches!(
+                crate::cache::meta_cache_get(
+                    &state.cache_pool,
+                    &format!(
+                        "{}{mal}",
+                        crate::cache::families::ANILIST_MEDIA_RECORDING_MAL
+                    )
+                ),
+                Ok(Some(_))
+            )
+        })
+    };
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !kept() {
+        assert!(
+            tokio::time::Instant::now() < until,
+            "the grouping was never kept"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 /// A search's card for Kitsu's show `id`, as its warm hands it in.
 fn card(id: &str) -> AvailabilityArgs {
     serde_json::from_value(serde_json::json!({
@@ -96,6 +123,7 @@ async fn a_lists_cards_handed_in_together_have_their_grouping_asked_in_one_page(
     let base = anilist.uri();
     let cards: Vec<AvailabilityArgs> = (1..=20).map(|n| card(&format!("80{n}"))).collect();
     seed_reads(&state, &cards, Some(&base)).await;
+    until_kept(&state, 1..=20).await;
     assert_eq!(
         grouping_pages(&anilist).await,
         [(1..=20).collect::<Vec<u32>>()],
@@ -122,6 +150,7 @@ async fn past_fifty_cards_the_seed_asks_a_page_per_fifty() {
     let base = anilist.uri();
     let cards: Vec<AvailabilityArgs> = (1..=60).map(|n| card(&format!("80{n}"))).collect();
     seed_reads(&state, &cards, Some(&base)).await;
+    until_kept(&state, 1..=60).await;
     let mut pages = grouping_pages(&anilist).await;
     for page in &mut pages {
         page.sort_unstable();
@@ -142,4 +171,37 @@ async fn with_the_switch_off_the_seed_asks_no_grouping() {
     let cards: Vec<AvailabilityArgs> = (1..=5).map(|n| card(&format!("80{n}"))).collect();
     seed_reads(&state, &cards, Some(&base)).await;
     assert_eq!(grouping_pages(&anilist).await, Vec::<Vec<u32>>::new());
+}
+
+#[tokio::test]
+async fn the_worker_goes_on_to_its_checks_while_the_grouping_waits_for_a_turn() {
+    // The grouping read takes AniList's spare turns and may wait up to a
+    // minute for one. The worker checks its cards one at a time after
+    // the seed, and each check shares the read still out, so the seed
+    // hands the read on rather than hold the worker for it.
+    let kitsu = serve(Kitsu, "GET").await;
+    let anilist = serve(AniList, "POST").await;
+    let state = crate::offer::testing::state_switched(&kitsu.uri(), true);
+    let base = anilist.uri();
+    let _gate =
+        crate::meta::anilist_gate::share_for_tests(&base, crate::meta::anilist_gate::ANILIST);
+    // A request waiting for its turn, which a spare one stands back for.
+    let waiting = crate::meta::anilist_gate::place(&base);
+    let cards: Vec<AvailabilityArgs> = (1..=5).map(|n| card(&format!("80{n}"))).collect();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        seed_reads(&state, &cards, Some(&base)),
+    )
+    .await
+    .expect("the seed held the worker for its grouping read");
+    assert!(
+        grouping_pages(&anilist).await.is_empty(),
+        "not its turn yet"
+    );
+    drop(waiting);
+    until_kept(&state, 1..=5).await;
+    assert_eq!(
+        grouping_pages(&anilist).await,
+        [(1..=5).collect::<Vec<u32>>()]
+    );
 }
