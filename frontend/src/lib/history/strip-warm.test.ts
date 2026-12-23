@@ -64,27 +64,38 @@ describe('titleMatchedIds', () => {
 	});
 
 	it('takes, for any strip, exactly the uncarried shows its title-matched rows matched', () => {
+		const id = fc.integer({ min: 1, max: 200 }).map(String);
 		const rowArb = fc.record({
-			recorded: fc.option(fc.constantFrom('1', '2', '3'), { nil: undefined }),
-			matched: fc.option(fc.constantFrom('1', '2', '3', '4', '5'), { nil: null })
+			// No id, an empty one, or one recorded.
+			recorded: fc.oneof(fc.constant(undefined), fc.constant(''), id),
+			// Matched, matched to nothing, or not landed yet.
+			matched: fc.oneof(
+				{ weight: 6, arbitrary: id },
+				{ weight: 1, arbitrary: fc.constant(null) },
+				{ weight: 1, arbitrary: fc.constant(undefined) }
+			)
 		});
 		fc.assert(
 			fc.property(
-				fc.array(rowArb, { maxLength: 70 }),
-				fc.subarray(['1', '2', '3', '4', '5']),
+				fc.array(rowArb, { maxLength: 160, size: 'max' }),
+				fc.uniqueArray(id, { maxLength: 30 }),
 				(rows, carriedIds) => {
 					const history = rows.map((r, i) => row(`r${i}`, r.recorded));
 					const matches = Object.fromEntries(
-						rows.map((r, i) => [`r${i}`, r.matched === null ? null : { id: r.matched }])
+						rows.flatMap((r, i) =>
+							r.matched === undefined
+								? []
+								: [[`r${i}`, r.matched === null ? null : { id: r.matched }]]
+						)
 					);
 					const carried = new Set(carriedIds);
 					const ids = titleMatchedIds(history, matches, carried);
 					const expected = [
 						...new Set(
 							rows
-								.filter((r) => !r.recorded && r.matched !== null)
+								.filter((r) => !r.recorded && typeof r.matched === 'string')
 								.map((r) => r.matched as string)
-								.filter((id) => !carried.has(id))
+								.filter((m) => !carried.has(m))
 						)
 					].slice(0, STRIP_WARM_MAX);
 					expect(ids).toEqual(expected);
