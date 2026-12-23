@@ -91,22 +91,41 @@ async function resolveWithTrust(
 	//    (match-stored.ts): older sessions may have persisted a wrong
 	//    mapping (Burichi/Buriki fuzzy-matched to Doraemon Movie 14).
 	//    Only a mapping a play stored may be recorded on the row.
+	//
+	//    The remembered title match (step 1) is read beside it, not
+	//    after: each read waits its turn on the API lane the rest of
+	//    Home shares, and one after the other a cold launch drew such a
+	//    row last. It is used only when the mapping does not stand; a
+	//    row whose mapping stands spends one request on the lane for it,
+	//    which the backend answers from its cache without asking Kitsu.
 	// `unread` once a read on the way failed.
 	const read: { unread?: true; trustUnread?: true } = {};
+	const titleMatch = kitsuTitleMatchGet(
+		preliminary.searchTitle,
+		preliminary.cour,
+		providerOfShowId(preliminary.allmangaShowId),
+		preliminary.year,
+		...readOpts(opts)
+	);
+	// Its failure is read at step 1, or not at all when the mapping
+	// stands: never an unhandled rejection.
+	titleMatch.catch(() => {});
 	const stored = await storedBinding(preliminary, opts, read);
 	if (stored) return { match: stored.ref, trusted: stored.played, ...read };
-	const match = await guessKitsuMatch(preliminary, opts, read);
+	const match = await guessKitsuMatch(preliminary, titleMatch, opts, read);
 	return { match, trusted: false, ...read };
 }
 
 /** Steps 1-5: everything below the stored mapping is a guess. */
 async function guessKitsuMatch(
 	preliminary: ResumeTarget,
+	titleMatch: Promise<string | null>,
 	opts: ReadOptions,
 	read: { unread?: true; trustUnread?: true }
 ): Promise<KitsuAnimeRef | null> {
-	// 1) Cache lookup. If we've resolved this title→id before, fetch
-	//    the (cached, 7d-TTL) detail and short-circuit.
+	// 1) Cache lookup (`titleMatch`, asked beside step 0). If we've
+	//    resolved this title→id before, fetch the (cached, 7d-TTL)
+	//    detail and short-circuit.
 	//
 	//    Defense-in-depth: for cour > 1 entries, validate that the
 	//    cached anime's slug ends with `-part-N` / `-cour-N` /
@@ -120,13 +139,7 @@ async function guessKitsuMatch(
 	//    count is incompatible with courSize, drop the cached hit
 	//    and force a fresh resolution.
 	try {
-		const cachedId = await kitsuTitleMatchGet(
-			preliminary.searchTitle,
-			preliminary.cour,
-			providerOfShowId(preliminary.allmangaShowId),
-			preliminary.year,
-			...readOpts(opts)
-		);
+		const cachedId = await titleMatch;
 		if (cachedId) {
 			try {
 				const cached = await kitsuAnimeDetail(cachedId, ...readOpts(opts));
@@ -237,19 +250,23 @@ async function guessKitsuMatch(
 	//    this title: a row removed while this resolution was out
 	//    leaves nothing to match. A pick made while the rules could not
 	//    be asked is not stored: it may be one they refuse, and a stored
-	//    match is read without asking them again.
+	//    match is read without asking them again. Not awaited: the card
+	//    has its match now, and the write waits its turn on the API lane
+	//    behind the strip's other reads. A row whose recorded entry
+	//    Kitsu deleted is the exception: the show page finds that row
+	//    only through this stored match (history_claim.rs `names`), so
+	//    its card waits for the write: a click finds the row once the
+	//    match is stored.
+	//    A failed write is non-fatal.
 	if (match && !check.failed && !opts.signal?.aborted) {
-		try {
-			await kitsuTitleMatchPut(
-				preliminary.searchTitle,
-				preliminary.cour,
-				match.id,
-				providerOfShowId(preliminary.allmangaShowId),
-				preliminary.year
-			);
-		} catch {
-			// Cache write failed — non-fatal, callers still get the match.
-		}
+		const stored = kitsuTitleMatchPut(
+			preliminary.searchTitle,
+			preliminary.cour,
+			match.id,
+			providerOfShowId(preliminary.allmangaShowId),
+			preliminary.year
+		).catch(() => {});
+		if (preliminary.recordedKitsuId) await stored;
 	}
 
 	return match;
