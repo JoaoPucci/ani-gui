@@ -20,6 +20,9 @@ use crate::sources::SourceError;
 mod checked;
 
 pub use checked::check;
+#[cfg(test)]
+pub(crate) use checked::traverse_in;
+pub(crate) use checked::Denied;
 
 /// What one source said of a show in one audio, as a card reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

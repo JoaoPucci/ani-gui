@@ -13,7 +13,7 @@
 
 use async_trait::async_trait;
 
-use super::{Audio, EpisodeAsk, Served, ShowQuery};
+use super::{Audio, Cx, EpisodeAsk, Served, ShowQuery};
 use crate::sources::KeptPlayable;
 
 /// What a source remembers of the shows its list taught it.
@@ -32,6 +32,21 @@ pub trait Memory: Send + Sync {
     /// What of `show` in `audio` the memory can serve, asking its own
     /// site nothing ([`crate::sources::Source::kept_playable`]).
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable;
+
+    /// The pages the source's rows named for `show`'s whole episode
+    /// `episode` in `audio` embed, as the memory kept them, or as the
+    /// site answers when nothing is kept and `cx` leaves it open
+    /// ([`crate::sources::Source::embeds`]). `None` when neither says.
+    async fn embeds(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<Vec<String>> {
+        let _ = (cx, show, audio, episode);
+        None
+    }
 
     /// How long `served` plays, when the memory served it: measured by
     /// the site whose address served it, not the source's own.

@@ -74,3 +74,7 @@ mod memory_forget_tests;
 #[cfg(test)]
 #[path = "released_rows_test.rs"]
 mod released_rows_tests;
+
+#[cfg(test)]
+#[path = "memory_embeds_test.rs"]
+mod memory_embeds_tests;

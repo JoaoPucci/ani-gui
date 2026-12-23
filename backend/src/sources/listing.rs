@@ -127,6 +127,17 @@ impl Source for ListingSource {
         .flatten()
     }
 
+    /// What its memory names, when it remembers anything.
+    async fn embeds(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<Vec<String>> {
+        self.memory.as_ref()?.embeds(cx, show, audio, episode).await
+    }
+
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
         match self.survey(cx, show, audio, Ceiling::Unknown).await {
             Ok(survey) => Ok(survey.holds_anything()),

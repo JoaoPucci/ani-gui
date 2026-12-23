@@ -94,6 +94,11 @@ pub struct Copy {
     pub unread_past: Option<u32>,
     /// What the copy lists beside whole episodes.
     pub extras: Vec<Extra>,
+    /// hianime's id of each row of the copy's listing, by its row: what
+    /// the rows of an episode no read kept are asked by. Empty for a
+    /// listing an earlier version kept.
+    #[serde(default)]
+    pub ids: Vec<(u32, u64)>,
 }
 
 /// An extra a listing carries: its label and its row.

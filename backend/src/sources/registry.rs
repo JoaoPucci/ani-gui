@@ -34,6 +34,7 @@ pub mod zokoanime;
 pub mod cards;
 pub mod check;
 pub mod clients;
+pub mod embeds;
 pub mod guess;
 pub mod memory;
 pub mod settings;
