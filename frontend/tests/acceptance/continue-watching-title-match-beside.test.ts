@@ -96,7 +96,8 @@ describe('a Continue row with no recorded show', () => {
 					HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('201', 'Demon Slayer', 26)])
 				),
 				http.put(`${API_BASE}/api/title-match`, async ({ request }) => {
-					writes.push(await request.json());
+					// Noted as it arrives, before its body is read.
+					writes.push(request.url);
 					// Held until the card has drawn.
 					await new Promise<void>((resolve) => (answerWrite = resolve));
 					return new HttpResponse(null, { status: 204 });
