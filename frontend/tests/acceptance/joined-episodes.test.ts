@@ -595,7 +595,14 @@ describe('the player across a file that holds two episodes', () => {
 				// The file's end is recorded again as the settled session's,
 				// and its first episode is not recorded over it.
 				expect(finished).toHaveLength(2);
-				expect(finished[1]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
+				// As the show, with its Kitsu id on the card's row, as the
+				// settle's record of the play would have been.
+				expect(finished[1]).toMatchObject({
+					episode: '1',
+					guess_row: ROW,
+					kitsu_id: KITSU_ID,
+					covers: 2
+				});
 				expect(marked).toEqual([]);
 			});
 
@@ -639,7 +646,14 @@ describe('the player across a file that holds two episodes', () => {
 				await writeWindow();
 				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
 				expect(finished).toHaveLength(2);
-				expect(finished[1]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
+				// As the show, with its Kitsu id on the card's row, as the
+				// settle's record of the play would have been.
+				expect(finished[1]).toMatchObject({
+					episode: '1',
+					guess_row: ROW,
+					kitsu_id: KITSU_ID,
+					covers: 2
+				});
 				expect(marked).toEqual([]);
 			});
 		});

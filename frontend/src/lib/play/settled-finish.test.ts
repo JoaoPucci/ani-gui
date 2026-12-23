@@ -7,9 +7,11 @@ import {
 	__resetFileEndsForTests,
 	fileEndOf,
 	noteFileEnd,
+	settledFile,
 	settledRecordOf,
 	type FileEnd
 } from './settled-finish';
+import type { FinishedFile } from './finished-file';
 
 /** Lets the answers already given reach what waits on them. */
 const answered = () => new Promise((r) => setTimeout(r, 0));
@@ -120,5 +122,42 @@ describe('the file ends kept by session', () => {
 		noteFileEnd('s-1', Promise.resolve(2));
 		__resetFileEndsForTests();
 		expect(fileEndOf('s-1')).toBeUndefined();
+	});
+});
+
+describe('settledFile', () => {
+	const file = (over: Partial<FinishedFile> = {}): FinishedFile => ({
+		args: { title: 'Gintama', episode: '1', mode: 'sub', guess_row: 'row-1', guess_id: '7' },
+		showId: '7',
+		episode: 1,
+		covers: 2,
+		mirror: true,
+		seriesTotal: 201,
+		seriesFinished: true,
+		...over
+	});
+
+	it("records a guessed session's file as the show, with its Kitsu id, beside the card's row", () => {
+		// The settle's record of the play put the Kitsu id on the card's
+		// row: the file's end, made in its place, has to as well.
+		expect(settledFile(file(), '7', true)?.args).toEqual({
+			title: 'Gintama',
+			episode: '1',
+			mode: 'sub',
+			guess_row: 'row-1',
+			guess_id: '7',
+			kitsu_id: '7'
+		});
+	});
+
+	it('keeps what the trackers are told as the file was built', () => {
+		for (const mirror of [true, false]) {
+			const settled = settledFile(file({ mirror }), '7', true);
+			expect(settled).toMatchObject({ mirror, showId: '7', episode: 1, covers: 2 });
+		}
+	});
+
+	it('is nothing for no file', () => {
+		expect(settledFile(null, '7', true)).toBeNull();
 	});
 });
