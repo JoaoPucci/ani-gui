@@ -2345,6 +2345,8 @@
 				// A guess that settled for the session's play writes the
 				// trackers as its plays do ($lib/play/guess-hold).
 				guessSettled: playLink.quiet === 'settled',
+				// An episode the session could not verify writes none, as its
+				// play wrote none ($lib/play/play-url).
 				unverified: unverifiedOf(page.url.searchParams)
 			});
 			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
