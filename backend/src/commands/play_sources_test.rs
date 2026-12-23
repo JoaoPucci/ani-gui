@@ -56,14 +56,20 @@ fn an_extra_is_asked_by_its_tag_and_reads_no_episode_page() {
 
 proptest! {
     #[test]
-    fn captions_switched_off_name_no_language(caption in "[a-zA-Z-]{0,8}") {
+    fn captions_switched_off_want_no_language_in_either_audio(
+        caption in prop_oneof![Just("off".to_string()), "[a-zA-Z-]{0,8}"],
+        mode in prop_oneof![Just("sub"), Just("dub")],
+    ) {
         let caption: &'static str = Box::leak(caption.into_boxed_str());
-        let wanted = request(Some(caption), "sub").wanted("1", None, Copies::FallBack);
-        let remembered = wanted.ask.captions.remembered;
+        let wanted = request(Some(caption), mode).wanted("1", None, Copies::FallBack);
+        let captions = &wanted.ask.captions;
         if caption == "off" {
-            prop_assert_eq!(remembered, None);
+            // Nothing is lacking, so no source is asked for its subtitles,
+            // not even for the app's language (pt-BR here).
+            prop_assert!(captions.found_in(&[]));
+            prop_assert!(captions.found_among(&["en".to_string()]));
         } else {
-            prop_assert_eq!(remembered.as_deref(), Some(caption));
+            prop_assert_eq!(captions.remembered.as_deref(), Some(caption));
         }
     }
 

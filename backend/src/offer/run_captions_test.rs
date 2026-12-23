@@ -216,3 +216,101 @@ async fn every_list_a_play_was_served_is_noted() {
         Some(&["en".to_string(), "pt-BR".to_string()][..])
     );
 }
+
+/// A play of episode 1 in `mode` with the captions choice `caption`
+/// remembered for the show in that audio, asked as a play's request
+/// asks the sources ([`crate::commands::play_sources::Request`]), by a
+/// viewer whose app runs in Brazilian Portuguese.
+async fn play_asked(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    mode: &'static str,
+    caption: Option<&'static str>,
+) -> Played {
+    let show = show();
+    let ask = crate::commands::play_sources::Request {
+        kitsu: "7",
+        title: "Show",
+        aliases: &[],
+        year: None,
+        subtype: None,
+        episode_count: None,
+        mode,
+        caption,
+        locale: "pt-BR",
+        quality: "720",
+        class: crate::sources::RequestClass::ViewerPlay,
+    }
+    .wanted("1", None, Copies::FallBack)
+    .ask;
+    let asked = Asked {
+        show: &show,
+        ask: &ask,
+        cx: PLAY,
+        copies: Copies::FallBack,
+    };
+    run(pool, seats, &asked, &mut |_| {}).await.expect("served")
+}
+
+// Captions turned off want no language, in either audio: the first file
+// plays as it is, whatever subtitles it has, and no other source is
+// asked for its subtitles. A language turned on is looked for as it
+// always was, in either audio.
+
+#[tokio::test]
+async fn a_dub_play_with_captions_off_plays_the_first_file_even_with_no_tracks() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &[]), langs(NEAR, &["pt-BR"]), serve(None)],
+    );
+    assert_eq!(
+        play_asked(&pool, &seats, "dub", Some("off")).await.source,
+        ORDER[0]
+    );
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+}
+
+#[tokio::test]
+async fn a_dub_play_with_captions_turned_on_switches_for_its_language() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es-419"]), serve(None)],
+    );
+    assert_eq!(
+        play_asked(&pool, &seats, "dub", Some("es-419"))
+            .await
+            .source,
+        ORDER[1]
+    );
+}
+
+#[tokio::test]
+async fn a_sub_play_with_captions_off_plays_the_first_file_without_the_apps_language() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+    );
+    assert_eq!(
+        play_asked(&pool, &seats, "sub", Some("off")).await.source,
+        ORDER[0]
+    );
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+}
+
+#[tokio::test]
+async fn a_sub_play_with_a_language_switches_for_it() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es-419"]), serve(None)],
+    );
+    assert_eq!(
+        play_asked(&pool, &seats, "sub", Some("es-419"))
+            .await
+            .source,
+        ORDER[1]
+    );
+}

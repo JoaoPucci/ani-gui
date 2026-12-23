@@ -46,10 +46,14 @@ fn a_default_track_is_not_the_wanted_language() {
 }
 
 #[test]
-fn captions_turned_off_want_the_apps_language() {
+fn captions_turned_off_want_no_language() {
     let wanted = captions(Some("off"), "ru");
-    assert!(wanted.found_in(&[track("ru", false)]));
-    assert!(!wanted.found_in(&[track("en", false)]));
+    assert!(wanted.found_in(&[]), "no tracks lack nothing");
+    assert!(
+        wanted.found_in(&[track("en", false)]),
+        "the app's language is not looked for"
+    );
+    assert!(wanted.found_among(&[]));
 }
 
 #[test]

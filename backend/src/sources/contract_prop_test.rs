@@ -139,12 +139,11 @@ proptest! {
         prop_assert!(!captions.found_among(&[]));
     }
 
-    /// Subtitles switched off name no language: the app's language is
-    /// the one wanted, as when nothing was picked.
+    /// Subtitles switched off want no language, the app's included: no
+    /// list lacks anything, so no source is asked for its subtitles.
     #[test]
-    fn off_is_no_language_picked(locale in "(en|ru|es-419|)", languages in languages()) {
-        let off = Captions { remembered: Some("off".into()), locale: locale.clone() };
-        let none = Captions { remembered: None, locale };
-        prop_assert_eq!(off.found_among(&languages), none.found_among(&languages));
+    fn off_wants_no_language(locale in "(en|ru|es-419|)", languages in languages()) {
+        let off = Captions { remembered: Some("off".into()), locale };
+        prop_assert!(off.found_among(&languages));
     }
 }
