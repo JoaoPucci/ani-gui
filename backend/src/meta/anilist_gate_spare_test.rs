@@ -119,6 +119,38 @@ async fn a_spare_request_stands_back_while_a_held_back_fill_waits_for_its_retry(
     assert_eq!(gate.let_go(), vec![Class::Background, Class::Spare]);
 }
 
+#[test]
+fn a_spare_request_that_stood_back_is_not_logged_as_behind_a_retry() {
+    // A sent line's `behind_retry` says a retry sent before it made it
+    // wait. A spare request that stood back for another waiting request
+    // waited behind no retry, and its line says so.
+    let lines = super::sent_tests::sent_lines_of(|| async {
+        let server = anilist().await;
+        let uri = server.uri();
+        let _gate = share_for_tests(
+            &uri,
+            Pace {
+                min_gap: Duration::from_millis(100),
+                ..ANILIST
+            },
+        );
+        in_background(ask(&uri, STILLS)).await.expect("first");
+        let waiting = super::place(&uri);
+        // Held past the spare request's own turn, so it stands back.
+        let release = async move {
+            tokio::time::sleep(Duration::from_millis(1_000)).await;
+            drop(waiting);
+        };
+        let (spare, ()) = tokio::join!(in_background(as_spare(ask(&uri, GROUPING))), release);
+        spare.expect("spare");
+    });
+    let spare = lines
+        .iter()
+        .find(|line| line.contains("class=Spare"))
+        .expect("the spare request's line");
+    assert!(spare.contains("behind_retry=false"), "{spare}");
+}
+
 #[tokio::test]
 async fn a_waiting_spare_request_makes_nothing_stand_back() {
     // Neither a retry nor another spare request stands back for it.
