@@ -24,7 +24,8 @@ pub(crate) enum Class {
     /// A background fill the gate held back, sent again once the pause
     /// ended (`commands::held_fill`). Ranks after every other request
     /// but a spare one, which never takes the last turn a waiting retry
-    /// has.
+    /// has: a run of retries keeping the window at their share holds
+    /// spare requests back until it ends.
     Retry,
     /// Background work that only feeds other work: the grouping read,
     /// which AniList media record a show's MyAnimeList id and which

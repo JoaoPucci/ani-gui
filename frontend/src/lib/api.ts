@@ -1962,8 +1962,9 @@ export function availabilityOtherAudio(
  *  order, so it fills every card's stills and banner from AniList at
  *  once instead of card by card as each row becomes ready. Answers
  *  once the stills and banners are in; aborting `signal` (Home left)
- *  drops them, but not the shows' grouping reads, which the backend
- *  has already handed on with the video sources on. */
+ *  drops them, but with the video sources on not the shows' grouping
+ *  reads once the backend has handed them on, which it does as soon as
+ *  the shows' Kitsu mappings are read. */
 export function continueWarm(
 	kitsuIds: string[],
 	opts: { signal?: AbortSignal } = {}

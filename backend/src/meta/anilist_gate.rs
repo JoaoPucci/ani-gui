@@ -76,7 +76,8 @@ struct Gate {
     /// now, and lanes holding lookups for one ([`Place`]). While any
     /// waits, no retry or spare request takes a turn.
     fresh_waiting: AtomicUsize,
-    /// Held-back fills waiting for a retry's turn now ([`RetryPlace`]).
+    /// Held-back fills whose retry ranks to go, or runs, now
+    /// ([`RetryPlace`]).
     retries_waiting: AtomicUsize,
     /// The class of each request let go, in the order it was let go:
     /// what a test reads the order of sending from, which a mock
@@ -100,8 +101,8 @@ impl Gate {
     /// The earliest a `class` request may leave: the ledger's answer;
     /// for a retry or a spare request no sooner than a moment from now
     /// while a request of another class waits; and for a spare request,
-    /// while a held-back fill waits for its retry, only while the window
-    /// leaves that retry room after it.
+    /// while a held-back fill's retry ranks to go or runs, only while the
+    /// window leaves that retry room after it.
     fn ready_at(&self, ledger: &Ledger, class: Class, now: Instant) -> Instant {
         let at = turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now);
         turn::beside_retries(&self.pace, ledger, &self.retries_waiting, class, at, now)

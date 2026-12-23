@@ -57,9 +57,10 @@ impl Drop for Place {
     }
 }
 
-/// A held-back fill's place while it waits for a retry's turn
-/// (`commands::held_fill`), which it waits for outside the gate: counted
-/// among [`Gate::retries_waiting`] until dropped.
+/// A held-back fill's place from when its retry ranks to go until the
+/// retry's run ends (`commands::held_fill`), which waits for its turn
+/// outside the gate: counted among [`Gate::retries_waiting`] until
+/// dropped.
 pub(crate) struct RetryPlace(Arc<Gate>);
 
 /// Take a place among the retries waiting for `url`'s gate.
