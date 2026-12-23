@@ -50,3 +50,26 @@ export function rangeError(input: RangeInput): string | null {
 	if (e < s) return m.download_range_error_end_before_start();
 	return null;
 }
+
+/** What else decides whether Range's inputs are marked. */
+export interface InputsMarked extends RangeInput {
+	/** What the dialog names is still being checked. */
+	waiting: boolean;
+	/** The download starts nothing whatever the range. */
+	none: boolean;
+}
+
+/** Which of Range's inputs the dialog marks wrong: neither outside
+ *  Range, while what it names is being checked, or when it starts
+ *  nothing; else one empty, not a number, below 1 or past `rangeMax`,
+ *  and an end before the start. */
+export function inputsInvalid(input: InputsMarked): { start: boolean; end: boolean } {
+	const { mode, startEp, endEp, rangeMax, waiting, none } = input;
+	if (mode !== 'range' || waiting || none) return { start: false, end: false };
+	const wrong = (value: number) =>
+		!Number.isFinite(value) || Math.floor(value) < 1 || Math.floor(value) > rangeMax;
+	return {
+		start: startEp === null || wrong(startEp),
+		end: endEp === null || wrong(endEp) || Math.floor(endEp) < Math.floor(Number(startEp))
+	};
+}

@@ -64,3 +64,45 @@ export function withPageChoice(
 		? args
 		: { ...args, mode, quality, caption };
 }
+
+/** What the dialog's Start download picked. */
+export interface StartChoice {
+	/** The episode argument: one episode ("5") or a range ("5-12"). */
+	episode: string;
+	/** The folder chosen. */
+	dir: string;
+	/** The audio downloaded. */
+	audio: string;
+	/** The audio the video playing plays in, for This episode on the
+	 *  player; null anywhere else. */
+	thisAudio: 'sub' | 'dub' | null;
+	/** The captions choice remembered for the show in an audio. */
+	captionIn?: (audio: 'sub' | 'dub') => string | undefined;
+	/** The show is one video: a failure names no episode. */
+	single: boolean;
+}
+
+/** The download Start download starts from `args`: the episodes and
+ *  folder picked, in the audio downloaded. One in the other audio than
+ *  that of `args` (only This episode can be, in `thisAudio`) says so,
+ *  for the downloads panel, and names the captions remembered for that
+ *  audio in place of those of `args`. */
+export function startedDownload(
+	args: DownloadArgs,
+	choice: StartChoice
+): DownloadArgs & { destDir: string; otherAudio: boolean; single: boolean } {
+	const otherAudio = choice.audio !== args.mode;
+	return {
+		...args,
+		mode: choice.audio,
+		caption:
+			otherAudio && choice.thisAudio && choice.captionIn
+				? choice.captionIn(choice.thisAudio)
+				: args.caption,
+		otherAudio,
+		single: choice.single,
+		episode: choice.episode,
+		download_dir: choice.dir,
+		destDir: choice.dir
+	};
+}
