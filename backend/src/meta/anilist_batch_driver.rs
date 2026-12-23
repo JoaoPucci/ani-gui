@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use super::turn::{batch_deadline, next_look, Handoff};
 use super::{deliver, Closing, Reply, WINDOW};
 use crate::meta::anilist_batch::{Kind, Want};
-use crate::meta::anilist_gate::{handing, in_class, place, turn_in, wait_for, Class};
+use crate::meta::anilist_gate::{handing, in_class, place, stands_back, turn_in, wait_for, Class};
 
 /// The task gathering one lane's batches.
 pub(super) struct Driver<K> {
@@ -99,7 +99,8 @@ impl<K: Kind> Driver<K> {
                     deadline,
                 });
             };
-            if held.is_none() {
+            // Spare lookups hold no place: nothing stands back for them.
+            if held.is_none() && !stands_back(self.class) {
                 held = Some(place(&self.url));
             }
             tokio::time::sleep(nap).await;

@@ -102,3 +102,30 @@ async fn card_checks_asking_together_share_a_page_and_each_reads_its_own_id() {
     asked.dedup();
     assert_eq!(asked, [1, 2, 3, 4, 5, 6], "every id is asked");
 }
+
+#[tokio::test]
+async fn an_entry_two_media_record_is_answered_from_the_page_it_rode() {
+    // A list's warm asks six shows together, one of them recorded by two
+    // AniList media: the page lists both, so it answers that show too,
+    // and nothing is asked again alone.
+    let server = anilist().await;
+    let s = state();
+    let base = server.uri();
+    let asks = (1..=6).map(|mal| {
+        crate::meta::anilist_gate::in_background(super::media_ids_recording_mal(
+            &s,
+            mal,
+            Some(&base),
+        ))
+    });
+    let got = crate::meta::anilist_batch::gathered(futures_util::future::join_all(asks)).await;
+    for (mal, answer) in (1..=6).zip(got) {
+        assert_eq!(answer.expect("answered"), recorded(mal), "MAL {mal}");
+    }
+    let pages = named(&server.received_requests().await.unwrap_or_default());
+    assert_eq!(
+        pages,
+        vec![vec![1, 2, 3, 4, 5, 6]],
+        "six shows asked together cost {pages:?}"
+    );
+}

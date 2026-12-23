@@ -34,7 +34,9 @@ pub(crate) use coalesce::{coalesced, gathered, Lanes};
 mod log;
 #[path = "anilist_batch_page.rs"]
 mod page;
+#[cfg(test)]
 pub(crate) use page::parse_page;
+pub(crate) use page::parse_page_for;
 
 /// A show as Kitsu's mappings identify it to AniList.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -77,6 +79,13 @@ pub(crate) trait Kind: Send + Sync + 'static {
     fn lanes() -> &'static Lanes<Self::Out>;
     /// One node's answer; `None` when the node cannot be read.
     fn read(node: serde_json::Value) -> Option<Self::Out>;
+    /// The answer for a key several nodes of a whole page give, from
+    /// their listings in page order; `None`, the default, hands the key
+    /// to its show's single lookup.
+    fn merged(listings: Vec<Self::Out>) -> Option<Self::Out> {
+        let _ = listings;
+        None
+    }
     /// One show's single lookup.
     fn single(
         client: &reqwest::Client,
@@ -87,8 +96,9 @@ pub(crate) trait Kind: Send + Sync + 'static {
 
 /// The answer of each show in `wants`, in order, in as few requests as
 /// AniList allows: one page per id space and fifty ids, plus a single
-/// lookup for each MAL id several media record, each id a page is cut
-/// for even alone, and each node that cannot be read. A show AniList
+/// lookup for each MAL id several media record that the kind does not
+/// answer from the page ([`Kind::merged`]), each id a page is cut for
+/// even alone, and each node that cannot be read. A show AniList
 /// answered without reads what its single lookup reads for no media.
 ///
 /// # Errors
@@ -145,7 +155,7 @@ async fn ask_page<K: Kind>(
     let body = serde_json::json!({ "query": query, "variables": { var: ids } });
     log::logged(K::PURPOSE.name(), sent, count, async {
         let bytes = post_graphql_public(client, url, &body, Ask::shows(K::PURPOSE, count)).await?;
-        parse_page(&bytes, space, K::FIELDS, K::read)
+        parse_page_for::<K>(&bytes, space)
     })
     .await
 }

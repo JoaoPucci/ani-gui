@@ -120,18 +120,21 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
     {
         return None;
     }
-    let (owners, complete) =
-        crate::commands::tracker_map::owners_of_mal_entry(reading.state, mal, reading.anilist)
-            .await
-            .inspect_err(|error| {
-                remember_refusal(pool, mal, error);
-                tracing::debug!(
-                    mal,
-                    ?error,
-                    "foundation: the Kitsu entries filed on the entry were not read"
-                );
-            })
-            .ok()?;
+    // A card check's read counts as the grouping read's own class; the
+    // viewer's stays the viewer's.
+    let (owners, complete) = crate::meta::anilist_gate::as_spare(
+        crate::commands::tracker_map::owners_of_mal_entry(reading.state, mal, reading.anilist),
+    )
+    .await
+    .inspect_err(|error| {
+        remember_refusal(pool, mal, error);
+        tracing::debug!(
+            mal,
+            ?error,
+            "foundation: the Kitsu entries filed on the entry were not read"
+        );
+    })
+    .ok()?;
     let read = Owners {
         owners: owners.iter().map(kitsu_show_of).collect(),
         complete,

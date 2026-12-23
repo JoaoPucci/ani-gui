@@ -37,7 +37,7 @@
 		"eslint-plugin-svelte": "3.17.1",
 		"fast-check": "^4.7.0",
 		"globals": "17.6.0",
-		"happy-dom": "^20.9.0",
+		"happy-dom": "20.11.15",
 		"lefthook": "2.1.6",
 		"msw": "^2.15.0",
 		"postcss": "8.5.14",

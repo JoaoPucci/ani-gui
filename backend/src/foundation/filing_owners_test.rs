@@ -295,3 +295,49 @@ async fn a_refusal_of_who_is_filed_is_remembered_no_more_than_five_minutes() {
         .map(|row| row.ttl_seconds);
     assert_eq!(kept, Some(300), "AniList asked for an hour");
 }
+
+#[tokio::test]
+async fn a_card_checks_anilist_reads_take_the_spare_turns() {
+    // Kitsu maps the show to AniList's media 146984 alone: a card's
+    // check reads its MyAnimeList number from AniList before it reads
+    // who is filed on that entry. Like the grouping read, that read
+    // takes the gate's spare turns, behind the stills and banners the
+    // screen shows; the viewer's own check keeps the viewer's turns.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "data": { "Media": { "idMal": 51535 } } })),
+        )
+        .mount(&anilist)
+        .await;
+    let entry = json!({
+        "data": { "id": "46038", "type": "anime", "attributes": {
+            "canonicalTitle": "Part 1", "titles": { "en_jp": "Part 1" }, "abbreviatedTitles": [],
+            "slug": "show-46038", "synopsis": "", "startDate": "2023-03-03", "endDate": "2023-03-03",
+            "episodeCount": 1, "subtype": "TV", "status": "finished" }},
+        "included": [{ "id": "a46038", "type": "mappings",
+            "attributes": { "externalSite": "anilist/anime", "externalId": "146984" } }]
+    })
+    .to_string();
+    kitsu_entry(&kitsu, "46038", entry).await;
+    kitsu_mapped(&kitsu, 51535, mapped(&[])).await;
+    kitsu_mapped(&kitsu, 146_984, mapped(&[("46038", 1, "2023-03-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[146_984]);
+    let gate = crate::meta::anilist_gate::share_for_tests(
+        &anilist.uri(),
+        crate::meta::anilist_gate::ANILIST,
+    );
+    let show = card_read(&s, &ask("46038"), &anilist).await;
+    assert_eq!(show.query.mal_id, Some(51535));
+    let classes = gate.let_go();
+    assert!(!classes.is_empty(), "AniList was asked for the number");
+    assert!(
+        classes
+            .iter()
+            .all(|c| *c == crate::meta::anilist_gate::Class::Spare),
+        "{classes:?}"
+    );
+}

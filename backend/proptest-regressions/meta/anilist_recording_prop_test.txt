@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc db67e1b8e9c67807e19b9aa1853b0022bff01a53bd2bebc68120c03c33d313a9 # shrinks to media = [(1, Some(59)), (2, Some(59))], mals = [59]

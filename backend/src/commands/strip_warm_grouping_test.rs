@@ -28,6 +28,33 @@ async fn grouping_pages(server: &wiremock::MockServer) -> Vec<Vec<u32>> {
         .collect()
 }
 
+/// Wait, up to five seconds, until every one of `mals` has its grouping
+/// answer kept: the warm hands the read to a task of its own.
+pub(crate) async fn until_kept(state: &AppState, mals: impl IntoIterator<Item = u32> + Clone) {
+    let kept = || {
+        mals.clone().into_iter().all(|mal| {
+            matches!(
+                crate::cache::meta_cache_get(
+                    &state.cache_pool,
+                    &format!(
+                        "{}{mal}",
+                        crate::cache::families::ANILIST_MEDIA_RECORDING_MAL
+                    )
+                ),
+                Ok(Some(_))
+            )
+        })
+    };
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !kept() {
+        assert!(
+            tokio::time::Instant::now() < until,
+            "the grouping was never kept"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 fn switched(kitsu: &str, on: bool) -> crate::scratch::Scratch<std::sync::Arc<AppState>> {
     crate::offer::testing::state_switched(kitsu, on)
 }
@@ -40,6 +67,7 @@ async fn a_strip_warmed_with_the_switch_on_asks_its_shows_grouping_in_one_page()
     let state = switched(&kitsu.uri(), true);
     let base = anilist.uri();
     warm_strip(&state, &ids, Some(&base)).await;
+    until_kept(&state, 1..=10).await;
     assert_eq!(
         grouping_pages(&anilist).await,
         [(1..=10).collect::<Vec<u32>>()],
@@ -81,4 +109,34 @@ fn recording(fake: &FakeAniList, mal: u32) -> Vec<u32> {
         .collect();
     ids.sort_unstable();
     ids
+}
+
+#[tokio::test]
+async fn a_strip_warm_answers_with_its_artwork_while_its_grouping_waits_for_a_turn() {
+    // The grouping read takes AniList's spare turns and may wait up to a
+    // minute for one. Home holds a Continue card past its one-second cap
+    // while the strip's warm is out, so the warm answers once the stills
+    // and banners are in, and the grouping read goes on without it.
+    let (ids, fake) = strip();
+    let kitsu = serve(Kitsu, "GET").await;
+    let anilist = serve(fake, "POST").await;
+    let state = switched(&kitsu.uri(), true);
+    let base = anilist.uri();
+    let _gate =
+        crate::meta::anilist_gate::share_for_tests(&base, crate::meta::anilist_gate::ANILIST);
+    // A request waiting for its turn, which a spare one stands back for.
+    let waiting = crate::meta::anilist_gate::place(&base);
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        warm_strip(&state, &ids, Some(&base)),
+    )
+    .await
+    .expect("the warm waited for its grouping read");
+    assert!(
+        grouping_pages(&anilist).await.is_empty(),
+        "not its turn yet"
+    );
+    drop(waiting);
+    until_kept(&state, 1..=10).await;
+    assert_eq!(grouping_pages(&anilist).await.len(), 1);
 }

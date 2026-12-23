@@ -27,8 +27,10 @@
 //! it, and the batch waits out the rest in the gate's own queue, so it
 //! leaves at the turn it would have taken alone. The lane holds a place
 //! in the gate's queue while it waits
-//! ([`crate::meta::anilist_gate::Place`]), so no retry takes the turn
-//! ahead of it, and hands that place to the request it sends. Its wait
+//! ([`crate::meta::anilist_gate::Place`]), so no retry or spare request
+//! takes the turn ahead of it, and hands that place to the request it
+//! sends — but a lane of spare lookups holds none, since nothing stands
+//! back for a spare request. Its wait
 //! counts against the lookups' own, from when it began or its last
 //! lookup joined, whichever is later: past it the batch is handed over
 //! with that deadline, and the gate turns it away, as it would have
@@ -40,9 +42,12 @@
 //! beside it has answered, so in a held batch it would leave later than
 //! alone. A batch at the end of a window that carries one is handed
 //! over at once, as before. One left is a show two AniList media record
-//! under one MAL id, which its page hands to a single lookup: in a held
-//! batch that lookup goes after the page. The gate's own wait in its
-//! log line no longer counts what a lookup waited in its lane.
+//! under one MAL id, which the page of a kind that keeps one media per
+//! key hands to a single lookup: in a held batch that lookup goes after
+//! the page. The grouping read's kind keeps every media its page gives
+//! for the id ([`Kind::merged`]), and sends no such lookup. The gate's
+//! own wait in its log line no longer counts what a lookup waited in its
+//! lane.
 //!
 //! Lanes are kept apart by kind, by the caller's key (its app state and
 //! AniList endpoint) and by the gate class the lookups count as, so a

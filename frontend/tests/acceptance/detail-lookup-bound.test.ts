@@ -228,14 +228,10 @@ for (const on of [false, true]) {
 			app = mount(DetailPage, { target });
 			await until(() => unchecked() !== null, 'Play to say it could not check', 3000);
 			land();
-			// What Play reads at each poll is recorded beside what the
-			// observer reports: the observer alone has come back holding
-			// nothing with a number, under load, though Play named the
-			// episode.
-			await until(() => {
-				said.push(words(playButton()));
-				return words(playButton()).includes(m.detail_play_button_resume({ episode: '11' }));
-			}, 'Play to name episode 11');
+			await until(
+				() => words(playButton()).includes(m.detail_play_button_resume({ episode: '11' })),
+				'Play to name episode 11'
+			);
 			observer.disconnect();
 			expect(show.asked).toBe(1);
 			expect(unchecked()).toBeNull();

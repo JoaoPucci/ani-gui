@@ -39,9 +39,9 @@ pub(crate) fn within(wait: Duration, budget: Duration) -> Option<Duration> {
     (wait <= budget).then_some(wait)
 }
 
-/// Counts, while it lives, as a request other than a retry waiting for
-/// its turn at a gate: no retry takes a turn ahead of the lookups a
-/// lane holds for one.
+/// Counts, while it lives, as a request other than a retry or a spare
+/// one waiting for its turn at a gate: no retry or spare request takes a
+/// turn ahead of the lookups a lane holds for one.
 pub(crate) struct Place(Arc<Gate>);
 
 /// A place at `url`'s gate.
@@ -54,6 +54,25 @@ pub(crate) fn place(url: &str) -> Place {
 impl Drop for Place {
     fn drop(&mut self) {
         self.0.fresh_waiting.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A held-back fill's place from when its retry ranks to go until the
+/// retry's run ends (`commands::held_fill`), which waits for its turn
+/// outside the gate: counted among [`Gate::retries_waiting`] until
+/// dropped.
+pub(crate) struct RetryPlace(Arc<Gate>);
+
+/// Take a place among the retries waiting for `url`'s gate.
+pub(crate) fn retry_place(url: &str) -> RetryPlace {
+    let gate = gate_for(url);
+    gate.retries_waiting.fetch_add(1, Ordering::SeqCst);
+    RetryPlace(gate)
+}
+
+impl Drop for RetryPlace {
+    fn drop(&mut self) {
+        self.0.retries_waiting.fetch_sub(1, Ordering::SeqCst);
     }
 }
 

@@ -20,7 +20,10 @@ use crate::sources::{Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess, Sou
 /// asked by number is asked at its site's pace for cards.
 ///
 /// Nobody waits on a card, so everything the check sends counts as
-/// background with AniList's gate, whichever route asked it.
+/// background with AniList's gate, whichever route asked it, and its
+/// read of where the show is filed takes the gate's spare turns
+/// ([`crate::meta::anilist_gate::Class::Spare`]), cut short at the
+/// card's budget.
 pub async fn check(state: &Arc<AppState>, on: SourcesOn, args: &AvailabilityArgs) -> Verdict {
     crate::meta::anilist_gate::in_background(async {
         let seated = standing::seated_for_cards(state, on);

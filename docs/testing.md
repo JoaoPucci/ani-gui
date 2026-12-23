@@ -794,8 +794,9 @@ requests asked for in any order
 (`anilist_streaming_eps_fake_test::asked_in_any_order`). Where the
 order is the point, read it from the AniList gate a test shares
 (`share_for_tests`): `let_go()` lists the class of each request in the
-order the gate let it go, and `waiting()` counts the requests other
-than retries waiting for their turn.
+order the gate let it go, `waiting()` counts the requests other than
+retries and spare ones waiting for their turn, and `retries_waiting()`
+counts the held-back fills whose retry ranks to go or runs.
 
 A test that needs one request still out while another arrives holds
 the first (`crate::held`) instead of delaying it and hoping the second

@@ -24,7 +24,8 @@
 //!   saying no requests remain in the window. Until T nothing is sent.
 //!
 //! A caller waits for its turn only within its class's budget
-//! ([`Pace::interactive_wait`], [`Pace::background_wait`]); past it,
+//! ([`Pace::interactive_wait`], [`Pace::background_wait`], a whole
+//! [`Pace::window`] for a spare request); past it,
 //! it gets [`AniError::RateLimited`] with the wait left, and no
 //! request is spent. A 429 that arrives anyway is retried once when
 //! its window ends inside the budget, and is otherwise returned as
@@ -59,22 +60,25 @@ use answer::{authority, not_sent, stay_away};
 pub(crate) use pace::{Class, Ledger, Pace, ANILIST};
 #[path = "anilist_gate_place.rs"]
 mod place;
-pub(crate) use place::{handing, place, turn_in, wait_for, Place};
+pub(crate) use place::{handing, place, retry_place, turn_in, wait_for, Place, RetryPlace};
 #[path = "anilist_gate_purpose.rs"]
 mod purpose;
 pub(crate) use purpose::{Ask, Purpose};
 #[path = "anilist_gate_turn.rs"]
 mod turn;
-pub(crate) use turn::{as_retry, current_class, in_background, in_class};
+pub(crate) use turn::{as_retry, as_spare, current_class, in_background, in_class, stands_back};
 use turn::{sent, Waiting};
 
 struct Gate {
     pace: Pace,
     ledger: Mutex<Ledger>,
-    /// Requests other than retries waiting for their turn now, and lanes
-    /// holding lookups for one ([`Place`]). While any waits, no retry
-    /// takes a turn.
+    /// Requests other than retries and spare ones waiting for their turn
+    /// now, and lanes holding lookups for one ([`Place`]). While any
+    /// waits, no retry or spare request takes a turn.
     fresh_waiting: AtomicUsize,
+    /// Held-back fills whose retry ranks to go, or runs, now
+    /// ([`RetryPlace`]).
+    retries_waiting: AtomicUsize,
     /// The class of each request let go, in the order it was let go:
     /// what a test reads the order of sending from, which a mock
     /// server's record of what it received does not keep.
@@ -88,16 +92,20 @@ impl Gate {
             pace,
             ledger: Mutex::new(Ledger::default()),
             fresh_waiting: AtomicUsize::new(0),
+            retries_waiting: AtomicUsize::new(0),
             #[cfg(test)]
             let_go: Mutex::new(Vec::new()),
         }
     }
 
-    /// The earliest a `class` request may leave: the ledger's answer,
-    /// and for a retry no sooner than a moment from now while a request
-    /// of another class waits.
+    /// The earliest a `class` request may leave: the ledger's answer;
+    /// for a retry or a spare request no sooner than a moment from now
+    /// while a request of another class waits; and for a spare request,
+    /// while a held-back fill's retry ranks to go or runs, only while the
+    /// window leaves that retry room after it.
     fn ready_at(&self, ledger: &Ledger, class: Class, now: Instant) -> Instant {
-        turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now)
+        let at = turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now);
+        turn::beside_retries(&self.pace, ledger, &self.retries_waiting, class, at, now)
     }
 
     fn ledger(&self) -> std::sync::MutexGuard<'_, Ledger> {
@@ -138,8 +146,11 @@ impl Gate {
                     sent(&self.pace, ask, class, &ledger, now, waited, behind_retry);
                     return Ok(now);
                 }
+                // Against the ledger's own turn, not `at`: a spare request
+                // standing back for another is not behind a retry.
                 if class != Class::Retry
-                    && ledger.ready_at_without_retries(&self.pace, class, now) < at
+                    && ledger.ready_at_without_retries(&self.pace, class, now)
+                        < ledger.ready_at(&self.pace, class, now)
                 {
                     behind_retry = true;
                 }
@@ -149,8 +160,8 @@ impl Gate {
                 return Err(not_sent(at - now, class, retries, behind_retry));
             }
             // A request of another class counts as waiting from here,
-            // so no retry takes a turn ahead of it.
-            if class != Class::Retry && waiting.is_none() {
+            // so no retry or spare request takes a turn ahead of it.
+            if !stands_back(class) && waiting.is_none() {
                 waiting = Some(Waiting::new(&self.fresh_waiting));
             }
             tokio::time::sleep_until(at).await;
@@ -261,3 +272,7 @@ mod tests;
 #[cfg(test)]
 #[path = "anilist_gate_sent_test.rs"]
 pub(crate) mod sent_tests;
+
+#[cfg(test)]
+#[path = "anilist_gate_spare_test.rs"]
+mod spare_tests;

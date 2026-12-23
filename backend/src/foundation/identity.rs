@@ -42,15 +42,17 @@ pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> Number {
 /// resolution a write to MyAnimeList makes
 /// ([`crate::commands::account::resolve_native_media_id`]), so the
 /// entry a source is asked by is the entry the user's list is kept
-/// on.
+/// on. A card check's read takes the gate's spare turns, as its read
+/// of who is filed on the entry does; the viewer's keeps the viewer's.
 pub(super) async fn number(state: &Arc<AppState>, kitsu_id: &str, anilist: Option<&str>) -> Number {
-    let read = crate::commands::account::resolve_native_media_id(
-        state,
-        ProviderKind::MyAnimeList,
-        kitsu_id,
-        anilist,
-    )
-    .await;
+    let read =
+        crate::meta::anilist_gate::as_spare(crate::commands::account::resolve_native_media_id(
+            state,
+            ProviderKind::MyAnimeList,
+            kitsu_id,
+            anilist,
+        ))
+        .await;
     match read {
         Ok(Some(mal)) => Number::Entry(mal.0),
         Ok(None) => Number::None,
