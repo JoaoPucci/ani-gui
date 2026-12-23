@@ -91,12 +91,11 @@ async fn a_spare_request_stands_back_while_another_request_waits() {
 }
 
 #[tokio::test]
-async fn a_spare_request_stands_back_while_a_held_back_fill_waits_for_its_retry() {
-    // A still or banner the gate held back waits for a retry's turn,
-    // which comes only while the window holds fewer than half the
-    // background share. A spare request whose own turn has come still
-    // waits until the retry has gone, so spare traffic never keeps the
-    // window too full for it.
+async fn a_spare_request_goes_beside_a_waiting_retry_while_the_window_has_room_for_both() {
+    // A held-back still or banner waits for a retry's turn, which comes
+    // only while the window holds fewer than half the background share.
+    // With room in the window for the retry after it, a spare request
+    // whose turn has come goes: it takes nothing the retry waits for.
     let server = anilist().await;
     let uri = server.uri();
     let gate = share_for_tests(
@@ -108,10 +107,43 @@ async fn a_spare_request_stands_back_while_a_held_back_fill_waits_for_its_retry(
         },
     );
     in_background(ask(&uri, STILLS)).await.expect("first");
+    let _retry_waiting = super::retry_place(&uri);
+    let spare = tokio::time::timeout(
+        Duration::from_millis(1_500),
+        in_background(as_spare(ask(&uri, GROUPING))),
+    )
+    .await
+    .expect("the spare request stood back for a retry the window had room for");
+    spare.expect("spare");
+    assert_eq!(gate.let_go(), vec![Class::Background, Class::Spare]);
+}
+
+#[tokio::test]
+async fn a_spare_request_never_takes_the_last_turn_a_waiting_retry_has() {
+    // A window of six, two held for the user: the background share is
+    // four, a retry may go while the window holds fewer than two, and a
+    // spare request alone while it holds fewer than two. With one
+    // request in the window and a retry waiting, the next turn is the
+    // retry's last, and the spare request leaves it alone until the
+    // retry has gone.
+    let server = anilist().await;
+    let uri = server.uri();
+    let gate = share_for_tests(
+        &uri,
+        Pace {
+            window: Duration::from_secs(5),
+            capacity: 6,
+            reserve: 2,
+            min_gap: Duration::from_millis(100),
+            background_wait: Duration::from_secs(5),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
     let retry_waiting = super::retry_place(&uri);
     let mut spare = std::pin::pin!(in_background(as_spare(ask(&uri, GROUPING))));
     tokio::select! {
-        _ = &mut spare => panic!("sent while a retry waited"),
+        _ = &mut spare => panic!("took the turn a waiting retry had"),
         () = tokio::time::sleep(Duration::from_millis(1_000)) => {}
     }
     drop(retry_waiting);
