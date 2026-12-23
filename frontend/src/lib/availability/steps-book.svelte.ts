@@ -66,22 +66,14 @@ import { asksNow, landed, unanswered } from './steps-landing';
 import { Lapse } from './steps-lapse';
 import { takeAll } from './steps-take';
 import { AskedLater } from './steps-later';
-import { answeredFor, drawnFor, lapse, LAPSED, sameAnswer, type Answer } from './steps-lapsed';
-import { heardRevision, onFactsMoved } from './steps-facts';
+import { answeredFor, drawnFor, lapse, type Answer } from './steps-lapsed';
+import { heardRevision } from './steps-facts';
+import { Heard } from './steps-heard.svelte';
 
 export class StepsBook {
 	#ask: Reader;
 	#kept: Map<string, Steps>;
 	#answer = $state<Answer | null>(null);
-	// The changes to what the sources keep the book had heard of when
-	// the answer drawn was asked ($lib/availability/steps-facts): one
-	// heard since puts it out of date.
-	#heardAt = heardRevision();
-	// Told once an answer asked after a heard change is drawn: a reader
-	// that read nothing while it was asked depends on this, so it reads
-	// the new answer even when that leaves the drawn one in place.
-	#caughtUp = $state(0);
-	#catchUps = 0;
 	#wanted = $state('');
 	// Each place the page held, numbered in order: an answer is drawn
 	// only over one for an older place.
@@ -99,11 +91,14 @@ export class StepsBook {
 	#lapse = new Lapse<Answer>(this.#lapsed.bind(this), this.#ended.signal);
 	// A question that failed for good, asked again by itself.
 	#later = new AskedLater(this.settled.bind(this), this.#ended.signal);
+	// What the book heard of the changes to what the sources keep, and
+	// whether the answer drawn is out of date for it
+	// ($lib/availability/steps-heard).
+	#heard = new Heard(this.#start.bind(this), this.#ended.signal);
 
 	constructor(ask: Reader) {
 		this.#ask = ask;
 		this.#kept = keptBy(ask);
-		onFactsMoved(this.#factsMoved.bind(this), this.#ended.signal);
 	}
 
 	/** What the page holds now: one ask per viewer, by key. */
@@ -111,15 +106,8 @@ export class StepsBook {
 		if (this.#ended.signal.aborted) return;
 		const entries = Object.entries(asks);
 		const key = JSON.stringify(entries);
-		if (key === this.#wanted) {
-			// The same question, its answer out of date: asked again. Read
-			// untracked, so a page's effect handing its question over does
-			// not run again for every answer drawn.
-			untrack(() => {
-				if (this.#answer?.key === key && this.#outdated()) this.#start();
-			});
-			return;
-		}
+		// The same question, its answer out of date: asked again.
+		if (key === this.#wanted) return this.#heard.askIfStale(key);
 		this.#wanted = key;
 		// A place held anew is asked anew: no failure is known for it yet.
 		this.#failedFor = null;
@@ -153,7 +141,7 @@ export class StepsBook {
 		const asking = {
 			ended: this.#ended.signal.aborted,
 			out: this.#out !== null,
-			drawn: this.#answered()?.key,
+			drawn: this.#heard.answered(this.#answer)?.key,
 			wanted: this.#wanted
 		};
 		if (!asksNow(asking)) return;
@@ -166,7 +154,7 @@ export class StepsBook {
 	}
 
 	async #send(): Promise<void> {
-		while (this.#answered()?.key !== this.#wanted) {
+		while (this.#heard.answered(this.#answer)?.key !== this.#wanted) {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
 			const heardAt = heardRevision();
@@ -188,7 +176,7 @@ export class StepsBook {
 				asked,
 				whole: steps !== null,
 				wanted: { key: this.#wanted, seq: this.#seq },
-				drawn: this.#answered()
+				drawn: this.#heard.answered(this.#answer)
 			});
 			if (then.then === 'stop') break;
 			this.#failed = then.then === 'failed';
@@ -219,12 +207,10 @@ export class StepsBook {
 	 *  now. One alike to the answer drawn leaves it drawn, numbered as
 	 *  the new one. */
 	#draw(answer: Answer, heardAt: number): void {
-		// Written, never read here: a draw inside a page's effect must not
-		// make that effect depend on it.
-		if (heardAt !== this.#heardAt) this.#caughtUp = ++this.#catchUps;
-		this.#heardAt = heardAt;
-		if (sameAnswer(this.#answer, answer)) this.#answer!.seq = answer.seq;
-		else this.#answer = answer;
+		// Read untracked: a draw inside a page's effect must not make that
+		// effect depend on the answer drawn.
+		const drawn = untrack(() => this.#answer);
+		this.#answer = this.#heard.drawn(drawn, answer, heardAt);
 		// An answer drawn for the place says its earlier failure is over:
 		// a later re-ask of it (a lapse) is not a failure until it fails.
 		this.#failedFor = null;
@@ -236,32 +222,7 @@ export class StepsBook {
 	 *  page holds now: no page draws from it meanwhile, and a page that
 	 *  comes back to its place asks again rather than take it as held. */
 	#lapsed(drawn: Answer): void {
-		this.#answer = lapse(drawn);
-		this.#start();
-	}
-
-	/** Whether a change to what the sources keep was heard since the
-	 *  answer drawn was asked. */
-	#outdated(): boolean {
-		return this.#answer !== null && this.#heardAt !== heardRevision();
-	}
-
-	/** The answer drawn, as the place it answers, while it is up to
-	 *  date: one out of date answers no place, but keeps its number, so
-	 *  none for an older place is drawn over it. */
-	#answered(): { key: string; seq: number } | null {
-		const drawn = this.#answer;
-		if (!drawn || !this.#outdated()) return drawn;
-		return { key: LAPSED, seq: drawn.seq };
-	}
-
-	/** A change to what the sources keep was heard: an answer drawn may
-	 *  name a step the backend no longer gives, so its question is asked
-	 *  again. One that lapsed is asked for already, and one for nobody
-	 *  reads nothing. */
-	#factsMoved(): void {
-		const drawn = this.#answer;
-		if (!drawn || drawn.key === LAPSED || Object.keys(drawn.steps).length === 0) return;
+		this.#answer = this.#heard.lapsed(lapse(drawn));
 		this.#start();
 	}
 
@@ -301,27 +262,22 @@ export class StepsBook {
 	 *  asked again, and no longer once it is answered or the page holds
 	 *  another place. */
 	failed(): boolean {
-		return unanswered(this.#failedFor, this.#answered()?.key, this.#wanted);
+		return unanswered(this.#failedFor, this.#heard.answered(this.#answer)?.key, this.#wanted);
 	}
 
 	/** The steps for the viewer `id` as the page holds it now, or
 	 *  nothing while that answer is out, after it failed, or while it is
 	 *  asked again once what the sources keep changed. */
 	now(id: string): Steps | undefined {
-		if (this.#outdated()) {
-			// Read here alone, so a reader that read an answer up to date
-			// does not run again when one alike replaces it.
-			void this.#caughtUp;
-			return undefined;
-		}
-		return drawnFor(this.#answer, this.#wanted)?.steps[id];
+		return drawnFor(this.#heard.current(this.#answer), this.#wanted)?.steps[id];
 	}
 
 	/** Settles once no question is out, asking once more when the last
 	 *  answer failed: `now` then answers for the page as it is, or,
 	 *  when that failed too, with nothing. */
 	settled(): Promise<void> {
-		if (this.#failed || this.#outdated()) this.#start();
+		if (this.#failed) this.#start();
+		this.#heard.askIfStale(this.#wanted);
 		return this.#out ?? Promise.resolve();
 	}
 
