@@ -107,7 +107,7 @@ describe('withPageChoice', () => {
 
 	it('keeps the same args when the page reads what they hold', () => {
 		const args = built();
-		expect(withPageChoice(args, 'sub', 'best')).toBe(args);
+		expect(withPageChoice(args, 'sub', 'best', undefined)).toBe(args);
 	});
 
 	it("takes the page's audio and quality, and keeps the rest", () => {
@@ -117,12 +117,30 @@ describe('withPageChoice', () => {
 				fc.constantFrom('best', '1080', '720', '480'),
 				(mode, quality) => {
 					const args = built();
-					const next = withPageChoice(args, mode, quality);
+					const next = withPageChoice(args, mode, quality, undefined);
 					expect(next).toEqual({ ...args, mode, quality });
 					expect(next === args).toBe(mode === 'sub' && quality === 'best');
 					// The args handed in are never changed.
 					expect(args.mode).toBe('sub');
 					expect(args.quality).toBe('best');
+				}
+			)
+		);
+	});
+
+	it("takes the captions choice for the page's audio, and is the same args only when nothing moved", () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom<'sub' | 'dub'>('sub', 'dub'),
+				fc.constantFrom(undefined, 'off', 'es-419'),
+				fc.constantFrom(undefined, 'off', 'es-419'),
+				(mode, built_caption, caption) => {
+					const args = { ...built(), caption: built_caption };
+					const next = withPageChoice(args, mode, 'best', caption);
+					expect(next.caption).toBe(caption);
+					expect(next.mode).toBe(mode);
+					expect(next === args).toBe(mode === 'sub' && built_caption === caption);
+					expect(args.caption).toBe(built_caption);
 				}
 			)
 		);

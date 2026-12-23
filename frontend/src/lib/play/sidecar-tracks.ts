@@ -201,7 +201,7 @@ export function armSidecarTracks(
 	mediaUrl: string,
 	sessionId: string,
 	locale = '',
-	remembered?: string,
+	remembered?: string | PromiseLike<string | undefined>,
 	sync?: CaptionSync
 ): () => void {
 	const controller = new AbortController();
@@ -210,10 +210,13 @@ export function armSidecarTracks(
 	// Nobody holds the listing: a step that throws as it lands is logged,
 	// and the session plays on without its sidecar tracks.
 	void settleOnThrow('player: the sidecar tracks could not be armed', async () => {
-		const tracks = await fetchSidecarTracks(mediaUrl, sessionId, controller.signal);
+		const [tracks, choice] = await Promise.all([
+			fetchSidecarTracks(mediaUrl, sessionId, controller.signal),
+			remembered
+		]);
 		if (controller.signal.aborted || tracks.length === 0) return;
 		unwait = (sync ?? plainCaptions(video)).whenReady(() => {
-			detach = attachSidecarTracks(video, tracks, locale, remembered, sync);
+			detach = attachSidecarTracks(video, tracks, locale, choice, sync);
 		});
 	});
 	return () => {

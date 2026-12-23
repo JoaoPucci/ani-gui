@@ -35,6 +35,7 @@ import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { rememberAudio } from '../../src/lib/play/audio-choice';
+import { rememberCaption } from '../../src/lib/play/caption-choice';
 import { downloadStore } from '../../src/lib/download/store.svelte';
 
 import type {
@@ -314,6 +315,28 @@ describe('detail route — Sub or Dub per show', () => {
 		flushSync();
 		const dl = await confirmDownload();
 		expect(dl.searchParams.get('mode')).toBe('dub');
+	});
+});
+
+// A dub play starts with captions off unless the viewer turned them on
+// in a dub play of the show: the show page's warms of a dub show name
+// that choice, as its plays do.
+describe('detail route — the captions of a dub show', () => {
+	it('its warms name Off when nothing was picked in a dub play', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'es-419');
+		await mountDetail({ mode: 'sub' });
+		await until(() => plays().length > 0, "the page's warm");
+		for (const play of plays()) expect(play.searchParams.get('caption')).toBe('off');
+	});
+
+	it('a sub show keeps the choice its own plays picked', async () => {
+		rememberAudio(KITSU_ID, 'sub');
+		rememberCaption(KITSU_ID, 'sub', 'es-419');
+		rememberCaption(KITSU_ID, 'dub', 'fr');
+		await mountDetail({ mode: 'dub' });
+		await until(() => plays().length > 0, "the page's warm");
+		for (const play of plays()) expect(play.searchParams.get('caption')).toBe('es-419');
 	});
 });
 

@@ -6,14 +6,16 @@
  * shows it ({@link import('./caption-pick')}).
  *
  * The start follows the viewer, not the provider: the language last
- * picked on the show ({@link import('./caption-choice')}), else the UI
- * locale's language, else the track the provider flagged default,
- * else none. Within a language the exact region comes first, then the
- * script it writes — a track's own read from its region when its tag
- * names none, so a zh-TW viewer gets `zh-HK` over `zh-CN` — then any
- * region, so a pt-BR viewer gets the pt-PT track over English when the
- * episode has no Brazilian one. A track of unknown language (`und`) is never
- * chosen by language. Off remembered starts with every track off.
+ * picked on the show in the audio the session plays in
+ * ({@link import('./caption-choice')}, Off for a dub play until the
+ * viewer turns captions on in one), else the UI locale's language,
+ * else the track the provider flagged default, else none. Within a
+ * language the exact region comes first, then the script it writes — a
+ * track's own read from its region when its tag names none, so a zh-TW
+ * viewer gets `zh-HK` over `zh-CN` — then any region, so a pt-BR viewer
+ * gets the pt-PT track over English when the episode has no Brazilian
+ * one. A track of unknown language (`und`) is never chosen by
+ * language. Off remembered starts with every track off.
  */
 
 import { readTag, scriptOf, type Tag } from './caption-tag';

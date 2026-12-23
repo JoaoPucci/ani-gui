@@ -14,6 +14,7 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import { setLocale } from '../../src/lib/paraglide/runtime';
 import { m } from '../../src/lib/paraglide/messages';
 import { playerVideo, playerVideoInSlot } from './player-video';
+import { installStableTracks } from './stable-tracks';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 
 import type {
@@ -171,50 +172,16 @@ async function mountAt(session: string, episode: string, show = KITSU_ID) {
 	return video;
 }
 
-// In a browser a <track> element owns one TextTrack: its `track`, which
-// the video's `textTracks` lists, and whose mode the picker sets. happy-
-// dom differs twice, and both would hide what these scenarios assert:
-//
-// - it builds a new TextTrack on every read of `track`
-//   (HTMLTrackElement.js, `get track`), its mode derived from the
-//   `default` attribute, so a mode set through `textTracks` is gone on
-//   the next read;
-// - its TextTrack drops any mode but `showing` and `disabled`
-//   (TextTrack.js, `set mode`), so a track set `hidden` — the mode that
-//   still loads a track's file — would read as whatever it was before.
-//
-// For these scenarios each element keeps the first TextTrack it builds,
-// as a browser's does, and that TextTrack holds any of the three modes,
-// so a picker that hid a track instead of disabling it reads `hidden`.
-let trackDescriptor: PropertyDescriptor | undefined;
+// The video's tracks as a browser keeps them (stable-tracks.ts): one
+// TextTrack per <track> element, holding any of the three modes, so a
+// picker that hid a track instead of disabling it reads `hidden`; and
+// one list per video, which hears its tracks join.
+let stableTracks: ReturnType<typeof installStableTracks> | undefined;
 beforeAll(() => {
-	trackDescriptor = Object.getOwnPropertyDescriptor(HTMLTrackElement.prototype, 'track');
-	const build = trackDescriptor?.get;
-	if (!build) throw new Error('happy-dom has no HTMLTrackElement.track getter to stabilise');
-	const owned = new WeakMap<HTMLTrackElement, TextTrack>();
-	Object.defineProperty(HTMLTrackElement.prototype, 'track', {
-		configurable: true,
-		get(this: HTMLTrackElement) {
-			let track = owned.get(this);
-			if (!track) {
-				const built = build.call(this) as TextTrack;
-				let mode: TextTrackMode = built.mode;
-				Object.defineProperty(built, 'mode', {
-					configurable: true,
-					get: () => mode,
-					set: (next: TextTrackMode) => {
-						if (next === 'showing' || next === 'hidden' || next === 'disabled') mode = next;
-					}
-				});
-				track = built;
-				owned.set(this, track);
-			}
-			return track;
-		}
-	});
+	stableTracks = installStableTracks();
 });
 afterAll(() => {
-	if (trackDescriptor) Object.defineProperty(HTMLTrackElement.prototype, 'track', trackDescriptor);
+	stableTracks?.uninstall();
 });
 
 /** The label of the one track showing, or null when none is. */

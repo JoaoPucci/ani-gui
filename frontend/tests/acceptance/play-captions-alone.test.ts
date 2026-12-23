@@ -222,7 +222,7 @@ describe('the track a session starts on', () => {
 		handlers(false);
 		const video = await mountAt('session-1', '1');
 		expect(showing(video)).toBe('English');
-		expect(storedCaption(KITSU_ID)).toBeUndefined();
+		expect(storedCaption(KITSU_ID, 'sub')).toBeUndefined();
 	});
 });
 
@@ -308,7 +308,7 @@ describe.each([
 		await browserSettles();
 		expect(showing(video)).toBe('English');
 		expect(paintsCaptions(video)).toBe(true);
-		expect(storedCaption(KITSU_ID)).toBeUndefined();
+		expect(storedCaption(KITSU_ID, 'sub')).toBeUndefined();
 	});
 
 	it('the next episode starts alone and drawn', async () => {

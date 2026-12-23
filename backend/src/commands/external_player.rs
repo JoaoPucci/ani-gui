@@ -84,8 +84,11 @@ pub struct LaunchArgs {
     /// ([`crate::commands::command_line`]). The player fetches them
     /// itself; the referer flag it already gets covers those fetches.
     pub subtitle_urls: Vec<String>,
-    /// Whether the show's remembered captions choice is Off: the player
-    /// starts with its subtitles off.
+    /// Whether the player starts with its subtitles off: the built-in
+    /// player would start on none — the captions choice the play names
+    /// is Off (a show remembered Off in the play's audio, or a dub play
+    /// no captions were turned on in), or no track is in the viewer's
+    /// language and none is the provider's default.
     pub subtitles_off: bool,
     /// The `LANGUAGE` of the audio rendition the play starts on, when
     /// the master offers several and one fits the play's mode

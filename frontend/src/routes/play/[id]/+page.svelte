@@ -615,8 +615,9 @@
 	});
 	const captionsOn = $derived(availableTracks.some((t) => t.showing));
 	const showCcButton = $derived(availableTracks.length > 0);
-	// The show's remembered captions choice as the menu opened, so the
-	// order it lists the viewer's languages in holds while it is open.
+	// The show's remembered captions choice in the audio playing, as the
+	// menu opened, so the order it lists the viewer's languages in holds
+	// while it is open.
 	let ccRemembered = $state<string | undefined>(undefined);
 	// The menu's entries: named from each track's language tag in the
 	// app's language, the viewer's languages first, then the rest by
@@ -837,7 +838,7 @@
 	}
 
 	function toggleCcMenu() {
-		if (!ccMenuOpen) ccRemembered = storedCaption(id);
+		if (!ccMenuOpen) ccRemembered = storedCaption(id, audio);
 		ccMenuOpen = !ccMenuOpen;
 	}
 
@@ -908,8 +909,8 @@
 	}
 
 	/** A captions pick the browser's own menu made — with the custom
-	 *  controls off — remembered for the show as the app's own menu's
-	 *  are ($lib/play/caption-watch). */
+	 *  controls off — remembered for the show and audio as the app's own
+	 *  menu's are ($lib/play/caption-watch). */
 	function rememberViewerPick(video: HTMLVideoElement) {
 		// With the app's own controls on there is no browser menu: a
 		// change the app did not make is hls.js's, not the viewer's.
@@ -928,14 +929,24 @@
 	 *  them again. */
 	let captionPicks = $state(0);
 
-	/** Remember a captions pick for the show — under its id, unless the
-	 *  session was opened from a guessed match — and, when it moved the
-	 *  choice, drop the show's running warms and warm again
-	 *  ($lib/play/caption-repick). */
+	/** Remember a captions pick for the show in the audio playing — under
+	 *  its id, unless the session was opened from a guessed match — and,
+	 *  when it moved the choice, drop the show's running warms and warm
+	 *  again ($lib/play/caption-repick). */
 	function rememberPick(choice: string) {
-		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', choice)) return;
+		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', audio, choice)) return;
 		clearBackgroundForShow(id);
 		captionPicks += 1;
+	}
+
+	/** The captions choice a session of `show` starts by: the one
+	 *  remembered for the audio it plays in ($lib/play/caption-choice),
+	 *  once that is known — the show's own at once, the Settings default
+	 *  once they are in. A dub session's choice is Off until the viewer
+	 *  turns captions on in a dub play of the show. */
+	async function startingCaption(show: string): Promise<string | undefined> {
+		if ((chosenAudio ?? switchedAudio) === undefined) await settingsPress.wait();
+		return storedCaption(show, audio);
 	}
 
 	/** The UI locale, which the subtitle track a session starts on
@@ -2606,7 +2617,7 @@
 					mediaUrl,
 					sessionId,
 					uiLocale(),
-					storedCaption(id),
+					untrack(() => startingCaption(id)),
 					captionSync ?? undefined
 				)
 			);
@@ -2791,7 +2802,7 @@
 				show: detail,
 				prefetch: true,
 				version,
-				caption: storedCaption(id),
+				caption: storedCaption(id, mode),
 				// The click may take this warm's session: it answers for the
 				// guessed card's row, naming its show, as the click would.
 				kitsuId: playingAs.kitsuId,
@@ -2900,7 +2911,7 @@
 			mode,
 			show,
 			version,
-			caption: storedCaption(owner.showId),
+			caption: storedCaption(owner.showId, mode),
 			kitsuId: as.kitsuId,
 			guessRow: as.guessRow,
 			cardRow: as.cardRow,
@@ -3078,7 +3089,10 @@
 			knownAudio: () => chosenAudio ?? switchedAudio ?? (config ? playMode(config) : null),
 			carryAudio: carrySwitchAudio,
 			takeAudio: (showId) => void takeSwitchAudio(showId),
-			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
+			choices: (showId, mode) => ({
+				version: storedChoice(showId),
+				caption: storedCaption(showId, mode)
+			}),
 			episode: () => episodeNum,
 			row: () => fromRow,
 			claim: () => {
@@ -3237,7 +3251,7 @@
 					show: detail,
 					kitsuId: undefined,
 					version: storedChoice(id),
-					caption: storedCaption(id)
+					caption: storedCaption(id, mode)
 				})
 			);
 		} catch {
@@ -3633,7 +3647,7 @@
 						config: { mode },
 						detail,
 						version: storedChoice(id),
-						caption: storedCaption(id)
+						caption: storedCaption(id, mode)
 					})
 				),
 			// Body text is shaped by describeExternalLaunchFailure so the
@@ -3709,7 +3723,7 @@
 						config: { mode },
 						detail,
 						version: storedChoice(id),
-						caption: storedCaption(id)
+						caption: storedCaption(id, mode)
 					})
 				),
 			word: async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch)),
@@ -3741,7 +3755,8 @@
 	// viewer chose for the show is the page's whatever the Settings say.
 	let builtDownloadArgs = $state<DownloadArgs | null>(null);
 	const downloadArgs = $derived(
-		builtDownloadArgs && withPageChoice(builtDownloadArgs, audio, downloadQuality(config))
+		builtDownloadArgs &&
+			withPageChoice(builtDownloadArgs, audio, downloadQuality(config), storedCaption(id, audio))
 	);
 	/** What Start download waits for ($lib/download/start-wait). */
 	const downloadWait = (counted: boolean) =>
@@ -3774,7 +3789,7 @@
 			quality: downloadQuality(config),
 			kitsuId: id,
 			version: storedChoice(id),
-			caption: storedCaption(id)
+			caption: storedCaption(id, audio)
 		});
 		downloadModalOpen = true;
 	}

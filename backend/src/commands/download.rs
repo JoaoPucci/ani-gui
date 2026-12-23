@@ -92,8 +92,8 @@ pub struct DownloadArgs {
     /// ([`crate::commands::play::PlayArgs::version`]).
     #[serde(default)]
     pub version: Option<crate::commands::play_native_versions::VersionKind>,
-    /// The captions choice remembered for the show
-    /// ([`crate::commands::play::PlayArgs::caption`]), which decides
+    /// The captions choice remembered for the show in the download's
+    /// audio ([`crate::commands::play::PlayArgs::caption`]), which decides
     /// which tracks a listing past the cap keeps, as it does for a play.
     #[serde(default)]
     pub caption: Option<String>,

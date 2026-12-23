@@ -15,19 +15,22 @@
  */
 
 import {
+	type AudioMode,
 	defaultStorage,
 	rememberCaption,
 	storedCaption,
 	type CaptionChoiceStorage
 } from './caption-choice';
 
-/** Remember `choice` for `showId`; whether the remembered choice moved,
- *  so the warms asked for the one before must run again. */
+/** Remember `choice` for `showId`, picked in a play in `audio`; whether
+ *  the remembered choice moved, so the warms asked for the one before
+ *  must run again. */
 export function rememberPickMoved(
 	showId: string,
+	audio: AudioMode,
 	choice: string,
 	storage: CaptionChoiceStorage | null = defaultStorage()
 ): boolean {
-	const before = storedCaption(showId, storage);
-	return rememberCaption(showId, choice, storage) && before !== choice;
+	const before = storedCaption(showId, audio, storage);
+	return rememberCaption(showId, audio, choice, storage) && before !== choice;
 }
