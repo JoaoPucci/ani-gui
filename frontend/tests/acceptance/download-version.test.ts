@@ -558,9 +558,9 @@ const menuItem = (label: string) =>
 
 /** Mount the play page on a playing session for episode 3 and open
  *  the download dialog from "More actions". */
-async function openPlayDownload() {
+async function openPlayDownload(extra: Record<string, string> = {}) {
 	useShowHandlers();
-	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '3', kind: 'mp4' });
+	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '3', kind: 'mp4', ...extra });
 	app = mount(PlayPage, { target });
 	await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
 	await until(() => moreButton() !== null, 'the More actions button under the player');
@@ -675,5 +675,35 @@ describe('a dub download names the captions choice of a dub play', () => {
 		const dl = await confirmDownload();
 		expect(dl.searchParams.get('mode')).toBe('dub');
 		expect(dl.searchParams.get('caption')).toBe('vi');
+	});
+});
+
+// An episode of a dub show with no dub plays in the subtitles, which its
+// address says (`audio=sub`): "This episode" downloads it in the
+// subtitles, naming the sub plays' choice. All goes on asking in the
+// dub, naming the dub plays' choice.
+describe('a download from an episode playing in the subtitles for want of a dub', () => {
+	it("names the sub plays' choice for This episode", async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
+		await openPlayDownload({ audio: 'sub' });
+		dialogButton(m.download_mode_this_episode())!.click();
+		flushSync();
+
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('sub');
+		expect(dl.searchParams.get('caption')).toBe('vi');
+	});
+
+	it("names the dub plays' choice for All", async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
+		await openPlayDownload({ audio: 'sub' });
+		dialogButton(m.download_mode_all())!.click();
+		flushSync();
+
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('dub');
+		expect(dl.searchParams.get('caption')).toBe('off');
 	});
 });

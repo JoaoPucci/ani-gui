@@ -162,9 +162,12 @@ function started(video: HTMLVideoElement, session: string): boolean {
 	);
 }
 
-async function mountAt(session: string, episode: string) {
+/** Mount the page on `session`. `subbed`: the address says the video
+ *  plays in the subtitles, as a play of an episode with no dub falls
+ *  back to (`audio=sub`). */
+async function mountAt(session: string, episode: string, subbed = false) {
 	setParams({ id: KITSU_ID });
-	setUrl(`/play/${KITSU_ID}`, { session, episode, kind: 'mp4' });
+	setUrl(`/play/${KITSU_ID}`, { session, episode, kind: 'mp4', ...(subbed && { audio: 'sub' }) });
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
 	const video = playerVideo();
@@ -173,10 +176,10 @@ async function mountAt(session: string, episode: string) {
 	return video;
 }
 
-async function reload(session: string, episode: string) {
+async function reload(session: string, episode: string, subbed = false) {
 	if (app) unmount(app);
 	app = null;
-	return mountAt(session, episode);
+	return mountAt(session, episode, subbed);
 }
 
 /** Move the mounted page on to another session of the show. */
@@ -280,5 +283,36 @@ describe('a play in sub', () => {
 		rememberAudio(KITSU_ID, 'sub');
 		const reloaded = await reload('session-3', '3');
 		expect(showing(reloaded)).toBeNull();
+	});
+});
+
+// An episode of a dub show that has no dub plays in the subtitles, and
+// its address says so (`audio=sub`). That play is a sub play: it starts
+// on the sub plays' choice, and a pick in it is theirs.
+describe('a play subtitled for want of a dub', () => {
+	it('starts on the language last picked in a sub play of the show', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		localStorage.setItem('ani-gui.caption-choices', JSON.stringify([[KITSU_ID, 'es-419']]));
+		handlers();
+		const video = await mountAt('session-1', '1', true);
+		expect(showing(video)).toBe('Español');
+	});
+
+	it("starts on the viewer's language when nothing was picked in a sub play", async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		handlers();
+		const video = await mountAt('session-1', '1', true);
+		expect(showing(video)).toBe('English');
+	});
+
+	it('keeps a pick for the sub plays, and leaves the dub plays off', async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		handlers();
+		await mountAt('session-1', '1', true);
+		await pick('Spanish (Latin America)');
+		const dub = await reload('session-2', '2');
+		expect(showing(dub)).toBeNull();
+		const subbed = await reload('session-3', '3', true);
+		expect(showing(subbed)).toBe('Español');
 	});
 });
