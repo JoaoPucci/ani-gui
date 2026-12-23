@@ -1092,4 +1092,4 @@ The pivot from CLI to GUI is positioned as a premium-experience product: the UI 
 - Subtle anime motifs: manga-page-inspired dividers, oversized episode numerals, occasional Japanese typography accents — restrained, not cosplay.
 - A player chrome closer to Apple TV+ than to VLC: minimal, autohides cleanly.
 
-`tests/arch/i18n.sh` enforces that no `.svelte` file ships with hardcoded English. The wider design guard rails are documented in `AGENTS.md` §7.
+Hardcoded English is kept out of the frontend by the `no-hardcoded-strings` ESLint rule, a heuristic whose reach `AGENTS.md` §6 describes. The wider design guard rails are documented in `AGENTS.md` §7.

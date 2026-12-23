@@ -17,8 +17,11 @@
 #   1. AniError variants in src/error.rs all have an entry in key().
 #   2. Every constant in src/i18n.rs starts with "error." and has at
 #      least three dot-separated segments.
-#   3. (Future, when frontend lands) No hardcoded English text in
-#      .svelte files except inside aria-* / data-testid attributes.
+#   3. No user-facing message bundle names the CLI's history file.
+#
+# Hardcoded English in the frontend is not checked here: the
+# `no-hardcoded-strings` ESLint rule
+# (frontend/tools/eslint-rules/no-hardcoded-strings.js) holds that.
 #
 # Most of the actual checking lives inside the Rust unit tests in
 # error.rs and i18n.rs (every_variant_has_a_stable_key,
