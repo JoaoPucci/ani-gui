@@ -21,7 +21,8 @@ pub(crate) enum Class {
     /// Background work that only feeds other work: the grouping read,
     /// which AniList media record a show's MyAnimeList id and which
     /// Kitsu entries are filed on it, asked by a list's warm and by its
-    /// card checks. It takes spare turns only: it stands back while any
+    /// card checks, and a card check's read of its show's MyAnimeList
+    /// number. It takes spare turns only: it stands back while any
     /// other request waits, never counts as waiting itself, waits up to
     /// a window for its turn rather than being turned away, and leaves
     /// the background fills the reserve of their share — the stills,
