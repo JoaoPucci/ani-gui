@@ -71,6 +71,7 @@
 		allmangaKitsuMapGet,
 		checkAvailability,
 		continueWarm,
+		availabilitySeed,
 		historyClear,
 		historyCardLines,
 		historyDelete,
@@ -139,7 +140,7 @@
 	import { createCapAuthority } from '$lib/history/cap-authority';
 	import { makeStartResume, type ResumePlayArgs } from '$lib/history/start-resume';
 	import { loadContinueWatchingState } from '$lib/history/continue-watching-loader';
-	import { createWarmWatch, warmContinueStrip } from '$lib/history/strip-warm';
+	import { createWarmWatch, seedTitleMatched, warmContinueStrip } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
 	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
@@ -1073,14 +1074,19 @@
 				// The whole strip's stills and banners, asked of the backend
 				// at once, before any card's row is ready
 				// ($lib/history/strip-warm).
-				warmWatch.track(
-					warmContinueStrip(history, { warm: continueWarm, signal: pageReads.signal })
-				);
+				// The rows this load is for: `history` may be replaced before
+				// their matches have all landed.
+				const loadedRows = history;
+				const stripWarm = warmContinueStrip(loadedRows, {
+					warm: continueWarm,
+					signal: pageReads.signal
+				});
+				warmWatch.track(stripWarm);
 				// The load's answers are about the shows the rows are now: a
 				// row linked before one lands has moved on, and the answer is
 				// dropped ($lib/history/card-relink.ts).
 				const fromLoad = relink.since();
-				void loadContinueWatchingState(history, {
+				void loadContinueWatchingState(loadedRows, {
 					resolveMatch: rowTrust.resolveMatch,
 					// makeFetchAvailability keeps the args-mapping closure
 					// in a testable lib so no untestable closure lives on
@@ -1108,6 +1114,15 @@
 					},
 					onRowChecked: (id, m) => {
 						if (fromLoad(id)) rowChecked(id, m);
+					},
+					// The shows the rows matched by title, seeded once every
+					// row's match has landed, for the read their checks make
+					// ($lib/history/strip-warm).
+					onMatchesSettled: (matched) => {
+						seedTitleMatched(loadedRows, matched, stripWarm?.ids ?? new Set(), {
+							seed: availabilitySeed,
+							signal: pageReads.signal
+						});
 					},
 					// A card waits for its check for at most a bound, counted
 					// from when it begins to wait, queued behind other rows'

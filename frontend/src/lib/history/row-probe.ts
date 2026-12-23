@@ -91,3 +91,16 @@ export function rowWaiting(
 		deps.onRowFailed?.(row);
 	}
 }
+
+/** Tell the page that every row's match has landed, with the matches
+ *  by row id. A handler that throws is logged, and the load goes on. */
+export function matchesSettled(
+	deps: Pick<ContinueWatchingLoaderDeps, 'onMatchesSettled'>,
+	matches: Readonly<Record<string, KitsuAnimeRef | null>>
+): void {
+	try {
+		deps.onMatchesSettled?.(matches);
+	} catch (thrown) {
+		console.error("continue-watching: the rows' matches could not be handed on", thrown);
+	}
+}

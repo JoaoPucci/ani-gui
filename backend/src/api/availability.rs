@@ -115,9 +115,10 @@ pub(super) struct SeedBody {
 /// MyAnimeList id
 /// ([`crate::commands::anilist_ids::keep_checks_recordings`]), and
 /// answer once it is kept: the first [`SEED_MAX`] shows, each once.
-/// With the switch off nothing reads it, and nothing is asked. The page
-/// sends it with its search's signal and does not wait for it: a
-/// search left closes the request, and drops the seed.
+/// With the switch off nothing reads it, and nothing is asked. A page
+/// sends it with its reads' signal and does not wait for it: the search
+/// page for its cards, Home for its Continue rows matched by title. A
+/// page left closes the request, and drops the seed.
 pub(super) async fn seed(
     State(state): State<Arc<AppState>>,
     Json(body): Json<SeedBody>,

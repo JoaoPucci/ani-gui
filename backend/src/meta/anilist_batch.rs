@@ -14,17 +14,20 @@
 //! MAL id the first page answered without. The two cannot be one
 //! request: AniList ANDs `idMal_in` with `id_in` on one `media` field.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::future::Future;
 
 use crate::error::Result;
 use crate::meta::anilist::{post_graphql_public, ANILIST_API};
 use crate::meta::anilist_gate::{Ask, Purpose};
-use crate::meta::anilist_pages::Page;
+use crate::meta::anilist_pages::{Page, PAGE_CAP};
 
 #[path = "anilist_batch_answers.rs"]
 mod answers;
 use answers::{answers, Got, Settles, Singles};
+#[path = "anilist_batch_route.rs"]
+mod route;
+use route::{first_asked, Onward};
 #[path = "anilist_batch_coalesce.rs"]
 mod coalesce;
 #[cfg(test)]
@@ -226,39 +229,32 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner))(want)
     };
-    let mal_keys: Vec<u32> = wants
-        .iter()
-        .filter_map(|w| w.mal)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let by_mal = answers(Space::Mal, &mal_keys, &mut ask).await;
+    let mal_keys = first_asked(wants.iter().filter_map(|w| w.mal));
     // The shows asked by AniList id: those Kitsu maps to AniList alone,
     // and those whose MAL id AniList answered without.
-    let mut mal_singles = Singles::new();
-    let mut by_id_wanted = Vec::new();
-    for (i, w) in wants.iter().enumerate() {
-        let got = match w.mal {
-            Some(mal) => by_mal.get(mal),
-            None => Got::Absent,
-        };
-        match (got, w.anilist) {
-            (Got::Listing(l), _) => answer(i, Ok(l)),
-            (Got::Failed(e), _) => answer(i, Err(e)),
-            (Got::Single, _) => {
-                mal_singles.add(Settles::Key(Space::Mal, w.mal.unwrap_or_default()), *w, i);
-            }
-            (Got::Unread, _) => mal_singles.add(Settles::Show(*w), *w, i),
-            (Got::Absent, Some(_)) => by_id_wanted.push(i),
-            (Got::Absent, None) => answer(i, Ok(T::default())),
+    let mut onward = Onward::new();
+    // The shows a MAL page answers outright (listed, failed, or absent
+    // with no AniList id to ask by) are answered as that page lands: a
+    // page that waits for its turn does not hold them back. Its shows
+    // still to be asked alone, or by AniList id, go once every MAL page
+    // is in.
+    for page in mal_keys.chunks(PAGE_CAP) {
+        let by_mal = answers(Space::Mal, page, &mut ask).await;
+        onward.page(wants, page, &by_mal, &answer);
+    }
+    let Onward {
+        singles: mal_singles,
+        by_id: mut by_id_wanted,
+    } = onward;
+    for (i, w) in wants.iter().enumerate().filter(|(_, w)| w.mal.is_none()) {
+        match w.anilist {
+            Some(_) => by_id_wanted.push(i),
+            None => answer(i, Ok(T::default())),
         }
     }
-    let id_keys: Vec<u32> = by_id_wanted
-        .iter()
-        .filter_map(|i| wants[*i].anilist)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    // In the order the shows were asked, whichever page sent them here.
+    by_id_wanted.sort_unstable();
+    let id_keys = first_asked(by_id_wanted.iter().filter_map(|i| wants[*i].anilist));
     // The MAL page's single lookups go while the AniList-id page is
     // asked, and the id page's answers are handed out as it comes in:
     // neither branch waits on the other's shows.
