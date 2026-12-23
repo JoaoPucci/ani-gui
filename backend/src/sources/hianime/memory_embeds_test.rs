@@ -497,3 +497,94 @@ async fn a_copy_whose_rows_are_unknown_names_nothing() {
     assert_eq!(embeds(&state, SiteAccess::Closed, 1).await, None);
     assert_eq!(table.asked(), []);
 }
+
+/// hianime answering the mode question for both copies' episodes and
+/// listing each one's rows: the standard copy's, and the uncensored
+/// copy's own row.
+fn both_copies_site() -> Arc<TableProvider> {
+    Arc::new(
+        TableProvider::new()
+            .answering_as(ProviderId::Hianime)
+            .mode(EPISODE_ID, "sub", Answer::from(true))
+            .rows(EPISODE_ID, rows())
+            .mode(UNCENSORED_ID, "sub", Answer::from(true))
+            .rows(
+                UNCENSORED_ID,
+                vec![server("sub", "HD-1", &uncensored_row())],
+            ),
+    )
+}
+
+fn modes_asked(table: &TableProvider) -> Vec<u64> {
+    table
+        .asked()
+        .into_iter()
+        .filter_map(|asked| match asked {
+            Asked::Mode(id, _) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A second copy whose rows are not kept is asked for, and its rows
+/// are kept under its own key.
+#[tokio::test]
+async fn a_second_copy_whose_rows_are_not_kept_is_asked_for() {
+    let table = both_copies_site();
+    let state = state(&table);
+    two_copies_kept(&state, vec![(EPISODE_ID, rows())]).await;
+    assert_eq!(
+        embeds(&state, SiteAccess::Open, 1).await,
+        Some(vec![hd_1(), backup(), uncensored_row()])
+    );
+    assert_eq!(modes_asked(&table), [UNCENSORED_ID]);
+    let kept = memory::episode(
+        &state.cache_pool,
+        KITSU,
+        &format!("hianime:{SLUG}-uncensored"),
+        "1",
+    );
+    assert!(kept.is_some(), "the copy's rows are kept under its key");
+}
+
+/// With neither copy's rows kept, a check asks for one copy and names
+/// nothing; the next check reads that copy's rows and asks for the
+/// other.
+#[tokio::test]
+async fn a_check_asks_for_one_copy_at_most() {
+    let table = both_copies_site();
+    let state = state(&table);
+    two_copies_kept(&state, Vec::new()).await;
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    assert_eq!(modes_asked(&table), [EPISODE_ID]);
+    assert_eq!(
+        embeds(&state, SiteAccess::Open, 1).await,
+        Some(vec![hd_1(), backup(), uncensored_row()])
+    );
+    assert_eq!(modes_asked(&table), [EPISODE_ID, UNCENSORED_ID]);
+}
+
+/// A copy whose rows are known and hold nothing in the audio asked
+/// about has nothing a play could fall back to there: the other copy's
+/// pages are named alone.
+#[tokio::test]
+async fn a_copy_with_no_row_in_the_audio_is_passed_over() {
+    let table = site(true.into(), true);
+    let state = state(&table);
+    two_copies_kept(
+        &state,
+        vec![
+            (EPISODE_ID, rows()),
+            (
+                UNCENSORED_ID,
+                vec![server("sub", "HD-1", &uncensored_row())],
+            ),
+        ],
+    )
+    .await;
+    let hianime = registry::source(SourceId::Hianime, &state).expect("hianime");
+    let pages = hianime
+        .embeds(&cx(SiteAccess::Closed), &show(), Audio::Dub, 1)
+        .await;
+    assert_eq!(pages, Some(vec![page_on(1, "stream/mal/14123/1/dub")]));
+}
