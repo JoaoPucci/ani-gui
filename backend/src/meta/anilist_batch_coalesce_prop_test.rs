@@ -66,13 +66,36 @@ proptest! {
                 // Inside the wait, and woken before the turn's last stretch.
                 prop_assert!(turn <= left);
                 prop_assert!(turn > CLOSED_POLL);
-                prop_assert!(nap > Duration::ZERO && nap <= CLOSED_POLL);
+                // A spare lane looks again less often: see below.
+                let most = if class == Class::Spare {
+                    Duration::from_millis(250)
+                } else {
+                    CLOSED_POLL
+                };
+                prop_assert!(nap > Duration::ZERO && nap <= most);
                 prop_assert!(nap + CLOSED_POLL <= turn);
             }
             None => prop_assert!(
                 !waits_for_turn(class, turn)
                     || turn.is_some_and(|t| t <= CLOSED_POLL || t > left)
             ),
+        }
+    }
+
+    /// A lane of spare lookups may wait most of a minute for its turn,
+    /// and nothing stands back for it, so it looks again only every
+    /// quarter second while its turn is further away than that — never
+    /// so late that the turn's last stretch is missed.
+    #[test]
+    fn a_spare_lane_looks_again_at_most_four_times_a_second(
+        turn in (0u64..60_000).prop_map(Duration::from_millis),
+        left in (0u64..60_000).prop_map(Duration::from_millis),
+    ) {
+        if let Some(nap) = next_look(Class::Spare, Some(turn), left) {
+            let quarter = Duration::from_millis(250);
+            prop_assert!(nap >= (turn - CLOSED_POLL).min(quarter), "{nap:?} for {turn:?}");
+            prop_assert!(nap <= quarter);
+            prop_assert!(nap + CLOSED_POLL <= turn);
         }
     }
 }
