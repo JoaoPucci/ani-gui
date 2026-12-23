@@ -236,13 +236,14 @@ pub struct EpisodeAsk {
     pub budget: Budget,
 }
 
-/// The subtitles a viewer wants of an episode: the language last
-/// picked on the show, if one was, and the language the app runs in.
+/// The subtitles a viewer wants of an episode: the choice last made
+/// on the show in the play's audio, if one was, and the language the
+/// app runs in.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Captions {
-    /// The language last picked on the show (a BCP 47 tag), if one
-    /// was. Never `off`: that is a choice about showing, not about
-    /// which language.
+    /// The choice last made on the show in the play's audio, if one
+    /// was: a language (a BCP 47 tag), or `off`, captions turned off,
+    /// which wants no language.
     pub remembered: Option<String>,
     /// The language the app runs in (a BCP 47 tag). Empty names none.
     pub locale: String,
@@ -251,10 +252,12 @@ pub struct Captions {
 impl Captions {
     /// Whether `tracks` hold the language the viewer wants: the one
     /// last picked on the show when one was, else the app's. A viewer
-    /// who wants no language lacks nothing.
+    /// who wants no language, captions turned off among them, lacks
+    /// nothing.
     #[must_use]
     pub fn found_in(&self, tracks: &[SubtitleTrack]) -> bool {
-        crate::scraper::track_preference::has_wanted(tracks, self.wanted())
+        self.remembered.as_deref() == Some("off")
+            || crate::scraper::track_preference::has_wanted(tracks, self.wanted())
     }
 
     /// [`Self::found_in`] over a list of languages as a source's note
@@ -273,6 +276,8 @@ impl Captions {
         self.found_in(&tracks)
     }
 
+    /// The order of a listing's tracks: captions turned off order them
+    /// by the app's language, as no choice does.
     fn wanted(&self) -> crate::scraper::track_preference::Wanted<'_> {
         crate::scraper::track_preference::Wanted {
             remembered: self.remembered.as_deref().filter(|c| *c != "off"),

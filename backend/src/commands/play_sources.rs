@@ -110,7 +110,7 @@ impl<'a> Request<'a> {
                 quality: self.quality.to_string(),
                 version,
                 captions: Captions {
-                    remembered: self.caption.filter(|c| *c != "off").map(str::to_string),
+                    remembered: self.caption.map(str::to_string),
                     locale: self.locale.to_string(),
                 },
                 budget: Budget::default(),
