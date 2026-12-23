@@ -216,7 +216,7 @@
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { fetchStripPage } from '$lib/play/strip-page-fetch';
-	import { playPageWarmTargets } from '$lib/play/warm-plan';
+	import { playPageWarmTargets, stepOnWarmed } from '$lib/play/warm-plan';
 	import {
 		exhaustedStallOverlayMessage,
 		fragmentLoopOverlayMessage,
@@ -3550,7 +3550,7 @@
 		const targets = playPageWarmTargets({
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes.map((ep) => ep.number ?? ep.relative_number ?? null),
-			next: playerSteps.now('player')?.around?.next.episode ?? null,
+			next: stepOnWarmed(playerSteps.now('player')?.around?.next),
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed,

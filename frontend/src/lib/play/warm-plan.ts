@@ -1,6 +1,7 @@
 import { epAirState } from '$lib/detail/episode-airing';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 import { airedTargets, beyondPlayable } from '$lib/detail/episode-caps';
+import type { Step } from '$lib/availability/steps';
 
 /**
  * Which episodes a page-mount warm should resolve.
@@ -46,6 +47,13 @@ interface WarmDerivationInput {
 	 *  a provider search that finds nothing, for a show the provider
 	 *  said it does not carry or could not be asked about. */
 	listed: boolean | null;
+}
+
+/** The episode the play page's narrow warm goes on to, from the step on
+ *  as the backend answered it (`around.next`): its episode, or nothing
+ *  without an answer. */
+export function stepOnWarmed(next: Step | undefined): number | null {
+	return next?.episode ?? null;
 }
 
 /** The play page's warm targets: candidates are the strip's visible
