@@ -42,11 +42,12 @@
  * download finds two episodes one video. A book hears each change the
  * backend says ($lib/availability/steps-facts) and asks its question
  * again at once. Until the new answer lands, the one drawn is still
- * drawn, so no label blinks away, but nothing acts on it (`now`,
- * `when`), and an answer read before a change said while it was asked
- * is not acted on either: it is asked again. A new answer alike to the
- * one drawn leaves the drawing as it was, so nothing that reads it
- * runs again.
+ * drawn (`drawAnswered`), so no label blinks away, but nothing acts on
+ * it (`now` gives nothing, `when` waits), and an answer read before a
+ * change said while it was asked is not acted on either: it is asked
+ * again. A new answer alike to the one drawn leaves the drawing as it
+ * was, so nothing that read it up to date runs again, while a reader
+ * that got nothing from `now` meanwhile reads the new answer.
  */
 
 import type { Steps, StepsAsk } from './steps';
@@ -75,6 +76,11 @@ export class StepsBook {
 	// the answer drawn was asked ($lib/availability/steps-facts): one
 	// heard since puts it out of date.
 	#heardAt = heardRevision();
+	// Told once an answer asked after a heard change is drawn: a reader
+	// that read nothing while it was asked depends on this, so it reads
+	// the new answer even when that leaves the drawn one in place.
+	#caughtUp = $state(0);
+	#catchUps = 0;
 	#wanted = $state('');
 	// Each place the page held, numbered in order: an answer is drawn
 	// only over one for an older place.
@@ -208,6 +214,9 @@ export class StepsBook {
 	 *  now. One alike to the answer drawn leaves it drawn, numbered as
 	 *  the new one. */
 	#draw(answer: Answer, heardAt: number): void {
+		// Written, never read here: a draw inside a page's effect must not
+		// make that effect depend on it.
+		if (heardAt !== this.#heardAt) this.#caughtUp = ++this.#catchUps;
 		this.#heardAt = heardAt;
 		if (sameAnswer(this.#answer, answer)) this.#answer!.seq = answer.seq;
 		else this.#answer = answer;
@@ -294,7 +303,12 @@ export class StepsBook {
 	 *  nothing while that answer is out, after it failed, or while it is
 	 *  asked again once what the sources keep changed. */
 	now(id: string): Steps | undefined {
-		if (this.#outdated()) return undefined;
+		if (this.#outdated()) {
+			// Read here alone, so a reader that read an answer up to date
+			// does not run again when one alike replaces it.
+			void this.#caughtUp;
+			return undefined;
+		}
 		return drawnFor(this.#answer, this.#wanted)?.steps[id];
 	}
 
