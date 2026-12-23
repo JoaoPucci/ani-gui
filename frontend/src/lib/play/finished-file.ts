@@ -123,6 +123,11 @@ export interface PlayingFile {
 	as: ReturnType<typeof sessionShow>;
 	/** Whether the session came from a guessed card. */
 	fromGuess: boolean;
+	/** Whether that card's guess settled for the session's play: the play
+	 *  landed on the card's own listing, or the quiet settle landed since
+	 *  ($lib/play/guess-hold). Its plays write the trackers then, and so
+	 *  does finishing its file. */
+	guessSettled: boolean;
 }
 
 /** What finishing `file` tells the backend and the trackers, built as
@@ -148,7 +153,7 @@ export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 		showId: file.showId,
 		episode: file.episode,
 		covers: file.covers,
-		mirror: file.as.mirrors && !file.fromGuess,
+		mirror: file.as.mirrors && (!file.fromGuess || file.guessSettled),
 		seriesTotal: file.show.episode_count ?? null,
 		seriesFinished: file.show.status === 'finished'
 	};

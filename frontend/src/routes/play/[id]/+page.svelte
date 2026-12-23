@@ -2331,7 +2331,10 @@
 				version: storedChoice(id),
 				caption: storedCaption(id, playingAudio),
 				as: playingAs,
-				fromGuess
+				fromGuess,
+				// A guess that settled for the session's play writes the
+				// trackers as its plays do ($lib/play/guess-hold).
+				guessSettled: playLink.quiet === 'settled'
 			});
 			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
 			// Nothing to tell the backend before the show's detail is read;
