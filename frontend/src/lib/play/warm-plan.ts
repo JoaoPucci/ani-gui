@@ -50,10 +50,12 @@ interface WarmDerivationInput {
 }
 
 /** The episode the play page's narrow warm goes on to, from the step on
- *  as the backend answered it (`around.next`): its episode, or nothing
- *  without an answer. */
+ *  as the backend answered it (`around.next`): its episode when it is
+ *  open, or nothing. A shut step (an episode no source has, with the
+ *  video sources on) is where Next and auto-play stop, so no play goes
+ *  on to it; nor does one without an answer. */
 export function stepOnWarmed(next: Step | undefined): number | null {
-	return next?.episode ?? null;
+	return next?.open ? next.episode : null;
 }
 
 /** The play page's warm targets: candidates are the strip's visible
