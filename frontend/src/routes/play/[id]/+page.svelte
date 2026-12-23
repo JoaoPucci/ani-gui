@@ -160,6 +160,7 @@
 		type SwitchEnd
 	} from '$lib/play/no-dub';
 	import { switchFallingBack } from '$lib/play/no-dub-fallback';
+	import { lookPlay } from '$lib/play/dub-look-play';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
@@ -3317,20 +3318,17 @@
 		if (dubSlip !== 'caught') return;
 		dubSlip = 'looking';
 		const ep = episodeNum;
-		// What the file on screen holds, as Reload reads it: in a file that
-		// holds a later episode too, each play is asked with the episode
-		// the moment is in ($lib/play/recovery-place).
-		const served = { covers: coversTo, split: coversSplit };
 		dubSlip = await lookForDub({
 			at: () => videoEl?.currentTime ?? currentTime,
 			forget: () => clearForShow(id),
-			play: async (mode, at) => {
-				const from = recoveryPoint(ep, at, served);
-				recoveryResume.capture(id, ep, from.point.seconds, from.point.holds);
-				const end = await switchToEpisode(ep, from.place, { mode, quiet: true });
-				if (end.kind === 'failed') throw end.error;
-				if (end.kind !== 'played') throw new Error('not played');
-			}
+			// What the file on screen holds, as Reload reads it
+			// ($lib/play/dub-look-play).
+			play: lookPlay({
+				episode: ep,
+				served: { covers: coversTo, split: coversSplit },
+				capture: (seconds, holds) => recoveryResume.capture(id, ep, seconds, holds),
+				switchTo: (place, ask) => switchToEpisode(ep, place, ask)
+			})
 		});
 	}
 
