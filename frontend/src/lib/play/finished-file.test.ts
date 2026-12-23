@@ -141,6 +141,7 @@ describe('finishedFileOf', () => {
 		as: { kitsuId: '7', recordAs: '7', mirrors: true },
 		fromGuess: false,
 		guessSettled: false,
+		unverified: false,
 		...over
 	});
 
@@ -192,14 +193,29 @@ describe('finishedFileOf', () => {
 		).toBe(false);
 	});
 
-	it('mirrors exactly when the session mirrors and is no guess, or a guess that settled', () => {
+	it('writes nothing to the trackers for an episode the session could not verify, guessed or not', () => {
+		// A row past Kitsu's count that may be an extra the provider
+		// appended: a play of it writes no tracker, nor does its file's end.
+		expect(finishedFileOf(playing({ unverified: true }))?.mirror).toBe(false);
+		expect(
+			finishedFileOf(playing({ fromGuess: true, guessSettled: true, unverified: true }))?.mirror
+		).toBe(false);
+	});
+
+	it('mirrors exactly when the session mirrors, its episode is verified, and it is no guess or a guess that settled', () => {
 		fc.assert(
-			fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (mirrors, fromGuess, guessSettled) => {
-				const file = finishedFileOf(
-					playing({ fromGuess, guessSettled, as: { recordAs: '7', mirrors } })
-				);
-				expect(file?.mirror).toBe(mirrors && (!fromGuess || guessSettled));
-			})
+			fc.property(
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				(mirrors, fromGuess, guessSettled, unverified) => {
+					const file = finishedFileOf(
+						playing({ fromGuess, guessSettled, unverified, as: { recordAs: '7', mirrors } })
+					);
+					expect(file?.mirror).toBe(mirrors && !unverified && (!fromGuess || guessSettled));
+				}
+			)
 		);
 	});
 

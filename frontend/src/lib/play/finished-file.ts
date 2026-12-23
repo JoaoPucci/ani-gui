@@ -128,6 +128,10 @@ export interface PlayingFile {
 	 *  ($lib/play/guess-hold). Its plays write the trackers then, and so
 	 *  does finishing its file. */
 	guessSettled: boolean;
+	/** Whether the session's episode is one it could not verify (its
+	 *  `episode_unverified`): a row past Kitsu's count that may be an
+	 *  extra the provider appended. */
+	unverified: boolean;
 }
 
 /** What finishing `file` tells the backend and the trackers, built as

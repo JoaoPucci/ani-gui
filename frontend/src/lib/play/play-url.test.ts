@@ -8,7 +8,8 @@ import {
 	onPlayer,
 	servedCopyOf,
 	startedAudioOf,
-	subbedOf
+	subbedOf,
+	unverifiedOf
 } from './play-url';
 import { coversOf, splitOf } from './play-url-covers';
 import type { CreateSessionResponse } from '$lib/api';
@@ -146,6 +147,45 @@ describe('the subtitles in place of the dub', () => {
 					const params = new URLSearchParams(q.slice(1));
 					expect(subbedOf(params)).toBe(subbed);
 					expect(dubCheckOf(params)).toBe(dubCheck);
+				}
+			)
+		);
+	});
+});
+
+describe('an episode the session could not verify', () => {
+	const paramsOf = (q: string) => new URLSearchParams(q.replace(/^\?/, ''));
+
+	it('is carried to the player, and no other', () => {
+		const unverified = buildPlayQuery(baseSession({ episode_unverified: true }), 13);
+		expect(unverified).toContain('unverified=1');
+		expect(unverifiedOf(paramsOf(unverified))).toBe(true);
+		for (const session of [baseSession(), baseSession({ episode_unverified: false })]) {
+			const q = buildPlayQuery(session, 13);
+			expect(q).not.toContain('unverified');
+			expect(unverifiedOf(paramsOf(q))).toBe(false);
+		}
+		expect(unverifiedOf(new URLSearchParams('unverified=0'))).toBe(false);
+	});
+
+	it('is read back as written, whatever else the play carries (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.boolean(), { nil: undefined }),
+				fc.boolean(),
+				fc.boolean(),
+				(unverified, dubCheck, subbed) => {
+					const params = paramsOf(
+						buildPlayQuery(
+							baseSession({ episode_unverified: unverified, dub_check: dubCheck }),
+							13,
+							undefined,
+							{ subbed }
+						)
+					);
+					expect(unverifiedOf(params)).toBe(unverified === true);
+					expect(dubCheckOf(params)).toBe(dubCheck);
+					expect(subbedOf(params)).toBe(subbed);
 				}
 			)
 		);

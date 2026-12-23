@@ -88,6 +88,14 @@ export function dubCheckOf(params: URLSearchParams): boolean {
 	return params.get('dubcheck') === '1';
 }
 
+/** Whether the session's episode is one it could not verify
+ *  (`unverified=1` in the play's query): the scaffolding reads nothing
+ *  yet. */
+export function unverifiedOf(params: URLSearchParams): boolean {
+	void params;
+	return false;
+}
+
 /** Whether the play was asked with subtitles in place of the show's
  *  audio (`audio=sub` in the play's query). */
 export function subbedOf(params: URLSearchParams): boolean {
