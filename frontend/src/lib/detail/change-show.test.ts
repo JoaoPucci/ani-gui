@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openChangeShow, type ChangeShowDeps } from './change-show';
+import fc from 'fast-check';
+import {
+	openChangeShow,
+	openPicker,
+	type ChangeShowDeps,
+	type PickerOpenDeps
+} from './change-show';
 
 function deps(
 	over: Partial<ChangeShowDeps> = {}
@@ -147,5 +153,68 @@ describe('openChangeShow', () => {
 			expect(logged).toHaveBeenCalledTimes(1);
 			expect(logged.mock.calls[0]).toContain(boom);
 		});
+	});
+});
+
+describe('openPicker', () => {
+	function picker(over: Partial<PickerOpenDeps> = {}) {
+		const holds = () => true;
+		const end = () => {};
+		const deps = {
+			click: vi.fn(() => holds),
+			resumes: () => true,
+			wait: vi.fn(() => end),
+			start: vi.fn(),
+			ask: vi.fn((_holds: () => boolean, named: (episode: number | null) => void) => named(7)),
+			...over
+		};
+		return { deps, holds, end };
+	}
+
+	it('names the episode Play would open for a page that resumes a row, asked while the press holds', () => {
+		const { deps, holds } = picker();
+		openPicker(deps);
+		expect(deps.ask).toHaveBeenCalledWith(holds, expect.any(Function));
+		expect(deps.start).toHaveBeenCalledWith(7);
+		expect(deps.wait).not.toHaveBeenCalled();
+	});
+
+	it('names none when that could not be asked, as Play names none', () => {
+		const { deps } = picker({ ask: vi.fn((_h, named) => named(null)) });
+		openPicker(deps);
+		expect(deps.start).toHaveBeenCalledWith(null);
+	});
+
+	it('leaves the picker to ask for itself on a page that resumes no row, Change busy until it opens', () => {
+		const { deps, end } = picker({ resumes: () => false });
+		openPicker(deps);
+		expect(deps.ask).not.toHaveBeenCalled();
+		expect(deps.start).toHaveBeenCalledWith(undefined, end);
+	});
+
+	it('takes the press first, and opens once, whichever way (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.option(fc.integer({ min: 1, max: 99 }), { nil: null }),
+				(resumes, answer) => {
+					const order: string[] = [];
+					const { deps } = picker({
+						click: vi.fn(() => {
+							order.push('click');
+							return () => true;
+						}),
+						resumes: () => resumes,
+						ask: vi.fn((_h, named) => named(answer)),
+						start: vi.fn(() => void order.push('start'))
+					});
+					openPicker(deps);
+					expect(order).toEqual(['click', 'start']);
+					expect(deps.start).toHaveBeenCalledWith(
+						...(resumes ? [answer] : [undefined, expect.any(Function)])
+					);
+				}
+			)
+		);
 	});
 });

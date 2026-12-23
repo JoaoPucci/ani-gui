@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { askedEpisode, JumpLook, MOST_EPISODES } from './jump-look';
+import { askedEpisode, JumpLook, jumpMax, MOST_EPISODES, namedTotal } from './jump-look';
 import { MOST_READS } from './beyond-reads';
 import { lastKnown, type PagerList } from './listed-reach';
 
@@ -130,6 +130,43 @@ describe('JumpLook', () => {
 					expect(lastKnown(list())).toBeGreaterThanOrEqual(episode);
 					// Its own pages, and the ones past them.
 					expect(asked.length).toBeLessThanOrEqual(2 + MOST_READS);
+				}
+			)
+		);
+	});
+});
+
+describe('namedTotal and jumpMax', () => {
+	it("name Kitsu's count while nothing known runs past it, and reach it", () => {
+		expect(namedTotal(12, 12)).toBe(12);
+		expect(jumpMax(12, 3)).toBe(12);
+	});
+
+	it('name no total once the list runs past the count, and reach the last episode known', () => {
+		expect(namedTotal(12, 13)).toBeNull();
+		expect(jumpMax(12, 13)).toBe(13);
+	});
+
+	it("name no total where nothing counts the show, and reach the box's own limit", () => {
+		for (const count of [null, undefined, 0]) {
+			expect(namedTotal(count, 40)).toBeNull();
+			expect(jumpMax(count, 40)).toBe(MOST_EPISODES);
+		}
+	});
+
+	it('never name a total below an episode known, and always reach both (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.integer({ min: 0, max: 3000 }), { nil: null }),
+				fc.integer({ min: 0, max: 3000 }),
+				(count, lastSeen) => {
+					const total = namedTotal(count, lastSeen);
+					if (total !== null) {
+						expect(total).toBe(count);
+						expect(total).toBeGreaterThanOrEqual(lastSeen);
+					} else expect(!count || lastSeen > count).toBe(true);
+					const max = jumpMax(count, lastSeen);
+					expect(max).toBe(count ? Math.max(count, lastSeen) : MOST_EPISODES);
 				}
 			)
 		);
