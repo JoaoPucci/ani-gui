@@ -62,8 +62,7 @@ export function stepOnWarmed(next: Step | undefined): number | null {
  *  episode no source has, with the video sources on, where Next and
  *  auto-play stop; nothing when it is open or not answered. */
 export function stepShut(next: Step | undefined): number | null {
-	void next;
-	return null;
+	return next && !next.open ? next.episode : null;
 }
 
 /** The play page's warm targets: candidates are the strip's visible
@@ -86,8 +85,12 @@ export function playPageWarmTargets(
 	}
 ): number[] {
 	if (input.listed !== true || input.singleVideo) return [];
+	// The episode Next is shut at is not warmed either way: no play goes
+	// on to it, and no source has it.
 	const warmable = (n: number) =>
-		!epAirState(n, input.airing).unaired && !beyondPlayable(n, input.playableCount);
+		n !== input.shut &&
+		!epAirState(n, input.airing).unaired &&
+		!beyondPlayable(n, input.playableCount);
 	const candidates = input.visible.filter((n): n is number => n !== null && warmable(n));
 	const next = input.next;
 	return planWarm({

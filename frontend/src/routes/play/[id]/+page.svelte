@@ -3542,6 +3542,11 @@
 		if (!availabilityResolved) return;
 		const title = detail.canonical_title;
 		if (!title) return;
+		// ...and for where the viewer goes from here, as the backend
+		// answers it, unless asking failed: a step it shuts is not warmed,
+		// on the strip either ($lib/play/warm-plan `stepShut`).
+		const around = playerSteps.now('player')?.around;
+		if (around === undefined && !playerSteps.failed()) return;
 		const mode = audio;
 		// The version remembered for the show on its detail page — the
 		// one the session playing here was resolved for.
@@ -3552,8 +3557,8 @@
 		const targets = playPageWarmTargets({
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes.map((ep) => ep.number ?? ep.relative_number ?? null),
-			next: stepOnWarmed(playerSteps.now('player')?.around?.next),
-			shut: stepShut(playerSteps.now('player')?.around?.next),
+			next: stepOnWarmed(around?.next),
+			shut: stepShut(around?.next),
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed,
