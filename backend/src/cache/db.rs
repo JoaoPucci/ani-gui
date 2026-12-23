@@ -149,8 +149,9 @@ fn write_ahead(conn: &mut rusqlite::Connection) -> rusqlite::Result<()> {
 /// (`-shm`), which SQLite maps and locks. The cache directory is
 /// normally on a local disk, which can; a mount that cannot (some
 /// network and FUSE file systems) lets SQLite take the log and then
-/// refuses every write, and the mode is kept in the file, so the cache
-/// would fail to open on that launch and every later one. A write is
+/// refuses every write — every read too where the index cannot be
+/// mapped — and the mode is kept in the file, so the cache would fail
+/// to open on that launch and every later one. A write is
 /// tried here once, before the pool opens. A busy cache — another
 /// backend writing it — is one the log holds for. Any other refusal
 /// puts the cache back in the rollback journal, from a connection in
