@@ -92,6 +92,8 @@ beforeEach(() => {
 	mockedRuledOut.mockReset();
 	mockedRuledOut.mockResolvedValue([]);
 	mockedGetMatch.mockReset();
+	// No title remembered, as the backend answers a cold cache.
+	mockedGetMatch.mockResolvedValue(null);
 	mockedPutMatch.mockReset();
 	mockedPutMatch.mockResolvedValue(undefined);
 });
@@ -523,7 +525,9 @@ describe('resolveKitsuMatch', () => {
 		expect(got?.id).toBe('11061');
 		expect(mockedAllmangaMap).toHaveBeenCalledWith('vDTSJHSpYnrkZnAvG');
 		expect(mockedDetail).toHaveBeenCalledWith('11061');
-		expect(mockedGetMatch).not.toHaveBeenCalled();
+		// The title match is read beside the mapping, but nothing of it
+		// goes further once the mapping stands.
+		expect(mockedDetail).toHaveBeenCalledTimes(1);
 		expect(mockedSearch).not.toHaveBeenCalled();
 	});
 
@@ -919,6 +923,33 @@ describe('a recorded id Kitsu cannot read', () => {
 
 		expect(got?.id).toBe('1');
 		expect(mockedSearch).toHaveBeenCalled();
+	});
+
+	// The show page finds a row whose recorded entry Kitsu deleted only
+	// through the title match stored for it (history_claim.rs `names`):
+	// such a row's card waits for that write, so a click on it finds its
+	// row to resume from.
+	it('answers only once the title match it found is stored', async () => {
+		mockedDetail.mockImplementation(async (id) => {
+			if (id === '999')
+				throw errorEnvelope({ kind: 'upstream', status: 404, key: 'error.network.upstream' });
+			return stubKitsu(id, 'Cowboy Bebop', 26);
+		});
+		mockedSearch.mockResolvedValue([stubKitsu('1', 'Cowboy Bebop', 26)]);
+		let stored!: () => void;
+		mockedPutMatch.mockReturnValue(new Promise<void>((resolve) => (stored = () => resolve())));
+
+		let answered = false;
+		const got = resolveKitsuMatch(recordedRow()).then((m) => {
+			answered = true;
+			return m;
+		});
+		await new Promise((r) => setTimeout(r, 50));
+		expect(mockedPutMatch).toHaveBeenCalledTimes(1);
+		expect(answered).toBe(false);
+
+		stored();
+		expect((await got)?.id).toBe('1');
 	});
 
 	// `http` is the envelope `$lib/api` builds for an error with no body.
@@ -1462,5 +1493,64 @@ describe('a guess the title-match cache could not answer', () => {
 			resolveHistoryEntry({ id: 'hianime:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
 		);
 		expect(got).toEqual({ match: null, trusted: false, unread: true });
+	});
+});
+
+describe('a row with no recorded show', () => {
+	it('reads its title match beside its stored mapping, not after it', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		let answerMap!: (id: string | null) => void;
+		mockedAllmangaMap.mockReturnValue(new Promise((resolve) => (answerMap = resolve)));
+		mockedGetMatch.mockResolvedValue('cached-id');
+		mockedDetail.mockResolvedValue(stubKitsu('cached-id', 'Demon Slayer'));
+
+		const got = resolveKitsuMatch(preliminary);
+		await Promise.resolve();
+		expect(mockedGetMatch).toHaveBeenCalledTimes(1);
+
+		answerMap(null);
+		expect((await got)?.id).toBe('cached-id');
+		// Read once, not again after the mapping answered.
+		expect(mockedGetMatch).toHaveBeenCalledTimes(1);
+	});
+
+	it('takes its stored mapping over its title match when the mapping stands', async () => {
+		const preliminary = resolveHistoryEntry(
+			{ id: 'vDTSJHSpYnrkZnAvG', ep_no: '150', title: 'Nato: Shippuuden (500 episodes)' },
+			null
+		);
+		mockedAllmangaMap.mockResolvedValue('11061');
+		mockedGetMatch.mockResolvedValue('20000');
+		mockedDetail.mockImplementation(async (id) =>
+			id === '11061' ? stubKitsu('11061', 'Naruto: Shippuuden', 500) : stubKitsu(id, 'Other', 12)
+		);
+
+		expect((await resolveKitsuMatch(preliminary))?.id).toBe('11061');
+		expect(mockedDetail).not.toHaveBeenCalledWith('20000');
+	});
+
+	it('answers its match without waiting for the title-match write', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		mockedGetMatch.mockResolvedValue(null);
+		mockedSearch.mockResolvedValue([stubKitsu('fresh-id', 'Demon Slayer')]);
+		mockedPutMatch.mockReturnValue(new Promise(() => {}));
+
+		const answered = await Promise.race([
+			resolveKitsuMatch(preliminary).then((m) => m?.id),
+			new Promise((resolve) => setTimeout(() => resolve('still waiting'), 200))
+		]);
+		expect(answered).toBe('fresh-id');
+		expect(mockedPutMatch).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers its match when the title-match write fails, and reports nothing of it', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		mockedGetMatch.mockResolvedValue(null);
+		mockedSearch.mockResolvedValue([stubKitsu('fresh-id', 'Demon Slayer')]);
+		mockedPutMatch.mockRejectedValue(new Error('cache down'));
+
+		const answer = await resolveKitsuMatchWithTrust(preliminary);
+		expect(answer.match?.id).toBe('fresh-id');
+		expect(answer.unread).toBeUndefined();
 	});
 });

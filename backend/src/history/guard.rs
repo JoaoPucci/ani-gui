@@ -147,23 +147,43 @@ pub struct Held<'a> {
 
 /// Run `work` with the history at `path` held. The work must not ask
 /// for the history again — [`hold`], [`epoch`], [`Asked::now`], or a
-/// writer that goes through them — or it waits on itself.
+/// writer that goes through them — or it waits on itself. The wait and
+/// the work leave the async runtime free ([`waiting`]).
 pub fn hold<T>(path: &Path, work: impl FnOnce(&mut Held<'_>) -> T) -> T {
-    // A writer that panicked left the file at its last whole write,
-    // which is all the lock protects.
-    let mut histories = match HISTORIES.try_lock() {
-        Ok(histories) => histories,
-        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-        Err(TryLockError::WouldBlock) => {
-            // Taken: say so to a test holding it, which can then tell
-            // this wait from a caller still on its way.
-            #[cfg(test)]
-            crate::held::queued(&path.display().to_string());
-            HISTORIES.lock().unwrap_or_else(PoisonError::into_inner)
+    waiting(|| {
+        // A writer that panicked left the file at its last whole write,
+        // which is all the lock protects.
+        let mut histories = match HISTORIES.try_lock() {
+            Ok(histories) => histories,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                // Taken: say so to a test holding it, which can then tell
+                // this wait from a caller still on its way.
+                #[cfg(test)]
+                crate::held::queued(&path.display().to_string());
+                HISTORIES.lock().unwrap_or_else(PoisonError::into_inner)
+            }
+        };
+        let removals = histories.entry(path.to_path_buf()).or_default();
+        work(&mut Held { path, removals })
+    })
+}
+
+/// Run `work`, which may block — on a lock, or on the files and the
+/// database under one — without holding up the async runtime. Called
+/// from a worker of the multi-threaded runtime, the worker hands its
+/// other tasks to another thread for as long as `work` runs
+/// ([`tokio::task::block_in_place`]); anywhere else — a thread of its
+/// own, a blocking task, a single-threaded runtime, where that is not
+/// available — `work` just runs.
+pub(crate) fn waiting<T>(work: impl FnOnce() -> T) -> T {
+    use tokio::runtime::{Handle, RuntimeFlavor};
+    match Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(work)
         }
-    };
-    let removals = histories.entry(path.to_path_buf()).or_default();
-    work(&mut Held { path, removals })
+        _ => work(),
+    }
 }
 
 /// The moment an operation on the history at `path` begins.

@@ -1,8 +1,16 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
+import { createProbeLimiter } from '$lib/availability/probe-limiter';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import { releaseRow } from './continue-watching-release';
+
+/** How many rows' matches a load asks at once. Each is a read of the
+ *  backend's API, on the lane Home's other reads share — the hero's
+ *  trending and top-rated among them — which holds six at once: asked
+ *  all together, a long strip queued those, and the cards on screen,
+ *  behind rows below the fold. Six is about the cards a strip shows. */
+export const MATCH_TURNS = 6;
 
 export interface ContinueWatchingState {
 	matches: Record<string, KitsuAnimeRef | null>;
@@ -102,7 +110,9 @@ export interface ContinueWatchingLoaderDeps {
  *
  * Pipeline per row:
  *   1. resolveMatch — kitsuSearch + pickKitsuMatch (cache-first at
- *      30d TTL; usually instant on warm runs).
+ *      30d TTL; usually instant on warm runs). Asked in strip order,
+ *      {@link MATCH_TURNS} rows at once: the next row is asked as an
+ *      earlier one's match lands or fails.
  *   2. Null match → onRowReady(null, null); the page renders the
  *      /search fallback link. Otherwise → onRowReady(match, null)
  *      IMMEDIATELY: the card renders now, cap falls back to
@@ -237,8 +247,14 @@ export async function loadContinueWatchingState(
 		}
 	};
 
+	// The rows' matches take turns, in strip order: the queue is first
+	// in, first out, and the rows join it in the history's order. A row
+	// still waiting for its turn when the load's signal aborts is not
+	// asked, and is released unmatched, as a match the abort cancelled is.
+	const matchTurns = createProbeLimiter({ max: MATCH_TURNS, backgroundMax: MATCH_TURNS });
 	history.forEach((entry) => {
-		releaseRow(deps.resolveMatch(entry), {
+		const match = matchTurns.run(() => deps.resolveMatch(entry), { background: false, signal });
+		releaseRow(match, {
 			matched: (match) => {
 				// Release the card now — the Kitsu match is everything
 				// a card needs to render and take a click.

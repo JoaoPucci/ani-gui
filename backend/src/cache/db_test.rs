@@ -477,34 +477,54 @@ fn a_cache_with_neither_step_gets_both_and_tolerates_a_body_that_is_not_json() {
     assert_eq!(version, 2);
 }
 
-/// The file change counter in a SQLite database's header (bytes 24 to
-/// 27, big-endian): one more for every transaction that wrote to the
-/// file, in the rollback-journal mode the cache runs in.
-fn commits_to(path: &std::path::Path) -> u32 {
-    let header = std::fs::read(path).expect("read the database");
-    u32::from_be_bytes(header[24..28].try_into().expect("a header"))
+/// The transactions committed to the cache's write-ahead log at
+/// `db` since the log was last started: its commit frames, as far as
+/// they carry the log's own salt (a restarted log overwrites from the
+/// top, and what lies past its frames is the old log's). Read while a
+/// connection to the cache is open: the last one to close checkpoints
+/// the log into the file and removes it.
+fn logged_commits(db: &std::path::Path) -> u32 {
+    let mut wal = db.as_os_str().to_owned();
+    wal.push("-wal");
+    let Ok(log) = std::fs::read(std::path::PathBuf::from(wal)) else {
+        return 0;
+    };
+    if log.len() < 32 {
+        return 0;
+    }
+    let word = |at: usize| u32::from_be_bytes(log[at..at + 4].try_into().expect("four bytes"));
+    let frame = 24 + usize::try_from(word(8)).expect("a page size");
+    let salt = &log[16..24];
+    let mut commits = 0;
+    let mut at = 32;
+    while at + frame <= log.len() && &log[at + 8..at + 16] == salt {
+        // A commit frame records the database's size after it.
+        if word(at + 4) != 0 {
+            commits += 1;
+        }
+        at += frame;
+    }
+    commits
 }
 
-/// Every write transaction costs a rollback-journal commit four
-/// fsyncs: the journal twice, its directory and the database. On a
-/// busy or spinning disk each can take a second or more, and a fresh
-/// cache is made before the backend's handshake, so the first launch
-/// waits on every one of them. A fresh cache is made in three: the
+/// A fresh cache is made before the backend's handshake, so the first
+/// launch waits on every write it takes. It is made in three: the
 /// migrations' history table, every migration together, and the mark
-/// of the plays earlier builds stored.
+/// of the plays earlier builds stored. In the rollback journal each of
+/// those cost four fsyncs; in the write-ahead log the cache runs in
+/// they are appended to the log, synced at checkpoints.
 #[test]
 fn a_fresh_cache_is_made_in_three_commits() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("metadata.db");
-    drop(open_pool(&path).expect("a fresh cache opens"));
-    // The counter counts commits in rollback-journal mode only; in WAL
-    // mode it would not move per commit and the count would mislead.
-    let mode: String = rusqlite::Connection::open(&path)
+    let pool = open_pool(&path).expect("a fresh cache opens");
+    let mode: String = pool
+        .get()
         .unwrap()
         .pragma_query_value(None, "journal_mode", |r| r.get(0))
         .unwrap();
-    assert_eq!(mode, "delete", "the cache runs in rollback-journal mode");
-    assert_eq!(commits_to(&path), 3);
+    assert_eq!(mode, "wal", "the cache runs in the write-ahead log");
+    assert_eq!(logged_commits(&path), 3);
 }
 
 /// A cache an earlier build left with some migrations applied gets the
@@ -585,13 +605,9 @@ fn a_fresh_cache_runs_the_one_time_pass_once() {
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
     assert_eq!(version, 2, "both one-time steps are recorded");
-    let after_first = commits_to(&path);
-    drop(open_pool(&path).expect("the cache opens again"));
-    assert_eq!(
-        commits_to(&path),
-        after_first,
-        "a second open writes nothing"
-    );
+    let again = open_pool(&path).expect("the cache opens again");
+    assert_eq!(logged_commits(&path), 0, "a second open writes nothing");
+    drop(again);
 }
 
 /// A cache an earlier build left with its plays marked (user_version 1)
@@ -612,18 +628,17 @@ fn a_cache_at_version_one_drops_its_bannerless_rows_in_one_write() {
         )
         .unwrap();
     }
-    let before = commits_to(&path);
     let pool = open_pool(&path).expect("the cache opens");
     assert!(meta_cache_get(&pool, &bannerless).unwrap().is_none());
-    drop(pool);
     assert_eq!(
-        commits_to(&path),
-        before + 1,
+        logged_commits(&path),
+        1,
         "the step and its gate are one write"
     );
-    let again = commits_to(&path);
-    drop(open_pool(&path).expect("the cache opens again"));
-    assert_eq!(commits_to(&path), again, "and it does not run again");
+    drop(pool);
+    let again = open_pool(&path).expect("the cache opens again");
+    assert_eq!(logged_commits(&path), 0, "and it does not run again");
+    drop(again);
 }
 
 /// A cache already at version 2 is not swept: a banner-less row an
@@ -643,11 +658,10 @@ fn a_cache_at_version_two_is_left_alone() {
         )
         .unwrap();
     }
-    let before = commits_to(&path);
     let pool = open_pool(&path).expect("the cache opens");
     assert!(meta_cache_get(&pool, &bannerless).unwrap().is_some());
+    assert_eq!(logged_commits(&path), 0);
     drop(pool);
-    assert_eq!(commits_to(&path), before);
 }
 
 /// Every row of `sql`'s answer, each column read as text (NULL as
@@ -758,4 +772,141 @@ fn a_delete_of_several_prefixes_takes_all_of_them_or_none() {
     assert!(meta_cache_get(&pool, "play:a").expect("read").is_none());
     assert!(meta_cache_get(&pool, "stamp:b").expect("read").is_none());
     assert!(meta_cache_get(&pool, "other:c").expect("read").is_some());
+}
+
+/// A read answers while another connection writes. In SQLite's default
+/// rollback journal a writer locks readers out for as long as it holds
+/// its write, and on a slow disk every commit waits for the disk: a
+/// launch's dozens of cache writes kept the reads waiting, and a read
+/// that waited past the five-second busy timeout failed, which the app
+/// answered as `error.cache.generic`.
+#[test]
+fn a_read_answers_while_another_connection_holds_a_write() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let path = tmp.path().join("meta.db");
+    let pool = open_pool(&path).expect("file pool");
+    let key = crate::commands::kitsu::anime_detail_key("1");
+    meta_cache_put(&pool, &key, "kept", 3600).expect("put");
+    let writer = rusqlite::Connection::open(&path).expect("second connection");
+    writer
+        .execute_batch(
+            "BEGIN EXCLUSIVE; \
+             INSERT OR REPLACE INTO meta_cache(key, body, fetched_at, ttl_seconds) \
+             VALUES ('other', 'body', 0, 0);",
+        )
+        .expect("a write held open");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        tx.send(meta_cache_get(&pool, &key).ok().flatten()).ok();
+    });
+    let answer = rx.recv_timeout(std::time::Duration::from_secs(2));
+    writer.execute_batch("ROLLBACK").expect("rollback");
+    reader.join().expect("reader");
+    assert_eq!(
+        answer,
+        Ok(Some("kept".to_owned())),
+        "the read waited on the other connection's write"
+    );
+}
+
+/// A commit does not wait for the disk: the cache's connections write
+/// ahead to a log and sync it at checkpoints, not at every commit. What
+/// a crash can lose is the last few commits of a cache, never its
+/// integrity, and every row in it can be fetched again.
+#[test]
+fn the_cache_writes_ahead_and_syncs_at_checkpoints() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let pool = open_pool(&tmp.path().join("meta.db")).expect("file pool");
+    // Every connection the pool opens, not only the first.
+    let held: Vec<_> = (0..2).map(|_| pool.get().expect("checkout")).collect();
+    for conn in &held {
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .expect("journal mode");
+        let sync: i64 = conn
+            .query_row("PRAGMA synchronous", [], |r| r.get(0))
+            .expect("synchronous");
+        assert_eq!(mode, "wal");
+        assert_eq!(sync, 1, "NORMAL");
+    }
+}
+
+/// Make the write-ahead log's shared-memory index impossible to create
+/// beside `db`, as on a mount that cannot map or lock it: a directory
+/// stands where the `-shm` file would go.
+fn index_refused(db: &std::path::Path) {
+    let mut shm = db.as_os_str().to_owned();
+    shm.push("-shm");
+    let shm = std::path::PathBuf::from(shm);
+    let _gone = std::fs::remove_file(&shm);
+    std::fs::create_dir(&shm).expect("a directory where the index would go");
+}
+
+fn journal_mode(pool: &SqlitePool) -> String {
+    pool.get()
+        .unwrap()
+        .pragma_query_value(None, "journal_mode", |r| r.get(0))
+        .unwrap()
+}
+
+/// The log keeps its index in a shared-memory file SQLite maps and
+/// locks. On a file system that cannot, a cache in the log could not
+/// be written, so it could not open and the backend could not start:
+/// there the cache runs in the rollback journal, as it did before the
+/// log.
+#[test]
+fn a_cache_where_the_log_cannot_keep_its_index_opens_in_the_rollback_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.db");
+    index_refused(&path);
+    let pool = open_pool(&path).expect("the cache opens");
+    assert_eq!(journal_mode(&pool), "delete");
+    meta_cache_put(
+        &pool,
+        &crate::commands::kitsu::anime_detail_key("1"),
+        "kept",
+        3600,
+    )
+    .unwrap();
+    assert_eq!(
+        meta_cache_get(&pool, &crate::commands::kitsu::anime_detail_key("1"))
+            .unwrap()
+            .as_deref(),
+        Some("kept")
+    );
+}
+
+/// A cache an earlier launch left in the log, opened where the index
+/// cannot be kept (the same file on another mount), opens in the
+/// rollback journal with its rows.
+///
+/// The file is carried to a directory of its own, as to another mount:
+/// where it was made, an index file a scanner still holds open after
+/// the pool closes could not give way to the directory.
+#[test]
+fn a_cache_left_in_the_log_opens_where_the_index_cannot_be_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let made = dir.path().join("metadata.db");
+    let pool = open_pool(&made).expect("a fresh cache opens");
+    assert_eq!(journal_mode(&pool), "wal");
+    meta_cache_put(
+        &pool,
+        &crate::commands::kitsu::anime_detail_key("1"),
+        "kept",
+        3600,
+    )
+    .unwrap();
+    drop(pool);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let path = elsewhere.path().join("metadata.db");
+    std::fs::copy(&made, &path).expect("the cache carried over");
+    index_refused(&path);
+    let pool = open_pool(&path).expect("the cache opens again");
+    assert_eq!(journal_mode(&pool), "delete");
+    assert_eq!(
+        meta_cache_get(&pool, &crate::commands::kitsu::anime_detail_key("1"))
+            .unwrap()
+            .as_deref(),
+        Some("kept")
+    );
 }
