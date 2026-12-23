@@ -35,16 +35,18 @@ async fn ask(uri: &str, what: Ask) -> crate::error::Result<bytes::Bytes> {
 
 #[tokio::test]
 async fn a_spare_request_waits_for_its_turn_past_the_background_wait() {
-    // The next turn comes 1.5 s after the first request, past the
-    // background wait of half a second: a background fill is turned
-    // away, a spare request waits for the turn and goes.
+    // The next turn comes 600 ms after the first request, past the
+    // background wait of 200 ms: a background fill is turned away, a
+    // spare request waits for the turn, inside its wait of a whole
+    // window, and goes.
     let server = anilist().await;
     let uri = server.uri();
     let _gate = share_for_tests(
         &uri,
         Pace {
-            min_gap: Duration::from_millis(1_500),
-            background_wait: Duration::from_millis(500),
+            window: Duration::from_secs(1),
+            min_gap: Duration::from_millis(600),
+            background_wait: Duration::from_millis(200),
             ..ANILIST
         },
     );
@@ -160,6 +162,7 @@ async fn a_lane_holding_spare_lookups_makes_nothing_stand_back() {
         _ = &mut held => panic!("sent inside the gap"),
         () = tokio::time::sleep(Duration::from_millis(200)) => {}
     }
+    assert_eq!(gate.let_go().len(), 1, "the lane's lookup left");
     assert_eq!(gate.waiting(), 0, "counted while it holds lookups");
 }
 
@@ -198,12 +201,11 @@ proptest::proptest! {
         let spare = ledger.ready_at(&pace, Class::Spare, now);
         proptest::prop_assert_eq!(pace.wait_for(Class::Spare), pace.window);
         proptest::prop_assert!(spare >= ledger.ready_at(&pace, Class::Background, now));
-        let background = pace.capacity_for(Class::Background);
-        proptest::prop_assert_eq!(
-            pace.capacity_for(Class::Spare),
-            background.saturating_sub(pace.reserve).max(1)
-        );
-        proptest::prop_assert!(ledger.in_window(&pace, spare) < pace.capacity_for(Class::Spare));
+        let share_left = pace
+            .capacity_for(Class::Background)
+            .saturating_sub(pace.reserve)
+            .max(1);
+        proptest::prop_assert!(ledger.in_window(&pace, spare) < share_left);
     }
 
     /// While any request of another class waits, a spare request's turn
@@ -235,14 +237,17 @@ proptest::proptest! {
     }
 
     /// A spare request takes a turn in a quiet gate only: never sooner
-    /// than four gaps after the last request left, so a request asked
-    /// just after it waits no longer than it would behind any other,
-    /// and a launch's burst of stills and banners never has a spare
-    /// request among it.
+    /// than four gaps after the last request counted — from its answer,
+    /// once it has one — so a request asked just after it waits no
+    /// longer than it would behind any other, and a launch's burst of
+    /// stills and banners never has a spare request among it. The quiet
+    /// moment is never longer than half a window, so with room in the
+    /// window its turn comes inside its wait.
     #[test]
     fn a_spare_request_leaves_a_quiet_moment_after_the_last_request(
-        gap_ms in 0u64..300,
+        gap_ms in 0u64..2_000,
         now_ms in 0u64..10_000,
+        answered_ms in proptest::option::of(0u64..3_000),
         mut sends in proptest::collection::vec(0u64..10_000, 1..10),
     ) {
         sends.sort_unstable();
@@ -252,13 +257,53 @@ proptest::proptest! {
         for &ms in &sends {
             ledger.record_send(&pace, base + Duration::from_millis(ms));
         }
-        let last = base + Duration::from_millis(*sends.last().expect("one send"));
+        let mut last = base + Duration::from_millis(*sends.last().expect("one send"));
+        if let Some(answered_ms) = answered_ms {
+            let answered = last + Duration::from_millis(answered_ms);
+            ledger.settle(last, answered);
+            last = answered;
+        }
         let now = base + Duration::from_millis(now_ms);
         let fresh = std::sync::atomic::AtomicUsize::new(0);
         let at = super::turn::ready_at(&pace, &ledger, &fresh, Class::Spare, now);
-        proptest::prop_assert!(at >= last + pace.min_gap * 4);
+        let quiet = (pace.min_gap * 4).min(pace.window / 2);
+        proptest::prop_assert!(at >= last + quiet);
         proptest::prop_assert!(at >= now);
         let background = super::turn::ready_at(&pace, &ledger, &fresh, Class::Background, now);
         proptest::prop_assert!(at >= background);
+        // Fewer than ten sends leave the window room, and the least gap
+        // is under half a window: nothing but the quiet moment holds it.
+        proptest::prop_assert!(at <= now.max(last + pace.window / 2));
+    }
+}
+
+#[tokio::test]
+async fn the_scopes_keep_a_viewers_request_and_a_retry_as_they_are() {
+    // What each scope makes of a request already counted as each class,
+    // every class: a spare scope lifts only a background fill, so a
+    // read the viewer waits on, or a retry, keeps its own turn; a fill's
+    // background scope lifts the viewer's request alone, so a spare read
+    // or a retry inside a fill stays what it is.
+    use super::{current_class, in_class};
+    let classes = [
+        Class::Interactive,
+        Class::Background,
+        Class::Retry,
+        Class::Spare,
+    ];
+    for class in classes {
+        let spare = in_class(class, as_spare(async { current_class() })).await;
+        let background = in_class(class, in_background(async { current_class() })).await;
+        let (want_spare, want_background) = match class {
+            Class::Interactive => (Class::Interactive, Class::Background),
+            Class::Background => (Class::Spare, Class::Background),
+            Class::Retry => (Class::Retry, Class::Retry),
+            Class::Spare => (Class::Spare, Class::Spare),
+        };
+        assert_eq!(spare, want_spare, "as_spare inside {class:?}");
+        assert_eq!(
+            background, want_background,
+            "in_background inside {class:?}"
+        );
     }
 }

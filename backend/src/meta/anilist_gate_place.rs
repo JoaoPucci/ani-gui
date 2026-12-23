@@ -57,7 +57,6 @@ impl Drop for Place {
     }
 }
 
-/// What a lane hands the requests it sends.
 /// A held-back fill's place while it waits for a retry's turn
 /// (`commands::held_fill`), which it waits for outside the gate: counted
 /// among [`Gate::retries_waiting`] until dropped.
@@ -76,6 +75,7 @@ impl Drop for RetryPlace {
     }
 }
 
+/// What a lane hands the requests it sends.
 struct Handed {
     place: Option<Place>,
     deadline: Option<Instant>,
