@@ -16,7 +16,7 @@ import type { Config } from '$lib/api';
 export async function resolveResumeSettings(
 	config: Config | null,
 	settingsPromise: Promise<Config | null>
-): Promise<{ mode: 'sub' | 'dub'; read?: boolean }> {
+): Promise<{ mode: 'sub' | 'dub'; read: boolean }> {
 	let c = config;
 	if (!c) {
 		try {
@@ -25,5 +25,6 @@ export async function resolveResumeSettings(
 			c = null;
 		}
 	}
-	return { mode: c?.mode === 'dub' ? 'dub' : 'sub' };
+	// `read` says the mode is the settings', not the fallback.
+	return { mode: c?.mode === 'dub' ? 'dub' : 'sub', read: c !== null };
 }

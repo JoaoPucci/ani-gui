@@ -19,5 +19,5 @@ export interface ShowAudioKnown {
 
 /** The show's Sub or Dub, undefined while nothing says it. */
 export function knownShowAudio(k: ShowAudioKnown): AudioMode | undefined {
-	return k.chosen ?? k.switched ?? (k.config ? playMode(k.config) : undefined);
+	return k.chosen ?? k.switched ?? k.started ?? (k.config ? playMode(k.config) : undefined);
 }

@@ -38,6 +38,7 @@ import { claimOrHold } from '$lib/navigation/claims';
 import { resumeCap } from '$lib/detail/episode-caps';
 import { settledRow } from './settled-row';
 import { guessRow } from '$lib/play/play-origin';
+import { ownAudioOf } from './resume-asks';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
 import { settleOnThrow } from '$lib/settle-on-throw';
@@ -274,6 +275,11 @@ async function resume(
 		return;
 	}
 	const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
+	// What the player is told to keep for the session: the show's audio
+	// the click plays in, but for a Sub it fell back to because the
+	// settings could not be read, which is nobody's choice; the player
+	// reads the settings itself.
+	const showAudio = settings.read === false ? ownAudioOf(deps.modeFor, match.id) : mode;
 	// Read once the cap and the row have settled: the click decides
 	// against the aired count the card knows then.
 	const airingIn = airingAsked(deps, match);
@@ -365,7 +371,7 @@ async function resume(
 		// fails, or that a later one overtook, leaves the history, and the
 		// trackers, as they were.
 		const opened = await openThenRecord(
-			() => deps.navigateToSession(match.id, session, played, guess, line),
+			() => deps.navigateToSession(match.id, session, played, guess, line, showAudio),
 			() => deps.landed(match.id, session.session_id),
 			() =>
 				recordResumePlay(deps, args, session, played, {

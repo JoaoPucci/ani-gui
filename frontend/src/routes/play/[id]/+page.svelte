@@ -108,7 +108,8 @@
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery } from '$lib/play/play-url';
+	import { buildPlayQuery, startedAudioOf } from '$lib/play/play-url';
+	import { knownShowAudio } from '$lib/play/show-audio';
 	import { playerOpened, showPlayer } from '$lib/play/player-shown';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
@@ -324,11 +325,12 @@
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
 		// The shown show's own Sub or Dub, else the one this session was
-		// switched in, else Settings, once they are read — asked of the show
-		// the link was made for, whichever page is on screen when it answers.
-		// The Sub played when they could not be read is nobody's choice, and
-		// the pick keeps none.
-		audioInForce: (shown) => audioFor(shown, switchedAudio ?? (config ? playMode(config) : null)),
+		// switched in, else the one it was started in, else Settings, once
+		// they are read — asked of the show the link was made for, whichever
+		// page is on screen when it answers. The Sub played when none of
+		// these is known is nobody's choice, and the pick keeps none.
+		audioInForce: (shown) =>
+			audioFor(shown, switchedAudio ?? startedAudio ?? (config ? playMode(config) : null)),
 		inPlayer: true,
 		// A pick a correction made elsewhere overtook: read the line again,
 		// so the slip shows the answer that stands.
@@ -414,7 +416,22 @@
 	// The audio a switch to this show carried, kept for the session when
 	// the storage refused it as the show's choice ($lib/play/switch-audio).
 	const switchedAudio = takeSwitchAudio(untrack(() => id));
-	const audio = $derived(chosenAudio ?? switchedAudio ?? playMode(config));
+	// The show's audio what started the session played in, which its
+	// address says when that knew it ($lib/play/play-url): the session
+	// keeps it over the page's own read of the Settings, failed or not.
+	const startedAudio = $derived(startedAudioOf(page.url.searchParams));
+	// The show's audio as the page knows it ($lib/play/show-audio),
+	// undefined while nothing says it: no choice, switch or start, and no
+	// Settings read.
+	const showAudio = $derived(
+		knownShowAudio({
+			chosen: chosenAudio,
+			switched: switchedAudio,
+			started: startedAudio,
+			config
+		})
+	);
+	const audio = $derived(showAudio ?? 'sub');
 	let detailError = $state<string | null>(null);
 	let playerError = $state<string | null>(null);
 	let switchBusy = $state(false);
@@ -438,9 +455,12 @@
 		const here = navigationClaims.claim();
 		return () => visit === atVisit && !gone && here();
 	}
+	/** Whether the show plays in an audio of its own: its own choice, the
+	 *  one this session was switched in, or the one it was started in. */
+	const ownAudio = () => (chosenAudio ?? switchedAudio ?? startedAudio) !== undefined;
 	/** Run `act` once the audio it plays in is known ({@link settingsPress}). */
 	const inKnownAudio = (act: () => unknown, late?: () => void) =>
-		settingsPress.run((chosenAudio ?? switchedAudio) !== undefined, act, late);
+		settingsPress.run(ownAudio(), act, late);
 	// The stream's picture is held back while its resume seek is on
 	// its way ($lib/play/resume-hold): the frame keeps its loading
 	// treatment, the picture is hidden and the controls are inert, so
@@ -945,7 +965,7 @@
 	 *  once they are in. A dub session's choice is Off until the viewer
 	 *  turns captions on in a dub play of the show. */
 	async function startingCaption(show: string): Promise<string | undefined> {
-		if ((chosenAudio ?? switchedAudio) === undefined) await settingsPress.wait();
+		if (!ownAudio()) await settingsPress.wait();
 		return storedCaption(show, audio);
 	}
 
@@ -3007,7 +3027,7 @@
 			() =>
 				goto(
 					resolve('/play/[id]', { id: owner.showId }) +
-						withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
+						withRow(withGuess(buildPlayQuery(outcome.session, played, { showAudio }), guess), row),
 					{ replaceState: true }
 				),
 			() =>
@@ -3086,7 +3106,7 @@
 			pause: () => videoEl?.pause(),
 			resume: () => void videoEl?.play().catch(() => {}),
 			storedAudio,
-			knownAudio: () => chosenAudio ?? switchedAudio ?? (config ? playMode(config) : null),
+			knownAudio: () => showAudio ?? null,
 			carryAudio: carrySwitchAudio,
 			takeAudio: (showId) => void takeSwitchAudio(showId),
 			choices: (showId, mode) => ({
@@ -3144,7 +3164,15 @@
 			open: (showId, session, episode, row) =>
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				goto(
-					resolve('/play/[id]', { id: showId }) + withRow(buildPlayQuery(session, episode), row),
+					resolve('/play/[id]', { id: showId }) +
+						withRow(
+							buildPlayQuery(session, episode, {
+								// The audio the switch played the pick in, when it knew
+								// one: the pick's player keeps it for the session.
+								showAudio: storedAudio(showId) ?? showAudio
+							}),
+							row
+						),
 					{ replaceState: true }
 				).then(
 					() => true,

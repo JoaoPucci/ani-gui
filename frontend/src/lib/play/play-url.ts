@@ -29,14 +29,14 @@ export function onPlayer(
 /**
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,
- * `kind`. Conditionally includes `cache_hit=1`.
+ * `kind`. Conditionally includes `cache_hit=1`, and `show_audio=<audio>`
+ * for the show's Sub or Dub the play was started in, when it is known.
  */
 export function buildPlayQuery(
 	session: CreateSessionResponse,
 	episode: number,
 	opts: { showAudio?: AudioMode } = {}
 ): string {
-	void opts;
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
 		`episode=${episode}`,
@@ -45,12 +45,15 @@ export function buildPlayQuery(
 	if (session.cache_hit === true) {
 		parts.push('cache_hit=1');
 	}
+	// The show's Sub or Dub what started the play played in, when it knew
+	// it: the player keeps it for the session.
+	if (opts.showAudio) parts.push(`show_audio=${opts.showAudio}`);
 	return `?${parts.join('&')}`;
 }
 
 /** The show's Sub or Dub the play was started in (`show_audio=` in the
  *  play's query), when what started it knew it. */
 export function startedAudioOf(params: URLSearchParams): AudioMode | undefined {
-	void params;
-	return undefined;
+	const audio = params.get('show_audio');
+	return audio === 'sub' || audio === 'dub' ? audio : undefined;
 }
