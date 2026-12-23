@@ -12,6 +12,7 @@
  * effect depend on the book's reactive answer.
  */
 
+import { untrack } from 'svelte';
 import { heardRevision, onFactsMoved } from './steps-facts';
 import { LAPSED, sameAnswer, type Answer } from './steps-lapsed';
 import type { Place } from './steps-landing';
@@ -87,8 +88,9 @@ export class Heard {
 	}
 
 	/** Ask again when the answer drawn is for the place `key` and out of
-	 *  date. */
+	 *  date: untracked, since a page's effect handing its question over
+	 *  calls this, and asking reads the book's reactive answer. */
 	askIfStale(key: string): void {
-		if (this.#drawn?.key === key && this.#outdated()) this.#again();
+		if (this.#drawn?.key === key && this.#outdated()) untrack(this.#again);
 	}
 }
