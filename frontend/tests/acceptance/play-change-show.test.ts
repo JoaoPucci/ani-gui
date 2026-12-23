@@ -1149,6 +1149,39 @@ describe('switching to the pick', () => {
 		expect(storedAudio(RIGHT)).toBe('dub');
 	});
 
+	it('carries the audio the session was started in when the pick is saved after the viewer left', async () => {
+		// The session was started in Dub; the Settings, read here, say Sub.
+		// The viewer is on a player started in Sub when the pick is saved.
+		let release: () => void = () => {};
+		const saved = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		server.use(
+			http.post(`${API_BASE}/api/history/link`, async () => {
+				await saved;
+			})
+		);
+		await openPlayer({ guess: '1', row: CARD, show_audio: 'dub' });
+		await openPicker();
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the pick among the candidates');
+		row()!.click();
+		const keep = () => button(m.play_link_keep_watching(), dialog()!);
+		await until(() => keep() !== null && !keep()!.disabled, 'Keep watching this');
+		keep()!.click();
+		unmount(app!);
+		app = null;
+		setParams({ id: '777' });
+		setUrl('/play/777', { session: 'session-7', kind: 'mp4', episode: '1', show_audio: 'sub' });
+		release();
+		await until(() => backend.linkCalls.length === 1, 'the link');
+		await until(() => storedAudio(RIGHT) !== undefined, 'the audio carried');
+		expect(storedAudio(RIGHT)).toBe('dub');
+	});
+
 	describe('before the settings arrive, the default Dub', () => {
 		let answer: () => void;
 		beforeEach(() => {
