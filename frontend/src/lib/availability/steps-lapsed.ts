@@ -41,3 +41,15 @@ export function lapse(drawn: Answer): Answer {
 export function drawnFor(answer: Answer | null, wanted: string): Answer | undefined {
 	return answer?.key === wanted ? answer : undefined;
 }
+
+/** Whether `next` answers what `drawn` answers, alike: the same place,
+ *  the same questions, the same steps. Drawn in its place, it would
+ *  change nothing a page shows, yet rerun everything that reads it. */
+export function sameAnswer(drawn: Answer | null, next: Answer): boolean {
+	return (
+		drawn !== null &&
+		drawn.key === next.key &&
+		JSON.stringify(drawn.asked) === JSON.stringify(next.asked) &&
+		JSON.stringify(drawn.steps) === JSON.stringify(next.steps)
+	);
+}
