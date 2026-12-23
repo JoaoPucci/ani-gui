@@ -4,7 +4,8 @@
  *
  * When the viewer corrects the show and the picked show has no Sub or
  * Dub of its own, the audio the viewer was watching in — the shown
- * show's own choice, else the Settings default as played — becomes the
+ * show's own choice, else, on the player, the audio its session was
+ * switched or started in, else the Settings default as played — becomes the
  * picked show's choice ($lib/play/audio-choice.ts), so it plays in it.
  * A picked show with its own choice keeps it, and the show shown picked
  * again (Yes) is left following its own choice or Settings. No audio known yet saves

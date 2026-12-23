@@ -729,7 +729,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 
 | Invariant | Tool |
 |---|---|
-| No hardcoded English in `.svelte` files or `.ts` modules under `frontend/src/` (must go through `m.<key>()`) | custom ESLint rule `no-hardcoded-strings`, `i18n-ignore` escape |
+| No hardcoded English in `.svelte` files, or in `.ts` modules under `frontend/src/` (must go through `m.<key>()`) | custom ESLint rule `no-hardcoded-strings`, `i18n-ignore` escape; `tests/arch/frontend_i18n.sh` (grep for sentence-like template text in `src/routes/` and `src/lib/components/`) |
 | Crate dependency direction (`cache` doesn't depend on `reqwest`, etc.) | `tests/arch/dep_direction.sh` (grep) |
 | Only the backend's test harness names the test-only profile root (`ANI_GUI_TEST_PROFILE_ROOT`) | `tests/arch/test_profile_root.sh` (grep) |
 | Every declared trust of a video source is listed once and has its row in `docs/sources.md`, and a trust is written out in full, in a trust file | `tests/arch/source_trusts.sh` (fixed strings over `backend/src/sources/trusts.tsv`) |

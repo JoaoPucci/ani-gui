@@ -1,7 +1,8 @@
 /**
  * A press that needs the settings: Play, an episode tile, Next, Reload,
  * Start download. A show with no Sub or Dub of its own plays in the
- * Settings default, and a page can be pressed before its settings have
+ * Settings default, unless the player's session was switched or started
+ * in a known one, and a page can be pressed before its settings have
  * arrived. Acting then would play Sub to a viewer whose default is Dub.
  *
  * Such a press waits for the page's one settings read, looking busy,
@@ -50,8 +51,11 @@ export interface SettingsPress {
 	 *  its own busy look and notice. */
 	wait: () => Promise<SettingsWait> | null;
 	/** Run `act` for a press made now: at once when what it needs is
-	 *  known (`known`: the show has its own Sub or Dub) or the settings
-	 *  are in, and once they are otherwise. `late` puts back what the
+	 *  known without them (`known`: the show's own Sub or Dub, the one
+	 *  the player's session was switched or started in, an audio the
+	 *  press names itself, or the subtitles the player's address says the
+	 *  episode fell back to) or the settings are in, and once they are
+	 *  otherwise. `late` puts back what the
 	 *  press took, before the press says it gave up. Never rejects. */
 	run: (known: boolean, act: () => unknown, late?: () => void) => Promise<void>;
 }

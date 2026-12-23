@@ -585,8 +585,9 @@
 	// Settings audio is not known.
 	let configRead = $state(false);
 	// The show's own Sub or Dub, read whenever the page turns to a show
-	// ($lib/play/audio-choice); a show never chosen on plays the
-	// Settings value, which is only the default.
+	// ($lib/play/audio-choice); a show never chosen on plays the audio
+	// the session was switched or started in, else the Settings value,
+	// which is only the default.
 	let chosenAudio = $derived<'sub' | 'dub' | undefined>(storedAudio(id));
 	// The audio a switch to this show carried, kept for the session when
 	// the storage refused it as the show's choice ($lib/play/switch-audio).
@@ -618,9 +619,13 @@
 	let switchBusy = $state(false);
 	/** What plays another episode or fetches this one again, started
 	 *  before the settings are in, on a show with no Sub or Dub of its
-	 *  own: it plays in the Settings default, so it waits for it
-	 *  ($lib/play/settings-press). Previous and Next, whose question
-	 *  names that audio, and the handoffs wait the same way. */
+	 *  own and a session not switched or started in a known one: it
+	 *  plays in the Settings default, so it waits for it
+	 *  ($lib/play/settings-press). An episode playing the subtitles a
+	 *  missing dub fell back to is fetched again without waiting.
+	 *  Previous and Next, whose question names that audio, wait the same
+	 *  way, and Watch together too, but for such an episode; the external
+	 *  player waits for the settings on every show. */
 	const settingsPress = createSettingsPress({
 		busy: () => switchBusy,
 		hold: (busy) => {
@@ -1193,8 +1198,9 @@
 	/** The captions choice a session of `show` starts by: the one
 	 *  remembered for the audio it plays in ($lib/play/caption-choice),
 	 *  once that is known — the subtitles at once for an episode that
-	 *  fell back to them, else the show's own at once, else the Settings
-	 *  default once they are in. A dub session's choice is Off until the
+	 *  fell back to them, else the show's own, or the one the session was
+	 *  switched or started in, at once, else the Settings default once
+	 *  they are in. A dub session's choice is Off until the
 	 *  viewer turns captions on in a dub play of the show. */
 	async function startingCaption(show: string): Promise<string | undefined> {
 		if (!subbedOf(page.url.searchParams) && !ownAudio()) await settingsPress.wait();
@@ -1728,7 +1734,9 @@
 	 * rather than a detail of it: the probe sends it, and the context
 	 * the answer is checked against is keyed on it: the audio can change
 	 * while the answer is out. A click made before the settings are in
-	 * waits for them rather than ask with the fallback.
+	 * waits for them rather than ask with the fallback, unless the audio
+	 * is known without them: the one the press names, the show's own, or
+	 * the one the session was switched or started in.
 	 */
 	const capGateMode = (): 'sub' | 'dub' => audio;
 	/**
@@ -4082,8 +4090,9 @@
 		const title = detail.canonical_title;
 		// The settings read has ended by now, unless the show has an audio
 		// of its own (recoverFromStaleStream). One that failed leaves the
-		// config null and the audio Sub, as switchToEpisode plays it: it
-		// must not leave Reload doing nothing. The audio the episode on
+		// config null, and the audio Sub unless the session was switched or
+		// started in a known one, as switchToEpisode plays it: it must not
+		// leave Reload doing nothing. The audio the episode on
 		// screen plays in: the subtitles it fell back to, when it did.
 		const mode = playingAudio;
 		console.info('[play] stale-stream recovery:', reason);
@@ -4600,8 +4609,9 @@
 	function onSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
 		// It hands the audio the video plays in, and nothing else of the
-		// settings: known at once from the show's own choice or the
-		// address's fallback to subtitles, else waited for.
+		// settings: known at once from the show's own choice, the audio the
+		// session was switched or started in, or the address's fallback to
+		// subtitles, else waited for.
 		return settingsPress.run(ownAudio() || subbedOf(page.url.searchParams), handToSyncplay);
 	}
 	function handToSyncplay(): Promise<void> {

@@ -47,8 +47,9 @@ export interface LinkSessionDeps extends LinkDeps {
 	/** The path the app is on now. */
 	here: () => string;
 	/** The Sub or Dub the viewer watches the show `shownId` in, as the
-	 *  surface plays it — its own choice, else the Settings default —
-	 *  or null when none is known yet. */
+	 *  surface plays it — its own choice, else, on the player, the audio
+	 *  the session was switched or started in, else the Settings
+	 *  default — or null when none is known yet. */
 	audioInForce?: (shownId: string) => 'sub' | 'dub' | null;
 }
 
