@@ -113,6 +113,8 @@ import { __resetGuessSettlesForTests, noteGuessSettle } from '../../src/lib/play
 import { accountStore } from '../../src/lib/account/store.svelte';
 import type { GuessSettle } from '../../src/lib/api';
 import type { ListEntry } from '../../src/lib/account/types';
+import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
+import { __resetFileEndsForTests } from '../../src/lib/play/settled-finish';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -327,15 +329,18 @@ describe('the player across a file that holds two episodes', () => {
 			oneCard = false,
 			extras = [] as string[],
 			guessRow = null as string | null,
-			unverified = false
+			unverified = false,
+			autoPlay = true,
+			finishedHeld = null as Promise<void> | null
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
+		const marked: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
 			stepsRoute(on, asked),
 			http.get(`${API_BASE}/api/settings`, () =>
-				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
+				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: autoPlay })
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 				detail
@@ -381,9 +386,14 @@ describe('the player across a file that holds two episodes', () => {
 				`${API_BASE}/api/watch-order/:id/up-next`,
 				() => new HttpResponse(null, { status: 503 })
 			),
-			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+			http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+				marked.push((await request.json()) as Record<string, unknown>);
+				return new HttpResponse(null, { status: 204 });
+			}),
 			http.post(`${API_BASE}/api/play/finished`, async ({ request }) => {
 				finished.push((await request.json()) as Record<string, unknown>);
+				// A finish whose answer the case holds on its way.
+				if (finishedHeld) await finishedHeld;
 				return HttpResponse.json<PlayFinished>({ marked: 2 });
 			}),
 			http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
@@ -424,7 +434,7 @@ describe('the player across a file that holds two episodes', () => {
 		// Not started: the start veil stays up.
 		if (started) video.dispatchEvent(new Event('playing'));
 		await until(() => asked.some((a) => a.playing === episode), 'where the episode playing goes');
-		return { video, finished, asked };
+		return { video, finished, asked, marked };
 	}
 
 	async function playToEnd(video: HTMLVideoElement) {
@@ -517,6 +527,7 @@ describe('the player across a file that holds two episodes', () => {
 		afterEach(() => {
 			accountStore.setDisconnected('anilist');
 			__resetGuessSettlesForTests();
+			__resetFileEndsForTests();
 		});
 
 		it('tells the trackers the last episode the file holds once its guess settled', async () => {
@@ -532,6 +543,78 @@ describe('the player across a file that holds two episodes', () => {
 			const writes = await finishGuessed({ state: 'ask' });
 			await writeWindow();
 			expect(writes).toEqual([]);
+		});
+
+		describe('a guess that settles only after the file ended, auto-play staying on it', () => {
+			const TICKET = 7;
+
+			/** Opens episode 1 of the file in a guessed card's session whose
+			 *  guess is still settling, with auto-play off, and plays it to
+			 *  its end. The settle's read ends, landed, once the case calls
+			 *  `settle`; the finished file answers once it calls `answer`,
+			 *  or at once without `held`. */
+			async function endBeforeSettle({ held = false } = {}) {
+				const writes = trackerWrites();
+				let land!: () => void;
+				const read = new Promise<boolean>((r) => (land = () => r(true)));
+				let answer: () => void = () => {};
+				const finishedHeld = held ? new Promise<void>((r) => (answer = r)) : null;
+				server.use(
+					http.post(`${API_BASE}/api/refills/wait`, async () =>
+						HttpResponse.json<RefillEnded[]>([{ ticket: TICKET, landed: await read }])
+					),
+					http.post(
+						`${API_BASE}/api/refills/release`,
+						() => new HttpResponse(null, { status: 204 })
+					),
+					// What is known once the read landed settles the guess.
+					http.post(`${API_BASE}/api/play/guess-settle`, () =>
+						HttpResponse.json<GuessSettle>({ state: 'settled' })
+					)
+				);
+				noteGuessSettle({
+					session_id: 'session-1',
+					guess_settle: { state: 'settling', ticket: TICKET }
+				});
+				const opened = await openEpisodeOne(2, { guessRow: ROW, autoPlay: false, finishedHeld });
+				await playToEnd(opened.video);
+				await until(() => opened.finished.length > 0, 'the finished file asked');
+				return { ...opened, writes, settle: land, answer };
+			}
+
+			it("tells the trackers the file's last episode, not the first it started on", async () => {
+				const { writes, finished, marked, settle } = await endBeforeSettle();
+				// Unsettled as the file ended: its finish told the trackers
+				// nothing.
+				await writeWindow();
+				expect(writes).toEqual([]);
+				settle();
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				// The file's end is recorded again as the settled session's,
+				// and its first episode is not recorded over it.
+				expect(finished).toHaveLength(2);
+				expect(finished[1]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
+				expect(marked).toEqual([]);
+			});
+
+			it("tells the trackers the file's last episode when the settle lands while the end's answer is on its way", async () => {
+				const { writes, marked, settle, answer } = await endBeforeSettle({ held: true });
+				try {
+					settle();
+					// The settle's record waits for the end's answer.
+					await writeWindow();
+					expect(writes).toEqual([]);
+					expect(marked).toEqual([]);
+				} finally {
+					answer();
+				}
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				expect(marked).toEqual([]);
+			});
 		});
 	});
 
