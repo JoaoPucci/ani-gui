@@ -119,10 +119,12 @@ pub(crate) fn hand_on_checks_recordings(
 ) {
     let state = std::sync::Arc::clone(state);
     let anilist_base = anilist_base.map(str::to_owned);
-    tokio::spawn(async move {
+    // A task of its own starts with no class, which counts as the
+    // viewer's: everything it sends is background.
+    tokio::spawn(crate::meta::anilist_gate::in_background(async move {
         let shows: Vec<&str> = kitsu_ids.iter().map(String::as_str).collect();
         keep_checks_recordings(&state, &shows, anilist_base.as_deref()).await;
-    });
+    }));
 }
 
 /// Keep which AniList media record each of `kitsu_ids`' MyAnimeList
