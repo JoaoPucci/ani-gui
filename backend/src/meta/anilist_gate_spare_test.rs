@@ -302,6 +302,45 @@ proptest::proptest! {
         }
     }
 
+    /// While a held-back fill waits for its retry, a spare request
+    /// leaves only once the window, with it, still leaves the retry its
+    /// turn; no other class, and no spare request with no retry
+    /// waiting, is held.
+    #[test]
+    fn a_spare_request_leaves_a_waiting_retry_its_turn(
+        capacity in 4usize..30,
+        gap_ms in 0u64..300,
+        retries in 0usize..3,
+        class in proptest::sample::select(vec![
+            Class::Interactive,
+            Class::Background,
+            Class::Retry,
+            Class::Spare,
+        ]),
+        mut sends in proptest::collection::vec(0u64..10_000, 0..30),
+    ) {
+        sends.sort_unstable();
+        let pace = small_pace(capacity, 2, gap_ms);
+        let base = tokio::time::Instant::now();
+        let mut ledger = super::Ledger::default();
+        for &ms in &sends {
+            ledger.record_send(&pace, base + Duration::from_millis(ms));
+        }
+        let now = base + Duration::from_millis(sends.last().copied().unwrap_or(0));
+        let fresh = std::sync::atomic::AtomicUsize::new(0);
+        let waiting = std::sync::atomic::AtomicUsize::new(retries);
+        let at = super::turn::ready_at(&pace, &ledger, &fresh, class, now);
+        let held = super::turn::beside_retries(&pace, &ledger, &waiting, class, at, now);
+        proptest::prop_assert!(held >= at);
+        if class != Class::Spare || retries == 0 {
+            proptest::prop_assert_eq!(held, at);
+        } else if pace.retry_capacity() > 1 {
+            proptest::prop_assert!(ledger.in_window(&pace, held) + 1 < pace.retry_capacity());
+        } else {
+            proptest::prop_assert!(held > now);
+        }
+    }
+
     /// A spare request takes a turn in a quiet gate only: never sooner
     /// than four gaps after the last request counted — from its answer,
     /// once it has one — so a request asked just after it waits no
