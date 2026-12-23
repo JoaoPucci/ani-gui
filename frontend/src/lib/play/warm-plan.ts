@@ -58,9 +58,10 @@ export function stepOnWarmed(next: Step | undefined): number | null {
 	return next?.open ? next.episode : null;
 }
 
-/** The episode the step on is shut at, as the backend answered it: an
- *  episode no source has, with the video sources on, where Next and
- *  auto-play stop; nothing when it is open or not answered. */
+/** The episode the step on is shut at, as the backend answered it,
+ *  where Next and auto-play stop: past the count, or, with the video
+ *  sources on, an episode no source has; nothing when it is open or not
+ *  answered. */
 export function stepShut(next: Step | undefined): number | null {
 	return next && !next.open ? next.episode : null;
 }

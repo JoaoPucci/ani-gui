@@ -3543,8 +3543,9 @@
 		const title = detail.canonical_title;
 		if (!title) return;
 		// ...and for where the viewer goes from here, as the backend
-		// answers it, unless asking failed: a step it shuts is not warmed,
-		// on the strip either ($lib/play/warm-plan `stepShut`).
+		// answers it: a step it shuts is not warmed, on the strip either
+		// ($lib/play/warm-plan `stepShut`). Once asking it failed, nothing
+		// is known to leave out, and the warms go out without it.
 		const around = playerSteps.now('player')?.around;
 		if (around === undefined && !playerSteps.failed()) return;
 		const mode = audio;

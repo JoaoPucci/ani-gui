@@ -31,11 +31,11 @@ import { failedWarms } from './failed-warms';
  * A failure is held at the count heard when it fails, not when it was
  * fired: a change heard while the walk ran does not walk it again. That
  * keeps a walk's own write from asking for it once more when the count
- * it moves arrives before the failure; one arriving after (a walk that
+ * it moves arrives before the failure. One arriving after (a walk that
  * found an episode missing for the first time notes it, which moves the
- * count) lets the page's next run walk it once more, and the note
- * written again then, while it still stands, moves nothing (backend `steps_read_moved`), so it is
- * held after that.
+ * count) lets the page's next run walk it once more; the note written
+ * again then, while it still stands, moves nothing (backend
+ * `steps_read_moved`), so it is held after that.
  */
 export function fireWarm(
 	key: CacheKey,
