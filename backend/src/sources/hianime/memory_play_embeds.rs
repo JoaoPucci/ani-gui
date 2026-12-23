@@ -4,25 +4,24 @@
 //! listing, and otherwise asked of hianime's site for that episode
 //! alone, by the id its listing kept.
 //!
-//! The episode is every copy's that lists it, as its listing labels
-//! it now, since a play falls back from one copy to another: any copy
+//! The episode is every copy's that lists it, as its listing labels it
+//! now, since a play falls back from one copy to another: any copy
 //! whose rows are not read leaves the pages unknown, and one whose rows
-//! hold none in the audio names none. Rows
-//! kept for a copy's episode are read while the copy lists it at the
-//! row they were read for. With none kept, the site is asked only when
-//! the check leaves it open and the listing kept the episode's id, and
-//! for one copy per check at most: one request, through hianime's own
-//! gate at the check's priority, given
-//! [`ask::ROWS_WITHIN`]. Rows it reads are kept as any read's are. An ask
-//! the site answered with no rows is kept as asked for
-//! [`ask::ASKED_AGAIN_SECS`], so the next check within it asks nothing. One
-//! the site failed, the gate refused, or cut off at its time (which it
-//! may have spent waiting its turn at the gate) is asked again by the
-//! next check. Two checks asking for the same rows at once ask once:
-//! the second reads nothing, and the next check reads what the first
-//! kept. What the site answers counts in hianime's health as any
-//! check's does; a refused ask, a cut-off one and a paced one out of
-//! time count nothing. Nothing is asked or kept with the rollout
+//! hold none in the audio names none. Rows kept for a copy's episode
+//! are read while the copy lists it at the row they were read for. With
+//! none kept, the site is asked only when the check leaves it open and
+//! the listing kept the episode's id, and for one copy per check at
+//! most: one request, through hianime's own gate at the check's
+//! priority, given [`ask::ROWS_WITHIN`]. Rows it reads are kept as any
+//! read's are. An ask the site answered with no rows is kept as asked
+//! for [`ask::ASKED_AGAIN_SECS`], so the next check within it asks
+//! nothing. One the site failed, the gate refused, or cut off at its
+//! time (which it may have spent waiting its turn at the gate) is asked
+//! again by the next check. Two checks asking for the same rows at once
+//! ask once: the second reads nothing, and the next check reads what
+//! the first kept. What the site answers counts in hianime's health as
+//! any check's does; a refused ask, a cut-off one and a paced one out
+//! of time count nothing. Nothing is asked or kept with the rollout
 //! switch off.
 
 #[path = "memory_play_embeds_ask.rs"]
