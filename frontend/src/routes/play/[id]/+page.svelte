@@ -432,11 +432,12 @@
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
 		// The shown show's own Sub or Dub, else the one this session was
-		// switched in, else Settings, once they are read — asked of the show
-		// the link was made for, whichever page is on screen when it answers.
-		// The Sub played when they could not be read is nobody's choice, and
-		// the pick keeps none.
-		audioInForce: (shown) => audioFor(shown, switchedAudio ?? (config ? playMode(config) : null)),
+		// switched in, else the one it was started in, else Settings, once
+		// they are read — asked of the show the link was made for, whichever
+		// page is on screen when it answers. The Sub played when none of
+		// these is known is nobody's choice, and the pick keeps none.
+		audioInForce: (shown) =>
+			audioFor(shown, switchedAudio ?? startedAudio ?? (config ? playMode(config) : null)),
 		inPlayer: true,
 		// A pick a correction made elsewhere overtook: read the line again,
 		// so the slip shows the answer that stands.
