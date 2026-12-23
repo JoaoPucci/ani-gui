@@ -40,10 +40,11 @@ pub(super) struct Ask<'a> {
 }
 
 impl Remembered {
-    /// The pages the rows of `ask`'s episode embed, asked of hianime's
-    /// site as `cx` says: `None` when an ask that read none is kept,
-    /// another check's ask is out, the rollout switch is off, or the
-    /// ask reads none.
+    /// The pages the rows of `ask`'s episode embed in its audio, asked
+    /// of hianime's site as `cx` says, none when the rows read hold
+    /// none in it: `None` when an ask that read none is kept, another
+    /// check's ask is out, the rollout switch is off, or the ask reads
+    /// no row.
     pub(super) async fn asked_for(&self, cx: &Cx, ask: &Ask<'_>) -> Option<Vec<String>> {
         let pool = &self.state.cache_pool;
         let asked = asked_key(&ask.show.kitsu_id, &ask.copy.key, ask.label, ask.audio);
@@ -59,7 +60,9 @@ impl Remembered {
         };
         match self.rows_of(cx, ask.id, ask.audio).await {
             Asked::Read(rows) => {
-                let pages = in_audio(&rows, ask.audio);
+                // Rows read and none in the audio: known, and nothing to
+                // name.
+                let pages = Some(in_audio(&rows, ask.audio).unwrap_or_default());
                 memory::learn_episode(
                     pool,
                     on,

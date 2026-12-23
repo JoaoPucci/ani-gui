@@ -6,7 +6,8 @@
 //!
 //! The episode is every copy's that lists it, as its listing labels
 //! it now, since a play falls back from one copy to another: any copy
-//! whose rows in the audio are not read leaves the pages unknown. Rows
+//! whose rows are not read leaves the pages unknown, and one whose rows
+//! hold none in the audio names none. Rows
 //! kept for a copy's episode are read while the copy lists it at the
 //! row they were read for. With none kept, the site is asked only when
 //! the check leaves it open and the listing kept the episode's id, and
@@ -35,10 +36,12 @@ impl Remembered {
     /// The page each of hianime's rows for `show`'s episode `episode`
     /// in `audio` embeds, copy by copy in the listing's order: from the
     /// rows kept, or, with none kept for a copy and `cx` leaving the
-    /// site open, from one ask of the site. `None` when any copy that
-    /// lists the episode reads none in that audio, when no copy lists
-    /// it, while hianime is switched off, with the rollout switch off,
-    /// and while another check's ask for the same rows is out.
+    /// site open, from one ask of the site. A copy whose rows hold none
+    /// in that audio has nothing a play could fall back to there, and
+    /// names nothing. `None` when any copy that lists the episode has
+    /// no rows read, when no row in that audio is named, while hianime
+    /// is switched off, with the rollout switch off, and while another
+    /// check's ask for the same rows is out.
     pub(super) async fn embedded(
         &self,
         cx: &Cx,
@@ -64,8 +67,9 @@ impl Remembered {
     }
 
     /// The pages `copy`'s rows embed for its episode `label` at listing
-    /// row `slot`: from the rows kept, or asked of the site while
-    /// `may_ask`, which one ask spends.
+    /// row `slot`, none when its rows hold none in the audio: from the
+    /// rows kept, or asked of the site while `may_ask`, which one ask
+    /// spends. `None` when no row is read.
     async fn copy_pages(
         &self,
         cx: &Cx,
@@ -75,7 +79,7 @@ impl Remembered {
     ) -> Option<Vec<String>> {
         let pool = &self.state.cache_pool;
         if let Some(kept) = memory::current_episode(pool, &show.kitsu_id, copy, label) {
-            return in_audio(&kept.rows, audio);
+            return Some(in_audio(&kept.rows, audio).unwrap_or_default());
         }
         if !std::mem::take(may_ask) {
             return None;
