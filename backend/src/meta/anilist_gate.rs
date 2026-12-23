@@ -261,3 +261,7 @@ mod tests;
 #[cfg(test)]
 #[path = "anilist_gate_sent_test.rs"]
 pub(crate) mod sent_tests;
+
+#[cfg(test)]
+#[path = "anilist_gate_spare_test.rs"]
+mod spare_tests;

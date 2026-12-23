@@ -1,0 +1,207 @@
+//! The grouping read's class ([`Class::Spare`]) takes the gate's spare
+//! turns: it stands back while any other request waits, it waits out a
+//! whole window for its turn rather than being turned away, and it never
+//! counts as waiting itself, so nothing stands back for it.
+//!
+//! A cold Home with the video sources on used to spend AniList's
+//! background share on the grouping read in its first seconds, and the
+//! stills, banners and airing seeds asked after it were refused unsent.
+
+use std::time::Duration;
+
+use wiremock::matchers::method;
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::{as_spare, in_background, share_for_tests, Ask, Class, Pace, Purpose, ANILIST};
+use crate::meta::anilist::post_graphql_public;
+
+const STILLS: Ask = Ask::shows(Purpose::Stills, 1);
+const GROUPING: Ask = Ask::shows(Purpose::TrackerMap, 1);
+
+async fn anilist() -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(r#"{"data":{"Page":{"media":[]}}}"#),
+        )
+        .mount(&server)
+        .await;
+    server
+}
+
+async fn ask(uri: &str, what: Ask) -> crate::error::Result<bytes::Bytes> {
+    post_graphql_public(&reqwest::Client::new(), uri, &serde_json::json!({}), what).await
+}
+
+#[tokio::test]
+async fn a_spare_request_waits_for_its_turn_past_the_background_wait() {
+    // The next turn comes 1.5 s after the first request, past the
+    // background wait of half a second: a background fill is turned
+    // away, a spare request waits for the turn and goes.
+    let server = anilist().await;
+    let uri = server.uri();
+    let _gate = share_for_tests(
+        &uri,
+        Pace {
+            min_gap: Duration::from_millis(1_500),
+            background_wait: Duration::from_millis(500),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
+    let fill = in_background(ask(&uri, STILLS)).await;
+    assert!(
+        fill.is_err(),
+        "a background fill waits no longer than its wait"
+    );
+    let spare = in_background(as_spare(ask(&uri, GROUPING))).await;
+    assert!(
+        spare.is_ok(),
+        "the spare request was turned away: {spare:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_spare_request_stands_back_while_another_request_waits() {
+    // A lane of background lookups holds its place in the queue: the
+    // spare request whose turn has come still waits until the place is
+    // given up.
+    let server = anilist().await;
+    let uri = server.uri();
+    let gate = share_for_tests(
+        &uri,
+        Pace {
+            min_gap: Duration::from_millis(100),
+            background_wait: Duration::from_secs(5),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
+    let waiting_lane = super::place(&uri);
+    let mut spare = std::pin::pin!(in_background(as_spare(ask(&uri, GROUPING))));
+    tokio::select! {
+        _ = &mut spare => panic!("sent while another request waited"),
+        () = tokio::time::sleep(Duration::from_millis(500)) => {}
+    }
+    drop(waiting_lane);
+    spare.await.expect("spare");
+    assert_eq!(gate.let_go(), vec![Class::Background, Class::Spare]);
+}
+
+#[tokio::test]
+async fn a_waiting_spare_request_makes_nothing_stand_back() {
+    // Neither a retry nor another spare request stands back for it.
+    let server = anilist().await;
+    let uri = server.uri();
+    let gate = share_for_tests(
+        &uri,
+        Pace {
+            min_gap: Duration::from_secs(30),
+            background_wait: Duration::from_secs(60),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
+    let mut waiting = std::pin::pin!(in_background(as_spare(ask(&uri, GROUPING))));
+    tokio::select! {
+        _ = &mut waiting => panic!("sent inside the gap"),
+        () = tokio::time::sleep(Duration::from_millis(200)) => {}
+    }
+    assert_eq!(gate.waiting(), 0, "counted while it waits");
+}
+
+#[tokio::test]
+async fn a_lane_holding_spare_lookups_makes_nothing_stand_back() {
+    let server = anilist().await;
+    let uri = server.uri();
+    let gate = share_for_tests(
+        &uri,
+        Pace {
+            min_gap: Duration::from_secs(30),
+            background_wait: Duration::from_secs(60),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
+    let client = reqwest::Client::new();
+    let mut held = std::pin::pin!(in_background(as_spare(
+        crate::meta::anilist_recording::recording_coalesced(&client, "spare-lane", 1, Some(&uri)),
+    )));
+    tokio::select! {
+        _ = &mut held => panic!("sent inside the gap"),
+        () = tokio::time::sleep(Duration::from_millis(200)) => {}
+    }
+    assert_eq!(gate.waiting(), 0, "counted while it holds lookups");
+}
+
+/// A pace small enough for a property run to fill its windows.
+fn small_pace(capacity: usize, reserve: usize, gap_ms: u64) -> Pace {
+    Pace {
+        window: Duration::from_millis(5_000),
+        capacity,
+        reserve,
+        min_gap: Duration::from_millis(gap_ms),
+        ..ANILIST
+    }
+}
+
+proptest::proptest! {
+    /// A spare request waits a whole window for its turn, never leaves
+    /// sooner than a background fill would, and never leaves once the
+    /// window holds the background share less the reserve: what is left
+    /// of the share stays the background fills'.
+    #[test]
+    fn a_spare_request_goes_behind_the_fills_and_leaves_them_the_reserve(
+        capacity in 1usize..30,
+        reserve in 0usize..10,
+        gap_ms in 0u64..300,
+        now_ms in 0u64..10_000,
+        mut sends in proptest::collection::vec(0u64..10_000, 0..40),
+    ) {
+        sends.sort_unstable();
+        let pace = small_pace(capacity, reserve, gap_ms);
+        let base = tokio::time::Instant::now();
+        let mut ledger = super::Ledger::default();
+        for &ms in &sends {
+            ledger.record_send(&pace, base + Duration::from_millis(ms));
+        }
+        let now = base + Duration::from_millis(now_ms.max(sends.last().copied().unwrap_or(0)));
+        let spare = ledger.ready_at(&pace, Class::Spare, now);
+        proptest::prop_assert_eq!(pace.wait_for(Class::Spare), pace.window);
+        proptest::prop_assert!(spare >= ledger.ready_at(&pace, Class::Background, now));
+        let background = pace.capacity_for(Class::Background);
+        proptest::prop_assert_eq!(
+            pace.capacity_for(Class::Spare),
+            background.saturating_sub(pace.reserve).max(1)
+        );
+        proptest::prop_assert!(ledger.in_window(&pace, spare) < pace.capacity_for(Class::Spare));
+    }
+
+    /// While any request of another class waits, a spare request's turn
+    /// is at least a gap away, as a retry's is; with none waiting it is
+    /// the ledger's.
+    #[test]
+    fn a_spare_request_stands_back_while_another_waits(
+        gap_ms in 0u64..300,
+        waiting in 0usize..3,
+        mut sends in proptest::collection::vec(0u64..10_000, 0..10),
+    ) {
+        sends.sort_unstable();
+        let pace = small_pace(25, 5, gap_ms);
+        let base = tokio::time::Instant::now();
+        let mut ledger = super::Ledger::default();
+        for &ms in &sends {
+            ledger.record_send(&pace, base + Duration::from_millis(ms));
+        }
+        let now = base + Duration::from_millis(sends.last().copied().unwrap_or(0));
+        let fresh = std::sync::atomic::AtomicUsize::new(waiting);
+        let at = super::turn::ready_at(&pace, &ledger, &fresh, Class::Spare, now);
+        let own = ledger.ready_at(&pace, Class::Spare, now);
+        if waiting == 0 {
+            proptest::prop_assert_eq!(at, own);
+        } else {
+            proptest::prop_assert!(at >= own);
+            proptest::prop_assert!(at > now);
+        }
+    }
+}
