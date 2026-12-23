@@ -1227,9 +1227,12 @@
 		// Read here, in the effect, so a sign-in or a mode change runs it
 		// again.
 		void signInsRead;
+		// The primary leads the merge where two lists plan one show.
+		void primaryAccountStore.value;
 		const filterMode = pickAvailabilityMode(config);
 		// The tokens are read as they are now, untracked: a rotated one is
-		// not a reason to load again.
+		// not a reason to load again. Everything else the load reads is
+		// read above.
 		const deps = untrack(buildWatchLaterDeps);
 		void loadWatchLaterRow(deps, filterMode, { opening: true, moved: false });
 	});
