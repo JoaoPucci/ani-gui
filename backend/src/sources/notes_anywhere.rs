@@ -74,10 +74,15 @@ pub fn note_there_anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u3
 
 /// Whether a note row changed from `was` to `now` in what the steps
 /// route reads of it: its hole, or its file's length
-/// (`crate::offer::steps_joined`).
+/// (`crate::offer::steps_joined`). A hole is read as standing or not,
+/// so it moves when it appears or goes, judged at the newer note's time
+/// (or the dropped one's): a hole noted again while its note still
+/// answers is the same hole, and moves nothing.
 #[must_use]
 pub fn steps_read_moved(was: &Notes, now: &Notes) -> bool {
-    was.not_there_at != now.not_there_at || was.length_secs != now.length_secs
+    let at = now.not_there_at.or(was.not_there_at);
+    let hole = |notes: &Notes| at.is_some_and(|at| notes.not_there(at));
+    hole(was) != hole(now) || was.length_secs != now.length_secs
 }
 
 /// What `scope`'s source noted of `episode` from every place it
