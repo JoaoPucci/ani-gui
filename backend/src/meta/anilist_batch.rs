@@ -231,8 +231,11 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
     // and those whose MAL id AniList answered without.
     let mut mal_singles = Singles::new();
     let mut by_id_wanted = Vec::new();
-    // Each MAL page's shows are answered as that page lands: a page that
-    // waits for its turn holds back only its own shows.
+    // The shows a MAL page answers outright (listed, failed, or absent
+    // with no AniList id to ask by) are answered as that page lands: a
+    // page that waits for its turn does not hold them back. Its shows
+    // still to be asked alone, or by AniList id, go once every MAL page
+    // is in.
     for chunk in mal_keys.chunks(PAGE_CAP) {
         let by_mal = answers(Space::Mal, chunk, &mut ask).await;
         let in_page: HashSet<u32> = chunk.iter().copied().collect();

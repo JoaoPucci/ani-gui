@@ -1086,7 +1086,7 @@
 				// row linked before one lands has moved on, and the answer is
 				// dropped ($lib/history/card-relink.ts).
 				const fromLoad = relink.since();
-				void loadContinueWatchingState(history, {
+				void loadContinueWatchingState(loadedRows, {
 					resolveMatch: rowTrust.resolveMatch,
 					// makeFetchAvailability keeps the args-mapping closure
 					// in a testable lib so no untestable closure lives on

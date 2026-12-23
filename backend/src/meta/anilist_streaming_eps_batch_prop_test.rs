@@ -5,8 +5,8 @@
 //! set of shows no two media share costs one request per id space and
 //! page of fifty; the pages carry the shows in the order they were
 //! asked, so a show asked late never pushes one asked earlier into a
-//! later page; and each page's shows are answered as that page lands,
-//! not once every page has.
+//! later page; and the shows a page lists are answered as that page
+//! lands, not once every page has.
 //!
 //! Every strategy function returns a `BoxedStrategy` (see
 //! `anilist_pages_prop_test.rs` for why).

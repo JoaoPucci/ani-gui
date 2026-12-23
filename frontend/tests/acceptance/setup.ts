@@ -74,8 +74,9 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the backend's answer to which of a guessed Continue row's hits the
  *   row rules out, which a failed call answers with none;
  * - the availability reads and warms the home and list rows send, the
- *   seed the search page sends before it checks its cards, and the
- *   warm of the Continue strip's stills and banners Home sends;
+ *   seed the search page sends before it checks its cards and Home
+ *   sends for its Continue rows matched by title, and the warm of the
+ *   Continue strip's stills and banners Home sends;
  * - a signed-in tracker list a list row reads;
  * - where Settings finds the External player type's standard program,
  *   which the hint then names without a location;
