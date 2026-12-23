@@ -23,7 +23,11 @@
 // Here each element keeps the first TextTrack it builds, holding any of
 // the three modes, and each video keeps one list, which reads the
 // video's tracks afresh and fires `addtrack` and `removetrack` a task
-// after a track element joins or leaves the video. Mode changes fire
+// after a track element joins the video through `appendChild` or leaves
+// it through `remove` — the two ways the page adds and takes away its
+// sidecar tracks. A track that joins or leaves any other way
+// (`insertBefore`, `removeChild`, `append`, `addTextTrack`) fires
+// nothing here. Mode changes fire
 // nothing here; the browser model (browser-track-selection.ts) is the
 // harness for scenarios about those.
 

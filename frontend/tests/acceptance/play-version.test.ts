@@ -336,6 +336,13 @@ describe("play route — the show's remembered captions choice", () => {
 // its warm resolved.
 describe('play route — the captions choice of a dub play', () => {
 	const captionOf = (es: FakeEventSource) => new URL(es.url).searchParams.get('caption');
+	const episodeOf = (es: FakeEventSource) => new URL(es.url).searchParams.get('episode');
+	/** The play's stream and the next episode's warm, once both are out. */
+	const warmed = () =>
+		until(
+			() => FakeEventSource.instances.some((es) => episodeOf(es) === '4'),
+			'the warm of the next episode'
+		);
 
 	it('names Off on the warms and both hand-offs, whatever the sub plays picked', async () => {
 		rememberAudio(KITSU_ID, 'dub');
@@ -343,6 +350,7 @@ describe('play route — the captions choice of a dub play', () => {
 		const posted = fresh();
 		useHandlers(posted);
 		await mountPlaying();
+		await warmed();
 
 		for (const es of FakeEventSource.instances) expect(captionOf(es)).toBe('off');
 		await clickMenuItem(externalOpenLabel('mpv'));
@@ -360,6 +368,7 @@ describe('play route — the captions choice of a dub play', () => {
 		const posted = fresh();
 		useHandlers(posted);
 		await mountPlaying();
+		await warmed();
 
 		for (const es of FakeEventSource.instances) expect(captionOf(es)).toBe('es-419');
 		await clickMenuItem(externalOpenLabel('mpv'));
@@ -377,6 +386,7 @@ describe('play route — the captions choice of a dub play', () => {
 		const posted = fresh();
 		useHandlers(posted);
 		await mountPlaying();
+		await warmed();
 
 		for (const es of FakeEventSource.instances) expect(captionOf(es)).toBeNull();
 		await clickMenuItem(externalOpenLabel('mpv'));
