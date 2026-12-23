@@ -7,6 +7,7 @@
  * (`landedOn`, `onPlayer`), which a play's watch is recorded on.
  */
 import type { CreateSessionResponse } from '$lib/api';
+import type { AudioMode } from './audio-choice';
 
 /** Whether `url` is the player at `path` on the session `sessionId`:
  *  where a navigation to that session's player lands. */
@@ -30,7 +31,12 @@ export function onPlayer(
  * resolution + episode number. Always includes `session`, `episode`,
  * `kind`. Conditionally includes `cache_hit=1`.
  */
-export function buildPlayQuery(session: CreateSessionResponse, episode: number): string {
+export function buildPlayQuery(
+	session: CreateSessionResponse,
+	episode: number,
+	opts: { showAudio?: AudioMode } = {}
+): string {
+	void opts;
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
 		`episode=${episode}`,
@@ -40,4 +46,11 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 		parts.push('cache_hit=1');
 	}
 	return `?${parts.join('&')}`;
+}
+
+/** The show's Sub or Dub the play was started in (`show_audio=` in the
+ *  play's query), when what started it knew it. */
+export function startedAudioOf(params: URLSearchParams): AudioMode | undefined {
+	void params;
+	return undefined;
 }

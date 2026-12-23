@@ -99,10 +99,10 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 const resumeButton = () =>
 	Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes(SHOW)) ?? null;
 
-function useRecordedShow(watched: Record<string, unknown>[]) {
+function useRecordedShow(watched: Record<string, unknown>[], mode: 'sub' | 'dub' = 'sub') {
 	server.use(
 		...homeHandlers(
-			{ history: [{ ep_no: '3', id: 'hianime:jojo-2', title: SHOW, kitsu_id: '2' }] },
+			{ history: [{ ep_no: '3', id: 'hianime:jojo-2', title: SHOW, kitsu_id: '2' }], mode },
 			[
 				http.get(`${API_BASE}/api/kitsu/anime/2`, () =>
 					HttpResponse.json<KitsuAnimeRef>(kitsuRef('2', SHOW, 26))
@@ -181,5 +181,50 @@ describe('a Continue card and the captions of a dub play', () => {
 		app = mount(HomePage, { target });
 
 		expect((await clickCard()).searchParams.get('caption')).toBe('es-419');
+	});
+});
+
+// The player keeps the show's audio a Continue click played in for the
+// session, so a play page whose own read of the Settings fails does not
+// fall back to Sub under a dub on screen: the click names it.
+describe("a Continue card tells the player the show's audio it played in", () => {
+	it('names the Settings default for a show with no audio of its own', async () => {
+		useRecordedShow([], 'dub');
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.get('mode')).toBe('dub');
+		const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		expect(href.searchParams.get('show_audio')).toBe('dub');
+	});
+
+	it('names none when Home could not read the Settings, the show having no audio of its own', async () => {
+		useRecordedShow([]);
+		server.use(http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 })));
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.get('mode')).toBe('sub');
+		const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		expect(href.searchParams.get('show_audio')).toBeNull();
+	});
+
+	it("names the show's own audio when Home could not read the Settings", async () => {
+		rememberAudio('2', 'dub');
+		useRecordedShow([]);
+		server.use(http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 })));
+		app = mount(HomePage, { target });
+
+		await clickCard();
+		const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		expect(href.searchParams.get('show_audio')).toBe('dub');
+	});
+
+	it("names the show's own audio over the Settings default", async () => {
+		rememberAudio('2', 'sub');
+		useRecordedShow([], 'dub');
+		app = mount(HomePage, { target });
+
+		await clickCard();
+		const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		expect(href.searchParams.get('show_audio')).toBe('sub');
 	});
 });

@@ -16,7 +16,7 @@ import type { Config } from '$lib/api';
 export async function resolveResumeSettings(
 	config: Config | null,
 	settingsPromise: Promise<Config | null>
-): Promise<{ mode: 'sub' | 'dub' }> {
+): Promise<{ mode: 'sub' | 'dub'; read?: boolean }> {
 	let c = config;
 	if (!c) {
 		try {

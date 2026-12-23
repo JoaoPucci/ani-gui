@@ -98,7 +98,11 @@ export interface StartResumeDeps {
 	/** Awaits the page's shared settings load (resolveResumeSettings),
 	 *  which has no limit of its own: the click waits for it only so
 	 *  long ($lib/history/resume-waits). */
-	getSettings: () => Promise<{ mode: 'sub' | 'dub' }>;
+	getSettings: () => Promise<{
+		mode: 'sub' | 'dub';
+		/** False when the mode is the Sub a failed read falls back to. */
+		read?: boolean;
+	}>;
 	/** The audio the clicked show plays in, given the settings' mode as
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
@@ -155,7 +159,10 @@ export interface StartResumeDeps {
 		session: { session_id: string },
 		episode: number,
 		guess?: boolean,
-		row?: string
+		row?: string,
+		/** The show's Sub or Dub the click played in: its own, else the
+		 *  Settings default. */
+		showAudio?: 'sub' | 'dub'
 	) => Promise<void>;
 	/** Whether the page is on the player of `kitsuId`, on the session
 	 *  `sessionId`: where {@link navigateToSession} lands, unless a later

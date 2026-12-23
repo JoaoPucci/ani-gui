@@ -428,3 +428,44 @@ describe("play route — the show's own audio", () => {
 		expect(dl.searchParams.get('mode')).toBe('dub');
 	});
 });
+
+// What started the session knew the show's audio and played in it
+// (`show_audio=` in the player's address). The player keeps it for the
+// session when its own read of the Settings fails, rather than fall
+// back to Sub under a dub on screen.
+describe('play route — the audio the session was started in, when the settings cannot be read', () => {
+	it("its availability and its download ask for it, the download naming the dub plays' captions", async () => {
+		setParams({ id: KITSU_ID });
+		useShowHandlers({ mode: 'dub' });
+		server.use(http.get(`${API_BASE}/api/settings`, () => new HttpResponse(null, { status: 500 })));
+		setUrl(`/play/${KITSU_ID}`, {
+			session: 'session-1',
+			episode: '3',
+			kind: 'mp4',
+			show_audio: 'dub'
+		});
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await until(() => probedModes.length > 0, 'the availability question');
+		expect(probedModes.every((mode) => mode === 'dub')).toBe(true);
+		// The page warms no episode without its Settings, which say how far
+		// it may: its download asks instead.
+		await until(() => moreButton() !== null, 'the More actions button under the player');
+		await until(() => {
+			if (dialog() !== null) return true;
+			moreButton()!.click();
+			flushSync();
+			const item = menuItem(m.play_controls_menu_download());
+			if (item && !item.disabled) {
+				item.click();
+				flushSync();
+			}
+			return dialog() !== null;
+		}, 'the download dialog');
+		dialogButton(m.download_mode_this_episode())!.click();
+		flushSync();
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('dub');
+		expect(dl.searchParams.get('caption')).toBe('off');
+	});
+});
