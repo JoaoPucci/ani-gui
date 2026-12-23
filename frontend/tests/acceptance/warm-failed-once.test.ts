@@ -374,4 +374,22 @@ describe('the play page — a warm that failed', () => {
 		expect(show.asked.count).toBeGreaterThan(before);
 		expect(warms()).toHaveLength(again);
 	});
+
+	it('is walked again when the viewer comes back to the episode it was warmed from', async () => {
+		// Moving away and back is the viewer changing the episode: a
+		// visit of its own, which asks the warm again.
+		switchState(false, 'warm-once-player-back');
+		serveShow({ count: 12 });
+		const ofEpisode = (episode: string) =>
+			warms().filter((es) => new URL(es.url).searchParams.get('episode') === episode);
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-five', episode: '5', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => ofEpisode('6').length === 1, 'the warm of episode 6');
+		failOpen();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-three', episode: '3', kind: 'mp4' });
+		await until(() => ofEpisode('4').length === 1, 'the warm of episode 4');
+		failOpen();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-five-again', episode: '5', kind: 'mp4' });
+		await until(() => ofEpisode('6').length === 2, 'the warm of episode 6 asked again');
+	});
 });
