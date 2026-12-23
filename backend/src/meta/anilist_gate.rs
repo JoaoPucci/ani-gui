@@ -60,7 +60,7 @@ use answer::{authority, not_sent, stay_away};
 pub(crate) use pace::{Class, Ledger, Pace, ANILIST};
 #[path = "anilist_gate_place.rs"]
 mod place;
-pub(crate) use place::{handing, place, retry_place, turn_in, wait_for, Place};
+pub(crate) use place::{handing, place, retry_place, turn_in, wait_for, Place, RetryPlace};
 #[path = "anilist_gate_purpose.rs"]
 mod purpose;
 pub(crate) use purpose::{Ask, Purpose};
@@ -99,14 +99,19 @@ impl Gate {
 
     /// The earliest a `class` request may leave: the ledger's answer;
     /// for a retry or a spare request no sooner than a moment from now
-    /// while a request of another class waits; and for a spare request
-    /// the same while a held-back fill waits for its retry.
+    /// while a request of another class waits; and for a spare request,
+    /// while a held-back fill waits for its retry, only while the window
+    /// leaves that retry room after it.
     fn ready_at(&self, ledger: &Ledger, class: Class, now: Instant) -> Instant {
         let at = turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now);
-        if class == Class::Spare && self.retries_waiting.load(Ordering::SeqCst) > 0 {
-            return at.max(now + self.pace.min_gap.max(turn::RETRY_YIELD));
+        if class != Class::Spare || self.retries_waiting.load(Ordering::SeqCst) == 0 {
+            return at;
         }
-        at
+        match self.pace.retry_capacity().checked_sub(1) {
+            Some(room) if room > 0 => at.max(ledger.ready_at_within(&self.pace, room, now)),
+            // A retry allowed one request a window: none is left beside it.
+            _ => at.max(now + self.pace.min_gap.max(turn::RETRY_YIELD)),
+        }
     }
 
     fn ledger(&self) -> std::sync::MutexGuard<'_, Ledger> {

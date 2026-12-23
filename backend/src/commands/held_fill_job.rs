@@ -92,7 +92,9 @@ impl Job {
             // The endpoint's one retry turn, taken only when this retry
             // ranks to go and the gate has room for it; held while it
             // runs.
-            let Some(_turn) = self.my_turn(&turn, deadline).await else {
+            // The retry place is held on through the run, its request
+            // included.
+            let Some((_turn, _waiting)) = self.my_turn(&turn, deadline).await else {
                 return false;
             };
             // A view while it waited for its turn may have filled it.
@@ -122,21 +124,34 @@ impl Job {
 
     /// Wait until this retry may run: it ranks to go (a fill on screen,
     /// or none on screen waits), the gate would let a retry through, and
-    /// no other retry runs. `None` past `deadline`.
+    /// no other retry runs. With the turn, the retry place it holds while
+    /// it ranks, so no spare request takes the room it waits for. `None`
+    /// past `deadline`.
     async fn my_turn<'a>(
         &self,
         turn: &'a tokio::sync::Mutex<()>,
         deadline: Instant,
-    ) -> Option<tokio::sync::MutexGuard<'a, ()>> {
-        // Counted as a retry waiting while it does, so no spare request
-        // takes the turn it waits for.
-        let _waiting = crate::meta::anilist_gate::retry_place(self.url());
+    ) -> Option<(
+        tokio::sync::MutexGuard<'a, ()>,
+        crate::meta::anilist_gate::RetryPlace,
+    )> {
+        let mut waiting = None;
         loop {
             let ranks = super::registry().may_go(self.ticket, std::time::Instant::now());
+            // Held only while it ranks: a retry behind a fill on screen
+            // is not waiting for room in the window.
+            if !ranks {
+                waiting = None;
+            } else if waiting.is_none() {
+                waiting = Some(crate::meta::anilist_gate::retry_place(self.url()));
+            }
             let wait = retry_wait(self.url());
             if ranks && wait.is_zero() {
                 if let Ok(guard) = turn.try_lock() {
-                    return Some(guard);
+                    let place = waiting
+                        .take()
+                        .unwrap_or_else(|| crate::meta::anilist_gate::retry_place(self.url()));
+                    return Some((guard, place));
                 }
             }
             let nap = wait.clamp(MIN_NAP, MAX_NAP);
