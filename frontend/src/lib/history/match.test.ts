@@ -925,6 +925,33 @@ describe('a recorded id Kitsu cannot read', () => {
 		expect(mockedSearch).toHaveBeenCalled();
 	});
 
+	// The show page finds a row whose recorded entry Kitsu deleted only
+	// through the title match stored for it (history_claim.rs `names`):
+	// such a row's card waits for that write, so a click on it finds its
+	// row to resume from.
+	it('answers only once the title match it found is stored', async () => {
+		mockedDetail.mockImplementation(async (id) => {
+			if (id === '999')
+				throw errorEnvelope({ kind: 'upstream', status: 404, key: 'error.network.upstream' });
+			return stubKitsu(id, 'Cowboy Bebop', 26);
+		});
+		mockedSearch.mockResolvedValue([stubKitsu('1', 'Cowboy Bebop', 26)]);
+		let stored!: () => void;
+		mockedPutMatch.mockReturnValue(new Promise<void>((resolve) => (stored = () => resolve())));
+
+		let answered = false;
+		const got = resolveKitsuMatch(recordedRow()).then((m) => {
+			answered = true;
+			return m;
+		});
+		await new Promise((r) => setTimeout(r, 50));
+		expect(mockedPutMatch).toHaveBeenCalledTimes(1);
+		expect(answered).toBe(false);
+
+		stored();
+		expect((await got)?.id).toBe('1');
+	});
+
 	// `http` is the envelope `$lib/api` builds for an error with no body.
 	it.each<[string, AniErrorPayload]>([
 		['a provider 503', { kind: 'upstream', status: 503, key: 'error.network.upstream' }],
