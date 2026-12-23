@@ -14,7 +14,7 @@
 //! MAL id the first page answered without. The two cannot be one
 //! request: AniList ANDs `idMal_in` with `id_in` on one `media` field.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 
 use crate::error::Result;
@@ -226,12 +226,7 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner))(want)
     };
-    let mal_keys: Vec<u32> = wants
-        .iter()
-        .filter_map(|w| w.mal)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let mal_keys = first_asked(wants.iter().filter_map(|w| w.mal));
     let by_mal = answers(Space::Mal, &mal_keys, &mut ask).await;
     // The shows asked by AniList id: those Kitsu maps to AniList alone,
     // and those whose MAL id AniList answered without.
@@ -253,12 +248,7 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
             (Got::Absent, None) => answer(i, Ok(T::default())),
         }
     }
-    let id_keys: Vec<u32> = by_id_wanted
-        .iter()
-        .filter_map(|i| wants[*i].anilist)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let id_keys = first_asked(by_id_wanted.iter().filter_map(|i| wants[*i].anilist));
     // The MAL page's single lookups go while the AniList-id page is
     // asked, and the id page's answers are handed out as it comes in:
     // neither branch waits on the other's shows.
@@ -283,4 +273,12 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
         id_singles.run(&single, &answer).await;
     };
     futures_util::future::join(id_branch, mal_singles.run(&single, &answer)).await;
+}
+
+/// `keys` each once, in the order they were first asked: a page carries
+/// the shows asked first, so a show that joins a lane late never pushes
+/// one asked before it into a later page.
+fn first_asked(keys: impl Iterator<Item = u32>) -> Vec<u32> {
+    let mut seen = HashSet::new();
+    keys.filter(|k| seen.insert(*k)).collect()
 }
