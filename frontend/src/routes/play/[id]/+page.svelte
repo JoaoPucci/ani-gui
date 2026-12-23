@@ -170,7 +170,7 @@
 		forgetHeld,
 		type PlayingFile
 	} from '$lib/play/finished-file';
-	import { fileEndOf, noteFileEnd, settledRecordOf } from '$lib/play/settled-finish';
+	import { fileEndOf, noteFileEnd, settledFile, settledRecordOf } from '$lib/play/settled-finish';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
@@ -499,8 +499,14 @@
 			void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers });
 			return true;
 		}
-		const file = finishedFileOf(
-			playingFile(episodeNum, coversTo, true, unverified || unverifiedOf(page.url.searchParams))
+		// Recorded as the show, with its Kitsu id on the card's row, as
+		// the play's record would have been.
+		const file = settledFile(
+			finishedFileOf(
+				playingFile(episodeNum, coversTo, true, unverified || unverifiedOf(page.url.searchParams))
+			),
+			playingAs.recordAs,
+			fromGuess
 		);
 		// The places in the episodes it holds were forgotten as it ended:
 		// one rewound into since is the viewer's.

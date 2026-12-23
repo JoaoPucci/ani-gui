@@ -17,6 +17,7 @@
  */
 
 import type { FinishedFile } from './finished-file';
+import { playedRecord } from './owned-play';
 
 /** What finishing a session's file came to: still asked, or answered
  *  with the episode it recorded (`null` for none, or a failure). */
@@ -77,16 +78,16 @@ export function settledRecordOf(end: FileEnd | undefined): 'wait' | 'finish' | '
  *  settled session), recorded as the show, as the settle's record of
  *  the play would be: with the Kitsu id of `recordAs`, the show the
  *  session's watches are recorded as, for a guess that now stands for
- *  the card's row. `null` stays `null`. Scaffolding: the file as
- *  built. */
+ *  the card's row. `null` stays `null`. */
 export function settledFile(
 	file: FinishedFile | null,
 	recordAs: string,
 	guess: boolean
 ): FinishedFile | null {
-	void recordAs;
-	void guess;
-	return file;
+	if (!file) return null;
+	// The guess settled: the play stands for the card's row.
+	const { args } = playedRecord(file.args, recordAs, guess, { own_listing: true });
+	return { ...file, args };
 }
 
 /** Test seam: forget every file end noted. */
