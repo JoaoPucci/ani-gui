@@ -473,10 +473,21 @@ describe('the player across a file that holds two episodes', () => {
 			// The settle the play that opened the session answered, as the
 			// renderer notes it ($lib/play/guess-session).
 			if (settle) noteGuessSettle({ session_id: 'session-1', guess_settle: settle });
-			const { video, finished } = await openEpisodeOne(2, { guessRow: ROW });
-			await playToEnd(video);
-			await until(() => finished.length > 0, 'the finished file told');
-			expect(finished[0]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
+			// The finished file's answer sent back to the page: a tracker
+			// write, if any, follows it.
+			let answered = false;
+			const onAnswered = ({ request }: { request: Request }) => {
+				if (new URL(request.url).pathname.endsWith('/api/play/finished')) answered = true;
+			};
+			server.events.on('response:mocked', onAnswered);
+			try {
+				const { video, finished } = await openEpisodeOne(2, { guessRow: ROW });
+				await playToEnd(video);
+				await until(() => answered, 'the finished file answered');
+				expect(finished[0]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
+			} finally {
+				server.events.removeListener('response:mocked', onAnswered);
+			}
 			return writes;
 		}
 
@@ -496,7 +507,9 @@ describe('the player across a file that holds two episodes', () => {
 
 		it('tells the trackers nothing while its guess is unsettled', async () => {
 			const writes = await finishGuessed({ state: 'ask' });
-			await quiet();
+			// Longer than a settled guess's write takes once the answer is
+			// back (the case above), so a write that would follow is seen.
+			await new Promise((r) => setTimeout(r, 300));
 			expect(writes).toEqual([]);
 		});
 	});

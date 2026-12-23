@@ -1,6 +1,7 @@
 // Finishing a file that holds several episodes: the backend records the
 // last of them, and the trackers are told it.
 
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlayArgs } from '$lib/api';
 import { finishFile, finishedFileOf, type FinishedFile, type PlayingFile } from './finished-file';
@@ -174,7 +175,7 @@ describe('finishedFileOf', () => {
 		expect(file?.args).toMatchObject({ guess_row: 'show-1-7', guess_id: '9', shown_id: '7' });
 	});
 
-	it("writes nothing to the trackers for a guessed card's play, or one that does not mirror", () => {
+	it("writes nothing to the trackers for a guessed card's play still unsettled, or one that does not mirror", () => {
 		expect(finishedFileOf(playing({ fromGuess: true }))?.mirror).toBe(false);
 		expect(finishedFileOf(playing({ as: { recordAs: '7', mirrors: false } }))?.mirror).toBe(false);
 	});
@@ -189,6 +190,17 @@ describe('finishedFileOf', () => {
 		expect(
 			finishedFileOf(playing({ fromGuess: true, guessSettled: true, as: picked }))?.mirror
 		).toBe(false);
+	});
+
+	it('mirrors exactly when the session mirrors and is no guess, or a guess that settled', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (mirrors, fromGuess, guessSettled) => {
+				const file = finishedFileOf(
+					playing({ fromGuess, guessSettled, as: { recordAs: '7', mirrors } })
+				);
+				expect(file?.mirror).toBe(mirrors && (!fromGuess || guessSettled));
+			})
+		);
 	});
 
 	it('is nothing for a file of one episode, or before the show is read', () => {
