@@ -11,7 +11,10 @@
 //! is published — its row cached, the mark taken — in one step with
 //! its verdict, and not at all once a read begun after Kitsu served it
 //! has been answered gone: that read then reports the id gone too. A
-//! mark that cannot be taken fails the read.
+//! mark that cannot be taken fails the read. The step is the id's turn
+//! ([`turn`]): verdicts on one id take turns, and a served verdict does
+//! not wait for another id's cache read or write. A gone verdict still
+//! writes under the history's guard ([`note_failure`]).
 //! Removing history takes it ([`super::history_forget`]): a clear takes every mark, a delete the
 //! marks of the ids the show was known by that no remaining row claims.
 //! A read begun before such a removal writes no mark after it
@@ -25,6 +28,8 @@ use crate::history::guard::Epoch;
 
 #[path = "kitsu_gone_served.rs"]
 mod served;
+#[path = "kitsu_gone_turn.rs"]
+mod turn;
 #[cfg(test)]
 pub(crate) use served::note_served_then;
 pub(crate) use served::{publish_served, served_from_cache, served_now_then};
@@ -49,6 +54,11 @@ fn gone_key(id: &str) -> String {
 /// answer the next read as Kitsu serving the id. A cache that cannot
 /// delete the row or store the mark leaves the id standing, the state
 /// before the mark existed.
+///
+/// The step takes the id's turn, and writes under the history's guard
+/// as well: the removal it asks about must not land between its answer
+/// and the mark. A gone answer is rare, so holding the guard across its
+/// writes costs the other reads little.
 pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniError) {
     if !err.is_not_found_shaped() {
         return;
@@ -62,6 +72,7 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
     if crate::history::kitsu_id_in(id) != Some(id) {
         return;
     }
+    let _turn = turn::take(&state.history_path, id);
     crate::history::guard::hold(&state.history_path, |held| {
         if held.kitsu_removed_since(begun, id) || held.kitsu_served_since(begun, id) {
             return;
