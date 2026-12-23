@@ -1,7 +1,14 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
-import { inStripOrder, probeRow, rowMode, rowWaiting, settledProbe } from './row-probe';
+import {
+	inStripOrder,
+	matchesSettled,
+	probeRow,
+	rowMode,
+	rowWaiting,
+	settledProbe
+} from './row-probe';
 import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
@@ -301,6 +308,7 @@ export async function loadContinueWatchingState(
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {
 				matchesPending--;
+				if (matchesPending === 0 && !signal.aborted) matchesSettled(deps, matches);
 				maybeFinishLoad();
 			}
 		});

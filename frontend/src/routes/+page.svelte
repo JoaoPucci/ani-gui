@@ -139,7 +139,7 @@
 	import { createCapAuthority } from '$lib/history/cap-authority';
 	import { makeStartResume, type ResumePlayArgs } from '$lib/history/start-resume';
 	import { loadContinueWatchingState } from '$lib/history/continue-watching-loader';
-	import { createWarmWatch, warmContinueStrip } from '$lib/history/strip-warm';
+	import { createWarmWatch, warmContinueStrip, warmTitleMatched } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
 	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
@@ -1073,9 +1073,14 @@
 				// The whole strip's stills and banners, asked of the backend
 				// at once, before any card's row is ready
 				// ($lib/history/strip-warm).
-				warmWatch.track(
-					warmContinueStrip(history, { warm: continueWarm, signal: pageReads.signal })
-				);
+				// The rows this load is for: `history` may be replaced before
+				// their matches have all landed.
+				const loadedRows = history;
+				const stripWarm = warmContinueStrip(loadedRows, {
+					warm: continueWarm,
+					signal: pageReads.signal
+				});
+				warmWatch.track(stripWarm);
 				// The load's answers are about the shows the rows are now: a
 				// row linked before one lands has moved on, and the answer is
 				// dropped ($lib/history/card-relink.ts).
@@ -1109,6 +1114,16 @@
 					onRowChecked: (id, m) => {
 						if (fromLoad(id)) rowChecked(id, m);
 					},
+					// The shows the rows matched by title, warmed once every
+					// row's match has landed, as the recorded ones were
+					// ($lib/history/strip-warm).
+					onMatchesSettled: (matched) =>
+						warmWatch.track(
+							warmTitleMatched(loadedRows, matched, stripWarm?.ids ?? new Set(), {
+								warm: continueWarm,
+								signal: pageReads.signal
+							})
+						),
 					// A card waits for its check for at most a bound, counted
 					// from when it begins to wait, queued behind other rows'
 					// checks or not ($lib/history/checked-rows.svelte).

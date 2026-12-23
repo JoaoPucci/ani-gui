@@ -41,11 +41,21 @@ export type RowMatches = Readonly<Record<string, Pick<KitsuAnimeRef, 'id'> | nul
 /** The Kitsu ids the rows matched by title (`matches`), the rows that
  *  recorded none, in strip order, each once, leaving out the ids a warm
  *  already carried (`carried`), at most {@link STRIP_WARM_MAX}. */
-export const titleWarmIds: (
+export function titleWarmIds(
 	history: HistoryEntry[],
 	matches: RowMatches,
 	carried: ReadonlySet<string>
-) => string[] = () => [];
+): string[] {
+	const ids: string[] = [];
+	for (const entry of history) {
+		if (entry.kitsu_id) continue;
+		const id = matches[entry.id]?.id;
+		if (!id || carried.has(id) || ids.includes(id)) continue;
+		ids.push(id);
+		if (ids.length === STRIP_WARM_MAX) break;
+	}
+	return ids;
+}
 
 export interface StripWarmDeps {
 	/** The backend's warm (`continueWarm` in `$lib/api`). */
@@ -74,7 +84,11 @@ export function warmContinueStrip(
 	history: HistoryEntry[],
 	deps: StripWarmDeps
 ): WarmInFlight | null {
-	const ids = stripWarmIds(history);
+	return sentWarm(stripWarmIds(history), deps);
+}
+
+/** A warm of `ids`, sent; null, and nothing sent, when there are none. */
+function sentWarm(ids: string[], deps: StripWarmDeps): WarmInFlight | null {
 	if (ids.length === 0) return null;
 	const settled = deps.warm(ids, { signal: deps.signal }).then(
 		(): WarmOutcome => 'answered',
@@ -86,12 +100,14 @@ export function warmContinueStrip(
 /** Ask the backend once more, for the shows the rows matched by title
  *  ({@link titleWarmIds}), as {@link warmContinueStrip} asks for the
  *  recorded ones. Null when there are none. */
-export const warmTitleMatched: (
+export function warmTitleMatched(
 	history: HistoryEntry[],
 	matches: RowMatches,
 	carried: ReadonlySet<string>,
 	deps: StripWarmDeps
-) => WarmInFlight | null = () => null;
+): WarmInFlight | null {
+	return sentWarm(titleWarmIds(history, matches, carried), deps);
+}
 
 /** The warms Home has sent this visit, for a card to ask whether one
  *  is still out for its show. */
