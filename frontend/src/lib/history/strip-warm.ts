@@ -41,7 +41,7 @@ export type RowMatches = Readonly<Record<string, Pick<KitsuAnimeRef, 'id'> | nul
 /** The Kitsu ids the rows matched by title (`matches`), the rows that
  *  recorded none, in strip order, each once, leaving out the ids a warm
  *  already carried (`carried`), at most {@link STRIP_WARM_MAX}. */
-export function titleWarmIds(
+export function titleMatchedIds(
 	history: HistoryEntry[],
 	matches: RowMatches,
 	carried: ReadonlySet<string>
@@ -98,7 +98,7 @@ function sentWarm(ids: string[], deps: StripWarmDeps): WarmInFlight | null {
 }
 
 /** Ask the backend once more, for the shows the rows matched by title
- *  ({@link titleWarmIds}), as {@link warmContinueStrip} asks for the
+ *  ({@link titleMatchedIds}), as {@link warmContinueStrip} asks for the
  *  recorded ones. Null when there are none. */
 export function warmTitleMatched(
 	history: HistoryEntry[],
@@ -106,8 +106,27 @@ export function warmTitleMatched(
 	carried: ReadonlySet<string>,
 	deps: StripWarmDeps
 ): WarmInFlight | null {
-	return sentWarm(titleWarmIds(history, matches, carried), deps);
+	return sentWarm(titleMatchedIds(history, matches, carried), deps);
 }
+
+/** What {@link seedTitleMatched} hands the shows to. */
+export interface TitleSeedDeps {
+	/** The backend's seed of the card checks' grouping read
+	 *  (`availabilitySeed` in `$lib/api`). */
+	seed: (ids: string[], opts: { signal?: AbortSignal }) => Promise<void>;
+	/** Home's reads: leaving the page drops the seed. */
+	signal?: AbortSignal;
+}
+
+/** Hand the backend the shows the rows matched by title
+ *  ({@link titleMatchedIds}), without waiting for it; the shows handed
+ *  on, or null when there were none. */
+export const seedTitleMatched: (
+	history: HistoryEntry[],
+	matches: RowMatches,
+	carried: ReadonlySet<string>,
+	deps: TitleSeedDeps
+) => string[] | null = () => null;
 
 /** The warms Home has sent this visit, for a card to ask whether one
  *  is still out for its show. */

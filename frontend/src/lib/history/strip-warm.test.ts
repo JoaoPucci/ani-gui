@@ -5,7 +5,7 @@ import {
 	STRIP_WARM_MAX,
 	createWarmWatch,
 	stripWarmIds,
-	titleWarmIds,
+	titleMatchedIds,
 	warmContinueStrip,
 	warmTitleMatched
 } from './strip-warm';
@@ -29,7 +29,7 @@ describe('stripWarmIds', () => {
 	});
 });
 
-describe('titleWarmIds', () => {
+describe('titleMatchedIds', () => {
 	const none = new Set<string>();
 
 	it('takes the show each row matched by title, in the strip order, once each', () => {
@@ -41,24 +41,24 @@ describe('titleWarmIds', () => {
 			d: { id: '31' },
 			e: { id: '35' }
 		};
-		expect(titleWarmIds(history, matches, none)).toEqual(['31', '33', '35']);
+		expect(titleMatchedIds(history, matches, none)).toEqual(['31', '33', '35']);
 	});
 
 	it('leaves out a row that matched nothing, or whose match has not landed', () => {
 		const history = [row('a'), row('b'), row('c')];
-		expect(titleWarmIds(history, { a: null, c: { id: '33' } }, none)).toEqual(['33']);
+		expect(titleMatchedIds(history, { a: null, c: { id: '33' } }, none)).toEqual(['33']);
 	});
 
 	it('leaves out a show a warm already carried', () => {
 		const history = [row('a', '12'), row('b'), row('c')];
 		const matches = { a: { id: '12' }, b: { id: '12' }, c: { id: '33' } };
-		expect(titleWarmIds(history, matches, new Set(['12']))).toEqual(['33']);
+		expect(titleMatchedIds(history, matches, new Set(['12']))).toEqual(['33']);
 	});
 
 	it('takes no more than a page of ids', () => {
 		const history = Array.from({ length: STRIP_WARM_MAX + 5 }, (_, i) => row(`r${i}`));
 		const matches = Object.fromEntries(history.map((h, i) => [h.id, { id: `${i + 1}` }]));
-		const ids = titleWarmIds(history, matches, none);
+		const ids = titleMatchedIds(history, matches, none);
 		expect(ids).toHaveLength(STRIP_WARM_MAX);
 		expect(ids[0]).toBe('1');
 	});
@@ -78,7 +78,7 @@ describe('titleWarmIds', () => {
 						rows.map((r, i) => [`r${i}`, r.matched === null ? null : { id: r.matched }])
 					);
 					const carried = new Set(carriedIds);
-					const ids = titleWarmIds(history, matches, carried);
+					const ids = titleMatchedIds(history, matches, carried);
 					const expected = [
 						...new Set(
 							rows
