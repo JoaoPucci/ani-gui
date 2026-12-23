@@ -18,10 +18,20 @@
 const KEPT = 64;
 const ends = new Map<string, Promise<number | null>>();
 
+/** What finishing a session's file came to: still asked, or answered
+ *  with the episode it recorded (`null` for none, or a failure). */
+export type FileEnd = { state: 'asking' } | { state: 'answered'; marked: number | null };
+
 /** Note that `sessionId`'s file was watched to its end, finishing it
  *  recording what `recorded` answers: the file's last episode, or
- *  `null` for none. */
-export function noteFileEnd(sessionId: string, recorded: Promise<number | null>): void {
+ *  `null` for none. `answered` is told once it answers (scaffolding:
+ *  nothing tells it yet). */
+export function noteFileEnd(
+	sessionId: string,
+	recorded: Promise<number | null>,
+	answered?: () => void
+): void {
+	void answered;
 	ends.delete(sessionId);
 	ends.set(sessionId, recorded);
 	while (ends.size > KEPT) {
@@ -62,6 +72,15 @@ export async function recordSettled(
 	} catch (thrown) {
 		console.error('settled finish: the record could not be made', thrown);
 	}
+}
+
+/** What a late settle's record is, by what finishing the session's
+ *  file came to (`end`): it waits while the end is still asked, the
+ *  file is finished again once it recorded an episode, and otherwise the
+ *  play is recorded. Scaffolding: always the play. */
+export function settledRecordOf(end: FileEnd | undefined): 'wait' | 'finish' | 'play' {
+	void end;
+	return 'play';
 }
 
 /** Test seam: forget every file end noted. */
