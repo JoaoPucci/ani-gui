@@ -1,6 +1,7 @@
 // Finishing a file that holds several episodes: the backend records the
 // last of them, and the trackers are told it.
 
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlayArgs } from '$lib/api';
 import { finishFile, finishedFileOf, type FinishedFile, type PlayingFile } from './finished-file';
@@ -139,6 +140,7 @@ describe('finishedFileOf', () => {
 		mode: 'sub',
 		as: { kitsuId: '7', recordAs: '7', mirrors: true },
 		fromGuess: false,
+		guessSettled: false,
 		...over
 	});
 
@@ -173,9 +175,32 @@ describe('finishedFileOf', () => {
 		expect(file?.args).toMatchObject({ guess_row: 'show-1-7', guess_id: '9', shown_id: '7' });
 	});
 
-	it("writes nothing to the trackers for a guessed card's play, or one that does not mirror", () => {
+	it("writes nothing to the trackers for a guessed card's play still unsettled, or one that does not mirror", () => {
 		expect(finishedFileOf(playing({ fromGuess: true }))?.mirror).toBe(false);
 		expect(finishedFileOf(playing({ as: { recordAs: '7', mirrors: false } }))?.mirror).toBe(false);
+	});
+
+	it("writes the trackers for a guessed card's play once its guess settled", () => {
+		// The guess stands for the card's row: its plays already wrote the
+		// trackers, and finishing a file of episodes 1-2 tells them 2.
+		expect(finishedFileOf(playing({ fromGuess: true, guessSettled: true }))?.mirror).toBe(true);
+		// Once another show was picked for the card from the session, the
+		// trackers hear nothing of the stream, settled or not.
+		const picked = { recordAs: '9', guessId: '9', shownId: '7', mirrors: false };
+		expect(
+			finishedFileOf(playing({ fromGuess: true, guessSettled: true, as: picked }))?.mirror
+		).toBe(false);
+	});
+
+	it('mirrors exactly when the session mirrors and is no guess, or a guess that settled', () => {
+		fc.assert(
+			fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (mirrors, fromGuess, guessSettled) => {
+				const file = finishedFileOf(
+					playing({ fromGuess, guessSettled, as: { recordAs: '7', mirrors } })
+				);
+				expect(file?.mirror).toBe(mirrors && (!fromGuess || guessSettled));
+			})
+		);
 	});
 
 	it('is nothing for a file of one episode, or before the show is read', () => {

@@ -155,11 +155,12 @@
 		SKIPPED,
 		dubNoneCopy,
 		failedSwitchShows,
-		subtitlesFollow,
 		type SwitchAsk,
 		type SwitchAsked,
 		type SwitchEnd
 	} from '$lib/play/no-dub';
+	import { switchFallingBack } from '$lib/play/no-dub-fallback';
+	import { lookPlay } from '$lib/play/dub-look-play';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
@@ -2339,7 +2340,10 @@
 				version: storedChoice(id),
 				caption: storedCaption(id, playingAudio),
 				as: playingAs,
-				fromGuess
+				fromGuess,
+				// A guess that settled for the session's play writes the
+				// trackers as its plays do ($lib/play/guess-hold).
+				guessSettled: playLink.quiet === 'settled'
 			});
 			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
 			// Nothing to tell the backend before the show's detail is read;
@@ -3322,20 +3326,17 @@
 		if (dubSlip !== 'caught') return;
 		dubSlip = 'looking';
 		const ep = episodeNum;
-		// What the file on screen holds, as Reload reads it: in a file that
-		// holds a later episode too, each play is asked with the episode
-		// the moment is in ($lib/play/recovery-place).
-		const served = { covers: coversTo, split: coversSplit };
 		dubSlip = await lookForDub({
 			at: () => videoEl?.currentTime ?? currentTime,
 			forget: () => clearForShow(id),
-			play: async (mode, at) => {
-				const from = recoveryPoint(ep, at, served);
-				recoveryResume.capture(id, ep, from.point.seconds, from.point.holds);
-				const end = await switchToEpisode(ep, from.place, { mode, quiet: true });
-				if (end.kind === 'failed') throw end.error;
-				if (end.kind !== 'played') throw new Error('not played');
-			}
+			// What the file on screen holds, as Reload reads it
+			// ($lib/play/dub-look-play).
+			play: lookPlay({
+				episode: ep,
+				served: { covers: coversTo, split: coversSplit },
+				capture: (seconds, holds) => recoveryResume.capture(id, ep, seconds, holds),
+				switchTo: (place, ask) => switchToEpisode(ep, place, ask)
+			})
 		});
 	}
 
@@ -3546,23 +3547,14 @@
 		if (!detail || switchBusy || refused) return SKIPPED;
 		let end: SwitchEnd = SKIPPED;
 		await settingsPress.run(ask.mode !== undefined || ownAudio(), async () => {
-			end = await switchFallingBack(targetEp, place, ask);
+			// Played again with subtitles when auto-play met an episode with
+			// no dub ($lib/play/no-dub-fallback).
+			end = await switchFallingBack(ask, {
+				switchOnce: (asked) => switchOnce(targetEp, place, asked),
+				subbed: () => (dubSlip = 'not_found')
+			});
 		});
 		return end;
-	}
-
-	/** The switch, played again with subtitles when auto-play met an
-	 *  episode with no dub ($lib/play/no-dub). Never rejects. */
-	async function switchFallingBack(
-		targetEp: number,
-		place: number | undefined,
-		ask: SwitchAsk
-	): Promise<SwitchEnd> {
-		const end = await switchOnce(targetEp, place, ask);
-		if (end.kind !== 'failed' || !subtitlesFollow(end.error, end.asked)) return end;
-		const subbed = await switchOnce(targetEp, place, { mode: 'sub' });
-		if (subbed.kind === 'played') dubSlip = 'not_found';
-		return subbed;
 	}
 
 	/** One switch, as `switchToEpisode` asks it. Most switches are started

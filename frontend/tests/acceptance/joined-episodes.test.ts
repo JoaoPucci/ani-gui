@@ -109,6 +109,10 @@ import { externalOpenLabel } from '../../src/lib/play/external-label';
 import { saveStartLook } from '../../src/lib/play/start-look';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { episodeNumeral } from '../../src/lib/play/start-veil';
+import { __resetGuessSettlesForTests, noteGuessSettle } from '../../src/lib/play/guess-session';
+import { accountStore } from '../../src/lib/account/store.svelte';
+import type { GuessSettle } from '../../src/lib/api';
+import type { ListEntry } from '../../src/lib/account/types';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -321,7 +325,8 @@ describe('the player across a file that holds two episodes', () => {
 			chose = undefined as string | undefined,
 			started = true,
 			oneCard = false,
-			extras = [] as string[]
+			extras = [] as string[],
+			guessRow = null as string | null
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -393,6 +398,8 @@ describe('the player across a file that holds two episodes', () => {
 		};
 		if (covers !== null) query.covers = String(covers);
 		if (split !== null) query.split = String(split);
+		// A guessed Continue card's session, as Home opens it.
+		if (guessRow !== null) Object.assign(query, { guess: '1', row: guessRow });
 		// The copy the session says served, as the page opening the
 		// player carries it ($lib/play/play-url).
 		if (copy !== null) query.copy = copy;
@@ -436,6 +443,75 @@ describe('the player across a file that holds two episodes', () => {
 		expect(finished[0]).toMatchObject({ episode: '1', kitsu_id: KITSU_ID, mode: 'sub' });
 		// Watched through, 2 is left part-way no more.
 		expect(readPosition(KITSU_ID, 2)).toBeNull();
+	});
+
+	describe("with the switch on, a guessed card's session finishing the file", () => {
+		const ROW = 'listing:gintama-1';
+
+		/** Opens episode 1 of the file in a guessed card's session whose
+		 *  play answered `settle`, plays it to its end, and answers what
+		 *  the trackers were told. */
+		async function finishGuessed(settle: GuessSettle | null) {
+			const writes: { provider: string; body: Record<string, unknown> }[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/account/update/:provider`, async ({ request, params }) => {
+					writes.push({
+						provider: String(params.provider),
+						body: (await request.json()) as Record<string, unknown>
+					});
+					return HttpResponse.json<ListEntry | null>(null);
+				})
+			);
+			accountStore.setConnected('anilist', {
+				access_token: 'anilist-bearer',
+				refresh_token: null,
+				expires_at_epoch_s: 4_000_000_000,
+				user_id: 'user-1',
+				username: 'tester',
+				avatar_url: null
+			});
+			// The settle the play that opened the session answered, as the
+			// renderer notes it ($lib/play/guess-session).
+			if (settle) noteGuessSettle({ session_id: 'session-1', guess_settle: settle });
+			// The finished file's answer sent back to the page: a tracker
+			// write, if any, follows it.
+			let answered = false;
+			const onAnswered = ({ request }: { request: Request }) => {
+				if (new URL(request.url).pathname.endsWith('/api/play/finished')) answered = true;
+			};
+			server.events.on('response:mocked', onAnswered);
+			try {
+				const { video, finished } = await openEpisodeOne(2, { guessRow: ROW });
+				await playToEnd(video);
+				await until(() => answered, 'the finished file answered');
+				expect(finished[0]).toMatchObject({ episode: '1', guess_row: ROW, covers: 2 });
+			} finally {
+				server.events.removeListener('response:mocked', onAnswered);
+			}
+			return writes;
+		}
+
+		afterEach(() => {
+			accountStore.setDisconnected('anilist');
+			__resetGuessSettlesForTests();
+		});
+
+		it('tells the trackers the last episode the file holds once its guess settled', async () => {
+			const writes = await finishGuessed({ state: 'settled' });
+			await until(() => writes.length > 0, 'the tracker written');
+			expect(writes[0]).toMatchObject({
+				provider: 'anilist',
+				body: { kitsu_id: KITSU_ID, progress: 2 }
+			});
+		});
+
+		it('tells the trackers nothing while its guess is unsettled', async () => {
+			const writes = await finishGuessed({ state: 'ask' });
+			// Longer than a settled guess's write takes once the answer is
+			// back (the case above), so a write that would follow is seen.
+			await new Promise((r) => setTimeout(r, 300));
+			expect(writes).toEqual([]);
+		});
 	});
 
 	it('with the switch on, a place rewound into 2 after the file reached its end is kept under 2', async () => {
