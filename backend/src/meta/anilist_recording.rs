@@ -16,9 +16,10 @@
 //! play opening a lane waits for nothing; one arriving while a lane is
 //! open waits at most the lane's window.
 //!
-//! An id several media record is the one case a page cannot hand over as
-//! one node, and the batch asks it alone, as it always was asked: the
-//! single read lists every media recording it.
+//! An id several media record comes back as one node per media. A whole
+//! page lists every media recording each id it was asked for, so the
+//! batch answers such an id with all of them, in AniList id order, as
+//! its own read would ([`Kind::merged`]), and asks nothing more for it.
 
 use crate::error::Result;
 use crate::meta::anilist_batch::{coalesced, Kind, Lanes, Want};
@@ -54,6 +55,16 @@ impl Kind for Recording {
     fn read(node: serde_json::Value) -> Option<Vec<u32>> {
         let id = node.get("id")?.as_u64()?;
         u32::try_from(id).ok().map(|id| vec![id])
+    }
+
+    // A whole page lists every media recording each id it was asked
+    // for, so a show several record is answered by them all, as its own
+    // page would answer it: in AniList id order.
+    fn merged(listings: Vec<Vec<u32>>) -> Option<Vec<u32>> {
+        let mut ids: Vec<u32> = listings.into_iter().flatten().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Some(ids)
     }
 
     async fn single(

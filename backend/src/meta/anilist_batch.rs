@@ -96,8 +96,9 @@ pub(crate) trait Kind: Send + Sync + 'static {
 
 /// The answer of each show in `wants`, in order, in as few requests as
 /// AniList allows: one page per id space and fifty ids, plus a single
-/// lookup for each MAL id several media record, each id a page is cut
-/// for even alone, and each node that cannot be read. A show AniList
+/// lookup for each MAL id several media record that the kind does not
+/// answer from the page ([`Kind::merged`]), each id a page is cut for
+/// even alone, and each node that cannot be read. A show AniList
 /// answered without reads what its single lookup reads for no media.
 ///
 /// # Errors
