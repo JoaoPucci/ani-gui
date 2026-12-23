@@ -131,8 +131,7 @@ describe('finishedFileOf', () => {
 		episode_count: 201,
 		status: 'finished'
 	});
-	type Playing = PlayingFile & { guessSettled: boolean };
-	const playing = (over: Partial<Playing> = {}): Playing => ({
+	const playing = (over: Partial<PlayingFile> = {}): PlayingFile => ({
 		show,
 		showId: '7',
 		episode: 1,
