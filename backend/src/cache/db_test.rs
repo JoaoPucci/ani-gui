@@ -477,34 +477,54 @@ fn a_cache_with_neither_step_gets_both_and_tolerates_a_body_that_is_not_json() {
     assert_eq!(version, 2);
 }
 
-/// The file change counter in a SQLite database's header (bytes 24 to
-/// 27, big-endian): one more for every transaction that wrote to the
-/// file, in the rollback-journal mode the cache runs in.
-fn commits_to(path: &std::path::Path) -> u32 {
-    let header = std::fs::read(path).expect("read the database");
-    u32::from_be_bytes(header[24..28].try_into().expect("a header"))
+/// The transactions committed to the cache's write-ahead log at
+/// `db` since the log was last started: its commit frames, as far as
+/// they carry the log's own salt (a restarted log overwrites from the
+/// top, and what lies past its frames is the old log's). Read while a
+/// connection to the cache is open: the last one to close checkpoints
+/// the log into the file and removes it.
+fn logged_commits(db: &std::path::Path) -> u32 {
+    let mut wal = db.as_os_str().to_owned();
+    wal.push("-wal");
+    let Ok(log) = std::fs::read(std::path::PathBuf::from(wal)) else {
+        return 0;
+    };
+    if log.len() < 32 {
+        return 0;
+    }
+    let word = |at: usize| u32::from_be_bytes(log[at..at + 4].try_into().expect("four bytes"));
+    let frame = 24 + usize::try_from(word(8)).expect("a page size");
+    let salt = &log[16..24];
+    let mut commits = 0;
+    let mut at = 32;
+    while at + frame <= log.len() && &log[at + 8..at + 16] == salt {
+        // A commit frame records the database's size after it.
+        if word(at + 4) != 0 {
+            commits += 1;
+        }
+        at += frame;
+    }
+    commits
 }
 
-/// Every write transaction costs a rollback-journal commit four
-/// fsyncs: the journal twice, its directory and the database. On a
-/// busy or spinning disk each can take a second or more, and a fresh
-/// cache is made before the backend's handshake, so the first launch
-/// waits on every one of them. A fresh cache is made in three: the
+/// A fresh cache is made before the backend's handshake, so the first
+/// launch waits on every write it takes. It is made in three: the
 /// migrations' history table, every migration together, and the mark
-/// of the plays earlier builds stored.
+/// of the plays earlier builds stored. In the rollback journal each of
+/// those cost four fsyncs; in the write-ahead log the cache runs in
+/// they are appended to the log, synced at checkpoints.
 #[test]
 fn a_fresh_cache_is_made_in_three_commits() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("metadata.db");
-    drop(open_pool(&path).expect("a fresh cache opens"));
-    // The counter counts commits in rollback-journal mode only; in WAL
-    // mode it would not move per commit and the count would mislead.
-    let mode: String = rusqlite::Connection::open(&path)
+    let pool = open_pool(&path).expect("a fresh cache opens");
+    let mode: String = pool
+        .get()
         .unwrap()
         .pragma_query_value(None, "journal_mode", |r| r.get(0))
         .unwrap();
-    assert_eq!(mode, "delete", "the cache runs in rollback-journal mode");
-    assert_eq!(commits_to(&path), 3);
+    assert_eq!(mode, "wal", "the cache runs in the write-ahead log");
+    assert_eq!(logged_commits(&path), 3);
 }
 
 /// A cache an earlier build left with some migrations applied gets the
@@ -585,13 +605,9 @@ fn a_fresh_cache_runs_the_one_time_pass_once() {
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
     assert_eq!(version, 2, "both one-time steps are recorded");
-    let after_first = commits_to(&path);
-    drop(open_pool(&path).expect("the cache opens again"));
-    assert_eq!(
-        commits_to(&path),
-        after_first,
-        "a second open writes nothing"
-    );
+    let again = open_pool(&path).expect("the cache opens again");
+    assert_eq!(logged_commits(&path), 0, "a second open writes nothing");
+    drop(again);
 }
 
 /// A cache an earlier build left with its plays marked (user_version 1)
@@ -612,18 +628,17 @@ fn a_cache_at_version_one_drops_its_bannerless_rows_in_one_write() {
         )
         .unwrap();
     }
-    let before = commits_to(&path);
     let pool = open_pool(&path).expect("the cache opens");
     assert!(meta_cache_get(&pool, &bannerless).unwrap().is_none());
-    drop(pool);
     assert_eq!(
-        commits_to(&path),
-        before + 1,
+        logged_commits(&path),
+        1,
         "the step and its gate are one write"
     );
-    let again = commits_to(&path);
-    drop(open_pool(&path).expect("the cache opens again"));
-    assert_eq!(commits_to(&path), again, "and it does not run again");
+    drop(pool);
+    let again = open_pool(&path).expect("the cache opens again");
+    assert_eq!(logged_commits(&path), 0, "and it does not run again");
+    drop(again);
 }
 
 /// A cache already at version 2 is not swept: a banner-less row an
@@ -643,11 +658,10 @@ fn a_cache_at_version_two_is_left_alone() {
         )
         .unwrap();
     }
-    let before = commits_to(&path);
     let pool = open_pool(&path).expect("the cache opens");
     assert!(meta_cache_get(&pool, &bannerless).unwrap().is_some());
+    assert_eq!(logged_commits(&path), 0);
     drop(pool);
-    assert_eq!(commits_to(&path), before);
 }
 
 /// Every row of `sql`'s answer, each column read as text (NULL as
