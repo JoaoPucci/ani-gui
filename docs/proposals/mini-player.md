@@ -179,8 +179,9 @@ keeps that handshake for a later window: `keeper.booted(backend)`
 records it for the single-instance reopen path
 (`electron/lib/single-instance.cjs:70`). Both windows share Electron's
 default session, so they share `localStorage` and with it the kept
-watch positions (`ani-gui.watch-positions`) and the per-show caption
-choice (`ani-gui.caption-choices`). They also share
+watch positions (`ani-gui.watch-positions`) and the caption choices
+kept per show and audio (`ani-gui.caption-choices` for sub,
+`ani-gui.caption-choices-dub` for dub). They also share
 Chromium's six-connection pool per lane: one profile, one network
 context.
 

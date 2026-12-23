@@ -73,9 +73,11 @@ pub struct SyncplayLaunchArgs {
     /// wrapped player past `--` in its own flag. The referer flag
     /// beside them covers those fetches too.
     pub subtitle_urls: Vec<String>,
-    /// Whether the captions choice the play names is Off — a show
-    /// remembered Off in the play's audio, or a dub play no captions were
-    /// turned on in: the wrapped player starts with its subtitles off.
+    /// Whether the wrapped player starts with its subtitles off: the
+    /// built-in player would start on none — the captions choice the
+    /// play names is Off (a show remembered Off in the play's audio, or a
+    /// dub play no captions were turned on in), or no track is in the
+    /// viewer's language and none is the provider's default.
     pub subtitles_off: bool,
     /// The audio language the wrapped player starts on, forwarded past
     /// `--` in its own flag
