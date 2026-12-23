@@ -153,5 +153,6 @@ pub(super) fn sent(
     );
 }
 
-/// How long a retry stands back, at least, while another request waits.
-const RETRY_YIELD: Duration = Duration::from_millis(50);
+/// How long a retry or a spare request stands back, at least, while
+/// another request waits.
+pub(super) const RETRY_YIELD: Duration = Duration::from_millis(50);

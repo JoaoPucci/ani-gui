@@ -45,7 +45,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use tokio::time::Instant;
 
@@ -96,11 +96,16 @@ impl Gate {
         }
     }
 
-    /// The earliest a `class` request may leave: the ledger's answer,
-    /// and for a retry no sooner than a moment from now while a request
-    /// of another class waits.
+    /// The earliest a `class` request may leave: the ledger's answer;
+    /// for a retry or a spare request no sooner than a moment from now
+    /// while a request of another class waits; and for a spare request
+    /// the same while a held-back fill waits for its retry.
     fn ready_at(&self, ledger: &Ledger, class: Class, now: Instant) -> Instant {
-        turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now)
+        let at = turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now);
+        if class == Class::Spare && self.retries_waiting.load(Ordering::SeqCst) > 0 {
+            return at.max(now + self.pace.min_gap.max(turn::RETRY_YIELD));
+        }
+        at
     }
 
     fn ledger(&self) -> std::sync::MutexGuard<'_, Ledger> {
