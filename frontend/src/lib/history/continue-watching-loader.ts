@@ -1,7 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
-import { probeRow, rowMode, settledProbe } from './row-probe';
+import { inStripOrder, probeRow, rowMode, rowWaiting, settledProbe } from './row-probe';
 import { releaseRow } from './continue-watching-release';
 
 export interface ContinueWatchingState {
@@ -85,12 +85,17 @@ export interface ContinueWatchingLoaderDeps {
 	 * left queued when the load's signal aborted.
 	 */
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
+	/** Fired when a row's card begins to wait for its check: its match
+	 *  is known and its probe queued, before the probe is sent, which
+	 *  may be a while behind the probes ahead of it. */
+	onRowWaiting?: (entryId: string) => void;
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
-	/** Fired once for a row whose probe threw before its check was said
-	 *  to land: its card waits for that check no longer. Not fired once
-	 *  the load's signal aborted, nor for a row `shouldProbe` turns away
-	 *  by then. */
+	/** Fired for a row whose probe threw before its check was said to
+	 *  land, and for one whose `onRowWaiting` threw: its card waits for
+	 *  that check no longer. Not fired for a probe that threw once the
+	 *  load's signal aborted, nor for a row `shouldProbe` turns away by
+	 *  then. */
 	onRowFailed?: (entryId: string) => void;
 	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
@@ -129,8 +134,11 @@ export interface ContinueWatchingLoaderDeps {
  *      /search fallback link. Otherwise → onRowReady(match, null)
  *      IMMEDIATELY: the card renders now, cap falls back to
  *      match.episode_count.
- *   3. Await `getMode` (shared promise, awaited once for the whole
- *      load), then enqueue a checkAvailability probe.
+ *   3. Enqueue a checkAvailability probe, in strip order: a row
+ *      higher in `history` goes ahead of the rows queued below it.
+ *      The card begins to wait for its check now (onRowWaiting).
+ *      Each probe awaits `getMode` (shared promise, read once for
+ *      the whole load) as it is taken.
  *   4. Probes drain through a bounded worker pool (default 4
  *      concurrent). A probe that lands WITH a count fires a second
  *      onRowReady(match, count) so the cap tightens; a countless or
@@ -173,7 +181,10 @@ export async function loadContinueWatchingState(
 	// probes in flight, and the rows still queued are not probed.
 	const signal = deps.signal ?? probeScope.signal();
 
-	const queue: { entry: HistoryEntry; match: KitsuAnimeRef }[] = [];
+	// Kept in strip order (`at`, the row's place in `history`), so the
+	// strip's first cards, the ones on screen, are checked first,
+	// whatever order their matches landed in.
+	const queue: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }[] = [];
 	let drainResolve!: () => void;
 	const drainSignal = new Promise<void>((resolve) => {
 		drainResolve = resolve;
@@ -267,7 +278,7 @@ export async function loadContinueWatchingState(
 		}
 	};
 
-	history.forEach((entry) => {
+	history.forEach((entry, at) => {
 		releaseRow(deps.resolveMatch(entry), {
 			matched: (match) => {
 				// Release the card now — the Kitsu match is everything
@@ -276,8 +287,11 @@ export async function loadContinueWatchingState(
 				// count and therefore nothing approximate about it.
 				finalizeRow(entry.id, match, null, false);
 				pendingProbes++;
-				queue.push({ entry, match });
+				inStripOrder(queue, { entry, match, at });
 				ensureWorkers();
+				// After the pool is pumped, so the probe is sent later
+				// than this returns whatever the page does.
+				rowWaiting(deps, entry.id);
 			},
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {

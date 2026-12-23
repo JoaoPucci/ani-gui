@@ -1458,8 +1458,8 @@ async fn paths(server: &MockServer) -> Vec<String> {
 async fn a_shared_entry_with_no_witness_to_ask_is_not_read_of_kitsu_on_every_ask() {
     // Every source asked by number switched off or down: the filing
     // cannot be settled, and is not kept. Who is filed on the entry is
-    // Kitsu's to say, and is kept for a day, so asking again does not
-    // read Kitsu's mappings again.
+    // Kitsu's to say, and is kept, so asking again does not read
+    // Kitsu's mappings again.
     let kitsu = MockServer::start().await;
     let anilist = MockServer::start().await;
     final_chapters(&kitsu).await;
@@ -1545,3 +1545,6 @@ async fn with_anilist_down_a_source_asked_by_number_settles_nothing_and_keeps_no
 
 #[path = "placing_test.rs"]
 mod card_placing;
+
+#[path = "filing_owners_test.rs"]
+mod filing_owners;

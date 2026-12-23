@@ -18,55 +18,11 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
     }
 }
 
-/// Who is filed on a MyAnimeList entry, as read and kept: the Kitsu
-/// entries, and whether Kitsu's pages held every mapping.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Owners {
-    owners: Vec<KitsuShow>,
-    complete: bool,
-}
-
-/// How long who is filed on an entry is kept: a day, so an entry
-/// whose filing cannot be settled (no witness to ask) is not read of
-/// Kitsu on every ask, and a part Kitsu adds is seen the next day.
-const OWNERS_KEPT_SECS: u64 = 24 * 60 * 60;
-
-fn owners_key(mal: u32) -> String {
-    format!("{}m{mal}", crate::cache::families::FOUNDATION_SHARING)
-}
-
-/// Who is filed on MyAnimeList entry `mal`: the tracker episode map's
-/// ownership test ([`crate::commands::tracker_map::owners_of_mal_entry`]),
-/// kept for a day. `None` for a read that failed, which keeps nothing.
-async fn owners(reading: &Reading<'_>, mal: u32) -> Option<Owners> {
-    let pool = &reading.state.cache_pool;
-    let kept = crate::cache::meta_cache_get(pool, &owners_key(mal))
-        .ok()
-        .flatten()
-        .and_then(|body| serde_json::from_str::<Owners>(&body).ok());
-    if kept.is_some() {
-        return kept;
-    }
-    let (owners, complete) =
-        crate::commands::tracker_map::owners_of_mal_entry(reading.state, mal, reading.anilist)
-            .await
-            .inspect_err(|error| {
-                tracing::debug!(
-                    mal,
-                    ?error,
-                    "foundation: the Kitsu entries filed on the entry were not read"
-                );
-            })
-            .ok()?;
-    let read = Owners {
-        owners: owners.iter().map(kitsu_show_of).collect(),
-        complete,
-    };
-    if let Ok(body) = serde_json::to_string(&read) {
-        let _ = crate::cache::meta_cache_put(pool, &owners_key(mal), &body, OWNERS_KEPT_SECS);
-    }
-    Some(read)
-}
+#[path = "filing_owners.rs"]
+mod owners;
+#[cfg(test)]
+use owners::owners_kept_secs;
+use owners::{owners, Owners};
 
 /// Every Kitsu entry filed on MyAnimeList entry `mal`, `ours` first:
 /// those the ownership test says own it ([`owners`]), mapped to it on
@@ -79,7 +35,7 @@ async fn sharing(
     ours: &KitsuAnimeRef,
     mal: u32,
 ) -> Option<Option<Vec<KitsuShow>>> {
-    let Owners { owners, complete } = owners(reading, mal).await?;
+    let Owners { owners, complete } = owners(reading, &ours.id, mal).await?;
     if !complete {
         return Some(None);
     }

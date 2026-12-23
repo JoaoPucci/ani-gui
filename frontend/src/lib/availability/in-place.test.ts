@@ -4,6 +4,7 @@ import type { AvailabilityResponse, KitsuAnimeRef } from '$lib/api';
 const apiMock = vi.hoisted(() => ({
 	availabilityBatch: vi.fn<typeof Api.availabilityBatch>(),
 	availabilityWarm: vi.fn<typeof Api.availabilityWarm>(),
+	availabilitySeed: vi.fn<typeof Api.availabilitySeed>(() => Promise.resolve()),
 	checkAvailability: vi.fn<typeof Api.checkAvailability>(),
 	altTitlesFromKitsu: vi.fn<typeof Api.altTitlesFromKitsu>(() => []),
 	yearFromKitsuRef: vi.fn<typeof Api.yearFromKitsuRef>(() => null)
@@ -176,6 +177,63 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		const late = vi.fn();
 		await filterAvailableInPlace([ref('a')], 'sub', late, vi.fn(), 4, run.signal);
 		expect(late).not.toHaveBeenCalled();
+	});
+
+	it("hands the backend the unchecked cards' shows before it checks any, with the run's signal", async () => {
+		apiMock.availabilitySeed.mockClear();
+		apiMock.availabilityBatch.mockResolvedValueOnce({
+			cached: { a: true },
+			playable_episode_counts: {}
+		});
+		const order: string[] = [];
+		apiMock.availabilitySeed.mockImplementationOnce(async (shows) => {
+			order.push(`seed ${shows.join(',')}`);
+		});
+		apiMock.checkAvailability.mockImplementation(async (req) => {
+			order.push(`check ${req.kitsu_id}`);
+			return availabilityAnswer({ available: true });
+		});
+		const run = new AbortController();
+		await filterAvailableInPlace(
+			[ref('a'), ref('b'), ref('c')],
+			'sub',
+			vi.fn(),
+			vi.fn(),
+			4,
+			run.signal
+		);
+		expect(order[0]).toBe('seed b,c');
+		expect(order.slice(1).sort()).toEqual(['check b', 'check c']);
+		expect(apiMock.availabilitySeed).toHaveBeenCalledTimes(1);
+		expect(apiMock.availabilitySeed.mock.calls[0][1]?.signal).toBe(run.signal);
+	});
+
+	it('checks its cards all the same when the seed fails, nothing escaping', async () => {
+		apiMock.availabilitySeed.mockClear();
+		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		apiMock.availabilitySeed.mockRejectedValueOnce(new Error('down'));
+		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
+		const escaped: unknown[] = [];
+		const note = (e: unknown) => escaped.push(e);
+		process.on('unhandledRejection', note);
+		try {
+			await filterAvailableInPlace([ref('b')], 'sub', vi.fn(), vi.fn());
+			await new Promise((r) => setTimeout(r, 0));
+			expect(apiMock.checkAvailability).toHaveBeenCalledTimes(1);
+			expect(escaped).toEqual([]);
+		} finally {
+			process.off('unhandledRejection', note);
+		}
+	});
+
+	it('seeds nothing when every card has a kept verdict', async () => {
+		apiMock.availabilitySeed.mockClear();
+		apiMock.availabilityBatch.mockResolvedValueOnce({
+			cached: { a: true },
+			playable_episode_counts: {}
+		});
+		await filterAvailableInPlace([ref('a')], 'sub', vi.fn(), vi.fn());
+		expect(apiMock.availabilitySeed).not.toHaveBeenCalled();
 	});
 
 	it('paints an empty page at once', async () => {

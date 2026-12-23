@@ -634,6 +634,111 @@ describe('a row queued for its first probe', () => {
 	});
 });
 
+describe('a row beginning to wait for its check', () => {
+	it('is said as its probe is queued, before the probe is sent, behind the probes ahead of it', async () => {
+		const history = ['1', '2'].map((i) => makeEntry(`h${i}`, '1', `T${i}`));
+		const first = defer<{ episode_count: number }>();
+		const log: string[] = [];
+		const done = loadContinueWatchingState(history, {
+			resolveMatch: (e: HistoryEntry) => Promise.resolve(makeMatch(`k-${e.id}`, 12)),
+			fetchAvailability: (m, _mode, _signal, onSent) => {
+				onSent?.();
+				return m.id === 'k-h1' ? first.promise : Promise.resolve({ episode_count: 12 });
+			},
+			getMode: subMode,
+			probeConcurrency: 1,
+			onRowWaiting: (id) => log.push(`waiting:${id}`),
+			onRowSent: (id) => log.push(`sent:${id}`)
+		});
+		await vi.waitFor(() => expect(log).toContain('sent:h1'));
+		// h2 waits behind h1's probe: waiting, not sent.
+		expect(log).toContain('waiting:h2');
+		expect(log).not.toContain('sent:h2');
+		first.resolve({ episode_count: 12 });
+		await done;
+		expect(log.indexOf('waiting:h1')).toBeLessThan(log.indexOf('sent:h1'));
+		expect(log.indexOf('waiting:h2')).toBeLessThan(log.indexOf('sent:h2'));
+	});
+
+	it('keeps the card and its probe when the page throws on hearing it, and gives the row up', async () => {
+		// A handler that throws leaves the row with no bound to give it
+		// up: it is given up now, the card keeps its match, the probe
+		// still runs, and its answer takes the row back.
+		const ready: Array<[string, string | null]> = [];
+		const failed: string[] = [];
+		const checked: string[] = [];
+		const fetchAvailability = vi.fn(() => Promise.resolve({ episode_count: 12 }));
+		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-h1', 12)),
+			fetchAvailability,
+			getMode: subMode,
+			onRowReady: (id, match) => ready.push([id, match?.id ?? null]),
+			onRowWaiting: () => {
+				throw new Error('the page broke');
+			},
+			onRowFailed: (id) => failed.push(id),
+			onRowChecked: (id) => checked.push(id)
+		});
+		expect(ready.every(([, match]) => match === 'k-h1')).toBe(true);
+		expect(failed).toEqual(['h1']);
+		expect(fetchAvailability).toHaveBeenCalledTimes(1);
+		expect(checked).toEqual(['h1']);
+	});
+
+	it('is not said for a row with no match, which waits for no check', async () => {
+		const waiting: string[] = [];
+		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
+			resolveMatch: () => Promise.resolve(null),
+			fetchAvailability: vi.fn(),
+			getMode: subMode,
+			onRowWaiting: (id) => waiting.push(id)
+		});
+		expect(waiting).toEqual([]);
+	});
+});
+
+describe('rows queued for their checks', () => {
+	it('leave the queue in strip order, whatever order they were matched in', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.integer({ min: 2, max: 7 })
+					.chain((n) =>
+						fc.tuple(fc.constant(n), fc.shuffledSubarray([...Array(n).keys()], { minLength: n }))
+					),
+				async ([n, matchOrder]) => {
+					const history = Array.from({ length: n }, (_, i) => makeEntry(`h${i}`, '1', `T${i}`));
+					const matched = history.map(() => defer<KitsuAnimeRef>());
+					const gate = defer<{ episode_count: number }>();
+					const probed: string[] = [];
+					const done = loadContinueWatchingState(history, {
+						resolveMatch: (e: HistoryEntry) => matched[Number(e.id.slice(1))].promise,
+						fetchAvailability: (m) => {
+							probed.push(m.id);
+							return gate.promise;
+						},
+						getMode: subMode,
+						probeConcurrency: 1
+					});
+					// Every row matched, in the order drawn, before the first
+					// probe answers: the first matched holds the one slot, the
+					// rest queue.
+					for (const i of matchOrder) {
+						matched[i].resolve(makeMatch(`k-h${i}`, 12));
+						for (let k = 0; k < 5; k++) await Promise.resolve();
+					}
+					gate.resolve({ episode_count: 12 });
+					await done;
+					const first = `k-h${matchOrder[0]}`;
+					const rest = history.map((h) => `k-${h.id}`).filter((id) => id !== first);
+					expect(probed).toEqual([first, ...rest]);
+				}
+			),
+			{ numRuns: 40 }
+		);
+	});
+});
+
 describe("a row's check landing", () => {
 	// A Continue card waits for its check before it names an episode:
 	// the count it asks where it goes with is then the source's, or the

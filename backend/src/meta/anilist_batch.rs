@@ -1,8 +1,10 @@
 //! Batched AniList lookups by show: many shows' answers in one
 //! `Page { media(idMal_in:) }` request and one `Page { media(id_in:) }`
 //! request, for the fills a strip or rail asks for several shows at once
-//! — episode stills, banners. A [`Kind`] says what is asked for each
-//! media, how a node reads, and what one show's single lookup is.
+//! — episode stills, banners — and for which media record a MyAnimeList
+//! id, which card checks ask ([`crate::meta::anilist_recording`], by
+//! MAL id only). A [`Kind`] says what is asked for each media, how a
+//! node reads, and what one show's single lookup is.
 //!
 //! Each show reads what its single lookup would read. That lookup asks
 //! by MAL id first and by AniList id when AniList has no media for the
@@ -57,8 +59,8 @@ pub(crate) type Keyed<T> = (HashMap<u32, T>, Vec<u32>);
 
 /// What one kind of batched lookup asks and reads.
 pub(crate) trait Kind: Send + Sync + 'static {
-    /// What the kind's requests are for; its label, `stills` or
-    /// `banner`, is also the kind's name in the lane's line.
+    /// What the kind's requests are for; its label (`stills`, `banner`,
+    /// `tracker_map`) is also the kind's name in the lane's line.
     const PURPOSE: Purpose;
     /// One show's answer; its default is what a show AniList has no
     /// media for reads.

@@ -25,6 +25,7 @@ import {
 	availabilitySteps,
 	availabilityWarm,
 	continueWarm,
+	availabilitySeed,
 	checkAvailability,
 	downloadDefaultDir,
 	downloadStream,
@@ -2351,6 +2352,21 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(init?.body as string)).toEqual(ask);
 		expect(got).toEqual({ show: true, episode: null });
+	});
+});
+
+describe('availabilitySeed', () => {
+	it("POSTs the cards' Kitsu ids to /api/availability/seed with the page's signal", async () => {
+		const fetchMock = mockFetchEmpty(204);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const signal = new AbortController().signal;
+		const got = await availabilitySeed(['12', '21'], { signal });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/availability/seed`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual({ kitsu_ids: ['12', '21'] });
+		expect(init?.signal).toBe(signal);
+		expect(got).toBeUndefined();
 	});
 });
 
