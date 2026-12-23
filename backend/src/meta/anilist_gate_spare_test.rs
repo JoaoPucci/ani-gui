@@ -89,6 +89,35 @@ async fn a_spare_request_stands_back_while_another_request_waits() {
 }
 
 #[tokio::test]
+async fn a_spare_request_stands_back_while_a_held_back_fill_waits_for_its_retry() {
+    // A still or banner the gate held back waits for a retry's turn,
+    // which comes only while the window holds fewer than half the
+    // background share. A spare request whose own turn has come still
+    // waits until the retry has gone, so spare traffic never keeps the
+    // window too full for it.
+    let server = anilist().await;
+    let uri = server.uri();
+    let gate = share_for_tests(
+        &uri,
+        Pace {
+            min_gap: Duration::from_millis(100),
+            background_wait: Duration::from_secs(5),
+            ..ANILIST
+        },
+    );
+    in_background(ask(&uri, STILLS)).await.expect("first");
+    let retry_waiting = super::retry_place(&uri);
+    let mut spare = std::pin::pin!(in_background(as_spare(ask(&uri, GROUPING))));
+    tokio::select! {
+        _ = &mut spare => panic!("sent while a retry waited"),
+        () = tokio::time::sleep(Duration::from_millis(1_000)) => {}
+    }
+    drop(retry_waiting);
+    spare.await.expect("spare");
+    assert_eq!(gate.let_go(), vec![Class::Background, Class::Spare]);
+}
+
+#[tokio::test]
 async fn a_waiting_spare_request_makes_nothing_stand_back() {
     // Neither a retry nor another spare request stands back for it.
     let server = anilist().await;
