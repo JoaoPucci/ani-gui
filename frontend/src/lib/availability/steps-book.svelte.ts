@@ -50,6 +50,7 @@
  * that got nothing from `now` meanwhile reads the new answer.
  */
 
+import { untrack } from 'svelte';
 import type { Steps, StepsAsk } from './steps';
 import {
 	askedBy,
@@ -111,8 +112,12 @@ export class StepsBook {
 		const entries = Object.entries(asks);
 		const key = JSON.stringify(entries);
 		if (key === this.#wanted) {
-			// The same question, its answer out of date: asked again.
-			if (this.#answer?.key === key && this.#outdated()) this.#start();
+			// The same question, its answer out of date: asked again. Read
+			// untracked, so a page's effect handing its question over does
+			// not run again for every answer drawn.
+			untrack(() => {
+				if (this.#answer?.key === key && this.#outdated()) this.#start();
+			});
 			return;
 		}
 		this.#wanted = key;
