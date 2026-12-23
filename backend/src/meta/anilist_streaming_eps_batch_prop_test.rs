@@ -3,7 +3,9 @@
 //! show reads what its own single lookup would read; a show asked in a
 //! page that failed reads the failure, never an empty listing; and a
 //! set of shows no two media share costs one request per id space and
-//! page of fifty.
+//! page of fifty; and the pages carry the shows in the order they were
+//! asked, so a show asked late never pushes one asked earlier into a
+//! later page.
 //!
 //! Every strategy function returns a `BoxedStrategy` (see
 //! `anilist_pages_prop_test.rs` for why).
@@ -173,4 +175,62 @@ proptest! {
         );
         prop_assert!(asked.iter().all(|a| matches!(a, Asked::PageByMal(_) | Asked::PageById(_))));
     }
+
+    #[test]
+    fn pages_carry_the_shows_in_the_order_they_were_asked(
+        fake in unshared_fake(),
+        wants in wants(),
+    ) {
+        let (_, asked) = run(&fake, &wants, None);
+        let mut first_asked: Vec<u32> = Vec::new();
+        for mal in wants.iter().filter_map(|w| w.mal) {
+            if !first_asked.contains(&mal) {
+                first_asked.push(mal);
+            }
+        }
+        let paged: Vec<u32> = asked
+            .iter()
+            .filter_map(|a| match a { Asked::PageByMal(ids) => Some(ids.clone()), _ => None })
+            .flatten()
+            .collect();
+        prop_assert_eq!(&paged, &first_asked);
+        // The AniList-id pages hold the shows asked by AniList id — those
+        // with no MAL id, or whose MAL id AniList records no media for —
+        // each where it was first asked among them.
+        let by_mal_listed = |w: &Want| w.mal.is_some_and(|x| fake.media.iter().any(|m| m.mal == Some(x)));
+        let at = |id: u32| {
+            wants
+                .iter()
+                .filter(|w| !by_mal_listed(w))
+                .position(|w| w.anilist == Some(id))
+        };
+        let by_id: Vec<Option<usize>> = asked
+            .iter()
+            .filter_map(|a| match a { Asked::PageById(ids) => Some(ids.clone()), _ => None })
+            .flatten()
+            .map(at)
+            .collect();
+        prop_assert!(by_id.windows(2).all(|w| w[0] < w[1]), "{:?}", by_id);
+    }
+}
+
+/// A page of fifty carries the first fifty shows asked, whatever their
+/// MAL ids: the one asked last waits for the second page, never one
+/// asked before it.
+#[test]
+fn the_first_page_carries_the_first_fifty_shows_asked() {
+    let fake = FakeAniList { media: Vec::new() };
+    let wants: Vec<Want> = (0..=PAGE_CAP as u32)
+        .map(|i| Want {
+            mal: Some(1_000 - i),
+            anilist: None,
+        })
+        .collect();
+    let (_, asked) = run(&fake, &wants, None);
+    let first = (0..PAGE_CAP as u32).map(|i| 1_000 - i).collect::<Vec<_>>();
+    assert_eq!(asked.first(), Some(&Asked::PageByMal(first)));
+    assert_eq!(
+        asked.get(1),
+        Some(&Asked::PageByMal(vec![1_000 - PAGE_CAP as u32]))
+    );
 }
