@@ -58,6 +58,14 @@ export function stepOnWarmed(next: Step | undefined): number | null {
 	return next?.open ? next.episode : null;
 }
 
+/** The episode the step on is shut at, as the backend answered it: an
+ *  episode no source has, with the video sources on, where Next and
+ *  auto-play stop; nothing when it is open or not answered. */
+export function stepShut(next: Step | undefined): number | null {
+	void next;
+	return null;
+}
+
 /** The play page's warm targets: candidates are the strip's visible
  *  tile numbers; the narrow target is the episode auto-play goes on
  *  to, whether or not its tile is on the visible strip page — warming
@@ -73,6 +81,8 @@ export function playPageWarmTargets(
 		next: number | null;
 		/** The player treats the entry as a single video (`isSingleVideo`). */
 		singleVideo: boolean;
+		/** The episode the step on is shut at ({@link stepShut}), if any. */
+		shut?: number | null;
 	}
 ): number[] {
 	if (input.listed !== true || input.singleVideo) return [];
