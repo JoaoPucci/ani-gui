@@ -131,9 +131,11 @@ fn open_then<T>(
 /// be fetched again.
 ///
 /// The journal mode is the file's, kept across opens; asking for it on
-/// every connection is a no-op once it is set. A file system that
-/// cannot keep the log's shared-memory index answers the mode it kept,
-/// and the cache runs on in that, as before.
+/// every connection is a no-op once it is set. The log keeps its index
+/// in a shared-memory file beside the cache (`-shm`), which SQLite maps
+/// and locks: a local disk, where the cache directory sits on every
+/// platform we package, can. A mount that cannot map or lock it (some
+/// network and FUSE file systems) fails the cache's reads.
 fn write_ahead(conn: &mut rusqlite::Connection) -> rusqlite::Result<()> {
     let _kept: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
     conn.execute_batch("PRAGMA synchronous = NORMAL")

@@ -9,7 +9,9 @@
 //! written, which on a slow disk is seconds. The id's turn orders only
 //! the verdicts on that id. The guard is still asked for the moments it
 //! keeps — Kitsu serving the id, answering it gone, the history
-//! removing it — and let go before the writes.
+//! removing it — and a served verdict lets it go before its cache read
+//! or write. A gone verdict, rarer, still writes under it
+//! ([`super::note_failure`]).
 //!
 //! Turns belong to one history, as the guard's moments do: the key
 //! carries the history's file.

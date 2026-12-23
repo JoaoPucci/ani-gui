@@ -12,8 +12,9 @@
 //! its verdict, and not at all once a read begun after Kitsu served it
 //! has been answered gone: that read then reports the id gone too. A
 //! mark that cannot be taken fails the read. The step is the id's turn
-//! ([`turn`]): verdicts on one id take turns, and verdicts on different
-//! ids do not wait for each other.
+//! ([`turn`]): verdicts on one id take turns, and a served verdict does
+//! not wait for another id's cache read or write. A gone verdict still
+//! writes under the history's guard ([`note_failure`]).
 //! Removing history takes it ([`super::history_forget`]): a clear takes every mark, a delete the
 //! marks of the ids the show was known by that no remaining row claims.
 //! A read begun before such a removal writes no mark after it

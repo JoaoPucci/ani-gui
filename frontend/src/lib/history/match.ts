@@ -95,7 +95,9 @@ async function resolveWithTrust(
 	//    The remembered title match (step 1) is read beside it, not
 	//    after: each read waits its turn on the API lane the rest of
 	//    Home shares, and one after the other a cold launch drew such a
-	//    row last. It is used only when the mapping does not stand.
+	//    row last. It is used only when the mapping does not stand; a
+	//    row whose mapping stands spends one read of the local cache on
+	//    it, which the backend answers without asking Kitsu.
 	// `unread` once a read on the way failed.
 	const read: { unread?: true; trustUnread?: true } = {};
 	const titleMatch = kitsuTitleMatchGet(

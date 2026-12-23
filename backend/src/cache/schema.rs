@@ -19,10 +19,9 @@ mod embedded {
 /// history rows, so they land together or not at all, and a fresh
 /// cache costs one commit for all of them rather than two for each.
 /// The backend makes a fresh cache before its handshake, so every
-/// commit spared is time the first launch does not wait: in the
-/// write-ahead log the cache runs in (`db::write_ahead`) a commit is an
-/// append to the log, and in the rollback journal of a file system that
-/// cannot keep the log it is four fsyncs.
+/// commit spared is time the first launch does not wait, even in the
+/// write-ahead log the cache runs in (`db::write_ahead`), where a commit
+/// is an append to the log.
 ///
 /// # Errors
 /// Returns [`AniError::Cache`] when refinery rejects a migration (typically
