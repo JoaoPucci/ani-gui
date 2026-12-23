@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { detailWarmTargets, planWarm, playPageWarmTargets } from './warm-plan';
+import { detailWarmTargets, planWarm, playPageWarmTargets, stepOnWarmed } from './warm-plan';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 
 describe('planWarm', () => {
@@ -352,5 +352,22 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 				singleVideo: false
 			})
 		).toEqual([12.2]);
+	});
+});
+
+describe('stepOnWarmed', () => {
+	it('goes on to the step on when it is open', () => {
+		expect(stepOnWarmed({ episode: 6, open: true })).toBe(6);
+	});
+
+	it('goes on to nothing when the step on is shut', () => {
+		// Next and auto-play stop there (an episode nobody has, with the
+		// video sources on): no play goes on to it, and a warm of it is a
+		// walk of the sources for nothing.
+		expect(stepOnWarmed({ episode: 6, open: false })).toBeNull();
+	});
+
+	it('goes on to nothing without an answer', () => {
+		expect(stepOnWarmed(undefined)).toBeNull();
 	});
 });
