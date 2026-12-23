@@ -623,6 +623,29 @@ describe('the player across a file that holds two episodes', () => {
 				expect(marked).toEqual([]);
 			});
 
+			it("tells the trackers the file's last episode in a player opened on the session again before the end answered", async () => {
+				const { writes, finished, marked, settle, answer } = await endBeforeSettle({ held: true });
+				try {
+					settle();
+					await writeWindow();
+					// The viewer leaves the player and comes back to the session
+					// while the end's answer is still on its way.
+					if (app) unmount(app);
+					app = mount(PlayPage, { target });
+					await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
+					await writeWindow();
+					expect(writes).toEqual([]);
+				} finally {
+					answer();
+				}
+				await until(() => writes.length > 0, 'the tracker written');
+				await writeWindow();
+				expect(writes.map((w) => w.body)).toEqual([{ kitsu_id: KITSU_ID, progress: 2 }]);
+				expect(finished).toHaveLength(2);
+				expect(finished[1]).toMatchObject({ guess_row: ROW, kitsu_id: KITSU_ID, covers: 2 });
+				expect(marked).toEqual([]);
+			});
+
 			it("records nothing once the player is left while the end's answer is on its way, and the file's last episode once it opens on the session again", async () => {
 				const { writes, finished, marked, settle, answer } = await endBeforeSettle({ held: true });
 				try {

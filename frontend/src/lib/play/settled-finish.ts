@@ -57,6 +57,14 @@ export function noteFileEnd(
 		});
 }
 
+/** Listen for every session's file end to answer, so a record waiting
+ *  on one is tried again; what is answered stops listening.
+ *  Scaffolding: nothing is told yet. */
+export function whenFileEndAnswered(listener: () => void): () => void {
+	void listener;
+	return () => {};
+}
+
 /** What finishing `sessionId`'s file came to; undefined for a session
  *  whose file was not watched to its end. */
 export function fileEndOf(sessionId: string): FileEnd | undefined {

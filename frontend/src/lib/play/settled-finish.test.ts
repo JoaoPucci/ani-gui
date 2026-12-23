@@ -9,6 +9,7 @@ import {
 	noteFileEnd,
 	settledFile,
 	settledRecordOf,
+	whenFileEndAnswered,
 	type FileEnd
 } from './settled-finish';
 import type { FinishedFile } from './finished-file';
@@ -65,16 +66,33 @@ describe('settledRecordOf', () => {
 describe('the file ends kept by session', () => {
 	afterEach(() => __resetFileEndsForTests());
 
-	it('is asking until the end answers, then the episode it recorded, and tells it once', async () => {
+	it('is asking until the end answers, then the episode it recorded, and tells each listener once', async () => {
 		let answer!: (marked: number | null) => void;
-		const told = vi.fn();
-		noteFileEnd('s-1', new Promise((r) => (answer = r)), told);
+		// Players listening, as one left and one opened on the session
+		// again before the end answered are.
+		const left = vi.fn();
+		const reopened = vi.fn();
+		whenFileEndAnswered(left);
+		whenFileEndAnswered(reopened);
+		noteFileEnd('s-1', new Promise((r) => (answer = r)));
 		await answered();
 		expect(fileEndOf('s-1')).toEqual({ state: 'asking' });
-		expect(told).not.toHaveBeenCalled();
+		expect(reopened).not.toHaveBeenCalled();
 		answer(2);
 		await answered();
 		expect(fileEndOf('s-1')).toEqual({ state: 'answered', marked: 2 });
+		expect(left).toHaveBeenCalledOnce();
+		expect(reopened).toHaveBeenCalledOnce();
+	});
+
+	it('tells a listener no more once it stopped listening', async () => {
+		const told = vi.fn();
+		const stop = whenFileEndAnswered(told);
+		noteFileEnd('s-1', Promise.resolve(2));
+		await answered();
+		stop();
+		noteFileEnd('s-2', Promise.resolve(2));
+		await answered();
 		expect(told).toHaveBeenCalledOnce();
 	});
 
@@ -97,14 +115,18 @@ describe('the file ends kept by session', () => {
 		expect(fileEndOf('s-3')).toBeUndefined();
 	});
 
-	it('logs a told callback that throws', async () => {
+	it('logs a listener that throws, and still tells the others', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			noteFileEnd('s-1', Promise.resolve(2), () => {
+			whenFileEndAnswered(() => {
 				throw new Error('boom');
 			});
+			const other = vi.fn();
+			whenFileEndAnswered(other);
+			noteFileEnd('s-1', Promise.resolve(2));
 			await answered();
 			expect(fileEndOf('s-1')).toEqual({ state: 'answered', marked: 2 });
+			expect(other).toHaveBeenCalledOnce();
 			expect(logged).toHaveBeenCalledOnce();
 		} finally {
 			logged.mockRestore();
