@@ -1071,7 +1071,7 @@
 	}
 
 	function toggleCcMenu() {
-		if (!ccMenuOpen) ccRemembered = storedCaption(id, audio);
+		if (!ccMenuOpen) ccRemembered = storedCaption(id, playingAudio);
 		ccMenuOpen = !ccMenuOpen;
 	}
 
@@ -1167,19 +1167,21 @@
 	 *  when it moved the choice, drop the show's running warms and warm
 	 *  again ($lib/play/caption-repick). */
 	function rememberPick(choice: string) {
-		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', audio, choice)) return;
+		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', playingAudio, choice)) return;
 		clearBackgroundForShow(id);
 		captionPicks += 1;
 	}
 
 	/** The captions choice a session of `show` starts by: the one
 	 *  remembered for the audio it plays in ($lib/play/caption-choice),
-	 *  once that is known — the show's own at once, the Settings default
-	 *  once they are in. A dub session's choice is Off until the viewer
-	 *  turns captions on in a dub play of the show. */
+	 *  once that is known — the subtitles at once for an episode that
+	 *  fell back to them, else the show's own at once, else the Settings
+	 *  default once they are in. A dub session's choice is Off until the
+	 *  viewer turns captions on in a dub play of the show. */
 	async function startingCaption(show: string): Promise<string | undefined> {
-		if ((chosenAudio ?? switchedAudio) === undefined) await settingsPress.wait();
-		return storedCaption(show, audio);
+		const known = subbedOf(page.url.searchParams) || (chosenAudio ?? switchedAudio) !== undefined;
+		if (!known) await settingsPress.wait();
+		return storedCaption(show, playingAudio);
 	}
 
 	/** The UI locale, which the subtitle track a session starts on
@@ -6512,6 +6514,7 @@
 	availableEpisodes={downloadLast}
 	thisRange={downloadPlaying.range}
 	thisAudio={downloadPlaying.subbed ? 'sub' : audio}
+	captionIn={(mode) => storedCaption(id, mode)}
 	countPending={downloadCheck.out}
 	countAwaited={downloadCountAwaited}
 	countUnchecked={countUnread({

@@ -55,6 +55,11 @@
 		 *  audio of `args`: the dialog and the downloads panel then name
 		 *  it. */
 		thisAudio?: 'sub' | 'dub' | null;
+		/** The captions choice remembered for the show in an audio
+		 *  (`storedCaption` in `$lib/play/caption-choice.ts`), which a
+		 *  download in the other audio than that of `args` names in place
+		 *  of theirs. */
+		captionIn?: (audio: 'sub' | 'dub') => string | undefined;
 		/** The episodes the dialog may offer are being checked: the page's
 		 *  first check of the show, on the player, which offers its download
 		 *  before that is in, or the check of an audio its late Settings
@@ -109,6 +114,7 @@
 		showThisEpisode = true,
 		thisRange = null,
 		thisAudio = null,
+		captionIn,
 		countPending = false,
 		countAwaited = false,
 		countUnchecked = false,
@@ -407,6 +413,8 @@
 			startDownload({
 				...args,
 				mode: downloadAudio,
+				// Only This episode is in the other audio: `thisAudio`'s.
+				caption: otherAudio && thisAudio && captionIn ? captionIn(thisAudio) : args.caption,
 				otherAudio,
 				single,
 				episode,
