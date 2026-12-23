@@ -1979,7 +1979,8 @@ export function continueWarm(
  *  check one at a time, so that, with the video sources on, it asks
  *  AniList together what each check reads on its own: which media
  *  record the show's MyAnimeList id. Answers once that is kept;
- *  aborting `signal` (the search left) drops it. */
+ *  aborting `signal` (the page left) drops it. The search page sends
+ *  it for its cards, Home for its Continue rows matched by title. */
 export function availabilitySeed(
 	kitsuIds: string[],
 	opts: { signal?: AbortSignal } = {}
