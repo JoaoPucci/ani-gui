@@ -20,7 +20,7 @@ use std::future::Future;
 use crate::error::Result;
 use crate::meta::anilist::{post_graphql_public, ANILIST_API};
 use crate::meta::anilist_gate::{Ask, Purpose};
-use crate::meta::anilist_pages::Page;
+use crate::meta::anilist_pages::{Page, PAGE_CAP};
 
 #[path = "anilist_batch_answers.rs"]
 mod answers;
@@ -227,27 +227,37 @@ pub(crate) async fn resolve_each<T: Clone + Default, P, PF, S, SF>(
             .unwrap_or_else(std::sync::PoisonError::into_inner))(want)
     };
     let mal_keys = first_asked(wants.iter().filter_map(|w| w.mal));
-    let by_mal = answers(Space::Mal, &mal_keys, &mut ask).await;
     // The shows asked by AniList id: those Kitsu maps to AniList alone,
     // and those whose MAL id AniList answered without.
     let mut mal_singles = Singles::new();
     let mut by_id_wanted = Vec::new();
-    for (i, w) in wants.iter().enumerate() {
-        let got = match w.mal {
-            Some(mal) => by_mal.get(mal),
-            None => Got::Absent,
-        };
-        match (got, w.anilist) {
-            (Got::Listing(l), _) => answer(i, Ok(l)),
-            (Got::Failed(e), _) => answer(i, Err(e)),
-            (Got::Single, _) => {
-                mal_singles.add(Settles::Key(Space::Mal, w.mal.unwrap_or_default()), *w, i);
+    // Each MAL page's shows are answered as that page lands: a page that
+    // waits for its turn holds back only its own shows.
+    for chunk in mal_keys.chunks(PAGE_CAP) {
+        let by_mal = answers(Space::Mal, chunk, &mut ask).await;
+        let in_page: HashSet<u32> = chunk.iter().copied().collect();
+        for (i, w) in wants.iter().enumerate() {
+            let Some(mal) = w.mal.filter(|mal| in_page.contains(mal)) else {
+                continue;
+            };
+            match by_mal.get(mal) {
+                Got::Listing(l) => answer(i, Ok(l)),
+                Got::Failed(e) => answer(i, Err(e)),
+                Got::Single => mal_singles.add(Settles::Key(Space::Mal, mal), *w, i),
+                Got::Unread => mal_singles.add(Settles::Show(*w), *w, i),
+                Got::Absent if w.anilist.is_some() => by_id_wanted.push(i),
+                Got::Absent => answer(i, Ok(T::default())),
             }
-            (Got::Unread, _) => mal_singles.add(Settles::Show(*w), *w, i),
-            (Got::Absent, Some(_)) => by_id_wanted.push(i),
-            (Got::Absent, None) => answer(i, Ok(T::default())),
         }
     }
+    for (i, w) in wants.iter().enumerate().filter(|(_, w)| w.mal.is_none()) {
+        match w.anilist {
+            Some(_) => by_id_wanted.push(i),
+            None => answer(i, Ok(T::default())),
+        }
+    }
+    // In the order the shows were asked, whichever page sent them here.
+    by_id_wanted.sort_unstable();
     let id_keys = first_asked(by_id_wanted.iter().filter_map(|i| wants[*i].anilist));
     // The MAL page's single lookups go while the AniList-id page is
     // asked, and the id page's answers are handed out as it comes in:
