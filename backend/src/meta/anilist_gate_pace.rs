@@ -22,18 +22,24 @@ pub(crate) enum Class {
     /// airing seeds a warm writes.
     Background,
     /// A background fill the gate held back, sent again once the pause
-    /// ended (`commands::held_fill`). Ranks after every other request.
+    /// ended (`commands::held_fill`). Ranks after every other request
+    /// but a spare one, which stands back while a retry waits.
     Retry,
     /// Background work that only feeds other work: the grouping read,
     /// which AniList media record a show's MyAnimeList id and which
-    /// Kitsu entries are filed on it, asked by a list's warm and by its
-    /// card checks, and a card check's read of its show's MyAnimeList
-    /// number. It takes spare turns only: it stands back while any
-    /// other request waits, leaves only in a quiet gate, a second after
-    /// the last request, never counts as waiting itself, waits up to
-    /// a window for its turn rather than being turned away, and leaves
-    /// the background fills the reserve of their share — the stills,
-    /// banners and airing seeds the screen shows go first.
+    /// Kitsu entries are filed on it, and the lookup of a show's
+    /// MyAnimeList number, when a list's warm or any background read of
+    /// where a show is filed asks them — a card's check is one; the
+    /// same reads made for the viewer keep their own class. It takes
+    /// spare turns only: it stands back while any other request or a
+    /// held-back fill's retry waits, leaves only in a quiet gate — a
+    /// second after the last request was answered, or left if it is
+    /// still out — never counts as waiting itself, and leaves the
+    /// background fills the reserve of their share, so the stills,
+    /// banners and airing seeds the screen shows go first. The gate
+    /// lets it wait up to a window for its turn rather than turn it
+    /// away; a caller with a budget of its own, as a card's check has,
+    /// still gives up at that budget.
     Spare,
 }
 
@@ -78,8 +84,9 @@ impl Pace {
         match class {
             Class::Interactive => self.interactive_wait,
             Class::Background | Class::Retry => self.background_wait,
-            // Its turn is never long past a window away: waiting it out
-            // costs AniList nothing, a refusal costs the card its read.
+            // Its turn is never long past a window away, and waiting it
+            // out costs AniList nothing. A caller bounded by a budget of
+            // its own stops waiting at that budget.
             Class::Spare => self.window,
         }
     }
@@ -122,7 +129,8 @@ impl Ledger {
     /// request, and late enough that the window ending then holds
     /// fewer requests than the class may send in it. A spare request
     /// waits for a quiet gate besides: [`SPARE_QUIET_GAPS`] gaps after
-    /// the last request, never more than half a window, so its turn
+    /// the last request counted — from its answer once settled
+    /// ([`Ledger::settle`]) — never more than half a window, so its turn
     /// still comes inside its wait.
     pub(crate) fn ready_at(&self, pace: &Pace, class: Class, now: Instant) -> Instant {
         let at = self.ready_at_within(pace, pace.capacity_for(class), now);

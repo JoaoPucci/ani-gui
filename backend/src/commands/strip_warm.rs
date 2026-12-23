@@ -26,7 +26,8 @@
 //! without it; a card's check shares it while it is out. With the switch
 //! off nothing reads it, and the warm does not ask it.
 //!
-//! Every lookup counts as a background fill, as the cards' do, and the
+//! Every lookup counts as a background fill, as the cards' do — the
+//! grouping read takes the spare turns of one — and the
 //! warm caches only what they would: the thumbnail listing under its
 //! row, and AniList's answer for a show's banner — the banner, or that
 //! it has none — where the detail read looks for it when Kitsu has no

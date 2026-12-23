@@ -24,7 +24,8 @@
 //!   saying no requests remain in the window. Until T nothing is sent.
 //!
 //! A caller waits for its turn only within its class's budget
-//! ([`Pace::interactive_wait`], [`Pace::background_wait`]); past it,
+//! ([`Pace::interactive_wait`], [`Pace::background_wait`], a whole
+//! [`Pace::window`] for a spare request); past it,
 //! it gets [`AniError::RateLimited`] with the wait left, and no
 //! request is spent. A 429 that arrives anyway is retried once when
 //! its window ends inside the budget, and is otherwise returned as
@@ -71,9 +72,9 @@ use turn::{sent, Waiting};
 struct Gate {
     pace: Pace,
     ledger: Mutex<Ledger>,
-    /// Requests other than retries waiting for their turn now, and lanes
-    /// holding lookups for one ([`Place`]). While any waits, no retry
-    /// takes a turn.
+    /// Requests other than retries and spare ones waiting for their turn
+    /// now, and lanes holding lookups for one ([`Place`]). While any
+    /// waits, no retry or spare request takes a turn.
     fresh_waiting: AtomicUsize,
     /// Held-back fills waiting for a retry's turn now ([`RetryPlace`]).
     retries_waiting: AtomicUsize,

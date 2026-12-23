@@ -99,7 +99,6 @@ fn parse_page_merging<T>(
     Ok(Page::Whole((once, several)))
 }
 
-/// What one node of a page reads as.
 /// Each key's listing, and the keys several nodes give and `merged`
 /// gives no answer for, in the order the page first gave them.
 fn by_key<T>(
@@ -138,6 +137,7 @@ fn by_key<T>(
     (once, several)
 }
 
+/// What one node of a page reads as.
 enum Node<T> {
     Read(u32, T),
     /// A node naming its show whose listing cannot be read: the show
