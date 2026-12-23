@@ -204,4 +204,32 @@ proptest::proptest! {
             proptest::prop_assert!(at > now);
         }
     }
+
+    /// A spare request takes a turn in a quiet gate only: never sooner
+    /// than four gaps after the last request left, so a request asked
+    /// just after it waits no longer than it would behind any other,
+    /// and a launch's burst of stills and banners never has a spare
+    /// request among it.
+    #[test]
+    fn a_spare_request_leaves_a_quiet_moment_after_the_last_request(
+        gap_ms in 0u64..300,
+        now_ms in 0u64..10_000,
+        mut sends in proptest::collection::vec(0u64..10_000, 1..10),
+    ) {
+        sends.sort_unstable();
+        let pace = small_pace(25, 5, gap_ms);
+        let base = tokio::time::Instant::now();
+        let mut ledger = super::Ledger::default();
+        for &ms in &sends {
+            ledger.record_send(&pace, base + Duration::from_millis(ms));
+        }
+        let last = base + Duration::from_millis(*sends.last().expect("one send"));
+        let now = base + Duration::from_millis(now_ms);
+        let fresh = std::sync::atomic::AtomicUsize::new(0);
+        let at = super::turn::ready_at(&pace, &ledger, &fresh, Class::Spare, now);
+        proptest::prop_assert!(at >= last + pace.min_gap * 4);
+        proptest::prop_assert!(at >= now);
+        let background = super::turn::ready_at(&pace, &ledger, &fresh, Class::Background, now);
+        proptest::prop_assert!(at >= background);
+    }
 }
