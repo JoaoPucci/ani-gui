@@ -130,7 +130,7 @@
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { followSession, noteRecorded } from '$lib/play/guess-session';
 	import { knownNow } from '$lib/play/guess-known';
-	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
+	import { createSettledRecord } from '$lib/play/settled-record';
 	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import {
@@ -164,19 +164,9 @@
 	import { lookPlay } from '$lib/play/dub-look-play';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
-	import {
-		finishFile,
-		finishedFileOf,
-		forgetHeld,
-		type PlayingFile
-	} from '$lib/play/finished-file';
-	import {
-		fileEndOf,
-		noteFileEnd,
-		settledFile,
-		settledRecordOf,
-		whenFileEndAnswered
-	} from '$lib/play/settled-finish';
+	import type { PlayingFile } from '$lib/play/finished-file';
+	import { fileEndOf, noteFileEnd, whenFileEndAnswered } from '$lib/play/settled-finish';
+	import { fileFinished as fileFinishedFlow, recordSettled } from '$lib/play/file-end';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
@@ -487,41 +477,33 @@
 	// again instead, now as the settled session's: the trackers get its
 	// last episode, never the first it started on
 	// ($lib/play/settled-finish).
-	const settledRecord = createSettledRecord((unverified) => {
-		const play = settledPlay({
-			id,
-			show: detail,
-			episode: episodeNum,
-			mode: playingAudio,
-			version: storedChoice(id),
-			caption: storedCaption(id, playingAudio),
-			as: playingAs,
-			guess: fromGuess,
-			unverified
-		});
-		if (!play) return false;
-		const late = settledRecordOf(fileEndOf(sessionId));
-		// The end's answer is on its way: tried again once it is told.
-		if (late === 'wait') return false;
-		if (late === 'play') {
-			void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers });
-			return true;
-		}
-		// Recorded as the show, with its Kitsu id on the card's row, as
-		// the play's record would have been.
-		const file = settledFile(
-			finishedFileOf(
-				playingFile(episodeNum, coversTo, true, unverified || unverifiedOf(page.url.searchParams))
-			),
-			playingAs.recordAs,
-			fromGuess
-		);
-		// The places in the episodes it holds were forgotten as it ended:
-		// one rewound into since is the viewer's.
-		if (file)
-			void finishFile(file, { finished: playFinished, syncTrackers: syncWatchedToTrackers });
-		return true;
-	});
+	// The order is $lib/play/file-end's `recordSettled`; the page hands
+	// it what it has playing as the record is made.
+	const settledRecord = createSettledRecord((unverified) =>
+		recordSettled(
+			unverified,
+			{
+				play: {
+					id,
+					show: detail,
+					episode: episodeNum,
+					mode: playingAudio,
+					version: storedChoice(id),
+					caption: storedCaption(id, playingAudio),
+					as: playingAs,
+					guess: fromGuess
+				},
+				end: fileEndOf(sessionId),
+				file: playingFile(episodeNum, coversTo, true, unverifiedOf(page.url.searchParams))
+			},
+			{
+				record: (play) =>
+					void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers }),
+				finished: playFinished,
+				syncTrackers: syncWatchedToTrackers
+			}
+		)
+	);
 	$effect(() => {
 		const visitOfSession = new AbortController();
 		const session = sessionId;
@@ -2371,10 +2353,14 @@
 	 *  the backend records the last of them, and the trackers are told it
 	 *  as a start's episode is. Nothing for a file of one episode. */
 	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
-		if (covers === null || covers <= episode) return undefined;
-		return () => {
-			const file = finishedFileOf(
-				playingFile(
+		// The order is $lib/play/file-end's; the page hands it what it has
+		// playing as the video ends.
+		return fileFinishedFlow(
+			episode,
+			covers,
+			() => ({
+				sessionId,
+				file: playingFile(
 					episode,
 					covers,
 					// A guess that settled for the session's play writes the
@@ -2384,23 +2370,16 @@
 					// its play wrote none ($lib/play/play-url).
 					unverifiedOf(page.url.searchParams)
 				)
-			);
-			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
-			// Nothing to tell the backend before the show's detail is read;
-			// the places in the episodes the file holds are forgotten still.
-			if (file) {
+			}),
+			{
+				finished: playFinished,
+				syncTrackers: syncWatchedToTrackers,
+				forget: (showId, ep) => clearPosition(showId, ep),
 				// Kept by the session, for a settle that lands after
 				// ($lib/play/settled-finish).
-				noteFileEnd(
-					sessionId,
-					finishFile(file, {
-						finished: playFinished,
-						syncTrackers: syncWatchedToTrackers,
-						forget
-					})
-				);
-			} else forgetHeld(id, episode, covers, forget);
-		};
+				note: noteFileEnd
+			}
+		);
 	}
 
 	/** The file of `episode` to `covers` playing in the session, as
