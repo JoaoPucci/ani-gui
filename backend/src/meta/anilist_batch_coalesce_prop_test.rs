@@ -12,7 +12,8 @@ fn class() -> impl Strategy<Value = Class> {
     prop_oneof![
         Just(Class::Interactive),
         Just(Class::Background),
-        Just(Class::Retry)
+        Just(Class::Retry),
+        Just(Class::Spare)
     ]
 }
 
@@ -22,13 +23,17 @@ fn turn() -> impl Strategy<Value = Option<Duration>> {
 
 proptest! {
     #[test]
-    fn only_a_background_lookup_held_for_a_turn_waits_for_it(class in class(), turn in turn()) {
+    fn only_a_background_or_spare_lookup_held_for_a_turn_waits_for_it(
+        class in class(),
+        turn in turn(),
+    ) {
         let waits = waits_for_turn(class, turn);
-        if class != Class::Background || turn.is_none_or(|t| t.is_zero()) {
+        let fill = matches!(class, Class::Background | Class::Spare);
+        if !fill || turn.is_none_or(|t| t.is_zero()) {
             prop_assert!(!waits, "{class:?} {turn:?}");
         }
-        if class == Class::Background && turn.is_some_and(|t| !t.is_zero()) {
-            prop_assert!(waits, "{turn:?}");
+        if fill && turn.is_some_and(|t| !t.is_zero()) {
+            prop_assert!(waits, "{class:?} {turn:?}");
         }
     }
 
