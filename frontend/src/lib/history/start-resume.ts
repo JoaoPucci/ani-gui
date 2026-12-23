@@ -162,7 +162,8 @@ export interface StartResumeDeps {
 		guess?: boolean,
 		row?: string,
 		/** The show's Sub or Dub the click played in: its own, else the
-		 *  Settings default. */
+		 *  Settings default; only its own when the settings could not be
+		 *  read, and none when it has no audio of its own then. */
 		showAudio?: 'sub' | 'dub'
 	) => Promise<void>;
 	/** Whether the page is on the player of `kitsuId`, on the session

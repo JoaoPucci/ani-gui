@@ -53,8 +53,8 @@ export interface PickSwitchDeps {
 	/** The pick's own stored Sub or Dub, if any. */
 	storedAudio: (showId: string) => AudioMode | undefined;
 	/** The Sub or Dub the session plays in, when it is known: the show's
-	 *  own, the one it was switched in, or the Settings value. Null when
-	 *  the settings could not be read. */
+	 *  own, the one it was switched in, the one it was started in, or the
+	 *  Settings value. Null when none of these is known. */
 	knownAudio: () => AudioMode | null;
 	carryAudio: (showId: string, audio: AudioMode) => void;
 	takeAudio: (showId: string) => void;

@@ -410,8 +410,9 @@
 	let similar = $state<KitsuAnimeRef[] | null>(null);
 	let config = $state<Config | null>(null);
 	// The show's own Sub or Dub, read whenever the page turns to a show
-	// ($lib/play/audio-choice); a show never chosen on plays the
-	// Settings value, which is only the default.
+	// ($lib/play/audio-choice); a show never chosen on plays the audio
+	// the session was switched or started in, else the Settings value,
+	// which is only the default.
 	let chosenAudio = $derived<'sub' | 'dub' | undefined>(storedAudio(id));
 	// The audio a switch to this show carried, kept for the session when
 	// the storage refused it as the show's choice ($lib/play/switch-audio).
@@ -437,7 +438,8 @@
 	let switchBusy = $state(false);
 	/** What plays another episode or fetches this one again, started
 	 *  before the settings are in, on a show with no Sub or Dub of its
-	 *  own: it plays in the Settings default, so it waits for it
+	 *  own and a session not switched or started in a known one: it
+	 *  plays in the Settings default, so it waits for it
 	 *  ($lib/play/settings-press). */
 	const settingsPress = createSettingsPress({
 		busy: () => switchBusy,
@@ -961,8 +963,9 @@
 
 	/** The captions choice a session of `show` starts by: the one
 	 *  remembered for the audio it plays in ($lib/play/caption-choice),
-	 *  once that is known — the show's own at once, the Settings default
-	 *  once they are in. A dub session's choice is Off until the viewer
+	 *  once that is known — the show's own, or the one the session was
+	 *  switched or started in, at once; the Settings default once they
+	 *  are in. A dub session's choice is Off until the viewer
 	 *  turns captions on in a dub play of the show. */
 	async function startingCaption(show: string): Promise<string | undefined> {
 		if (!ownAudio()) await settingsPress.wait();
@@ -3262,8 +3265,9 @@
 		const title = detail.canonical_title;
 		// The settings read has ended by now, unless the show has an audio
 		// of its own (recoverFromStaleStream). One that failed leaves the
-		// config null and the audio Sub, as switchToEpisode plays it: it
-		// must not leave Reload doing nothing.
+		// config null, and the audio Sub unless the session was switched or
+		// started in a known one, as switchToEpisode plays it: it must not
+		// leave Reload doing nothing.
 		const mode = audio;
 		console.info('[play] stale-stream recovery:', reason);
 		try {

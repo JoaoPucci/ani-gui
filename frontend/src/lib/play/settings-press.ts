@@ -50,7 +50,8 @@ export interface SettingsPress {
 	 *  its own busy look and notice. */
 	wait: () => Promise<SettingsWait> | null;
 	/** Run `act` for a press made now: at once when what it needs is
-	 *  known (`known`: the show has its own Sub or Dub) or the settings
+	 *  known (`known`: the show has its own Sub or Dub, or the player's
+	 *  session was switched or started in one) or the settings
 	 *  are in, and once they are otherwise. `late` puts back what the
 	 *  press took, before the press says it gave up. Never rejects. */
 	run: (known: boolean, act: () => unknown, late?: () => void) => Promise<void>;
