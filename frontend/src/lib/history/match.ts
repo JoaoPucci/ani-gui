@@ -250,15 +250,20 @@ async function guessKitsuMatch(
 	//    be asked is not stored: it may be one they refuse, and a stored
 	//    match is read without asking them again. Not awaited: the card
 	//    has its match now, and the write waits its turn on the API lane
-	//    behind the strip's other reads. A failed write is non-fatal.
+	//    behind the strip's other reads. A row whose recorded entry
+	//    Kitsu deleted is the exception: the show page finds that row
+	//    only through this stored match (history_claim.rs `names`), so
+	//    its card waits for the write and a click on it finds its row.
+	//    A failed write is non-fatal.
 	if (match && !check.failed && !opts.signal?.aborted) {
-		kitsuTitleMatchPut(
+		const stored = kitsuTitleMatchPut(
 			preliminary.searchTitle,
 			preliminary.cour,
 			match.id,
 			providerOfShowId(preliminary.allmangaShowId),
 			preliminary.year
 		).catch(() => {});
+		if (preliminary.recordedKitsuId) await stored;
 	}
 
 	return match;
