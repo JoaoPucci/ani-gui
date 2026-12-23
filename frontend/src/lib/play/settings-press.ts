@@ -40,7 +40,8 @@ export type SettingsWait = 'in' | 'late' | 'left';
 
 export interface SettingsPress {
 	/** The page's settings read, once it is asked. Settles once the
-	 *  page has taken the answer, or its failure. */
+	 *  page has taken the answer, or its failure. A wait begun before
+	 *  the page asks waits for it, within the same five seconds. */
 	follow: (read: Promise<unknown>) => void;
 	/** Whether the read has settled, either way. */
 	readonly settled: boolean;
@@ -61,8 +62,10 @@ const LEAVE_SLICE_MS = 100;
 
 export function createSettingsPress(page: SettingsPressPage): SettingsPress {
 	let settled = false;
-	// Before the page asks, a press waits as for a read still out.
-	let read: Promise<true> = new Promise(nothing);
+	// Settles once the read the page asks for has: a wait begun before
+	// the page asks waits for that read, not for one that never comes.
+	let followed: () => void = nothing;
+	const read = new Promise<true>((resolve) => (followed = () => resolve(true)));
 
 	const waited = async (here: () => boolean): Promise<SettingsWait> => {
 		const asked = settingsInTime({ getSettings: () => read })();
@@ -96,7 +99,10 @@ export function createSettingsPress(page: SettingsPressPage): SettingsPress {
 
 	return {
 		follow: (asked) => {
-			read = asked.then(nothing, nothing).then(() => (settled = true));
+			void asked.then(nothing, nothing).then(() => {
+				settled = true;
+				followed();
+			});
 		},
 		get settled() {
 			return settled;
