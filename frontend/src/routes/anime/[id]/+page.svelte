@@ -147,10 +147,10 @@
 		clearBackgroundForOtherVersions,
 		clearBackgroundForShow,
 		clearForShow,
-		fireWarm,
 		getOrFire,
 		makeKey
 	} from '$lib/play/play-cache';
+	import { fireWarm } from '$lib/play/play-cache-warm';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { pageActions } from '$lib/navigation/held';

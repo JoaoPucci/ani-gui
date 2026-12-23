@@ -5,10 +5,10 @@ import {
 	clearBackgroundForOtherVersions,
 	clearBackgroundForShow,
 	clearForShow,
-	fireWarm,
 	getOrFire,
 	makeKey
 } from './play-cache';
+import { fireWarm } from './play-cache-warm';
 import { factsSeen } from '$lib/availability/steps-facts';
 import { sessionAnswer } from '$lib/testing/wire-answers';
 

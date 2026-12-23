@@ -1,8 +1,8 @@
 import type { CreateSessionResponse, PlayProgress, VersionKind } from '$lib/api';
+import type { CacheKey } from './play-cache-key';
 import { resetPrefetchSlotsForTests, withSlot } from './prefetch-slots';
 import { sweepShow } from './play-cache-sweep';
-import { FailedWarms } from './failed-warms';
-import { heardRevision } from '$lib/availability/steps-facts';
+import { forgetWarmFailures } from './failed-warms';
 
 /**
  * In-flight + result cache for `play()` calls. Backs the prefetch
@@ -24,48 +24,7 @@ import { heardRevision } from '$lib/availability/steps-facts';
  * to release entries.
  */
 
-/** Opaque cache key. Constructed via {@link makeKey}. */
-export type CacheKey = string & { readonly __brand: 'PlayCacheKey' };
-
-/**
- * Build a stable, deterministic key from the axes that decide
- * whether two `play()` requests would resolve to the same session.
- * The mode matters because the backend resolves a different embed URL
- * for each — the quality does not, since every play gets the master;
- * the version because each version of a show is
- * its own listing, so a session warmed for one must never answer a
- * request naming another — or naming none. The captions choice because
- * the backend keeps the subtitle tracks a listing past its cap has room
- * for by it, so a session cut for one need not carry the language
- * another names.
- */
-export function makeKey(
-	showId: string,
-	episode: number,
-	mode: string,
-	version?: VersionKind,
-	guessRow?: string,
-	caption?: string,
-	cardRow?: string,
-	place?: number
-): CacheKey {
-	// A guessed card's plays ask whether they landed on that card's own
-	// listing, and a card's play no guess opened whether it keeps the
-	// line's show (`line_kept`): a session fired by any other caller never
-	// answered that for this row. The rows and the captions choice go
-	// before the version, which stays the key's last axis
-	// (clearBackgroundForOtherVersions).
-	const axes: string[] = [showId, String(episode), mode];
-	if (guessRow) axes.push(`guess=${encodeURIComponent(guessRow)}`);
-	if (cardRow) axes.push(`card=${encodeURIComponent(cardRow)}`);
-	if (caption) axes.push(`cc=${encodeURIComponent(caption)}`);
-	// A play asked for a place in a later episode may be answered with
-	// that episode instead ($lib/play/opened-inside): a session fired
-	// for the episode alone never was.
-	if (place !== undefined) axes.push(`place=${place}`);
-	axes.push(version ?? '');
-	return axes.join('|') as CacheKey;
-}
+export { makeKey, type CacheKey } from './play-cache-key';
 
 interface CacheEntry {
 	promise: Promise<CreateSessionResponse>;
@@ -110,9 +69,6 @@ interface CacheEntry {
 }
 
 const cached = new Map<CacheKey, CacheEntry>();
-/** The page warms that failed, held back from a page's redraws
- *  ({@link fireWarm}). */
-const failedWarms = new FailedWarms<CacheKey>();
 
 /**
  * Look up an existing entry for `key` or fire a fresh one. Repeated
@@ -136,7 +92,7 @@ const failedWarms = new FailedWarms<CacheKey>();
  *               replay of the most recent event when this call
  *               attaches mid-flight.
  */
-type FireFn = (
+export type FireFn = (
 	emit: (p: PlayProgress) => void,
 	signal: AbortSignal
 ) => Promise<CreateSessionResponse>;
@@ -224,44 +180,10 @@ export function getOrFire(
 	return entry.promise;
 }
 
-/**
- * A page's background warm of `key`, asked from `stand`, the place the
- * viewer stands on the page that asks it: {@link getOrFire} as a
- * background caller, or nothing when the warm is not walked.
- *
- * A warm that failed is not walked again while it is asked from where
- * it failed: from the same `stand`, with no change in what the sources
- * keep heard since ($lib/availability/steps-facts `heardRevision`,
- * which moves only with the video sources on). A page's warm effect
- * runs again on every redraw of what it reads, and a redraw is not a
- * reason to walk the video sources again: the viewer moving, the page
- * opened again, or the backend saying the sources keep something new,
- * is. The show's sweeps forget its failures with its warms, so a page
- * opened again, or a version or captions choice moved, warms afresh. A
- * warm aborted (swept, or taken over by a click) learned nothing and
- * is not held back; a click is never held back, as it does not come
- * through here. A failure said by the backend in the same breath as a
- * change it made itself (a walk that noted an episode missing) is told
- * apart by nothing here: the change reads as new, and the warm is
- * walked once more, after which that note keeps the sources it named
- * from being asked again.
- */
-export function fireWarm(
-	key: CacheKey,
-	fire: FireFn,
-	stand: string
-): Promise<CreateSessionResponse> | null {
-	const at = () => `${heardRevision()}|${stand}`;
-	if (!cached.has(key) && failedWarms.held(key, at())) return null;
-	const promise = getOrFire(key, fire);
-	const entry = cached.get(key);
-	promise.then(
-		() => failedWarms.forget(key),
-		() => {
-			if (entry && !entry.abortController.signal.aborted) failedWarms.failed(key, at());
-		}
-	);
-	return promise;
+/** The abort signal of the entry for `key`, if one is cached: whether
+ *  a fire's failure was its abort ($lib/play/play-cache-warm). */
+export function entrySignal(key: CacheKey): AbortSignal | undefined {
+	return cached.get(key)?.abortController.signal;
 }
 
 /**
@@ -291,7 +213,7 @@ export function getOrFireNow(key: CacheKey, fire: FireFn): Promise<CreateSession
  */
 export function clearForShow(showId: string): void {
 	sweepShow(cached, showId, () => true);
-	failedWarms.sweep(showId, () => true);
+	forgetWarmFailures(showId);
 }
 
 /**
@@ -302,7 +224,7 @@ export function clearForShow(showId: string): void {
 export function clearBackgroundForShow(showId: string): void {
 	sweepShow(cached, showId, (_key, entry) => entry.createdInBackground === true);
 	// Every failure held back is a warm's.
-	failedWarms.sweep(showId, () => true);
+	forgetWarmFailures(showId);
 }
 
 /**
@@ -322,7 +244,7 @@ export function clearBackgroundForOtherVersions(
 		showId,
 		(key, entry) => entry.createdInBackground === true && !key.endsWith(chosen)
 	);
-	failedWarms.sweep(showId, (key) => !key.endsWith(chosen));
+	forgetWarmFailures(showId, chosen);
 }
 
 /** Test seam: wipe the whole cache between vitest cases, including
@@ -333,6 +255,6 @@ export function clearBackgroundForOtherVersions(
 export function __resetPlayCacheForTests(): void {
 	for (const entry of cached.values()) entry.abortController.abort();
 	cached.clear();
-	failedWarms.clear();
+	forgetWarmFailures();
 	resetPrefetchSlotsForTests();
 }

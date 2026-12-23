@@ -191,13 +191,8 @@
 		shouldHideControlsInFullscreen,
 		FULLSCREEN_IDLE_HIDE_MS
 	} from '$lib/play/fullscreen-idle';
-	import {
-		clearBackgroundForShow,
-		clearForShow,
-		fireWarm,
-		getOrFire,
-		makeKey
-	} from '$lib/play/play-cache';
+	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
+	import { fireWarm } from '$lib/play/play-cache-warm';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';

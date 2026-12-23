@@ -46,3 +46,16 @@ export class FailedWarms<K extends string> {
 		this.#at.clear();
 	}
 }
+
+/** The renderer's one memory of the page warms that failed: it lives as
+ *  long as the session, beside the play cache. */
+export const failedWarms = new FailedWarms<string>();
+
+/** Forget the warm failures of `showId`, or every one with no show
+ *  named; with `chosen`, the version suffix of a key (`|<version>`, the
+ *  key's last axis), only those of the versions other than it. For the
+ *  play cache's sweeps. */
+export function forgetWarmFailures(showId?: string, chosen?: string): void {
+	if (showId === undefined) return failedWarms.clear();
+	failedWarms.sweep(showId, (key) => chosen === undefined || !key.endsWith(chosen));
+}
