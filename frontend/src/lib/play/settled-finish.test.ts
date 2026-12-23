@@ -9,8 +9,7 @@ import {
 	noteFileEnd,
 	settledFile,
 	settledRecordOf,
-	whenFileEndAnswered,
-	type FileEnd
+	whenFileEndAnswered
 } from './settled-finish';
 import type { FinishedFile } from './finished-file';
 
@@ -38,28 +37,33 @@ describe('settledRecordOf', () => {
 		expect(settledRecordOf({ state: 'answered', marked: null })).toBe('play');
 	});
 
-	it('is decided by the end alone (property)', () => {
-		const ends: fc.Arbitrary<FileEnd | undefined> = fc.oneof(
-			fc.constant(undefined),
-			fc.constant({ state: 'asking' } as const),
-			fc.record({
-				state: fc.constant('answered' as const),
-				marked: fc.option(fc.integer({ min: 2, max: 2000 }), { nil: null })
+	it('sends the play only where nothing past it was recorded, whatever the sessions and ends noted (property)', async () => {
+		// Ends noted for a few sessions, some answered with an episode,
+		// some with none, some still asked: a session's late record waits
+		// on its own latest end, and the play's first episode is recorded
+		// only where that end recorded nothing past it, or none ended.
+		const note = fc.record({
+			session: fc.constantFrom('s-1', 's-2', 's-3'),
+			marked: fc.option(fc.integer({ min: 2, max: 2000 }), { nil: null }),
+			answered: fc.boolean()
+		});
+		await fc.assert(
+			fc.asyncProperty(fc.array(note, { maxLength: 8 }), async (notes) => {
+				__resetFileEndsForTests();
+				for (const n of notes) {
+					noteFileEnd(n.session, n.answered ? Promise.resolve(n.marked) : new Promise(() => {}));
+				}
+				await answered();
+				for (const session of ['s-1', 's-2', 's-3']) {
+					const latest = notes.filter((n) => n.session === session).at(-1);
+					const record = settledRecordOf(fileEndOf(session));
+					if (!latest) expect(record).toBe('play');
+					else if (!latest.answered) expect(record).toBe('wait');
+					else expect(record).toBe(latest.marked === null ? 'play' : 'finish');
+				}
 			})
 		);
-		fc.assert(
-			fc.property(ends, (end) => {
-				const expected =
-					end === undefined
-						? 'play'
-						: end.state === 'asking'
-							? 'wait'
-							: end.marked === null
-								? 'play'
-								: 'finish';
-				expect(settledRecordOf(end)).toBe(expected);
-			})
-		);
+		__resetFileEndsForTests();
 	});
 });
 
