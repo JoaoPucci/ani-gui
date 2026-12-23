@@ -21,7 +21,9 @@
 #
 # Hardcoded English in the frontend is not checked here: the
 # `no-hardcoded-strings` ESLint rule
-# (frontend/tools/eslint-rules/no-hardcoded-strings.js) holds that.
+# (frontend/tools/eslint-rules/no-hardcoded-strings.js) holds that,
+# with tests/arch/frontend_i18n.sh as a grep for sentence-like
+# template text.
 #
 # Most of the actual checking lives inside the Rust unit tests in
 # error.rs and i18n.rs (every_variant_has_a_stable_key,
