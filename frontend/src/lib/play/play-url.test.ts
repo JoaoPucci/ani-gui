@@ -7,6 +7,7 @@ import {
 	landedOn,
 	onPlayer,
 	servedCopyOf,
+	startedAudioOf,
 	subbedOf
 } from './play-url';
 import { coversOf, splitOf } from './play-url-covers';
@@ -291,6 +292,43 @@ describe('onPlayer', () => {
 					e === null && landedOn(url, '/play/42', 's-1')
 				);
 			})
+		);
+	});
+});
+
+describe('the show audio a play was started in', () => {
+	const paramsOf = (q: string) => new URLSearchParams(q.replace(/^\?/, ''));
+
+	it('is read back as written, beside the subtitles taken for an episode with no dub (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom('sub' as const, 'dub' as const),
+				fc.boolean(),
+				(audio, subbed) => {
+					const params = paramsOf(
+						buildPlayQuery(baseSession(), 3, undefined, { subbed, showAudio: audio })
+					);
+					expect(startedAudioOf(params)).toBe(audio);
+					expect(subbedOf(params)).toBe(subbed);
+				}
+			)
+		);
+	});
+
+	it('is not said when what started the play did not know it', () => {
+		const q = buildPlayQuery(baseSession(), 3, undefined, { subbed: true });
+		expect(q).not.toContain('show_audio');
+		expect(startedAudioOf(paramsOf(q))).toBeUndefined();
+	});
+
+	it('reads nothing but Sub or Dub as an audio (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.string().filter((v) => v !== 'sub' && v !== 'dub'),
+				(v) => {
+					expect(startedAudioOf(new URLSearchParams({ show_audio: v }))).toBeUndefined();
+				}
+			)
 		);
 	});
 });

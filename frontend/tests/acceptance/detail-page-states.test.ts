@@ -1711,6 +1711,32 @@ describe('a show page, an episode with no dub', () => {
 		);
 	});
 
+	it("tells the player the show's audio beside the subtitles taken for the episode", async () => {
+		// The player keeps the show's audio for the session even when its
+		// own read of the Settings fails.
+		launchWithSources();
+		useBackend(() => offer(true), { dubWithout: [3] });
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(3)).not.toBeNull(), { timeout: 5000 });
+		tile(3)!.click();
+		await vi.waitFor(() => expect(dialog()?.textContent).toContain(m.play_dub_none_headline()), {
+			timeout: 5000
+		});
+		Array.from(dialog()!.querySelectorAll('button'))
+			.find((b) => b.textContent?.trim() === m.play_dub_none_watch_subbed())!
+			.click();
+		const href = await vi.waitFor(() => {
+			const to = vi
+				.mocked(goto)
+				.mock.calls.map(([t]) => String(t))
+				.find((t) => t.includes('audio=sub'));
+			expect(to).toBeDefined();
+			return new URL(to!, 'http://x');
+		});
+		expect(href.searchParams.get('show_audio')).toBe('dub');
+	});
+
 	it('is the failure it was with the sources off', async () => {
 		useBackend(
 			() =>

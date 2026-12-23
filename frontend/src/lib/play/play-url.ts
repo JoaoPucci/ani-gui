@@ -7,6 +7,7 @@
  * (`landedOn`, `onPlayer`), which a play's watch is recorded on.
  */
 import type { CreateSessionResponse } from '$lib/api';
+import type { AudioMode } from './audio-choice';
 import { isPoint } from './play-url-covers';
 
 /** Whether `url` is the player at `path` on the session `sessionId`:
@@ -40,7 +41,7 @@ export function buildPlayQuery(
 	session: CreateSessionResponse,
 	episode: number,
 	chosen?: string | null,
-	opts: { subbed?: boolean } = {}
+	opts: { subbed?: boolean; showAudio?: AudioMode } = {}
 ): string {
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
@@ -88,6 +89,13 @@ export function dubCheckOf(params: URLSearchParams): boolean {
  *  audio (`audio=sub` in the play's query). */
 export function subbedOf(params: URLSearchParams): boolean {
 	return params.get('audio') === 'sub';
+}
+
+/** The show's Sub or Dub the play was started in (`show_audio=` in the
+ *  play's query), when what started it knew it. */
+export function startedAudioOf(params: URLSearchParams): AudioMode | undefined {
+	void params;
+	return undefined;
 }
 
 /** The copy the play's session was served in (`copy=` in the play's

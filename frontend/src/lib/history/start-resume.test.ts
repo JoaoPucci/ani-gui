@@ -298,7 +298,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			6,
 			true,
 			'h1',
-			false
+			false,
+			'sub'
 		);
 	});
 
@@ -374,7 +375,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			6,
 			true,
 			'h-card',
-			false
+			false,
+			'sub'
 		);
 		// The cap is the shown row's, as its progress is.
 		expect(h.counts).toEqual([['h-played', 12]]);
@@ -398,7 +400,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			6,
 			false,
 			'h1',
-			false
+			false,
+			'sub'
 		);
 	});
 });
@@ -459,6 +462,29 @@ describe("makeStartResume — the episode is the backend's", () => {
 		// The player is told the episode plays with subtitles in place of
 		// the show's audio.
 		expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(true);
+	});
+
+	it("tells the player the show's audio the click played in, the subtitles taken for an episode with no dub aside", async () => {
+		// The player keeps that audio for the session, whatever its own
+		// read of the Settings says, or when it fails.
+		for (const [settings, own, subbed, expected] of [
+			['dub', undefined, undefined, 'dub'],
+			['sub', undefined, undefined, 'sub'],
+			['sub', 'dub', undefined, 'dub'],
+			['dub', undefined, 'sub', 'dub'],
+			['dub', 'sub', 'sub', 'sub']
+		] as const) {
+			const h = makeHarness({
+				getPlayableCount: () => 12,
+				getSettings: async () => ({ mode: settings }),
+				modeFor: (_id, fallback) => own ?? fallback
+			});
+			const start = makeStartResume(h.deps);
+			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, subbed);
+			const call = vi.mocked(h.deps.navigateToSession).mock.calls[0];
+			expect(call?.[5]).toBe(subbed === 'sub');
+			expect(call?.[6]).toBe(expected);
+		}
 	});
 
 	it("keeps nothing for the card from a click asked in another audio than the card's", async () => {
@@ -695,7 +721,8 @@ describe('makeStartResume — an episode left part-way', () => {
 			5,
 			false,
 			'h1',
-			false
+			false,
+			'sub'
 		);
 	});
 
@@ -754,7 +781,8 @@ describe('makeStartResume — the episode is marked started before its watch is 
 			6,
 			true,
 			'h1',
-			false
+			false,
+			'sub'
 		);
 	});
 });
@@ -890,7 +918,8 @@ describe('makeStartResume (the row as it reads now)', () => {
 			12.5,
 			false,
 			'h1',
-			false
+			false,
+			'sub'
 		);
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false);
 	});

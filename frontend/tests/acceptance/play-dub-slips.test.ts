@@ -328,6 +328,29 @@ describe('the player, an episode with no dub, with the video sources on', () => 
 		await vi.waitFor(() => expect(slip()).toBeNull());
 	});
 
+	it("tells the next episode's player the show's audio, beside the subtitles it plays with", async () => {
+		// The player keeps the show's audio for the session even when its
+		// own read of the Settings fails.
+		launchedWith(true);
+		const played = backend({ noDub: [2] });
+		const video = await openEpisodeOne();
+
+		await playToEnd(video);
+		await vi.waitFor(() => expect(played).toContainEqual({ episode: '2', mode: 'sub' }), {
+			timeout: 8000
+		});
+		const href = await vi.waitFor(() => {
+			const to = vi
+				.mocked(goto)
+				.mock.calls.map(([t]) => String(t))
+				.find((t) => t.includes('episode=2'));
+			expect(to).toBeDefined();
+			return new URL(to!, 'http://x');
+		});
+		expect(href.searchParams.get('audio')).toBe('sub');
+		expect(href.searchParams.get('show_audio')).toBe('dub');
+	});
+
 	it('shows nothing while in fullscreen, and the slip once fullscreen ends', async () => {
 		launchedWith(true);
 		const played = backend({ noDub: [2] });

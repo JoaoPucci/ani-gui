@@ -2010,6 +2010,31 @@ describe('switching to the pick', () => {
 			expect(storedAudio(RIGHT)).toBeUndefined();
 		});
 
+		it('switches in the audio the session was started in when they cannot be read, and the pick keeps it for its session', async () => {
+			server.use(
+				http.get(`${API_BASE}/api/settings`, () =>
+					errorAnswer(500, { kind: 'io', key: 'error.io' })
+				)
+			);
+			await openPlayer({ guess: '1', row: CARD, show_audio: 'dub' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('mode')).toBe('dub');
+			vi.mocked(goto).mockImplementationOnce(async () => {});
+			pickPlay()!.dispatch(
+				'done',
+				JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+			);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+			const href = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+			expect(href.searchParams.get('show_audio')).toBe('dub');
+			// Nothing is claimed for the pick: the session keeps the audio.
+			expect(storedAudio(RIGHT)).toBeUndefined();
+		});
+
 		it('switches at once in the audio the show watched has of its own, which the pick takes', async () => {
 			rememberAudio(GUESS, 'dub');
 			await switchNow();

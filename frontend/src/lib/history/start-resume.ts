@@ -190,7 +190,10 @@ export interface StartResumeDeps {
 		guess?: boolean,
 		row?: string,
 		/** Asked with subtitles in place of the show's audio. */
-		subbed?: boolean
+		subbed?: boolean,
+		/** The show's Sub or Dub the click played in: its own, else the
+		 *  Settings default. */
+		showAudio?: 'sub' | 'dub'
 	) => Promise<void>;
 	/** Whether the page is on the player of `kitsuId`, on the session
 	 *  `sessionId`: where {@link navigateToSession} lands, unless a later
