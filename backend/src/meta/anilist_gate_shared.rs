@@ -44,7 +44,16 @@ impl SharedForTests {
 }
 
 impl Drop for SharedForTests {
+    /// Takes its own gate out of the map, and only its own: a later test
+    /// whose mock server reused the port may have put its gate there
+    /// since.
     fn drop(&mut self) {
-        shared().remove(&self.0);
+        let mut gates = shared();
+        if gates
+            .get(&self.0)
+            .is_some_and(|gate| Arc::ptr_eq(gate, &self.1))
+        {
+            gates.remove(&self.0);
+        }
     }
 }
