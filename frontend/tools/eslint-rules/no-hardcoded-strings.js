@@ -41,9 +41,12 @@
  *     handlers (`onclick={() => confirm('…')}`) and component props
  *     (`<ErrorOverlay body={'…'} />`)
  *   - files eslint.config.js does not hand it: it runs on `.svelte`,
- *     `.svelte.ts` and `.svelte.js` files and on every `.ts` module
- *     under src/ except tests, so plain `.js` modules and anything
- *     outside src/ go unchecked
+ *     `.svelte.ts` and `.svelte.js` files anywhere in frontend/ and on
+ *     every `.ts` module under src/ except `*.test.ts` and `*.spec.ts`,
+ *     so plain `.js` modules and plain `.ts` modules outside src/ go
+ *     unchecked
+ * And 2 misses an attribute value that mixes text with an expression
+ * (`title="Episode {n}"`): it reads only a value that is one literal.
  * Copy in those places is caught by review, not by this rule. It also
  * over-reports in two known spots, both cheap to silence: a `style:`
  * directive's value, and an Error message built without `new`.

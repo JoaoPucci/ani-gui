@@ -4,8 +4,9 @@
 // The message-source sweep pins the localized copy, and this pins the
 // delivery: the About section once carried a "Built atop" row whose
 // link target was hardcoded markup, not a message — a shape the copy
-// sweep cannot see, and one the lint allowlists (attributes are
-// exempt from the no-hardcoded-strings rule). Only the mounted route
+// sweep cannot see, and one the lint passes (the no-hardcoded-strings
+// rule reads only user-facing attributes such as `title` and
+// `aria-label`, never `href`). Only the mounted route
 // shows what a user actually meets.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
