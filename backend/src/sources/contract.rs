@@ -494,6 +494,24 @@ pub trait Source: Send + Sync {
         KeptPlayable::default()
     }
 
+    /// The page each server row the source's list names for `show`'s
+    /// whole episode `episode` in `audio` embeds, in the source's order:
+    /// what a check reads to see whose pages the source's yes stands on
+    /// ([`crate::offer::embeds`]). Read from what it kept, and, with
+    /// its site open to `cx`, asked of the site when nothing is kept.
+    /// `None` when neither says; a source with no list of its own names
+    /// none, which is the default.
+    async fn embeds(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<Vec<String>> {
+        let _ = (cx, show, audio, episode);
+        None
+    }
+
     /// Whether the source holds the show in `audio` at all: the
     /// question a card on a list of shows is checked with.
     ///

@@ -68,13 +68,16 @@ use guess::{by_row, guessable_elsewhere};
 
 #[path = "memory_play_kept.rs"]
 mod kept;
+
+#[path = "memory_play_embeds.rs"]
+mod embeds;
 use crate::app::AppState;
 #[cfg(test)]
 use crate::commands::play_native_versions::VersionKind;
 use crate::sources::contract::ListedRow;
 use crate::sources::listing::Memory;
 use crate::sources::registry::memory::Readers;
-use crate::sources::{Audio, EpisodeAsk, KeptPlayable, Served, ShowQuery};
+use crate::sources::{Audio, Cx, EpisodeAsk, KeptPlayable, Served, ShowQuery};
 
 /// How many streams served from memory are kept to measure: the play
 /// measures the stream it was just served.
@@ -136,6 +139,16 @@ impl Memory for Remembered {
 
     fn first(&self, show: &ShowQuery, ask: &EpisodeAsk) -> bool {
         asked_first(show, ask)
+    }
+
+    async fn embeds(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<Vec<String>> {
+        self.embedded(cx, show, audio, episode).await
     }
 
     async fn measure(&self, served: &Served) -> Option<Option<f64>> {

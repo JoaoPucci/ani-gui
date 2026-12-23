@@ -120,6 +120,7 @@ async fn heard(
 ) -> (Verdict, Vec<(SourceId, Said)>) {
     let mut said = Vec::new();
     let mut heard = Vec::new();
+    let mut denied = Denied::default();
     for seat in seated
         .iter()
         .filter(|seat| seat.source.descriptor().addressing.addresses(show))
@@ -137,12 +138,54 @@ async fn heard(
         let one = Said::of(&answer, usable);
         heard.push((seat.source.descriptor().id, one));
         let one = crate::offer::noted::told(pool, seat, show, audio, one).await;
+        let one = denied.told(pool, &cx, seat, (show, audio), one).await;
         said.push(one);
         if one == Said::Yes {
             break;
         }
     }
     (verdict(&said), heard)
+}
+
+/// The sources asked by number a check heard say no, as it heard them
+/// in their order, and whether every one it asked did.
+#[derive(Default)]
+pub(crate) struct Denied {
+    asked: usize,
+    said_no: Vec<crate::sources::SourceId>,
+}
+
+impl Denied {
+    /// What `seat` said, `said`, as the check reads it: a source asked
+    /// by number is counted, and one with a list of its own is read
+    /// against what those before it said ([`crate::offer::embeds::told`]).
+    pub(crate) async fn told(
+        &mut self,
+        pool: &SqlitePool,
+        cx: &Cx,
+        seat: &Seated,
+        asked: (&ShowQuery, Audio),
+        said: Said,
+    ) -> Said {
+        use crate::sources::Addressing;
+        match seat.source.descriptor().addressing {
+            Addressing::ByTrackerNumber => {
+                self.asked += 1;
+                if said == Said::No {
+                    self.said_no.push(seat.source.descriptor().id);
+                }
+                said
+            }
+            Addressing::ByOwnListing => {
+                let every = if self.said_no.len() == self.asked {
+                    self.said_no.as_slice()
+                } else {
+                    &[]
+                };
+                crate::offer::embeds::told(pool, cx, seat, asked, said, every).await
+            }
+        }
+    }
 }
 
 /// What Diagnostics counts of `said`.
@@ -162,3 +205,7 @@ mod tests;
 #[cfg(test)]
 #[path = "card_noted_test.rs"]
 mod noted_tests;
+
+#[cfg(test)]
+#[path = "card_embeds_test.rs"]
+mod embeds_tests;

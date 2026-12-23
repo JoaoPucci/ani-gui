@@ -9,12 +9,12 @@
 //! per Kitsu entry:
 //!
 //! - **the listing**: each copy's key, label and title, the episode
-//!   each row of its listing is, each extra's label and row, its
-//!   numbering shift, and the count past which its listing was left
-//!   unread, if it was; the number an earlier version gave a recap; and
-//!   how the numbered copy's numbered address counts past an extra
-//!   listed mid-season, on each host and in each audio a row showed it
-//!   for; and when the listing was heard
+//!   each row of its listing is and hianime's id of it, each extra's
+//!   label and row, its numbering shift, and the count past which its
+//!   listing was left unread, if it was; the number an earlier version
+//!   gave a recap; and how the numbered copy's numbered address counts
+//!   past an extra listed mid-season, on each host and in each audio a
+//!   row showed it for; and when the listing was heard
 //!   ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
 //!   episode of one copy, with the row the episode sits in. They are
@@ -22,10 +22,12 @@
 //!   row that episode ([`current_episode`]); a guessed address reads
 //!   them by their row alone.
 //!
-//! **Learned for nothing.** Only reads hianime already makes write it:
+//! **Learned from reads hianime makes.** Only those write it:
 //! the check's listing and the rows it samples for an audio, and a
 //! play's listing and the rows of the episode it plays
-//! ([`learn`], handed them by the walk's own sink). Writing it takes a
+//! ([`learn`], handed them by the walk's own sink). The one read made
+//! for it is a check's ask of a first episode's rows a listing was kept
+//! without ([`learn_episode`], [`crate::offer::embeds`]). Writing it takes a
 //! [`SourcesOn`]: nothing on the released path has one, so with the
 //! rollout switch off nothing is kept.
 //!
@@ -153,6 +155,32 @@ pub fn learn(
         listing.taught(&key, &label, &episode);
         put(pool, &at, &episode);
     }
+    put(pool, &listing_key(kitsu_id), &listing);
+}
+
+/// Keep `episode`, the rows an ask of copy `key`'s episode `label` of
+/// the Kitsu entry `kitsu_id` read on its own, while the listing kept
+/// still gives that episode the row they were read for
+/// ([`Listing::takes_rows`]), and teach what they teach. Nothing is
+/// kept without a listing kept, nor for rows that list nothing.
+pub fn learn_episode(
+    pool: &SqlitePool,
+    _on: SourcesOn,
+    kitsu_id: &str,
+    (key, label): (&str, &str),
+    episode: &Episode,
+) {
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(mut listing) = listing(pool, kitsu_id) else {
+        return;
+    };
+    if !listing.takes_rows(false, key, label, episode) {
+        return;
+    }
+    listing.taught(key, label, episode);
+    put(pool, &rows_key(kitsu_id, key, label), episode);
     put(pool, &listing_key(kitsu_id), &listing);
 }
 

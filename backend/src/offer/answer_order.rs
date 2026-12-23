@@ -15,13 +15,15 @@ impl Reading<'_> {
     /// allow it.
     pub(super) async fn asked(&self, seated: &[Seated]) -> Vec<SourceView> {
         let mut views: Vec<SourceView> = Vec::new();
-        for seat in seated.iter().filter(|seat| self.addresses(seat)) {
+        let addressed: Vec<&Seated> = seated.iter().filter(|seat| self.addresses(seat)).collect();
+        for seat in &addressed {
             let view = match seat.source.descriptor().addressing {
                 Addressing::ByTrackerNumber => self.by_number(seat, &views).await,
                 Addressing::ByOwnListing => self.by_listing(seat, &views).await,
             };
             views.push(view);
         }
+        self.heed_embeds(&addressed, &mut views, true).await;
         views
     }
 
