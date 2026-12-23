@@ -830,3 +830,76 @@ fn the_cache_writes_ahead_and_syncs_at_checkpoints() {
         assert_eq!(sync, 1, "NORMAL");
     }
 }
+
+/// Make the write-ahead log's shared-memory index impossible to create
+/// beside `db`, as on a mount that cannot map or lock it: a directory
+/// stands where the `-shm` file would go.
+fn index_refused(db: &std::path::Path) {
+    let mut shm = db.as_os_str().to_owned();
+    shm.push("-shm");
+    let shm = std::path::PathBuf::from(shm);
+    let _gone = std::fs::remove_file(&shm);
+    std::fs::create_dir(&shm).expect("a directory where the index would go");
+}
+
+fn journal_mode(pool: &SqlitePool) -> String {
+    pool.get()
+        .unwrap()
+        .pragma_query_value(None, "journal_mode", |r| r.get(0))
+        .unwrap()
+}
+
+/// The log keeps its index in a shared-memory file SQLite maps and
+/// locks. On a file system that cannot, a cache in the log could not
+/// be written, so it could not open and the backend could not start:
+/// there the cache runs in the rollback journal, as it did before the
+/// log.
+#[test]
+fn a_cache_where_the_log_cannot_keep_its_index_opens_in_the_rollback_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.db");
+    index_refused(&path);
+    let pool = open_pool(&path).expect("the cache opens");
+    assert_eq!(journal_mode(&pool), "delete");
+    meta_cache_put(
+        &pool,
+        &crate::commands::kitsu::anime_detail_key("1"),
+        "kept",
+        3600,
+    )
+    .unwrap();
+    assert_eq!(
+        meta_cache_get(&pool, &crate::commands::kitsu::anime_detail_key("1"))
+            .unwrap()
+            .as_deref(),
+        Some("kept")
+    );
+}
+
+/// A cache an earlier launch left in the log, opened where the index
+/// cannot be kept (the same file on another mount), opens in the
+/// rollback journal with its rows.
+#[test]
+fn a_cache_left_in_the_log_opens_where_the_index_cannot_be_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.db");
+    let pool = open_pool(&path).expect("a fresh cache opens");
+    assert_eq!(journal_mode(&pool), "wal");
+    meta_cache_put(
+        &pool,
+        &crate::commands::kitsu::anime_detail_key("1"),
+        "kept",
+        3600,
+    )
+    .unwrap();
+    drop(pool);
+    index_refused(&path);
+    let pool = open_pool(&path).expect("the cache opens again");
+    assert_eq!(journal_mode(&pool), "delete");
+    assert_eq!(
+        meta_cache_get(&pool, &crate::commands::kitsu::anime_detail_key("1"))
+            .unwrap()
+            .as_deref(),
+        Some("kept")
+    );
+}
