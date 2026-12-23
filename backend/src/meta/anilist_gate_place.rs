@@ -39,9 +39,9 @@ pub(crate) fn within(wait: Duration, budget: Duration) -> Option<Duration> {
     (wait <= budget).then_some(wait)
 }
 
-/// Counts, while it lives, as a request other than a retry waiting for
-/// its turn at a gate: no retry takes a turn ahead of the lookups a
-/// lane holds for one.
+/// Counts, while it lives, as a request other than a retry or a spare
+/// one waiting for its turn at a gate: no retry or spare request takes a
+/// turn ahead of the lookups a lane holds for one.
 pub(crate) struct Place(Arc<Gate>);
 
 /// A place at `url`'s gate.

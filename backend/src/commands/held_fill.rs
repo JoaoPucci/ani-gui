@@ -19,7 +19,8 @@
 //! - **Behind the user.** Retries run one at a time, in a class of
 //!   their own ([`crate::meta::anilist_gate::Class::Retry`]): none takes
 //!   a turn while any other request but a spare one waits for one — a
-//!   spare request stands back while a retry waits — and only while the
+//!   spare request leaves a retry that ranks to go its room, from then
+//!   until its run ends — and only while the
 //!   window holds fewer than
 //!   [`crate::meta::anilist_gate::Pace::retry_capacity`] requests — half
 //!   the background share — so they never touch the reserve held for

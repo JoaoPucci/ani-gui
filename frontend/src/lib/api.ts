@@ -1961,7 +1961,9 @@ export function availabilityOtherAudio(
 /** Hands the backend a Continue strip's recorded Kitsu ids, in strip
  *  order, so it fills every card's stills and banner from AniList at
  *  once instead of card by card as each row becomes ready. Answers
- *  once the warm is done; aborting `signal` (Home left) drops it. */
+ *  once the stills and banners are in; aborting `signal` (Home left)
+ *  drops them, but not the shows' grouping reads, which the backend
+ *  has already handed on with the video sources on. */
 export function continueWarm(
 	kitsuIds: string[],
 	opts: { signal?: AbortSignal } = {}

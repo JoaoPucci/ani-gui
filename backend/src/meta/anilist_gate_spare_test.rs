@@ -1,7 +1,9 @@
 //! The grouping read's class ([`Class::Spare`]) takes the gate's spare
-//! turns: it stands back while any other request waits, it waits out a
-//! whole window for its turn rather than being turned away, and it never
-//! counts as waiting itself, so nothing stands back for it.
+//! turns: it stands back while any other request waits, it leaves a
+//! waiting retry its room, the gate lets it wait a whole window for its
+//! turn rather than turn it away (a caller's own budget still ends its
+//! wait), and it never counts as waiting itself, so nothing stands back
+//! for it.
 //!
 //! A cold Home with the video sources on used to spend AniList's
 //! background share on the grouping read in its first seconds, and the

@@ -23,7 +23,8 @@ pub(crate) enum Class {
     Background,
     /// A background fill the gate held back, sent again once the pause
     /// ended (`commands::held_fill`). Ranks after every other request
-    /// but a spare one, which stands back while a retry waits.
+    /// but a spare one, which never takes the last turn a waiting retry
+    /// has.
     Retry,
     /// Background work that only feeds other work: the grouping read,
     /// which AniList media record a show's MyAnimeList id and which
@@ -31,8 +32,9 @@ pub(crate) enum Class {
     /// MyAnimeList number, when a list's warm or any background read of
     /// where a show is filed asks them — a card's check is one; the
     /// same reads made for the viewer keep their own class. It takes
-    /// spare turns only: it stands back while any other request or a
-    /// held-back fill's retry waits, leaves only in a quiet gate — a
+    /// spare turns only: it stands back while any other request waits,
+    /// leaves the room a waiting retry of a held-back fill needs, leaves
+    /// only in a quiet gate — a
     /// second after the last request was answered, or left if it is
     /// still out — never counts as waiting itself, and leaves the
     /// background fills the reserve of their share, so the stills,
