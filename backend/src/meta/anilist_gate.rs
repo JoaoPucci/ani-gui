@@ -147,8 +147,11 @@ impl Gate {
                     sent(&self.pace, ask, class, &ledger, now, waited, behind_retry);
                     return Ok(now);
                 }
+                // Against the ledger's own turn, not `at`: a spare request
+                // standing back for another is not behind a retry.
                 if class != Class::Retry
-                    && ledger.ready_at_without_retries(&self.pace, class, now) < at
+                    && ledger.ready_at_without_retries(&self.pace, class, now)
+                        < ledger.ready_at(&self.pace, class, now)
                 {
                     behind_retry = true;
                 }
