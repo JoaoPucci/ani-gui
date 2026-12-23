@@ -18,9 +18,11 @@ mod embedded {
 /// The pending migrations run grouped: in one transaction with their
 /// history rows, so they land together or not at all, and a fresh
 /// cache costs one commit for all of them rather than two for each.
-/// A rollback-journal commit is four fsyncs, and the backend makes a
-/// fresh cache before its handshake, so on a slow or busy disk every
-/// commit spared is time the first launch does not wait.
+/// The backend makes a fresh cache before its handshake, so every
+/// commit spared is time the first launch does not wait: in the
+/// write-ahead log the cache runs in (`db::write_ahead`) a commit is an
+/// append to the log, and in the rollback journal of a file system that
+/// cannot keep the log it is four fsyncs.
 ///
 /// # Errors
 /// Returns [`AniError::Cache`] when refinery rejects a migration (typically

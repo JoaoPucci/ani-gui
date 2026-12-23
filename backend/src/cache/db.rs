@@ -98,7 +98,7 @@ fn open_then<T>(
     path: &Path,
     then: impl FnOnce(&mut rusqlite::Connection) -> T,
 ) -> Result<(SqlitePool, T)> {
-    let manager = SqliteConnectionManager::file(path);
+    let manager = SqliteConnectionManager::file(path).with_init(write_ahead);
     let pool = builder()
         .max_size(4)
         .build(manager)
@@ -115,6 +115,28 @@ fn open_then<T>(
     let out = then(&mut conn);
     drop(conn);
     Ok((pool, out))
+}
+
+/// Run a file connection in write-ahead-log mode, syncing at
+/// checkpoints rather than at every commit.
+///
+/// In SQLite's default rollback journal a writer locks every reader out
+/// while it holds its write, and each commit waits for the disk to
+/// sync. A launch writes dozens of rows while Home reads dozens more:
+/// on a slow disk each commit took 100-150 ms, the reads queued behind
+/// them, and a read that waited past the busy timeout failed. With the
+/// log, readers never wait on a writer, and a commit is a write to the
+/// log. `synchronous = NORMAL` is safe there: a crash can lose the last
+/// commits, never the file's integrity, and every row in the cache can
+/// be fetched again.
+///
+/// The journal mode is the file's, kept across opens; asking for it on
+/// every connection is a no-op once it is set. A file system that
+/// cannot keep the log's shared-memory index answers the mode it kept,
+/// and the cache runs on in that, as before.
+fn write_ahead(conn: &mut rusqlite::Connection) -> rusqlite::Result<()> {
+    let _kept: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+    conn.execute_batch("PRAGMA synchronous = NORMAL")
 }
 
 /// [`open_pool`] for the app's launch: once the cache is open, and
