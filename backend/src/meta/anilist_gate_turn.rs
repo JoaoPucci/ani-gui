@@ -75,6 +75,27 @@ pub(super) fn ready_at(
     at
 }
 
+/// `at`, the earliest a `class` request may leave by [`ready_at`], held
+/// for a spare request while a held-back fill waits for its retry
+/// (`retries_waiting`) until the window leaves that retry room after it.
+pub(super) fn beside_retries(
+    pace: &Pace,
+    ledger: &Ledger,
+    retries_waiting: &AtomicUsize,
+    class: Class,
+    at: Instant,
+    now: Instant,
+) -> Instant {
+    if class != Class::Spare || retries_waiting.load(Ordering::SeqCst) == 0 {
+        return at;
+    }
+    match pace.retry_capacity().checked_sub(1) {
+        Some(room) if room > 0 => at.max(ledger.ready_at_within(pace, room, now)),
+        // A retry allowed one request a window: none is left beside it.
+        _ => at.max(now + pace.min_gap.max(RETRY_YIELD)),
+    }
+}
+
 /// Whether a `class` request stands back while another waits — and so
 /// is not counted among those waiting, which nothing stands back for.
 pub(crate) fn stands_back(class: Class) -> bool {
@@ -156,4 +177,4 @@ pub(super) fn sent(
 
 /// How long a retry or a spare request stands back, at least, while
 /// another request waits.
-pub(super) const RETRY_YIELD: Duration = Duration::from_millis(50);
+const RETRY_YIELD: Duration = Duration::from_millis(50);

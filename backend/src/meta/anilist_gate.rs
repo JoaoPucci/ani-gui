@@ -46,7 +46,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, LazyLock, Mutex};
 use tokio::time::Instant;
 
@@ -104,14 +104,7 @@ impl Gate {
     /// leaves that retry room after it.
     fn ready_at(&self, ledger: &Ledger, class: Class, now: Instant) -> Instant {
         let at = turn::ready_at(&self.pace, ledger, &self.fresh_waiting, class, now);
-        if class != Class::Spare || self.retries_waiting.load(Ordering::SeqCst) == 0 {
-            return at;
-        }
-        match self.pace.retry_capacity().checked_sub(1) {
-            Some(room) if room > 0 => at.max(ledger.ready_at_within(&self.pace, room, now)),
-            // A retry allowed one request a window: none is left beside it.
-            _ => at.max(now + self.pace.min_gap.max(turn::RETRY_YIELD)),
-        }
+        turn::beside_retries(&self.pace, ledger, &self.retries_waiting, class, at, now)
     }
 
     fn ledger(&self) -> std::sync::MutexGuard<'_, Ledger> {
