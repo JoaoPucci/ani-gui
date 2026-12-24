@@ -209,3 +209,23 @@ async fn a_filing_summed_from_a_part_kitsu_answered_gone_is_not_read() {
 
     assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
 }
+
+/// A show's own filings go with Kitsu's verdict where no kept row of
+/// who is filed names it any more (that row lapses in a day, a filing
+/// in thirty), and only its own: a show whose id begins with the same
+/// digits keeps its filing.
+#[tokio::test]
+async fn kitsus_gone_answer_takes_the_shows_own_filings_alone() {
+    let kitsu = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    let alone = serde_json::to_string(&filing::Kept::Alone).expect("row");
+    for (id, mal) in [("1", 5), ("1", 6), ("12", 5)] {
+        crate::cache::meta_cache_put(&s.cache_pool, &filing::key(id, mal), &alone, 3_600)
+            .expect("kept");
+    }
+
+    answered_gone(&s, "1");
+
+    let filing = crate::cache::families::FOUNDATION_FILING;
+    assert_eq!(keys_under(&s, filing), [format!("{filing}12:m5")]);
+}
