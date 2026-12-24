@@ -46,6 +46,8 @@ export interface ToastItem {
 export interface PushArgs {
 	kind: ToastKind;
 	message: string;
+	/** What the live region announces in its place. Not read yet. */
+	announcement?: string;
 	/** Defaults to 4000ms when omitted. `null` to pin. */
 	duration?: number | null;
 	actionLabel?: string;
@@ -119,7 +121,11 @@ class ToastStore {
 	 *  one is given: the row is kept, so it neither moves nor animates in
 	 *  again. A `silent` update changes what is shown and not what is
 	 *  announced. A toast no longer on the stack is left alone. */
-	update(id: string, message: string, opts: { silent?: boolean; kind?: ToastKind } = {}): void {
+	update(
+		id: string,
+		message: string,
+		opts: { silent?: boolean; kind?: ToastKind; announcement?: string } = {}
+	): void {
 		const changes = (i: ToastItem) => i.message !== message || (opts.kind ?? i.kind) !== i.kind;
 		if (!this.items.some((i) => i.id === id && changes(i))) return;
 		this.items = this.items.map((i) =>

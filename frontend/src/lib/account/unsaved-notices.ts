@@ -21,7 +21,15 @@ const unsaved = new Map<string, { id: string; write: Failed }>();
  *  its notice that it was being tried again, or else in the key's older
  *  such notice, if one is up, or in a new one. Notices the user closed
  *  are forgotten. */
-export function sayUnsaved(key: string, own: string | null, text: string, write: Failed): void {
+export function sayUnsaved(
+	key: string,
+	own: string | null,
+	text: string,
+	write: Failed,
+	/** What a screen reader hears in its place. Not read yet. */
+	spoken: string = text
+): void {
+	void spoken;
 	for (const [k, { id }] of unsaved) if (!toastStore.has(id)) unsaved.delete(k);
 	const older = unsaved.get(key)?.id;
 	const shown = noticeUnsaved(own ?? older ?? null, text);

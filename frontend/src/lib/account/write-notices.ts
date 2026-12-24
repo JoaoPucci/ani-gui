@@ -4,8 +4,9 @@
 // A write whose connection dropped puts up the notice that it is being
 // tried again, which says in place that the write could not be saved
 // once every try dropped, and then stays until the user closes it or a
-// newer save that covers it lands (`unsaved-notices.ts`). Split from `busy-save.ts` so each file stays
-// inside the CRAP gate's per-file bar.
+// newer save that covers it lands (`unsaved-notices.ts`). Split from
+// `busy-save.ts` so each file stays inside the CRAP gate's per-file
+// bar.
 
 import { toastStore } from '$lib/toasts/store.svelte';
 import { noticeRetrying } from './busy-notice';
@@ -34,11 +35,11 @@ export interface WriteNotice {
 	 *  drop, and again at a later one after another notice took its
 	 *  place, and quiet otherwise — and, once the user has closed it, for
 	 *  the rest of the write (a busy wait still shows its own notice). */
-	retrying(text: string): void;
+	retrying(text: string, spoken?: string): void;
 	/** Say, in `text`, that the write could not be saved: in its notice
 	 *  that it was being tried again, where that stands and is still the
 	 *  show's, or else in the show's older such notice, if one is up. */
-	unsaved(text: string): void;
+	unsaved(text: string, spoken?: string): void;
 	/** The attempt sends `body`: what the write is weighed by, failed or
 	 *  landed. */
 	sending(body: SentFields): void;
@@ -72,7 +73,8 @@ export function writeNotice(key: string, declared: readonly WriteField[] = []): 
 	};
 	return {
 		busy: (put) => putUp(put, false),
-		retrying: (text) => {
+		retrying: (text, spoken) => {
+			void spoken;
 			if (retrying && isMine()) return;
 			if (!closed) {
 				putUp(() => noticeRetrying(text), true);
@@ -83,7 +85,8 @@ export function writeNotice(key: string, declared: readonly WriteField[] = []): 
 			if (isMine()) takeDownNotice(key);
 			mine = null;
 		},
-		unsaved: (text) => {
+		unsaved: (text, spoken) => {
+			void spoken;
 			const own = retrying && isMine() ? mine : null;
 			// No longer the show's busy notice: no write takes it down.
 			if (own !== null) notices.delete(key);

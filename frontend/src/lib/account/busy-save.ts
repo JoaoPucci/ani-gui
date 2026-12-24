@@ -28,6 +28,8 @@ import { takeDownNotice, writeNotice } from './write-notices';
 export interface DropWords {
 	retrying: string;
 	failed: string;
+	/** What a screen reader hears in their place. Not read yet. */
+	spoken?: { retrying: string; failed: string };
 }
 
 /** Per tracker and show: the count of writes started, and the newest

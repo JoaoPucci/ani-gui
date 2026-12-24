@@ -29,3 +29,14 @@ export function showNameOf(
 ): ShowName {
 	return { title: show?.canonical_title || title, single: singleOf(show) };
 }
+
+/** About how many characters of a title a notice's sentence carries. */
+export const SHORT_TITLE_MAX = 40;
+
+/** `title` as a notice's sentence carries it: at most `max` characters,
+ *  a longer one cut with a trailing "…". Not written yet: the title as
+ *  it is. */
+export function shortTitle(title: string, max: number = SHORT_TITLE_MAX): string {
+	void max;
+	return title;
+}

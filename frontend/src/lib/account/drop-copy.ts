@@ -9,6 +9,7 @@
 import type { Provider } from './types';
 import { providerName } from './busy-notice';
 import type { ShowName } from './show-name';
+import type { DropWords } from './busy-save';
 import { m } from '$lib/paraglide/messages';
 
 export type { ShowName } from './show-name';
@@ -28,4 +29,13 @@ export function unsavedText(provider: Provider, show: ShowName, episode: number)
 	return show.single
 		? m.account_unreached_failed_single(at)
 		: m.account_unreached_failed({ ...at, episode });
+}
+
+/** The notice's words for the save of `episode` of `show` to
+ *  `provider`. */
+export function dropWords(provider: Provider, show: ShowName, episode: number): DropWords {
+	return {
+		retrying: retryingText(provider, show, episode),
+		failed: unsavedText(provider, show, episode)
+	};
 }

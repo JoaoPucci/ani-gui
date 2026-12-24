@@ -13,7 +13,7 @@ import { reportProgressNotSaved, saveWhenTrackerAllows, UnreachedError } from '.
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
 import { trackerCallFailed } from './tracker-failure';
-import { retryingText, unsavedText } from './drop-copy';
+import { dropWords } from './drop-copy';
 import type { ShowName } from './show-name';
 
 export interface PushWatchedDeps {
@@ -185,10 +185,7 @@ export async function syncWatchedToTrackers(
 						attempt,
 						fields,
 						listed[provider],
-						show && {
-							retrying: retryingText(provider, show, episode),
-							failed: unsavedText(provider, show, episode)
-						}
+						show && dropWords(provider, show, episode)
 					)
 				),
 			// The toast for the viewer — unless the write's own notice says it

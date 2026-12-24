@@ -75,8 +75,10 @@ export function noticeBusy(
 }
 
 /** The notice shown, pinned, while a write whose connection dropped is
- *  tried again, saying `text`. Returns its id. */
-export function noticeRetrying(text: string): string {
+ *  tried again, saying `text`; `spoken` is not read yet. Returns its
+ *  id. */
+export function noticeRetrying(text: string, spoken: string = text): string {
+	void spoken;
 	return toastStore.push({ kind: 'warning', message: text, duration: null });
 }
 
@@ -85,7 +87,8 @@ export function noticeRetrying(text: string): string {
  *  that notice is no longer up, in a new one. It stays until the user
  *  closes it, or a newer save that covers it lands
  *  (`unsaved-notices.ts`). Returns the id of the notice that says it. */
-export function noticeUnsaved(id: string | null, text: string): string {
+export function noticeUnsaved(id: string | null, text: string, spoken: string = text): string {
+	void spoken;
 	if (id !== null && toastStore.has(id)) {
 		toastStore.update(id, text, { kind: 'error' });
 		return id;
