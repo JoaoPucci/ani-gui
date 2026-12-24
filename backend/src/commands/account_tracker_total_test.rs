@@ -381,6 +381,31 @@ async fn anilist_a_replay_behind_the_row_writes_nothing() {
     assert!(anilist_saves(&server).await.is_empty());
 }
 
+// The row states of the shows a reported "Couldn't save your progress"
+// came from, each replayed from its first episode: a completed 13-episode
+// row, and a 12-episode row watching at the episode replayed. Each is a
+// write with nothing to say, answered with nothing, never an error.
+
+#[tokio::test]
+async fn anilist_a_first_episode_replayed_on_a_completed_row_writes_nothing() {
+    let server = anilist_server("13", r#"{"status":"COMPLETED","progress":13}"#).await;
+    assert!(push_to_anilist(&server, episode(1)).await.is_none());
+    assert!(anilist_saves(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn anilist_the_episode_the_row_stands_at_replayed_writes_nothing() {
+    let server = anilist_server("12", r#"{"status":"CURRENT","progress":1}"#).await;
+    assert!(push_to_anilist(&server, episode(1)).await.is_none());
+    assert!(anilist_saves(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn mal_the_episode_the_row_stands_at_replayed_writes_nothing() {
+    let server = mal_server(12, 1, &[], 0).await;
+    assert!(push_to_mal(&server, episode(1)).await.is_none());
+}
+
 // ── what the MAL rewatch change must not move ──────────────────────────
 
 #[tokio::test]
