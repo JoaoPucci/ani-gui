@@ -288,11 +288,14 @@ async fn delete_cached_entry(
     headers: HeaderMap,
     Query(q): Query<ForgetCachedQuery>,
 ) -> Result<StatusCode, AniError> {
-    state.internal_secret.validate_header(&headers)?;
     let kind = parse_provider(&provider)?;
-    let kitsu_id = crate::kitsu_id::require(&q.kitsu_id)?;
-    account_edit::forget_cached_entry(&state, kind, kitsu_id, &q.user_id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    logged(kind, "forget", async {
+        state.internal_secret.validate_header(&headers)?;
+        let kitsu_id = crate::kitsu_id::require(&q.kitsu_id)?;
+        account_edit::forget_cached_entry(&state, kind, kitsu_id, &q.user_id).await
+    })
+    .await
+    .map(|()| StatusCode::NO_CONTENT)
 }
 
 async fn post_exchange_code(
