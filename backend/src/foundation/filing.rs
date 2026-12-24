@@ -164,6 +164,28 @@ pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str, mal: u32) ->
     (!kept.read_from_part_gone_since(pool, written)).then(|| kept.filing())
 }
 
+/// The moment now, in seconds since 1970-01-01, as the cache stamps
+/// the rows it writes.
+pub(super) fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// Whether Kitsu answered one of `ids` gone at or after `begun`, when
+/// a read that names them began, or the cache cannot say: the read
+/// then predates the answer, and what it found is used but not kept. A
+/// row written after the answer reads as one read after it
+/// ([`crate::commands::kitsu_gone::marked_after`]), which this read
+/// cannot speak for.
+pub(super) fn answered_gone_since<'a>(
+    pool: &crate::cache::SqlitePool,
+    ids: impl IntoIterator<Item = &'a str>,
+    begun: u64,
+) -> bool {
+    crate::commands::kitsu_gone::marked_after(pool, ids, begun.saturating_sub(1))
+}
+
 /// When the row under `key` was written, in seconds since 1970-01-01;
 /// the start of the clock when the cache cannot say, which no mark
 /// precedes.
@@ -189,7 +211,9 @@ pub(super) struct Reading<'a> {
 
 /// Where the episodes of `ours` sit on MyAnimeList entry `mal`: the
 /// kept answer when there is one, and otherwise read and kept. A read
-/// that did not answer is [`Filing::Unread`] and keeps nothing.
+/// that did not answer is [`Filing::Unread`] and keeps nothing, and
+/// one read from a part Kitsu answered gone while it ran is used but
+/// not kept ([`answered_gone_since`]).
 ///
 /// The row is written only here, and only for a caller holding a
 /// [`SourcesOn`]: nothing on the released path can write one.
@@ -204,9 +228,17 @@ pub(super) async fn filing(
         return filing;
     }
     let key = key(&ours.id, mal);
+    let begun = now();
     let Some(kept) = read::read(reading, ours, mal).await else {
         return Filing::Unread;
     };
+    let parts = match &kept {
+        Kept::Shared { parts, .. } => parts.as_slice(),
+        Kept::Alone | Kept::Unexplained => &[],
+    };
+    if answered_gone_since(pool, parts.iter().map(String::as_str), begun) {
+        return kept.filing();
+    }
     if let Ok(body) = serde_json::to_string(&kept) {
         let _ = meta_cache_put(pool, &key, &body, kept.lifetime().as_secs());
     }

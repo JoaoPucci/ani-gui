@@ -107,7 +107,10 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// deleted every such row, so one beside it was kept by a build before
 /// the verdict deleted them. A row written after the mark is read like
 /// any other: Kitsu's mappings listed the part then, beside a mark it
-/// no longer stands by (an entry it restored).
+/// no longer stands by (an entry it restored). A read under way when
+/// Kitsu answered a part it lists gone is used but not kept
+/// ([`super::super::answered_gone_since`]): written after the mark, it
+/// would read as one read after it.
 pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     let pool = &reading.state.cache_pool;
     let key = owners_key(mal);
@@ -134,6 +137,7 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
     {
         return None;
     }
+    let begun = super::super::now();
     // A card check's read counts as the grouping read's own class; the
     // viewer's stays the viewer's.
     let (owners, complete) = crate::meta::anilist_gate::as_spare(
@@ -153,6 +157,10 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
         owners: owners.iter().map(kitsu_show_of).collect(),
         complete,
     };
+    let parts = read.owners.iter().map(|k| k.id.as_str());
+    if super::super::answered_gone_since(pool, parts, begun) {
+        return Some(read);
+    }
     if let Ok(body) = serde_json::to_string(&read) {
         let secs = owners_kept_secs(&read.owners, read.complete);
         let _ = crate::cache::meta_cache_put(pool, &owners_key(mal), &body, secs);
