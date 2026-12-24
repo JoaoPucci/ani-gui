@@ -27,6 +27,15 @@ const { updateProgress, byProvider } = vi.hoisted(() => ({
 }));
 vi.mock('./api', () => ({
 	updateProgress,
+	// What a refused bearer is an instance of (`renewal-failure.ts`).
+	AccountApiError: class AccountApiError extends Error {
+		constructor(
+			public readonly status: number,
+			public readonly detail: string
+		) {
+			super(`account api ${status}`);
+		}
+	},
 	refreshTokens: vi.fn<typeof AccountApi.refreshTokens>(),
 	persistAccount: vi.fn<typeof AccountApi.persistAccount>(async () => ({ ok: true }))
 }));
@@ -40,7 +49,9 @@ vi.mock('./store.svelte', () => ({
 		},
 		accountGeneration: { anilist: 0, mal: 0, inhouse: 0 } as Record<string, number>,
 		accountChanging: { anilist: false, mal: false, inhouse: false } as Record<string, boolean>,
-		setConnected: vi.fn()
+		setConnected: vi.fn(),
+		setExpired: vi.fn(),
+		noteRenewalFailed: vi.fn()
 	}
 }));
 
@@ -160,6 +171,28 @@ describe('syncWatchedToTrackers', () => {
 		expect(lines[0]).toContain('mal');
 		expect(lines[0]).toContain('TypeError: Failed to fetch');
 		expect(lines[0]).not.toContain('tok-secret-m');
+	});
+
+	it('ends an AniList sign-in whose bearer the progress write was refused for', async () => {
+		// AniList carries no refresh token: a refused bearer is a sign-in
+		// that ended, which the expired-session notice says.
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		const { AccountApiError } = await import('./api');
+		updateProgress.mockRejectedValue(
+			new AccountApiError(401, '{"kind":"invalid_token","key":"error.stream.invalid_token"}')
+		);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			await syncWatchedToTrackers('kitsu-12', 7);
+			await vi.waitFor(() =>
+				expect(accountStore.setExpired).toHaveBeenCalledWith(
+					'anilist',
+					expect.objectContaining({ access_token: 'tok-a' })
+				)
+			);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it('says nothing in the log of a write that landed', async () => {
