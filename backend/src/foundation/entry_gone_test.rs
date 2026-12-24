@@ -441,3 +441,59 @@ async fn a_verdict_that_cannot_take_the_shows_rows_leaves_it_standing() {
         );
     }
 }
+
+/// Say the row under `key` was written in the second Kitsu's answer
+/// that `id` is gone was.
+fn stamp_as_mark(state: &AppState, key: &str, id: &str) {
+    let conn = state.cache_pool.get().expect("the cache");
+    conn.execute(
+        "UPDATE meta_cache SET fetched_at = \
+         (SELECT fetched_at FROM meta_cache WHERE key = ?2) WHERE key = ?1",
+        rusqlite::params![key, mark(id)],
+    )
+    .expect("stamped");
+}
+
+/// A row a read keeps is written after the second its read began, and
+/// one written in the second of Kitsu's answer that a part it names is
+/// gone was begun at or before the answer, which the write refuses to
+/// keep. A row stamped with the answer's second was written while the
+/// answer landed, and is not read: neither who is filed nor a filing.
+#[tokio::test]
+async fn a_row_written_in_the_second_of_kitsus_gone_answer_is_not_read() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("47132"), &[&site], &anilist).await;
+    let sharing = format!("{}m51535", crate::cache::families::FOUNDATION_SHARING);
+    let filed = filing::key("47132", 51535);
+    let rows: Vec<(String, String)> = [&sharing, &filed]
+        .into_iter()
+        .map(|key| {
+            let body = crate::cache::meta_cache_get(&s.cache_pool, key)
+                .expect("the cache")
+                .expect("kept");
+            (key.clone(), body)
+        })
+        .collect();
+
+    answered_gone(&s, "46038");
+    for (key, body) in &rows {
+        crate::cache::meta_cache_put(&s.cache_pool, key, body, 3_600).expect("kept");
+        stamp_as_mark(&s, key, "46038");
+    }
+
+    assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
+    crate::cache::meta_cache_delete(&s.cache_pool, &filed).expect("deleted");
+    let asked = mapping_reads(&kitsu, 51535).await;
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(
+        mapping_reads(&kitsu, 51535).await,
+        asked + 1,
+        "who is filed was read"
+    );
+}
