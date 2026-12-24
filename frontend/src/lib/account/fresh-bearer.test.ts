@@ -302,6 +302,23 @@ describe('bearerRefusedFor', () => {
 		expect(store.setExpired).not.toHaveBeenCalled();
 	});
 
+	it('ends the sign-in when the bearer a refusal renewed it to is refused too', async () => {
+		// Renewing again would loop: every renewal reconnects the account,
+		// the page reads again with the new bearer, and the tracker refuses
+		// it again.
+		refreshTokens.mockResolvedValue({
+			access_token: 'fresh',
+			refresh_token: 'rt2',
+			expires_at_epoch_s: nowSec() + 3600
+		});
+		store.byProvider.mal = { kind: 'connected', account: account() };
+		await bearerRefusedFor('mal', 'old');
+		await bearerRefusedFor('mal', 'fresh');
+		expect(refreshTokens).toHaveBeenCalledTimes(1);
+		expect(store.byProvider.mal.kind).toBe('expired');
+		expect(store.noteRenewalFailed).toHaveBeenCalledWith('mal', 'rejected');
+	});
+
 	it('leaves a sign-in alone whose bearer is not the one refused', async () => {
 		store.byProvider.mal = { kind: 'connected', account: account({ access_token: 'new' }) };
 		await bearerRefusedFor('mal', 'old');
