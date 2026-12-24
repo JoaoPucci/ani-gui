@@ -62,7 +62,7 @@ pub fn alone_for(
                 // note answers for, that it has nothing at the episode
                 // holds nothing there, whatever it was found to hold.
                 !(held && notes::not_there_anywhere_in(reading, &scope, episode))
-                    && (joins::held_alone(pool, &scope, episode - 1)
+                    && (joins::held_alone_in(reading, &scope, episode - 1)
                         || minutes.is_some_and(|m| measured_alone(reading, &scope, episode, m)))
             })
         })

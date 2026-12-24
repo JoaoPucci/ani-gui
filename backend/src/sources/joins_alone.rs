@@ -5,7 +5,8 @@
 //! per-file bar.
 
 use super::{
-    meta_cache_delete, meta_cache_get, meta_cache_put, ShowScope, SqlitePool, KEPT_SECS, WRITING,
+    meta_cache_delete, meta_cache_get, meta_cache_put, Reading, ShowScope, SqlitePool, KEPT_SECS,
+    WRITING,
 };
 
 /// Whether `scope`'s source's file for `first`, as long as two
@@ -13,7 +14,17 @@ use super::{
 /// episode. Such a file is not asked about again while this is kept.
 #[must_use]
 pub fn held_alone(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) -> bool {
-    alone(pool, scope).contains(&first)
+    held_alone_in(&Reading::now(pool), scope, first)
+}
+
+/// [`held_alone`], the row read as `reading` reads it, its end noted
+/// in `reading` ([`crate::cache::as_of`]).
+#[must_use]
+pub fn held_alone_in(reading: &Reading<'_>, scope: &ShowScope<'_>, first: u32) -> bool {
+    reading
+        .get(&alone_key(scope))
+        .and_then(|body| serde_json::from_str::<Vec<u32>>(&body).ok())
+        .is_some_and(|firsts| firsts.contains(&first))
 }
 
 /// The last episode `scope`'s source's file for `first` holds, as far
