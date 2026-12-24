@@ -1,0 +1,348 @@
+// The notice of a tracker write whose connection dropped, on the toast
+// stack: one per tracker and show, up at the first drop, gone when a
+// try lands, and saying where it stands that the save was not made once
+// every try in the minute dropped.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { saveWhenTrackerAllows, UnreachedError, type DropWords } from './busy-save';
+import { SupersededError } from './save-when-allowed';
+import { DROP_RETRY_GAPS_S } from './connection-drop';
+import { toastStore } from '$lib/toasts/store.svelte';
+import { accountStore } from './store.svelte';
+
+/** The backend could not reach the tracker. */
+const dropped = () =>
+	Object.assign(new Error('unreachable'), {
+		status: 503,
+		detail: JSON.stringify({ kind: 'network', key: 'error.network.unreachable' })
+	});
+
+/** AniList holding the write back for `secs`. */
+const busy = (secs: number) =>
+	Object.assign(new Error('rate limited'), {
+		status: 429,
+		detail: JSON.stringify({ retry_after_secs: secs, refused_by: 'anilist' })
+	});
+
+/** The tracker refused the write. */
+const refused = () =>
+	Object.assign(new Error('rejected'), {
+		status: 422,
+		detail: JSON.stringify({ kind: 'tracker_rejected', key: 'error.account.tracker_rejected' })
+	});
+
+const words = (episode: number): DropWords => ({
+	retrying: `retrying ${episode}`,
+	failed: `not saved ${episode}`
+});
+
+/** The whole retry window, and a second past it. */
+const WINDOW_MS = DROP_RETRY_GAPS_S.reduce((a, b) => a + b, 0) * 1000 + 1000;
+
+const rows = () => toastStore.items.map((t) => ({ kind: t.kind, message: t.message }));
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+});
+afterEach(() => {
+	for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+	vi.useRealTimers();
+});
+
+describe('a write whose connection dropped', () => {
+	it('puts up one notice at the first drop, and takes it down when a try lands', async () => {
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '500', write, undefined, undefined, words(5));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		expect(toastStore.items[0].duration).toBeNull();
+		// The second drop goes quietly: still the one notice.
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await pending).toBe('saved');
+		expect(rows()).toEqual([]);
+	});
+
+	it('says in place that it was not saved once every try dropped, and that stays', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'501',
+			write,
+			undefined,
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		const id = toastStore.items[0].id;
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		const ended = await pending;
+		expect(ended).toBeInstanceOf(UnreachedError);
+		expect((ended as UnreachedError).cause).toMatchObject({ status: 503 });
+		expect(write).toHaveBeenCalledTimes(DROP_RETRY_GAPS_S.length + 1);
+		// The same notice, changed where it stands, pinned until closed.
+		expect(toastStore.items.map((t) => [t.id, t.kind, t.message, t.duration])).toEqual([
+			[id, 'error', 'not saved 5', null]
+		]);
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
+	it('keeps quiet once the viewer closed the notice, and says it was not saved in a new one', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'502',
+			write,
+			undefined,
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		toastStore.dismiss(toastStore.items[0].id);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 + DROP_RETRY_GAPS_S[1] * 1000);
+		expect(write).toHaveBeenCalledTimes(3);
+		expect(rows()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await pending).toBeInstanceOf(UnreachedError);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
+	it('takes its notice down and rethrows a refusal that comes on a later try', async () => {
+		const no = refused();
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(no);
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'503',
+			write,
+			undefined,
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(await pending).toBe(no);
+		expect(rows()).toEqual([]);
+	});
+
+	it('keeps quiet after the viewer closed the notice, also when AniList held it back in between', async () => {
+		// A drop, a 429 whose busy notice replaced the closed one, a drop
+		// again: the viewer already said they had read it.
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(busy(2))
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '505', write, undefined, undefined, words(5));
+		await vi.advanceTimersByTimeAsync(0);
+		toastStore.dismiss(toastStore.items[0].id);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		// The busy notice is the rate limit's, and says its own thing.
+		expect(rows().map((r) => r.kind)).toEqual(['info']);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(write).toHaveBeenCalledTimes(3);
+		expect(rows()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await pending).toBe('saved');
+		expect(rows()).toEqual([]);
+	});
+
+	it('shows the notice again after a busy wait the viewer left alone', async () => {
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(busy(2))
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '506', write, undefined, undefined, words(5));
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 + 2000);
+		expect(write).toHaveBeenCalledTimes(3);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await pending).toBe('saved');
+	});
+
+	it('fails at once, with no notice, when the caller gave no words for one', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const ended = await saveWhenTrackerAllows('anilist', '504', write).catch((e: unknown) => e);
+		expect(ended).toMatchObject({ status: 503 });
+		expect(ended).not.toBeInstanceOf(UnreachedError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(rows()).toEqual([]);
+	});
+});
+
+describe('a dropped write and a newer one for the same show', () => {
+	it('drops the retrying write, unsent, and its notice with it', async () => {
+		// Episode 5's save is being tried again; episode 6 plays and its save
+		// starts. Episode 5's would only take the show back down.
+		const five = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const held = saveWhenTrackerAllows(
+			'anilist',
+			'510',
+			five,
+			['progress'],
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		let land: (v: string) => void = () => {};
+		const six = saveWhenTrackerAllows(
+			'anilist',
+			'510',
+			() => new Promise<string>((r) => (land = r)),
+			['progress'],
+			undefined,
+			words(6)
+		);
+		// The newer write takes the notice down at once.
+		expect(rows()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(await held).toBeInstanceOf(SupersededError);
+		expect(five).toHaveBeenCalledTimes(1);
+		land('six');
+		expect(await six).toBe('six');
+		expect(rows()).toEqual([]);
+	});
+
+	it('says nothing of a last try a newer write took over while it was on its way', async () => {
+		// Episode 5's last try hangs on a connection that will not answer;
+		// episode 6 starts meanwhile. The try then drops: no wait follows
+		// it, and it is still superseded, not reported.
+		let dropLast: (e: unknown) => void = () => {};
+		const five = vi.fn<() => Promise<string>>();
+		for (let i = 0; i < DROP_RETRY_GAPS_S.length; i += 1) five.mockRejectedValueOnce(dropped());
+		five.mockImplementationOnce(() => new Promise<string>((_, reject) => (dropLast = reject)));
+		const held = saveWhenTrackerAllows(
+			'anilist',
+			'512',
+			five,
+			['progress'],
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(five).toHaveBeenCalledTimes(DROP_RETRY_GAPS_S.length + 1);
+		const six = saveWhenTrackerAllows('anilist', '512', async () => 'six', ['progress']);
+		expect(await six).toBe('six');
+		dropLast(dropped());
+		expect(await held).toBeInstanceOf(SupersededError);
+		expect(rows()).toEqual([]);
+	});
+
+	it('says only the newer one was not saved when both gave up', async () => {
+		const five = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const first = saveWhenTrackerAllows(
+			'anilist',
+			'511',
+			five,
+			['progress'],
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await first).toBeInstanceOf(UnreachedError);
+		const six = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const second = saveWhenTrackerAllows(
+			'anilist',
+			'511',
+			six,
+			['progress'],
+			undefined,
+			words(6)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		// While the newer one is tried again, the older one's words stay.
+		expect(rows()).toEqual([
+			{ kind: 'error', message: 'not saved 5' },
+			{ kind: 'warning', message: 'retrying 6' }
+		]);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await second).toBeInstanceOf(UnreachedError);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 6' }]);
+	});
+});
+
+describe('dropped writes of several shows or trackers', () => {
+	it('each get their own notice', async () => {
+		const drops = () => vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const all = [
+			saveWhenTrackerAllows('anilist', '520', drops(), undefined, undefined, words(1)),
+			saveWhenTrackerAllows('anilist', '521', drops(), undefined, undefined, words(2)),
+			saveWhenTrackerAllows('mal', '520', drops(), undefined, undefined, words(3))
+		].map((p) => p.catch((e: unknown) => e));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows().map((r) => r.message)).toEqual(['retrying 1', 'retrying 2', 'retrying 3']);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		for (const ended of await Promise.all(all)) expect(ended).toBeInstanceOf(UnreachedError);
+		expect(rows().map((r) => r.message)).toEqual(['not saved 1', 'not saved 2', 'not saved 3']);
+	});
+});
+
+describe('a dropped write whose account leaves', () => {
+	const as = (user_id: string) => ({
+		access_token: `tok-${user_id}`,
+		refresh_token: null,
+		expires_at_epoch_s: 4_000_000_000,
+		user_id,
+		username: 'u',
+		avatar_url: null
+	});
+	beforeEach(() => {
+		accountStore.setConnected('anilist', as('u1'));
+	});
+	afterEach(() => {
+		accountStore.setDisconnected('anilist');
+	});
+
+	it('is let go of without a word when the tracker is disconnected while it is tried again', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'530',
+			write,
+			undefined,
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		accountStore.setDisconnected('anilist');
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await pending).toBeInstanceOf(SupersededError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(rows()).toEqual([]);
+	});
+
+	it('is let go of without a word when the tracker is signed in as another user', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'531',
+			write,
+			undefined,
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnected('anilist', as('u2'));
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await pending).toBeInstanceOf(SupersededError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(rows()).toEqual([]);
+	});
+});

@@ -369,6 +369,10 @@ describe("Russian sets a show's name in guillemets", () => {
 	// A window title, a developer's log line and a file name template
 	// stay bare, so the rule lists the keys.
 	const TITLE_KEYS = [
+		'account.unreached_retrying',
+		'account.unreached_retrying_single',
+		'account.unreached_failed',
+		'account.unreached_failed_single',
 		'home.hero_pager_dot_label',
 		'home.error_resume_headline',
 		'home.delete_card_aria_label',
