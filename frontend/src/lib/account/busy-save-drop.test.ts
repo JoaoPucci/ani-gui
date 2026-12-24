@@ -346,3 +346,90 @@ describe('a dropped write whose account leaves', () => {
 		expect(rows()).toEqual([]);
 	});
 });
+
+describe('a dropped write whose notice another write took down', () => {
+	it('puts its notice up again at its next drop: only the viewer closing it keeps it quiet', async () => {
+		// An older save that changed the show's status still holds that
+		// field after a newer progress save took the rest. The progress save
+		// drops and its notice goes up; AniList then holds the older save
+		// back, and its busy notice takes the show's place. Nobody closed
+		// the progress save's notice: at its next drop, after a wait of its
+		// own, it says again that it is being tried again.
+		let holdOlder: (e: unknown) => void = () => {};
+		const older = vi
+			.fn<() => Promise<string>>()
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (holdOlder = reject)))
+			.mockResolvedValue('older saved');
+		const olderDone = saveWhenTrackerAllows('anilist', '540', older, ['status', 'progress']);
+		await vi.advanceTimersByTimeAsync(0);
+		const newer = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(busy(2))
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'540',
+			newer,
+			['progress'],
+			undefined,
+			words(6)
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 6' }]);
+		holdOlder(busy(1));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows().map((r) => r.kind)).toEqual(['info']);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await olderDone).toBe('older saved');
+		expect(rows()).toEqual([]);
+		// The progress save's next try is held back, and the one after drops.
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 - 1000);
+		expect(newer).toHaveBeenCalledTimes(2);
+		expect(rows().map((r) => r.kind)).toEqual(['info']);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(newer).toHaveBeenCalledTimes(3);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 6' }]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await pending).toBe('saved');
+		expect(rows()).toEqual([]);
+	});
+
+	it('does not put it back for a write a newer one took over while its try was on its way', async () => {
+		// Episode 5's second try is out when episode 6 starts, which takes
+		// the notice down. The try then drops: episode 5's save is over,
+		// and its notice stays down.
+		let dropSecond: (e: unknown) => void = () => {};
+		const five = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (dropSecond = reject)));
+		const held = saveWhenTrackerAllows(
+			'anilist',
+			'541',
+			five,
+			['progress'],
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(five).toHaveBeenCalledTimes(2);
+		let land: (v: string) => void = () => {};
+		const six = saveWhenTrackerAllows(
+			'anilist',
+			'541',
+			() => new Promise<string>((r) => (land = r)),
+			['progress']
+		);
+		expect(rows()).toEqual([]);
+		dropSecond(dropped());
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await held).toBeInstanceOf(SupersededError);
+		expect(rows()).toEqual([]);
+		land('six');
+		expect(await six).toBe('six');
+	});
+});
