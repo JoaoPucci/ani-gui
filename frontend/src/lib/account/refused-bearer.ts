@@ -43,7 +43,7 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 			issued &&
 			issued.generation === current &&
 			issued.bearer === refusedBearer &&
-			Date.now() - issued.issuedAtMs < REFUSAL_LOOP_WINDOW_MS
+			withinLoopWindow(issued.issuedAtMs)
 		) {
 			return refusedAgain(provider, refusedBearer);
 		}
@@ -78,8 +78,16 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 	return promise;
 }
 
-/** The bearer a refusal renewed the sign-in to, refused in turn: the
- *  sign-in ends, as one whose renewal was refused does. */
+/** Whether `issuedAtMs` is recent enough for a refusal to be the loop.
+ *  A clock stepped back since reads as not: the refusal is renewed. */
+function withinLoopWindow(issuedAtMs: number): boolean {
+	const elapsed = Date.now() - issuedAtMs;
+	return elapsed >= 0 && elapsed < REFUSAL_LOOP_WINDOW_MS;
+}
+
+/** The bearer a refusal renewed the sign-in to, refused in turn within
+ *  the loop window: the sign-in ends, as one whose renewal was refused
+ *  does. */
 function refusedAgain(provider: Provider, refusedBearer: string): void {
 	const state = accountStore.byProvider[provider];
 	if (!refusalApplies(state, accountStore.accountChanging[provider], refusedBearer)) return;

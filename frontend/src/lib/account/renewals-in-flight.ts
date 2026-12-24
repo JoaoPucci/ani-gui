@@ -57,9 +57,12 @@ export const renewedOnRefusal = new Map<
 >();
 
 /** How long after a renewal on refusal a refusal of the bearer it issued
- *  counts as the tracker refusing what it has just issued. The loop it
- *  guards goes round in seconds. */
-export const REFUSAL_LOOP_WINDOW_MS = 60_000;
+ *  counts as the tracker refusing what it has just issued. The page's
+ *  re-read that brings the loop round retries a failing read for up to
+ *  15 s, and a rate-limited one up to a minute more, so the window is
+ *  well past that. A bearer refused this soon is not lapsing: MAL's
+ *  last an hour. */
+export const REFUSAL_LOOP_WINDOW_MS = 5 * 60_000;
 
 /** Test-only: forget every renewal, refusal and recorded bearer. */
 export function resetRenewalsInFlight(): void {
