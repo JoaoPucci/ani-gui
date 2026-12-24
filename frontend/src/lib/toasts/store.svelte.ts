@@ -17,7 +17,8 @@
  * up to two minutes each; the notice of a progress save whose
  * connection dropped — up while the save is tried again, for gaps that
  * add up to a minute, and then, if it could not be saved, saying so
- * until the user closes it — at most two per tracker and show: one
+ * until the user closes it or a newer save that covers it lands — at
+ * most two per tracker and show: one
  * saying an older save could not be made, which a newer such failure
  * replaces, beside the newer save's while it is tried again; and the
  * keyring notice, one, up while a saved sign-in waits on the keyring.

@@ -81,8 +81,9 @@ function settle(key: string): void {
  *  `dropped.retrying`, put up at the first drop. It goes with the write
  *  when a try lands, fails otherwise or is superseded; when every try
  *  dropped, it says `dropped.failed` where it stands, stays until the
- *  user closes it, and the write ends in `UnreachedError`, which needs
- *  no other word. */
+ *  user closes it or a newer write of the show lands that leaves
+ *  nothing of this one missing (`coversUnsaved`), and the write ends in
+ *  `UnreachedError`, which needs no other word. */
 export function saveWhenTrackerAllows<T>(
 	provider: Provider,
 	kitsuId: string,

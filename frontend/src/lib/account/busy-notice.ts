@@ -83,7 +83,8 @@ export function noticeRetrying(text: string): string {
 /** Say `text`, that a write could not be saved, in notice `id` where it
  *  stands — the notice that said it was being tried again — or, when
  *  that notice is no longer up, in a new one. It stays until the user
- *  closes it. Returns the id of the notice that says it. */
+ *  closes it, or a newer save that covers it lands
+ *  (`unsaved-notices.ts`). Returns the id of the notice that says it. */
 export function noticeUnsaved(id: string | null, text: string): string {
 	if (id !== null && toastStore.has(id)) {
 		toastStore.update(id, text, { kind: 'error' });

@@ -3,8 +3,8 @@
 // write's wait and taken down by that write, a newer write or the user.
 // A write whose connection dropped puts up the notice that it is being
 // tried again, which says in place that the write could not be saved
-// once every try dropped, and then stays until the user closes it
-// (`unsaved-notices.ts`). Split from `busy-save.ts` so each file stays
+// once every try dropped, and then stays until the user closes it or a
+// newer save that covers it lands (`unsaved-notices.ts`). Split from `busy-save.ts` so each file stays
 // inside the CRAP gate's per-file bar.
 
 import { toastStore } from '$lib/toasts/store.svelte';
