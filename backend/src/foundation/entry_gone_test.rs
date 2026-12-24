@@ -497,3 +497,35 @@ async fn a_row_written_in_the_second_of_kitsus_gone_answer_is_not_read() {
         "who is filed was read"
     );
 }
+
+/// Kitsu's answer that a part is gone can be stored between a read's
+/// look for it and the read's write of who is filed. The read looks
+/// again once its row is written, and takes the row back.
+#[tokio::test]
+async fn a_row_written_as_kitsus_gone_answer_lands_is_taken_back() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let sharing = format!("{}m51535", crate::cache::families::FOUNDATION_SHARING);
+    // The answer lands with the row.
+    let lands = format!(
+        "CREATE TRIGGER lands AFTER INSERT ON meta_cache WHEN new.key = '{sharing}' \
+         BEGIN INSERT OR REPLACE INTO meta_cache(key, body, fetched_at, ttl_seconds) \
+         VALUES ('{}', '1', new.fetched_at, 31536000); END;",
+        mark("46038")
+    );
+    s.cache_pool
+        .get()
+        .expect("the cache")
+        .execute_batch(&lands)
+        .expect("the trigger");
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("47132"), &[&Site::holding(0, &[1, 2])], &anilist).await;
+
+    assert!(crate::commands::kitsu_gone::is_gone(&s, "46038").expect("the mark"));
+    assert_eq!(
+        crate::cache::meta_cache_get(&s.cache_pool, &sharing).expect("the cache"),
+        None
+    );
+}
