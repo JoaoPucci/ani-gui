@@ -53,7 +53,7 @@ fn hole(
 /// copy other than the numbered one ([`ShowAsk::kept_show`]).
 #[must_use]
 pub fn kept_for(
-    state: &Arc<AppState>,
+    reading: &Reading<'_>,
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
 ) -> Vec<Join> {
@@ -63,7 +63,7 @@ pub fn kept_for(
     let audio = audio_of(asked);
     together(seated.iter().flat_map(|seat| {
         let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio);
-        joins::kept(&state.cache_pool, &scope)
+        joins::kept_in(reading, &scope)
     }))
 }
 
@@ -77,7 +77,7 @@ pub fn stepped(
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
 ) -> Vec<Join> {
-    let kept = kept_for(state, seated, asked);
+    let kept = kept_for(reading, seated, asked);
     let alone = alone::alone_for((state, reading), seated, asked, &kept);
     super::super::joined::standing(&kept, &alone)
 }

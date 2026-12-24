@@ -12,6 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::cache::as_of::Reading;
 use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put, SqlitePool};
 use crate::sources::facts::ShowScope;
 
@@ -41,9 +42,15 @@ fn key(scope: &ShowScope<'_>) -> String {
 /// episodes. Nothing kept, or a row that cannot be read, is none.
 #[must_use]
 pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>) -> Vec<Join> {
-    meta_cache_get(pool, &key(scope))
-        .ok()
-        .flatten()
+    kept_in(&Reading::now(pool), scope)
+}
+
+/// [`kept`], the row read as `reading` reads it, its end noted in
+/// `reading` ([`crate::cache::as_of`]).
+#[must_use]
+pub fn kept_in(reading: &Reading<'_>, scope: &ShowScope<'_>) -> Vec<Join> {
+    reading
+        .get(&key(scope))
         .and_then(|body| serde_json::from_str(&body).ok())
         .unwrap_or_default()
 }
