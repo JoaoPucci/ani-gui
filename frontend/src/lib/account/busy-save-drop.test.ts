@@ -561,3 +561,49 @@ describe('the notice that a save was not saved, and a newer save that lands', ()
 		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
 	});
 });
+
+describe('the notice of a dropped write, heard by a screen reader', () => {
+	const spokenWords = (episode: number): DropWords => ({
+		retrying: `retrying ${episode} short…`,
+		failed: `not saved ${episode} short…`,
+		spoken: {
+			retrying: `retrying ${episode} of the whole long title`,
+			failed: `not saved ${episode} of the whole long title`
+		}
+	});
+	const said = () => toastStore.items.map((t) => [t.message, t.announcement]);
+
+	it('announces the whole words while it shows the short ones, trying and given up', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'560',
+			write,
+			['progress'],
+			undefined,
+			spokenWords(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(said()).toEqual([['retrying 5 short…', 'retrying 5 of the whole long title']]);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await pending).toBeInstanceOf(UnreachedError);
+		expect(said()).toEqual([['not saved 5 short…', 'not saved 5 of the whole long title']]);
+	});
+
+	it('announces the whole words in a new notice too, once the viewer closed the first', async () => {
+		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'561',
+			write,
+			['progress'],
+			undefined,
+			spokenWords(6)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		toastStore.dismiss(toastStore.items[0].id);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await pending).toBeInstanceOf(UnreachedError);
+		expect(said()).toEqual([['not saved 6 short…', 'not saved 6 of the whole long title']]);
+	});
+});

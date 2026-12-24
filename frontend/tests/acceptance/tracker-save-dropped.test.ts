@@ -219,4 +219,26 @@ describe('a progress save whose connection dropped', () => {
 		expect(shown()).toContain(notSaved(5));
 		expect(toastStore.items.map((t) => t.kind)).toEqual(['error']);
 	});
+
+	it('shows a long title cut short, and gives a screen reader the whole of it', async () => {
+		const long = 'Mushoku Tensei: Jobless Reincarnation Season 2 Part 2';
+		const cut = 'Mushoku Tensei: Jobless Reincarnation…';
+		const show = { title: long, single: false };
+		const words = (title: string) => ({
+			provider: m.account_provider_anilist(),
+			episode: 5,
+			title
+		});
+		const onScreen = () => stack.querySelector('.message')?.textContent ?? '';
+		const heard = () => stack.querySelector('.sr-only')?.textContent ?? '';
+		answerSaves('drop');
+		const write = syncWatchedToTrackers(KITSU_ID, 5, 28, false, show);
+		await until(() => onScreen() !== '', 'the retrying notice');
+		expect(onScreen()).toBe(m.account_unreached_retrying(words(cut)));
+		expect(heard()).toBe(m.account_unreached_retrying(words(long)));
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await write;
+		await until(() => onScreen() === m.account_unreached_failed(words(cut)), 'the final words');
+		expect(heard()).toBe(m.account_unreached_failed(words(long)));
+	});
 });

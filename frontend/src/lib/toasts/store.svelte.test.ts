@@ -203,6 +203,28 @@ describe('toastStore.update and what is announced', () => {
 		toastStore.update(id, 'quietly', { silent: true });
 		expect(toastStore.items[0]).toMatchObject({ message: 'quietly', announcement: 'first' });
 	});
+
+	it('announces what it is told to in place of a shortened message, pushed or updated', () => {
+		const id = toastStore.push({
+			kind: 'warning',
+			message: 'Trying again to save A very lo…',
+			announcement: 'Trying again to save A very long title indeed',
+			duration: null
+		});
+		expect(toastStore.items[0]).toMatchObject({
+			message: 'Trying again to save A very lo…',
+			announcement: 'Trying again to save A very long title indeed'
+		});
+		toastStore.update(id, 'Could not save A very lo…', {
+			kind: 'error',
+			announcement: 'Could not save A very long title indeed'
+		});
+		expect(toastStore.items[0]).toMatchObject({
+			kind: 'error',
+			message: 'Could not save A very lo…',
+			announcement: 'Could not save A very long title indeed'
+		});
+	});
 });
 
 function row(id: number, pinned: boolean): ToastItem {
