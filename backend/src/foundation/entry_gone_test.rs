@@ -529,3 +529,55 @@ async fn a_row_written_as_kitsus_gone_answer_lands_is_taken_back() {
         None
     );
 }
+
+/// A filing nothing explains names no part, but it can come of one: a
+/// part with no episode count leaves the entry unexplained. Read while
+/// Kitsu answered that part gone, it is used but not kept either.
+#[tokio::test]
+async fn an_unexplained_filing_read_under_way_at_kitsus_gone_answer_keeps_nothing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "46038",
+        anime("46038", None, "2023-03-03", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_entry(
+        &kitsu,
+        "47132",
+        anime("47132", Some(1), "2023-11-04", Some(51535), "finished"),
+    )
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/mappings"))
+        .and(query_param("filter[externalId]", "51535"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(mapped(&[
+                    ("46038", 0, "2023-03-03"),
+                    ("47132", 1, "2023-11-04"),
+                ]))
+                .set_delay(std::time::Duration::from_millis(1_500)),
+        )
+        .mount(&kitsu)
+        .await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    anilist_records(&s, 51535, &[]);
+    let asked = ask("47132");
+    let witnesses: [&dyn Witness; 1] = [&site];
+
+    let (part2, ()) = tokio::join!(read(&s, &asked, &witnesses, &anilist), async {
+        while mapping_reads(&kitsu, 51535).await == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        answered_gone(&s, "46038");
+    });
+
+    assert_eq!(part2.query.filing, Filing::Unexplained);
+    assert_eq!(
+        keys_under(&s, crate::cache::families::FOUNDATION_FILING),
+        Vec::<String>::new()
+    );
+}
