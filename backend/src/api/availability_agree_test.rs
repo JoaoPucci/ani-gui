@@ -237,3 +237,25 @@ async fn they_agree_once_kitsus_entry_for_the_film_is_no_longer_kept() {
     assert_eq!(searched(&app).await, Some(false), "the search card");
     assert_eq!(paged(&app).await, Some(false), "the show page");
 }
+
+/// A search result can carry a count Kitsu's kept entry no longer
+/// gives, as a page of results kept from before a correction does. The
+/// card's own check reads the film by the entry, as the batch does, so a
+/// card checked one way and a card listed by the batch say the same.
+#[tokio::test]
+async fn the_cards_check_reads_the_film_by_kitsus_kept_entry_as_the_batch_does() {
+    let (_kitsu, state) = viewer().await;
+    let app = test_router(Arc::clone(&state));
+    let stale = PAGE.replace(
+        r#""episode_count":1,"#,
+        r#""episode_count":2,"background":true,"#,
+    );
+    assert_ne!(stale, PAGE, "the question is the card's");
+    let checked = answered(&app, "/api/availability", &stale).await;
+    let batch = answered(&app, "/api/availability/batch", BATCH).await;
+    assert_eq!(
+        checked["available"], batch["cached"]["7083"],
+        "{checked} against {batch}"
+    );
+    assert_eq!(batch["cached"]["7083"], false);
+}
