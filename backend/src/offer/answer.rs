@@ -143,9 +143,10 @@ pub async fn offer(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Sh
 /// is not kept, a source asked by number has not answered, so the show
 /// is not listed as unplayable on the word of the others alone; a show
 /// kept as having no number is one such a source cannot address.
-/// The show's count and status are Kitsu's entry's as it is kept; with
-/// none kept, a yes is listed only when it would be one for a finished
-/// show of one episode too ([`kept_verdict`]).
+/// The show's count and status are Kitsu's entry's as it is kept; where
+/// either is missing, a yes is listed only when it would be one with
+/// the missing one read as one episode, or as finished, too
+/// ([`kept_verdict`]).
 pub async fn kept_verdicts(
     state: &Arc<AppState>,
     on: SourcesOn,
@@ -225,11 +226,11 @@ async fn kept_count(
 /// nothing to play by what plays found missing read as a no, as a
 /// card's check reads it ([`crate::offer::noted::told`]).
 ///
-/// A show whose status is not known was placed with no entry of
-/// Kitsu's kept: its count and status, which a card's check is handed
-/// by the page, are not known either, and the rules a verdict is read
-/// under read them. A yes is kept as the verdict only when the show as
-/// those rules bite hardest on it, one finished episode, would be a
+/// A show placed with no count or no status (Kitsu's entry not kept,
+/// or kept without them) lacks what a card's check is handed by the
+/// page, and the rules a verdict is read under read both. A yes is
+/// kept as the verdict only when the show, with what is missing read as
+/// those rules bite hardest on it (one episode, finished), would be a
 /// yes too; otherwise nothing kept says which it is, and the card's
 /// check is left to say.
 async fn kept_verdict(
@@ -238,14 +239,18 @@ async fn kept_verdict(
     audio: Audio,
     seated: &[Seated],
 ) -> Verdict {
-    let verdict = kept_verdict_as(pool, &show.query, audio, seated).await;
-    if verdict != Verdict::Yes || show.query.status.is_some() {
+    let query = &show.query;
+    let verdict = kept_verdict_as(pool, query, audio, seated).await;
+    if verdict != Verdict::Yes || (query.status.is_some() && query.episode_count.is_some()) {
         return verdict;
     }
     let strictest = crate::sources::ShowQuery {
-        episode_count: Some(1),
-        status: Some("finished".to_string()),
-        ..show.query.clone()
+        episode_count: query.episode_count.or(Some(1)),
+        status: query
+            .status
+            .clone()
+            .or_else(|| Some("finished".to_string())),
+        ..query.clone()
     };
     match kept_verdict_as(pool, &strictest, audio, seated).await {
         Verdict::Yes => Verdict::Yes,
