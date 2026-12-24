@@ -229,3 +229,29 @@ async fn kitsus_gone_answer_takes_the_shows_own_filings_alone() {
     let filing = crate::cache::families::FOUNDATION_FILING;
     assert_eq!(keys_under(&s, filing), [format!("{filing}12:m5")]);
 }
+
+/// The pages of a show's episodes are Kitsu's entry as well: what a
+/// play and a page's check are handed of its episodes, the ceiling
+/// read from them, and the lengths the steps read. Kitsu's verdict
+/// takes them, and the count of rows Kitsu served on each, and counts
+/// that as a change of what the steps read. A show whose id begins
+/// with the same digits keeps its own.
+#[tokio::test]
+async fn kitsus_gone_answer_takes_the_pages_of_the_shows_episodes() {
+    let kitsu = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    for id in ["1", "12"] {
+        kept_page(&s, id, 1, &[(1, Some(24), None), (2, Some(24), None)]);
+        let served = format!("{}{id}:p1", crate::cache::families::FOUNDATION_EPISODE_PAGE);
+        crate::cache::meta_cache_put(&s.cache_pool, &served, "2", 3_600).expect("kept");
+    }
+    let before = crate::sources::kept_revision::now();
+
+    answered_gone(&s, "1");
+
+    assert!(crate::sources::kept_revision::now() > before);
+    let pages = crate::cache::families::KITSU_EPISODES;
+    assert_eq!(keys_under(&s, pages), [format!("{pages}12:p1")]);
+    let served = crate::cache::families::FOUNDATION_EPISODE_PAGE;
+    assert_eq!(keys_under(&s, served), [format!("{served}12:p1")]);
+}
