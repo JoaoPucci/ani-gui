@@ -89,3 +89,51 @@ async fn a_copy_beside_kitsus_gone_answer_is_not_read() {
     assert_eq!(play.query.status, None);
     assert_eq!(play.query.episode_count, None);
 }
+
+/// Every key under `prefix`, expired or not, in order.
+fn keys_under(state: &AppState, prefix: &str) -> Vec<String> {
+    let mut keys: Vec<String> = crate::cache::meta_cache_entries_prefix(&state.cache_pool, prefix)
+        .expect("rows")
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// Who is filed on an entry keeps each part's count and dates, and a
+/// part's filing is summed from the parts before it: Kitsu's verdict
+/// that a part is gone takes both, the removed part's and every
+/// filing on an entry it was counted on, as it takes the part's
+/// entry. An entry the part was not filed on keeps its rows.
+#[tokio::test]
+async fn kitsus_gone_answer_takes_the_filings_that_counted_the_show() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("46038"), &[&site], &anilist).await;
+    anilist_records(&s, 51535, &[]);
+    let part2 = read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(part2.query.filing, Filing::Shared { lead: 1, count: 1 });
+    anilist_records(&s, 1, &[]);
+    read(&s, &ask("1"), &[], &anilist).await;
+    let sharing = crate::cache::families::FOUNDATION_SHARING;
+    let filing = crate::cache::families::FOUNDATION_FILING;
+    assert_eq!(
+        keys_under(&s, &format!("{sharing}m")),
+        [format!("{sharing}m1"), format!("{sharing}m51535")]
+    );
+
+    answered_gone(&s, "46038");
+
+    assert_eq!(
+        keys_under(&s, &format!("{sharing}m")),
+        [format!("{sharing}m1")]
+    );
+    assert_eq!(keys_under(&s, filing), [format!("{filing}1:m1")]);
+    assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
+}
