@@ -198,7 +198,8 @@ describe('a progress save whose connection dropped', () => {
 		await syncWatchedToTrackers(KITSU_ID, 6, 28, false, FRIEREN);
 		expect(sent.map((body) => body.progress)).toEqual([...Array<number>(tries).fill(5), 6]);
 		await until(() => toastStore.items.length === 0, 'the final words gone');
-		expect(shown()).not.toContain(notSaved(5));
+		// The toast slides out before it leaves the page.
+		await until(() => !shown().includes(notSaved(5)), 'the final words off the page');
 	});
 
 	it('keeps the final words up when an earlier episode of the show is saved', async () => {
