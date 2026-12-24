@@ -130,12 +130,11 @@ pub fn anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Vec<N
 #[must_use]
 pub fn anywhere_in(reading: &Reading<'_>, scope: &ShowScope<'_>, episode: u32) -> Vec<Notes> {
     let (prefix, ending) = (prefix(scope), format!("e{episode}"));
+    let of_episode =
+        |key: &str| within(scope.kitsu_id, &prefix, key).is_some_and(|w| w.ends_with(&ending));
     reading
-        .under(&prefix)
+        .under(&prefix, of_episode)
         .into_iter()
-        .filter(|kept| {
-            within(scope.kitsu_id, &prefix, &kept.key).is_some_and(|w| w.ends_with(&ending))
-        })
         .filter_map(|kept| {
             let notes = serde_json::from_str::<Notes>(&kept.body).ok()?;
             reading.rests_on(kept.ends);

@@ -116,10 +116,11 @@ impl<'a> Reading<'a> {
         })
     }
 
-    /// Every row under `prefix` read at this moment. Nothing is noted:
-    /// a reader that takes one hands its end to [`Self::rests_on`].
+    /// Every row under `prefix` read at this moment whose key `keep`
+    /// takes. Nothing is noted: a reader that takes one hands its end
+    /// to [`Self::rests_on`].
     #[must_use]
-    pub fn under(&self, prefix: &str) -> Vec<Kept> {
+    pub fn under(&self, prefix: &str, keep: impl Fn(&str) -> bool) -> Vec<Kept> {
         let mut under = self.rows.under.borrow_mut();
         let rows = under.entry(prefix.to_string()).or_insert_with(|| {
             meta_cache_rows_prefix(self.pool, prefix)
@@ -129,7 +130,7 @@ impl<'a> Reading<'a> {
                 .collect()
         });
         rows.iter()
-            .filter(|kept| self.read(kept))
+            .filter(|kept| self.read(kept) && keep(&kept.key))
             .cloned()
             .collect()
     }

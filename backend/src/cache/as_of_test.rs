@@ -42,11 +42,11 @@ fn a_later_reading_reads_the_rows_as_first_read() {
     meta_cache_put(&pool, &key("1"), "one", 60).expect("kept");
     let now = Reading::now(&pool);
     assert!(now.get(&key("1")).is_some());
-    assert_eq!(now.under(&key("")).len(), 1);
+    assert_eq!(now.under(&key(""), |_| true).len(), 1);
     meta_cache_delete(&pool, &key("1")).expect("deleted");
     let later = now.later(now.moment() + 1);
     assert_eq!(later.get(&key("1")).as_deref(), Some("one"));
-    assert_eq!(later.under(&key("")).len(), 1);
+    assert_eq!(later.under(&key(""), |_| true).len(), 1);
 }
 
 #[test]
@@ -57,14 +57,17 @@ fn rows_under_a_prefix_are_read_at_the_moment_and_note_nothing() {
     meta_cache_put(&pool, &key("3"), "lapsed", 0).expect("kept");
     let at = written(&pool, &key("1"));
     let now = Reading::at(&pool, at);
-    let mut under = now.under(&key(""));
+    let mut under = now.under(&key(""), |_| true);
     under.sort_by(|a, b| a.key.cmp(&b.key));
     let read: Vec<_> = under.iter().map(|k| (k.body.as_str(), k.ends)).collect();
     assert_eq!(read, [("one", at + 60), ("two", at + 120)]);
     assert!(now.lapses().is_empty());
+    let kept: Vec<_> = now.under(&key(""), |key| key.ends_with('2'));
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].body, "two");
     let later: Vec<_> = now
         .later(at + 60)
-        .under(&key(""))
+        .under(&key(""), |_| true)
         .into_iter()
         .map(|k| k.body)
         .collect();

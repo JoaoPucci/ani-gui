@@ -59,7 +59,7 @@ pub(crate) fn length_minutes_in(
 ) -> Option<u32> {
     let prefix = pages_prefix(kitsu_id);
     let pages: BTreeMap<u32, Page> = reading
-        .under(&prefix)
+        .under(&prefix, |_| true)
         .iter()
         .filter_map(|kept| {
             let (place, rows) = page_of(&prefix, &kept.key, &kept.body)?;
