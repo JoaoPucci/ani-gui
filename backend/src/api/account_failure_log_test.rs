@@ -413,3 +413,61 @@ fn forgetting_a_cached_row_whose_show_cannot_resolve_says_so_at_the_resolve_stag
     assert!(line.contains(r#"operation="forget""#), "{line}");
     assert!(line.contains(r#"stage="resolve""#), "{line}");
 }
+
+/// The Kitsu entry of a show Kitsu maps to MyAnimeList anime 52991 and
+/// to no AniList id, so resolving it asks AniList nothing.
+const MAL_ONLY: &str = r#"{
+    "data": { "id": "46903", "type": "anime", "attributes": { "canonicalTitle": "Frieren" } },
+    "included": [{
+        "id": "2",
+        "type": "mappings",
+        "attributes": { "externalSite": "myanimelist/anime", "externalId": "52991" }
+    }]
+}"#;
+
+/// What the renderer is answered for a progress write to `provider`
+/// whose tracker is out of reach, Kitsu answering with `kitsu_body`:
+/// the status, and the error key of the envelope.
+fn unreached_answer(provider: &str, kitsu_body: &'static str) -> (u16, String) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(200, kitsu_body).await;
+        let request = with_bearer(
+            "POST",
+            &format!("/api/account/update/{provider}"),
+            r#"{"kitsu_id":"46903","progress":5}"#,
+        );
+        let response = router()
+            .with_state(state(&td, &kitsu.uri()))
+            .oneshot(request)
+            .await
+            .expect("answered");
+        let status = response.status().as_u16();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let envelope: serde_json::Value = serde_json::from_slice(&body).expect("an envelope");
+        (
+            status,
+            envelope["key"].as_str().unwrap_or_default().to_owned(),
+        )
+    })
+}
+
+/// A progress write cut off before the tracker answered reaches the
+/// renderer as the key it reads as a dropped connection
+/// (`frontend/src/lib/account/connection-drop.ts`), and tries again for
+/// about a minute; any other key is reported at once. A transport
+/// failure answered under another key would end the retry unseen.
+#[test]
+fn a_progress_write_whose_tracker_cannot_be_reached_answers_the_not_reached_key() {
+    for (provider, kitsu_body) in [("anilist", ANILIST_ONLY), ("mal", MAL_ONLY)] {
+        let (status, key) = unreached_answer(provider, kitsu_body);
+        assert_eq!(status, 503, "{provider}: {key}");
+        assert_eq!(key, crate::i18n::keys::NETWORK_UNREACHABLE, "{provider}");
+    }
+}
