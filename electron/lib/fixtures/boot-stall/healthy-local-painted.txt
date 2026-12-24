@@ -1,0 +1,22 @@
+app pid 231569: exited with code 0
+[stderr] Debugger listening on ws://127.0.0.1:45779/2ac15895-c454-405d-bc21-3d0be7e025f7
+[stderr] For help, see: https://nodejs.org/en/docs/inspector
+[stderr] Debugger attached.
+[stderr] 
+[stderr] DevTools listening on ws://127.0.0.1:35865/devtools/browser/6afaa3ff-8b69-450c-8ae2-092beb287a7b
+[stdout] [main] splash asked for (+0 ms)
+[stdout] [backend] [2m2026-12-24T19:12:46.450557Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m ani-gui-backend ready [3mlanes[0m[2m=[0m[(Api, "http://127.0.0.1:44705"), (Stream, "http://127.0.0.1:40747"), (Image, "http://127.0.0.1:41225"), (Probe, "http://127.0.0.1:37979"), (Resolve, "http://127.0.0.1:42709"), (Download, "http://127.0.0.1:35199"), (Franchise, "http://127.0.0.1:37115")]
+[stdout] [main] splash step 1, backend (+58 ms)
+[stdout] [main] splash step 2, flags (+81 ms)
+[stderr] [ipc] refused ani-gui:internal-secret from 
+[stdout] [main] splash shown (+195 ms)
+[stdout] [main] splash painted (+252 ms)
+[stdout] [main] app's first page rendered
+[stdout] [main] splash step 3, page (+320 ms)
+[stdout] [backend] [2m2026-12-24T19:12:46.770848Z[0m [32m INFO[0m [2mani_gui::meta::anilist_gate::turn[0m[2m:[0m anilist request sent [3mprovider[0m[2m=[0m"anilist" [3mpurpose[0m[2m=[0mtrending [3mclass[0m[2m=[0mInteractive [3min_window[0m[2m=[0m1 [3mretries_in_window[0m[2m=[0m0 [3mwaited_ms[0m[2m=[0m0 [3mbehind_retry[0m[2m=[0mfalse [3mcapacity[0m[2m=[0m25 [3mbackground_capacity[0m[2m=[0m20
+[stdout] [backend] [2m2026-12-24T19:12:46.771984Z[0m [33m WARN[0m [2mani_gui::commands::kitsu::trending_anilist[0m[2m:[0m anilist trending failed; serving the last list AniList gave, else Kitsu's [3merror[0m[2m=[0mNetwork
+[stdout] [main] splash lost: its page closed with its window (+414 ms)
+[stdout] [main] splash closed before the boot was done (by the user or a quit): the launch is cancelled (+414 ms)
+[stdout] [backend] [2m2026-12-24T19:12:46.779540Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m stopping [3mreason[0m[2m=[0mTerminated
+[stdout] [backend] exited (code=0, signal=null)
+[stderr] Waiting for the debugger to disconnect...

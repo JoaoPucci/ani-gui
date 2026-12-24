@@ -1,0 +1,32 @@
+app pid 9885: exited with code 1
+[stderr] Debugger listening on ws://127.0.0.1:34489/2ec8e56e-9cce-40bf-8faf-f07792a6b9c2
+[stderr] For help, see: https://nodejs.org/en/docs/inspector
+[stderr] Debugger attached.
+[stderr] 
+[stderr] DevTools listening on ws://127.0.0.1:40107/devtools/browser/240589b0-c1f1-417b-b944-0b2466917bf8
+[stdout] [main] splash asked for (+0 ms)
+[stdout] [backend] [2m2026-12-23T10:29:21.655890Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m ani-gui-backend ready [3mlanes[0m[2m=[0m[(Api, "http://127.0.0.1:45527"), (Stream, "http://127.0.0.1:43821"), (Image, "http://127.0.0.1:34047"), (Probe, "http://127.0.0.1:35995"), (Resolve, "http://127.0.0.1:46875"), (Download, "http://127.0.0.1:36253"), (Franchise, "http://127.0.0.1:37265")]
+[stdout] [main] splash step 1, backend (+107 ms)
+[stderr] [9916:1223/102921.677820:ERROR:viz_main_impl.cc(181)] Exiting GPU process due to errors during initialization
+[stdout] [main] splash step 2, flags (+154 ms)
+[stderr] [ipc] refused ani-gui:internal-secret from 
+[stdout] [main] splash stuck: the page step is still pending 15012 ms after the splash painted (+16059 ms)
+[stdout] [main] splash shown (+16066 ms)
+[stderr] [main] startup failed: Error: window did not reach ready-to-show within 120000 ms
+[stderr]     at Timeout.<anonymous> [90m(/home/runner/work/ani-gui/ani-gui/electron/[39mdist-e2e/linux-unpacked/resources/app.asar/lib/startup.cjs:152:17[90m)[39m
+[stderr] [90m    at listOnTimeout (node:internal/timers:581:17)[39m
+[stderr] [90m    at process.processTimers (node:internal/timers:519:7)[39m
+[stdout] [main] splash put away: the boot failed (+120181 ms)
+[stderr] [main] the splash failed to load: Error: ERR_FAILED (-2) loading 'file:///home/runner/work/ani-gui/ani-gui/electron/dist-e2e/linux-unpacked/resources/app.asar/splash/index.html?v=0.19.0&st=700&t1=Starting%20up%E2%80%A6&t2=Network%20is%20slow%20%E2%80%94%20starting%20in%20a%20moment%E2%80%A6&t3=Starting%20up%E2%80%A6&tg=Starting%20up%E2%80%A6&l=en&al=ani-gui%20is%20starting&sl=Taking%20longer%20than%20usual%20to%20start.&sr=Restart&sq=Quit'
+[stderr] [90m    at rejectAndCleanup (node:electron/js2c/browser_init:2:80969)[39m
+[stderr] [90m    at finishListener (node:electron/js2c/browser_init:2:81131)[39m
+[stderr] [90m    at WebContents.stopLoadingListener (node:electron/js2c/browser_init:2:81518)[39m
+[stderr] [90m    at WebContents.emit (node:events:530:35)[39m {
+[stderr]   errno: [33m-2[39m,
+[stderr]   code: [32m'ERR_FAILED'[39m,
+[stderr]   url: [32m'file:///home/runner/work/ani-gui/ani-gui/electron/dist-e2e/linux-unpacked/resources/app.asar/splash/index.html?v=0.19.0&st=700&t1=Starting%20up%E2%80%A6&t2=Network%20is%20slow%20%E2%80%94%20starting%20in%20a%20moment%E2%80%A6&t3=Starting%20up%E2%80%A6&tg=Starting%20up%E2%80%A6&l=en&al=ani-gui%20is%20starting&sl=Taking%20longer%20than%20usual%20to%20start.&sr=Restart&sq=Quit'[39m
+[stderr] }
+[stdout] [main] app's window went before its first page rendered
+[stdout] [backend] [2m2026-12-23T10:31:21.738501Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m stopping [3mreason[0m[2m=[0mTerminated
+[stdout] [backend] exited (code=0, signal=null)
+[stderr] Waiting for the debugger to disconnect...
