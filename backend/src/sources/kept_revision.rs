@@ -15,7 +15,10 @@
 //! wrote the change: a play, a card's check, the warm running behind a
 //! list, a check refilled after its answer. A
 //! source's standing changing is not counted: the steps route reads
-//! every switched-on source whatever its standing.
+//! every switched-on source whatever its standing. Nor is a row the
+//! route reads lapsing, which happens with no write to count: an
+//! answer a lapse would change says to ask again then instead
+//! ([`crate::cache::as_of`], `recheck_in`).
 //!
 //! It counts in memory and starts at zero with the process. The
 //! renderer reads any difference as a change, so a backend started
