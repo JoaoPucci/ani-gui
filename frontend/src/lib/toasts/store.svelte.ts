@@ -46,7 +46,8 @@ export interface ToastItem {
 export interface PushArgs {
 	kind: ToastKind;
 	message: string;
-	/** What the live region announces in its place. Not read yet. */
+	/** What the live region announces in its place: the message, when
+	 *  omitted. */
 	announcement?: string;
 	/** Defaults to 4000ms when omitted. `null` to pin. */
 	duration?: number | null;
@@ -90,7 +91,7 @@ class ToastStore {
 			id,
 			kind: args.kind,
 			message: args.message,
-			announcement: args.message,
+			announcement: args.announcement ?? args.message,
 			duration,
 			actionLabel: args.actionLabel ?? null,
 			onAction: args.onAction ?? null
@@ -134,7 +135,7 @@ class ToastStore {
 						...i,
 						kind: opts.kind ?? i.kind,
 						message,
-						announcement: opts.silent ? i.announcement : message
+						announcement: opts.silent ? i.announcement : (opts.announcement ?? message)
 					}
 				: i
 		);

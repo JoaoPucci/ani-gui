@@ -8,7 +8,7 @@
 
 import type { Provider } from './types';
 import { providerName } from './busy-notice';
-import type { ShowName } from './show-name';
+import { shortTitle, type ShowName } from './show-name';
 import type { DropWords } from './busy-save';
 import { m } from '$lib/paraglide/messages';
 
@@ -32,10 +32,17 @@ export function unsavedText(provider: Provider, show: ShowName, episode: number)
 }
 
 /** The notice's words for the save of `episode` of `show` to
- *  `provider`. */
+ *  `provider`: on screen with the title cut short (`shortTitle`), so
+ *  the sentence stays short, and with the whole title for a screen
+ *  reader. */
 export function dropWords(provider: Provider, show: ShowName, episode: number): DropWords {
+	const cut = { ...show, title: shortTitle(show.title) };
 	return {
-		retrying: retryingText(provider, show, episode),
-		failed: unsavedText(provider, show, episode)
+		retrying: retryingText(provider, cut, episode),
+		failed: unsavedText(provider, cut, episode),
+		spoken: {
+			retrying: retryingText(provider, show, episode),
+			failed: unsavedText(provider, show, episode)
+		}
 	};
 }

@@ -74,10 +74,9 @@ export function writeNotice(key: string, declared: readonly WriteField[] = []): 
 	return {
 		busy: (put) => putUp(put, false),
 		retrying: (text, spoken) => {
-			void spoken;
 			if (retrying && isMine()) return;
 			if (!closed) {
-				putUp(() => noticeRetrying(text), true);
+				putUp(() => noticeRetrying(text, spoken), true);
 				return;
 			}
 			// Closed by the user: a busy notice in between says nothing true
@@ -86,11 +85,10 @@ export function writeNotice(key: string, declared: readonly WriteField[] = []): 
 			mine = null;
 		},
 		unsaved: (text, spoken) => {
-			void spoken;
 			const own = retrying && isMine() ? mine : null;
 			// No longer the show's busy notice: no write takes it down.
 			if (own !== null) notices.delete(key);
-			sayUnsaved(key, own, text, { seq, sent, declared });
+			sayUnsaved(key, own, text, { seq, sent, declared }, spoken);
 		},
 		sending: (body) => {
 			sent = body;

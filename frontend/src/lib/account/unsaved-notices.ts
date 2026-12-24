@@ -26,13 +26,12 @@ export function sayUnsaved(
 	own: string | null,
 	text: string,
 	write: Failed,
-	/** What a screen reader hears in its place. Not read yet. */
+	/** What a screen reader hears in its place. */
 	spoken: string = text
 ): void {
-	void spoken;
 	for (const [k, { id }] of unsaved) if (!toastStore.has(id)) unsaved.delete(k);
 	const older = unsaved.get(key)?.id;
-	const shown = noticeUnsaved(own ?? older ?? null, text);
+	const shown = noticeUnsaved(own ?? older ?? null, text, spoken);
 	if (older !== undefined && older !== shown) toastStore.dismiss(older);
 	unsaved.set(key, { id: shown, write });
 }

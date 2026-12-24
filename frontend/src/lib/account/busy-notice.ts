@@ -75,11 +75,9 @@ export function noticeBusy(
 }
 
 /** The notice shown, pinned, while a write whose connection dropped is
- *  tried again, saying `text`; `spoken` is not read yet. Returns its
- *  id. */
+ *  tried again, saying `text`, and announcing `spoken`. Returns its id. */
 export function noticeRetrying(text: string, spoken: string = text): string {
-	void spoken;
-	return toastStore.push({ kind: 'warning', message: text, duration: null });
+	return toastStore.push({ kind: 'warning', message: text, announcement: spoken, duration: null });
 }
 
 /** Say `text`, that a write could not be saved, in notice `id` where it
@@ -88,12 +86,11 @@ export function noticeRetrying(text: string, spoken: string = text): string {
  *  closes it, or a newer save that covers it lands
  *  (`unsaved-notices.ts`). Returns the id of the notice that says it. */
 export function noticeUnsaved(id: string | null, text: string, spoken: string = text): string {
-	void spoken;
 	if (id !== null && toastStore.has(id)) {
-		toastStore.update(id, text, { kind: 'error' });
+		toastStore.update(id, text, { kind: 'error', announcement: spoken });
 		return id;
 	}
-	return toastStore.push({ kind: 'error', message: text, duration: null });
+	return toastStore.push({ kind: 'error', message: text, announcement: spoken, duration: null });
 }
 
 /** The error toast for a progress write that could not be saved. */

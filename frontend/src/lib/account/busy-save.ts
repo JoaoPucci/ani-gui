@@ -28,7 +28,7 @@ import { takeDownNotice, writeNotice } from './write-notices';
 export interface DropWords {
 	retrying: string;
 	failed: string;
-	/** What a screen reader hears in their place. Not read yet. */
+	/** What a screen reader hears in their place. */
 	spoken?: { retrying: string; failed: string };
 }
 
@@ -116,7 +116,7 @@ export function saveWhenTrackerAllows<T>(
 		// at the end of its wait.
 		dropped: dropped && {
 			notify: () => {
-				if (held.left().length > 0) notice.retrying(dropped.retrying);
+				if (held.left().length > 0) notice.retrying(dropped.retrying, dropped.spoken?.retrying);
 			}
 		},
 		// Ended early only on what cannot come back: newer writes took every
@@ -144,7 +144,7 @@ export function saveWhenTrackerAllows<T>(
 			// it is superseded, as after a wait, and says nothing.
 			if (held.left().length === 0) throw new SupersededError();
 			// Every try dropped: the notice says so where it stands.
-			notice.unsaved(dropped.failed);
+			notice.unsaved(dropped.failed, dropped.spoken?.failed);
 			throw new UnreachedError(e);
 		})
 		.finally(() => {
