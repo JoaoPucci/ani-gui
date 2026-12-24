@@ -58,6 +58,14 @@ export function freshBearerFor(provider: Provider): Promise<string | null> {
 	const generation = accountStore.accountGeneration[provider];
 	const pending = inFlight[provider];
 	if (pending && pending.generation === generation) return pending.promise;
+	// A refusal of this sign-in's bearer is renewing it: the bearer is the
+	// one that renewal leaves, rather than a second exchange of the same
+	// refresh token.
+	const refusing = refusalsInFlight[provider];
+	if (refusing && refusing.generation === generation) {
+		const now = () => bearerFor(accountStore.byProvider[provider]);
+		return refusing.promise.then(now, now);
+	}
 	const promise = freshBearer(
 		{
 			refreshTokens,
@@ -79,20 +87,23 @@ export function freshBearerFor(provider: Provider): Promise<string | null> {
 	return promise;
 }
 
+/** The bearer a refusal's own renewal issued, per provider, under the
+ *  account generation it was issued in. A refusal of that bearer is not
+ *  renewed again: a tracker that refuses what it has just issued would
+ *  keep the page's re-read and the renewal going round, so the sign-in
+ *  ends instead. A bearer from anywhere else — a proactive renewal, a
+ *  new sign-in — is never recorded here. */
+const renewedOnRefusal: Partial<Record<Provider, { generation: number; bearer: string }>> = {};
+
 /**
  * Per-provider in-flight handling of a refused bearer. Several calls can
  * meet the same refused bearer before its renewal lands — a refused
  * write and the re-read it announces — and each renewal exchanges the
  * same refresh token: a tracker that rotates them refuses the second,
  * which would end the sign-in the first renewed. Refusals of one bearer
- * under one account generation share one handling.
+ * under one account generation share one handling, and a reader asking
+ * for the bearer meanwhile waits for it (`freshBearerFor`).
  */
-/** The bearer each provider's last refusal left the account holding,
- *  when it changed it. A refusal of that bearer is not renewed again:
- *  a tracker that refuses what it has just issued would keep the page's
- *  re-read and the renewal going round, so the sign-in ends instead. */
-const renewedOnRefusal: Partial<Record<Provider, string>> = {};
-
 const refusalsInFlight: Partial<
 	Record<Provider, { generation: number; bearer: string; promise: Promise<void> }>
 > = {};
@@ -114,8 +125,11 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 	const renewing = inFlight[provider];
 	const promise = (async () => {
 		if (renewing && renewing.generation === generation) await renewing.promise.catch(() => null);
-		if (renewedOnRefusal[provider] === refusedBearer) return refusedAgain(provider, refusedBearer);
-		await handleRefusedBearer(
+		const issued = renewedOnRefusal[provider];
+		if (issued && issued.generation === generation && issued.bearer === refusedBearer) {
+			return refusedAgain(provider, refusedBearer);
+		}
+		const renewedTo = await handleRefusedBearer(
 			{
 				state: (prov) => accountStore.byProvider[prov],
 				changing: (prov) => accountStore.accountChanging[prov],
@@ -130,10 +144,7 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 			provider,
 			refusedBearer
 		);
-		const after = accountStore.byProvider[provider];
-		if (after.kind === 'connected' && after.account.access_token !== refusedBearer) {
-			renewedOnRefusal[provider] = after.account.access_token;
-		}
+		if (renewedTo !== null) renewedOnRefusal[provider] = { generation, bearer: renewedTo };
 	})().finally(() => {
 		if (refusalsInFlight[provider]?.promise === promise) delete refusalsInFlight[provider];
 	});
@@ -150,7 +161,8 @@ function refusedAgain(provider: Provider, refusedBearer: string): void {
 	accountStore.noteRenewalFailed(provider, 'rejected');
 }
 
-/** Test-only: clear the in-flight refresh map between cases. */
+/** Test-only: clear the in-flight renewals and refusals, and the bearers
+ *  refusals renewed to, between cases. */
 export function __resetInFlightRefreshes(): void {
 	for (const key of Object.keys(inFlight) as Provider[]) {
 		delete inFlight[key];
