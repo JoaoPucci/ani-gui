@@ -33,8 +33,9 @@ export interface PushWatchedDeps {
 		attempt: (held: HeldWrite) => Promise<T>,
 		fields?: readonly WriteField[]
 	) => Promise<T>;
-	/** Tell the user `provider` did not take the write, and why. */
-	reportFailure?: (provider: Provider, error: unknown) => void;
+	/** Tell the user `provider` did not take the write, and why; `bearer`
+	 *  is the one the write was sent with. */
+	reportFailure?: (provider: Provider, error: unknown, bearer: string) => void;
 }
 
 /**
@@ -124,7 +125,7 @@ export async function pushWatchedToTrackers(
 				// reject the caller; it is reported to the user instead —
 				// unless a newer write of the show replaced it while it
 				// waited, which is no failure.
-				if (!(e instanceof SupersededError)) deps.reportFailure?.(provider, e);
+				if (!(e instanceof SupersededError)) deps.reportFailure?.(provider, e, bearer);
 			}
 		})
 	);

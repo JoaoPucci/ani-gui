@@ -63,6 +63,9 @@ export interface SetEntryDeps {
 	) => Promise<ListEntry | null>;
 	/** How each provider's write is run; {@link runOnce} when omitted. */
 	runWrite?: RunWrite;
+	/** Told of each tracker that did not take the call — not one a newer
+	 *  write replaced — with the bearer the call was sent with. */
+	noteFailure?: (provider: Provider, error: unknown, bearer: string) => void;
 }
 
 export interface RemoveEntryDeps {
@@ -75,6 +78,9 @@ export interface RemoveEntryDeps {
 	forgetCached?: (provider: Provider, kitsuId: string) => Promise<void>;
 	/** How each provider's removal is run; {@link runOnce} when omitted. */
 	runWrite?: RunWrite;
+	/** Told of each tracker that did not take the call — not one a newer
+	 *  write replaced — with the bearer the call was sent with. */
+	noteFailure?: (provider: Provider, error: unknown, bearer: string) => void;
 }
 
 /** The outcome of a multi-tracker save, split so the caller can tell a
