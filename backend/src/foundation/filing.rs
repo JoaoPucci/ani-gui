@@ -213,7 +213,7 @@ pub(super) struct Reading<'a> {
 /// kept answer when there is one, and otherwise read and kept. A read
 /// that did not answer is [`Filing::Unread`] and keeps nothing, and
 /// one read from a part Kitsu answered gone while it ran is used but
-/// not kept ([`answered_gone_since`]).
+/// not kept ([`keep_unless_answered_gone`]).
 ///
 /// The row is written only here, and only for a caller holding a
 /// [`SourcesOn`]: nothing on the released path can write one.
@@ -236,11 +236,33 @@ pub(super) async fn filing(
         Kept::Shared { parts, .. } => parts.as_slice(),
         Kept::Alone | Kept::Unexplained => &[],
     };
-    if answered_gone_since(pool, parts.iter().map(String::as_str), begun) {
-        return kept.filing();
-    }
     if let Ok(body) = serde_json::to_string(&kept) {
-        let _ = meta_cache_put(pool, &key, &body, kept.lifetime().as_secs());
+        let named: Vec<&str> = parts.iter().map(String::as_str).collect();
+        keep_unless_answered_gone(pool, &key, &body, kept.lifetime().as_secs(), &named, begun);
     }
     kept.filing()
+}
+
+/// Keep `body` under `key` for `secs`, as read by a read begun at
+/// `begun` that names the parts `named`, unless Kitsu answered one of
+/// them gone in or after that second ([`answered_gone_since`]). The
+/// answer is looked for again once the row is written, and the row
+/// taken back if it came: stored between the first look and the write,
+/// it would otherwise stand beside a row a second boundary can stamp
+/// after it.
+pub(super) fn keep_unless_answered_gone(
+    pool: &crate::cache::SqlitePool,
+    key: &str,
+    body: &str,
+    secs: u64,
+    named: &[&str],
+    begun: u64,
+) {
+    if answered_gone_since(pool, named.iter().copied(), begun) {
+        return;
+    }
+    let _ = meta_cache_put(pool, key, body, secs);
+    if answered_gone_since(pool, named.iter().copied(), begun) {
+        let _ = meta_cache_delete(pool, key);
+    }
 }

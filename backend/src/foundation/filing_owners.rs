@@ -109,8 +109,8 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// any other: Kitsu's mappings listed the part then, beside a mark it
 /// no longer stands by (an entry it restored). A read under way when
 /// Kitsu answered a part it lists gone is used but not kept
-/// ([`super::super::answered_gone_since`]): written after the mark, it
-/// would read as one read after it.
+/// ([`super::super::keep_unless_answered_gone`]): written after the
+/// mark, it would read as one read after it.
 pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     let pool = &reading.state.cache_pool;
     let key = owners_key(mal);
@@ -157,13 +157,10 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
         owners: owners.iter().map(kitsu_show_of).collect(),
         complete,
     };
-    let parts = read.owners.iter().map(|k| k.id.as_str());
-    if super::super::answered_gone_since(pool, parts, begun) {
-        return Some(read);
-    }
     if let Ok(body) = serde_json::to_string(&read) {
         let secs = owners_kept_secs(&read.owners, read.complete);
-        let _ = crate::cache::meta_cache_put(pool, &owners_key(mal), &body, secs);
+        let named: Vec<&str> = read.owners.iter().map(|k| k.id.as_str()).collect();
+        super::super::keep_unless_answered_gone(pool, &key, &body, secs, &named, begun);
     }
     Some(read)
 }
