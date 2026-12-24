@@ -98,8 +98,8 @@
 		type KitsuEpisode
 	} from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
-	import { bearerRefusedFor, freshBearerFor } from '$lib/account/fresh-bearer';
-	import { isBearerRefused } from '$lib/account/renewal-failure';
+	import { freshBearerFor } from '$lib/account/fresh-bearer';
+	import { trackerCallFailed } from '$lib/account/tracker-failure';
 	import { fetchCachedList, fetchAndCacheList } from '$lib/account/api';
 	import { loadWatchLater } from '$lib/account/watch-later-loader';
 	import { listChanges, railNeedsReread } from '$lib/account/list-changes';
@@ -1356,9 +1356,10 @@
 					markRefreshedSince(p, stamp, Date.now());
 				} catch (e) {
 					// Leave the stale snapshot in place; a later refresh
-					// (manual or next TTL window) retries. A refused bearer
-					// is a sign-in problem, which the sign-in notice owns.
-					if (isBearerRefused(e)) await bearerRefusedFor(p, bearer);
+					// (manual or next TTL window) retries. Said in the log; a
+					// refused bearer is a sign-in problem, which the sign-in
+					// notice owns.
+					await trackerCallFailed(p, 'list read', e, bearer);
 				}
 			},
 			reload: async () => {
