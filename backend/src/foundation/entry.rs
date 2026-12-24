@@ -27,7 +27,10 @@ use crate::offer::SourcesOn;
 /// the page keeps the entry of a show that may still change.
 const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
-fn key(kitsu_id: &str) -> String {
+/// The key of the catalogue's own copy of `kitsu_id`'s entry, which
+/// Kitsu's gone answer takes with the page's row
+/// ([`crate::commands::kitsu_gone`]).
+pub(crate) fn key(kitsu_id: &str) -> String {
     format!("{}{kitsu_id}", families::FOUNDATION_ENTRY)
 }
 

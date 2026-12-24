@@ -3,7 +3,8 @@
 //! it: the detail page's resume lookup matches a row's recorded id
 //! before anything else. The mark is written by any detail fetch a
 //! user action makes — never by a warm or background path — and only
-//! for a 404 or 410, and takes the id's cached detail row with it;
+//! for a 404 or 410, and takes the id's kept entry with it (the
+//! cached detail row, and the catalogue's own copy);
 //! every other failure says nothing about the id. A later
 //! fetch that succeeds clears it, as does a detail served from the
 //! cache, and neither verdict outlives a newer one: a failure of a read
@@ -51,9 +52,12 @@ fn gone_key(id: &str) -> String {
 /// history, or the history cleared, since: the removal took the id's
 /// mark, and this one would bring it back. The id's cached detail row
 /// goes with the mark, in the same step: a row beside the mark would
-/// answer the next read as Kitsu serving the id. A cache that cannot
-/// delete the row or store the mark leaves the id standing, the state
-/// before the mark existed.
+/// answer the next read as Kitsu serving the id. So does the
+/// catalogue's own copy of the entry ([`crate::foundation`]), which a
+/// card's check and the batch would otherwise go on reading the
+/// removed show's status and count from. A cache that cannot delete
+/// the rows or store the mark leaves the id standing, the state before
+/// the mark existed.
 ///
 /// The step takes the id's turn, and writes under the history's guard
 /// as well: the removal it asks about must not land between its answer
@@ -78,9 +82,11 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
             return;
         }
         let detail = super::kitsu::anime_detail_key(id);
+        let copy = crate::foundation::entry_copy_key(id);
         let mut deleted = false;
         crate::sources::notes::writing_hold(&state.cache_pool, id, || {
-            deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok();
+            deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok()
+                && meta_cache_delete(&state.cache_pool, &copy).is_ok();
         });
         if deleted && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok() {
             held.kitsu_gone(id);

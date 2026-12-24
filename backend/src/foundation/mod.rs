@@ -44,6 +44,7 @@ pub mod witness;
 
 pub(crate) use at_hand::length_minutes as kept_length_minutes;
 pub use budget::BUDGET;
+pub(crate) use entry::key as entry_copy_key;
 use identity::Number;
 pub use witness::Witness;
 
