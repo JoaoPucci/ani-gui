@@ -167,17 +167,12 @@ pub(crate) fn forget(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> Option<
 /// whatever [`forget`] finds now. A read that wrote one while the
 /// answer was being stored looked for an answer it could not see yet,
 /// and a filing nothing explains names no part for a reader to judge.
-/// Whether every row went.
-pub(crate) fn forget_again(
-    pool: &crate::cache::SqlitePool,
-    kitsu_id: &str,
-    taken: &[String],
-) -> bool {
-    let mut forgot = true;
+/// A row the cache cannot delete is left for its lifetime.
+pub(crate) fn forget_again(pool: &crate::cache::SqlitePool, kitsu_id: &str, taken: &[String]) {
     for filed in taken {
-        forgot &= meta_cache_delete(pool, filed).is_ok();
+        let _ = meta_cache_delete(pool, filed);
     }
-    forget(pool, kitsu_id).is_some() && forgot
+    let _ = forget(pool, kitsu_id);
 }
 
 /// The kept filing of Kitsu's `kitsu_id` on MyAnimeList entry `mal`,

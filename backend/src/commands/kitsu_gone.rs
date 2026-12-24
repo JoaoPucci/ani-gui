@@ -101,9 +101,13 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
         crate::sources::notes::writing_hold(&state.cache_pool, id, || {
             deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok()
                 && meta_cache_delete(&state.cache_pool, &copy).is_ok()
-                && crate::foundation::forget_filings(&state.cache_pool, id)
-                    .map(|taken| filings = taken)
-                    .is_some();
+                && match crate::foundation::forget_filings(&state.cache_pool, id) {
+                    Some(taken) => {
+                        filings = taken;
+                        true
+                    }
+                    None => false,
+                };
             pages = deleted
                 .then(|| crate::foundation::forget_episode_pages(&state.cache_pool, id))
                 .flatten();
@@ -117,7 +121,7 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
             // for no answer it could see, and one nothing explained
             // names no part for a reader to judge: take them again. A
             // cache that cannot leaves such a filing for its lifetime.
-            let _ = crate::foundation::forget_filings_again(&state.cache_pool, id, &filings);
+            crate::foundation::forget_filings_again(&state.cache_pool, id, &filings);
             held.kitsu_gone(id);
         }
     });
