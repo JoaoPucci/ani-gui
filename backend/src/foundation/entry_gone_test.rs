@@ -398,3 +398,46 @@ async fn taking_kitsus_gone_answer_counts_as_a_change_of_what_the_steps_read() {
         );
     }
 }
+
+/// Refuse every delete of a row under `prefix`.
+fn refuse_deletes(state: &AppState, prefix: &str) {
+    let refuse = format!(
+        "CREATE TRIGGER refused BEFORE DELETE ON meta_cache \
+         WHEN old.key LIKE '{prefix}%' BEGIN SELECT RAISE(ABORT, 'refused'); END;"
+    );
+    state
+        .cache_pool
+        .get()
+        .expect("the cache")
+        .execute_batch(&refuse)
+        .expect("refused");
+}
+
+/// Kitsu's verdict that cannot take a filing that counts the show, or
+/// a page of its episodes, stores no mark, and leaves the id standing:
+/// the state before the mark existed, rather than a mark beside rows
+/// it says are gone.
+#[tokio::test]
+async fn a_verdict_that_cannot_take_the_shows_rows_leaves_it_standing() {
+    for family in [
+        crate::cache::families::FOUNDATION_FILING,
+        crate::cache::families::KITSU_EPISODES,
+    ] {
+        let kitsu = MockServer::start().await;
+        let s = state_switched(&kitsu.uri(), true);
+        let alone = serde_json::to_string(&filing::Kept::Alone).expect("row");
+        crate::cache::meta_cache_put(&s.cache_pool, &filing::key("1", 5), &alone, 3_600)
+            .expect("kept");
+        kept_page(&s, "1", 1, &[(1, Some(24), None)]);
+        refuse_deletes(&s, family);
+
+        let begun = crate::history::guard::epoch(&s.history_path);
+        let gone = crate::error::AniError::Upstream { status: 404 };
+        crate::commands::kitsu_gone::note_failure(&s, begun, "1", &gone);
+
+        assert!(
+            !crate::commands::kitsu_gone::is_gone(&s, "1").expect("the mark"),
+            "{family}"
+        );
+    }
+}
