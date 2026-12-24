@@ -240,6 +240,15 @@ impl AniListProvider {
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             return Err(super::rate_limit::rate_limited("anilist", &resp));
         }
+        if status == reqwest::StatusCode::BAD_REQUEST {
+            // AniList refuses a dead bearer with a 400, not a 401
+            // (`anilist_refusal`).
+            let body = resp.bytes().await.unwrap_or_default();
+            if super::anilist_refusal::refuses_bearer(&body) {
+                return Err(AniError::InvalidToken);
+            }
+            return Err(AniError::from_tracker_status(status.as_u16()));
+        }
         if !status.is_success() {
             return Err(AniError::from_tracker_status(status.as_u16()));
         }
