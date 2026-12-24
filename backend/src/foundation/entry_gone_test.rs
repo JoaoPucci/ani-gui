@@ -314,3 +314,60 @@ async fn a_page_of_episodes_beside_kitsus_gone_answer_is_not_read() {
     let play = read(&s, &ask("1"), &[], &anilist).await;
     assert!(play.query.episodes.is_empty(), "{:?}", play.query.episodes);
 }
+
+/// A read of who is filed on an entry, and of a part's filing there,
+/// that was under way when Kitsu answered another part gone lands
+/// after the verdict, with the removed part listed and counted. It
+/// keeps neither row: what it read predates the answer, which a row
+/// written after it would not show.
+#[tokio::test]
+async fn a_filing_read_under_way_at_kitsus_gone_answer_keeps_nothing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "46038",
+        anime("46038", Some(1), "2023-03-03", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_entry(
+        &kitsu,
+        "47132",
+        anime("47132", Some(1), "2023-11-04", Some(51535), "finished"),
+    )
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/mappings"))
+        .and(query_param("filter[externalId]", "51535"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(mapped(&[
+                    ("46038", 1, "2023-03-03"),
+                    ("47132", 1, "2023-11-04"),
+                ]))
+                .set_delay(std::time::Duration::from_millis(1_500)),
+        )
+        .mount(&kitsu)
+        .await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    anilist_records(&s, 51535, &[]);
+
+    let asked = ask("47132");
+    let witnesses: [&dyn Witness; 1] = [&site];
+    let (part2, ()) = tokio::join!(read(&s, &asked, &witnesses, &anilist), async {
+        // The verdict lands while Kitsu is still answering the read.
+        while mapping_reads(&kitsu, 51535).await == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        answered_gone(&s, "46038");
+    });
+
+    assert_eq!(part2.query.filing, Filing::Shared { lead: 1, count: 1 });
+    let sharing = crate::cache::families::FOUNDATION_SHARING;
+    assert_eq!(keys_under(&s, &format!("{sharing}m")), Vec::<String>::new());
+    assert_eq!(
+        keys_under(&s, crate::cache::families::FOUNDATION_FILING),
+        Vec::<String>::new()
+    );
+}
