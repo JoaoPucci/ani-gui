@@ -14,7 +14,8 @@
 
 use std::sync::Arc;
 
-use wiremock::MockServer;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::by_number_tests::seated_with;
 use super::tests::answered;
@@ -161,6 +162,27 @@ async fn viewer() -> (MockServer, crate::scratch::Scratch<Arc<AppState>>) {
     (kitsu, state)
 }
 
+/// Kitsu's answer for the film, as the show page asks for it.
+async fn kitsu_answering(kitsu: &MockServer) {
+    let entry = serde_json::json!({
+        "data": { "id": "7083", "type": "anime", "attributes": {
+            "canonicalTitle": "Pokemon Black and White 2: Introduction Movie",
+            "titles": { "en_jp": "Pokemon Black and White 2: Introduction Movie" },
+            "abbreviatedTitles": [], "slug": "pokemon-black-and-white-2-introduction-movie",
+            "synopsis": "", "startDate": "2012-05-16", "endDate": "2012-05-16",
+            "episodeCount": 1, "subtype": "ONA", "status": "finished",
+            "posterImage": { "large": "https://media.kitsu.app/p.jpg" },
+            "coverImage": { "large": "https://media.kitsu.app/c.jpg" } }},
+        "included": [{ "id": "m7083", "type": "mappings",
+            "attributes": { "externalSite": "myanimelist/anime", "externalId": "14123" } }]
+    });
+    Mock::given(method("GET"))
+        .and(path("/anime/7083"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(entry.to_string()))
+        .mount(kitsu)
+        .await;
+}
+
 /// The verdict the search page draws a card on, read as the page reads
 /// it: the batch's, and where the batch lists nothing, the card's own
 /// check's. `None` when neither settles it, and the card is drawn as it
@@ -192,6 +214,25 @@ async fn paged(app: &axum::Router) -> Option<bool> {
 #[tokio::test]
 async fn the_search_card_and_the_show_page_agree_on_the_film() {
     let (_kitsu, state) = viewer().await;
+    let app = test_router(Arc::clone(&state));
+    assert_eq!(searched(&app).await, Some(false), "the search card");
+    assert_eq!(paged(&app).await, Some(false), "the show page");
+}
+
+/// Kitsu's entry for the film is no longer kept, while what the sources
+/// said of it is: its row lasts a week and theirs a month. The batch then
+/// has no count to read the film by, and keeps no verdict on a yes the
+/// count could overturn; the card's check, handed the count by the page,
+/// says what the show page says.
+#[tokio::test]
+async fn they_agree_once_kitsus_entry_for_the_film_is_no_longer_kept() {
+    let (kitsu, state) = viewer().await;
+    crate::cache::meta_cache_delete(
+        &state.cache_pool,
+        &crate::commands::kitsu::anime_detail_key("7083"),
+    )
+    .expect("the entry dropped");
+    kitsu_answering(&kitsu).await;
     let app = test_router(Arc::clone(&state));
     assert_eq!(searched(&app).await, Some(false), "the search card");
     assert_eq!(paged(&app).await, Some(false), "the show page");
