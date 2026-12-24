@@ -119,6 +119,11 @@ fn a_number_before_a_japanese_counter_is_named_by_the_entry() {
     assert!(entry(&["怪獣８号"]).admits("Kaiju No. 8"));
     assert!(!entry(&["怪獣８号"]).admits("Kaiju No. 9"));
     assert!(entry(&["ショー２話"]).admits("Show 2"));
+    // Up to three digits, as a 第N's number: "Show 100期" names its
+    // season 100, and so does a kanji 百 before a counter.
+    assert!(entry(&["Show 100期"]).admits("Show Season 100"));
+    assert!(entry(&["Show 百話"]).admits("Show Part 100"));
+    assert!(!entry(&["Show 1220期"]).admits("Show Season 220"));
 }
 
 #[test]
@@ -177,13 +182,14 @@ proptest::proptest! {
         }
     }
 
-    /// A number of one or two digits written straight before a
-    /// Japanese counter is named, in ASCII or full-width digits; three
-    /// digits name nothing.
+    /// A number of up to three digits written straight before a
+    /// Japanese counter is named, in ASCII or full-width digits ("Show
+    /// 100期" names its season 100, as "Show 第100期" does); four digits
+    /// are no ordinal anywhere, nor are their last three.
     #[test]
-    fn a_number_before_a_counter_is_named_exactly_when_small(
+    fn a_number_before_a_counter_is_named_up_to_three_digits(
         head in "[ぁ-んァ-ン一-龥]{1,4}",
-        n in proptest::prop_oneof![0u32..100, 100u32..1000],
+        n in proptest::prop_oneof![0u32..100, 100u32..1000, 1000u32..10000],
         wide in proptest::bool::ANY,
         counter in proptest::sample::select(vec!['号', '期', '話']),
     ) {
@@ -192,10 +198,13 @@ proptest::proptest! {
             .chars()
             .map(|c| if wide { char::from_u32(c as u32 - '0' as u32 + '０' as u32).unwrap() } else { c })
             .collect();
-        // 第 before the number makes a division, read by its own rule.
-        proptest::prop_assume!(!head.ends_with('第'));
+        // 第 makes a division of the number after it, kanji included,
+        // read by its own rule.
+        proptest::prop_assume!(!head.contains('第'));
         let title = format!("{head}{digits}{counter}");
-        proptest::prop_assert_eq!(named_ordinals(&title).contains(&n), n < 100, "{:?}", title);
+        let named = named_ordinals(&title);
+        proptest::prop_assert_eq!(named.contains(&n), n < 1000, "{:?}", title);
+        proptest::prop_assert!(n < 1000 || !named.contains(&(n % 1000)), "{:?}", title);
     }
 
     /// A title of plain words followed by a bare number is admitted by

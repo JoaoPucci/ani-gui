@@ -36,5 +36,7 @@
  {"id": "fuzz/cardinal-glued-before-division", "titles": ["86 （2011） - Season Seven第一部"], "count": null, "entry_year": 2020, "rows": [["x", "86 Season Seven第一部’", 40]], "expect": {"pick": "x", "count": 40}, "family": "fuzz-found"},
  {"id": "fuzz/marker-number-glued-before-no-division", "titles": ["Spy x Family Part 100第1220部"], "count": null, "entry_year": 2020, "rows": [["x", "Spy x Family - Part 100", 40]], "expect": {"pick": "x", "count": 40}, "family": "fuzz-found"},
  {"id": "fuzz/marker-number-glued-before-counter", "titles": ["Show Cour 100クール"], "count": 12, "entry_year": 2020, "rows": [["x", "Show Season 100", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
- {"id": "fuzz/marker-number-glued-before-chapter", "titles": ["ショー Stage １００第3章"], "count": null, "entry_year": 2020, "rows": [["x", "ショー Part 100", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"}
+ {"id": "fuzz/marker-number-glued-before-chapter", "titles": ["ショー Stage １００第3章"], "count": null, "entry_year": 2020, "rows": [["x", "ショー Part 100", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
+ {"id": "fuzz/counter-three-digits", "titles": ["Show 100期"], "count": 12, "entry_year": 2020, "rows": [["x", "Show Season 100", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
+ {"id": "fuzz/counter-kanji-hundred", "titles": ["Show 百話"], "count": null, "entry_year": 2020, "rows": [["x", "Show Part 100", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"}
 ]
