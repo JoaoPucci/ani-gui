@@ -34,8 +34,15 @@
 //!   when every switched-on source still notes it has nothing there
 //!   ([`stopped_at_hole`]). It is never stepped over.
 //!
-//! With no joins and no hole, or the switch off, the answer is
+//! With no joins and no hole, or the switch off, the steps are
 //! [`steps`]'s, field for field; with the switch off nothing is read.
+//!
+//! - **What it rests on lapsing** is counted as no change of what the
+//!   route reads ([`crate::sources::kept_revision`]): a kept row's
+//!   lifetime runs out with nothing written. So the answer is read
+//!   again as the rows it read will read at each moment one of them
+//!   lapses ([`crate::cache::as_of`]), and says to ask again at the
+//!   first moment that changes it (`recheck_in`).
 
 use serde::{Deserialize, Serialize};
 
@@ -145,8 +152,9 @@ pub struct ShowSteps {
     pub resume_at: Option<u32>,
     /// How long, in seconds, the answer holds before a page asks it
     /// again, when it read something that lapses: a step on a plain
-    /// hole closed, on notes that answer for an hour. `None` holds as
-    /// long as the page asks the same.
+    /// hole closed, on notes that answer for an hour, or a kept row
+    /// whose lapsing changes the answer, at the first such lapse.
+    /// `None` holds as long as the page asks the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recheck_in: Option<u32>,
 }

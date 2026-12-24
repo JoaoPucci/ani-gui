@@ -27,7 +27,10 @@ use crate::offer::SourcesOn;
 /// the page keeps the entry of a show that may still change.
 const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
-fn key(kitsu_id: &str) -> String {
+/// The key of the catalogue's own copy of `kitsu_id`'s entry, which
+/// Kitsu's gone answer takes with the page's row
+/// ([`crate::commands::kitsu_gone`]).
+pub(crate) fn key(kitsu_id: &str) -> String {
     format!("{}{kitsu_id}", families::FOUNDATION_ENTRY)
 }
 
@@ -50,25 +53,42 @@ pub(super) struct Kept {
     pub(super) subtype: Option<String>,
 }
 
+/// The catalogue's own copy of `kitsu_id`'s entry, unless Kitsu last
+/// answered the show gone. Kitsu's gone answer takes the copy
+/// ([`crate::commands::kitsu_gone`]), but a read Kitsu served before
+/// it keeps its copy once it has the entry, outside the verdict's
+/// step, and can land it after: the mark then still stands beside it.
+/// A mark that cannot be read reads no copy.
+fn copy(state: &AppState, kitsu_id: &str) -> Option<String> {
+    if crate::commands::kitsu_gone::is_gone(state, kitsu_id).unwrap_or(true) {
+        return None;
+    }
+    meta_cache_get(&state.cache_pool, &key(kitsu_id))
+        .ok()
+        .flatten()
+}
+
 /// Kitsu's entry for `kitsu_id` as the app has kept it, asking nobody:
-/// the page's row when there is one, else the catalogue's own copy.
-/// Each fact is read on its own, so a row without one still gives the
-/// others, and a fact the page's row lacks is not looked for in the
-/// copy. The notes' hold, handed no status, reads it from the page's
-/// row alone ([`crate::sources::notes::holds_kept`]).
+/// the page's row when there is one, else the catalogue's own copy
+/// while Kitsu has not answered the show gone. Each fact is read on
+/// its own, so a row without one still gives the others, and a fact
+/// the page's row lacks is not looked for in the copy. The notes'
+/// hold, handed no status, reads it from the page's row alone
+/// ([`crate::sources::notes::holds_kept`]).
 pub(super) fn kept(state: &AppState, kitsu_id: &str) -> Option<Kept> {
     let page = crate::commands::kitsu::anime_detail_key(kitsu_id);
-    [page, key(kitsu_id)].iter().find_map(|row| {
-        meta_cache_get(&state.cache_pool, row)
-            .ok()
-            .flatten()
-            .and_then(|body| serde_json::from_str(&body).ok())
-    })
+    let parsed = |body: String| serde_json::from_str(&body).ok();
+    meta_cache_get(&state.cache_pool, &page)
+        .ok()
+        .flatten()
+        .and_then(parsed)
+        .or_else(|| copy(state, kitsu_id).and_then(parsed))
 }
 
 /// Kitsu's entry for `kitsu_id`: the page's row when there is one,
-/// else the catalogue's own copy, else Kitsu's answer, which is then
-/// kept as that copy unless the read kept it as the page's row.
+/// else the catalogue's own copy while Kitsu has not answered the show
+/// gone, else Kitsu's answer, which is then kept as that copy unless
+/// the read kept it as the page's row.
 /// `None` when Kitsu did not answer and nothing is kept.
 pub(super) async fn entry(
     state: &Arc<AppState>,
@@ -77,10 +97,8 @@ pub(super) async fn entry(
     anilist: Option<&str>,
 ) -> Option<KitsuAnimeRef> {
     if !page_row_exists(state, kitsu_id) {
-        let own = meta_cache_get(&state.cache_pool, &key(kitsu_id))
-            .ok()
-            .flatten();
-        if let Some(kept) = own.and_then(|body| serde_json::from_str(&body).ok()) {
+        if let Some(kept) = copy(state, kitsu_id).and_then(|body| serde_json::from_str(&body).ok())
+        {
             return Some(kept);
         }
     }

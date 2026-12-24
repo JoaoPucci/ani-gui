@@ -26,11 +26,8 @@
 //! A source that lists the episode but whose file was never measured
 //! does not count: a listing says a file is there, not what it holds.
 
-use std::sync::Arc;
-
 use super::{audio_of, Join, ShowAsk};
-use crate::app::AppState;
-use crate::cache::SqlitePool;
+use crate::cache::as_of::Reading;
 use crate::sources::facts::ShowScope;
 use crate::sources::{joins, notes};
 
@@ -40,7 +37,7 @@ use crate::sources::{joins, notes};
 /// an ask naming no show, or a copy other than the numbered one.
 #[must_use]
 pub fn alone_for(
-    state: &Arc<AppState>,
+    reading: &Reading<'_>,
     seated: &[super::super::super::standing::Seated],
     asked: &ShowAsk,
     kept: &[Join],
@@ -48,23 +45,22 @@ pub fn alone_for(
     let Some(kitsu) = asked.kept_show() else {
         return Vec::new();
     };
-    let (pool, audio) = (&state.cache_pool, audio_of(asked));
-    let now = crate::sources::facts::now();
+    let audio = audio_of(asked);
     // Only for a show known to have finished does a note hold anything
     // ([`notes::holds_kept`]).
-    let held = notes::holds_kept(pool, kitsu, None);
+    let held = notes::holds_kept_in(reading, kitsu, None);
     kept.iter()
         .flat_map(|join| join.first + 1..=join.last)
         .filter(|&episode| {
-            let minutes = crate::foundation::kept_length_minutes(pool, kitsu, episode);
+            let minutes = crate::foundation::kept_length_minutes_in(reading, kitsu, episode);
             seated.iter().any(|seat| {
                 let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio);
                 // A source that noted since, within the hour such a
                 // note answers for, that it has nothing at the episode
                 // holds nothing there, whatever it was found to hold.
-                !(held && notes::not_there_anywhere(pool, &scope, episode, now))
-                    && (joins::held_alone(pool, &scope, episode - 1)
-                        || minutes.is_some_and(|m| measured_alone(pool, &scope, episode, m)))
+                !(held && notes::not_there_anywhere_in(reading, &scope, episode))
+                    && (joins::held_alone_in(reading, &scope, episode - 1)
+                        || minutes.is_some_and(|m| measured_alone(reading, &scope, episode, m)))
             })
         })
         .collect()
@@ -72,10 +68,17 @@ pub fn alone_for(
 
 /// Whether `scope`'s source measured its file at `episode` near
 /// Kitsu's length of `minutes`.
-fn measured_alone(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, minutes: u32) -> bool {
-    notes::anywhere(pool, scope, episode).iter().any(|noted| {
-        noted
-            .length()
-            .is_some_and(|secs| !crate::offer::length_check::far(secs, minutes))
-    })
+fn measured_alone(
+    reading: &Reading<'_>,
+    scope: &ShowScope<'_>,
+    episode: u32,
+    minutes: u32,
+) -> bool {
+    notes::anywhere_in(reading, scope, episode)
+        .iter()
+        .any(|noted| {
+            noted
+                .length()
+                .is_some_and(|secs| !crate::offer::length_check::far(secs, minutes))
+        })
 }

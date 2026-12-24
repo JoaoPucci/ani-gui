@@ -34,12 +34,26 @@ export class Lapse<A extends Drawn> {
 	 *  does: a lapse is only ever for the answer drawn last. */
 	drawn(drawn: A): void {
 		clearTimeout(this.#timer);
-		const now = Date.now();
-		const at = lapseAt(drawn.steps, now);
+		const at = lapseAt(drawn.steps, Date.now());
 		if (at === null || this.#signal.aborted) return;
-		this.#timer = setTimeout(() => this.#lapsed(drawn), Math.max(0, at - now));
+		this.#until(at, drawn);
+	}
+
+	/** Lapse `drawn` at `at`, waiting no longer at a time than a timer
+	 *  is kept for ({@link LONGEST_TIMER}) and waiting again until then. */
+	#until(at: number, drawn: A): void {
+		const wait = Math.max(0, at - Date.now());
+		this.#timer = setTimeout(
+			() => (wait > LONGEST_TIMER ? this.#until(at, drawn) : this.#lapsed(drawn)),
+			Math.min(wait, LONGEST_TIMER)
+		);
 	}
 }
+
+/** The longest wait a timer keeps, in milliseconds: one set for longer
+ *  fires at once. An answer resting on a row kept for thirty days can
+ *  say to ask again later than this. */
+const LONGEST_TIMER = 2 ** 31 - 1;
 
 /** When the soonest of `steps`, drawn at `now` (milliseconds), lapses:
  *  as it was kept ({@link lapsesAt}), else `recheck_in` after `now`;

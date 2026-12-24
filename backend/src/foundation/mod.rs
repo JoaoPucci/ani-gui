@@ -42,8 +42,12 @@ mod page_fact;
 pub mod placing;
 pub mod witness;
 
-pub(crate) use at_hand::length_minutes as kept_length_minutes;
+pub(crate) use at_hand::forget as forget_episode_pages;
+pub(crate) use at_hand::length_minutes_in as kept_length_minutes_in;
 pub use budget::BUDGET;
+pub(crate) use entry::key as entry_copy_key;
+pub(crate) use filing::forget as forget_filings;
+pub(crate) use filing::forget_again as forget_filings_again;
 use identity::Number;
 pub use witness::Witness;
 

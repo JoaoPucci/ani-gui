@@ -3,7 +3,9 @@
 //! it: the detail page's resume lookup matches a row's recorded id
 //! before anything else. The mark is written by any detail fetch a
 //! user action makes — never by a warm or background path — and only
-//! for a 404 or 410, and takes the id's cached detail row with it;
+//! for a 404 or 410, and takes the id's kept entry with it (the
+//! cached detail row, the catalogue's own copy, the filings that
+//! count it, and the pages of its episodes);
 //! every other failure says nothing about the id. A later
 //! fetch that succeeds clears it, as does a detail served from the
 //! cache, and neither verdict outlives a newer one: a failure of a read
@@ -26,10 +28,13 @@ use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put};
 use crate::error::{AniError, Result};
 use crate::history::guard::Epoch;
 
+#[path = "kitsu_gone_marks.rs"]
+mod marks;
 #[path = "kitsu_gone_served.rs"]
 mod served;
 #[path = "kitsu_gone_turn.rs"]
 mod turn;
+pub(crate) use marks::{any_mark, forget, marked_since};
 #[cfg(test)]
 pub(crate) use served::note_served_then;
 pub(crate) use served::{publish_served, served_from_cache, served_now_then};
@@ -51,9 +56,23 @@ fn gone_key(id: &str) -> String {
 /// history, or the history cleared, since: the removal took the id's
 /// mark, and this one would bring it back. The id's cached detail row
 /// goes with the mark, in the same step: a row beside the mark would
-/// answer the next read as Kitsu serving the id. A cache that cannot
-/// delete the row or store the mark leaves the id standing, the state
-/// before the mark existed.
+/// answer the next read as Kitsu serving the id. So does the
+/// catalogue's own copy of the entry ([`crate::foundation`]), which a
+/// card's check, the batch and the catalogue read a play and a page's
+/// check take would otherwise go on reading the removed show's status
+/// and count from. So do the filings that count the show
+/// ([`crate::foundation::forget_filings`]): who is filed on an entry
+/// keeps each part's count, and every part's filing there is read
+/// from it. So do the pages of its episodes, which a play and a page's
+/// check are handed and the steps read lengths from
+/// ([`crate::foundation::forget_episode_pages`]); dropping a page is
+/// counted as a change of what the steps read. A cache that cannot
+/// delete the rows or store the mark leaves the id standing, the state
+/// before the mark existed. Once the mark is stored the filings are
+/// taken again ([`crate::foundation::forget_filings_again`]), for a
+/// read that wrote one while the mark was being stored; a cache that
+/// cannot take them then leaves the mark standing beside such a
+/// filing for its lifetime, where a shared one is not read.
 ///
 /// The step takes the id's turn, and writes under the history's guard
 /// as well: the removal it asks about must not land between its answer
@@ -78,11 +97,34 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
             return;
         }
         let detail = super::kitsu::anime_detail_key(id);
+        let copy = crate::foundation::entry_copy_key(id);
         let mut deleted = false;
+        let mut filings = Vec::new();
+        let mut pages = None;
         crate::sources::notes::writing_hold(&state.cache_pool, id, || {
-            deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok();
+            deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok()
+                && meta_cache_delete(&state.cache_pool, &copy).is_ok()
+                && match crate::foundation::forget_filings(&state.cache_pool, id) {
+                    Some(taken) => {
+                        filings = taken;
+                        true
+                    }
+                    None => false,
+                };
+            pages = deleted
+                .then(|| crate::foundation::forget_episode_pages(&state.cache_pool, id))
+                .flatten();
         });
-        if deleted && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok() {
+        // The steps read Kitsu's lengths from the pages.
+        crate::sources::kept_revision::moved_if(pages == Some(true));
+        if pages.is_some()
+            && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok()
+        {
+            // A filing written between the deletes and the mark looked
+            // for no answer it could see, and one nothing explained
+            // names no part for a reader to judge: take them again. A
+            // cache that cannot leaves such a filing for its lifetime.
+            crate::foundation::forget_filings_again(&state.cache_pool, id, &filings);
             held.kitsu_gone(id);
         }
     });
@@ -96,10 +138,13 @@ pub(crate) fn note_fetched(state: &AppState, id: &str) -> Epoch {
 }
 
 /// Delete `id`'s mark when there is one, or when whether there is one
-/// cannot be read.
+/// cannot be read. Taking it is counted as a change of what the steps
+/// read: they read no page of the show's episodes while it stands
+/// ([`crate::foundation::kept_length_minutes_in`]).
 fn take_mark(state: &AppState, id: &str) -> Result<()> {
     if is_gone(state, id).unwrap_or(true) {
         meta_cache_delete(&state.cache_pool, &gone_key(id))?;
+        crate::sources::kept_revision::moved();
     }
     Ok(())
 }
@@ -109,16 +154,13 @@ fn take_mark(state: &AppState, id: &str) -> Result<()> {
 /// # Errors
 /// SQLite read failures propagate.
 pub(crate) fn is_gone(state: &AppState, id: &str) -> Result<bool> {
-    Ok(meta_cache_get(&state.cache_pool, &gone_key(id))?.is_some())
+    is_gone_in(&state.cache_pool, id)
 }
 
-/// Delete the marks of `kitsu_ids`.
+/// [`is_gone`], read from the cache `pool`.
 ///
 /// # Errors
-/// SQLite write failures propagate.
-pub(crate) fn forget(state: &AppState, kitsu_ids: &[String]) -> Result<()> {
-    for id in kitsu_ids {
-        meta_cache_delete(&state.cache_pool, &gone_key(id))?;
-    }
-    Ok(())
+/// A cache that cannot be read.
+pub(crate) fn is_gone_in(pool: &crate::cache::SqlitePool, id: &str) -> Result<bool> {
+    Ok(meta_cache_get(pool, &gone_key(id))?.is_some())
 }

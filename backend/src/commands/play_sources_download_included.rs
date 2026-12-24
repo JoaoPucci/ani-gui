@@ -148,6 +148,7 @@ pub(super) fn file_holding(
         ..crate::offer::steps_joined::ShowAsk::default()
     };
     let seated = crate::offer::standing::seated(state, on);
-    let kept = crate::offer::steps_joined::kept_for(state, &seated, &asked);
+    let reading = crate::cache::as_of::Reading::now(&state.cache_pool);
+    let kept = crate::offer::steps_joined::kept_for(&reading, &seated, &asked);
     crate::offer::joined::inside(&kept, n).map(|join| join.first)
 }

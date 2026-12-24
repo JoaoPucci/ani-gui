@@ -172,6 +172,7 @@ async fn what_is_kept_is_read_asking_nobody() {
             count: 3,
             total: 5,
             witness: "x".to_string(),
+            parts: Vec::new(),
         },
     );
     let placed = kept(&s, &ask("1")).await;

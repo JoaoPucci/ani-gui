@@ -4,21 +4,6 @@
 
 use super::{Notes, ShowScope, SqlitePool};
 
-/// Whether `scope`'s source still has nothing for `episode` at `now`,
-/// as it noted from any place it numbers the show from: what a page
-/// that knows no place reads of a hole.
-#[must_use]
-pub fn not_there_anywhere(
-    pool: &SqlitePool,
-    scope: &ShowScope<'_>,
-    episode: u32,
-    now: u64,
-) -> bool {
-    anywhere(pool, scope, episode)
-        .iter()
-        .any(|notes| notes.not_there(now))
-}
-
 /// The episodes, from 1 to `upto`, that `scope`'s source still has
 /// nothing for at `now`, as it noted them from any place it numbers
 /// the show from, in order and each once: what the check reads of a
@@ -37,24 +22,34 @@ pub fn not_there_upto(pool: &SqlitePool, scope: &ShowScope<'_>, upto: u32, now: 
     episodes
 }
 
-/// Every note row of `scope`'s show, by where in the show it is (the
-/// place a source numbers from, and the episode), that can be read.
-fn rows(pool: &SqlitePool, scope: &ShowScope<'_>) -> impl Iterator<Item = (String, Notes)> {
-    let prefix = format!(
+/// The key every note row of `scope`'s source in its audio starts
+/// with.
+pub(super) fn prefix(scope: &ShowScope<'_>) -> String {
+    format!(
         "{}{}:{}:",
         crate::cache::families::SOURCE_NOTE,
         scope.source.label(),
         scope.audio.mode()
-    );
-    let tail = format!(":{}", scope.kitsu_id);
+    )
+}
+
+/// Where in the show `kitsu_id` names the note row under `key` is
+/// (the place a source numbers from, and the episode), when it is a
+/// row of that show under `prefix`.
+pub(super) fn within(kitsu_id: &str, prefix: &str, key: &str) -> Option<String> {
+    let rest = key.get(prefix.len()..)?.strip_suffix(kitsu_id)?;
+    Some(rest.strip_suffix(':')?.to_string())
+}
+
+/// Every note row of `scope`'s show, by where in the show it is (the
+/// place a source numbers from, and the episode), that can be read.
+fn rows(pool: &SqlitePool, scope: &ShowScope<'_>) -> impl Iterator<Item = (String, Notes)> {
+    let (prefix, kitsu) = (prefix(scope), scope.kitsu_id.to_string());
     crate::cache::meta_cache_list_prefix(pool, &prefix)
         .unwrap_or_default()
         .into_iter()
         .filter_map(move |(key, body)| {
-            let within = key
-                .get(prefix.len()..)?
-                .strip_suffix(tail.as_str())?
-                .to_string();
+            let within = within(&kitsu, &prefix, &key)?;
             let notes = serde_json::from_str::<Notes>(&body).ok()?;
             Some((within, notes))
         })
@@ -85,15 +80,6 @@ pub fn steps_read_moved(was: &Notes, now: &Notes) -> bool {
     hole(was) != hole(now) || was.length_secs != now.length_secs
 }
 
-/// What `scope`'s source noted of `episode` from every place it
-/// numbers the show from: what a page that knows no place reads. A row
-/// past its lifetime, which a play no longer reads, or one that cannot
-/// be read, is left out.
-#[must_use]
-pub fn anywhere(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Vec<Notes> {
-    let ending = format!("e{episode}");
-    rows(pool, scope)
-        .filter(|(within, _)| within.ends_with(&ending))
-        .map(|(_, notes)| notes)
-        .collect()
-}
+#[path = "notes_anywhere_read.rs"]
+mod read;
+pub use read::{anywhere, anywhere_in, not_there_anywhere, not_there_anywhere_in};

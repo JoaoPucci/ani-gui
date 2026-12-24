@@ -53,6 +53,22 @@ describe('Lapse', () => {
 		expect(lapsed).toHaveBeenCalledOnce();
 	});
 
+	it('lapses an answer held past the longest timer a browser keeps only once it is up', () => {
+		// A timer longer than 2^31 - 1 ms (about 24.8 days) fires at
+		// once; an answer resting on a row kept for thirty days says so.
+		const lapsed = vi.fn();
+		const lapse = new Lapse(lapsed, new AbortController().signal);
+		const month = 30 * 24 * 60 * 60;
+		const drawn = { steps: steps(month) };
+		lapse.drawn(drawn);
+		vi.advanceTimersByTime(1_000);
+		expect(lapsed).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(month * 1000 - 1_001);
+		expect(lapsed).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(lapsed).toHaveBeenCalledExactlyOnceWith(drawn);
+	});
+
 	it('lapses nothing once the page has gone', () => {
 		const lapsed = vi.fn();
 		const gone = new AbortController();

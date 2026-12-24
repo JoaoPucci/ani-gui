@@ -100,13 +100,30 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// own mapping, which the ownership test reads — so it does not speak
 /// for `ours`, and the read asks afresh. A row that did not list every
 /// owner is used as it is: it says the set is unknown either way.
+///
+/// A kept row listing a part Kitsu answered gone in or after the
+/// second the row was written is not used either
+/// ([`crate::commands::kitsu_gone::marked_since`]): Kitsu's verdict
+/// deleted every such row, so one beside it was kept by a build before
+/// the verdict deleted them, or written while the verdict ran, between
+/// its deletes and its mark. A row written after the mark is read like
+/// any other: Kitsu's mappings listed the part then, beside a mark it
+/// no longer stands by (an entry it restored). A read under way when
+/// Kitsu answered a part it lists gone is used but not kept
+/// ([`super::super::keep_unless_answered_gone`]): written after the
+/// mark, it would read as one read after it.
 pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     let pool = &reading.state.cache_pool;
-    let kept = crate::cache::meta_cache_get(pool, &owners_key(mal))
-        .ok()
-        .flatten()
-        .and_then(|body| serde_json::from_str::<Owners>(&body).ok())
-        .filter(|kept| !kept.complete || kept.owners.iter().any(|k| k.id == ours));
+    let key = owners_key(mal);
+    let row = super::super::kept_row(pool, &key);
+    let written = row.as_ref().map_or(0, |(_, written)| *written);
+    let kept = row
+        .and_then(|(body, _)| serde_json::from_str::<Owners>(&body).ok())
+        .filter(|kept| !kept.complete || kept.owners.iter().any(|k| k.id == ours))
+        .filter(|kept| {
+            let parts = kept.owners.iter().map(|k| k.id.as_str());
+            !crate::commands::kitsu_gone::marked_since(pool, parts, written)
+        });
     if kept.is_some() {
         return kept;
     }
@@ -120,6 +137,7 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
     {
         return None;
     }
+    let begun = super::super::now();
     // A card check's read counts as the grouping read's own class; the
     // viewer's stays the viewer's.
     let (owners, complete) = crate::meta::anilist_gate::as_spare(
@@ -141,7 +159,8 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
     };
     if let Ok(body) = serde_json::to_string(&read) {
         let secs = owners_kept_secs(&read.owners, read.complete);
-        let _ = crate::cache::meta_cache_put(pool, &owners_key(mal), &body, secs);
+        let named: Vec<&str> = read.owners.iter().map(|k| k.id.as_str()).collect();
+        super::super::keep_unless_answered_gone(pool, &key, &body, secs, &named, begun);
     }
     Some(read)
 }

@@ -708,7 +708,13 @@ async fn the_row_records_which_source_gave_the_entrys_total() {
     let kept: serde_json::Value = serde_json::from_str(body).expect("row");
     assert_eq!(
         kept,
-        json!({ "Shared": { "lead": 1, "count": 1, "total": 2, "witness": ORDER[1].label() } })
+        json!({ "Shared": {
+            "lead": 1,
+            "count": 1,
+            "total": 2,
+            "witness": ORDER[1].label(),
+            "parts": ["46038"],
+        } })
     );
     assert_eq!(
         kept_for(&s, "47132", 51535),
@@ -1545,6 +1551,9 @@ async fn with_anilist_down_a_source_asked_by_number_settles_nothing_and_keeps_no
 
 #[path = "placing_test.rs"]
 mod card_placing;
+
+#[path = "entry_gone_test.rs"]
+mod entry_gone;
 
 #[path = "filing_owners_test.rs"]
 mod filing_owners;

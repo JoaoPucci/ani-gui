@@ -162,3 +162,20 @@ fn a_length_measured_or_changed_moves_what_the_steps_read() {
         &measured(Some(1_500))
     ));
 }
+
+#[test]
+fn a_reading_notes_when_a_hole_lapses_and_when_its_row_does() {
+    let pool = pool();
+    let now = crate::sources::facts::now();
+    note_not_there_at(&pool, &SCOPE, "m21", 2, now - 10);
+    let reading = crate::cache::as_of::Reading::at(&pool, now);
+    assert!(not_there_anywhere_in(&reading, &SCOPE, 2));
+    let lapses = reading.lapses();
+    let hole_ends = now - 10 + NOT_THERE_SECS;
+    assert!(lapses.contains(&hole_ends), "{lapses:?}");
+    assert_eq!(lapses.len(), 2, "the hole's hour and the row's end");
+    assert!(!not_there_anywhere_in(&reading.later(hole_ends), &SCOPE, 2));
+    assert_eq!(anywhere_in(&reading.later(hole_ends), &SCOPE, 2).len(), 1);
+    let row_ends = *lapses.last().expect("the row's end");
+    assert!(anywhere_in(&reading.later(row_ends), &SCOPE, 2).is_empty());
+}

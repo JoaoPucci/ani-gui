@@ -24,27 +24,6 @@ mod owners;
 use owners::owners_kept_secs;
 use owners::{owners, Owners};
 
-/// Every Kitsu entry filed on MyAnimeList entry `mal`, `ours` first:
-/// those the ownership test says own it ([`owners`]), mapped to it on
-/// Kitsu by its id or by an AniList media recording it, and whose own
-/// id resolution lands there. `Some(None)` when Kitsu's pages did not
-/// hold every mapping, which leaves the set unknown. `None` for a
-/// read that failed.
-async fn sharing(
-    reading: &Reading<'_>,
-    ours: &KitsuAnimeRef,
-    mal: u32,
-) -> Option<Option<Vec<KitsuShow>>> {
-    let Owners { owners, complete } = owners(reading, &ours.id, mal).await?;
-    if !complete {
-        return Some(None);
-    }
-    let others = owners.into_iter().filter(|a| a.id != ours.id);
-    Some(Some(
-        std::iter::once(kitsu_show_of(ours)).chain(others).collect(),
-    ))
-}
-
 /// How many episodes the entries in `sharing` have between them.
 /// `None` when one of them has no count, or they overflow a number.
 pub(super) fn sum_of(sharing: &[KitsuShow]) -> Option<u32> {
@@ -72,22 +51,57 @@ pub(super) fn place_on(map: &EpisodeMap, mal: u32) -> Option<(u32, u32)> {
 }
 
 /// The filing of `ours` on MyAnimeList entry `mal`, past its kept
-/// row. `None` when a read did not answer: the Kitsu entries filed on
-/// the entry, or the entry's total, which some witness did not answer
-/// for and none settled (or there was no witness to ask).
+/// row, with every other part the read found filed there, by Kitsu id,
+/// whatever the filing says of them. `None` when a read did not
+/// answer: the Kitsu entries filed on the entry
+/// ([`owners`]), or the entry's total, which some witness did not
+/// answer for and none settled (or there was no witness to ask).
+/// Kitsu's pages not holding every mapping leaves the set unknown, and
+/// the entry unexplained.
 ///
 /// A show alone on its entry is filed without asking any site. How
 /// far the entry goes is each source's to find.
-pub(super) async fn read(reading: &Reading<'_>, ours: &KitsuAnimeRef, mal: u32) -> Option<Kept> {
-    let Some(sharing) = sharing(reading, ours, mal).await? else {
-        return Some(Kept::Unexplained);
+pub(super) async fn read(
+    reading: &Reading<'_>,
+    ours: &KitsuAnimeRef,
+    mal: u32,
+) -> Option<(Kept, Vec<String>)> {
+    let Owners { owners, complete } = owners(reading, &ours.id, mal).await?;
+    let named: Vec<String> = owners
+        .iter()
+        .filter(|a| a.id != ours.id)
+        .map(|a| a.id.clone())
+        .collect();
+    let kept = if complete {
+        let others = owners.into_iter().filter(|a| a.id != ours.id);
+        let sharing = std::iter::once(kitsu_show_of(ours)).chain(others).collect();
+        filed(reading, ours, mal, sharing).await?
+    } else {
+        Kept::Unexplained
     };
+    Some((kept, named))
+}
+
+/// The filing of `ours` on MyAnimeList entry `mal` among every Kitsu
+/// entry filed there, `sharing`, `ours` first. `None` when the entry's
+/// total was not answered for.
+async fn filed(
+    reading: &Reading<'_>,
+    ours: &KitsuAnimeRef,
+    mal: u32,
+    sharing: Vec<KitsuShow>,
+) -> Option<Kept> {
     if sharing.iter().all(|k| k.id == ours.id) {
         return Some(Kept::Alone);
     }
     let Some(sum) = sum_of(&sharing) else {
         return Some(Kept::Unexplained);
     };
+    let parts: Vec<String> = sharing
+        .iter()
+        .filter(|k| k.id != ours.id)
+        .map(|k| k.id.clone())
+        .collect();
     let witness = match total(reading.cx, reading.witnesses, mal, sum).await {
         Total::Exactly(witness) => witness,
         Total::More | Total::Unconfirmed => return Some(Kept::Unexplained),
@@ -109,6 +123,7 @@ pub(super) async fn read(reading: &Reading<'_>, ours: &KitsuAnimeRef, mal: u32) 
             count,
             total: sum,
             witness: witness.label().to_string(),
+            parts,
         },
         None => Kept::Unexplained,
     })
