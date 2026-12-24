@@ -1,7 +1,7 @@
 // The notice of a tracker write whose connection dropped, on the toast
 // stack: one per tracker and show, up at the first drop, gone when a
 // try lands, and saying where it stands that the save was not made once
-// every try in the minute dropped.
+// every try dropped.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
