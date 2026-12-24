@@ -49,8 +49,13 @@ pub fn kept(state: &AppState, _on: SourcesOn, ask: &Ask<'_>) -> Show {
         Number::None => (None, Filing::NoEntry),
         Number::Unread => (None, Filing::Unread),
     };
-    let mut show = placed(ask, mal_id, filing);
-    if let Some(entry) = entry::kept(state, ask.kitsu_id) {
+    with_kept_facts(state, ask.kitsu_id, placed(ask, mal_id, filing))
+}
+
+/// `show`, with Kitsu's count, status, kind and year as its entry for
+/// `kitsu_id` is kept ([`entry::kept`]); as it was when none is kept.
+fn with_kept_facts(state: &AppState, kitsu_id: &str, mut show: Show) -> Show {
+    if let Some(entry) = entry::kept(state, kitsu_id) {
         let query = &mut show.query;
         query.episode_count = entry.episode_count;
         query.year = entry.start_date.as_deref().and_then(super::began::year);
@@ -76,8 +81,10 @@ fn placed(ask: &Ask<'_>, mal_id: Option<u32>, filing: Filing) -> Show {
 
 /// Where the show `ask` names is asked for by number, read for a
 /// card's check: what is kept, and what is not asked for, with the
-/// witnesses `witnesses` for a shared entry's total. Inside
-/// [`super::BUDGET`]; a read past it is [`Show::unread`].
+/// witnesses `witnesses` for a shared entry's total, and Kitsu's count,
+/// status, kind and year as [`kept`] reads them. Inside
+/// [`super::BUDGET`]; a read past it is [`Show::unread`] with those
+/// facts.
 pub async fn for_card(
     state: &Arc<AppState>,
     on: SourcesOn,
@@ -124,7 +131,7 @@ pub(crate) async fn for_card_asking(
             filing::filing(&reading, on, &ours, mal).await,
         )
     };
-    tokio::time::timeout(super::BUDGET, read)
+    let show = tokio::time::timeout(super::BUDGET, read)
         .await
         .unwrap_or_else(|_| {
             tracing::debug!(
@@ -132,5 +139,6 @@ pub(crate) async fn for_card_asking(
                 "card read past its budget; left unread"
             );
             Show::unread(ask)
-        })
+        });
+    with_kept_facts(state, ask.kitsu_id, show)
 }
