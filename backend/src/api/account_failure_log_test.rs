@@ -336,3 +336,59 @@ fn a_rejected_write_whose_confirming_read_fails_says_so_at_the_confirm_stage() {
         "{line}"
     );
 }
+
+/// The one warning `request` leaves, whatever its tracker and error.
+fn the_warning(request: Request<Body>) -> String {
+    let lines = failures_logged(|| async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(200, ANILIST_ONLY).await;
+        let status = send(state(&td, &kitsu.uri()), request).await;
+        assert!(!status.is_success(), "the request failed: {status}");
+    });
+    assert_eq!(lines.len(), 1, "one warning: {lines:?}");
+    lines.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_renewal_that_fails_says_so_at_the_token_stage() {
+    // The refresh token is the secret here, and the log must not hold it.
+    let line = the_warning(with_bearer(
+        "POST",
+        "/api/account/refresh/mal",
+        &format!(r#"{{"refresh_token":"{BEARER}"}}"#),
+    ));
+    assert!(line.contains(r#"provider="mal""#), "{line}");
+    assert!(line.contains(r#"operation="renewal""#), "{line}");
+    assert!(line.contains(r#"stage="token""#), "{line}");
+}
+
+#[test]
+fn a_sign_in_whose_code_exchange_fails_says_so_at_the_token_stage() {
+    let verifier = "v".repeat(43);
+    let line = the_warning(with_bearer(
+        "POST",
+        "/api/account/exchange-code/anilist",
+        &format!(
+            r#"{{"code":"{BEARER}","pkce":{{"verifier":"{verifier}","challenge":"{verifier}","method":"plain"}}}}"#
+        ),
+    ));
+    assert!(line.contains(r#"provider="anilist""#), "{line}");
+    assert!(line.contains(r#"operation="sign_in""#), "{line}");
+    assert!(line.contains(r#"stage="token""#), "{line}");
+}
+
+#[test]
+fn a_cached_list_read_whose_owner_cannot_be_named_says_so_at_the_owner_stage() {
+    let line = the_warning(with_bearer("GET", "/api/account/list/anilist/cached", ""));
+    assert!(line.contains(r#"provider="anilist""#), "{line}");
+    assert!(line.contains(r#"operation="cached_list""#), "{line}");
+    assert!(line.contains(r#"stage="owner""#), "{line}");
+}
+
+#[test]
+fn a_disconnect_whose_owner_cannot_be_named_says_so_at_the_owner_stage() {
+    let line = the_warning(with_bearer("DELETE", "/api/account/list/anilist/cache", ""));
+    assert!(line.contains(r#"provider="anilist""#), "{line}");
+    assert!(line.contains(r#"operation="disconnect""#), "{line}");
+    assert!(line.contains(r#"stage="owner""#), "{line}");
+}
