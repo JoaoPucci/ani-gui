@@ -19,6 +19,13 @@ import { refusals, renewals, renewedOnRefusal } from './renewals-in-flight';
  * changes nothing.
  */
 export function bearerRefusedFor(provider: Provider, refusedBearer: string): Promise<void> {
+	// A bearer the sign-in no longer holds is an older call's: an account
+	// never goes back to a bearer it left, so the refusal changes nothing,
+	// and it must not take the place of one being handled.
+	const state = accountStore.byProvider[provider];
+	if (state.kind !== 'connected' || state.account.access_token !== refusedBearer) {
+		return Promise.resolve();
+	}
 	const generation = accountStore.accountGeneration[provider];
 	const pending = refusals.get(provider);
 	if (pending && pending.generation === generation && pending.bearer === refusedBearer) {
@@ -29,8 +36,10 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 		// However it ends: a failed renewal leaves the refusal to handle.
 		if (renewing && renewing.generation === generation)
 			await Promise.allSettled([renewing.promise]);
+		// The generation now: a renewal awaited above has moved it.
 		const issued = renewedOnRefusal.get(provider);
-		if (issued && issued.generation === generation && issued.bearer === refusedBearer) {
+		const current = accountStore.accountGeneration[provider];
+		if (issued && issued.generation === current && issued.bearer === refusedBearer) {
 			return refusedAgain(provider, refusedBearer);
 		}
 		const renewedTo = await handleRefusedBearer(
@@ -48,7 +57,14 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 			provider,
 			refusedBearer
 		);
-		if (renewedTo !== null) renewedOnRefusal.set(provider, { generation, bearer: renewedTo });
+		// Read after the renewal: its own setConnected moved the generation,
+		// and the bearer it issued belongs to the one it moved to.
+		if (renewedTo !== null) {
+			renewedOnRefusal.set(provider, {
+				generation: accountStore.accountGeneration[provider],
+				bearer: renewedTo
+			});
+		}
 	})().finally(() => {
 		if (refusals.get(provider)?.promise === promise) refusals.delete(provider);
 	});
