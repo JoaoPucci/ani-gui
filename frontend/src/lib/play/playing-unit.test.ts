@@ -82,18 +82,23 @@ describe('pickSwitches', () => {
 		expect(pickSwitches(4, 3, 3, playingUnit(3, 4))).toBe(false);
 	});
 
-	it('switches exactly for an episode that is none of the three (property)', () => {
+	it('never switches inside the video playing or to its card, and always switches elsewhere (property)', () => {
 		fc.assert(
 			fc.property(
 				fc.integer({ min: 1, max: 40 }),
 				fc.integer({ min: 1, max: 40 }),
+				fc.option(fc.integer({ min: 0, max: 3 }), { nil: null }),
 				fc.integer({ min: 1, max: 40 }),
-				fc.option(fc.integer({ min: 1, max: 40 }), { nil: null }),
-				(n, episode, tile, covers) => {
-					const unit = playingUnit(episode, covers);
-					expect(pickSwitches(n, episode, tile, unit)).toBe(
-						n !== episode && n !== tile && !unitHolds(unit, n)
-					);
+				(episode, tile, more, n) => {
+					const unit = playingUnit(episode, more === null ? null : episode + more);
+					const last = more === null ? episode : episode + more;
+					// Every episode the video holds, and the card standing for it.
+					for (let held = episode; held <= last; held++)
+						expect(pickSwitches(held, episode, tile, unit)).toBe(false);
+					expect(pickSwitches(tile, episode, tile, unit)).toBe(false);
+					// Any other episode is a switch.
+					if (n !== tile && (n < episode || n > last))
+						expect(pickSwitches(n, episode, tile, unit)).toBe(true);
 				}
 			)
 		);

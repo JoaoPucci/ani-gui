@@ -206,6 +206,15 @@ describe('recordSettled', () => {
 		expect(deps.finished).not.toHaveBeenCalled();
 	});
 
+	it("records the play with the settle's own unverified", () => {
+		for (const unverified of [false, true]) {
+			const deps = settledDeps();
+			// The session's flag is the file's; the record is the settle's.
+			recordSettled(unverified, settledNow({}, { unverified: !unverified }), deps);
+			expect(deps.record.mock.calls[0][0]).toMatchObject({ unverified });
+		}
+	});
+
 	it('records the play when the end recorded nothing', () => {
 		const deps = settledDeps();
 		const now = settledNow({ end: { state: 'answered', marked: null } });

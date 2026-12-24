@@ -2,7 +2,7 @@
 
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
-import { PageVisits, pageTurn, type TurnFrom } from './page-turn';
+import { PageVisits, pageTurn, turnMeasure, type TurnFrom } from './page-turn';
 
 const drawn = (page: number): TurnFrom => ({ against: 'drawn', drawn: page, asked: () => 99 });
 
@@ -101,6 +101,26 @@ describe('PageVisits', () => {
 					}
 				}
 			})
+		);
+	});
+});
+
+describe('turnMeasure', () => {
+	it('measures against the page asked for while one loads, else the page drawn', () => {
+		expect(turnMeasure(true)).toBe('asked');
+		expect(turnMeasure(false)).toBe('drawn');
+	});
+
+	it('turns a jump onto the page loading nowhere, as it is where the grid lands (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 30 }),
+				fc.integer({ min: 1, max: 30 }),
+				(loading, drawnOn) => {
+					const from = { against: turnMeasure(true), drawn: drawnOn, asked: () => loading };
+					expect(pageTurn(loading, from, [])).toBeNull();
+				}
+			)
 		);
 	});
 });

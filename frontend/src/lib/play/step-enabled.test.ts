@@ -190,10 +190,12 @@ describe('switchGate', () => {
 			fc.property(fc.boolean(), standings, fc.boolean(), (pending, s, rechecks) => {
 				const gate = switchGate(pending, s, rechecks);
 				expect(gate === 'refused').toBe(switchRefuses(pending, s, rechecks));
+				// Checked again only past the count, listed or not known to
+				// be unlisted, aired, the airing read, with the sources on.
 				expect(gate === 'recheck').toBe(
-					!switchRefuses(pending, s, rechecks) && deadEnd(s) === 'beyond-playable'
+					rechecks && !pending && s.listed !== false && !s.unaired && s.beyondPlayable
 				);
-				if (gate === 'recheck') expect(rechecks).toBe(true);
+				expect(gate === 'switch').toBe(!pending && deadEnd(s) === null);
 			})
 		);
 	});

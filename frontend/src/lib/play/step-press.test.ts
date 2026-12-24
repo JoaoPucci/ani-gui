@@ -1,5 +1,6 @@
 // Whether the answer to where the player's steps go is out. Whether a
 // press is taken is the step rule's ($lib/play/step-enabled.test.ts).
+// And what a press taken does (`pressStep`).
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { pressStep, stepsWaiting, type StepPressDeps, type StepWay } from './step-press';

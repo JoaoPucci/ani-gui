@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { followAim, reaim, type JumpAim } from './jump-aim';
+import { followAim, jumpAimOf, reaim, type JumpAim } from './jump-aim';
 
 describe('reaim', () => {
 	it('does nothing without an aim', () => {
@@ -138,6 +138,24 @@ describe('followAim', () => {
 					if (next.turnTo !== null) expect(next.turnTo).toBe(tilePage);
 				}
 			)
+		);
+	});
+});
+
+describe('jumpAimOf', () => {
+	it("keeps the aim while the show's answer is out, and none once it is in", () => {
+		expect(jumpAimOf(7, 2, false)).toEqual({ episode: 7, page: 2 });
+		expect(jumpAimOf(7, 2, true)).toBeNull();
+	});
+
+	it('aims at the episode and page it was handed, whatever they are (property)', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 999 }), fc.integer({ min: 1, max: 50 }), (n, page) => {
+				expect(jumpAimOf(n, page, true)).toBeNull();
+				const aim = jumpAimOf(n, page, false);
+				// The aim it keeps is one reaim leaves alone on that page.
+				expect(reaim(aim, page, page)).toEqual({ aim, turnTo: null });
+			})
 		);
 	});
 });

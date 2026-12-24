@@ -142,7 +142,7 @@ describe('playHeldOf', () => {
 		expect(playHeldOf(true, false, null, () => true)).toBe(false);
 	});
 
-	it('marks exactly when all four hold, asking about the episode named (property)', () => {
+	it('marks only an episode it asked about, and only with the sources on a show aired (property)', () => {
 		fc.assert(
 			fc.property(
 				fc.boolean(),
@@ -151,10 +151,16 @@ describe('playHeldOf', () => {
 				fc.boolean(),
 				(on, unaired, named, beyond) => {
 					const asked = vi.fn(() => beyond);
-					expect(playHeldOf(on, unaired, named, asked)).toBe(
-						on && !unaired && named !== null && beyond
-					);
-					if (asked.mock.calls.length > 0) expect(asked).toHaveBeenCalledWith(named);
+					const held = playHeldOf(on, unaired, named, asked);
+					// A mark is always the sources' word on the episode named.
+					if (held) {
+						expect(asked).toHaveBeenCalledWith(named);
+						expect(on && !unaired).toBe(true);
+					}
+					// Off, unaired, or with nothing named, nothing is asked.
+					if (!on || unaired || named === null) expect(asked).not.toHaveBeenCalled();
+					// On a show aired with the sources, the answer is the mark.
+					if (on && !unaired && named !== null) expect(held).toBe(beyond);
 				}
 			)
 		);

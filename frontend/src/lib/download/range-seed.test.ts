@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { rangeSeed, type Range } from './range-seed';
+import { rangeSeed, seedLook, type Range, type SeedState } from './range-seed';
 
 /** An opener whose answers the case lands by hand, in any order. */
 function held() {
@@ -402,6 +402,34 @@ describe('rangeSeed — a range the viewer typed', () => {
 					expect(seed.typedHeld()).toBe(s === 'typed');
 				}
 			})
+		);
+	});
+});
+
+describe('seedLook', () => {
+	it('names no range and clears the inputs while the ask is out', () => {
+		expect(seedLook('asking')).toEqual({ asking: true, unchecked: false, clears: true });
+	});
+
+	it('says the range written is the one known without asking', () => {
+		expect(seedLook('unchecked')).toEqual({ asking: false, unchecked: true, clears: false });
+	});
+
+	it('leaves the inputs as they are once answered or idle', () => {
+		for (const state of ['answered', 'idle'] as const)
+			expect(seedLook(state)).toEqual({ asking: false, unchecked: false, clears: false });
+	});
+
+	it('never clears the inputs but while asking, nor says unchecked while asking (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom<SeedState>('asking', 'answered', 'unchecked', 'idle'),
+				(state) => {
+					const look = seedLook(state);
+					expect(look.clears).toBe(look.asking);
+					expect(look.asking && look.unchecked).toBe(false);
+				}
+			)
 		);
 	});
 });
