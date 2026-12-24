@@ -543,6 +543,11 @@ class TheModelReadsTheDocs(unittest.TestCase):
         self.assertEqual(oracle.first_number("Show 2八号"), ("show", "2"))
         self.assertEqual(oracle.first_number("Show 1十話"), ("show", "1"))
         self.assertEqual(oracle.first_number("Show 第十期"), ("show第", "10"))
+        # after 第 a kanji run is a number whatever follows it, as before
+        # a counter whatever precedes it
+        self.assertEqual(oracle.first_number("Show 第十章"), ("show第", "10"))
+        self.assertEqual(oracle.first_number("Show 第十"), ("show第", "10"))
+        self.assertEqual(oracle.first_number("Show 十章"), None)
         self.assertNotIn(28, oracle.named(["Show 2八号"]))
         # nor is any tail of such a run: the 二 of "100十二話" is no 2
         self.assertEqual(oracle.named(["Show 100十二話"]), set())
