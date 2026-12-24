@@ -10,6 +10,7 @@
 import { toastStore } from '$lib/toasts/store.svelte';
 import { noticeRetrying } from './busy-notice';
 import { sayUnsaved } from './unsaved-notices';
+import type { SentFields, WriteField } from './write-fields';
 
 /** Per tracker and show, the notice its writes have on screen. */
 const notices = new Map<string, string>();
@@ -35,13 +36,18 @@ export interface WriteNotice {
 	 *  that it was being tried again, where that stands and is still the
 	 *  show's, or else in the show's older such notice, if one is up. */
 	unsaved(text: string): void;
+	/** The attempt sends `body`. Not read yet. */
+	sending(body: SentFields): void;
+	/** The write landed. Not acted on yet. */
+	landed(): void;
 	/** The write ended: its notice goes with it, unless a newer write's
 	 *  replaced it, or it now says the write could not be saved. */
 	release(): void;
 }
 
 /** The notices of one write for `key`. */
-export function writeNotice(key: string): WriteNotice {
+export function writeNotice(key: string, declared: readonly WriteField[] = []): WriteNotice {
+	void declared;
 	let mine: string | null = null;
 	let retrying = false;
 	let closed = false;
@@ -76,6 +82,8 @@ export function writeNotice(key: string): WriteNotice {
 			if (own !== null) notices.delete(key);
 			sayUnsaved(key, own, text);
 		},
+		sending: (body) => void body,
+		landed: () => undefined,
 		release: () => {
 			if (isMine()) takeDownNotice(key);
 		}

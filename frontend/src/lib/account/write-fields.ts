@@ -13,6 +13,25 @@ export const ALL_FIELDS: readonly WriteField[] = ['status', 'progress'];
  *  to send. */
 export interface HeldWrite {
 	left: () => readonly WriteField[];
+	/** Told what the attempt sends, just before it goes. Not read yet. */
+	sending?: (body: SentFields) => void;
+}
+
+/** What a write sends, as far as the fields it may set go. */
+export type SentFields = { status?: unknown; progress?: unknown };
+
+/** A write that could not be saved: what its last try sent, if it got
+ *  as far as saying, and the fields it declared. */
+export interface UnsavedWrite {
+	sent: SentFields | null;
+	declared: readonly WriteField[];
+}
+
+/** Whether a newer write that landed, having sent `landed`, leaves
+ *  nothing of `failed` missing from the tracker. Not decided yet: never. */
+export function coversUnsaved(failed: UnsavedWrite, landed: SentFields | null): boolean {
+	void [failed, landed];
+	return false;
 }
 
 /**

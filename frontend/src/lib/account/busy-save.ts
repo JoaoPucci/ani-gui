@@ -99,13 +99,14 @@ export function saveWhenTrackerAllows<T>(
 	// being changed as it was made — nothing of it is left, and it goes
 	// no further: not its re-read, not its write.
 	const sameAccount = followAccount(provider, listed);
+	// This write's notice, while it is the show's.
+	const notice = writeNotice(key, fields);
 	const held: HeldWrite = {
-		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : [])
+		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
+		sending: (body) => notice.sending(body)
 	};
 	const run = () =>
 		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
-	// This write's notice, while it is the show's.
-	const notice = writeNotice(key);
 	return saveWhenAllowed(run, {
 		notify: (seconds, refusedBy) => notice.busy(() => noticeBusy(provider, seconds, refusedBy)),
 		// A write newer ones took over says nothing more: it ends superseded
@@ -129,6 +130,10 @@ export function saveWhenTrackerAllows<T>(
 			}),
 		stillWanted: () => held.left().length > 0
 	})
+		.then((saved) => {
+			notice.landed();
+			return saved;
+		})
 		.catch((e: unknown) => {
 			if (!dropped || !isConnectionDrop(e)) throw e;
 			// The last try, sent with no wait after it, may have been taken

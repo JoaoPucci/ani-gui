@@ -26,7 +26,14 @@ export const MAX_WAIT_S = 120;
 import type { Provider } from './types';
 import { DROP_RETRY_GAPS_S, isConnectionDrop } from './connection-drop';
 
-export { ALL_FIELDS, keepFields, keepWrite, type HeldWrite, type WriteField } from './write-fields';
+export {
+	ALL_FIELDS,
+	keepFields,
+	keepWrite,
+	type HeldWrite,
+	type SentFields,
+	type WriteField
+} from './write-fields';
 export { waitWhileWanted } from './wait-while-wanted';
 
 /** A held write a newer write for the same show replaced while it
