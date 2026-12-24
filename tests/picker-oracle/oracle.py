@@ -368,7 +368,8 @@ def named(titles):
             out.add(int(m.group(1)))
         for m in _SUFFIXED_MARKER_RX.finditer(n):
             out.add(int(m.group(1)))
-        for m in re.finditer(r"第([0-9]{1,3}(?![0-9])|[〇一二三四五六七八九十百]+)", n):
+        # a kanji run glued to the digits after it writes no number
+        for m in re.finditer(r"第([0-9]{1,3}(?![0-9])|[〇一二三四五六七八九十百]+(?![0-9〇一二三四五六七八九十百]))", n):
             k = _jp_ordinal(m.group(1))
             if k is not None:
                 out.add(k)
