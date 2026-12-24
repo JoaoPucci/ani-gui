@@ -91,7 +91,8 @@ export function writeNotice(
 		},
 		unsaved: (text, spoken) => {
 			const own = retrying && isMine() ? mine : null;
-			// No longer the show's busy notice: no write takes it down.
+			// No longer the show's busy notice: no write's start takes it
+			// down.
 			if (own !== null) notices.delete(key);
 			sayUnsaved(key, own, text, { seq, who, sent, declared }, spoken);
 		},

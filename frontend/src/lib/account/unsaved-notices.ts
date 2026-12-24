@@ -1,9 +1,10 @@
 // The notices saying a tracker write could not be saved because every
 // try dropped (`write-notices.ts`): at most one per tracker and show.
 // No write's start takes one down; a newer such failure of the show
-// says so in its place, and a newer write that lands takes it down when
-// it leaves nothing of the failed one missing (`coversUnsaved`). Split from `write-notices.ts` so each file
-// stays inside the CRAP gate's per-file bar.
+// says so in its place, and a newer write for the same user's list that
+// lands takes it down when it leaves nothing of the failed one missing
+// (`coversUnsaved`). Split from `write-notices.ts` so each file stays
+// inside the CRAP gate's per-file bar.
 
 import { toastStore } from '$lib/toasts/store.svelte';
 import { noticeUnsaved } from './busy-notice';
