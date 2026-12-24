@@ -1,8 +1,11 @@
 // The live wiring of `saveWhenAllowed` for a tracker write the user
 // made: the ledger of writes per tracker and show that decides what a
 // held write may still send, a real timer, and the busy notice
-// (`busy-notice.ts`) put up and taken down around each wait. Split from
-// the pure module so that one stays free of the toast store.
+// (`busy-notice.ts`) put up and taken down around each wait — and, for
+// a write whose connection dropped, the notice that it is being tried
+// again, which says in place that it could not be saved when every try
+// dropped. Split from the pure module so that one stays free of the
+// toast store.
 
 import type { Provider } from './types';
 import {
@@ -10,12 +13,14 @@ import {
 	saveWhenAllowed,
 	waitWhileWanted,
 	SupersededError,
+	UnreachedError,
 	type HeldWrite,
 	type WriteField
 } from './save-when-allowed';
 import { coverFields, fieldsLeft, type Coverage } from './write-fields';
 import { accountLeft, followAccount, type ListedAccount } from './held-account';
 import { after, monotonic, noticeBusy } from './busy-notice';
+import { isConnectionDrop } from './connection-drop';
 import { takeDownNotice, writeNotice } from './write-notices';
 
 /** What the notice of a write whose connection dropped says: while it
@@ -69,17 +74,22 @@ function settle(key: string): void {
  *  limit with a notice — see `saveWhenAllowed`. The attempt asks its
  *  `HeldWrite` which of `fields` are still its own, and sends only
  *  those; a write with none left ends in `SupersededError`, unsent. Each
- *  wait replaces the show's notice, and a newer write takes it down. */
+ *  wait replaces the show's notice, and a newer write takes it down.
+ *
+ *  Given `dropped`, a write whose connection dropped is tried again over
+ *  gaps adding up to a minute, under one notice saying `dropped.retrying`, put up at
+ *  the first drop. It goes with the write when a try lands, fails
+ *  otherwise or is superseded; when every try dropped, it says
+ *  `dropped.failed` where it stands, stays until the user closes it,
+ *  and the write ends in `UnreachedError`, which needs no other word. */
 export function saveWhenTrackerAllows<T>(
 	provider: Provider,
 	kitsuId: string,
 	attempt: (held: HeldWrite) => Promise<T>,
 	fields: readonly WriteField[] = ALL_FIELDS,
 	listed?: ListedAccount,
-	/** The notice of a write whose connection dropped. Not read yet. */
 	dropped?: DropWords
 ): Promise<T> {
-	void dropped;
 	const key = `${provider}:${kitsuId}`;
 	// Started even when it will not go: a write dropped for its account
 	// still counts as the newer one for the fields it set.
@@ -97,6 +107,7 @@ export function saveWhenTrackerAllows<T>(
 	const notice = writeNotice(key);
 	return saveWhenAllowed(run, {
 		notify: (seconds, refusedBy) => notice.busy(() => noticeBusy(provider, seconds, refusedBy)),
+		dropped: dropped && { notify: () => notice.retrying(dropped.retrying) },
 		// Ended early only on what cannot come back: newer writes took every
 		// field, or the tracker is disconnected or another user's. A sign-in
 		// or an account change under way may end on the same user; the
@@ -110,12 +121,23 @@ export function saveWhenTrackerAllows<T>(
 					!accountLeft(provider, listed)
 			}),
 		stillWanted: () => held.left().length > 0
-	}).finally(() => {
-		// Landed, failed or superseded: its notice goes with it, unless a
-		// newer write's has replaced it.
-		notice.release();
-		settle(key);
-	});
+	})
+		.catch((e: unknown) => {
+			if (!dropped || !isConnectionDrop(e)) throw e;
+			// The last try, sent with no wait after it, may have been taken
+			// over meanwhile — by a newer write, or with its account: then
+			// it is superseded, as after a wait, and says nothing.
+			if (held.left().length === 0) throw new SupersededError();
+			// Every try dropped: the notice says so where it stands.
+			notice.unsaved(dropped.failed);
+			throw new UnreachedError(e);
+		})
+		.finally(() => {
+			// Landed, failed or superseded: its notice goes with it, unless a
+			// newer write's has replaced it.
+			notice.release();
+			settle(key);
+		});
 }
 
 export { noticeBusy, providerName, reportProgressNotSaved } from './busy-notice';
