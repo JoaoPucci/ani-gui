@@ -39,14 +39,20 @@ const WORD_REACH = 10;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const isSpace = (grapheme: string | undefined) => grapheme !== undefined && grapheme.trim() === '';
+/** What a cut never leaves before its "…": a space, or a dash, colon,
+ *  comma or semicolon that led on to the words cut. */
+const isLoose = (grapheme: string | undefined) =>
+	isSpace(grapheme) || /^[\p{Pd}:;,]$/u.test(grapheme ?? '');
 
 /** `title` as a notice's sentence carries it: at most `max` characters,
  *  a longer one cut with a trailing "…". Characters are what a reader
  *  sees — graphemes — so no kanji, emoji or accented letter is split. A
  *  cut that falls inside a word moves back to the end of the word
- *  before, when that is near, and never leaves a space before the
- *  "…". */
+ *  before, when that is near, and never leaves a space, dash, colon,
+ *  comma or semicolon before the "…". Never longer than `max`, nor
+ *  shorter than the "…" alone. */
 export function shortTitle(title: string, max: number = SHORT_TITLE_MAX): string {
+	max = Math.max(max, 1);
 	const all = Array.from(graphemes.segment(title), (part) => part.segment);
 	if (all.length <= max) return title;
 	let kept = all.slice(0, max - 1);
@@ -54,6 +60,6 @@ export function shortTitle(title: string, max: number = SHORT_TITLE_MAX): string
 		const space = kept.findLastIndex(isSpace);
 		if (space >= 0 && kept.length - space <= WORD_REACH) kept = kept.slice(0, space);
 	}
-	while (isSpace(kept.at(-1))) kept.pop();
+	while (isLoose(kept.at(-1))) kept.pop();
 	return `${kept.join('')}…`;
 }

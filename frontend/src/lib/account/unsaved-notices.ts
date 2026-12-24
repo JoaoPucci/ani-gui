@@ -9,9 +9,15 @@ import { toastStore } from '$lib/toasts/store.svelte';
 import { noticeUnsaved } from './busy-notice';
 import { coversUnsaved, type SentFields, type UnsavedWrite } from './write-fields';
 
-/** A write that could not be saved, numbered in the order writes
- *  started. */
-type Failed = UnsavedWrite & { seq: number };
+/** A write, numbered in the order writes started, and the user whose
+ *  list it was for. */
+export interface WriteId {
+	seq: number;
+	who: string | null | undefined;
+}
+
+/** A write that could not be saved. */
+type Failed = UnsavedWrite & WriteId;
 
 /** Per tracker and show, the notice saying a write could not be saved,
  *  and that write. */
@@ -36,12 +42,13 @@ export function sayUnsaved(
 	unsaved.set(key, { id: shown, write });
 }
 
-/** A write numbered `seq` landed, having sent `landed`: the key's
- *  notice that an older write was not saved goes if nothing of it is
- *  missing now. */
-export function takeDownCovered(key: string, seq: number, landed: SentFields | null): void {
+/** Write `write` landed, having sent `landed`: the key's notice that an
+ *  older write for the same user's list was not saved goes if nothing of
+ *  it is missing now. */
+export function takeDownCovered(key: string, write: WriteId, landed: SentFields | null): void {
 	const failed = unsaved.get(key);
-	if (failed === undefined || failed.write.seq >= seq) return;
+	if (failed === undefined || failed.write.seq >= write.seq) return;
+	if (failed.write.who !== write.who) return;
 	if (!coversUnsaved(failed.write, landed)) return;
 	toastStore.dismiss(failed.id);
 	unsaved.delete(key);

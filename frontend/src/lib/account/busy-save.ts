@@ -103,7 +103,7 @@ export function saveWhenTrackerAllows<T>(
 	// no further: not its re-read, not its write.
 	const sameAccount = followAccount(provider, listed);
 	// This write's notice, while it is the show's.
-	const notice = writeNotice(key, fields);
+	const notice = writeNotice(key, fields, listed?.user);
 	const held: HeldWrite = {
 		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
 		sending: (body) => notice.sending(body)

@@ -52,7 +52,12 @@ export interface WriteNotice {
 }
 
 /** The notices of one write for `key`. */
-export function writeNotice(key: string, declared: readonly WriteField[] = []): WriteNotice {
+export function writeNotice(
+	key: string,
+	declared: readonly WriteField[] = [],
+	/** The user whose list the write is for. */
+	who?: string | null
+): WriteNotice {
 	writes += 1;
 	const seq = writes;
 	let sent: SentFields | null = null;
@@ -88,12 +93,12 @@ export function writeNotice(key: string, declared: readonly WriteField[] = []): 
 			const own = retrying && isMine() ? mine : null;
 			// No longer the show's busy notice: no write takes it down.
 			if (own !== null) notices.delete(key);
-			sayUnsaved(key, own, text, { seq, sent, declared }, spoken);
+			sayUnsaved(key, own, text, { seq, who, sent, declared }, spoken);
 		},
 		sending: (body) => {
 			sent = body;
 		},
-		landed: () => takeDownCovered(key, seq, sent),
+		landed: () => takeDownCovered(key, { seq, who }, sent),
 		release: () => {
 			if (isMine()) takeDownNotice(key);
 		}

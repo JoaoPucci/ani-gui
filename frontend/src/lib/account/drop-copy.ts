@@ -33,13 +33,16 @@ export function unsavedText(provider: Provider, show: ShowName, episode: number)
 
 /** The notice's words for the save of `episode` of `show` to
  *  `provider`: on screen with the title cut short (`shortTitle`), so
- *  the sentence stays short, and with the whole title for a screen
- *  reader. */
+ *  the sentence stays short — where a sentence ends on the title and
+ *  then on its own "…", the cut title's "…" stands for both — and with
+ *  the whole title for a screen reader. */
 export function dropWords(provider: Provider, show: ShowName, episode: number): DropWords {
 	const cut = { ...show, title: shortTitle(show.title) };
+	const once = (text: string) =>
+		cut.title === show.title ? text : text.replace(`${cut.title}…`, cut.title);
 	return {
-		retrying: retryingText(provider, cut, episode),
-		failed: unsavedText(provider, cut, episode),
+		retrying: once(retryingText(provider, cut, episode)),
+		failed: once(unsavedText(provider, cut, episode)),
 		spoken: {
 			retrying: retryingText(provider, show, episode),
 			failed: unsavedText(provider, show, episode)

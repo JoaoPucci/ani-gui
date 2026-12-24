@@ -127,7 +127,10 @@ class ToastStore {
 		message: string,
 		opts: { silent?: boolean; kind?: ToastKind; announcement?: string } = {}
 	): void {
-		const changes = (i: ToastItem) => i.message !== message || (opts.kind ?? i.kind) !== i.kind;
+		const changes = (i: ToastItem) =>
+			i.message !== message ||
+			(opts.kind ?? i.kind) !== i.kind ||
+			(opts.announcement ?? i.announcement) !== i.announcement;
 		if (!this.items.some((i) => i.id === id && changes(i))) return;
 		this.items = this.items.map((i) =>
 			i.id === id
