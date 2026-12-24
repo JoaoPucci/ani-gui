@@ -38,6 +38,9 @@ pub(crate) enum Stage {
     Owner,
     /// The write or removal itself.
     Write,
+    /// The read confirming a rejected write, when its own failure is
+    /// what the request answers.
+    Confirm,
 }
 
 impl Stage {
@@ -50,6 +53,7 @@ impl Stage {
             Self::Map => "map",
             Self::Owner => "owner",
             Self::Write => "write",
+            Self::Confirm => "confirm",
         }
     }
 }
