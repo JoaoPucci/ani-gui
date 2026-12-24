@@ -13,10 +13,14 @@ const { refreshTokens, persistAccount, store } = vi.hoisted(() => ({
 		byProvider: {} as Record<string, { kind: string; account?: PersistedAccount }>,
 		accountGeneration: { anilist: 0, mal: 0, inhouse: 0 } as Record<string, number>,
 		accountChanging: { anilist: false, mal: false, inhouse: false } as Record<string, boolean>,
+		// Each bumps the account generation, as the real store's does: a
+		// guard keyed to the generation is only tested against that.
 		setConnected: vi.fn((p: string, account: PersistedAccount) => {
+			store.accountGeneration[p] += 1;
 			store.byProvider[p] = { kind: 'connected', account };
 		}),
 		setExpired: vi.fn((p: string, account: PersistedAccount) => {
+			store.accountGeneration[p] += 1;
 			store.byProvider[p] = { kind: 'expired', account };
 		}),
 		noteRenewalFailed: vi.fn()
@@ -370,6 +374,23 @@ describe('bearerRefusedFor', () => {
 		const read = freshBearerFor('mal');
 		land({ access_token: 'fresh', refresh_token: 'rt2', expires_at_epoch_s: nowSec() + 3600 });
 		await refused;
+		expect(await read).toBe('fresh');
+		expect(refreshTokens).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a renewal on refusal tracked when an older bearer is refused meanwhile', async () => {
+		let land!: (t: Tokens) => void;
+		refreshTokens.mockReturnValue(new Promise<Tokens>((r) => (land = r)));
+		store.byProvider.mal = {
+			kind: 'connected',
+			account: account({ expires_at_epoch_s: nowSec() + 10 })
+		};
+		const refused = bearerRefusedFor('mal', 'old');
+		await bearerRefusedFor('mal', 'older'); // an older call's refusal
+		const read = freshBearerFor('mal');
+		const again = bearerRefusedFor('mal', 'old');
+		land({ access_token: 'fresh', refresh_token: 'rt2', expires_at_epoch_s: nowSec() + 3600 });
+		await Promise.all([refused, again]);
 		expect(await read).toBe('fresh');
 		expect(refreshTokens).toHaveBeenCalledTimes(1);
 	});
