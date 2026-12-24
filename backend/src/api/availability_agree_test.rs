@@ -23,6 +23,7 @@ use crate::api::test_router;
 use crate::app::AppState;
 use crate::scraper::table_provider::TableProvider;
 use crate::sources::facts::now;
+use crate::sources::registry::memory::testing::page_on;
 
 /// When the viewer opened the show page: the last row's write.
 const OPENED: u64 = 1_798_084_895;
@@ -34,7 +35,10 @@ const PAGE: &str = r#"{"title":"Pokemon Black and White 2: Introduction Movie","
 const BATCH: &str = r#"{"kitsu_ids":["7083"],"mode":"sub"}"#;
 
 /// The rows, as `(key, body, written, lifetime)`; a `{t:N}` in a body
-/// is the time `N`, moved with the rest.
+/// is the time `N`, moved with the rest. The sources are named by
+/// their place ([`named`]): `{first}` and `{second}` asked by number,
+/// `{listing}` the one with a list of its own, and `{page}` the second
+/// one's own host.
 const ROWS: &[(&str, &str, u64, u64)] = &[
     (
         "kitsu:external-ids:v3:k7083",
@@ -55,32 +59,32 @@ const ROWS: &[(&str, &str, u64, u64)] = &[
         2_592_000,
     ),
     (
-        "source-carried:v1:megaplay:sub:m14123:7083",
+        "source-carried:v1:{first}:sub:m14123:7083",
         r#"{"carried":false,"at":{t:1797947336},"lasts":604800}"#,
         1_797_947_336,
         604_800,
     ),
     (
-        "source-note:v1:megaplay:sub:m14123e1:7083",
+        "source-note:v1:{first}:sub:m14123e1:7083",
         r#"{"not_there_at":{t:1797947336}}"#,
         1_797_947_336,
         2_592_000,
     ),
     (
-        "source-carried:v1:zokoanime:sub:m14123:7083",
+        "source-carried:v1:{second}:sub:m14123:7083",
         r#"{"carried":false,"at":{t:1797947338},"lasts":604800}"#,
         1_797_947_338,
         604_800,
     ),
     (
-        "source-note:v1:zokoanime:sub:m14123e1:7083",
+        "source-note:v1:{second}:sub:m14123e1:7083",
         r#"{"not_there_at":{t:1797947338}}"#,
         1_797_947_338,
         2_592_000,
     ),
     (
         "availability:v25:7083:sub",
-        r#"{"available":true,"episode_count":1,"extra_episodes":[],"episode_count_approximate":false,"provider":"hianime"}"#,
+        r#"{"available":true,"episode_count":1,"extra_episodes":[],"episode_count_approximate":false,"provider":"{listing}"}"#,
         1_797_947_343,
         2_592_000,
     ),
@@ -91,14 +95,14 @@ const ROWS: &[(&str, &str, u64, u64)] = &[
         2_592_000,
     ),
     (
-        "source-memory-rows:v1:hianime:7083|hianime:pokemon-black-and-white-2-introduction-movie-5361|1",
-        r#"{"slot":1,"rows":[{"mode":"sub","name":"HD-1","embed_url":"https://zokoanime.video/stream/mal/14123/1/sub"},{"mode":"sub","name":"ZokoStream","embed_url":"https://zokoanime.video/stream/mal/14123/1/sub?s=backup"}]}"#,
+        "source-memory-rows:v1:{listing}:7083|{listing}:pokemon-black-and-white-2-introduction-movie-5361|1",
+        r#"{"slot":1,"rows":[{"mode":"sub","name":"HD-1","embed_url":"{page}stream/mal/14123/1/sub"},{"mode":"sub","name":"ZokoStream","embed_url":"{page}stream/mal/14123/1/sub?s=backup"}]}"#,
         1_797_947_660,
         i64::MAX as u64,
     ),
     (
-        "source-memory:v1:hianime:7083",
-        r#"{"copies":[{"label":null,"key":"hianime:pokemon-black-and-white-2-introduction-movie-5361","title":"Pokémon Black and White 2: Introduction Movie","listed":[[1,"1"]],"offset":0,"unread_past":null,"extras":[]}],"alignment":"Plain","formers":[],"gone":[],"heard":{"run":1788228012514363195,"start":227,"at":228}}"#,
+        "source-memory:v1:{listing}:7083",
+        r#"{"copies":[{"label":null,"key":"{listing}:pokemon-black-and-white-2-introduction-movie-5361","title":"Pokémon Black and White 2: Introduction Movie","listed":[[1,"1"]],"offset":0,"unread_past":null,"extras":[]}],"alignment":"Plain","formers":[],"gone":[],"heard":{"run":1788228012514363195,"start":227,"at":228}}"#,
         1_797_947_660,
         i64::MAX as u64,
     ),
@@ -109,7 +113,7 @@ const ROWS: &[(&str, &str, u64, u64)] = &[
         604_800,
     ),
     (
-        "source-note:v1:hianime:sub:e1:7083",
+        "source-note:v1:{listing}:sub:e1:7083",
         r#"{"not_there_at":{t:1797947647}}"#,
         1_797_947_661,
         2_592_000,
@@ -133,6 +137,26 @@ fn moved(body: &str, shift: u64) -> String {
     out
 }
 
+/// `text` with the sources' places named ([`ROWS`]).
+fn named(text: &str) -> String {
+    use crate::sources::registry::ORDER;
+    use crate::sources::Addressing;
+    let by = |addressing: Addressing| {
+        ORDER
+            .iter()
+            .filter(move |id| id.descriptor().addressing == addressing)
+            .map(|id| id.label())
+    };
+    let numbered: Vec<&str> = by(Addressing::ByTrackerNumber).collect();
+    let listing = by(Addressing::ByOwnListing)
+        .next()
+        .expect("a listing source");
+    text.replace("{first}", numbered[0])
+        .replace("{second}", numbered[1])
+        .replace("{listing}", listing)
+        .replace("{page}", &page_on(1, ""))
+}
+
 /// The viewer's rows in `state`'s cache, each as old as it was when
 /// the show page was opened.
 fn seed(state: &AppState) {
@@ -143,8 +167,8 @@ fn seed(state: &AppState) {
             "INSERT OR REPLACE INTO meta_cache(key, body, fetched_at, ttl_seconds) \
              VALUES (?1, ?2, ?3, ?4)",
             rusqlite::params![
-                key,
-                moved(body, shift),
+                named(key),
+                moved(&named(body), shift),
                 i64::try_from(written + shift).expect("fits"),
                 i64::try_from(*lifetime).expect("fits"),
             ],
@@ -224,8 +248,8 @@ async fn the_search_card_and_the_show_page_agree_on_the_film() {
 
 /// Kitsu's entry for the film is no longer kept, while what the sources
 /// said of it is: the page refreshes the entry and nothing else does,
-/// while a card's check rewrites what the sources said, and hianime's
-/// row and its rows of the film outlast both. The batch then
+/// while a card's check rewrites what the sources said, and the listing
+/// source's row and its rows of the film outlast both. The batch then
 /// has no count to read the film by, and keeps no verdict on a yes the
 /// count could overturn; the card's check, handed the count by the page,
 /// says what the show page says.
