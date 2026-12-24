@@ -65,7 +65,11 @@ fn gone_key(id: &str) -> String {
 /// ([`crate::foundation::forget_episode_pages`]); dropping a page is
 /// counted as a change of what the steps read. A cache that cannot
 /// delete the rows or store the mark leaves the id standing, the state
-/// before the mark existed.
+/// before the mark existed. Once the mark is stored the filings are
+/// taken again ([`crate::foundation::forget_filings_again`]), for a
+/// read that wrote one while the mark was being stored; a cache that
+/// cannot take them then leaves the mark standing beside such a
+/// filing for its lifetime, where a shared one is not read.
 ///
 /// The step takes the id's turn, and writes under the history's guard
 /// as well: the removal it asks about must not land between its answer
@@ -92,11 +96,14 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
         let detail = super::kitsu::anime_detail_key(id);
         let copy = crate::foundation::entry_copy_key(id);
         let mut deleted = false;
+        let mut filings = Vec::new();
         let mut pages = None;
         crate::sources::notes::writing_hold(&state.cache_pool, id, || {
             deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok()
                 && meta_cache_delete(&state.cache_pool, &copy).is_ok()
-                && crate::foundation::forget_filings(&state.cache_pool, id);
+                && crate::foundation::forget_filings(&state.cache_pool, id)
+                    .map(|taken| filings = taken)
+                    .is_some();
             pages = deleted
                 .then(|| crate::foundation::forget_episode_pages(&state.cache_pool, id))
                 .flatten();
@@ -108,8 +115,9 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
         {
             // A filing written between the deletes and the mark looked
             // for no answer it could see, and one nothing explained
-            // names no part for a reader to judge: take them again.
-            let _ = crate::foundation::forget_filings(&state.cache_pool, id);
+            // names no part for a reader to judge: take them again. A
+            // cache that cannot leaves such a filing for its lifetime.
+            let _ = crate::foundation::forget_filings_again(&state.cache_pool, id, &filings);
             held.kitsu_gone(id);
         }
     });
