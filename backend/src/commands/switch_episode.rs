@@ -240,8 +240,7 @@ pub async fn plan(state: &Arc<AppState>, args: &SwitchArgs) -> Result<SwitchEpis
             };
             let reading = crate::cache::as_of::Reading::now(&state.cache_pool);
             let kept = crate::offer::steps_joined::kept_for(&reading, &seated, &asked);
-            let alone =
-                crate::offer::steps_joined::alone_for((state, &reading), &seated, &asked, &kept);
+            let alone = crate::offer::steps_joined::alone_for(&reading, &seated, &asked, &kept);
             (kept, alone)
         }
         Mode::Legacy => (Vec::new(), Vec::new()),

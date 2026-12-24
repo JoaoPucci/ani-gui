@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::cache::as_of::Reading;
 use crate::cache::{meta_cache_get, meta_cache_list_prefix, SqlitePool};
 use crate::commands::kitsu::EPISODES_PAGE_LIMIT;
 use crate::meta::anilist_airing::AiringStatus;
@@ -19,13 +20,12 @@ use super::page_fact;
 /// catalogue's read recorded one for the page as it is kept
 /// ([`page_fact`]).
 pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
-    let prefix = format!("{}{kitsu_id}:p", crate::cache::families::KITSU_EPISODES);
+    let prefix = pages_prefix(kitsu_id);
     let rows = meta_cache_list_prefix(pool, &prefix).unwrap_or_default();
     let pages: BTreeMap<u32, Page> = rows
         .iter()
         .filter_map(|(key, body)| {
-            let place: u32 = key.strip_prefix(&prefix)?.parse().ok()?;
-            let kept: Vec<KitsuEpisode> = serde_json::from_str(body).ok()?;
+            let (place, kept) = page_of(&prefix, key, body)?;
             let served = page_fact::served(pool, kitsu_id, place);
             Some((place, Page { kept, served }))
         })
@@ -33,11 +33,47 @@ pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
     listed(&pages, usize::from(EPISODES_PAGE_LIMIT))
 }
 
+/// The key every kept page of `kitsu_id`'s episodes starts with.
+fn pages_prefix(kitsu_id: &str) -> String {
+    format!("{}{kitsu_id}:p", crate::cache::families::KITSU_EPISODES)
+}
+
+/// The place and the rows of the page kept under `key`, when it is a
+/// page under `prefix` that parses.
+fn page_of(prefix: &str, key: &str, body: &str) -> Option<(u32, Vec<KitsuEpisode>)> {
+    let place: u32 = key.strip_prefix(prefix)?.parse().ok()?;
+    Some((place, serde_json::from_str(body).ok()?))
+}
+
 /// Kitsu's length of `kitsu_id`'s episode `episode`, in minutes, as
-/// the kept pages of its episodes say it. `None` when no page at hand
-/// lists the episode, or it carries no length. Kitsu is not asked.
-pub(crate) fn length_minutes(pool: &SqlitePool, kitsu_id: &str, episode: u32) -> Option<u32> {
-    episodes(pool, kitsu_id)
+/// the kept pages of its episodes say it, read as `reading` reads them:
+/// the end of each page that parses is noted in `reading`
+/// ([`crate::cache::as_of`]). `None` when no page at hand lists the
+/// episode, or it carries no length. Kitsu is not asked. A length needs
+/// no count of the rows Kitsu served on a page, which only says where
+/// its list ends, so none is read.
+pub(crate) fn length_minutes_in(
+    reading: &Reading<'_>,
+    kitsu_id: &str,
+    episode: u32,
+) -> Option<u32> {
+    let prefix = pages_prefix(kitsu_id);
+    let pages: BTreeMap<u32, Page> = reading
+        .under(&prefix)
+        .iter()
+        .filter_map(|kept| {
+            let (place, rows) = page_of(&prefix, &kept.key, &kept.body)?;
+            reading.rests_on(kept.ends);
+            Some((
+                place,
+                Page {
+                    kept: rows,
+                    served: None,
+                },
+            ))
+        })
+        .collect();
+    listed(&pages, usize::from(EPISODES_PAGE_LIMIT))
         .episodes
         .iter()
         .find(|facts| facts.number == episode)?

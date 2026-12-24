@@ -42,7 +42,7 @@ mod page_fact;
 pub mod placing;
 pub mod witness;
 
-pub(crate) use at_hand::length_minutes as kept_length_minutes;
+pub(crate) use at_hand::length_minutes_in as kept_length_minutes_in;
 pub use budget::BUDGET;
 pub(crate) use entry::key as entry_copy_key;
 use identity::Number;

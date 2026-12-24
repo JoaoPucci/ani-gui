@@ -73,12 +73,12 @@ pub fn kept_for(
 /// ([`alone::alone_for`], [`super::super::joined::standing`]).
 #[must_use]
 pub fn stepped(
-    (state, reading): (&Arc<AppState>, &Reading<'_>),
+    reading: &Reading<'_>,
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
 ) -> Vec<Join> {
     let kept = kept_for(reading, seated, asked);
-    let alone = alone::alone_for((state, reading), seated, asked, &kept);
+    let alone = alone::alone_for(reading, seated, asked, &kept);
     super::super::joined::standing(&kept, &alone)
 }
 
@@ -113,13 +113,12 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
 /// The answer to `asked` in the video sources' mode, as what the
 /// route reads stands at `reading`'s moment.
 fn answer_at(
-    state: &Arc<AppState>,
+    reading: &Reading<'_>,
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
-    reading: &Reading<'_>,
 ) -> ShowSteps {
     stopped_at_hole(
-        steps_across(asked, &stepped((state, reading), seated, asked)),
+        steps_across(asked, &stepped(reading, seated, asked)),
         |episode| hole(reading, seated, asked, episode),
     )
 }
@@ -135,10 +134,10 @@ fn lapsing(
     asked: &ShowAsk,
 ) -> ShowSteps {
     let now = Reading::now(&state.cache_pool);
-    let answer = answer_at(state, seated, asked, &now);
+    let answer = answer_at(&now, seated, asked);
     let said = |answer: &ShowSteps| (answer.steps, answer.resume_at);
     let changes = crate::cache::as_of::first_change(&now, &said(&answer), |later| {
-        said(&answer_at(state, seated, asked, later))
+        said(&answer_at(later, seated, asked))
     });
     held_until(answer, changes.map(|at| at - now.moment()))
 }
