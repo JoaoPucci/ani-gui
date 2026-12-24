@@ -62,9 +62,11 @@ pub(crate) fn glued_marker_number(marker: &str, word: &str) -> Option<u32> {
     number(number_text)
 }
 
-/// Every number of one or two digits written straight before a
+/// Every number of up to three digits written straight before a
 /// Japanese counter — 号, 期 or 話 — in `half` (a title with its
-/// full-width digits already read as ASCII): the 8 of "怪獣8号".
+/// full-width digits already read as ASCII): the 8 of "怪獣8号", the
+/// 100 of "Show 100期", as a 第N's number is read. Four digits are no
+/// ordinal, nor any part of them.
 pub(crate) fn counted_numbers(half: &str) -> Vec<u32> {
     const COUNTERS: &[char] = &['号', '期', '話'];
     let mut out = Vec::new();
@@ -75,7 +77,7 @@ pub(crate) fn counted_numbers(half: &str) -> Vec<u32> {
             continue;
         }
         if COUNTERS.contains(&c) {
-            out.extend(small_number(&run));
+            out.extend(number(&run));
         }
         run.clear();
     }
