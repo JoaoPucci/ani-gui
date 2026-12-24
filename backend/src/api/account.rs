@@ -30,7 +30,7 @@ use axum::{Json, Router};
 
 use crate::account::provider::{ListEntry, ProviderKind, Tokens, UserProfile};
 use crate::app::AppState;
-use crate::commands::account_failure::logged;
+use crate::commands::account_failure::{enter, logged, Stage};
 use crate::commands::{account, account_edit};
 use crate::error::AniError;
 
@@ -198,14 +198,17 @@ async fn post_set(
     Json(req): Json<SetEntryRequest>,
 ) -> Result<Json<Option<ListEntry>>, AniError> {
     let kind = parse_provider(&provider)?;
-    let bearer = bearer_from_headers(&headers)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let update = account::build_entry_update(req.status.as_deref(), req.progress, None)?;
-    let kitsu_id = crate::kitsu_id::require(&req.kitsu_id)?;
-    // set_entry writes verbatim (no monotonic guard) and force-upserts
-    // the cache so a downward correction reflects immediately.
-    let entry = account_edit::set_entry(&state, kind, &tokens, kitsu_id, update).await?;
-    Ok(Json(entry))
+    logged(kind, "set", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        let update = account::build_entry_update(req.status.as_deref(), req.progress, None)?;
+        let kitsu_id = crate::kitsu_id::require(&req.kitsu_id)?;
+        // set_entry writes verbatim (no monotonic guard) and force-upserts
+        // the cache so a downward correction reflects immediately.
+        account_edit::set_entry(&state, kind, &tokens, kitsu_id, update).await
+    })
+    .await
+    .map(Json)
 }
 
 /// Read the user's live current entry for a show so the detail-page
@@ -220,10 +223,13 @@ async fn get_entry(
     Query(q): Query<EntryQuery>,
 ) -> Result<Json<Option<EntryView>>, AniError> {
     let kind = parse_provider(&provider)?;
-    let bearer = bearer_from_headers(&headers)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let kitsu_id = crate::kitsu_id::require(&q.kitsu_id)?;
-    let current = account_edit::get_entry(&state, kind, &tokens, kitsu_id).await?;
+    let current = logged(kind, "entry", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        let kitsu_id = crate::kitsu_id::require(&q.kitsu_id)?;
+        account_edit::get_entry(&state, kind, &tokens, kitsu_id).await
+    })
+    .await?;
     let view = current.map(|c| EntryView {
         status: account::status_to_snake(c.status).to_owned(),
         progress: c.progress_episodes,
@@ -260,11 +266,14 @@ async fn delete_entry(
     Query(q): Query<EntryQuery>,
 ) -> Result<StatusCode, AniError> {
     let kind = parse_provider(&provider)?;
-    let bearer = bearer_from_headers(&headers)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let kitsu_id = crate::kitsu_id::require(&q.kitsu_id)?;
-    let removed = account_edit::remove_entry(&state, kind, &tokens, kitsu_id).await?;
-    Ok(remove_entry_status(removed))
+    logged(kind, "remove", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        let kitsu_id = crate::kitsu_id::require(&q.kitsu_id)?;
+        account_edit::remove_entry(&state, kind, &tokens, kitsu_id).await
+    })
+    .await
+    .map(remove_entry_status)
 }
 
 /// Clear one show's cached row for one user, asking the tracker nothing:
@@ -322,10 +331,14 @@ async fn post_me(
     headers: HeaderMap,
 ) -> Result<Json<UserProfile>, AniError> {
     let kind = parse_provider(&provider)?;
-    let bearer = bearer_from_headers(&headers)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let profile = account::me(&state, kind, &tokens).await?;
-    Ok(Json(profile))
+    logged(kind, "profile", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        enter(Stage::Read);
+        account::me(&state, kind, &tokens).await
+    })
+    .await
+    .map(Json)
 }
 
 async fn post_list(
@@ -341,10 +354,13 @@ async fn post_list(
     // the tracker names it, asked once per bearer and then remembered
     // — the bearer is the only identity input the backend trusts.
     let kind = parse_provider(&provider)?;
-    let bearer = bearer_from_headers(&headers)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let entries = account::list_for_bearer(&state, kind, &tokens).await?;
-    Ok(Json(entries))
+    logged(kind, "list", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        account::list_for_bearer(&state, kind, &tokens).await
+    })
+    .await
+    .map(Json)
 }
 
 async fn get_cached_list(

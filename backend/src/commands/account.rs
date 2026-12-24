@@ -272,11 +272,13 @@ pub(crate) async fn list_for_bearer_via(
             .cache_revisions
             .start_refresh(kind),
     );
+    enter(Stage::Owner);
     let owner = state
         .account_write_locks
         .owners
         .owner(kind, provider, tokens)
         .await?;
+    enter(Stage::Read);
     list_all_and_cache_from(state, kind, provider, tokens, &owner, began).await
 }
 
