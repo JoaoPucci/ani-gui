@@ -17,8 +17,6 @@
 //! 401 it means. Split from [`super::anilist_user`] so that file stays
 //! inside the CRAP gate's per-file bar.
 
-use serde::Deserialize;
-
 /// The message AniList's refusal of a bearer carries.
 const INVALID_TOKEN: &str = "Invalid token";
 
@@ -27,24 +25,18 @@ const INVALID_TOKEN: &str = "Invalid token";
 /// A body that is not such an answer says nothing of the bearer.
 #[must_use]
 pub(crate) fn refuses_bearer(body: &[u8]) -> bool {
-    #[derive(Deserialize)]
-    struct Answer {
-        #[serde(default)]
-        errors: Vec<Error>,
-    }
-    // Each error's message as whatever JSON it is: one that is `null`,
-    // a number or missing must not fail the parse and hide the refusal
-    // beside it.
-    #[derive(Deserialize)]
-    struct Error {
-        #[serde(default)]
-        message: serde_json::Value,
-    }
-    serde_json::from_slice::<Answer>(body).is_ok_and(|answer| {
+    // Read as whatever JSON it is: an entry of `errors` that is no
+    // object, or a message that is no string, must not fail the parse
+    // and hide the refusal beside it.
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|answer| {
         answer
-            .errors
-            .iter()
-            .any(|e| e.message.as_str() == Some(INVALID_TOKEN))
+            .get("errors")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|errors| {
+                errors.iter().any(|e| {
+                    e.get("message").and_then(serde_json::Value::as_str) == Some(INVALID_TOKEN)
+                })
+            })
     })
 }
 
