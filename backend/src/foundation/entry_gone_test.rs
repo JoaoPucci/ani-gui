@@ -371,3 +371,30 @@ async fn a_filing_read_under_way_at_kitsus_gone_answer_keeps_nothing() {
         Vec::<String>::new()
     );
 }
+
+/// While Kitsu's answer that a show is gone stands, the steps read no
+/// page of its episodes, and a page can be kept beside it. Taking the
+/// answer, by removing the show from history or clearing the history,
+/// as a read Kitsu serves does, changes what they read: it is counted.
+#[tokio::test]
+async fn taking_kitsus_gone_answer_counts_as_a_change_of_what_the_steps_read() {
+    for clear in [false, true] {
+        let kitsu = MockServer::start().await;
+        let s = state_switched(&kitsu.uri(), true);
+        answered_gone(&s, "1");
+        kept_page(&s, "1", 1, &[(1, Some(24), None)]);
+        let before = crate::sources::kept_revision::now();
+
+        if clear {
+            crate::commands::history_forget::forget_all(&s).expect("cleared");
+        } else {
+            crate::commands::kitsu_gone::forget(&s, &["1".to_string()]).expect("removed");
+        }
+
+        assert!(!crate::commands::kitsu_gone::is_gone(&s, "1").expect("the mark"));
+        assert!(
+            crate::sources::kept_revision::now() > before,
+            "clear: {clear}"
+        );
+    }
+}
