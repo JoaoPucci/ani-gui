@@ -247,9 +247,10 @@ async fn the_search_card_and_the_show_page_agree_on_the_film() {
 }
 
 /// Kitsu's entry for the film is no longer kept, while what the sources
-/// said of it is: the page refreshes the entry and nothing else does,
-/// while a card's check rewrites what the sources said, and the listing
-/// source's row and its rows of the film outlast both. The batch then
+/// said of it is: the entry is written again only by a read of Kitsu's
+/// entry (the show page's, a play's, a card's when the filing is not
+/// kept), while a card's check rewrites what the sources said, and the
+/// listing source's row and its rows of the film outlast both. The batch then
 /// has no count to read the film by, and keeps no verdict on a yes the
 /// count could overturn; the card's check, handed the count by the page,
 /// says what the show page says.
@@ -282,6 +283,7 @@ async fn the_cards_check_reads_the_film_by_kitsus_kept_entry_as_the_batch_does()
     assert_ne!(stale, PAGE, "the question is the card's");
     let checked = answered(&app, "/api/availability", &stale).await;
     let batch = answered(&app, "/api/availability/batch", BATCH).await;
+    assert!(checked.get("unsettled").is_none(), "a verdict: {checked}");
     assert_eq!(
         checked["available"], batch["cached"]["7083"],
         "{checked} against {batch}"

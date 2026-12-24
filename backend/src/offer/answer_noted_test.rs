@@ -233,9 +233,9 @@ async fn the_batch_says_yes_for_a_show_not_known_to_have_finished_with_nothing_n
     assert_eq!(got.playable_episode_counts.get("7"), Some(&1));
 }
 
-/// The batch counts a finished show by the count Kitsu's kept entry
-/// gives, as the card's answer does: a last episode noted not there is
-/// left out of how far it plays.
+/// The batch counts a finished show (its kept entry says so) without
+/// a last episode noted not there: how far it plays is the source's
+/// reach less that episode.
 #[tokio::test]
 async fn the_batch_counts_a_finished_show_without_its_noted_last_episode() {
     let state = state_switched(NOWHERE, true);
