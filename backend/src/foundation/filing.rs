@@ -50,6 +50,11 @@ pub(super) enum Kept {
         total: u32,
         /// The label of the source whose answer gave the total.
         witness: String,
+        /// The other parts filed on the entry, by Kitsu id, whose
+        /// counts the lead is summed from. Empty in a row an earlier
+        /// build kept.
+        #[serde(default)]
+        parts: Vec<String>,
     },
     /// The show shares its entry and nothing explains how.
     Unexplained,
@@ -66,6 +71,20 @@ impl Kept {
             },
             Self::Unexplained => Filing::Unexplained,
         }
+    }
+
+    /// Whether the filing is summed from a part Kitsu last answered
+    /// gone, or the cache cannot say. Kitsu's verdict deletes every
+    /// such row ([`forget`]), so one beside it was kept by a read Kitsu
+    /// served before it. A filing nothing explained sums no part's
+    /// count, and says nothing of where the show's episodes sit.
+    fn summed_from_gone(&self, pool: &crate::cache::SqlitePool) -> bool {
+        let Self::Shared { parts, .. } = self else {
+            return false;
+        };
+        parts
+            .iter()
+            .any(|id| crate::commands::kitsu_gone::is_gone_in(pool, id).unwrap_or(true))
     }
 
     /// How long the row is kept: the lifetimes of a tracker's
@@ -133,12 +152,12 @@ pub(crate) fn forget(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> bool {
 }
 
 /// The kept filing of Kitsu's `kitsu_id` on MyAnimeList entry `mal`,
-/// when a live row says it. Asks nothing.
+/// when a live row says it, and it is not summed from a part Kitsu
+/// answered gone ([`Kept::summed_from_gone`]). Asks nothing.
 pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str, mal: u32) -> Option<Filing> {
     let body = meta_cache_get(pool, &key(kitsu_id, mal)).ok().flatten()?;
-    serde_json::from_str::<Kept>(&body)
-        .ok()
-        .map(|kept| kept.filing())
+    let kept = serde_json::from_str::<Kept>(&body).ok()?;
+    (!kept.summed_from_gone(pool)).then(|| kept.filing())
 }
 
 /// What a filing is read with.

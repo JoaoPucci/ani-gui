@@ -120,7 +120,15 @@ fn take_mark(state: &AppState, id: &str) -> Result<()> {
 /// # Errors
 /// SQLite read failures propagate.
 pub(crate) fn is_gone(state: &AppState, id: &str) -> Result<bool> {
-    Ok(meta_cache_get(&state.cache_pool, &gone_key(id))?.is_some())
+    is_gone_in(&state.cache_pool, id)
+}
+
+/// [`is_gone`], read from the cache `pool`.
+///
+/// # Errors
+/// A cache that cannot be read.
+pub(crate) fn is_gone_in(pool: &crate::cache::SqlitePool, id: &str) -> Result<bool> {
+    Ok(meta_cache_get(pool, &gone_key(id))?.is_some())
 }
 
 /// Delete the marks of `kitsu_ids`.

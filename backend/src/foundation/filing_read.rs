@@ -88,6 +88,11 @@ pub(super) async fn read(reading: &Reading<'_>, ours: &KitsuAnimeRef, mal: u32) 
     let Some(sum) = sum_of(&sharing) else {
         return Some(Kept::Unexplained);
     };
+    let parts: Vec<String> = sharing
+        .iter()
+        .filter(|k| k.id != ours.id)
+        .map(|k| k.id.clone())
+        .collect();
     let witness = match total(reading.cx, reading.witnesses, mal, sum).await {
         Total::Exactly(witness) => witness,
         Total::More | Total::Unconfirmed => return Some(Kept::Unexplained),
@@ -109,6 +114,7 @@ pub(super) async fn read(reading: &Reading<'_>, ours: &KitsuAnimeRef, mal: u32) 
             count,
             total: sum,
             witness: witness.label().to_string(),
+            parts,
         },
         None => Kept::Unexplained,
     })
