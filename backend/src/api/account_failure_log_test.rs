@@ -276,3 +276,63 @@ fn a_profile_read_that_fails_says_so_at_the_read_stage() {
     assert!(line.contains(r#"operation="profile""#), "{line}");
     assert!(line.contains(r#"stage="read""#), "{line}");
 }
+
+/// A write the tracker rejected, confirmed by a read the tracker refused
+/// the bearer for: the route answers with the read's refusal, so the
+/// line names the confirming read, not the write it confirmed.
+#[test]
+fn a_rejected_write_whose_confirming_read_fails_says_so_at_the_confirm_stage() {
+    use crate::account::provider::{EntryUpdate, ProviderKind, ProviderMediaId, Tokens};
+    use crate::commands::account_absent::update_unless_absent;
+    use crate::commands::account_failure::{enter, logged, Stage};
+    use wiremock::matchers::{body_string_contains, method};
+    let lines = failures_logged(|| async {
+        let anilist = wiremock::MockServer::start().await;
+        wiremock::Mock::given(method("POST"))
+            .and(body_string_contains("SaveMediaListEntry"))
+            .respond_with(wiremock::ResponseTemplate::new(400).set_body_string(
+                r#"{"data":null,"errors":[{"message":"validation","status":400}]}"#,
+            ))
+            .mount(&anilist)
+            .await;
+        wiremock::Mock::given(method("POST"))
+            .respond_with(wiremock::ResponseTemplate::new(401))
+            .mount(&anilist)
+            .await;
+        let provider = crate::meta::anilist_user::AniListProvider::with_bases(
+            reqwest::Client::new(),
+            anilist.uri(),
+            "http://unused-token".to_string(),
+        );
+        let tokens = Tokens {
+            access_token: BEARER.into(),
+            refresh_token: None,
+            expires_at_epoch_s: i64::MAX,
+        };
+        let written = logged(ProviderKind::AniList, "set", async {
+            enter(Stage::Write);
+            update_unless_absent(
+                &provider,
+                &tokens,
+                ProviderMediaId(159_322),
+                EntryUpdate {
+                    progress_episodes: Some(1),
+                    ..Default::default()
+                },
+            )
+            .await
+        })
+        .await;
+        assert!(
+            matches!(written, Err(crate::error::AniError::InvalidToken)),
+            "{written:?}"
+        );
+    });
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let line = &lines[0];
+    assert!(line.contains(r#"stage="confirm""#), "{line}");
+    assert!(
+        line.contains(r#"error="error.stream.invalid_token""#),
+        "{line}"
+    );
+}
