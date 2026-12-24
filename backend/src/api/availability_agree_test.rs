@@ -288,3 +288,30 @@ async fn the_cards_check_reads_the_film_by_kitsus_kept_entry_as_the_batch_does()
     );
     assert_eq!(batch["cached"]["7083"], false);
 }
+
+/// Kitsu's kept entry says the film has finished and gives no count, as
+/// an entry Kitsu has not counted yet does. The card's check takes the
+/// count the page sent; the batch has none, and keeps no verdict a count
+/// could overturn, so the two still say the same.
+#[tokio::test]
+async fn they_agree_when_kitsus_kept_entry_gives_no_count() {
+    let (_kitsu, state) = viewer().await;
+    let key = crate::commands::kitsu::anime_detail_key("7083");
+    let kept = crate::cache::meta_cache_get(&state.cache_pool, &key)
+        .expect("read")
+        .expect("the entry kept");
+    let uncounted = kept.replace(r#""episode_count":1,"#, r#""episode_count":null,"#);
+    assert_ne!(uncounted, kept, "the count is dropped");
+    state
+        .cache_pool
+        .get()
+        .expect("conn")
+        .execute(
+            "UPDATE meta_cache SET body = ?1 WHERE key = ?2",
+            rusqlite::params![uncounted, key],
+        )
+        .expect("the entry uncounted");
+    let app = test_router(Arc::clone(&state));
+    assert_eq!(searched(&app).await, Some(false), "the search card");
+    assert_eq!(paged(&app).await, Some(false), "the show page");
+}
