@@ -121,7 +121,62 @@ fn a_number_before_a_japanese_counter_is_named_by_the_entry() {
     assert!(entry(&["ショー２話"]).admits("Show 2"));
 }
 
+#[test]
+fn a_markers_number_glued_before_japanese_is_named_whatever_follows() {
+    // Digits glued before a Japanese letter stand as a number, so the
+    // 100 of "Part 100" is the part's number though Japanese is glued
+    // to it — here a 第1220部 that is no division, four digits being
+    // no ordinal anywhere.
+    let title = "Spy x Family Part 100第1220部";
+    assert!(named_ordinals(title).contains(&100), "{title}");
+    assert!(entry(&[title]).admits("Spy x Family - Part 100"));
+    for title in [
+        "Show Cour 100クール",
+        "Show Season 100ショー",
+        "Show Stage 100第3章",
+        "Show Part １００第一〇〇〇部",
+    ] {
+        assert!(named_ordinals(title).contains(&100), "{title}");
+    }
+    // The marker's number, not any number before Japanese: three
+    // digits standing alone are no sequel's number, and a number
+    // glued to a Latin letter is that word's own.
+    assert!(!named_ordinals("Show 100ショー").contains(&100));
+    assert!(!named_ordinals("Show Part 100xショー").contains(&100));
+}
+
 proptest::proptest! {
+    /// The number after a marker word, up to three digits, is named
+    /// where a Japanese letter is glued straight after it, whatever
+    /// the Japanese is — a division, a word, or a 第 that makes no
+    /// division — in ASCII or full-width digits. A four-digit number
+    /// is no ordinal anywhere, nor are its last three digits.
+    #[test]
+    fn a_markers_number_glued_before_japanese_is_named_up_to_three_digits(
+        marker in proptest::sample::select(vec!["Season", "Part", "Cour", "Stage", "season"]),
+        n in proptest::prop_oneof![0u32..100, 100u32..1000, 1000u32..10000],
+        wide in proptest::bool::ANY,
+        tail in proptest::sample::select(vec![
+            "第1220部", "第1220期", "第1220クール", "第3章", "第三章", "第12部",
+            "第X部", "第一〇〇〇部", "ショー", "期", "クール", "号", "推しの子",
+        ]),
+    ) {
+        let digits: String = n
+            .to_string()
+            .chars()
+            .map(|c| if wide { char::from_u32(c as u32 - '0' as u32 + '０' as u32).unwrap() } else { c })
+            .collect();
+        let title = format!("Show {marker} {digits}{tail}");
+        let named = named_ordinals(&title);
+        proptest::prop_assert_eq!(named.contains(&n), n < 1000, "{:?}: {:?}", title, named);
+        if n >= 1000 {
+            // nothing of the number is named: the title names what it
+            // would with no number there at all
+            let without = named_ordinals(&format!("Show {marker} {tail}"));
+            proptest::prop_assert_eq!(&named, &without, "{:?}", title);
+        }
+    }
+
     /// A number of one or two digits written straight before a
     /// Japanese counter is named, in ASCII or full-width digits; three
     /// digits name nothing.
