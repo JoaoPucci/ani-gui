@@ -1,8 +1,10 @@
-// The renderer's log line for a tracker write that could not be saved.
+// The renderer's log line for an account call that failed: a write
+// that could not be saved, or a read (`tracker-failure.ts`).
 //
-// The viewer is told in a toast; the log is the only record anyone can
-// read afterwards, and a write that failed before the backend answered
-// left the backend's log empty. The line names the tracker and what
+// A failed write is told to the viewer in a toast, a failed read in what
+// the page shows; the log is the only record anyone can read afterwards,
+// and a call that failed before the backend answered left the backend's
+// log empty. The line names the call, the tracker and what
 // failed: the backend's HTTP status and error key when it answered, or
 // the error thrown when it did not. It is built from those alone — the
 // bearer never reaches it, and neither does a response body beyond its
@@ -34,10 +36,6 @@ function whatFailed(error: unknown): string {
 }
 
 /** The line logged when `call` to `provider` ended in `error`. */
-export function failureNote(
-	provider: Provider,
-	error: unknown,
-	call: TrackerCall = 'progress write'
-): string {
+export function failureNote(provider: Provider, error: unknown, call: TrackerCall): string {
 	return `account: ${call} on ${provider} failed: ${whatFailed(error)}`;
 }

@@ -1,7 +1,7 @@
 /**
- * What the app does when a tracker refuses a read's bearer.
+ * What the app does when a tracker refuses an account call's bearer.
  *
- * A read refused with a 401 says the access token no longer works,
+ * A read or a write refused with a 401 says the access token no longer works,
  * whatever its expiry date said. A sign-in that can be renewed is
  * renewed; one that cannot is marked expired, so the sign-in notice
  * can say so.
