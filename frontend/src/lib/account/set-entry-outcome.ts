@@ -1,6 +1,8 @@
 // Fan-out outcome folding for the detail-page list editor, split out of
 // `set-entry.ts` so that file's per-file CRAP stays under the ratchet (the
-// 429/rate-limit branches pushed it over). Pure + unit-tested.
+// 429/rate-limit branches pushed it over). The folding is pure and
+// unit-tested; `failedWith` also hands the failure to the caller's
+// `noteFailure`, and set-entry's tests cover it.
 
 import type { Provider } from './types';
 import { SupersededError } from './save-when-allowed';
