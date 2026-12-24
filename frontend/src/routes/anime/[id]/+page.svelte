@@ -865,7 +865,7 @@
 					page: episodesPage,
 					pageSize: UI_PAGE_SIZE,
 					cap: stripCap,
-					extras: extraEpisodes
+					extras: () => extraEpisodes
 				})
 	);
 

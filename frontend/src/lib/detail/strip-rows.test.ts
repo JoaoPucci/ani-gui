@@ -11,7 +11,7 @@ const numbers = (rows: KitsuEpisode[]) => rows.map((r) => r.number);
 const ids = (rows: KitsuEpisode[]) => rows.map((r) => r.id);
 
 function strip(over: Partial<StripPage> = {}): StripPage {
-	return { read: new Map(), page: 1, pageSize: 5, cap: null, extras: [], ...over };
+	return { read: new Map(), page: 1, pageSize: 5, cap: null, extras: () => [], ...over };
 }
 
 describe('placeholderEpisode', () => {
@@ -46,12 +46,12 @@ describe('stripRows', () => {
 	});
 
 	it('splices the listed extras on the page in their place, and none from another page', () => {
-		const rows = stripRows([row(1), row(2)], strip({ cap: 2, extras: ['1.5', '7.5', 'x'] }));
+		const rows = stripRows([row(1), row(2)], strip({ cap: 2, extras: () => ['1.5', '7.5', 'x'] }));
 		expect(numbers(rows)).toEqual([1, 1.5, 2]);
 	});
 
 	it('draws no extra while no cap is known', () => {
-		expect(numbers(stripRows([row(1)], strip({ extras: ['1.5'] })))).toEqual([1]);
+		expect(numbers(stripRows([row(1)], strip({ extras: () => ['1.5'] })))).toEqual([1]);
 	});
 
 	it('puts the rows read elsewhere in the list that belong here in their place', () => {

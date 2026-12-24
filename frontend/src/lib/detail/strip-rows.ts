@@ -37,8 +37,9 @@ export interface StripPage {
 	pageSize: number;
 	/** The last episode the strip draws, or null while none is known. */
 	cap: number | null;
-	/** The extras the sources list ("7.5"). */
-	extras: readonly string[];
+	/** The extras the sources list ("7.5"): read only once a cap is
+	 *  known, so a page with none does not follow them. */
+	extras: () => readonly string[];
 }
 
 const numberOf = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? 0;
@@ -54,7 +55,7 @@ export function stripRows(raw: readonly KitsuEpisode[], strip: StripPage): Kitsu
 		for (let n = start; n <= Math.min(end, cap); n++) {
 			if (!have.has(n)) out.push(placeholderEpisode(n));
 		}
-		for (const tag of extras) {
+		for (const tag of extras()) {
 			const n = parseFloat(tag);
 			if (Number.isFinite(n) && extraOnPage(n, page, pageSize)) out.push(placeholderEpisode(n));
 		}

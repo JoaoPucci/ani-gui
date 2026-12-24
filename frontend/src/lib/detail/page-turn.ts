@@ -32,9 +32,8 @@ export function pageTurn(
 	const next = Math.max(1, p);
 	const on = from.against === 'asked' ? from.asked() : from.drawn;
 	if (next === on) return null;
-	// Built by hand, keeping the order the address had; the component
-	// this came from could not hold a mutable URLSearchParams
-	// (svelte/prefer-svelte-reactivity).
+	// Built by hand, keeping the order the address had, each part
+	// percent-encoded (a space as %20, where URLSearchParams writes `+`).
 	const parts: string[] = [];
 	for (const [k, v] of params) {
 		if (k === 'page') continue;

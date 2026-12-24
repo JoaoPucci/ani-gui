@@ -137,10 +137,9 @@ export function rangeSeed({
 	};
 }
 
-/** What the dialog draws for a seed state: no range the viewer typed
- *  stands once the seed reports; Range is asking while its ask is out,
- *  and holds nothing in its inputs then; and it says when the range
- *  written is the one it knew without asking (`unchecked`). */
+/** What the dialog draws for a seed state: Range is asking while its
+ *  ask is out, and holds nothing in its inputs then; and it says when
+ *  the range written is the one it knew without asking (`unchecked`). */
 export function seedLook(state: SeedState): {
 	asking: boolean;
 	unchecked: boolean;
