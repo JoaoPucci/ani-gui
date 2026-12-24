@@ -55,18 +55,20 @@ fn rows_under_a_prefix_are_read_at_the_moment_and_note_nothing() {
     meta_cache_put(&pool, &key("1"), "one", 60).expect("kept");
     meta_cache_put(&pool, &key("2"), "two", 120).expect("kept");
     meta_cache_put(&pool, &key("3"), "lapsed", 0).expect("kept");
-    let at = written(&pool, &key("1"));
+    // Each row's own write: a second may pass between them.
+    let (one, two) = (written(&pool, &key("1")), written(&pool, &key("2")));
+    let at = written(&pool, &key("3"));
     let now = Reading::at(&pool, at);
     let mut under = now.under(&key(""), |_| true);
     under.sort_by(|a, b| a.key.cmp(&b.key));
     let read: Vec<_> = under.iter().map(|k| (k.body.as_str(), k.ends)).collect();
-    assert_eq!(read, [("one", at + 60), ("two", at + 120)]);
+    assert_eq!(read, [("one", one + 60), ("two", two + 120)]);
     assert!(now.lapses().is_empty());
     let kept: Vec<_> = now.under(&key(""), |key| key.ends_with('2'));
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].body, "two");
     let later: Vec<_> = now
-        .later(at + 60)
+        .later(one + 60)
         .under(&key(""), |_| true)
         .into_iter()
         .map(|k| k.body)
@@ -90,6 +92,7 @@ fn the_first_change_is_the_first_lapse_that_changes_the_answer() {
     meta_cache_put(&pool, &key("1"), "one", 60).expect("kept");
     meta_cache_put(&pool, &key("2"), "two", 120).expect("kept");
     let at = written(&pool, &key("1"));
+    let two = written(&pool, &key("2"));
     let now = Reading::at(&pool, at);
     // Reads both rows, and answers by the second alone.
     let read = |reading: &Reading<'_>| {
@@ -97,7 +100,7 @@ fn the_first_change_is_the_first_lapse_that_changes_the_answer() {
         reading.get(&key("2"))
     };
     let answer = read(&now);
-    assert_eq!(first_change(&now, &answer, read), Some(at + 120));
+    assert_eq!(first_change(&now, &answer, read), Some(two + 120));
     // An answer neither lapse changes.
     let nothing = |reading: &Reading<'_>| {
         let _ = reading.get(&key("1"));
