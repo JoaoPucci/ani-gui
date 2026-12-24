@@ -10,8 +10,9 @@
 // whose connection dropped before the tracker answered — a network that
 // went away for a moment — is tried again too, when the caller asks for
 // it (`SaveWaitDeps.dropped`): it says so and tries five more times
-// with gaps adding up to a minute (`connection-drop.ts`). The last refusal, the last
-// drop, or any other failure, is the caller's to report.
+// with gaps adding up to a minute (`connection-drop.ts`). The last
+// refusal, the last drop, or any other failure, is the caller's to
+// report.
 
 /** Attempts a refused write gets in all, the first included. */
 export const MAX_SAVE_ATTEMPTS = 4;

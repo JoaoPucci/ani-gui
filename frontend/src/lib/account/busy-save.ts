@@ -77,11 +77,12 @@ function settle(key: string): void {
  *  wait replaces the show's notice, and a newer write takes it down.
  *
  *  Given `dropped`, a write whose connection dropped is tried again over
- *  gaps adding up to a minute, under one notice saying `dropped.retrying`, put up at
- *  the first drop. It goes with the write when a try lands, fails
- *  otherwise or is superseded; when every try dropped, it says
- *  `dropped.failed` where it stands, stays until the user closes it,
- *  and the write ends in `UnreachedError`, which needs no other word. */
+ *  gaps adding up to a minute, under one notice saying
+ *  `dropped.retrying`, put up at the first drop. It goes with the write
+ *  when a try lands, fails otherwise or is superseded; when every try
+ *  dropped, it says `dropped.failed` where it stands, stays until the
+ *  user closes it, and the write ends in `UnreachedError`, which needs
+ *  no other word. */
 export function saveWhenTrackerAllows<T>(
 	provider: Provider,
 	kitsuId: string,
