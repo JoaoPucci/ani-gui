@@ -41,6 +41,11 @@ pub(crate) enum Stage {
     /// The read confirming a rejected write, when its own failure is
     /// what the request answers.
     Confirm,
+    /// Exchanging a sign-in's code, or a refresh token, at the
+    /// tracker's token endpoint.
+    Token,
+    /// The app's own copy of the list.
+    Cache,
 }
 
 impl Stage {
@@ -54,6 +59,8 @@ impl Stage {
             Self::Owner => "owner",
             Self::Write => "write",
             Self::Confirm => "confirm",
+            Self::Token => "token",
+            Self::Cache => "cache",
         }
     }
 }

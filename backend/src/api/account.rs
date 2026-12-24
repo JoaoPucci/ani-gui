@@ -301,9 +301,13 @@ async fn post_exchange_code(
     Json(req): Json<ExchangeCodeRequest>,
 ) -> Result<Json<TokensResponse>, AniError> {
     let kind = parse_provider(&provider)?;
-    let pkce = req.pkce.into_pkce().ok_or(AniError::Metadata)?;
-    let tokens = account::exchange_code(&state, kind, &req.code, &pkce).await?;
-    Ok(Json(tokens.into()))
+    logged(kind, "sign_in", async {
+        let pkce = req.pkce.into_pkce().ok_or(AniError::Metadata)?;
+        enter(Stage::Token);
+        account::exchange_code(&state, kind, &req.code, &pkce).await
+    })
+    .await
+    .map(|tokens| Json(tokens.into()))
 }
 
 /// Exchange a refresh token for a fresh access token (and rotated
@@ -321,8 +325,12 @@ async fn post_refresh(
     Json(req): Json<RefreshRequest>,
 ) -> Result<Json<TokensResponse>, AniError> {
     let kind = parse_provider(&provider)?;
-    let tokens = account::refresh_tokens(&state, kind, &req.refresh_token).await?;
-    Ok(Json(tokens.into()))
+    logged(kind, "renewal", async {
+        enter(Stage::Token);
+        account::refresh_tokens(&state, kind, &req.refresh_token).await
+    })
+    .await
+    .map(|tokens| Json(tokens.into()))
 }
 
 async fn post_me(
@@ -380,13 +388,18 @@ async fn get_cached_list(
     // after the owner lookup fails for offline/401/429/5xx AND the
     // renderer secret authenticates the request as coming from the
     // Electron preload.
-    let bearer = bearer_from_headers(&headers)?;
     let kind = parse_provider(&provider)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let user_id =
-        resolve_owner_user_id(&state, kind, &tokens, &headers, q.fallback_user_id).await?;
-    let entries = account::cached_list(&state, kind, &user_id)?;
-    Ok(Json(entries))
+    logged(kind, "cached_list", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        enter(Stage::Owner);
+        let user_id =
+            resolve_owner_user_id(&state, kind, &tokens, &headers, q.fallback_user_id).await?;
+        enter(Stage::Cache);
+        account::cached_list(&state, kind, &user_id)
+    })
+    .await
+    .map(Json)
 }
 
 async fn delete_list_cache(
@@ -400,13 +413,18 @@ async fn delete_list_cache(
     // cached-read paths. The bearer-derived owner wins when known or
     // reachable; an owner lookup failing offline / 401 / 429 / 5xx falls
     // through to the renderer-supplied id gated by the internal secret.
-    let bearer = bearer_from_headers(&headers)?;
     let kind = parse_provider(&provider)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    let user_id =
-        resolve_owner_user_id(&state, kind, &tokens, &headers, q.fallback_user_id).await?;
-    account::clear_cache(&state, kind, &user_id)?;
-    Ok(StatusCode::NO_CONTENT)
+    logged(kind, "disconnect", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        enter(Stage::Owner);
+        let user_id =
+            resolve_owner_user_id(&state, kind, &tokens, &headers, q.fallback_user_id).await?;
+        enter(Stage::Cache);
+        account::clear_cache(&state, kind, &user_id)
+    })
+    .await
+    .map(|()| StatusCode::NO_CONTENT)
 }
 
 /// Provider-wide cache wipe — no bearer, no user_id, just the
