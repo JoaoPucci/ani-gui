@@ -392,3 +392,24 @@ fn a_disconnect_whose_owner_cannot_be_named_says_so_at_the_owner_stage() {
     assert!(line.contains(r#"operation="disconnect""#), "{line}");
     assert!(line.contains(r#"stage="owner""#), "{line}");
 }
+
+#[test]
+fn forgetting_a_cached_row_whose_show_cannot_resolve_says_so_at_the_resolve_stage() {
+    let lines = failures_logged(|| async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(500, "").await;
+        let request = Request::builder()
+            .method("DELETE")
+            .uri("/api/account/entry/anilist/cached?kitsu_id=46903&user_id=u1")
+            .header(crate::account::INTERNAL_SECRET_HEADER, "dead")
+            .body(Body::empty())
+            .unwrap();
+        let status = send(state(&td, &kitsu.uri()), request).await;
+        assert!(!status.is_success(), "the request failed: {status}");
+    });
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let line = &lines[0];
+    assert!(line.contains(r#"provider="anilist""#), "{line}");
+    assert!(line.contains(r#"operation="forget""#), "{line}");
+    assert!(line.contains(r#"stage="resolve""#), "{line}");
+}
