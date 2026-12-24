@@ -10,7 +10,14 @@
 //! read for.
 //!
 //! [`kept`] asks nobody: the number and the filing as the app has
-//! kept them, which is what the batch read of a list of shows reads.
+//! kept them, which is what the batch read of a list of shows reads,
+//! with Kitsu's count, status, kind and year where its entry is kept.
+//! The batch has no page to hand it those, as a card's check is handed
+//! them, and the rules a verdict is read under read them: a show of
+//! one episode only the listing source claims ([`crate::offer::embeds`]),
+//! and a finished show's episodes a play found missing
+//! ([`crate::offer::noted`]). Read without them, the batch kept a yes
+//! the card's check and the show's page both said was a no.
 //! [`for_card`] asks where nothing is kept: Kitsu's mappings for the
 //! number (and AniList's record only where Kitsu gives none), then,
 //! when the filing is not kept, Kitsu's entry and the filing read
@@ -27,8 +34,10 @@ use super::witness::Witness;
 use super::{entry, filing, Ask, Show};
 
 /// Where the show `ask` names is asked for by number, as the app
-/// has kept it. Asks nobody. A number or a filing not kept is
-/// [`Filing::Unread`].
+/// has kept it, with Kitsu's count, status, kind and year as its kept
+/// entry gives them ([`entry::kept`]). Asks nobody. A number or a
+/// filing not kept is [`Filing::Unread`], and a fact of an entry not
+/// kept is not known.
 #[must_use]
 pub fn kept(state: &AppState, _on: SourcesOn, ask: &Ask<'_>) -> Show {
     let pool = &state.cache_pool;
@@ -40,7 +49,15 @@ pub fn kept(state: &AppState, _on: SourcesOn, ask: &Ask<'_>) -> Show {
         Number::None => (None, Filing::NoEntry),
         Number::Unread => (None, Filing::Unread),
     };
-    placed(ask, mal_id, filing)
+    let mut show = placed(ask, mal_id, filing);
+    if let Some(entry) = entry::kept(state, ask.kitsu_id) {
+        let query = &mut show.query;
+        query.episode_count = entry.episode_count;
+        query.year = entry.start_date.as_deref().and_then(super::began::year);
+        query.status = entry.status;
+        query.subtype = entry.subtype;
+    }
+    show
 }
 
 /// The show `ask` names, on MyAnimeList entry `mal_id` filed as
