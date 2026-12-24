@@ -14,12 +14,13 @@ import {
 	type WriteField
 } from './save-when-allowed';
 import { coverFields, fieldsLeft, type Coverage } from './write-fields';
-import { toastStore } from '$lib/toasts/store.svelte';
 import { accountLeft, followAccount, type ListedAccount } from './held-account';
 import { after, monotonic, noticeBusy } from './busy-notice';
+import { takeDownNotice, writeNotice } from './write-notices';
 
-/** Per tracker and show: the count of writes started, the newest write
- *  to cover each field, and the busy notice on screen. A write held
+/** Per tracker and show: the count of writes started, and the newest
+ *  write to cover each field; the notice on screen is kept by
+ *  `write-notices.ts`. A write held
  *  back by a rate limit sends again only the fields no newer write for
  *  the same show has covered — a newer write, issued or landed during
  *  the wait, has said what the tracker should hold for those, and the
@@ -27,17 +28,10 @@ import { after, monotonic, noticeBusy } from './busy-notice';
 const started = new Map<string, number>();
 const inFlight = new Map<string, number>();
 const coverage = new Map<string, Coverage>();
-const notices = new Map<string, string>();
 
 /** How many tracker-and-show keys the ledger holds. */
 export function trackedWriteKeys(): number {
 	return started.size;
-}
-
-function takeDownNotice(key: string): void {
-	const id = notices.get(key);
-	if (id !== undefined) toastStore.dismiss(id);
-	notices.delete(key);
 }
 
 /** Record a write of `fields` starting for `key`; returns its number. */
@@ -90,13 +84,9 @@ export function saveWhenTrackerAllows<T>(
 	const run = () =>
 		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
 	// This write's notice, while it is the show's.
-	let mine: string | null = null;
+	const notice = writeNotice(key);
 	return saveWhenAllowed(run, {
-		notify: (seconds, refusedBy) => {
-			takeDownNotice(key);
-			mine = noticeBusy(provider, seconds, refusedBy);
-			notices.set(key, mine);
-		},
+		notify: (seconds, refusedBy) => notice.busy(() => noticeBusy(provider, seconds, refusedBy)),
 		// Ended early only on what cannot come back: newer writes took every
 		// field, or the tracker is disconnected or another user's. A sign-in
 		// or an account change under way may end on the same user; the
@@ -113,7 +103,7 @@ export function saveWhenTrackerAllows<T>(
 	}).finally(() => {
 		// Landed, failed or superseded: its notice goes with it, unless a
 		// newer write's has replaced it.
-		if (mine !== null && notices.get(key) === mine) takeDownNotice(key);
+		notice.release();
 		settle(key);
 	});
 }
