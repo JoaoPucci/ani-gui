@@ -557,3 +557,21 @@ test('a launch that resolves, or fails some other way, tells of no stall', async
 	await assert.rejects(failed, /Process failed to launch/);
 	assert.deepEqual(told, []);
 });
+
+// ── Whether a stalled launch may be made again ──────────────────────
+
+const { relaunchRefusal } = require('./cold-launch.cjs');
+
+test('a stalled launch is made again while its test runs, with a profile to start afresh', () => {
+	assert.equal(relaunchRefusal({ profile: true, status: 'passed' }), null);
+	// A soft assertion that failed leaves the test running.
+	assert.equal(relaunchRefusal({ profile: true, status: 'failed' }), null);
+	// A launch outside any test (no test info).
+	assert.equal(relaunchRefusal({ profile: true, status: undefined }), null);
+});
+
+test('a stalled launch is not made again for a test that has ended, or without a profile', () => {
+	assert.match(relaunchRefusal({ profile: true, status: 'timedOut' }), /timed out/);
+	assert.match(relaunchRefusal({ profile: true, status: 'interrupted' }), /interrupted/);
+	assert.match(relaunchRefusal({ profile: false, status: 'passed' }), /named no profile to start afresh/);
+});
