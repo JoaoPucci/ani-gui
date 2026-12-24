@@ -143,6 +143,28 @@ pub(crate) fn is_gone_in(pool: &crate::cache::SqlitePool, id: &str) -> Result<bo
     Ok(meta_cache_get(pool, &gone_key(id))?.is_some())
 }
 
+/// Whether Kitsu's standing answer that one of `ids` is gone was
+/// written after `at`, in seconds since 1970-01-01, or the cache
+/// cannot say: what a row written at `at` that names them was read
+/// before, and cannot speak for. A row written at the mark's second or
+/// later was read after it, or by a read the write refused to keep
+/// ([`crate::foundation`]).
+pub(crate) fn marked_after<'a>(
+    pool: &crate::cache::SqlitePool,
+    ids: impl IntoIterator<Item = &'a str>,
+    at: u64,
+) -> bool {
+    ids.into_iter().any(|id| {
+        let standing = is_gone_in(pool, id);
+        let written = crate::cache::meta_cache_row(pool, &gone_key(id));
+        match (standing, written) {
+            (Ok(false), _) => false,
+            (Ok(true), Ok(Some(row))) => row.fetched_at > at,
+            _ => true,
+        }
+    })
+}
+
 /// Delete the marks of `kitsu_ids`.
 ///
 /// # Errors

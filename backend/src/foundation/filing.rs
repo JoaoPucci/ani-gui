@@ -73,18 +73,19 @@ impl Kept {
         }
     }
 
-    /// Whether the filing is summed from a part Kitsu last answered
-    /// gone, or the cache cannot say. Kitsu's verdict deletes every
-    /// such row ([`forget`]), so one beside it was kept by a read Kitsu
-    /// served before it. A filing nothing explained sums no part's
-    /// count, and says nothing of where the show's episodes sit.
-    fn summed_from_gone(&self, pool: &crate::cache::SqlitePool) -> bool {
+    /// Whether the filing, written at `written`, was read from a part
+    /// Kitsu answered gone since, or the cache cannot say
+    /// ([`crate::commands::kitsu_gone::marked_after`]). The verdict
+    /// deletes such a row where a kept row of who is filed names the
+    /// part ([`forget`]); one that lapsed first leaves the filing, as
+    /// does a build before the verdict deleted any. A filing nothing
+    /// explained reads no part's count, and says nothing of where the
+    /// show's episodes sit.
+    fn read_from_part_gone_since(&self, pool: &crate::cache::SqlitePool, written: u64) -> bool {
         let Self::Shared { parts, .. } = self else {
             return false;
         };
-        parts
-            .iter()
-            .any(|id| crate::commands::kitsu_gone::is_gone_in(pool, id).unwrap_or(true))
+        crate::commands::kitsu_gone::marked_after(pool, parts.iter().map(String::as_str), written)
     }
 
     /// How long the row is kept: the lifetimes of a tracker's
@@ -152,12 +153,25 @@ pub(crate) fn forget(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> bool {
 }
 
 /// The kept filing of Kitsu's `kitsu_id` on MyAnimeList entry `mal`,
-/// when a live row says it, and it is not summed from a part Kitsu
-/// answered gone ([`Kept::summed_from_gone`]). Asks nothing.
+/// when a live row says it, and it was not read from a part Kitsu
+/// answered gone since ([`Kept::read_from_part_gone_since`]). Asks
+/// nothing.
 pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str, mal: u32) -> Option<Filing> {
-    let body = meta_cache_get(pool, &key(kitsu_id, mal)).ok().flatten()?;
+    let key = key(kitsu_id, mal);
+    let body = meta_cache_get(pool, &key).ok().flatten()?;
     let kept = serde_json::from_str::<Kept>(&body).ok()?;
-    (!kept.summed_from_gone(pool)).then(|| kept.filing())
+    let written = written_at(pool, &key);
+    (!kept.read_from_part_gone_since(pool, written)).then(|| kept.filing())
+}
+
+/// When the row under `key` was written, in seconds since 1970-01-01;
+/// the start of the clock when the cache cannot say, which no mark
+/// precedes.
+pub(super) fn written_at(pool: &crate::cache::SqlitePool, key: &str) -> u64 {
+    crate::cache::meta_cache_row(pool, key)
+        .ok()
+        .flatten()
+        .map_or(0, |row| row.fetched_at)
 }
 
 /// What a filing is read with.

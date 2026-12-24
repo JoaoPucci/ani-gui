@@ -87,12 +87,6 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
     let _ = crate::cache::meta_cache_put(pool, &refused_key(mal), "", secs);
 }
 
-/// Whether Kitsu last answered `kitsu_id` gone, or the cache cannot
-/// say: either way a kept row listing it is not read.
-fn gone(reading: &Reading<'_>, kitsu_id: &str) -> bool {
-    crate::commands::kitsu_gone::is_gone(reading.state, kitsu_id).unwrap_or(true)
-}
-
 /// Who is filed on MyAnimeList entry `mal`, as Kitsu's show `ours`
 /// reads it: the tracker episode map's ownership test
 /// ([`crate::commands::tracker_map::owners_of_mal_entry`]), kept
@@ -107,18 +101,26 @@ fn gone(reading: &Reading<'_>, kitsu_id: &str) -> bool {
 /// for `ours`, and the read asks afresh. A row that did not list every
 /// owner is used as it is: it says the set is unknown either way.
 ///
-/// A kept row listing a part Kitsu has answered gone is not used
-/// either ([`gone`]): Kitsu's verdict deleted every such row, so one
-/// beside the verdict was kept by a read Kitsu served before it, or
-/// by a build before the verdict deleted them.
+/// A kept row listing a part Kitsu answered gone after the row was
+/// written is not used either
+/// ([`crate::commands::kitsu_gone::marked_after`]): Kitsu's verdict
+/// deleted every such row, so one beside it was kept by a build before
+/// the verdict deleted them. A row written after the mark is read like
+/// any other: Kitsu's mappings listed the part then, beside a mark it
+/// no longer stands by (an entry it restored).
 pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     let pool = &reading.state.cache_pool;
-    let kept = crate::cache::meta_cache_get(pool, &owners_key(mal))
+    let key = owners_key(mal);
+    let written = super::super::written_at(pool, &key);
+    let kept = crate::cache::meta_cache_get(pool, &key)
         .ok()
         .flatten()
         .and_then(|body| serde_json::from_str::<Owners>(&body).ok())
         .filter(|kept| !kept.complete || kept.owners.iter().any(|k| k.id == ours))
-        .filter(|kept| !kept.owners.iter().any(|k| gone(reading, &k.id)));
+        .filter(|kept| {
+            let parts = kept.owners.iter().map(|k| k.id.as_str());
+            !crate::commands::kitsu_gone::marked_after(pool, parts, written)
+        });
     if kept.is_some() {
         return kept;
     }
