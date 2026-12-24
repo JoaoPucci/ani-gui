@@ -21,6 +21,11 @@ export function takeDownNotice(key: string): void {
 export interface WriteNotice {
 	/** Put up the busy notice `put` pushes. */
 	busy(put: () => string): void;
+	/** Say the write is being tried again, in `text`. Not written yet. */
+	retrying(text: string): void;
+	/** Say, in `text`, that the write could not be saved. Not written
+	 *  yet. */
+	unsaved(text: string): void;
 	/** The write ended: its notice goes with it, unless a newer write's
 	 *  replaced it. */
 	release(): void;
@@ -36,6 +41,8 @@ export function writeNotice(key: string): WriteNotice {
 			mine = put();
 			notices.set(key, mine);
 		},
+		retrying: (text) => void text,
+		unsaved: (text) => void text,
 		release: () => {
 			if (isMine()) takeDownNotice(key);
 		}

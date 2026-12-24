@@ -72,6 +72,20 @@ export function noticeBusy(
 	return id;
 }
 
+/** The notice shown while a write whose connection dropped is tried
+ *  again, saying `text`. Not written yet: returns no id. */
+export function noticeRetrying(text: string): string {
+	void text;
+	return '';
+}
+
+/** Say `text`, that a write could not be saved, in notice `id`. Not
+ *  written yet: returns no id. */
+export function noticeUnsaved(id: string | null, text: string): string {
+	void [id, text];
+	return '';
+}
+
 /** The error toast for a progress write that could not be saved. */
 export function reportProgressNotSaved(provider: Provider): void {
 	toastStore.push({

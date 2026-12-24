@@ -112,11 +112,17 @@ class ToastStore {
 	 *  neither moves nor animates in again. A `silent` update changes what
 	 *  is shown and not what is announced. A toast no longer on the stack
 	 *  is left alone. */
-	update(id: string, message: string, opts: { silent?: boolean } = {}): void {
+	update(id: string, message: string, opts: { silent?: boolean; kind?: ToastKind } = {}): void {
 		if (!this.items.some((i) => i.id === id && i.message !== message)) return;
 		this.items = this.items.map((i) =>
 			i.id === id ? { ...i, message, announcement: opts.silent ? i.announcement : message } : i
 		);
+	}
+
+	/** Whether toast `id` is on the stack. Not written yet. */
+	has(id: string): boolean {
+		void id;
+		return false;
 	}
 
 	private closed(id: string): void {

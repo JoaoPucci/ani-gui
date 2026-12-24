@@ -18,6 +18,13 @@ import { accountLeft, followAccount, type ListedAccount } from './held-account';
 import { after, monotonic, noticeBusy } from './busy-notice';
 import { takeDownNotice, writeNotice } from './write-notices';
 
+/** What the notice of a write whose connection dropped says: while it
+ *  is tried again, and once every try dropped. */
+export interface DropWords {
+	retrying: string;
+	failed: string;
+}
+
 /** Per tracker and show: the count of writes started, and the newest
  *  write to cover each field; the notice on screen is kept by
  *  `write-notices.ts`. A write held
@@ -68,8 +75,11 @@ export function saveWhenTrackerAllows<T>(
 	kitsuId: string,
 	attempt: (held: HeldWrite) => Promise<T>,
 	fields: readonly WriteField[] = ALL_FIELDS,
-	listed?: ListedAccount
+	listed?: ListedAccount,
+	/** The notice of a write whose connection dropped. Not read yet. */
+	dropped?: DropWords
 ): Promise<T> {
+	void dropped;
 	const key = `${provider}:${kitsuId}`;
 	// Started even when it will not go: a write dropped for its account
 	// still counts as the newer one for the fields it set.
@@ -109,3 +119,4 @@ export function saveWhenTrackerAllows<T>(
 }
 
 export { noticeBusy, providerName, reportProgressNotSaved } from './busy-notice';
+export { UnreachedError } from './save-when-allowed';
