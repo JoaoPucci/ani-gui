@@ -30,6 +30,7 @@ use axum::{Json, Router};
 
 use crate::account::provider::{ListEntry, ProviderKind, Tokens, UserProfile};
 use crate::app::AppState;
+use crate::commands::account_failure::logged;
 use crate::commands::{account, account_edit};
 use crate::error::AniError;
 
@@ -169,16 +170,20 @@ async fn post_update(
     Json(req): Json<UpdateProgressRequest>,
 ) -> Result<Json<Option<ListEntry>>, AniError> {
     let kind = parse_provider(&provider)?;
-    let bearer = bearer_from_headers(&headers)?;
-    let tokens = account::tokens_from_bearer(&bearer);
-    // Reject empty / typo'd payloads before they reach the upsert.
-    let update = account::build_entry_update(req.status.as_deref(), req.progress, req.score)?;
-    let kitsu_id = crate::kitsu_id::require(&req.kitsu_id)?;
-    // push_progress writes the cache through under its per-show lock
-    // so the cached list reflects a started title, and keeps it under
-    // the lock so a stale write can't clobber an explicit edit.
-    let entry = account::push_progress(&state, kind, &tokens, kitsu_id, update).await?;
-    Ok(Json(entry))
+    // A failure is warned of with how far the write got (`logged`).
+    logged(kind, "progress", async {
+        let bearer = bearer_from_headers(&headers)?;
+        let tokens = account::tokens_from_bearer(&bearer);
+        // Reject empty / typo'd payloads before they reach the upsert.
+        let update = account::build_entry_update(req.status.as_deref(), req.progress, req.score)?;
+        let kitsu_id = crate::kitsu_id::require(&req.kitsu_id)?;
+        // push_progress writes the cache through under its per-show lock
+        // so the cached list reflects a started title, and keeps it under
+        // the lock so a stale write can't clobber an explicit edit.
+        account::push_progress(&state, kind, &tokens, kitsu_id, update).await
+    })
+    .await
+    .map(Json)
 }
 
 /// Explicit detail-page list edit: write the user's deliberate status /

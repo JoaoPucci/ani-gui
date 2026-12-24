@@ -33,6 +33,7 @@ use crate::account::provider::{
 use crate::account::status::ListStatus;
 use crate::app::AppState;
 use crate::cache::{meta_cache_get, meta_cache_put};
+use crate::commands::account_failure::{enter, Stage};
 use crate::error::{AniError, Result};
 use crate::meta::anilist_user::AniListProvider;
 use crate::meta::mal_user::MalProvider;
@@ -974,6 +975,7 @@ pub(crate) async fn push_progress_resolved_via(
     // write is about to change. Held across the GET +
     // upsert since providers only upsert (no compare-and-set).
     let _write_guard = state.account_write_locks.hold(kind, kitsu_id).await;
+    enter(Stage::Resolve);
     let native = resolve_native_media_id(state, kind, kitsu_id, anilist_base).await?;
     let Some(provider) = provider else {
         return Err(AniError::Metadata);
@@ -1039,6 +1041,7 @@ pub(crate) async fn push_progress_from(
         return write_through(state, kind, provider, tokens, native, update, began).await;
     }
     // A tracker that no longer has the entry is sent nothing.
+    enter(Stage::Read);
     let Some(media) = AniError::unless_absent(provider.tracked_media(tokens, native).await)? else {
         return Ok(None);
     };
@@ -1094,9 +1097,11 @@ pub(crate) async fn write_through(
     if update.is_empty() {
         return Ok(None);
     }
+    enter(Stage::Owner);
     let owner = super::account_owner::before_write(state, kind, provider, tokens).await?;
     // A tracker that no longer has the entry wrote nothing, and nothing
     // is cached as written.
+    enter(Stage::Write);
     let Some(entry) =
         super::account_absent::update_unless_absent(provider, tokens, native, update).await?
     else {
