@@ -77,3 +77,36 @@ proptest! {
         prop_assert!(refuses_bearer(&body));
     }
 }
+
+/// An entry in `errors` that is no object at all — a string, a number,
+/// `null`, a list — hides nothing either.
+fn stray_entry() -> impl Strategy<Value = serde_json::Value> {
+    prop_oneof![
+        "\\PC{0,12}".prop_map(serde_json::Value::String),
+        any::<i64>().prop_map(|n| serde_json::json!(n)),
+        Just(serde_json::Value::Null),
+        Just(serde_json::json!(["Invalid token"])),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn the_refusal_is_found_beside_entries_that_are_no_object(
+        before in proptest::collection::vec(stray_entry(), 0..3),
+        after in proptest::collection::vec(stray_entry(), 1..3),
+    ) {
+        let mut errors = before;
+        errors.push(serde_json::json!({ "message": "Invalid token", "status": 400 }));
+        errors.extend(after);
+        let body = serde_json::to_vec(&serde_json::json!({ "data": null, "errors": errors })).unwrap();
+        prop_assert!(refuses_bearer(&body));
+    }
+}
+
+#[test]
+fn errors_that_are_no_list_are_no_refusal() {
+    assert!(!refuses_bearer(br#"{"data":null,"errors":null}"#));
+    assert!(!refuses_bearer(
+        br#"{"data":null,"errors":"Invalid token"}"#
+    ));
+}
