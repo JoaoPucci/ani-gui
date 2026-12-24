@@ -241,3 +241,21 @@ async fn an_answer_resting_on_a_lapsing_file_held_alone_is_asked_again_when_it_l
     let lapse = recheck(&onto[0]);
     assert!(lapse.is_some_and(|secs| (1..=30).contains(&secs)), "{onto}");
 }
+
+/// Kitsu's length of an episode is read from the pages of its episodes
+/// the app keeps, while the page's row is: a source's file at 2
+/// measured near Kitsu's length of 2 holds 2 alone, and Next from 1.5
+/// goes to it, and past the file once the page lapses and Kitsu's
+/// length is no longer at hand. The answer says to ask again then.
+#[tokio::test]
+async fn an_answer_resting_on_a_lapsing_page_of_kitsus_episodes_is_asked_again_when_it_lapses() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    kitsu_lengths_at_hand(&state);
+    measured_two(&state, ORDER[1], Audio::Sub, 24.0 * 60.0);
+    rows_for(&state, crate::cache::families::KITSU_EPISODES, 30);
+    let onto = into_the_file_answers(&state).await;
+    assert_eq!(onto[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
+    let lapse = recheck(&onto[0]);
+    assert!(lapse.is_some_and(|secs| (1..=30).contains(&secs)), "{onto}");
+}
