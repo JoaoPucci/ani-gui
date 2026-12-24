@@ -334,11 +334,14 @@ async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  first page never committed) is abandoned while Playwright's launch
  *  is still blocked on it, about 16 s in, and made once more, on the
  *  profile put back as it was before the first attempt; the stall is
- *  reported on the test's stderr and in its report, and the test gets
- *  the time the stalled attempt took on top of its timeout. A second
+ *  reported on the test's stderr and in its report, and, the moment
+ *  the stall is seen, the test gets the time the stalled attempt took
+ *  and the most its abandon can take on top of its timeout. A second
  *  stall fails the launch, as does a stall on a launch that names no
- *  `profile`, which leaves the helper nothing to start afresh. Every
- *  other launch failure fails it as it came. */
+ *  `profile`, which leaves the helper nothing to start afresh, and a
+ *  stall seen after the test's timeout, which a launch started less
+ *  than about 16 s before it meets. Every other launch failure fails it
+ *  as it came. */
 export async function launchPackagedApp(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
@@ -379,23 +382,26 @@ export async function launchPackagedApp(
 	// The profile as the spec left it, for a relaunch after a boot stall
 	// to start from.
 	const seed = profile ? seedOf(profile) : null;
+	const info = runningTest();
 	let started = Date.now();
 	let launch: { app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> };
 	try {
 		launch = await retryBootStall(
 			() => {
 				started = Date.now();
-				return launchWatched(binary, exe, options, environment);
+				return launchWatched(binary, exe, options, environment, () => allowForStall(info, Date.now() - started));
 			},
 			{
 				onRetry: async (stall: BootStall) => {
-					if (!profile) {
-						throw new Error(`${stall.message}; not launched again: the launch named no profile to start afresh`, {
-							cause: stall
-						});
+					const unlaunched = (why: string) => new Error(`${stall.message}; not launched again: ${why}`, { cause: stall });
+					if (!profile) throw unlaunched('the launch named no profile to start afresh');
+					if (info?.status === 'timedOut') throw unlaunched('its test had timed out');
+					try {
+						startAfresh(profile, seed);
+					} catch (err) {
+						throw unlaunched(err instanceof Error ? err.message : String(err));
 					}
-					startAfresh(profile, seed);
-					await announceRelaunch(stall, Date.now() - started);
+					await announceRelaunch(stall, info, Date.now() - started);
 				}
 			}
 		);
@@ -453,7 +459,8 @@ async function launchWatched(
 		onboardingVersion?: string;
 		onboardingRegistry?: string;
 		flagOverrides?: boolean;
-	}
+	},
+	onStall: () => void
 ): Promise<{ app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> }> {
 	// Whatever a spec stubs, the backend reaches no host beyond this
 	// machine: its proxy refuses every connection, and says which it
@@ -485,6 +492,7 @@ async function launchWatched(
 				listeners.add(listener);
 				return () => listeners.delete(listener);
 			},
+			onStall,
 			abandon: () => abandonStalled(seen.child, exe),
 			discard: (late: ElectronApplication) => late.close()
 		});
@@ -512,7 +520,8 @@ async function launchWatched(
  *  still running past BACKEND_STOP_MS, fails the launch. */
 async function abandonStalled(child: ChildProcess | null, exe: string): Promise<void> {
 	if (!child?.pid) return;
-	const writers = profileWriters(child.pid);
+	// Read while the main process is unreaped, and so still the app's.
+	const writers = child.exitCode === null && child.signalCode === null ? profileWriters(child.pid) : [];
 	try {
 		await stopOwnGroup(child, { exe, termMs: 1500, killMs: 2000 });
 	} catch (err) {
@@ -546,7 +555,7 @@ function seedOf(dir: string): string | null | Error {
  *  abandoned launch wrote. */
 function startAfresh(dir: string, seed: string | null | Error): void {
 	if (seed instanceof Error) {
-		throw new Error(`not launched again: no copy of the profile ${dir} could be kept to start afresh from: ${seed.message}`);
+		throw new Error(`no copy of the profile ${dir} could be kept to start afresh from: ${seed.message}`);
 	}
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	if (seed) fs.cpSync(seed, dir, { recursive: true, verbatimSymlinks: true });
@@ -557,28 +566,49 @@ function startAfresh(dir: string, seed: string | null | Error): void {
  *  it is attached to the test. */
 const STALL_PRINTED_LINES = 150;
 
+/** The test running now, or null outside one (a beforeAll). */
+function runningTest(): ReturnType<typeof test.info> | null {
+	try {
+		return test.info();
+	} catch {
+		return null;
+	}
+}
+
+/** The longest the abandon of a stalled launch can take: its stop
+ *  (stopDeadApp's two waits), the wait for its profile's writers, and
+ *  the wait for Playwright's launch to settle (lib/cold-launch.cjs). */
+const ABANDON_MS = 1_500 + 2_000 + BACKEND_STOP_MS + 5_000;
+
+/** Gives the test `info` the time a stalled launch has taken so far
+ *  (`elapsedMs`) and the most its abandon can take on top of its
+ *  timeout, as soon as the stall is seen: the relaunch gets the budget
+ *  the test was written for. A test whose timeout came before the stall
+ *  was seen has ended, and is not given more. */
+function allowForStall(info: ReturnType<typeof test.info> | null, elapsedMs: number): void {
+	if (!info || info.timeout === 0 || info.status === 'timedOut') return;
+	info.setTimeout(info.timeout + elapsedMs + ABANDON_MS);
+}
+
 /** Says, loudly, that a launch was abandoned on the boot stall `stall`
  *  after `elapsedMs` and is being made again: on the test's stderr,
  *  which the CI log shows whether the test passes or not, with the
- *  abandoned launch's output; as an annotation on the test, with that
- *  output attached, in the HTML report. And gives the test that much
- *  more time: the relaunch gets the budget the stalled launch spent. */
-async function announceRelaunch(stall: BootStall, elapsedMs: number): Promise<void> {
+ *  abandoned launch's output; as an annotation on the test `info`, with
+ *  that output attached, in the HTML report. */
+async function announceRelaunch(
+	stall: BootStall,
+	info: ReturnType<typeof test.info> | null,
+	elapsedMs: number
+): Promise<void> {
 	const seconds = (elapsedMs / 1000).toFixed(1);
 	const said = `${stall.message}; abandoned after ${seconds} s, launched once more on a fresh copy of its profile`;
 	const shown = stall.record.split('\n').slice(-STALL_PRINTED_LINES).join('\n');
 	process.stderr.write(
 		`\n══ BOOT STALL ══ ${said}\n── the stalled launch's app output ──\n${shown}\n══ end of the stalled launch ══\n`
 	);
-	let info: ReturnType<typeof test.info>;
-	try {
-		info = test.info();
-	} catch {
-		return; // outside a test: nothing to annotate or extend
-	}
+	if (!info) return; // outside a test: nothing to annotate
 	info.annotations.push({ type: 'boot stall', description: said });
 	await info.attach('stalled launch: app output', { body: stall.record, contentType: 'text/plain' });
-	if (info.timeout > 0) info.setTimeout(info.timeout + elapsedMs);
 }
 
 /** Launch the packaged app as a plain child process, not through

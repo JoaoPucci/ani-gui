@@ -4,9 +4,9 @@
  * the spec left it; a second stall fails it (lib/cold-launch.cjs,
  * launchPackagedApp in ./launch.ts).
  *
- * The stall is made the way CI's comes about: no renderer of the app's
- * ever runs. Chromium's `--renderer-startup-dialog` pauses each
- * renderer as it starts, until a SIGUSR1 nobody here sends. The
+ * The stall's signature is made, though not its cause, which is not
+ * known: Chromium's `--renderer-startup-dialog` pauses each renderer
+ * as it starts, until a SIGUSR1 nobody here sends. The
  * backend starts and the splash gets through its first two steps;
  * the splash never paints and the first page never commits, so the
  * splash goes stuck 16 s in, as it did in every stall CI recorded.

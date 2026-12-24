@@ -1,7 +1,7 @@
 // Retry harness for the e2e suites' Electron cold launch.
 //
-// A relaunch may absorb exactly two failures, each a death that
-// carries no information about the code under test. Everything else —
+// A relaunch may absorb exactly two kinds of failure, each a death
+// that carries no information about the code under test. Everything else —
 // assertions, spawn errors, a boot that fails for any other reason —
 // propagates untouched.
 //
@@ -157,8 +157,8 @@ function settledWithin(promise, ms) {
  * One launch, its app's output watched for the boot stall while the
  * launch is pending. Resolves with what `launch` resolves with. When
  * the output shows the stall first, or the launch fails with the stall
- * in the output, the app is `abandon`ed (stopped, and whatever writes
- * to its profile waited for), the launch is given `settleMs` to settle
+ * in the output, `onStall` is told of it with that output, the app is
+ * `abandon`ed (stopped, and whatever writes to its profile waited for), the launch is given `settleMs` to settle
  * — one that resolves late is `discard`ed — and this rejects with a
  * BootStall. An abandon that fails rejects with its error, which names
  * the stall: a stalled app left behind is not one to relaunch beside.
@@ -171,7 +171,15 @@ function settledWithin(promise, ms) {
  *  - `onOutput(listener)`: calls `listener` on each write; returns the
  *    function that stops it.
  */
-async function watchLaunch({ launch, output, onOutput, abandon, discard = async (_app) => {}, settleMs = 5000 }) {
+async function watchLaunch({
+	launch,
+	output,
+	onOutput,
+	onStall = (_output) => {},
+	abandon,
+	discard = async (_app) => {},
+	settleMs = 5000,
+}) {
 	let stop = () => {};
 	const stalled = new Promise((resolve) => {
 		const check = () => {
@@ -192,6 +200,7 @@ async function watchLaunch({ launch, output, onOutput, abandon, discard = async 
 	}
 	if (!first.stall) return first.app;
 	const seen = output();
+	onStall(seen);
 	try {
 		await abandon();
 	} catch (err) {

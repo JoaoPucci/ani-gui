@@ -246,8 +246,11 @@ left it. Then it launches once more. A second stall fails the test, as
 does a stall in a launch that names no `profile`. Any other failure
 propagates as it came. The relaunch is written to the test's stderr
 with the abandoned launch's output, which the CI log shows even when
-the test passes, and is attached to the test's report. The test's
-timeout grows by the time the abandoned launch took.
+the test passes, and is attached to the test's report. As soon as the
+stall is seen, the test's timeout grows by the time the stalled launch
+has taken and the most stopping it can take. A launch started less
+than about 16 s before its test's timeout is not rescued: the timeout
+comes before the stall can be seen.
 `boot-stall.spec.ts` makes the stall in the packaged app with
 Chromium's `--renderer-startup-dialog`, which pauses every renderer as
 it starts, and runs the relaunch, a second stall and a launch without
