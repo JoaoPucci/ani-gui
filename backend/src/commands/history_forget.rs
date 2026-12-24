@@ -151,7 +151,9 @@ pub(crate) fn forget_finders(
 }
 
 /// Delete everything every history row left in the cache, all of it or
-/// none ([`crate::cache::db::meta_cache_delete_prefixes`]), then what the
+/// none ([`crate::cache::db::meta_cache_delete_prefixes`]), counting the
+/// marks of shows Kitsu answered gone among it as a change of what the
+/// steps read ([`super::kitsu_gone::any_mark`]), then what the
 /// video sources remember of every show
 /// ([`crate::sources::registry::memory::forget_all`]). Clear history
 /// calls it once the empty history is written; the offsets go between
@@ -162,7 +164,9 @@ pub(crate) fn forget_finders(
 /// # Errors
 /// Cache write failures propagate.
 pub(crate) fn forget_all_after(state: &AppState) -> Result<()> {
+    let marked = super::kitsu_gone::any_mark(state);
     crate::cache::db::meta_cache_delete_prefixes(&state.cache_pool, &HISTORY_PREFIXES)?;
+    crate::sources::kept_revision::moved_if(marked);
     crate::sources::registry::memory::forget_all(state)
 }
 

@@ -119,10 +119,13 @@ pub(crate) fn note_fetched(state: &AppState, id: &str) -> Epoch {
 }
 
 /// Delete `id`'s mark when there is one, or when whether there is one
-/// cannot be read.
+/// cannot be read. Taking it is counted as a change of what the steps
+/// read: they read no page of the show's episodes while it stands
+/// ([`crate::foundation::kept_length_minutes_in`]).
 fn take_mark(state: &AppState, id: &str) -> Result<()> {
     if is_gone(state, id).unwrap_or(true) {
         meta_cache_delete(&state.cache_pool, &gone_key(id))?;
+        crate::sources::kept_revision::moved();
     }
     Ok(())
 }
@@ -165,13 +168,22 @@ pub(crate) fn marked_after<'a>(
     })
 }
 
-/// Delete the marks of `kitsu_ids`.
+/// Delete the marks of `kitsu_ids`, as a read Kitsu serves takes one
+/// ([`take_mark`]).
 ///
 /// # Errors
 /// SQLite write failures propagate.
 pub(crate) fn forget(state: &AppState, kitsu_ids: &[String]) -> Result<()> {
     for id in kitsu_ids {
-        meta_cache_delete(&state.cache_pool, &gone_key(id))?;
+        take_mark(state, id)?;
     }
     Ok(())
+}
+
+/// Whether any mark is kept, or the cache cannot say: what a clear of
+/// the history, which deletes every mark, counts as a change of what
+/// the steps read ([`take_mark`]).
+pub(crate) fn any_mark(state: &AppState) -> bool {
+    crate::cache::meta_cache_entries_prefix(&state.cache_pool, GONE_PREFIX)
+        .map_or(true, |marks| !marks.is_empty())
 }

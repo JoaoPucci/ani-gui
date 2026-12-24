@@ -5,7 +5,8 @@
 //! two episodes or its own alone, or forgotten ([`super::joins`]), a
 //! page of Kitsu's episodes kept with the switch on (or before the
 //! launch's flags are decided, rather than wait), or dropped by Kitsu's
-//! answer that the show is gone, the show page's row
+//! answer that the show is gone, that answer taken (the steps read no
+//! page beside it), the show page's row
 //! of Kitsu's entry or the airing row kept or dropped where that
 //! changes whether a show's notes hold
 //! ([`super::notes::writing_hold`]), a Settings save
