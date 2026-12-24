@@ -80,31 +80,62 @@ export function freshBearerFor(provider: Provider): Promise<string | null> {
 }
 
 /**
- * A tracker refused a read's bearer: renew the sign-in if it can be,
+ * Per-provider in-flight handling of a refused bearer. Several calls can
+ * meet the same refused bearer before its renewal lands — a refused
+ * write and the re-read it announces — and each renewal exchanges the
+ * same refresh token: a tracker that rotates them refuses the second,
+ * which would end the sign-in the first renewed. Refusals of one bearer
+ * under one account generation share one handling.
+ */
+const refusalsInFlight: Partial<
+	Record<Provider, { generation: number; bearer: string; promise: Promise<void> }>
+> = {};
+
+/**
+ * A tracker refused a call's bearer: renew the sign-in if it can be,
  * otherwise mark it expired with the reason, so the sign-in notice
  * says so. The decision is the unit-tested `handleRefusedBearer`.
+ * A renewal already under way for the sign-in lands first; once it
+ * has, the refused bearer is no longer the account's and the refusal
+ * changes nothing.
  */
 export function bearerRefusedFor(provider: Provider, refusedBearer: string): Promise<void> {
-	return handleRefusedBearer(
-		{
-			state: (prov) => accountStore.byProvider[prov],
-			changing: (prov) => accountStore.accountChanging[prov],
-			setConnected: (prov, account) => accountStore.setConnected(prov, account),
-			setExpired: (prov, account) => accountStore.setExpired(prov, account),
-			noteRenewalFailed: (prov, failure) => accountStore.noteRenewalFailed(prov, failure),
-			refreshTokens,
-			persistAccount,
-			generation: (prov) => accountStore.accountGeneration[prov],
-			ownWrite: beginOwnWrite
-		},
-		provider,
-		refusedBearer
-	);
+	const generation = accountStore.accountGeneration[provider];
+	const pending = refusalsInFlight[provider];
+	if (pending && pending.generation === generation && pending.bearer === refusedBearer) {
+		return pending.promise;
+	}
+	const renewing = inFlight[provider];
+	const promise = (async () => {
+		if (renewing && renewing.generation === generation) await renewing.promise.catch(() => null);
+		await handleRefusedBearer(
+			{
+				state: (prov) => accountStore.byProvider[prov],
+				changing: (prov) => accountStore.accountChanging[prov],
+				setConnected: (prov, account) => accountStore.setConnected(prov, account),
+				setExpired: (prov, account) => accountStore.setExpired(prov, account),
+				noteRenewalFailed: (prov, failure) => accountStore.noteRenewalFailed(prov, failure),
+				refreshTokens,
+				persistAccount,
+				generation: (prov) => accountStore.accountGeneration[prov],
+				ownWrite: beginOwnWrite
+			},
+			provider,
+			refusedBearer
+		);
+	})().finally(() => {
+		if (refusalsInFlight[provider]?.promise === promise) delete refusalsInFlight[provider];
+	});
+	refusalsInFlight[provider] = { generation, bearer: refusedBearer, promise };
+	return promise;
 }
 
 /** Test-only: clear the in-flight refresh map between cases. */
 export function __resetInFlightRefreshes(): void {
 	for (const key of Object.keys(inFlight) as Provider[]) {
 		delete inFlight[key];
+	}
+	for (const key of Object.keys(refusalsInFlight) as Provider[]) {
+		delete refusalsInFlight[key];
 	}
 }
