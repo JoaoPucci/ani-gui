@@ -2,7 +2,7 @@
 // player alike.
 
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { KitsuEpisode } from '$lib/api';
 import { placeholderEpisode, stripRows, type StripPage } from './strip-rows';
 
@@ -50,8 +50,10 @@ describe('stripRows', () => {
 		expect(numbers(rows)).toEqual([1, 1.5, 2]);
 	});
 
-	it('draws no extra while no cap is known', () => {
-		expect(numbers(stripRows([row(1)], strip({ extras: () => ['1.5'] })))).toEqual([1]);
+	it('draws no extra while no cap is known, and does not read them then', () => {
+		const extras = vi.fn(() => ['1.5']);
+		expect(numbers(stripRows([row(1)], strip({ extras })))).toEqual([1]);
+		expect(extras).not.toHaveBeenCalled();
 	});
 
 	it('puts the rows read elsewhere in the list that belong here in their place', () => {
