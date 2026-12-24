@@ -71,7 +71,7 @@ fn page_of(prefix: &str, key: &str, body: &str) -> Option<(u32, Vec<KitsuEpisode
 /// the end of each page that parses is noted in `reading`
 /// ([`crate::cache::as_of`]). `None` when no page at hand lists the
 /// episode, or it carries no length, and while Kitsu's answer that the
-/// show is gone stands, as [`episodes`] reads none. Kitsu is not asked. A length needs
+/// show is gone stands, read as `reading` reads it. Kitsu is not asked. A length needs
 /// no count of the rows Kitsu served on a page, which only says where
 /// its list ends, so none is read.
 pub(crate) fn length_minutes_in(
