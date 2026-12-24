@@ -180,8 +180,10 @@ describe('detail route — a permanent answer to the live-entry read', () => {
 
 	it('ends an AniList sign-in whose bearer the read was refused for, and says why in the log', async () => {
 		// AniList carries no refresh token, so a refused bearer is a sign-in
-		// that ended: the expired-session notice says so, rather than the
-		// editor staying disabled with nothing to tell the viewer why.
+		// that ended. The store marks it expired, which the layout's
+		// expired-session notice reads (sign-in-renewal-notice.test.ts),
+		// rather than the editor staying disabled with nothing to tell the
+		// viewer why.
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		onTestFinished(() => warn.mockRestore());
 		// The ended sign-in takes the list control with it, so the page is
@@ -190,6 +192,7 @@ describe('detail route — a permanent answer to the live-entry read', () => {
 		useShowHandlers(entryReads, () =>
 			errorAnswer(401, { kind: 'invalid_token', key: 'error.stream.invalid_token' })
 		);
+		const { sent } = watchPageFetches();
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 		onTestFinished(() => {
 			vi.useRealTimers();
@@ -200,6 +203,7 @@ describe('detail route — a permanent answer to the live-entry read', () => {
 		await vi.runOnlyPendingTimersAsync();
 		await afterRead();
 		expect(entryReads.count).toBe(1);
+		expect(sent.filter((r) => r.path === '/api/account/entry/anilist')).toHaveLength(1);
 		const lines = warn.mock.calls.map((args) => args.map(String).join(' '));
 		expect(lines).toContain(
 			'account: entry read on anilist failed: HTTP 401 error.stream.invalid_token'

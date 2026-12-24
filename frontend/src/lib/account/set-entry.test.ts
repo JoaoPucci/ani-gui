@@ -220,10 +220,12 @@ describe('removeEntryAcrossTrackers', () => {
 	it('hands each failed removal on with its error and the bearer it was sent with', async () => {
 		const error = new Error('boom');
 		const noted: unknown[][] = [];
+		const reads: Record<string, number> = {};
 		await removeEntryAcrossTrackers(
 			{
 				connected: ['anilist', 'mal'],
-				bearerFor: (p) => `tok-${p}`,
+				// Each provider's first read is the start's, its second the send's.
+				bearerFor: (p) => ((reads[p] = (reads[p] ?? 0) + 1) > 1 ? `tok-${p}-new` : `tok-${p}`),
 				getEntry: async () => present,
 				removeEntry: async (p: Provider) => {
 					if (p === 'anilist') throw error;
@@ -232,7 +234,7 @@ describe('removeEntryAcrossTrackers', () => {
 			},
 			'kitsu-12'
 		);
-		expect(noted).toEqual([['anilist', error, 'tok-anilist']]);
+		expect(noted).toEqual([['anilist', error, 'tok-anilist-new']]);
 	});
 
 	it('no-ops with no connected providers', async () => {
