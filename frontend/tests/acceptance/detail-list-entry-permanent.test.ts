@@ -160,10 +160,6 @@ describe('detail route — a permanent answer to the live-entry read', () => {
 					status: 403,
 					key: 'error.account.tracker_rejected'
 				})
-		],
-		[
-			'a refused bearer',
-			() => errorAnswer(401, { kind: 'invalid_token', key: 'error.stream.invalid_token' })
 		]
 	] as const) {
 		it(`asks once for ${what}, then leaves the control disabled`, async () => {
@@ -188,10 +184,22 @@ describe('detail route — a permanent answer to the live-entry read', () => {
 		// editor staying disabled with nothing to tell the viewer why.
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		onTestFinished(() => warn.mockRestore());
-		await openThePage(() =>
+		// The ended sign-in takes the list control with it, so the page is
+		// opened without waiting for one.
+		const entryReads = { count: 0 };
+		useShowHandlers(entryReads, () =>
 			errorAnswer(401, { kind: 'invalid_token', key: 'error.stream.invalid_token' })
 		);
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		app = mount(DetailPage, { target });
 		await until(() => accountStore.byProvider.anilist.kind === 'expired', 'the ended sign-in');
+		// Asked once: a refused bearer answers the same however often.
+		await vi.runOnlyPendingTimersAsync();
+		await afterRead();
+		expect(entryReads.count).toBe(1);
 		const lines = warn.mock.calls.map((args) => args.map(String).join(' '));
 		expect(lines).toContain(
 			'account: entry read on anilist failed: HTTP 401 error.stream.invalid_token'
