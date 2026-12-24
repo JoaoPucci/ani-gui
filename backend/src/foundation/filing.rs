@@ -79,8 +79,10 @@ impl Kept {
     /// deletes such a row where a kept row of who is filed names the
     /// part ([`forget`]); one that lapsed first leaves the filing, as
     /// does a build before the verdict deleted any. A filing nothing
-    /// explained reads no part's count, and says nothing of where the
-    /// show's episodes sit.
+    /// explained names no part, and says nothing of where the show's
+    /// episodes sit: one kept before the verdict, where no kept row of
+    /// who is filed named the part any more, stands for the day it is
+    /// kept, saying only that the entry is unexplained.
     fn read_from_part_gone_since(&self, pool: &crate::cache::SqlitePool, written: u64) -> bool {
         let Self::Shared { parts, .. } = self else {
             return false;
@@ -229,15 +231,13 @@ pub(super) async fn filing(
     }
     let key = key(&ours.id, mal);
     let begun = now();
-    let Some(kept) = read::read(reading, ours, mal).await else {
+    let Some((kept, others)) = read::read(reading, ours, mal).await else {
         return Filing::Unread;
     };
-    let parts = match &kept {
-        Kept::Shared { parts, .. } => parts.as_slice(),
-        Kept::Alone | Kept::Unexplained => &[],
-    };
+    // Every part found filed there, which a filing nothing explains
+    // names none of.
     if let Ok(body) = serde_json::to_string(&kept) {
-        let named: Vec<&str> = parts.iter().map(String::as_str).collect();
+        let named: Vec<&str> = others.iter().map(String::as_str).collect();
         keep_unless_answered_gone(pool, &key, &body, kept.lifetime().as_secs(), &named, begun);
     }
     kept.filing()
