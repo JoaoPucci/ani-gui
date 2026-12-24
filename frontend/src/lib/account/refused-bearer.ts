@@ -26,7 +26,9 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 	}
 	const renewing = renewals.get(provider);
 	const promise = (async () => {
-		if (renewing && renewing.generation === generation) await renewing.promise.catch(() => null);
+		// However it ends: a failed renewal leaves the refusal to handle.
+		if (renewing && renewing.generation === generation)
+			await Promise.allSettled([renewing.promise]);
 		const issued = renewedOnRefusal.get(provider);
 		if (issued && issued.generation === generation && issued.bearer === refusedBearer) {
 			return refusedAgain(provider, refusedBearer);
