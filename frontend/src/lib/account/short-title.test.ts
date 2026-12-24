@@ -44,6 +44,24 @@ describe('a title in a notice', () => {
 		);
 	});
 
+	it('leaves no dash or colon before the "…"', () => {
+		expect(shortTitle('Shingeki no Kyojin: The Final Season - Kanketsu-hen')).toBe(
+			'Shingeki no Kyojin: The Final Season…'
+		);
+		expect(shortTitle('Ore dake Level Up na Ken: Season 2 - Arise from the Shadow')).toBe(
+			'Ore dake Level Up na Ken: Season 2…'
+		);
+		expect(shortTitle('Kaguya-sama wa Kokurasetai: Ultra Romantic, the Movie')).toBe(
+			'Kaguya-sama wa Kokurasetai: Ultra…'
+		);
+	});
+
+	it('is never longer than it is asked to be, the "…" at least', () => {
+		expect(shortTitle('hello world foo', 0)).toBe('…');
+		expect(shortTitle('hello world foo', 1)).toBe('…');
+		expect(shortTitle('hello world foo', 7)).toBe('hello…');
+	});
+
 	it('cuts inside a word when none ends near the cut', () => {
 		const word = 'Supercalifragilisticexpialidocious';
 		expect(shortTitle(`A ${word}${word}`)).toBe(`A ${word}${word}`.slice(0, 39) + '…');

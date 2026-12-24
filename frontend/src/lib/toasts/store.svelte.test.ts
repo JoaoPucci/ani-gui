@@ -204,6 +204,19 @@ describe('toastStore.update and what is announced', () => {
 		expect(toastStore.items[0]).toMatchObject({ message: 'quietly', announcement: 'first' });
 	});
 
+	it('announces a new announcement even when the message stays the same', () => {
+		const id = toastStore.push({
+			kind: 'error',
+			message: 'Could not save A very lo…',
+			announcement: 'Could not save A very long title',
+			duration: null
+		});
+		toastStore.update(id, 'Could not save A very lo…', {
+			announcement: 'Could not save A very long title indeed'
+		});
+		expect(toastStore.items[0].announcement).toBe('Could not save A very long title indeed');
+	});
+
 	it('announces what it is told to in place of a shortened message, pushed or updated', () => {
 		const id = toastStore.push({
 			kind: 'warning',

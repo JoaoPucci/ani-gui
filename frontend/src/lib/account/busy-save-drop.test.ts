@@ -309,6 +309,43 @@ describe('a dropped write whose account leaves', () => {
 		accountStore.setDisconnected('anilist');
 	});
 
+	it('keeps a save\'s "not saved" up when the save that lands is another user\'s', async () => {
+		// Episode 5 could not be saved to u1's list; the tracker is then
+		// signed in as u2, whose save of episode 6 lands. u1's list still
+		// lacks episode 5.
+		const five = saveWhenTrackerAllows(
+			'anilist',
+			'535',
+			(held) => {
+				held.sending?.({ progress: 5 });
+				return Promise.reject(dropped());
+			},
+			['progress'],
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await five).toBeInstanceOf(UnreachedError);
+		accountStore.setConnected('anilist', as('u2'));
+		const sixAs = (user: string) =>
+			saveWhenTrackerAllows(
+				'anilist',
+				'535',
+				(held) => {
+					held.sending?.({ progress: 6 });
+					return Promise.resolve('six');
+				},
+				['progress'],
+				{ user }
+			);
+		await sixAs('u2');
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+		// The same user's covering save still takes it down.
+		accountStore.setConnected('anilist', as('u1'));
+		await sixAs('u1');
+		expect(rows()).toEqual([]);
+	});
+
 	it('is let go of without a word when the tracker is disconnected while it is tried again', async () => {
 		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
 		const pending = saveWhenTrackerAllows(

@@ -8,15 +8,41 @@ const segments = (text: string) =>
 		(s) => s.segment
 	);
 
-/** Titles of any length, from graphemes of every kind: CJK, emoji with
- *  joiners and modifiers, flags, combining marks. */
+/** Titles up to ninety characters, most of them past forty: random
+ *  graphemes, and words of letters, CJK, Arabic, emoji with joiners and
+ *  modifiers, flags and combining marks between spaces of several kinds,
+ *  dashes and colons. */
 const title = fc.oneof(
-	fc.string({ unit: 'grapheme', maxLength: 90 }),
+	fc.string({ unit: 'grapheme', maxLength: 90, size: 'max' }),
 	fc.string({ unit: 'grapheme', minLength: 35, maxLength: 90 }),
 	fc
-		.array(fc.constantFrom('a', ' ', '葬', 'フ', '👨‍👩‍👧', '👍🏽', '🇯🇵', 'e\u0301', 'ё', ':', '…'), {
-			maxLength: 90
-		})
+		.array(
+			fc.constantFrom(
+				'a',
+				'b',
+				' ',
+				' ',
+				' ',
+				'\u3000',
+				'\u00a0',
+				'\n',
+				'-',
+				'–',
+				':',
+				',',
+				';',
+				'葬',
+				'フ',
+				'ش',
+				'👨‍👩‍👧',
+				'👍🏽',
+				'🇯🇵',
+				'e\u0301',
+				'ё',
+				'…'
+			),
+			{ minLength: 20, maxLength: 90, size: 'max' }
+		)
 		.map((parts) => parts.join(''))
 );
 
@@ -39,7 +65,9 @@ describe('shortTitle, by property', () => {
 				const kept = segments(short.slice(0, -1));
 				expect(kept).toEqual(whole.slice(0, kept.length));
 				expect(kept.length + 1).toBeLessThanOrEqual(SHORT_TITLE_MAX);
+				// No space, dash or colon left before the "…".
 				expect(kept.at(-1)?.trim()).not.toBe('');
+				expect(kept.at(-1) ?? '').not.toMatch(/^[\p{Pd}:;,]$/u);
 			})
 		);
 	});
@@ -49,6 +77,16 @@ describe('shortTitle, by property', () => {
 			fc.property(title, (t) => {
 				const once = shortTitle(t);
 				expect(shortTitle(once)).toBe(once);
+			})
+		);
+	});
+});
+
+describe('shortTitle with any limit, by property', () => {
+	it('is never longer than the limit, the "…" at least', () => {
+		fc.assert(
+			fc.property(title, fc.integer({ min: -3, max: 60 }), (t, max) => {
+				expect(segments(shortTitle(t, max)).length).toBeLessThanOrEqual(Math.max(max, 1));
 			})
 		);
 	});

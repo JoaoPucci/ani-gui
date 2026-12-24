@@ -34,9 +34,16 @@ describe('the notice of a dropped save of a long-titled show', () => {
 				}
 				expect(words.spoken?.retrying).toContain(LONG);
 				expect(words.spoken?.failed).toContain(LONG);
-				// The same sentence, but for the title.
-				expect(words.spoken?.retrying.replace(LONG, SHORT)).toBe(words.retrying);
-				expect(words.spoken?.failed.replace(LONG, SHORT)).toBe(words.failed);
+				// Never two ellipses in a row, where a sentence that ends on the
+				// title ends on its own "…" as well.
+				expect(words.retrying).not.toContain('……');
+				expect(words.failed).not.toContain('……');
+				// The same sentence, but for the title: the cut title's "…"
+				// standing for the sentence's own, where the two would meet.
+				const asShown = (spoken: string | undefined) =>
+					spoken?.replace(LONG, SHORT).replace('……', '…');
+				expect(asShown(words.spoken?.retrying)).toBe(words.retrying);
+				expect(asShown(words.spoken?.failed)).toBe(words.failed);
 			});
 		}
 	}

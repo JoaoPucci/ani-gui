@@ -234,7 +234,11 @@ describe('a progress save whose connection dropped', () => {
 		answerSaves('drop');
 		const write = syncWatchedToTrackers(KITSU_ID, 5, 28, false, show);
 		await until(() => onScreen() !== '', 'the retrying notice');
-		expect(onScreen()).toBe(m.account_unreached_retrying(words(cut)));
+		// One "…": the cut title's, where the sentence ends on it.
+		expect(onScreen()).toBe(
+			"Couldn't reach AniList. Trying again to save episode 5 of Mushoku Tensei: Jobless Reincarnation…"
+		);
+		expect(onScreen()).not.toContain('……');
 		expect(heard()).toBe(m.account_unreached_retrying(words(long)));
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await write;
