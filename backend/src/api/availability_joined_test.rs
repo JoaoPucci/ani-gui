@@ -525,3 +525,6 @@ async fn a_note_contradicts_nothing_alone_for_a_show_not_known_to_have_finished(
         );
     }
 }
+
+#[path = "availability_lapse_test.rs"]
+mod lapse;
