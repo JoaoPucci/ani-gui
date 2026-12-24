@@ -323,10 +323,53 @@ describe('bearerRefusedFor', () => {
 		expect(store.noteRenewalFailed).toHaveBeenCalledWith('mal', 'rejected');
 	});
 
+	describe('the bearer a refusal renewed it to, refused again', () => {
+		const issued = 1_900_000_000_000;
+		async function refusedAgainAfter(ms: number): Promise<void> {
+			vi.useFakeTimers({ toFake: ['Date'] });
+			vi.setSystemTime(issued);
+			refreshTokens.mockResolvedValue({
+				access_token: 'fresh',
+				refresh_token: 'rt2',
+				expires_at_epoch_s: nowSec() + 3600
+			});
+			store.byProvider.mal = { kind: 'connected', account: account() };
+			await bearerRefusedFor('mal', 'old');
+			vi.setSystemTime(issued + ms);
+			await bearerRefusedFor('mal', 'fresh');
+		}
+
+		it('ends the sign-in after a re-read slowed by the longest read retry', async () => {
+			// A rate-limited re-read can wait a minute and more before it is
+			// refused: still the loop, not the bearer lapsing.
+			await refusedAgainAfter(90_000);
+			expect(refreshTokens).toHaveBeenCalledTimes(1);
+			expect(store.byProvider.mal.kind).toBe('expired');
+		});
+
+		it('ends the sign-in just inside five minutes', async () => {
+			await refusedAgainAfter(299_999);
+			expect(refreshTokens).toHaveBeenCalledTimes(1);
+			expect(store.byProvider.mal.kind).toBe('expired');
+		});
+
+		it('renews at five minutes', async () => {
+			await refusedAgainAfter(300_000);
+			expect(refreshTokens).toHaveBeenCalledTimes(2);
+			expect(store.byProvider.mal.kind).toBe('connected');
+		});
+
+		it('renews after the clock stepped back, not taking it for a quick repeat', async () => {
+			await refusedAgainAfter(-3_600_000);
+			expect(refreshTokens).toHaveBeenCalledTimes(2);
+			expect(store.byProvider.mal.kind).toBe('connected');
+		});
+	});
+
 	it('renews the bearer a refusal renewed it to when it is refused long after', async () => {
-		// The loop the guard ends goes round in seconds. A refusal an hour
-		// on, a failed proactive renewal between, is the tracker letting
-		// the bearer lapse, not refusing what it has just issued.
+		// A refusal an hour on is the tracker letting the bearer lapse
+		// (a failed proactive renewal between leaves the generation as it
+		// was), not refusing what it has just issued.
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(1_900_000_000_000);
 		refreshTokens.mockResolvedValueOnce({
@@ -349,7 +392,8 @@ describe('bearerRefusedFor', () => {
 	});
 
 	it('renews a bearer a proactive renewal issued, when it is refused after a late refusal of the old one', async () => {
-		// Only a bearer a refusal itself renewed to is not renewed again.
+		// Only a bearer a refusal itself renewed to can end the sign-in
+		// when refused again.
 		refreshTokens.mockResolvedValue({
 			access_token: 'fresh2',
 			refresh_token: 'rt3',
