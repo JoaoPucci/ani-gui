@@ -508,6 +508,25 @@ class TheModelReadsTheDocs(unittest.TestCase):
         self.assertEqual(oracle.Reading("怪獣８号").ords, [], "the ８ inside 怪獣８号 is no division")
         self.assertEqual(oracle.Reading("ショー 第十期").ords, [10])
 
+    def test_a_counter_s_number_is_named_up_to_three_digits_before_its_counter(self):
+        # the counters are 号, 期 and 話; a 部 makes a division only after 第
+        self.assertIn(100, oracle.named(["Show 100期"]))
+        self.assertIn(100, oracle.named(["Show 百話"]))
+        self.assertNotIn(100, oracle.named(["Show 100部"]))
+        self.assertNotIn(8, oracle.named(["Show 八部"]))
+        # four digits are no ordinal anywhere, nor are their last three
+        for n in (1220, 220):
+            self.assertNotIn(n, oracle.named(["Show 1220期"]))
+            self.assertNotIn(n, oracle.named(["Show 第1220部"]))
+
+    def test_a_japanese_division_whose_number_reads_as_none_is_no_division(self):
+        # 一〇〇〇 writes no kanji number, so 第一〇〇〇部 is no division and
+        # the word it ends is not read apart at it, as 第1220部 is not
+        self.assertEqual(oracle._tokenize("show 12第一〇〇〇部"), ["show", "12第一〇〇〇部"])
+        self.assertEqual(oracle._tokenize("show 12第1220部"), ["show", "12第1220部"])
+        self.assertEqual(oracle._tokenize("show 12第十二部"), ["show", "12", "第十二部"])
+        self.assertFalse(oracle.before_entry(["Show 12第一〇〇〇部"], "Show"))
+
     def test_a_span_through_the_first_part_reads_as_the_whole(self):
         self.assertEqual(oracle.Reading("Haikyuu!!: To the Top (Part 1+2)").ords, [])
         self.assertTrue(oracle.names(["Haikyuu!!: To the Top"], "Haikyuu!!: To the Top (Part 1+2)"))
