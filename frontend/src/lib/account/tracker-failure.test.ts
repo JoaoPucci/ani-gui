@@ -49,6 +49,21 @@ describe('trackerCallFailed', () => {
 		).resolves.toBeUndefined();
 	});
 
+	it('says in the log when the sign-in could not take the refusal', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			bearerRefusedFor.mockRejectedValue(new Error('persist failed'));
+			await trackerCallFailed('mal', 'list save', refusedBearer(), 'tok-secret');
+			const said = error.mock.calls.map((args) => args.map(String).join(' '));
+			expect(said).toHaveLength(1);
+			expect(said[0]).toContain('mal');
+			expect(said[0]).toContain('persist failed');
+			expect(said[0]).not.toContain('tok-secret');
+		} finally {
+			error.mockRestore();
+		}
+	});
+
 	it('says nothing of a call the page itself called off', async () => {
 		await trackerCallFailed(
 			'anilist',
