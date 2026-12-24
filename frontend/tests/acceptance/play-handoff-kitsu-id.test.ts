@@ -385,6 +385,11 @@ describe('play route — a session opened from a guess records no Kitsu id', () 
 		expect(stream.searchParams.get('kitsu_id')).toBe(KITSU_ID);
 		expect(landed.searchParams.get('guess')).toBeNull();
 		expect(watch.kitsu_id).toBe(KITSU_ID);
-		expect(syncWatchedToTrackers).toHaveBeenCalledWith(KITSU_ID, 4, 12, true);
+		// Named as the page shows it, for the notice of a save whose
+		// connection dropped.
+		expect(syncWatchedToTrackers).toHaveBeenCalledWith(KITSU_ID, 4, 12, true, {
+			title: 'Ongoing Show',
+			single: false
+		});
 	});
 });

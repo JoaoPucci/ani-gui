@@ -9,6 +9,10 @@ function makeEntry(id: string, ep: string, title: string): HistoryEntry {
 	return { id, ep_no: ep, title };
 }
 
+/** How the tracker write's notice names makeMatch('k1'): its title, a
+ *  series. */
+const TITLE_K1 = { title: 'Title k1', single: false };
+
 function makeMatch(id: string, episodeCount: number | null): KitsuAnimeRef {
 	return kitsuRefAnswer({
 		id,
@@ -142,7 +146,7 @@ describe('makeStartResume (click orchestration)', () => {
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
 		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
 	it('writes nothing to the trackers for an episode the session could not verify', async () => {
@@ -341,7 +345,7 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		expect(h.deps.markWatched).toHaveBeenCalledWith(
 			expect.objectContaining({ guess: false, episode: 6 })
 		);
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
 	it('records the guess but writes no tracker for an episode the session could not verify', async () => {
@@ -393,7 +397,7 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		);
 		// Only a guess names its card's row on the play.
 		expect(vi.mocked(h.deps.resolvePlay).mock.calls[0][0].row).toBeUndefined();
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 		expect(h.deps.navigateToSession).toHaveBeenCalledWith(
 			'k1',
 			{ session_id: 's1' },
@@ -944,7 +948,7 @@ describe('makeStartResume (the row as it reads now)', () => {
 			false,
 			'sub'
 		);
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false, TITLE_K1);
 	});
 });
 
@@ -1539,7 +1543,7 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 		land();
 		await started;
 		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
 	it('records nothing when the navigation to the player fails, and lets the card go', async () => {

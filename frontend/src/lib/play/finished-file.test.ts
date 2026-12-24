@@ -8,6 +8,8 @@ import { finishFile, finishedFileOf, type FinishedFile, type PlayingFile } from 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 
 const ARGS: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub', kitsu_id: '7' };
+/** How the tracker write's notice names the show. */
+const GINTAMA = { title: 'Gintama', single: false };
 
 function file(over: Partial<FinishedFile> = {}): FinishedFile {
 	return {
@@ -18,6 +20,7 @@ function file(over: Partial<FinishedFile> = {}): FinishedFile {
 		mirror: true,
 		seriesTotal: 12,
 		seriesFinished: true,
+		show: GINTAMA,
 		...over
 	};
 }
@@ -28,7 +31,7 @@ describe('finishFile', () => {
 		const syncTrackers = vi.fn(async () => {});
 		expect(await finishFile(file(), { finished, syncTrackers })).toBe(2);
 		expect(finished).toHaveBeenCalledWith({ ...ARGS, covers: 2 });
-		expect(syncTrackers).toHaveBeenCalledWith('7', 2, 12, true);
+		expect(syncTrackers).toHaveBeenCalledWith('7', 2, 12, true, GINTAMA);
 	});
 
 	it('asks nothing for a file of one episode', async () => {
@@ -154,7 +157,8 @@ describe('finishedFileOf', () => {
 			covers: 2,
 			mirror: true,
 			seriesTotal: 201,
-			seriesFinished: true
+			seriesFinished: true,
+			show: GINTAMA
 		});
 	});
 

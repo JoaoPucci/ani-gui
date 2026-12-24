@@ -406,7 +406,7 @@ describe('recordPlayed', () => {
 			{ markWatched, syncTrackers }
 		);
 		expect(markWatched).toHaveBeenCalledWith(args);
-		expect(syncTrackers).toHaveBeenCalledWith('42', 5, 12, true);
+		expect(syncTrackers).toHaveBeenCalledWith('42', 5, 12, true, { title: 'Title', single: false });
 	});
 
 	it('mirrors nothing for a guessed match, and still stamps the watch', () => {
@@ -447,7 +447,11 @@ describe('recordPlayed', () => {
 				{ markWatched, syncTrackers }
 			)
 		).not.toThrow();
-		expect(syncTrackers).toHaveBeenCalledWith('42', 5, null, false);
+		// No record of the show: named by the play's own title.
+		expect(syncTrackers).toHaveBeenCalledWith('42', 5, null, false, {
+			title: 'Show',
+			single: false
+		});
 	});
 
 	it('settles once both writes have, without rejecting when either fails', async () => {
