@@ -522,3 +522,38 @@ test('a retry that cannot be prepared fails the launch with the stall, unrelaunc
 	);
 	assert.equal(attempts, 1);
 });
+
+// A test's timeout has to grow the moment the stall is seen: stopping
+// the stalled app and its backend can take seconds more, and a test
+// whose timeout came during them would end before its relaunch.
+test('a stall is told, with its evidence, before its app is abandoned', async () => {
+	const f = fakeLaunch();
+	const order = [];
+	const launched = watchLaunch(
+		f.opts({
+			onStall: (output) => order.push(['stall', output]),
+			abandon: async () => {
+				order.push(['abandon']);
+			},
+		}),
+	);
+	const stall = fixture('stall-ci-pr632.txt');
+	f.write(stall);
+	await assert.rejects(launched, BootStall);
+	assert.deepEqual(order, [['stall', stall], ['abandon']]);
+});
+
+test('a launch that resolves, or fails some other way, tells of no stall', async () => {
+	const told = [];
+	const ok = fakeLaunch();
+	const launched = watchLaunch(ok.opts({ onStall: (o) => told.push(o) }));
+	ok.write(fixture('healthy-local-painted.txt'));
+	ok.resolve('app');
+	await launched;
+	const bad = fakeLaunch();
+	const failed = watchLaunch(bad.opts({ onStall: (o) => told.push(o) }));
+	bad.write(fixture('failed-after-paint-ci-47730298222.txt'));
+	bad.reject(new Error('Process failed to launch!'));
+	await assert.rejects(failed, /Process failed to launch/);
+	assert.deepEqual(told, []);
+});
