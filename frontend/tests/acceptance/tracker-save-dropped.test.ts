@@ -183,4 +183,39 @@ describe('a progress save whose connection dropped', () => {
 		expect(sent.map((body) => body.progress)).toEqual([5, 6]);
 		expect(toastStore.items).toEqual([]);
 	});
+
+	it('takes the final words down once a later episode of the show is saved', async () => {
+		// Every try of episode 5's save dropped; the connection comes back
+		// and episode 6's save gets through. AniList has the later progress
+		// now: nothing the old notice says is missing any more.
+		const tries = DROP_RETRY_GAPS_S.length + 1;
+		answerSaves(...Array<Answer>(tries).fill('drop'), 'saved');
+		const five = syncWatchedToTrackers(KITSU_ID, 5, 28, false, FRIEREN);
+		await until(() => shown().includes(retrying(5)), 'the retrying notice');
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await five;
+		await until(() => shown().includes(notSaved(5)), 'the final words');
+		await syncWatchedToTrackers(KITSU_ID, 6, 28, false, FRIEREN);
+		expect(sent.map((body) => body.progress)).toEqual([...Array<number>(tries).fill(5), 6]);
+		await until(() => toastStore.items.length === 0, 'the final words gone');
+		expect(shown()).not.toContain(notSaved(5));
+	});
+
+	it('keeps the final words up when an earlier episode of the show is saved', async () => {
+		// The viewer goes back to episode 4 and its save gets through: the
+		// backend never lowers AniList's count on a progress save, so
+		// episode 5 is still not saved, and the notice still says so.
+		const tries = DROP_RETRY_GAPS_S.length + 1;
+		answerSaves(...Array<Answer>(tries).fill('drop'), 'saved');
+		const five = syncWatchedToTrackers(KITSU_ID, 5, 28, false, FRIEREN);
+		await until(() => shown().includes(retrying(5)), 'the retrying notice');
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await five;
+		await until(() => shown().includes(notSaved(5)), 'the final words');
+		await syncWatchedToTrackers(KITSU_ID, 4, 28, false, FRIEREN);
+		expect(sent.at(-1)?.progress).toBe(4);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(shown()).toContain(notSaved(5));
+		expect(toastStore.items.map((t) => t.kind)).toEqual(['error']);
+	});
 });

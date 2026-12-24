@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { saveWhenTrackerAllows, UnreachedError, type DropWords } from './busy-save';
-import { SupersededError } from './save-when-allowed';
+import { SupersededError, type HeldWrite } from './save-when-allowed';
 import { DROP_RETRY_GAPS_S } from './connection-drop';
 import { toastStore } from '$lib/toasts/store.svelte';
 import { accountStore } from './store.svelte';
@@ -431,5 +431,133 @@ describe('a dropped write whose notice another write took down', () => {
 		expect(rows()).toEqual([]);
 		land('six');
 		expect(await six).toBe('six');
+	});
+});
+
+describe('the notice that a save was not saved, and a newer save that lands', () => {
+	/** An attempt that says it sends `episode`, then ends as `end` does. */
+	const sends =
+		(episode: number, end: () => Promise<string>) =>
+		(held: HeldWrite): Promise<string> => {
+			held.sending?.({ progress: episode });
+			return end();
+		};
+	const drops = () => Promise.reject(dropped());
+
+	/** Episode 5 of show `id` given up on, its final words up. */
+	async function fiveNotSaved(id: string) {
+		const five = saveWhenTrackerAllows(
+			'anilist',
+			id,
+			sends(5, drops),
+			['progress'],
+			undefined,
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(await five).toBeInstanceOf(UnreachedError);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	}
+
+	it('goes once a newer save of a later episode lands: the tracker has it now', async () => {
+		await fiveNotSaved('550');
+		const six = saveWhenTrackerAllows(
+			'anilist',
+			'550',
+			sends(6, async () => 'six'),
+			['progress']
+		);
+		expect(await six).toBe('six');
+		expect(rows()).toEqual([]);
+	});
+
+	it('goes once a newer save of the same episode lands', async () => {
+		await fiveNotSaved('551');
+		await saveWhenTrackerAllows(
+			'anilist',
+			'551',
+			sends(5, async () => 'again'),
+			['progress']
+		);
+		expect(rows()).toEqual([]);
+	});
+
+	it('stays when the newer save that lands is of an earlier episode', async () => {
+		// The backend never lowers a tracker's count on a progress write:
+		// episode 5 is still not there.
+		await fiveNotSaved('552');
+		await saveWhenTrackerAllows(
+			'anilist',
+			'552',
+			sends(4, async () => 'four'),
+			['progress']
+		);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
+	it('stays when the newer save that lands sets only a status', async () => {
+		await fiveNotSaved('553');
+		await saveWhenTrackerAllows(
+			'anilist',
+			'553',
+			(held) => {
+				held.sending?.({ status: 'paused' });
+				return Promise.resolve('paused');
+			},
+			['status']
+		);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
+	it('stays when the newer save fails too, or never says what it sent', async () => {
+		await fiveNotSaved('554');
+		const refusedSix = saveWhenTrackerAllows(
+			'anilist',
+			'554',
+			sends(6, () => Promise.reject(refused())),
+			['progress']
+		);
+		await expect(refusedSix).rejects.toThrow('rejected');
+		await saveWhenTrackerAllows('anilist', '554', async () => 'unsaid', ['progress']);
+		expect(rows().map((r) => r.message)).toContain('not saved 5');
+	});
+
+	it('stays when the save that lands started before the one given up on', async () => {
+		// An editor save already on its way when episode 5's save began
+		// lands after episode 5 was given up on: it is not the newer save.
+		let land: () => void = () => {};
+		const older = saveWhenTrackerAllows(
+			'anilist',
+			'555',
+			(held) =>
+				new Promise<string>((resolve) => {
+					land = () => {
+						held.sending?.({ progress: 9 });
+						resolve('older');
+					};
+				}),
+			['status', 'progress']
+		);
+		await fiveNotSaved('555');
+		land();
+		expect(await older).toBe('older');
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
+	it('stays when the save that lands is for another show or tracker', async () => {
+		await fiveNotSaved('556');
+		await saveWhenTrackerAllows(
+			'mal',
+			'556',
+			sends(6, async () => 'mal'),
+			['progress']
+		);
+		await saveWhenTrackerAllows(
+			'anilist',
+			'557',
+			sends(6, async () => 'other'),
+			['progress']
+		);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
 	});
 });
