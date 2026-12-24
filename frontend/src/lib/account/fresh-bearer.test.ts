@@ -270,6 +270,38 @@ describe('bearerRefusedFor', () => {
 		expect(store.setExpired).not.toHaveBeenCalled();
 	});
 
+	it('renews once for refusals of the same bearer that arrive together', async () => {
+		// A refused write and the re-read it announces can both meet the
+		// bearer before the renewal lands; a second exchange of the same
+		// refresh token could be refused and end a renewed sign-in.
+		let land!: (t: Tokens) => void;
+		refreshTokens.mockReturnValue(new Promise<Tokens>((r) => (land = r)));
+		store.byProvider.mal = { kind: 'connected', account: account() };
+		const first = bearerRefusedFor('mal', 'old');
+		const second = bearerRefusedFor('mal', 'old');
+		land({ access_token: 'fresh', refresh_token: 'rt2', expires_at_epoch_s: nowSec() + 3600 });
+		await Promise.all([first, second]);
+		expect(refreshTokens).toHaveBeenCalledTimes(1);
+		expect(store.byProvider.mal.account?.access_token).toBe('fresh');
+	});
+
+	it('waits for a renewal already under way rather than starting another', async () => {
+		let land!: (t: Tokens) => void;
+		refreshTokens.mockReturnValue(new Promise<Tokens>((r) => (land = r)));
+		// Near expiry, so the bearer's next reader renews it first.
+		store.byProvider.mal = {
+			kind: 'connected',
+			account: account({ expires_at_epoch_s: nowSec() + 10 })
+		};
+		const read = freshBearerFor('mal');
+		const refused = bearerRefusedFor('mal', 'old');
+		land({ access_token: 'fresh', refresh_token: 'rt2', expires_at_epoch_s: nowSec() + 3600 });
+		expect(await read).toBe('fresh');
+		await refused;
+		expect(refreshTokens).toHaveBeenCalledTimes(1);
+		expect(store.setExpired).not.toHaveBeenCalled();
+	});
+
 	it('leaves a sign-in alone whose bearer is not the one refused', async () => {
 		store.byProvider.mal = { kind: 'connected', account: account({ access_token: 'new' }) };
 		await bearerRefusedFor('mal', 'old');
