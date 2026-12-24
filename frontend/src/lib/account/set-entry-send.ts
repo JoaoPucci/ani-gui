@@ -58,6 +58,7 @@ export async function sendSave(
 	});
 	const body = keepWrite(edit, fields, to.held.left());
 	if (body === null) throw new SupersededError();
+	to.held.sending?.(body);
 	return deps.setEntry(to.provider, to.bearer, { kitsu_id: to.kitsuId, ...body });
 }
 

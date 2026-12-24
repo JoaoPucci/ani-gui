@@ -9,8 +9,11 @@
 
 import { toastStore } from '$lib/toasts/store.svelte';
 import { noticeRetrying } from './busy-notice';
-import { sayUnsaved } from './unsaved-notices';
+import { sayUnsaved, takeDownCovered } from './unsaved-notices';
 import type { SentFields, WriteField } from './write-fields';
+
+/** How many writes have started, ever: each write's number. */
+let writes = 0;
 
 /** Per tracker and show, the notice its writes have on screen. */
 const notices = new Map<string, string>();
@@ -36,9 +39,11 @@ export interface WriteNotice {
 	 *  that it was being tried again, where that stands and is still the
 	 *  show's, or else in the show's older such notice, if one is up. */
 	unsaved(text: string): void;
-	/** The attempt sends `body`. Not read yet. */
+	/** The attempt sends `body`: what the write is weighed by, failed or
+	 *  landed. */
 	sending(body: SentFields): void;
-	/** The write landed. Not acted on yet. */
+	/** The write landed: an older write's notice that it could not be
+	 *  saved goes, if this one left nothing of it missing. */
 	landed(): void;
 	/** The write ended: its notice goes with it, unless a newer write's
 	 *  replaced it, or it now says the write could not be saved. */
@@ -47,7 +52,9 @@ export interface WriteNotice {
 
 /** The notices of one write for `key`. */
 export function writeNotice(key: string, declared: readonly WriteField[] = []): WriteNotice {
-	void declared;
+	writes += 1;
+	const seq = writes;
+	let sent: SentFields | null = null;
 	let mine: string | null = null;
 	let retrying = false;
 	let closed = false;
@@ -80,10 +87,12 @@ export function writeNotice(key: string, declared: readonly WriteField[] = []): 
 			const own = retrying && isMine() ? mine : null;
 			// No longer the show's busy notice: no write takes it down.
 			if (own !== null) notices.delete(key);
-			sayUnsaved(key, own, text);
+			sayUnsaved(key, own, text, { seq, sent, declared });
 		},
-		sending: (body) => void body,
-		landed: () => undefined,
+		sending: (body) => {
+			sent = body;
+		},
+		landed: () => takeDownCovered(key, seq, sent),
 		release: () => {
 			if (isMine()) takeDownNotice(key);
 		}

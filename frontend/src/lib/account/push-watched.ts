@@ -122,6 +122,7 @@ export async function pushWatchedToTrackers(
 						// never a completion without its episode (`keepWrite`).
 						const rest = keepWrite(body, fields, held.left());
 						if (rest === null) throw new SupersededError();
+						held.sending?.(rest);
 						return deps.updateProgress(provider, now, rest);
 					},
 					fields
