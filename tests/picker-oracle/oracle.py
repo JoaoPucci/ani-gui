@@ -450,18 +450,24 @@ def bare_number(stem):
     return int(m.group(1)) if m else None
 
 
-#: a run glued straight after digits is left as written, and so is every
-#: tail of it: rewritten, it would join them ("2八号" is no 28)
-_KANJI_RUN = re.compile(r"(第?)(?<![0-9０-９〇一二三四五六七八九十百])([〇一二三四五六七八九十百]+)(?=[号期話部]|クール)")
+#: A whole run of kanji numerals, with no digit glued to it either side
+#: (rewritten, it would join them: "2八号" is no 28, "第十2期" no 第102).
+_KANJI_RUN = re.compile(
+    r"(?<![0-9０-９〇一二三四五六七八九十百])([〇一二三四五六七八九十百]+)(?![0-9０-９〇一二三四五六七八九十百])"
+)
+_COUNTER_AHEAD = re.compile(r"[号期話部]|クール")
 
 
 def kanji_as_digits(n):
     """A kanji number where a Japanese number is expected — after 第, or
-    before a counter — read as the number it is; the 一 of a word like
-    一騎当千 stays a word."""
+    before 号, 期, 話, 部 or クール — read as the number it is; the 一 of
+    a word like 一騎当千 stays a word."""
     def sub(m):
-        k = kanji_number(m.group(2))
-        return m.group(0) if k is None else f"{m.group(1)}{k}"
+        k = kanji_number(m.group(1))
+        after_dai = m.start() > 0 and n[m.start() - 1] == "第"
+        if k is None or not (after_dai or _COUNTER_AHEAD.match(n, m.end())):
+            return m.group(0)
+        return str(k)
 
     return _KANJI_RUN.sub(sub, n)
 
