@@ -196,3 +196,83 @@ fn a_progress_write_the_route_refuses_says_so_at_the_request_stage() {
         lines[0]
     );
 }
+
+/// A request to `uri` with `method`, the bearer and a JSON `body`.
+fn with_bearer(method: &str, uri: &str, body: &str) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {BEARER}"))
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+/// The one warning `request` leaves when the tracker is out of reach.
+fn warning_for(request: Request<Body>) -> String {
+    let lines = failures_logged(|| async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(200, ANILIST_ONLY).await;
+        let status = send(state(&td, &kitsu.uri()), request).await;
+        assert!(!status.is_success(), "the request failed: {status}");
+    });
+    assert_eq!(
+        lines.len(),
+        1,
+        "one warning for the failed request: {lines:?}"
+    );
+    let line = lines.into_iter().next().unwrap();
+    assert!(line.contains(r#"provider="anilist""#), "{line}");
+    assert!(
+        line.contains(r#"error="error.network.unreachable""#),
+        "{line}"
+    );
+    line
+}
+
+#[test]
+fn a_list_editor_save_that_fails_says_so_at_the_write_stage() {
+    let line = warning_for(with_bearer(
+        "POST",
+        "/api/account/set/anilist",
+        r#"{"kitsu_id":"46903","status":"watching","progress":3}"#,
+    ));
+    assert!(line.contains(r#"operation="set""#), "{line}");
+    assert!(line.contains(r#"stage="write""#), "{line}");
+}
+
+#[test]
+fn an_entry_read_that_fails_says_so_at_the_read_stage() {
+    let line = warning_for(with_bearer(
+        "GET",
+        "/api/account/entry/anilist?kitsu_id=46903",
+        "",
+    ));
+    assert!(line.contains(r#"operation="entry""#), "{line}");
+    assert!(line.contains(r#"stage="read""#), "{line}");
+}
+
+#[test]
+fn a_removal_that_fails_says_so_at_the_write_stage() {
+    let line = warning_for(with_bearer(
+        "DELETE",
+        "/api/account/entry/anilist?kitsu_id=46903",
+        "",
+    ));
+    assert!(line.contains(r#"operation="remove""#), "{line}");
+    assert!(line.contains(r#"stage="write""#), "{line}");
+}
+
+#[test]
+fn a_list_read_that_fails_says_so_at_the_owner_stage() {
+    let line = warning_for(with_bearer("POST", "/api/account/list/anilist", "{}"));
+    assert!(line.contains(r#"operation="list""#), "{line}");
+    assert!(line.contains(r#"stage="owner""#), "{line}");
+}
+
+#[test]
+fn a_profile_read_that_fails_says_so_at_the_read_stage() {
+    let line = warning_for(with_bearer("POST", "/api/account/me/anilist", "{}"));
+    assert!(line.contains(r#"operation="profile""#), "{line}");
+    assert!(line.contains(r#"stage="read""#), "{line}");
+}
