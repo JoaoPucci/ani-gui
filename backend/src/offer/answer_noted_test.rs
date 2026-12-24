@@ -193,17 +193,42 @@ async fn a_finished_show_a_schedule_says_more_of_is_offered_whatever_was_noted()
 }
 
 #[tokio::test]
-async fn the_batch_says_yes_for_a_show_still_airing_or_not_known_to_have_finished() {
-    for status in [Some("current"), Some("upcoming"), None] {
+async fn the_batch_says_yes_for_a_show_still_airing() {
+    for status in ["current", "upcoming"] {
         let state = state_switched(NOWHERE, true);
         let on = crate::offer::mode::on_in(&state).await;
         let listed = Fake::listing(Says::Reach(1)).keeping(Audio::Sub, Says::Reach(1));
-        if let Some(status) = status {
-            kept_entry(&state, status);
-        }
+        kept_entry(&state, status);
         noted(&state, &listed, 1, now());
         let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
-        assert_eq!(got.cached.get("7"), Some(&true), "{status:?}");
-        assert_eq!(got.playable_episode_counts.get("7"), Some(&1), "{status:?}");
+        assert_eq!(got.cached.get("7"), Some(&true), "{status}");
+        assert_eq!(got.playable_episode_counts.get("7"), Some(&1), "{status}");
     }
+}
+
+/// With no entry of Kitsu's kept, the batch does not know whether the
+/// show has finished, which the card's check is told by the page: were
+/// it finished, the note would make the yes a no. So the batch keeps no
+/// verdict, and the card's check says which.
+#[tokio::test]
+async fn the_batch_leaves_a_noted_show_not_known_to_have_finished_to_its_card() {
+    let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let listed = Fake::listing(Says::Reach(1)).keeping(Audio::Sub, Says::Reach(1));
+    noted(&state, &listed, 1, now());
+    let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
+    assert_eq!(got.cached.get("7"), None);
+    assert_eq!(got.playable_episode_counts.get("7"), None);
+}
+
+/// With no entry of Kitsu's kept and nothing noted, no rule could
+/// make the yes a no: the batch keeps it.
+#[tokio::test]
+async fn the_batch_says_yes_for_a_show_not_known_to_have_finished_with_nothing_noted() {
+    let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let listed = Fake::listing(Says::Reach(1)).keeping(Audio::Sub, Says::Reach(1));
+    let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
+    assert_eq!(got.cached.get("7"), Some(&true));
+    assert_eq!(got.playable_episode_counts.get("7"), Some(&1));
 }
