@@ -90,7 +90,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
-	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
+	import { followAim, jumpAimOf, type JumpAim } from '$lib/availability/jump-aim';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
@@ -130,7 +130,7 @@
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { followSession, noteRecorded } from '$lib/play/guess-session';
 	import { knownNow } from '$lib/play/guess-known';
-	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
+	import { createSettledRecord } from '$lib/play/settled-record';
 	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import {
@@ -150,7 +150,7 @@
 		lookForDub,
 		type DubSlip as DubSlipState
 	} from '$lib/play/dub-caught';
-	import { dubSlipDrawn, dubSlipSaid, slipOnCaught, watchDubCheck } from '$lib/play/dub-slip';
+	import { CaughtWatch, dubSlipDrawn, dubSlipSaid } from '$lib/play/dub-slip';
 	import {
 		PLAYED,
 		SKIPPED,
@@ -164,25 +164,15 @@
 	import { lookPlay } from '$lib/play/dub-look-play';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
-	import {
-		finishFile,
-		finishedFileOf,
-		forgetHeld,
-		type PlayingFile
-	} from '$lib/play/finished-file';
-	import {
-		fileEndOf,
-		noteFileEnd,
-		settledFile,
-		settledRecordOf,
-		whenFileEndAnswered
-	} from '$lib/play/settled-finish';
+	import type { PlayingFile } from '$lib/play/finished-file';
+	import { fileEndOf, noteFileEnd, whenFileEndAnswered } from '$lib/play/settled-finish';
+	import { fileFinished as fileFinishedFlow, recordSettled } from '$lib/play/file-end';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
-	import { stepsEnabled, switchRefuses } from '$lib/play/step-enabled';
+	import { stepsEnabled, switchGate, switchRefuses } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -205,10 +195,11 @@
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { SourceLabel } from '$lib/play/source-label.svelte';
 	import { switchStep } from '$lib/play/switch-opening';
-	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
+	import { switchAudioOf, switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { holdsOf, placeAt, type Place, type ServedFile } from '$lib/play/file-place';
-	import { playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
+	import { pickSwitches, playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
+	import { JoinsHold } from '$lib/play/joins-hold';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { fetchStripPage } from '$lib/play/strip-page-fetch';
@@ -252,17 +243,12 @@
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
 	import { shouldThrottleSeek } from '$lib/play/seek-throttle';
 	import { isStaleDragCallback } from '$lib/play/drag-generation';
-	import {
-		extraOnPage,
-		parseEpisodeNumber,
-		stripColumns,
-		wholeEpisodeCount
-	} from '$lib/play/episode-number';
+	import { parseEpisodeNumber, stripColumns, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
-	import { stepsWaiting } from '$lib/play/step-press';
+	import { pressStep, stepsWaiting, type StepWay } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import {
 		episodePages,
@@ -273,10 +259,15 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
-	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
+	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
+	import {
+		JumpLook,
+		jumpMax as jumpMaxOf,
+		namedTotal as namedTotalOf
+	} from '$lib/detail/jump-look';
 	import { pressJump } from '$lib/detail/jump-press';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError, describePlayFailure } from '$lib/play/error-copy';
@@ -396,17 +387,19 @@
 		to: KitsuAnimeRef,
 		episode: number,
 		as?: SwitchAudio
-	): Promise<SwitchEpisode> => {
-		const mode = as?.mode ?? storedAudio(to.id) ?? audio;
-		const version = askedCopy(to.id, mode, as ? as.version : storedChoice(to.id));
-		return switchEpisodeAsk(
+	): Promise<SwitchEpisode> =>
+		switchEpisodeAsk(
 			{ ask: historySwitchEpisode, airing: (id) => airingGet(id), kept: keptEpisodes },
 			to,
 			episode,
 			fromRow,
-			version ? { mode, version } : { mode }
+			switchAudioOf(to.id, as, {
+				audio,
+				storedAudio,
+				storedChoice,
+				copyOf: (showId, mode, chosen) => askedCopy(showId, mode, chosen)
+			})
 		);
-	};
 	// What the switch step says of the pick chosen, for the episode it
 	// picks up ($lib/play/switch-preview).
 	// Asked in the audio the switch plays the pick in: its own, else this
@@ -487,41 +480,33 @@
 	// again instead, now as the settled session's: the trackers get its
 	// last episode, never the first it started on
 	// ($lib/play/settled-finish).
-	const settledRecord = createSettledRecord((unverified) => {
-		const play = settledPlay({
-			id,
-			show: detail,
-			episode: episodeNum,
-			mode: playingAudio,
-			version: storedChoice(id),
-			caption: storedCaption(id, playingAudio),
-			as: playingAs,
-			guess: fromGuess,
-			unverified
-		});
-		if (!play) return false;
-		const late = settledRecordOf(fileEndOf(sessionId));
-		// The end's answer is on its way: tried again once it is told.
-		if (late === 'wait') return false;
-		if (late === 'play') {
-			void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers });
-			return true;
-		}
-		// Recorded as the show, with its Kitsu id on the card's row, as
-		// the play's record would have been.
-		const file = settledFile(
-			finishedFileOf(
-				playingFile(episodeNum, coversTo, true, unverified || unverifiedOf(page.url.searchParams))
-			),
-			playingAs.recordAs,
-			fromGuess
-		);
-		// The places in the episodes it holds were forgotten as it ended:
-		// one rewound into since is the viewer's.
-		if (file)
-			void finishFile(file, { finished: playFinished, syncTrackers: syncWatchedToTrackers });
-		return true;
-	});
+	// The order is $lib/play/file-end's `recordSettled`; the page hands
+	// it what it has playing as the record is made.
+	const settledRecord = createSettledRecord((unverified) =>
+		recordSettled(
+			unverified,
+			{
+				play: {
+					id,
+					show: detail,
+					episode: episodeNum,
+					mode: playingAudio,
+					version: storedChoice(id),
+					caption: storedCaption(id, playingAudio),
+					as: playingAs,
+					guess: fromGuess
+				},
+				end: fileEndOf(sessionId),
+				file: playingFile(episodeNum, coversTo, true, unverifiedOf(page.url.searchParams))
+			},
+			{
+				record: (play) =>
+					void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers }),
+				finished: playFinished,
+				syncTrackers: syncWatchedToTrackers
+			}
+		)
+	);
 	$effect(() => {
 		const visitOfSession = new AbortController();
 		const session = sessionId;
@@ -2237,52 +2222,18 @@
 	 *  whenever the raw fetch lands OR the cap/extras change so a
 	 *  fetch that completed before detail/availability still gets
 	 *  padded once those land. */
-	const episodes: KitsuEpisode[] | null = $derived.by(() => {
-		if (rawWindowed === null) return null;
-		const out = [
-			...rawWindowed,
-			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
-		];
-		const cap = stripCap;
-		if (cap !== null) {
-			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
-			const end = episodesPage * UI_PAGE_SIZE;
-			const have = new Set(out.map((ep) => ep.number ?? ep.relative_number ?? -1));
-			const padTo = Math.min(end, cap);
-			for (let n = start; n <= padTo; n++) {
-				if (have.has(n)) continue;
-				out.push({
-					id: `__placeholder__${n}`,
-					number: n,
-					relative_number: null,
-					season_number: null,
-					canonical_title: null,
-					synopsis: null,
-					airdate: null,
-					length: null,
-					thumbnail: null
-				});
-			}
-			for (const tag of extraEpisodes) {
-				const n = parseFloat(tag);
-				if (!Number.isFinite(n) || !extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
-				out.push({
-					id: `__placeholder__${n}`,
-					number: n,
-					relative_number: null,
-					season_number: null,
-					canonical_title: null,
-					synopsis: null,
-					airdate: null,
-					length: null,
-					thumbnail: null
-				});
-			}
-		}
-		// The rows read elsewhere in the list are put in their place too.
-		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
-		return out;
-	});
+	const episodes: KitsuEpisode[] | null = $derived.by(() =>
+		rawWindowed === null
+			? null
+			: stripRows(rawWindowed, {
+					read: kitsuPageCache,
+					page: episodesPage,
+					pageSize: UI_PAGE_SIZE,
+					cap: stripCap,
+					extras: () => extraEpisodes
+				})
+	);
+
 	// Navigation ceiling: the playable cap clamped to the aired count,
 	// so the next arrow and auto-play-next can't walk into a greyed
 	// tile. Unknown airing passes the cap through untouched. The cap is
@@ -2371,10 +2322,14 @@
 	 *  the backend records the last of them, and the trackers are told it
 	 *  as a start's episode is. Nothing for a file of one episode. */
 	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
-		if (covers === null || covers <= episode) return undefined;
-		return () => {
-			const file = finishedFileOf(
-				playingFile(
+		// The order is $lib/play/file-end's; the page hands it what it has
+		// playing as the video ends.
+		return fileFinishedFlow(
+			episode,
+			covers,
+			() => ({
+				sessionId,
+				file: playingFile(
 					episode,
 					covers,
 					// A guess that settled for the session's play writes the
@@ -2384,23 +2339,16 @@
 					// its play wrote none ($lib/play/play-url).
 					unverifiedOf(page.url.searchParams)
 				)
-			);
-			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
-			// Nothing to tell the backend before the show's detail is read;
-			// the places in the episodes the file holds are forgotten still.
-			if (file) {
+			}),
+			{
+				finished: playFinished,
+				syncTrackers: syncWatchedToTrackers,
+				forget: (showId, ep) => clearPosition(showId, ep),
 				// Kept by the session, for a settle that lands after
 				// ($lib/play/settled-finish).
-				noteFileEnd(
-					sessionId,
-					finishFile(file, {
-						finished: playFinished,
-						syncTrackers: syncWatchedToTrackers,
-						forget
-					})
-				);
-			} else forgetHeld(id, episode, covers, forget);
-		};
+				note: noteFileEnd
+			}
+		);
 	}
 
 	/** The file of `episode` to `covers` playing in the session, as
@@ -2574,12 +2522,8 @@
 	// The announced total is not named once the count or the list goes
 	// past it.
 	const lastSeen = $derived(lastKnown(pagerList));
-	const namedTotal = $derived(
-		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
-	);
-	const jumpMax = $derived(
-		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
-	);
+	const namedTotal = $derived(namedTotalOf(detail?.episode_count, lastSeen));
+	const jumpMax = $derived(jumpMaxOf(detail?.episode_count, lastSeen));
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageWhole === UI_PAGE_SIZE));
 
 	// Bounded for any page, a jump far past the end included
@@ -2742,14 +2686,16 @@
 	// Only while that question is out: an answer that fails leaves the
 	// row to the episode's own card. Only the joins are held: a hole the
 	// last answer drew shows as playable meanwhile, as before the joins
-	// were held, and the steps read the answer on screen.
-	let joinsSeen: { show: string; offered: NonNullable<typeof offered> } | null = null;
-	const stripOffered = $derived.by(() => {
-		const show = detail?.id ?? null;
-		const last = joinsSeen !== null && joinsSeen.show === show ? joinsSeen.offered : null;
-		if (offered !== null && show !== null) joinsSeen = { show, offered };
-		return offered ?? (knownRow === UNKNOWN_ROW && !availabilityResolved ? last : null);
-	});
+	// were held, and the steps read the answer on screen
+	// ($lib/play/joins-hold).
+	const joinsHold = new JoinsHold<NonNullable<typeof offered>>();
+	const stripOffered = $derived(
+		joinsHold.offeredFor(
+			detail?.id ?? null,
+			offered,
+			() => knownRow === UNKNOWN_ROW && !availabilityResolved
+		)
+	);
 	const stripTile = $derived(tileOf(episodeNum, stripOffered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
@@ -2834,8 +2780,9 @@
 		// effect re-runs once `episodes` updates; if same page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
-		// Only an answer still out can move the episode's card.
-		jumpAim = availabilitySettled ? null : { episode: n, page: target };
+		// Only an answer still out can move the episode's card
+		// ($lib/availability/jump-aim `jumpAimOf`).
+		jumpAim = jumpAimOf(n, target, availabilitySettled);
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -3370,19 +3317,16 @@
 	const dubSlipUp = $derived(dubSlipDrawn(dubSlip, playLink.slip !== 'none', isFullscreen));
 	// A dub play the self-check may check: what it found opens the slip.
 	const dubChecked = $derived(dubCheckOf(page.url.searchParams));
-	// The session a caught dub was said for: asked again after a switch
-	// that did not happen, it is not said twice.
-	let caughtSaid = '';
-	// The watch waits out a switch, which may take the viewer elsewhere
-	// or leave them where they are, and asks again once it is over.
+	// The session a caught dub was said for is not said twice
+	// ($lib/play/dub-slip `CaughtWatch`). The watch waits out a switch,
+	// which may take the viewer elsewhere or leave them where they are,
+	// and asks again once it is over.
+	const caughtWatch = new CaughtWatch();
 	$effect(() => {
 		const session = sessionId;
-		if (!sourcesOn || !dubChecked || session === '' || switchBusy) return;
-		if (session === caughtSaid) return;
-		return watchDubCheck(session, dubCheckNow, () => {
-			const next = slipOnCaught(dubSlip, session, sessionId, switchBusy);
-			if (next === 'caught') caughtSaid = session;
-			dubSlip = next;
+		return caughtWatch.follow(session, () => sourcesOn && dubChecked && !switchBusy, dubCheckNow, {
+			now: () => ({ slip: dubSlip, session: sessionId, switching: switchBusy }),
+			set: (next) => (dubSlip = next)
 		});
 	});
 	/** "Look for the dub": the episode again in the dub at the moment on
@@ -3716,14 +3660,12 @@
 		// Judged in the audio the switch asks in: a recovery of a
 		// subtitled episode asks in the subtitles, whatever the dub's
 		// answer says.
-		const standing = standingOf(targetEp, asked.mode);
-		if (switchRefuses(airingIsPending, standing, sourcesOn)) return SKIPPED;
 		// A step onto an episode that cannot be played right now does what
-		// its card does: it checks again, and plays it if it is back.
-		if (deadEnd(standing) === 'beyond-playable') {
-			void onRecheckEpisode(targetEp, ask);
-			return SKIPPED;
-		}
+		// its card does: it checks again, and plays it if it is back
+		// ($lib/play/step-enabled `switchGate`).
+		const gate = switchGate(airingIsPending, standingOf(targetEp, asked.mode), sourcesOn);
+		if (gate === 'recheck') void onRecheckEpisode(targetEp, ask);
+		if (gate !== 'switch') return SKIPPED;
 		const title = detail.canonical_title;
 		if (!title) return SKIPPED;
 		// Where the viewer goes from the episode switched to, asked now,
@@ -4269,50 +4211,28 @@
 	// took is their word on what comes next, even when the answer it
 	// waited for leaves it nowhere to go: it counts as started either
 	// way, so auto-play waiting beside it does not go on.
-	function onPrev() {
-		if (!enabledSteps.previous) return;
-		// Where it goes is asked once the audio is known: the press waits
-		// for the settings, then goes as one made then.
-		if (stepsMode === null) return void inKnownAudio(onPrev);
-		withSteps(
-			(steps) => {
-				actions.started();
-				if (!steps) return notifyUnchecked();
-				const step = steps.around?.previous;
-				// The answer in, the button's rule as it reads now: a step
-				// it would turn away is not a pick.
-				if (!step?.open || !enabledSteps.previous) return;
-				comeBackWith();
-				void switchToEpisode(step.episode);
-			},
-			undefined,
-			() => stepWait.begin('previous')
-		);
+	// ($lib/play/step-press `pressStep`).
+	function onStep(way: StepWay) {
+		pressStep<Steps>(way, {
+			enabled: () => enabledSteps[way],
+			audioKnown: () => stepsMode !== null,
+			inKnownAudio: (again) => void inKnownAudio(again),
+			withSteps: (act, waiting) => withSteps(act, undefined, waiting),
+			waiting: () => stepWait.begin(way),
+			started: () => actions.started(),
+			unchecked: notifyUnchecked,
+			comeBack: comeBackWith,
+			go: (episode) => void switchToEpisode(episode)
+		});
 	}
-	function onNext() {
-		if (!enabledSteps.next) return;
-		if (stepsMode === null) return void inKnownAudio(onNext);
-		withSteps(
-			(steps) => {
-				actions.started();
-				if (!steps) return notifyUnchecked();
-				const step = steps.around?.next;
-				// The answer in, the button's rule as it reads now: a step
-				// it would turn away is not a pick.
-				if (!step?.open || !enabledSteps.next) return;
-				comeBackWith();
-				void switchToEpisode(step.episode);
-			},
-			undefined,
-			() => stepWait.begin('next')
-		);
-	}
+	const onPrev = () => onStep('previous');
+	const onNext = () => onStep('next');
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
 		// The video playing holds it: its card is the one playing, and a
 		// press does nothing ($lib/play/playing-unit).
-		if (n === episodeNum || n === stripTile || unitHolds(unit, n)) return;
+		if (!pickSwitches(n, episodeNum, stripTile, unit)) return;
 		comeBackWith();
 		actions.started();
 		void switchToEpisode(n);

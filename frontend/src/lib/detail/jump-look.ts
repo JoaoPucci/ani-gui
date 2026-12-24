@@ -2,7 +2,8 @@
  * The look a jump takes in Kitsu's list for an episode past the ones the
  * page knows of, before it turns or is refused: the pages of the list the
  * episode's own grid page reads, then what $lib/detail/beyond-page adds,
- * within its limit. The jump box's limits then go by what was read.
+ * within its limit. The jump box's limits then go by what was read
+ * (`jumpMax`), as does the total the strip names (`namedTotal`).
  */
 
 import { pageBeyond } from './beyond-page';
@@ -19,6 +20,18 @@ export const MOST_EPISODES = 9999;
 export function askedEpisode(text: string | number | null | undefined): number | null {
 	const n = Number(text);
 	return Number.isInteger(n) && n >= 1 && n <= MOST_EPISODES ? n : null;
+}
+
+/** The count the strip names as the show's: Kitsu's, while no episode
+ *  known (`lastSeen`) runs past it; else none. */
+export function namedTotal(count: number | null | undefined, lastSeen: number): number | null {
+	return count && lastSeen <= count ? count : null;
+}
+
+/** The jump box's upper limit: Kitsu's count, or the last episode known
+ *  past it; the box's own limit where nothing counts the show. */
+export function jumpMax(count: number | null | undefined, lastSeen: number): number {
+	return count ? Math.max(count, lastSeen) : MOST_EPISODES;
 }
 
 export class JumpLook {

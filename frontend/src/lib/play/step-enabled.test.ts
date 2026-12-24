@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { stepsEnabled, switchRefuses, type StepFacts } from './step-enabled';
-import type { EpisodeStanding } from './reload-offer';
+import { stepsEnabled, switchGate, switchRefuses, type StepFacts } from './step-enabled';
+import { deadEnd, type EpisodeStanding } from './reload-offer';
 
 const open: StepFacts = {
 	episodic: true,
@@ -151,6 +151,51 @@ describe('switchRefuses', () => {
 		fc.assert(
 			fc.property(standings, (s) => {
 				expect(switchRefuses(false, s)).toBe(s.listed === false || s.unaired || s.beyondPlayable);
+			})
+		);
+	});
+});
+
+describe('switchGate', () => {
+	const standing = (over: Partial<EpisodeStanding> = {}): EpisodeStanding => ({
+		listed: true,
+		unaired: false,
+		beyondPlayable: false,
+		...over
+	});
+
+	it('plays an episode nothing keeps a play from', () => {
+		expect(switchGate(false, standing(), true)).toBe('switch');
+		expect(switchGate(false, standing({ listed: null }), false)).toBe('switch');
+	});
+
+	it('checks an episode past the playable count again with the video sources on', () => {
+		expect(switchGate(false, standing({ beyondPlayable: true }), true)).toBe('recheck');
+	});
+
+	it('refuses it without them, and refuses anything while what has aired is read', () => {
+		expect(switchGate(false, standing({ beyondPlayable: true }), false)).toBe('refused');
+		expect(switchGate(true, standing(), true)).toBe('refused');
+		expect(switchGate(false, standing({ unaired: true }), true)).toBe('refused');
+		expect(switchGate(false, standing({ listed: false }), true)).toBe('refused');
+	});
+
+	it('refuses what the switch refuses, and checks again only past the count (property)', () => {
+		const standings = fc.record({
+			listed: fc.option(fc.boolean(), { nil: null }),
+			unaired: fc.boolean(),
+			beyondPlayable: fc.boolean()
+		});
+		fc.assert(
+			fc.property(fc.boolean(), standings, fc.boolean(), (pending, s, rechecks) => {
+				const gate = switchGate(pending, s, rechecks);
+				expect(gate === 'refused').toBe(switchRefuses(pending, s, rechecks));
+				// Checked again only past the count, listed or not known to
+				// be unlisted, aired, the airing read, with the sources on.
+				expect(gate === 'recheck').toBe(
+					rechecks && !pending && s.listed !== false && !s.unaired && s.beyondPlayable
+				);
+				expect(gate === 'switch').toBe(!pending && deadEnd(s) === null);
 			})
 		);
 	});

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { playingUnit, unitHolds, unitRange } from './playing-unit';
+import { pickSwitches, playingUnit, unitHolds, unitRange } from './playing-unit';
 
 describe('playingUnit', () => {
 	it('is the file of 1 and 2 when its play said it goes to 2', () => {
@@ -64,6 +64,41 @@ describe('playingUnit', () => {
 					expect(unitHolds(unit, n)).toBe(
 						n === episode || (Number.isInteger(n) && n > episode && n <= episode + more)
 					);
+				}
+			)
+		);
+	});
+});
+
+describe('pickSwitches', () => {
+	it("switches to another episode's card", () => {
+		expect(pickSwitches(5, 3, 3, playingUnit(3, null))).toBe(true);
+	});
+
+	it('does nothing for the episode playing, the card standing for it, or one the video holds', () => {
+		expect(pickSwitches(3, 3, 3, playingUnit(3, null))).toBe(false);
+		// A joined file's later episode plays: its card is the file's first.
+		expect(pickSwitches(1, 2, 1, playingUnit(2, null))).toBe(false);
+		expect(pickSwitches(4, 3, 3, playingUnit(3, 4))).toBe(false);
+	});
+
+	it('never switches inside the video playing or to its card, and always switches elsewhere (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 40 }),
+				fc.integer({ min: 1, max: 40 }),
+				fc.option(fc.integer({ min: 0, max: 3 }), { nil: null }),
+				fc.integer({ min: 1, max: 40 }),
+				(episode, tile, more, n) => {
+					const unit = playingUnit(episode, more === null ? null : episode + more);
+					const last = more === null ? episode : episode + more;
+					// Every episode the video holds, and the card standing for it.
+					for (let held = episode; held <= last; held++)
+						expect(pickSwitches(held, episode, tile, unit)).toBe(false);
+					expect(pickSwitches(tile, episode, tile, unit)).toBe(false);
+					// Any other episode is a switch.
+					if (n !== tile && (n < episode || n > last))
+						expect(pickSwitches(n, episode, tile, unit)).toBe(true);
 				}
 			)
 		);

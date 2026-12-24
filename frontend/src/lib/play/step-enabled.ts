@@ -16,7 +16,8 @@
  * ($lib/play/step-press). Either is held back
  * while an episode switch is on its way, as the switch takes one at a
  * time, and for as long as the switch would refuse the episode it goes
- * to ({@link switchRefuses}).
+ * to ({@link switchRefuses}). What the switch does with an episode it
+ * does not refuse is {@link switchGate}'s.
  */
 
 import { deadEnd, type EpisodeStanding } from './reload-offer';
@@ -41,6 +42,20 @@ export function switchRefuses(
 	if (standing === null) return false;
 	const end = deadEnd(standing);
 	return end !== null && !(rechecks && end === 'beyond-playable');
+}
+
+/** What a switch onto an episode does, by its standing judged in the
+ *  audio the switch asks in: refused as {@link switchRefuses} has it;
+ *  with the video sources on (`rechecks`), an episode past the playable
+ *  count is checked again, as its card does, rather than played; any
+ *  other is played. */
+export function switchGate(
+	airingPending: boolean,
+	standing: EpisodeStanding,
+	rechecks: boolean
+): 'refused' | 'recheck' | 'switch' {
+	if (switchRefuses(airingPending, standing, rechecks)) return 'refused';
+	return deadEnd(standing) === 'beyond-playable' ? 'recheck' : 'switch';
 }
 
 /** What the play page knows when it decides. */

@@ -113,10 +113,15 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
-	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
+	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
-	import { JumpLook, MOST_EPISODES } from '$lib/detail/jump-look';
+	import {
+		JumpLook,
+		jumpMax as jumpMaxOf,
+		namedTotal as namedTotalOf
+	} from '$lib/detail/jump-look';
 	import { pressJump } from '$lib/detail/jump-press';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
@@ -132,7 +137,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
-	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
+	import { followAim, jumpAimOf, type JumpAim } from '$lib/availability/jump-aim';
 	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -156,7 +161,9 @@
 	import { pageActions } from '$lib/navigation/held';
 	import { actOnAnswer, answerForClick, clickTarget } from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
-	import { openChangeShow } from '$lib/detail/change-show';
+	import { openChangeShow, openPicker } from '$lib/detail/change-show';
+	import { playHeldOf, pressPlay } from '$lib/detail/play-press';
+	import { PageVisits, pageTurn, turnMeasure } from '$lib/detail/page-turn';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { beginVisit, readUntil, visitSeries, type Visit } from '$lib/navigation/visit';
@@ -195,7 +202,7 @@
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAsk } from '$lib/availability/steps';
-	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
+	import { parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { leftPartWay as keptPartWay, markStarted, movePosition } from '$lib/play/watch-position';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
@@ -850,33 +857,18 @@
 	 *  Kitsu stops at 1106, the provider has 1161) plus the announced
 	 *  unaired tail, and non-integer extras ("1061.5" recaps) splice
 	 *  in — `String(number)` round-trips those to the provider fine. */
-	const episodes: KitsuEpisode[] | null = $derived.by(() => {
-		if (rawWindowed === null) return null;
-		const out = [
-			...rawWindowed,
-			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
-		];
-		const cap = stripCap;
-		if (cap !== null) {
-			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
-			const end = episodesPage * UI_PAGE_SIZE;
-			const have = new Set(out.map((ep) => ep.number ?? ep.relative_number ?? -1));
-			const padTo = Math.min(end, cap);
-			for (let n = start; n <= padTo; n++) {
-				if (have.has(n)) continue;
-				out.push(placeholderEpisode(n));
-			}
-			for (const tag of extraEpisodes) {
-				const n = parseFloat(tag);
-				if (!Number.isFinite(n)) continue;
-				if (!extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
-				out.push(placeholderEpisode(n));
-			}
-		}
-		// The rows read elsewhere in the list are put in their place too.
-		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
-		return out;
-	});
+	const episodes: KitsuEpisode[] | null = $derived.by(() =>
+		rawWindowed === null
+			? null
+			: stripRows(rawWindowed, {
+					read: kitsuPageCache,
+					page: episodesPage,
+					pageSize: UI_PAGE_SIZE,
+					cap: stripCap,
+					extras: () => extraEpisodes
+				})
+	);
+
 	// What the pager reads: the pages of Kitsu's list read so far, how far
 	// the grid draws without them (stripCap, not the action cap, so it
 	// reaches the greyed unaired pages), and how far the show is out while
@@ -908,12 +900,8 @@
 	// announced total is not named once either goes past it: how far the
 	// list goes is known only as it is read.
 	const lastSeen = $derived(lastKnown(pagerList));
-	const namedTotal = $derived(
-		detail?.episode_count && lastSeen <= detail.episode_count ? detail.episode_count : null
-	);
-	const jumpMax = $derived(
-		detail?.episode_count ? Math.max(detail.episode_count, lastSeen) : MOST_EPISODES
-	);
+	const namedTotal = $derived(namedTotalOf(detail?.episode_count, lastSeen));
+	const jumpMax = $derived(jumpMaxOf(detail?.episode_count, lastSeen));
 	const pageFull = $derived(pageWhole === UI_PAGE_SIZE);
 	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageFull));
 	const pagerThere = $derived(pageFull || nextPage !== null || episodesPage > 1);
@@ -1028,24 +1016,6 @@
 		void fetchEpisodesPage(episodesPage);
 	}
 
-	/** Synthetic episode record used to fill the gap between Kitsu's
-	 *  catalogued range and the provider's playable count. The renderer's
-	 *  null-title / null-thumbnail branches already handle missing
-	 *  metadata — this just gives the each block a keyed id. */
-	function placeholderEpisode(n: number): KitsuEpisode {
-		return {
-			id: `__placeholder__${n}`,
-			number: n,
-			relative_number: null,
-			season_number: null,
-			canonical_title: null,
-			synopsis: null,
-			airdate: null,
-			length: null,
-			thumbnail: null
-		};
-	}
-
 	// Warm the cache for ±1 UI pages so prev/next feels instant. Quietly
 	// swallows failures — the user-driven path surfaces errors itself.
 	function prefetchAdjacent(uiPage: number): Promise<unknown> {
@@ -1058,17 +1028,23 @@
 	}
 
 	// The page last put in the address here, and the one last read from it: a
-	// change to any other is the viewer opening the show again.
-	let pageTurned: number | null = null;
-	let pageRead: number | null = null;
+	// change to any other is the viewer opening the show again
+	// ($lib/detail/page-turn).
+	const pageVisits = new PageVisits();
 	/** Turns the grid to page `p`, unless it is on it already: the page
 	 *  drawn, or for a jump's re-aim the page asked for, which a turn
-	 *  still loading has moved past the page drawn. */
+	 *  still loading has moved past the page drawn ($lib/detail/page-turn). */
 	function gotoPage(p: number, against: 'drawn' | 'asked' = 'drawn') {
-		const next = Math.max(1, p);
-		const on =
-			against === 'asked' ? parsePageParam(page.url.searchParams, UI_PAGE_SIZE) : episodesPage;
-		if (next === on) return;
+		const turn = pageTurn(
+			p,
+			{
+				against,
+				drawn: episodesPage,
+				asked: () => parsePageParam(page.url.searchParams, UI_PAGE_SIZE)
+			},
+			page.url.searchParams.entries()
+		);
+		if (turn === null) return;
 		// Drive the URL — the `?page=` change wakes the $effect above,
 		// which calls fetchEpisodesPage. Calling fetchEpisodesPage
 		// directly here would race the effect: the effect re-runs on
@@ -1076,23 +1052,12 @@
 		// page 1, and immediately fetches page 1 again — which lands
 		// just after the page-2 tiles finish their entrance animation,
 		// so the UI snaps back to page 1.
-		// Build the next query string by hand instead of mutating a
-		// URLSearchParams (svelte/prefer-svelte-reactivity flags any
-		// mutable instance of the built-in class). It's a one-shot
-		// serialization here, so we just iterate the existing params,
-		// drop any prior `page=`, and append our new value.
-		const parts: string[] = [];
-		for (const [k, v] of page.url.searchParams.entries()) {
-			if (k === 'page') continue;
-			parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
-		}
-		parts.push(`page=${next}`);
-		pageTurned = next;
+		pageVisits.turned(turn.page);
 		// goto target IS resolve()-produced; the rule pattern-matches a
 		// literal `goto(resolve(...))` call and trips on the template
 		// literal that interpolates resolve() with the query string.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(`${resolve('/anime/[id]', { id })}?${parts.join('&')}`, {
+		void goto(`${resolve('/anime/[id]', { id })}?${turn.query}`, {
 			replaceState: true,
 			keepFocus: true,
 			noScroll: true
@@ -1122,11 +1087,13 @@
 		// `episodes` array lands; if we're already on the right page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
-		// Only an answer still out can move the episode's tile.
-		jumpAim = availabilitySettled ? null : { episode: n, page: target };
+		// Only an answer still out can move the episode's tile
+		// ($lib/availability/jump-aim `jumpAimOf`).
+		jumpAim = jumpAimOf(n, target, availabilitySettled);
 		jumpAimKey = rowKey;
-		// While a page loads, the one asked for is what the grid lands on.
-		gotoPage(target, episodesLoading ? 'asked' : 'drawn');
+		// While a page loads, the one asked for is what the grid lands on
+		// ($lib/detail/page-turn `turnMeasure`).
+		gotoPage(target, turnMeasure(episodesLoading));
 		jumpInput = '';
 	}
 
@@ -1864,10 +1831,7 @@
 	$effect(() => {
 		if (!id) return;
 		const targetPage = parsePageParam(page.url.searchParams, UI_PAGE_SIZE);
-		if (targetPage !== pageRead) {
-			pageRead = targetPage;
-			if (targetPage !== pageTurned) untrack(dropLook);
-		}
+		if (pageVisits.read(targetPage)) untrack(dropLook);
 		const action = decideEpisodeFetchAction({
 			episodes,
 			episodesPage,
@@ -2097,15 +2061,11 @@
 	 *  Read from the label the button shows and the row now in, so the
 	 *  mark is never one worked out for another audio's row or another
 	 *  answer: a label that names no episode yet marks none. */
-	const playHeld = $derived.by(() => {
-		const named = labelEpisode(playState);
-		return (
-			sourcesOn &&
-			!playUnaired &&
-			named !== null &&
-			beyondOffered(named, playableEpisodeCount, offered)
-		);
-	});
+	const playHeld = $derived.by(() =>
+		playHeldOf(sourcesOn, playUnaired, labelEpisode(playState), (n) =>
+			beyondOffered(n, playableEpisodeCount, offered)
+		)
+	);
 
 	function startPlay(ep: number, place?: number, asked?: 'sub') {
 		// The show and visit this play is for, taken at the click
@@ -2342,23 +2302,18 @@
 			playKnown: () => playKnown,
 			refreshing: resumeRight.refreshing,
 			rowSettled: () => resumeRowSettled(resumeRight),
-			open: () => {
-				// The episode Play would open, asked for first when it is not
-				// in yet, Change busy meanwhile ($lib/availability/steps-click);
-				// `null` when the backend cannot say, and the picker names
-				// none, as Play names none. A page that resumes no row hands
-				// no episode: the picker asks where the card's line goes, as
-				// Play asks.
-				const holds = actions.click();
-				if (resumeEntry === null) {
-					// The picker asks itself; Change is busy until it opens,
-					// or the opening is given up.
-					const end = clickWait.begin('change');
-					return void linkSession.start(undefined, end);
-				}
-				const start = (episode: number | null) => void linkSession.start(episode);
-				void actOnAnswer(playTarget('change', holds), start, () => start(null));
-			}
+			// The episode Play would open, asked for first when it is not
+			// in yet, Change busy meanwhile ($lib/availability/steps-click);
+			// the order is $lib/detail/change-show `openPicker`.
+			open: () =>
+				openPicker({
+					click: () => actions.click(),
+					resumes: () => resumeEntry !== null,
+					wait: () => clickWait.begin('change'),
+					start: (episode, end) => void linkSession.start(episode, end),
+					ask: (holds, named) =>
+						void actOnAnswer(playTarget('change', holds), named, () => named(null))
+				})
 		});
 	}
 
@@ -2376,36 +2331,30 @@
 			settleOnThrow('show page: Play could not start', playPressed)
 		);
 	}
-	async function playPressed() {
-		if (playUnaired || airingIsPending) return;
-		if (resumeKnown.refreshing() && !(await resumeRowSettled())) return;
-		// The settings the press waited for can have turned the audio: the
-		// listing the wait brought can say the source has no such show in
-		// it (the notice has replaced Play), and Play has nothing to act on
-		// while its check is still out ($lib/detail/play-asks).
-		if (playUnaired || airingIsPending || !playKnown || availability === false) return;
-		// The episode may be asked for first: the click acts on its
-		// answer only while it still holds the page, and says so when it
-		// could not be asked.
-		await actOnAnswer(playTarget('play', actions.click()), playFrom, notifyUnchecked);
-	}
-	/** Play's click, once it knows the episode it opens. */
-	function playFrom(episode: number) {
-		if (playUnaired || airingIsPending) return;
-		// A place kept inside a file that holds several episodes opens
-		// that file where the episode begins ($lib/play/opened-inside).
-		// The play is asked with the later episode whose place it opens.
-		// A hole Play names is checked again, as its tile does.
-		if (sourcesOn && beyondOffered(episode, playableEpisodeCount, offered)) {
-			onRecheckEpisode(episode);
-			return;
-		}
-		const steps = pageSteps.now('page');
-		const place =
-			steps?.resume.episode === episode
-				? openedInside(id, resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null, steps)
-				: null;
-		void startPlay(episode, place ?? undefined);
+	// The settings the press waited for can have turned the audio: the
+	// listing the wait brought can say the source has no such show in it
+	// (the notice has replaced Play), and Play has nothing to act on while
+	// its check is still out ($lib/detail/play-asks). The episode may be
+	// asked for first: the click acts on its answer only while it still
+	// holds the page, and says so when it could not be asked. A place
+	// kept inside a file that holds several episodes opens that file
+	// where the episode begins ($lib/play/opened-inside). The order is
+	// $lib/detail/play-press.
+	function playPressed() {
+		return pressPlay({
+			held: () => playUnaired || airingIsPending,
+			refreshing: () => resumeKnown.refreshing(),
+			rowSettled: () => resumeRowSettled(),
+			known: () => playKnown,
+			unlisted: () => availability === false,
+			ask: (from) => actOnAnswer(playTarget('play', actions.click()), from, notifyUnchecked),
+			beyond: (episode) => sourcesOn && beyondOffered(episode, playableEpisodeCount, offered),
+			recheck: (episode) => void onRecheckEpisode(episode),
+			steps: () => pageSteps.now('page'),
+			openedInside: (steps) =>
+				openedInside(id, resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null, steps),
+			start: (episode, place) => void startPlay(episode, place)
+		});
 	}
 	// Download flow — opens DownloadConfirm modal. The dialog lets the
 	// user pick a folder (defaulting to the backend's download_dir

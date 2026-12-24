@@ -63,7 +63,6 @@
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { createNavigationClaims } from '$lib/navigation/claims';
-	import { actOnAnswer, answerForClick } from '$lib/availability/steps-click';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { beginVisit } from '$lib/navigation/visit';
 	import {
@@ -149,7 +148,9 @@
 	import { kitsuEntryGone, resolveKitsuMatchWithTrust } from '$lib/history/match';
 	import { createRowTrust } from '$lib/history/row-trust';
 	import { guessedId, recordableId, withGuess, withRow } from '$lib/play/play-origin';
-	import { failedResumeGuess, openCardLink as runOpenCardLink } from '$lib/history/open-card-link';
+	import { openCardLink as runOpenCardLink } from '$lib/history/open-card-link';
+	import { pressPill as pressPillFlow } from '$lib/history/pill-press';
+	import { resumeFailed, type ResumedCard, type ResumeFailure } from '$lib/history/resume-failure';
 	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { loadRail, refreshRail } from '$lib/account/watch-later-rail';
 	import { sortByWatchedAt } from '$lib/history/sort';
@@ -212,7 +213,7 @@
 	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
 	import { pillRead } from '$lib/history/pill-read';
 	import { makeLinkedCheck } from '$lib/history/linked-check';
-	import { dubNoneCopy, failedSwitchShows } from '$lib/play/no-dub';
+	import { dubNoneCopy } from '$lib/play/no-dub';
 	import { flagOn } from '$lib/flags';
 	import {
 		cardHeld,
@@ -708,23 +709,11 @@
 	let settingsRead = $state(false);
 	let resumeBusy = $state<string | null>(null);
 	let resumeProgress = $state<string | null>(null);
-	let resumeFailure = $state<{
-		title: string;
-		/** `null` for a notice whose headline says it all. */
-		message: string | null;
-		/** The show is one video: the no-dub notice names no episode. */
-		single?: boolean;
-		/** A guessed card's failure: its row, guess and episode, for the
-		 *  overlay's "Pick the right show". */
-		guess?: { row: string; matchId: string; title: string; episode: number };
-		/** An episode with no dub, with the video sources on: the card
-		 *  it was, played again with subtitles by the overlay's button
-		 *  ($lib/play/no-dub). */
-		noDub?: { entry: HistoryEntry; match: KitsuAnimeRef };
-	} | null>(null);
+	// What the overlay shows ($lib/history/resume-failure).
+	let resumeFailure = $state<ResumeFailure | null>(null);
 	// The card a Continue click is for, so a failure that offers the
 	// subtitles plays the same card again.
-	let lastResume: { entry: HistoryEntry; match: KitsuAnimeRef } | null = null;
+	let lastResume: ResumedCard | null = null;
 	/** A Continue card's click, as `startResume` plays it. */
 	function resumeCard(entry: HistoryEntry, match: KitsuAnimeRef, mode?: 'sub') {
 		lastResume = { entry, match };
@@ -798,43 +787,27 @@
 	 *  ($lib/availability/steps-click). The line is the one the pill was
 	 *  drawn for (`drawn`): an answer that names another acts on none. */
 	function pressPill(entryId: string, matchId: string, drawn: string) {
-		// Claimed now: a navigation away started while the card is read
-		// opens nothing ($lib/navigation/claims).
-		const here = navigationClaims.claim();
-		// The episode named is read once the card's check is in: a page
-		// that landed meanwhile moved the card, and the picker names the
-		// episode it offers now, once the question asked about it then
-		// answers — else the one read before the check. A card whose
-		// question could not be answered is not asked about again here.
-		// A card removed while its pill waited opens nothing
-		// ($lib/history/open-card-link.ts).
-		const opens = (episode: number | null) => {
-			void openCardLink(
-				cardLines.clickLineOf(entryId, drawn),
-				matchId,
-				async () =>
-					episode === null
-						? (cardSteps.now(entryId)?.resume.episode ?? null)
-						: ((await cardSteps.when(entryId))?.resume.episode ?? episode),
-				entryId,
-				here
-			);
-		};
-		// The card's question is asked once its show's check lands
-		// ($lib/history/pill-read).
-		const read = () =>
-			pillRead(entryId, {
-				linesSettled: () => cardLines.settled(),
-				rows: checkedRows,
-				tick,
-				steps: (row) => cardSteps.when(row)
-			});
-		void actOnAnswer(
-			answerForClick(undefined, read, here, () => pillWait.begin(entryId)),
-			opens,
-			() => opens(null)
-		);
+		// The order is $lib/history/pill-press. A card removed while its
+		// pill waited opens nothing ($lib/history/open-card-link.ts).
+		pressPillFlow(entryId, matchId, drawn, {
+			claim: () => navigationClaims.claim(),
+			lineOf: (entry, line) => cardLines.clickLineOf(entry, line),
+			open: openCardLink,
+			resumeNow: (entry) => cardSteps.now(entry)?.resume.episode,
+			resumeWhen: async (entry) => (await cardSteps.when(entry))?.resume.episode,
+			// The card's question is asked once its show's check lands
+			// ($lib/history/pill-read).
+			read: (entry) =>
+				pillRead(entry, {
+					linesSettled: () => cardLines.settled(),
+					rows: checkedRows,
+					tick,
+					steps: (row) => cardSteps.when(row)
+				}),
+			waiting: (entry) => pillWait.begin(entry)
+		});
 	}
+
 	// Rows found no longer guessed since the cards were read: their pill
 	// goes rather than open nothing ($lib/history/card-relink.ts).
 	const settledRows = new SvelteSet<string>();
@@ -1656,55 +1629,27 @@
 		// Where Continue goes could not be asked: the click says so, and
 		// the card, free again, asks again on the next.
 		onUnanswered: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
-		onFailure: async (title, e, args, isCurrent, lineUnread) => {
-			// A show of one video is not called an episode.
-			const single = singleOf(args.match);
-			// The play's own failure is said even when the lookup that adds
-			// the other audio to its copy throws.
-			const message = await wordedOrPlain(
-				() =>
-					describePlayFailureFromCache(
-						e,
-						{
-							kitsuId: args.match.id,
-							mode: args.mode,
-							episode: args.episode
-						},
-						{ single }
+		// The overlay's words and offer ($lib/history/resume-failure).
+		onFailure: (title, e, args, isCurrent, lineUnread) =>
+			resumeFailed(title, e, args, isCurrent, lineUnread, {
+				single: singleOf,
+				worded: (error, played, single) =>
+					wordedOrPlain(
+						() =>
+							describePlayFailureFromCache(
+								error,
+								{ kitsuId: played.match.id, mode: played.mode, episode: played.episode },
+								{ single }
+							),
+						() => describePlayFailure(error, { otherAudio: null, single })
 					),
-				() => describePlayFailure(e, { otherAudio: null, single })
-			);
-			// Moved on while the message was worded: it is about a click
-			// the viewer left behind.
-			if (isCurrent?.() === false) return;
-			// The pick it offers, for a guess ($lib/history/open-card-link).
-			const guess = await failedResumeGuess(
-				{
-					guess: args.guess,
-					row: args.row,
-					matchId: args.match.id,
-					episode: args.episode,
-					unread: lineUnread
-				},
-				{
-					line: (row) => historyById.get(row),
-					stillGuessed: (row, id) => relink.stillGuessed(row, id),
-					isCurrent: () => isCurrent?.() !== false
-				}
-			);
-			if (guess === null) return;
-			// An episode with no dub is told so, with the subtitles one
-			// click away ($lib/play/no-dub).
-			const clicked = lastResume;
-			if (
-				clicked?.match.id === args.match.id &&
-				failedSwitchShows(e, { mode: args.mode, sourcesOn: flagOn('video_sources') }) === 'no-dub'
-			) {
-				resumeFailure = { title, message: dubNoneCopy(single).body, noDub: clicked, single };
-				return;
-			}
-			resumeFailure = { title, message, guess };
-		},
+				line: (row) => historyById.get(row),
+				stillGuessed: (row, id) => relink.stillGuessed(row, id),
+				clicked: () => lastResume,
+				sourcesOn: () => flagOn('video_sources'),
+				show: (failure) => (resumeFailure = failure)
+			}),
+
 		// A click that threw before its failure was reported, or while
 		// reporting it: the failure worded without any lookup, and no pick
 		// offered.

@@ -15,6 +15,13 @@ export interface JumpAim {
 	page: number;
 }
 
+/** The aim a jump to episode `n` keeps once the strip turned to `page`
+ *  for it: only while the show's answer is still out (`settled` false),
+ *  since only that answer can move the episode's card. */
+export function jumpAimOf(n: number, page: number, settled: boolean): JumpAim | null {
+	return settled ? null : { episode: n, page };
+}
+
 /** What `aim` does once the episode's card is on `tilePage`, with the
  *  strip on `onPage` (null where the page does not say): the aim it
  *  becomes, and the page to turn to, if any. */

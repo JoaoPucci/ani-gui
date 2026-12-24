@@ -20,8 +20,13 @@
 	import { allOffReason, namesNothingYet } from '$lib/download/count-wait';
 	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
 	import { folderFill } from '$lib/download/folder-fill';
-	import { rangeSeed } from '$lib/download/range-seed';
-	import { rangeError as rangeErrorFor, waitsOnCount } from '$lib/download/range-error';
+	import { rangeSeed, seedLook } from '$lib/download/range-seed';
+	import {
+		inputsInvalid,
+		rangeError as rangeErrorFor,
+		waitsOnCount
+	} from '$lib/download/range-error';
+	import { startedDownload } from '$lib/download/build-args';
 	import { audioLabel } from '$lib/download/audio-label';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
@@ -173,11 +178,13 @@
 		},
 		// The whole listed range, for an ask that could not be answered.
 		opening: knownRange,
+		// What each state draws ($lib/download/range-seed `seedLook`).
 		state: (s) => {
+			const look = seedLook(s);
 			rangeTyped = false;
-			rangeAsking = s === 'asking';
-			rangeUnchecked = s === 'unchecked';
-			if (s === 'asking') {
+			rangeAsking = look.asking;
+			rangeUnchecked = look.unchecked;
+			if (look.clears) {
 				startEp = null;
 				endEp = null;
 			}
@@ -355,25 +362,10 @@
 	// All chosen for a count the show no longer has: there is no last
 	// episode to name, the hint points to Range, and nothing starts.
 	const allUncounted = $derived(mode === 'all' && !maxEpisode);
-	const startInvalid = $derived(
-		mode === 'range' &&
-			!waiting &&
-			!startsNothing &&
-			(startEp === null ||
-				!Number.isFinite(startEp) ||
-				Math.floor(startEp) < 1 ||
-				Math.floor(startEp) > rangeMax)
-	);
-	const endInvalid = $derived(
-		mode === 'range' &&
-			!waiting &&
-			!startsNothing &&
-			(endEp === null ||
-				!Number.isFinite(endEp) ||
-				Math.floor(endEp) < 1 ||
-				Math.floor(endEp) > rangeMax ||
-				Math.floor(endEp) < Math.floor(Number(startEp)))
-	);
+	// Which inputs are marked wrong ($lib/download/range-error).
+	const invalid = $derived(inputsInvalid({ ...rangeInput, waiting, none: startsNothing }));
+	const startInvalid = $derived(invalid.start);
+	const endInvalid = $derived(invalid.end);
 
 	// The picker is the desktop shell's, over IPC: a call that fails is
 	// logged, and the folder is left as it was.
@@ -410,17 +402,18 @@
 			if (!args || startsNothing) return;
 			// The episode is either "5" or "5-12" — the backend accepts
 			// both and loops a range sequentially.
-			startDownload({
-				...args,
-				mode: downloadAudio,
-				// Only This episode is in the other audio: `thisAudio`'s.
-				caption: otherAudio && thisAudio && captionIn ? captionIn(thisAudio) : args.caption,
-				otherAudio,
-				single,
-				episode,
-				download_dir: dir,
-				destDir: dir
-			});
+			// Only This episode is in the other audio: `thisAudio`'s
+			// ($lib/download/build-args `startedDownload`).
+			startDownload(
+				startedDownload(args, {
+					episode,
+					dir,
+					audio: downloadAudio,
+					thisAudio,
+					captionIn,
+					single
+				})
+			);
 			open = false;
 			onClose();
 		}

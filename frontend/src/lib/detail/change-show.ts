@@ -43,3 +43,32 @@ async function opened(deps: ChangeShowDeps): Promise<void> {
 	if (!deps.playKnown()) return;
 	deps.open();
 }
+
+/** What the picker's opening reads and acts through, once Change may
+ *  open it. */
+export interface PickerOpenDeps {
+	/** The press holds the page; whether it still does. */
+	click: () => () => boolean;
+	/** Whether the page resumes a row. */
+	resumes: () => boolean;
+	/** Change's busy look while the picker asks for itself; ends it. */
+	wait: () => () => void;
+	/** Opens the picker naming `episode` (`null` for none); `undefined`
+	 *  lets the picker ask where the card's line goes, `end` told once it
+	 *  opens or is given up. */
+	start: (episode: number | null | undefined, end?: () => void) => void;
+	/** Asks for the episode Play would open, first when it is not in,
+	 *  Change busy meanwhile, while the press still `holds` the page:
+	 *  `named` gets it, or `null` when the backend cannot say. */
+	ask: (holds: () => boolean, named: (episode: number | null) => void) => void;
+}
+
+/** The picker opened for Change: naming the episode Play opens when the
+ *  page resumes a row (none when that could not be asked, as Play names
+ *  none), else leaving the picker to ask where the card's line goes, as
+ *  Play asks, Change busy until it opens. */
+export function openPicker(deps: PickerOpenDeps): void {
+	const holds = deps.click();
+	if (!deps.resumes()) return void deps.start(undefined, deps.wait());
+	deps.ask(holds, (episode) => deps.start(episode));
+}

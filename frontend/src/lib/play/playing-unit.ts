@@ -35,3 +35,10 @@ export function unitHolds(unit: PlayingUnit, n: number): boolean {
 	if (n === unit.first) return true;
 	return Number.isInteger(n) && n > unit.first && n <= unit.last;
 }
+
+/** Whether a press on the strip's card for episode `n` switches: not
+ *  when `n` is the episode playing, the card standing for it (`tile`, a
+ *  joined file's first), or one the video playing holds as well. */
+export function pickSwitches(n: number, episode: number, tile: number, unit: PlayingUnit): boolean {
+	return n !== episode && n !== tile && !unitHolds(unit, n);
+}

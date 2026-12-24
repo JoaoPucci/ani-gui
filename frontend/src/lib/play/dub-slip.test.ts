@@ -3,7 +3,7 @@ import { m } from '$lib/paraglide/messages';
 import type { DubCheck, DubCheckState } from '$lib/api';
 import { dubSlipShown, type DubCheckRead, type DubSlip } from './dub-caught';
 import fc from 'fast-check';
-import { dubSlipDrawn, dubSlipSaid, slipOnCaught, watchDubCheck } from './dub-slip';
+import { CaughtWatch, dubSlipDrawn, dubSlipSaid, slipOnCaught, watchDubCheck } from './dub-slip';
 
 /** A read answering `states` in turn, then the last one for good. */
 function answering(...states: DubCheckState[]) {
@@ -114,5 +114,70 @@ describe('slipOnCaught', () => {
 				}
 			)
 		);
+	});
+});
+
+describe('CaughtWatch', () => {
+	/** A page whose slip stands at `slip`, on `session`. */
+	function slipPage(slip: DubSlip = 'hidden', session = 's1') {
+		const state = { slip, session, switching: false };
+		return {
+			state,
+			page: {
+				now: () => ({ ...state }),
+				set: vi.fn((next: DubSlip) => void (state.slip = next))
+			}
+		};
+	}
+
+	it('opens the slip when the check of the session on screen caught its dub', async () => {
+		const { state, page } = slipPage();
+		const stop = new CaughtWatch().follow('s1', () => true, answering('caught'), page);
+		expect(stop).toBeTypeOf('function');
+		await vi.waitFor(() => expect(state.slip).toBe('caught'));
+	});
+
+	it('watches nothing while it may not, for no session, or for one already said', async () => {
+		const watch = new CaughtWatch();
+		const read = answering('caught');
+		expect(watch.follow('s1', () => false, read, slipPage().page)).toBeUndefined();
+		expect(watch.follow('', () => true, read, slipPage('hidden', '').page)).toBeUndefined();
+		expect(read).not.toHaveBeenCalled();
+
+		const { state, page } = slipPage();
+		watch.follow('s1', () => true, read, page);
+		await vi.waitFor(() => expect(state.slip).toBe('caught'));
+		// Asked again after a switch that did not happen: not said twice.
+		state.slip = 'hidden';
+		expect(watch.follow('s1', () => true, answering('caught'), page)).toBeUndefined();
+		// Another session is watched.
+		expect(watch.follow('s2', () => true, answering('clean'), page)).toBeTypeOf('function');
+	});
+
+	it('sets the slip from the page as it stands when the catch lands, and says it again later if not opened', async () => {
+		const watch = new CaughtWatch();
+		const { state, page } = slipPage();
+		// The page moved on to another session by the time the check
+		// answered: the slip stays, and the session is not counted as said.
+		state.session = 's2';
+		watch.follow('s1', () => true, answering('caught'), page);
+		await vi.waitFor(() => expect(page.set).toHaveBeenCalledWith('hidden'));
+		state.session = 's1';
+		watch.follow('s1', () => true, answering('caught'), page);
+		await vi.waitFor(() => expect(state.slip).toBe('caught'));
+	});
+
+	it('says nothing once stopped', async () => {
+		const { page } = slipPage();
+		let answer: (state: DubCheckState) => void = () => {};
+		const read = vi.fn<DubCheckRead>(
+			() => new Promise<DubCheck>((resolve) => (answer = (state) => resolve({ state })))
+		);
+		const stop = new CaughtWatch().follow('s1', () => true, read, page);
+		await vi.waitFor(() => expect(read).toHaveBeenCalled());
+		stop?.();
+		answer('caught');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(page.set).not.toHaveBeenCalled();
 	});
 });

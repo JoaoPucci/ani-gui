@@ -54,3 +54,31 @@ export async function switchEpisodeAsk(
 	});
 	return answer;
 }
+
+/** What the page reads the pick's audio from. */
+export interface SwitchAudioPage {
+	/** The page's audio. */
+	audio: string;
+	/** The audio remembered for a show, if any. */
+	storedAudio: (showId: string) => string | undefined;
+	/** The copy remembered for a show, if any. */
+	storedChoice: (showId: string) => string | undefined;
+	/** The copy a play of a show in an audio names, from the one chosen
+	 *  (`askedCopy`, $lib/versions/served-copy). */
+	copyOf: (showId: string, mode: string, chosen: string | undefined) => string | undefined;
+}
+
+/** The audio and copy a switch to `showId` plays in: the switch's own
+ *  (`as`, a switch already planned), else the audio remembered for the
+ *  pick, else the page's; and the copy a play in that audio names, from
+ *  the switch's own version, or else the pick's remembered choice. A
+ *  copy that names nothing is left off. */
+export function switchAudioOf(
+	showId: string,
+	as: SwitchAudio | undefined,
+	page: SwitchAudioPage
+): SwitchAudio {
+	const mode = as?.mode ?? page.storedAudio(showId) ?? page.audio;
+	const version = page.copyOf(showId, mode, as ? as.version : page.storedChoice(showId));
+	return version ? { mode, version } : { mode };
+}
