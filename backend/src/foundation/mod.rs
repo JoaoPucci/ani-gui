@@ -42,6 +42,7 @@ mod page_fact;
 pub mod placing;
 pub mod witness;
 
+pub(crate) use at_hand::forget as forget_episode_pages;
 pub(crate) use at_hand::length_minutes_in as kept_length_minutes_in;
 pub use budget::BUDGET;
 pub(crate) use entry::key as entry_copy_key;

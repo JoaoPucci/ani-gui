@@ -33,6 +33,23 @@ pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
     listed(&pages, usize::from(EPISODES_PAGE_LIMIT))
 }
 
+/// Forget the kept pages of `kitsu_id`'s episodes, and the count of
+/// rows Kitsu served on each ([`page_fact`]), when Kitsu answers the
+/// show gone. `Some` with whether a page was kept, `None` when the
+/// cache could not delete them.
+pub(crate) fn forget(pool: &SqlitePool, kitsu_id: &str) -> Option<bool> {
+    let prefix = pages_prefix(kitsu_id);
+    let kept = !crate::cache::meta_cache_entries_prefix(pool, &prefix)
+        .ok()?
+        .is_empty();
+    let served = format!(
+        "{}{kitsu_id}:p",
+        crate::cache::families::FOUNDATION_EPISODE_PAGE
+    );
+    crate::cache::db::meta_cache_delete_prefixes(pool, &[&prefix, &served]).ok()?;
+    Some(kept)
+}
+
 /// The key every kept page of `kitsu_id`'s episodes starts with.
 fn pages_prefix(kitsu_id: &str) -> String {
     format!("{}{kitsu_id}:p", crate::cache::families::KITSU_EPISODES)
