@@ -355,8 +355,8 @@ def _word_ordinals(t):
 
 def named(titles):
     """Ordinals the entry's titles name somewhere: in a marker, as any
-    small number or numeral in it, as a Japanese 第N, as a number before a
-    Japanese counter."""
+    small number or numeral in it, as a Japanese 第N, as a number of up to
+    three digits before a Japanese counter (号, 期 or 話)."""
     out = set()
     for t in titles:
         # read in its words read apart: "VII第三部" is VII and 第三部
@@ -369,7 +369,9 @@ def named(titles):
             k = _jp_ordinal(m.group(1))
             if k is not None:
                 out.add(k)
-        for m in re.finditer(r"([0-9]+|[〇零一二三四五六七八九十百]+)[号期話部]", n):
+        # a counter is 号, 期 or 話 (a 部 is a division only after 第), and
+        # its number up to three digits: four are no ordinal anywhere
+        for m in re.finditer(r"(?<![0-9])([0-9]{1,3}|[〇零一二三四五六七八九十百]+)[号期話]", n):
             k = _jp_ordinal(m.group(1))
             if k is not None:
                 out.add(k)
@@ -780,7 +782,8 @@ def _apart(w):
     divs = []
     while True:
         d = _JP_DIV_END.search(w)
-        if not d:
+        # a 第 whose number reads as none (第一〇〇〇部) is no division
+        if not d or _jp_ordinal(d.group(1)) is None:
             break
         divs.insert(0, d.group(0))
         w = w[: d.start()]
