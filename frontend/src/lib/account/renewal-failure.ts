@@ -69,8 +69,8 @@ export function classifyRenewalError(error: unknown): RenewalFailure {
 	return 'unknown';
 }
 
-/** True when a read was refused because its bearer was: a 401 whose
- *  envelope names a refused token. */
+/** True when an account call was refused because its bearer was: a
+ *  401 whose envelope names a refused token. */
 export function isBearerRefused(error: unknown): boolean {
 	return (
 		error instanceof AccountApiError &&

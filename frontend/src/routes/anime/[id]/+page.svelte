@@ -212,6 +212,7 @@
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
+	import { trackerCallFailed } from '$lib/account/tracker-failure';
 	import { entryNeedsReread, listChanges } from '$lib/account/list-changes';
 	import { applyReadOutcome, readEntryWithRetry } from '$lib/account/list-entry-read';
 	import { freshBearerFor } from '$lib/account/fresh-bearer';
@@ -1455,7 +1456,12 @@
 					providers.map(async (p) => {
 						const bearer = await freshBearerFor(p);
 						if (!bearer) throw new Error(`no bearer for ${p}`);
-						return getEntry(p, bearer, kitsuId, { signal: reads.signal });
+						return getEntry(p, bearer, kitsuId, { signal: reads.signal }).catch((e: unknown) => {
+							// Said, and a refused bearer handed to the sign-in; the
+							// retry plan still reads the failure.
+							void trackerCallFailed(p, 'entry read', e, bearer);
+							throw e;
+						});
 					})
 				),
 			isCurrent: () => seq === listEntryReadSeq,

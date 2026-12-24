@@ -87,3 +87,14 @@ export async function sendRemoval(
 	await deps.removeEntry(to.provider, to.bearer, to.kitsuId);
 	return 'ok';
 }
+
+/** The bearer `provider`'s account holds as an attempt starts: a held
+ *  write waits long enough for the token to be refreshed meanwhile.
+ *  The one the write started with when none is to be had. */
+export async function bearerNow(
+	deps: { bearerFor: (provider: Provider) => string | null | Promise<string | null> },
+	provider: Provider,
+	started: string
+): Promise<string> {
+	return (await deps.bearerFor(provider)) ?? started;
+}

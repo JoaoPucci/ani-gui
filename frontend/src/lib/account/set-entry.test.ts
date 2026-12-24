@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { removeEntryAcrossTrackers, setEntryAcrossTrackers } from './set-entry';
 import { AccountApiError } from './api';
+import { SupersededError } from './save-when-allowed';
 import type { EntryView, ListEntry, ListStatus, Provider } from './types';
 
 import type { SetEntryDeps } from './set-entry';
@@ -105,6 +106,47 @@ describe('setEntryAcrossTrackers', () => {
 		expect(out).toEqual({ written: 1, failed: 1 });
 	});
 
+	it('hands each failed save on with its error and the bearer it was sent with', async () => {
+		const error = new Error('network');
+		const noted: unknown[][] = [];
+		let reads = 0;
+		await setEntryAcrossTrackers(
+			{
+				connected: ['anilist', 'mal'],
+				// mal's first read is the start's, its second the send's.
+				bearerFor: (p) => (p === 'mal' && reads++ > 0 ? 'tok-new' : 'tok'),
+				getEntry: async () => present,
+				setEntry: async (p: Provider) => {
+					if (p === 'mal') throw error;
+					return fakeEntry(p);
+				},
+				noteFailure: (...args) => noted.push(args)
+			},
+			'kitsu-12',
+			{ status: 'watching', statusChanged: false, progress: 6 }
+		);
+		expect(noted).toEqual([['mal', error, 'tok-new']]);
+	});
+
+	it('hands nothing on for a save a newer one replaced', async () => {
+		const noteFailure = vi.fn();
+		await setEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => 'tok',
+				getEntry: async () => present,
+				setEntry: async () => fakeEntry('anilist'),
+				runWrite: async () => {
+					throw new SupersededError();
+				},
+				noteFailure
+			},
+			'kitsu-12',
+			{ status: 'watching', statusChanged: false, progress: 6 }
+		);
+		expect(noteFailure).not.toHaveBeenCalled();
+	});
+
 	it('no-ops with no connected providers or empty kitsu id', async () => {
 		const getEntry = vi.fn<NonNullable<SetEntryDeps['getEntry']>>(
 			async (): Promise<EntryView | null> => null
@@ -173,6 +215,26 @@ describe('removeEntryAcrossTrackers', () => {
 			'kitsu-12'
 		);
 		expect(out).toEqual({ removed: 1, failed: 1 });
+	});
+
+	it('hands each failed removal on with its error and the bearer it was sent with', async () => {
+		const error = new Error('boom');
+		const noted: unknown[][] = [];
+		const reads: Record<string, number> = {};
+		await removeEntryAcrossTrackers(
+			{
+				connected: ['anilist', 'mal'],
+				// Each provider's first read is the start's, its second the send's.
+				bearerFor: (p) => ((reads[p] = (reads[p] ?? 0) + 1) > 1 ? `tok-${p}-new` : `tok-${p}`),
+				getEntry: async () => present,
+				removeEntry: async (p: Provider) => {
+					if (p === 'anilist') throw error;
+				},
+				noteFailure: (...args) => noted.push(args)
+			},
+			'kitsu-12'
+		);
+		expect(noted).toEqual([['anilist', error, 'tok-anilist-new']]);
 	});
 
 	it('no-ops with no connected providers', async () => {

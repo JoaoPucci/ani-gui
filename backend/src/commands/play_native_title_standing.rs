@@ -47,9 +47,26 @@ pub(crate) fn standing_numbers(word: &str) -> Vec<u32> {
     out
 }
 
-/// Every number of one or two digits written straight before a
+/// The number a marker word's ordinal writes where Japanese is glued
+/// straight after it: `word`, read after the marker word `marker`,
+/// opening on up to three digits with a Japanese letter after them.
+/// Digits glued before a Japanese letter stand as a number, so "Part
+/// 100第1220部" names its part 100 though its 第1220部 is no division.
+/// `None` for anything else — a word that is the number alone is the
+/// marker pair's to read ([`marker_of`]).
+pub(crate) fn glued_marker_number(marker: &str, word: &str) -> Option<u32> {
+    kind_of(marker)?;
+    let digits = word.len() - word.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let (number_text, rest) = word.split_at(digits);
+    rest.chars().next().filter(|&c| is_japanese(c))?;
+    number(number_text)
+}
+
+/// Every number of up to three digits written straight before a
 /// Japanese counter — 号, 期 or 話 — in `half` (a title with its
-/// full-width digits already read as ASCII): the 8 of "怪獣8号".
+/// full-width digits already read as ASCII): the 8 of "怪獣8号", the
+/// 100 of "Show 100期", as a 第N's number is read. Four digits are no
+/// ordinal, nor any part of them.
 pub(crate) fn counted_numbers(half: &str) -> Vec<u32> {
     const COUNTERS: &[char] = &['号', '期', '話'];
     let mut out = Vec::new();
@@ -60,7 +77,7 @@ pub(crate) fn counted_numbers(half: &str) -> Vec<u32> {
             continue;
         }
         if COUNTERS.contains(&c) {
-            out.extend(small_number(&run));
+            out.extend(number(&run));
         }
         run.clear();
     }

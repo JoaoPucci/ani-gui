@@ -9,6 +9,7 @@ pub mod account;
 pub(crate) mod account_absent;
 pub mod account_edit;
 pub(crate) mod account_epoch;
+pub(crate) mod account_failure;
 mod account_mapped;
 pub(crate) mod account_owner;
 pub(crate) mod account_revisions;

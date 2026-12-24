@@ -66,7 +66,12 @@ OTHERS = ["Other", "Zeta Thing", "Showtime", "Show Side Story", "Other Name"]
 ROMAN = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
 SPELLED = ["First", "Second", "Third", "Fourth", "Seventh", "Tenth"]
 CARDINAL = ["One", "Two", "Three", "Seven"]
-KANJI = ["一", "二", "三", "十", "十二", "〇"]
+#: Kanji numbers, and runs the compound way writes no number with (十〇,
+#: 一〇〇〇; 零 is no numeral to the grammar).
+KANJI = ["一", "二", "三", "十", "十二", "〇", "百", "百二", "十〇", "零", "一〇〇〇"]
+#: Japanese written straight after a number: the counters, the division
+#: words a 第 makes divisions of, and words that are neither.
+GLUED_JP = ["号", "期", "話", "部", "クール", "章", "ショー", "第1220部", "第3章"]
 MARKERS = ["Season", "Part", "Cour", "Stage"]
 SUFFIX = {1: "st", 2: "nd", 3: "rd"}
 
@@ -120,6 +125,9 @@ def division(rng, k=None):
         lambda: n,
         lambda: f"第{n}{rng.choice(['期', '部', 'クール'])}",
         lambda: f"第{rng.choice(KANJI)}{rng.choice(['期', '部'])}",
+        lambda: f"{n}{rng.choice(GLUED_JP)}",
+        lambda: f"{rng.choice(KANJI)}{rng.choice(['号', '期', '話', '部', 'クール'])}",
+        lambda: f"{rng.choice(MARKERS)} {n}{rng.choice(GLUED_JP)}",
         lambda: rng.choice(SPELLED),
         lambda: rng.choice(["Final Season", "Second Half", "First Half", "Final Arc", "Recap"]),
         lambda: f"Part {n}+{_number(rng, k + 1)}",

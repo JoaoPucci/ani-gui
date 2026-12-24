@@ -37,7 +37,11 @@ pub(crate) async fn update_unless_absent(
     };
     match provider.current_entry(tokens, native).await {
         Err(read) if read.is_not_found_shaped() => Ok(None),
-        Err(read @ (AniError::RateLimited { .. } | AniError::InvalidToken)) => Err(read),
+        Err(read @ (AniError::RateLimited { .. } | AniError::InvalidToken)) => {
+            // What the request answers is now the read's failure.
+            super::account_failure::enter(super::account_failure::Stage::Confirm);
+            Err(read)
+        }
         _ => Err(err),
     }
 }

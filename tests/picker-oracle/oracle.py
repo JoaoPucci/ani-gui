@@ -273,7 +273,7 @@ CARD = {
         "fifteen sixteen seventeen eighteen nineteen twenty".split()
     )
 }
-KANJI_DIGIT = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+KANJI_DIGIT = {"〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 KANJI_UNIT = {"十": 10, "百": 100}
 
 
@@ -282,6 +282,9 @@ def kanji_number(s):
     第百期 100, 第〇期 the zeroth); a run that writes no number that way
     is none."""
     if not s or any(c not in KANJI_DIGIT and c not in KANJI_UNIT for c in s):
+        return None
+    # 〇 writes the zeroth standing alone and is no digit of a compound
+    if "〇" in s and s != "〇":
         return None
     if all(c in KANJI_DIGIT for c in s):
         return KANJI_DIGIT[s] if len(s) == 1 else None
@@ -355,8 +358,8 @@ def _word_ordinals(t):
 
 def named(titles):
     """Ordinals the entry's titles name somewhere: in a marker, as any
-    small number or numeral in it, as a Japanese 第N, as a number before a
-    Japanese counter."""
+    small number or numeral in it, as a Japanese 第N, as a number of up to
+    three digits before a Japanese counter (号, 期 or 話)."""
     out = set()
     for t in titles:
         # read in its words read apart: "VII第三部" is VII and 第三部
@@ -365,12 +368,17 @@ def named(titles):
             out.add(int(m.group(1)))
         for m in _SUFFIXED_MARKER_RX.finditer(n):
             out.add(int(m.group(1)))
-        for m in re.finditer(r"第([0-9]{1,3}(?![0-9])|[〇零一二三四五六七八九十百]+)", n):
+        # a kanji run glued to the digits after it writes no number
+        for m in re.finditer(r"第([0-9]{1,3}(?![0-9])|[〇一二三四五六七八九十百]+(?![0-9〇一二三四五六七八九十百]))", n):
             k = _jp_ordinal(m.group(1))
             if k is not None:
                 out.add(k)
-        for m in re.finditer(r"([0-9]+|[〇零一二三四五六七八九十百]+)[号期話部]", n):
-            k = _jp_ordinal(m.group(1))
+        # a counter is 号, 期 or 話 (a 部 is a division only after 第), and
+        # its number up to three digits: four are no ordinal anywhere
+        # never from inside a run of digits, nor a kanji run from inside
+        # one glued after digits: no tail of either is a number of its own
+        for m in re.finditer(r"(?:(?<![0-9])([0-9]{1,3})|(?<![0-9〇一二三四五六七八九十百])([〇一二三四五六七八九十百]+))[号期話]", n):
+            k = _jp_ordinal(m.group(1) or m.group(2))
             if k is not None:
                 out.add(k)
         for m in _SMALL_NUMBER_RX.finditer(n):
@@ -442,16 +450,24 @@ def bare_number(stem):
     return int(m.group(1)) if m else None
 
 
-_KANJI_RUN = re.compile(r"(第?)([〇零一二三四五六七八九十百]+)(?=[号期話部]|クール)")
+#: A whole run of kanji numerals, with no digit glued to it either side
+#: (rewritten, it would join them: "2八号" is no 28, "第十2期" no 第102).
+_KANJI_RUN = re.compile(
+    r"(?<![0-9０-９〇一二三四五六七八九十百])([〇一二三四五六七八九十百]+)(?![0-9０-９〇一二三四五六七八九十百])"
+)
+_COUNTER_AHEAD = re.compile(r"[号期話部]|クール")
 
 
 def kanji_as_digits(n):
     """A kanji number where a Japanese number is expected — after 第, or
-    before a counter — read as the number it is; the 一 of a word like
-    一騎当千 stays a word."""
+    before 号, 期, 話, 部 or クール — read as the number it is; the 一 of
+    a word like 一騎当千 stays a word."""
     def sub(m):
-        k = kanji_number(m.group(2))
-        return m.group(0) if k is None else f"{m.group(1)}{k}"
+        k = kanji_number(m.group(1))
+        after_dai = m.start() > 0 and n[m.start() - 1] == "第"
+        if k is None or not (after_dai or _COUNTER_AHEAD.match(n, m.end())):
+            return m.group(0)
+        return str(k)
 
     return _KANJI_RUN.sub(sub, n)
 
@@ -750,8 +766,8 @@ def pickable(titles, cand):
 #: A word: any run of letters and digits, in any script — "推しの子IX" is
 #: one word, as "Show2" is — with the "+" a span is written with.
 _WORD = re.compile("[" + _class_body(_ALNUM_RANGES) + "+]+")
-_JP_DIV = re.compile(r"第([0-9]{1,3}|[〇零一二三四五六七八九十百]+)(期|部|クール)")
-_JP_DIV_END = re.compile(r"第([0-9]{1,3}|[〇零一二三四五六七八九十百]+)(期|部|クール)$")
+_JP_DIV = re.compile(r"第([0-9]{1,3}|[〇一二三四五六七八九十百]+)(期|部|クール)")
+_JP_DIV_END = re.compile(r"第([0-9]{1,3}|[〇一二三四五六七八九十百]+)(期|部|クール)$")
 _JP_DIGITS_END = re.compile(r"^(.*[" + JP + r"])([0-9]+)$")
 #: A span: one- or two-digit numbers joined by "+" ("1+2"); "12+131"
 #: names no span.
@@ -780,7 +796,8 @@ def _apart(w):
     divs = []
     while True:
         d = _JP_DIV_END.search(w)
-        if not d:
+        # a 第 whose number reads as none (第一〇〇〇部) is no division
+        if not d or _jp_ordinal(d.group(1)) is None:
             break
         divs.insert(0, d.group(0))
         w = w[: d.start()]
