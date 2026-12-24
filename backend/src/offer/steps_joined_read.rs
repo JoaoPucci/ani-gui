@@ -32,7 +32,7 @@ fn audio_of(asked: &ShowAsk) -> Audio {
 /// ([`crate::sources::notes::holds_kept`]): a site can list an episode
 /// just aired before its stream works.
 fn hole(
-    (state, reading): (&Arc<AppState>, &Reading<'_>),
+    reading: &Reading<'_>,
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
     episode: u32,
@@ -40,12 +40,11 @@ fn hole(
     let Some(kitsu) = asked.kept_show() else {
         return false;
     };
-    let now = crate::sources::facts::now();
     !seated.is_empty()
         && crate::sources::notes::holds_kept_in(reading, kitsu, None)
         && seated.iter().all(|seat| {
             let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio_of(asked));
-            crate::sources::notes::not_there_anywhere(&state.cache_pool, &scope, episode, now)
+            crate::sources::notes::not_there_anywhere_in(reading, &scope, episode)
         })
 }
 
@@ -121,7 +120,7 @@ fn answer_at(
 ) -> ShowSteps {
     stopped_at_hole(
         steps_across(asked, &stepped((state, reading), seated, asked)),
-        |episode| hole((state, reading), seated, asked, episode),
+        |episode| hole(reading, seated, asked, episode),
     )
 }
 
