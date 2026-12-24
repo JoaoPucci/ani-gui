@@ -319,6 +319,61 @@ describe('bearerRefusedFor', () => {
 		expect(store.noteRenewalFailed).toHaveBeenCalledWith('mal', 'rejected');
 	});
 
+	it('renews a bearer a proactive renewal issued, when it is refused after a late refusal of the old one', async () => {
+		// Only a bearer a refusal itself renewed to is not renewed again.
+		refreshTokens.mockResolvedValue({
+			access_token: 'fresh2',
+			refresh_token: 'rt3',
+			expires_at_epoch_s: nowSec() + 3600
+		});
+		store.byProvider.mal = { kind: 'connected', account: account({ access_token: 'proactive' }) };
+		await bearerRefusedFor('mal', 'old'); // an older call's refusal: nothing
+		await bearerRefusedFor('mal', 'proactive');
+		expect(refreshTokens).toHaveBeenCalledTimes(1);
+		expect(store.byProvider.mal.account?.access_token).toBe('fresh2');
+		expect(store.setExpired).not.toHaveBeenCalled();
+	});
+
+	it('renews a new sign-in whose first bearer is refused, after a renewal the reconnect superseded', async () => {
+		let land!: (t: Tokens) => void;
+		refreshTokens.mockReturnValueOnce(new Promise<Tokens>((r) => (land = r)));
+		store.byProvider.mal = { kind: 'connected', account: account() };
+		const renewal = bearerRefusedFor('mal', 'old');
+		// The user signs in again while the renewal is out.
+		store.accountGeneration.mal = 1;
+		store.byProvider.mal = {
+			kind: 'connected',
+			account: account({ access_token: 'new-signin', refresh_token: 'rt-new' })
+		};
+		land({ access_token: 'stale', refresh_token: 'rt2', expires_at_epoch_s: nowSec() + 3600 });
+		await renewal;
+		refreshTokens.mockResolvedValue({
+			access_token: 'renewed',
+			refresh_token: 'rt-new2',
+			expires_at_epoch_s: nowSec() + 3600
+		});
+		await bearerRefusedFor('mal', 'new-signin');
+		expect(refreshTokens).toHaveBeenCalledTimes(2);
+		expect(store.byProvider.mal.account?.access_token).toBe('renewed');
+		expect(store.setExpired).not.toHaveBeenCalled();
+	});
+
+	it('hands a bearer asked for during a renewal on refusal the renewed one, exchanging nothing again', async () => {
+		let land!: (t: Tokens) => void;
+		refreshTokens.mockReturnValue(new Promise<Tokens>((r) => (land = r)));
+		// Inside the proactive-renewal window, so a reader would renew too.
+		store.byProvider.mal = {
+			kind: 'connected',
+			account: account({ expires_at_epoch_s: nowSec() + 10 })
+		};
+		const refused = bearerRefusedFor('mal', 'old');
+		const read = freshBearerFor('mal');
+		land({ access_token: 'fresh', refresh_token: 'rt2', expires_at_epoch_s: nowSec() + 3600 });
+		await refused;
+		expect(await read).toBe('fresh');
+		expect(refreshTokens).toHaveBeenCalledTimes(1);
+	});
+
 	it('leaves a sign-in alone whose bearer is not the one refused', async () => {
 		store.byProvider.mal = { kind: 'connected', account: account({ access_token: 'new' }) };
 		await bearerRefusedFor('mal', 'old');
