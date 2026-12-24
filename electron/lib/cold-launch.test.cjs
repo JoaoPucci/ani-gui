@@ -316,6 +316,43 @@ test('a launch still pending when its app shows the stall is abandoned with the 
 	assert.equal(f.listening(), 0);
 });
 
+test("a stall carries what the app wrote up to it, and all it wrote until it was stopped", async () => {
+	const f = fakeLaunch();
+	const opts = f.opts({
+		abandon: async () => {
+			f.calls.abandon += 1;
+			f.write('\n[stdout] [main] splash lost: its page could not load (ERR_FAILED) (+16047 ms)\n');
+		},
+	});
+	const launched = watchLaunch(opts);
+	const stall = fixture('stall-ci-48372957813.txt').split('[main] splash shown')[0];
+	f.write(stall);
+	const err = await launched.then(
+		() => assert.fail('resolved'),
+		(e) => e,
+	);
+	assert.equal(err.output, stall);
+	assert.ok(err.record.startsWith(stall));
+	assert.match(err.record, /splash lost/);
+	assert.equal(isBootStall(err.record), false, 'what came after the stop is not the evidence');
+});
+
+test('a second stall carries its own output and record', async () => {
+	const second = new BootStall('second output', { record: 'second record' });
+	const err = await retryBootStall(
+		async (i) => {
+			if (i === 0) throw new BootStall('first output', { record: 'first record' });
+			throw second;
+		},
+		{ onRetry: async () => {} },
+	).then(
+		() => assert.fail('resolved'),
+		(e) => e,
+	);
+	assert.equal(err.output, 'second output');
+	assert.equal(err.record, 'second record');
+});
+
 test('a launch that resolves only after it was abandoned is discarded', async () => {
 	const f = fakeLaunch();
 	const opts = f.opts({
