@@ -221,9 +221,39 @@ async fn kept_count(
 /// have kept, with no site asked, a yes from a source left with
 /// nothing to play by what plays found missing read as a no, as a
 /// card's check reads it ([`crate::offer::noted::told`]).
+///
+/// A show whose status is not known was placed with no entry of
+/// Kitsu's kept: its count and status, which a card's check is handed
+/// by the page, are not known either, and the rules a verdict is read
+/// under read them. A yes is kept as the verdict only when the show as
+/// those rules bite hardest on it, one finished episode, would be a
+/// yes too; otherwise nothing kept says which it is, and the card's
+/// check is left to say.
 async fn kept_verdict(
     pool: &crate::cache::SqlitePool,
     show: &Show,
+    audio: Audio,
+    seated: &[Seated],
+) -> Verdict {
+    let verdict = kept_verdict_as(pool, &show.query, audio, seated).await;
+    if verdict != Verdict::Yes || show.query.status.is_some() {
+        return verdict;
+    }
+    let strictest = crate::sources::ShowQuery {
+        episode_count: Some(1),
+        status: Some("finished".to_string()),
+        ..show.query.clone()
+    };
+    match kept_verdict_as(pool, &strictest, audio, seated).await {
+        Verdict::Yes => Verdict::Yes,
+        Verdict::No | Verdict::NotKnown => Verdict::NotKnown,
+    }
+}
+
+/// [`kept_verdict`] of the show `query`, read as it was placed.
+async fn kept_verdict_as(
+    pool: &crate::cache::SqlitePool,
+    query: &crate::sources::ShowQuery,
     audio: Audio,
     seated: &[Seated],
 ) -> Verdict {
@@ -235,16 +265,12 @@ async fn kept_verdict(
     let mut denied = super::card::Denied::default();
     for seat in seated
         .iter()
-        .filter(|seat| seat.source.descriptor().addressing.addresses(&show.query))
+        .filter(|seat| seat.source.descriptor().addressing.addresses(query))
     {
-        let answer = seat.source.carries(&cx, &show.query, audio).await;
+        let answer = seat.source.carries(&cx, query, audio).await;
         let one = Said::of(&answer, seat.standing == Standing::Usable);
-        let one = crate::offer::noted::told(pool, seat, &show.query, audio, one).await;
-        said.push(
-            denied
-                .told(pool, &cx, seat, (&show.query, audio), one)
-                .await,
-        );
+        let one = crate::offer::noted::told(pool, seat, query, audio, one).await;
+        said.push(denied.told(pool, &cx, seat, (query, audio), one).await);
     }
     card::verdict(&said)
 }
