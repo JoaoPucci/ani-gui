@@ -184,3 +184,28 @@ async fn who_is_filed_beside_kitsus_gone_answer_is_read_afresh() {
         "the kept row listed a part Kitsu answered gone, and was read again"
     );
 }
+
+/// A part's filing read while Kitsu answered another part on its entry
+/// gone keeps its row outside the answer's step too, summed from the
+/// removed part's count. A kept filing summed from a part the mark
+/// stands for is not read.
+#[tokio::test]
+async fn a_filing_summed_from_a_part_kitsu_answered_gone_is_not_read() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    anilist_records(&s, 51535, &[]);
+    let part2 = read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(part2.query.filing, Filing::Shared { lead: 1, count: 1 });
+    let key = filing::key("47132", 51535);
+    let summed = crate::cache::meta_cache_get(&s.cache_pool, &key)
+        .expect("the cache")
+        .expect("the filing");
+
+    answered_gone(&s, "46038");
+    crate::cache::meta_cache_put(&s.cache_pool, &key, &summed, 3_600).expect("landed late");
+
+    assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
+}

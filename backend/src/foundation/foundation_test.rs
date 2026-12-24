@@ -708,7 +708,13 @@ async fn the_row_records_which_source_gave_the_entrys_total() {
     let kept: serde_json::Value = serde_json::from_str(body).expect("row");
     assert_eq!(
         kept,
-        json!({ "Shared": { "lead": 1, "count": 1, "total": 2, "witness": ORDER[1].label() } })
+        json!({ "Shared": {
+            "lead": 1,
+            "count": 1,
+            "total": 2,
+            "witness": ORDER[1].label(),
+            "parts": ["46038"],
+        } })
     );
     assert_eq!(
         kept_for(&s, "47132", 51535),
