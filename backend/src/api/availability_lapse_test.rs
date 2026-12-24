@@ -217,3 +217,27 @@ async fn an_answer_resting_on_a_lapsing_joined_file_is_asked_again_when_it_lapse
         "{answer}"
     );
 }
+
+/// That a source's long file at 1 holds 1 alone, as it said it has 2
+/// beside it, is read only while its row is: Next from 1.5 goes to 2
+/// on its own, and past the file once the row lapses. The answer says
+/// to ask again then.
+#[tokio::test]
+async fn an_answer_resting_on_a_lapsing_file_held_alone_is_asked_again_when_it_lapses() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    let scope = ShowScope::new(ORDER[1], "1", Audio::Sub);
+    joins::note_alone(&state.cache_pool, &scope, 1);
+    let prefix = crate::cache::families::SOURCE_JOINED;
+    for (key, body) in
+        crate::cache::meta_cache_entries_prefix(&state.cache_pool, prefix).expect("the rows")
+    {
+        if key.contains("alone") {
+            crate::cache::meta_cache_put(&state.cache_pool, &key, &body, 30).expect("a row");
+        }
+    }
+    let onto = into_the_file_answers(&state).await;
+    assert_eq!(onto[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
+    let lapse = recheck(&onto[0]);
+    assert!(lapse.is_some_and(|secs| (1..=30).contains(&secs)), "{onto}");
+}
