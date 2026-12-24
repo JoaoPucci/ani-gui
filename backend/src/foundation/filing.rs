@@ -24,7 +24,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
-use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put};
+use crate::cache::{meta_cache_delete, meta_cache_put};
 use crate::meta::kitsu::KitsuAnimeRef;
 use crate::offer::SourcesOn;
 use crate::sources::{Cx, Filing};
@@ -159,11 +159,19 @@ pub(crate) fn forget(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> bool {
 /// answered gone since ([`Kept::read_from_part_gone_since`]). Asks
 /// nothing.
 pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str, mal: u32) -> Option<Filing> {
-    let key = key(kitsu_id, mal);
-    let body = meta_cache_get(pool, &key).ok().flatten()?;
+    let (body, written) = kept_row(pool, &key(kitsu_id, mal))?;
     let kept = serde_json::from_str::<Kept>(&body).ok()?;
-    let written = written_at(pool, &key);
     (!kept.read_from_part_gone_since(pool, written)).then(|| kept.filing())
+}
+
+/// The body of the row under `key` and when it was written, in seconds
+/// since 1970-01-01, read together, while the row is within its
+/// lifetime as [`crate::cache::meta_cache_get`] reads it. `None` when
+/// it is not, or the cache cannot say.
+pub(super) fn kept_row(pool: &crate::cache::SqlitePool, key: &str) -> Option<(String, u64)> {
+    let row = crate::cache::meta_cache_row(pool, key).ok().flatten()?;
+    let live = now().saturating_sub(row.fetched_at) < row.ttl_seconds;
+    live.then_some((row.body, row.fetched_at))
 }
 
 /// The moment now, in seconds since 1970-01-01, as the cache stamps
@@ -186,16 +194,6 @@ pub(super) fn answered_gone_since<'a>(
     begun: u64,
 ) -> bool {
     crate::commands::kitsu_gone::marked_since(pool, ids, begun)
-}
-
-/// When the row under `key` was written, in seconds since 1970-01-01;
-/// the start of the clock when the cache cannot say, which no mark
-/// precedes.
-pub(super) fn written_at(pool: &crate::cache::SqlitePool, key: &str) -> u64 {
-    crate::cache::meta_cache_row(pool, key)
-        .ok()
-        .flatten()
-        .map_or(0, |row| row.fetched_at)
 }
 
 /// What a filing is read with.

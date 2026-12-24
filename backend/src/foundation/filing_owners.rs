@@ -114,11 +114,10 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Option<Owners> {
     let pool = &reading.state.cache_pool;
     let key = owners_key(mal);
-    let written = super::super::written_at(pool, &key);
-    let kept = crate::cache::meta_cache_get(pool, &key)
-        .ok()
-        .flatten()
-        .and_then(|body| serde_json::from_str::<Owners>(&body).ok())
+    let row = super::super::kept_row(pool, &key);
+    let written = row.as_ref().map_or(0, |(_, written)| *written);
+    let kept = row
+        .and_then(|(body, _)| serde_json::from_str::<Owners>(&body).ok())
         .filter(|kept| !kept.complete || kept.owners.iter().any(|k| k.id == ours))
         .filter(|kept| {
             let parts = kept.owners.iter().map(|k| k.id.as_str());
