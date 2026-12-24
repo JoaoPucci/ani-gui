@@ -84,8 +84,9 @@ impl Kept {
     /// second, so it is not read either. A filing nothing explained
     /// names no part, and says nothing of where the show's episodes
     /// sit: one kept before the verdict, where no kept row of who is
-    /// filed named the part any more, stands for the day it is kept,
-    /// saying only that the entry is unexplained.
+    /// filed named the part any more, or written while the verdict ran
+    /// where the cache could not delete it again, stands for the day it
+    /// is kept, saying only that the entry is unexplained.
     fn read_from_part_gone_since(&self, pool: &crate::cache::SqlitePool, written: u64) -> bool {
         let Self::Shared { parts, .. } = self else {
             return false;
