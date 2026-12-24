@@ -9,6 +9,7 @@
 // error key.
 
 import type { Provider } from './types';
+import type { TrackerCall } from './tracker-failure';
 
 /** The error key an account route's error body names, or `null`. */
 function errorKey(detail: unknown): string | null {
@@ -32,7 +33,11 @@ function whatFailed(error: unknown): string {
 	return String(error);
 }
 
-/** The line logged when a progress write to `provider` ended in `error`. */
-export function failureNote(provider: Provider, error: unknown): string {
-	return `account: the progress write to ${provider} could not be saved: ${whatFailed(error)}`;
+/** The line logged when `call` to `provider` ended in `error`. */
+export function failureNote(
+	provider: Provider,
+	error: unknown,
+	call: TrackerCall = 'progress write'
+): string {
+	return `account: the ${call} to ${provider} could not be saved: ${whatFailed(error)}`;
 }
