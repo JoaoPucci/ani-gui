@@ -124,6 +124,11 @@ fn a_number_before_a_japanese_counter_is_named_by_the_entry() {
     assert!(entry(&["Show 100期"]).admits("Show Season 100"));
     assert!(entry(&["Show 百話"]).admits("Show Part 100"));
     assert!(!entry(&["Show 1220期"]).admits("Show Season 220"));
+    // A 部 is no counter: a kanji number or three digits before it name
+    // nothing, while two digits glued before it still stand as a number.
+    assert!(!named_ordinals("Show 100部").contains(&100));
+    assert!(!named_ordinals("Show 八部").contains(&8));
+    assert!(named_ordinals("Show 10部").contains(&10));
 }
 
 #[test]
