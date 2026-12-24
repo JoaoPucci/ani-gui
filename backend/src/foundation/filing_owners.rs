@@ -105,7 +105,8 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// second the row was written is not used either
 /// ([`crate::commands::kitsu_gone::marked_since`]): Kitsu's verdict
 /// deleted every such row, so one beside it was kept by a build before
-/// the verdict deleted them. A row written after the mark is read like
+/// the verdict deleted them, or written while the verdict ran, between
+/// its deletes and its mark. A row written after the mark is read like
 /// any other: Kitsu's mappings listed the part then, beside a mark it
 /// no longer stands by (an entry it restored). A read under way when
 /// Kitsu answered a part it lists gone is used but not kept

@@ -77,12 +77,14 @@ impl Kept {
     /// Kitsu answered gone since, or the cache cannot say
     /// ([`crate::commands::kitsu_gone::marked_since`]). The verdict
     /// deletes such a row where a kept row of who is filed names the
-    /// part ([`forget`]); one that lapsed first leaves the filing, as
-    /// does a build before the verdict deleted any. A filing nothing
-    /// explained names no part, and says nothing of where the show's
-    /// episodes sit: one kept before the verdict, where no kept row of
-    /// who is filed named the part any more, stands for the day it is
-    /// kept, saying only that the entry is unexplained.
+    /// part ([`forget`]), and again once its mark is stored; one that
+    /// lapsed first leaves the filing, as does a build before the
+    /// verdict deleted any, and a filing written while the verdict ran
+    /// is stamped in or before its second. A filing nothing explained
+    /// names no part, and says nothing of where the show's episodes
+    /// sit: one kept before the verdict, where no kept row of who is
+    /// filed named the part any more, stands for the day it is kept,
+    /// saying only that the entry is unexplained.
     fn read_from_part_gone_since(&self, pool: &crate::cache::SqlitePool, written: u64) -> bool {
         let Self::Shared { parts, .. } = self else {
             return false;

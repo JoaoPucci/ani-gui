@@ -106,6 +106,10 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
         if pages.is_some()
             && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok()
         {
+            // A filing written between the deletes and the mark looked
+            // for no answer it could see, and one nothing explained
+            // names no part for a reader to judge: take them again.
+            let _ = crate::foundation::forget_filings(&state.cache_pool, id);
             held.kitsu_gone(id);
         }
     });
@@ -150,8 +154,8 @@ pub(crate) fn is_gone_in(pool: &crate::cache::SqlitePool, id: &str) -> Result<bo
 /// written at or after `at`, in seconds since 1970-01-01, or the cache
 /// cannot say. For a row written at `at` that names them: the row was
 /// read before the answer, or written while it landed, and cannot
-/// speak for it. A row a read keeps is written after the second the
-/// read began, and the read keeps nothing when it began at or before
+/// speak for it. A row a read keeps is written in or after the second
+/// the read began, and the read keeps nothing when it began at or before
 /// such an answer ([`crate::foundation`]), so a row written after the
 /// answer's second was read after it.
 pub(crate) fn marked_since<'a>(
