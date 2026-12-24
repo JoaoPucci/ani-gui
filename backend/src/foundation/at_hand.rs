@@ -16,10 +16,10 @@ use super::page_fact;
 /// What the kept pages of Kitsu's episodes for `kitsu_id` say. A
 /// page past its lifetime is not read, and neither is one that does
 /// not parse, nor any while Kitsu's answer that the show is gone
-/// stands ([`forget`]: one beside it landed after it). A cache that cannot be read holds nothing. Each page
-/// comes with the count of rows Kitsu served on it where the
-/// catalogue's read recorded one for the page as it is kept
-/// ([`page_fact`]).
+/// stands ([`forget`]: one beside it landed after it). A cache that
+/// cannot be read holds nothing. Each page comes with the count of
+/// rows Kitsu served on it where the catalogue's read recorded one for
+/// the page as it is kept ([`page_fact`]).
 pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
     if crate::commands::kitsu_gone::is_gone_in(pool, kitsu_id).unwrap_or(true) {
         return listed(&BTreeMap::new(), usize::from(EPISODES_PAGE_LIMIT));
