@@ -8,6 +8,9 @@
 // and the page used to ask it five times anyway. It now asks once and
 // settles, while a 502 — the tracker failing — is still retried.
 //
+// A refused bearer is also a sign-in problem: the read hands it to the
+// sign-in, which ends an AniList one (it has no refresh token to renew).
+//
 // The unit tests pin the plan. What they cannot see is the page: that
 // the status the backend sends is the one the classifier reads, and
 // that no further request leaves the app once the plan has given up.
@@ -178,6 +181,23 @@ describe('detail route — a permanent answer to the live-entry read', () => {
 			expect(listTrigger()?.disabled).toBe(true);
 		});
 	}
+
+	it('ends an AniList sign-in whose bearer the read was refused for, and says why in the log', async () => {
+		// AniList carries no refresh token, so a refused bearer is a sign-in
+		// that ended: the expired-session notice says so, rather than the
+		// editor staying disabled with nothing to tell the viewer why.
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		onTestFinished(() => warn.mockRestore());
+		await openThePage(() =>
+			errorAnswer(401, { kind: 'invalid_token', key: 'error.stream.invalid_token' })
+		);
+		await until(() => accountStore.byProvider.anilist.kind === 'expired', 'the ended sign-in');
+		const lines = warn.mock.calls.map((args) => args.map(String).join(' '));
+		expect(lines).toContain(
+			'account: entry read on anilist failed: HTTP 401 error.stream.invalid_token'
+		);
+		expect(lines.join('\n')).not.toContain('test-bearer');
+	});
 
 	it('still asks again after a 502, the tracker failing', async () => {
 		const { entryReads } = await openThePage(() =>
