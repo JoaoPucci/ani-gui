@@ -488,6 +488,40 @@ pub fn meta_cache_entries_prefix(pool: &SqlitePool, prefix: &str) -> Result<Vec<
     Ok(entries)
 }
 
+/// Every row under `prefix` with its timestamps, expired or not: what
+/// a reader asking how the rows will read later starts from
+/// ([`super::as_of`]).
+///
+/// # Errors
+/// [`AniError::Cache`] on connection or query failure.
+pub fn meta_cache_rows_prefix(
+    pool: &SqlitePool,
+    prefix: &str,
+) -> Result<Vec<(String, MetaCacheRow)>> {
+    let conn = pool.get().map_err(|_| AniError::Cache)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT key, body, fetched_at, ttl_seconds FROM meta_cache \
+             WHERE key LIKE ?1 ESCAPE '\\'",
+        )
+        .map_err(|_| AniError::Cache)?;
+    let rows = stmt
+        .query_map(params![like_prefix(prefix)], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                MetaCacheRow {
+                    body: r.get(1)?,
+                    fetched_at: u64::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                    ttl_seconds: u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                },
+            ))
+        })
+        .map_err(|_| AniError::Cache)?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| AniError::Cache)?;
+    Ok(rows)
+}
+
 /// Delete every meta_cache entry under `prefix`, expired or not.
 ///
 /// # Errors

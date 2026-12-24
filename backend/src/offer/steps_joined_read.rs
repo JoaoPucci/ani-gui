@@ -13,6 +13,7 @@ use super::{
     HOLE_RECHECK_SECS,
 };
 use crate::app::AppState;
+use crate::cache::as_of::Reading;
 use crate::sources::facts::ShowScope;
 use crate::sources::{joins, Audio};
 
@@ -31,7 +32,7 @@ fn audio_of(asked: &ShowAsk) -> Audio {
 /// ([`crate::sources::notes::holds_kept`]): a site can list an episode
 /// just aired before its stream works.
 fn hole(
-    state: &Arc<AppState>,
+    (state, reading): (&Arc<AppState>, &Reading<'_>),
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
     episode: u32,
@@ -41,7 +42,7 @@ fn hole(
     };
     let now = crate::sources::facts::now();
     !seated.is_empty()
-        && crate::sources::notes::holds_kept(&state.cache_pool, kitsu, None)
+        && crate::sources::notes::holds_kept_in(reading, kitsu, None)
         && seated.iter().all(|seat| {
             let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio_of(asked));
             crate::sources::notes::not_there_anywhere(&state.cache_pool, &scope, episode, now)
@@ -73,12 +74,12 @@ pub fn kept_for(
 /// ([`alone::alone_for`], [`super::super::joined::standing`]).
 #[must_use]
 pub fn stepped(
-    state: &Arc<AppState>,
+    (state, reading): (&Arc<AppState>, &Reading<'_>),
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
 ) -> Vec<Join> {
     let kept = kept_for(state, seated, asked);
-    let alone = alone::alone_for(state, seated, asked, &kept);
+    let alone = alone::alone_for((state, reading), seated, asked, &kept);
     super::super::joined::standing(&kept, &alone)
 }
 
@@ -99,10 +100,7 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             .asks
             .iter()
             .map(|asked| match &seated {
-                Some(seated) => stopped_at_hole(
-                    steps_across(asked, &stepped(state, seated, asked)),
-                    |episode| hole(state, seated, asked, episode),
-                ),
+                Some(seated) => lapsing(state, seated, asked),
                 None => ShowSteps {
                     steps: steps(&asked.ask),
                     resume_at: None,
@@ -111,6 +109,51 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             })
             .collect(),
     }
+}
+
+/// The answer to `asked` in the video sources' mode, as what the
+/// route reads stands at `reading`'s moment.
+fn answer_at(
+    state: &Arc<AppState>,
+    seated: &[super::super::standing::Seated],
+    asked: &ShowAsk,
+    reading: &Reading<'_>,
+) -> ShowSteps {
+    stopped_at_hole(
+        steps_across(asked, &stepped((state, reading), seated, asked)),
+        |episode| hole((state, reading), seated, asked, episode),
+    )
+}
+
+/// The answer to `asked` in the video sources' mode, held only until
+/// something it read lapses where that changes it
+/// ([`crate::cache::as_of`]): a kept row's lifetime running out is not
+/// counted as a change of what the route reads
+/// ([`crate::sources::kept_revision`]), so the answer says when.
+fn lapsing(
+    state: &Arc<AppState>,
+    seated: &[super::super::standing::Seated],
+    asked: &ShowAsk,
+) -> ShowSteps {
+    let now = Reading::now(&state.cache_pool);
+    let answer = answer_at(state, seated, asked, &now);
+    let said = |answer: &ShowSteps| (answer.steps, answer.resume_at);
+    let changes = crate::cache::as_of::first_change(&now, &said(&answer), |later| {
+        said(&answer_at(state, seated, asked, later))
+    });
+    held_until(answer, changes.map(|at| at - now.moment()))
+}
+
+/// `answer`, held no longer than `lapse` seconds, when that is sooner
+/// than it says.
+#[must_use]
+pub fn held_until(mut answer: ShowSteps, lapse: Option<u64>) -> ShowSteps {
+    let lapse = lapse.map(|secs| u32::try_from(secs).unwrap_or(u32::MAX));
+    answer.recheck_in = match (answer.recheck_in, lapse) {
+        (Some(said), Some(lapse)) => Some(said.min(lapse)),
+        (said, lapse) => said.or(lapse),
+    };
+    answer
 }
 
 /// `answer` with Next and auto-play stopped at a plain hole: the step

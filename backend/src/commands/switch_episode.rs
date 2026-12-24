@@ -239,7 +239,9 @@ pub async fn plan(state: &Arc<AppState>, args: &SwitchArgs) -> Result<SwitchEpis
                 ..ShowAsk::default()
             };
             let kept = crate::offer::steps_joined::kept_for(state, &seated, &asked);
-            let alone = crate::offer::steps_joined::alone_for(state, &seated, &asked, &kept);
+            let reading = crate::cache::as_of::Reading::now(&state.cache_pool);
+            let alone =
+                crate::offer::steps_joined::alone_for((state, &reading), &seated, &asked, &kept);
             (kept, alone)
         }
         Mode::Legacy => (Vec::new(), Vec::new()),

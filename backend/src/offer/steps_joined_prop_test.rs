@@ -187,3 +187,22 @@ proptest! {
         );
     }
 }
+
+proptest! {
+    /// An answer held until a lapse asks again at the sooner of the
+    /// lapse and the moment it said, and changes nothing else.
+    #[test]
+    fn an_answer_is_held_until_the_sooner_of_its_lapses(
+        asked in show_ask(),
+        said in proptest::option::of(0u32..120),
+        lapse in proptest::option::of(0u64..(u64::from(u32::MAX) + 10)),
+    ) {
+        let answer = ShowSteps { recheck_in: said, ..steps_across(&asked, &[]) };
+        let held = super::read::held_until(answer, lapse);
+        prop_assert_eq!(held.steps, answer.steps);
+        prop_assert_eq!(held.resume_at, answer.resume_at);
+        let lapse = lapse.map(|secs| u32::try_from(secs).unwrap_or(u32::MAX));
+        let soonest = [said, lapse].into_iter().flatten().min();
+        prop_assert_eq!(held.recheck_in, soonest);
+    }
+}

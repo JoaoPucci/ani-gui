@@ -10,7 +10,8 @@
 //! not known included: missing a hold costs one failed play, and a
 //! wrong one hides a new episode.
 
-use crate::cache::{meta_cache_get, SqlitePool};
+use crate::cache::as_of::Reading;
+use crate::cache::SqlitePool;
 use crate::sources::ShowQuery;
 
 use super::{read, Notes, Spot};
@@ -51,16 +52,25 @@ pub fn holds_for(pool: &SqlitePool, show: &ShowQuery) -> bool {
 /// row of Kitsu's entry.
 #[must_use]
 pub fn holds_kept(pool: &SqlitePool, kitsu_id: &str, status: Option<&str>) -> bool {
+    holds_kept_in(&Reading::now(pool), kitsu_id, status)
+}
+
+/// [`holds_kept`], the rows read as `reading` reads them: the show
+/// page's row of Kitsu's entry and the airing row, each lapsing at its
+/// own end, which a reader asking when its answer stops standing
+/// learns from `reading` ([`crate::cache::as_of`]).
+#[must_use]
+pub fn holds_kept_in(reading: &Reading<'_>, kitsu_id: &str, status: Option<&str>) -> bool {
     let status = status.map(str::to_string).or_else(|| {
         kept_field(
-            pool,
+            reading,
             &crate::commands::kitsu::anime_detail_key(kitsu_id),
             "status",
         )
         .and_then(|status| status.as_str().map(str::to_string))
     });
     let next = kept_field(
-        pool,
+        reading,
         &format!("{}{kitsu_id}", crate::cache::families::AIRING),
         "next_episode",
     )
@@ -83,8 +93,8 @@ pub fn writing_hold(pool: &SqlitePool, kitsu_id: &str, write: impl FnOnce()) {
 
 /// The field `field` of the row kept at `key`, when there is one and
 /// it reads.
-fn kept_field(pool: &SqlitePool, key: &str, field: &str) -> Option<serde_json::Value> {
-    let body = meta_cache_get(pool, key).ok()??;
+fn kept_field(reading: &Reading<'_>, key: &str, field: &str) -> Option<serde_json::Value> {
+    let body = reading.get(key)?;
     let row: serde_json::Value = serde_json::from_str(&body).ok()?;
     row.get(field).filter(|value| !value.is_null()).cloned()
 }

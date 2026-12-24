@@ -30,6 +30,7 @@ use std::sync::Arc;
 
 use super::{audio_of, Join, ShowAsk};
 use crate::app::AppState;
+use crate::cache::as_of::Reading;
 use crate::cache::SqlitePool;
 use crate::sources::facts::ShowScope;
 use crate::sources::{joins, notes};
@@ -40,7 +41,7 @@ use crate::sources::{joins, notes};
 /// an ask naming no show, or a copy other than the numbered one.
 #[must_use]
 pub fn alone_for(
-    state: &Arc<AppState>,
+    (state, reading): (&Arc<AppState>, &Reading<'_>),
     seated: &[super::super::super::standing::Seated],
     asked: &ShowAsk,
     kept: &[Join],
@@ -52,7 +53,7 @@ pub fn alone_for(
     let now = crate::sources::facts::now();
     // Only for a show known to have finished does a note hold anything
     // ([`notes::holds_kept`]).
-    let held = notes::holds_kept(pool, kitsu, None);
+    let held = notes::holds_kept_in(reading, kitsu, None);
     kept.iter()
         .flat_map(|join| join.first + 1..=join.last)
         .filter(|&episode| {
