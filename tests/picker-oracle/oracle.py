@@ -374,8 +374,10 @@ def named(titles):
                 out.add(k)
         # a counter is 号, 期 or 話 (a 部 is a division only after 第), and
         # its number up to three digits: four are no ordinal anywhere
-        for m in re.finditer(r"(?<![0-9])([0-9]{1,3}|[〇一二三四五六七八九十百]+)[号期話]", n):
-            k = _jp_ordinal(m.group(1))
+        # never from inside a run of digits, nor a kanji run from inside
+        # one glued after digits: no tail of either is a number of its own
+        for m in re.finditer(r"(?:(?<![0-9])([0-9]{1,3})|(?<![0-9〇一二三四五六七八九十百])([〇一二三四五六七八九十百]+))[号期話]", n):
+            k = _jp_ordinal(m.group(1) or m.group(2))
             if k is not None:
                 out.add(k)
         for m in _SMALL_NUMBER_RX.finditer(n):
@@ -447,9 +449,9 @@ def bare_number(stem):
     return int(m.group(1)) if m else None
 
 
-#: a run glued straight after digits is left as written: rewritten, it
-#: would join them ("2八号" is no 28)
-_KANJI_RUN = re.compile(r"(第?)(?<![0-9０-９])([〇一二三四五六七八九十百]+)(?=[号期話部]|クール)")
+#: a run glued straight after digits is left as written, and so is every
+#: tail of it: rewritten, it would join them ("2八号" is no 28)
+_KANJI_RUN = re.compile(r"(第?)(?<![0-9０-９〇一二三四五六七八九十百])([〇一二三四五六七八九十百]+)(?=[号期話部]|クール)")
 
 
 def kanji_as_digits(n):
