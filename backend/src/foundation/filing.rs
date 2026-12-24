@@ -75,7 +75,7 @@ impl Kept {
 
     /// Whether the filing, written at `written`, was read from a part
     /// Kitsu answered gone since, or the cache cannot say
-    /// ([`crate::commands::kitsu_gone::marked_after`]). The verdict
+    /// ([`crate::commands::kitsu_gone::marked_since`]). The verdict
     /// deletes such a row where a kept row of who is filed names the
     /// part ([`forget`]); one that lapsed first leaves the filing, as
     /// does a build before the verdict deleted any. A filing nothing
@@ -85,7 +85,7 @@ impl Kept {
         let Self::Shared { parts, .. } = self else {
             return false;
         };
-        crate::commands::kitsu_gone::marked_after(pool, parts.iter().map(String::as_str), written)
+        crate::commands::kitsu_gone::marked_since(pool, parts.iter().map(String::as_str), written)
     }
 
     /// How long the row is kept: the lifetimes of a tracker's
@@ -176,14 +176,14 @@ pub(super) fn now() -> u64 {
 /// a read that names them began, or the cache cannot say: the read
 /// then predates the answer, and what it found is used but not kept. A
 /// row written after the answer reads as one read after it
-/// ([`crate::commands::kitsu_gone::marked_after`]), which this read
+/// ([`crate::commands::kitsu_gone::marked_since`]), which this read
 /// cannot speak for.
 pub(super) fn answered_gone_since<'a>(
     pool: &crate::cache::SqlitePool,
     ids: impl IntoIterator<Item = &'a str>,
     begun: u64,
 ) -> bool {
-    crate::commands::kitsu_gone::marked_after(pool, ids, begun.saturating_sub(1))
+    crate::commands::kitsu_gone::marked_since(pool, ids, begun)
 }
 
 /// When the row under `key` was written, in seconds since 1970-01-01;

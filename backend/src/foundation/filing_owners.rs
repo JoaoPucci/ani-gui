@@ -101,9 +101,9 @@ fn remember_refusal(pool: &crate::cache::SqlitePool, mal: u32, error: &crate::er
 /// for `ours`, and the read asks afresh. A row that did not list every
 /// owner is used as it is: it says the set is unknown either way.
 ///
-/// A kept row listing a part Kitsu answered gone after the row was
-/// written is not used either
-/// ([`crate::commands::kitsu_gone::marked_after`]): Kitsu's verdict
+/// A kept row listing a part Kitsu answered gone in or after the
+/// second the row was written is not used either
+/// ([`crate::commands::kitsu_gone::marked_since`]): Kitsu's verdict
 /// deleted every such row, so one beside it was kept by a build before
 /// the verdict deleted them. A row written after the mark is read like
 /// any other: Kitsu's mappings listed the part then, beside a mark it
@@ -122,7 +122,7 @@ pub(super) async fn owners(reading: &Reading<'_>, ours: &str, mal: u32) -> Optio
         .filter(|kept| !kept.complete || kept.owners.iter().any(|k| k.id == ours))
         .filter(|kept| {
             let parts = kept.owners.iter().map(|k| k.id.as_str());
-            !crate::commands::kitsu_gone::marked_after(pool, parts, written)
+            !crate::commands::kitsu_gone::marked_since(pool, parts, written)
         });
     if kept.is_some() {
         return kept;

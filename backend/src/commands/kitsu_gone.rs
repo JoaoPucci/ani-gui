@@ -147,12 +147,14 @@ pub(crate) fn is_gone_in(pool: &crate::cache::SqlitePool, id: &str) -> Result<bo
 }
 
 /// Whether Kitsu's standing answer that one of `ids` is gone was
-/// written after `at`, in seconds since 1970-01-01, or the cache
-/// cannot say: what a row written at `at` that names them was read
-/// before, and cannot speak for. A row written at the mark's second or
-/// later was read after it, or by a read the write refused to keep
-/// ([`crate::foundation`]).
-pub(crate) fn marked_after<'a>(
+/// written at or after `at`, in seconds since 1970-01-01, or the cache
+/// cannot say. For a row written at `at` that names them: the row was
+/// read before the answer, or written while it landed, and cannot
+/// speak for it. A row a read keeps is written after the second the
+/// read began, and the read keeps nothing when it began at or before
+/// such an answer ([`crate::foundation`]), so a row written after the
+/// answer's second was read after it.
+pub(crate) fn marked_since<'a>(
     pool: &crate::cache::SqlitePool,
     ids: impl IntoIterator<Item = &'a str>,
     at: u64,
@@ -162,7 +164,7 @@ pub(crate) fn marked_after<'a>(
         let written = crate::cache::meta_cache_row(pool, &gone_key(id));
         match (standing, written) {
             (Ok(false), _) => false,
-            (Ok(true), Ok(Some(row))) => row.fetched_at > at,
+            (Ok(true), Ok(Some(row))) => row.fetched_at >= at,
             _ => true,
         }
     })
