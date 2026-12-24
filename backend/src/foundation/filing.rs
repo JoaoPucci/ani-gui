@@ -24,7 +24,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
-use crate::cache::{meta_cache_get, meta_cache_put};
+use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put};
 use crate::meta::kitsu::KitsuAnimeRef;
 use crate::offer::SourcesOn;
 use crate::sources::{Cx, Filing};
@@ -89,6 +89,47 @@ pub(super) fn key(kitsu_id: &str, mal: u32) -> String {
         "{}{kitsu_id}:m{mal}",
         crate::cache::families::FOUNDATION_FILING
     )
+}
+
+/// Forget what is kept of the filings that count Kitsu's `kitsu_id`,
+/// which Kitsu has answered gone: its own on every entry, and on each
+/// entry the kept owners list it on, who is filed there (each part's
+/// count and dates) and every part's filing, summed from them. The
+/// next read of any of them asks afresh. Whether every row went.
+pub(crate) fn forget(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> bool {
+    /// A part as a kept owners row lists it.
+    #[derive(Deserialize)]
+    struct Part {
+        id: String,
+    }
+    /// A kept owners row, as far as who it lists.
+    #[derive(Deserialize)]
+    struct Listed {
+        owners: Vec<Part>,
+    }
+    let sharing = format!("{}m", crate::cache::families::FOUNDATION_SHARING);
+    let Ok(rows) = crate::cache::meta_cache_entries_prefix(pool, &sharing) else {
+        return false;
+    };
+    let mut forgot = true;
+    for (row, body) in rows {
+        let mal = row
+            .strip_prefix(&sharing)
+            .and_then(|m| m.parse::<u32>().ok());
+        let listed = serde_json::from_str::<Listed>(&body).ok();
+        let (Some(mal), Some(listed)) = (mal, listed) else {
+            continue;
+        };
+        if !listed.owners.iter().any(|part| part.id == kitsu_id) {
+            continue;
+        }
+        for part in &listed.owners {
+            forgot &= meta_cache_delete(pool, &key(&part.id, mal)).is_ok();
+        }
+        forgot &= meta_cache_delete(pool, &row).is_ok();
+    }
+    let own = format!("{}{kitsu_id}:m", crate::cache::families::FOUNDATION_FILING);
+    forgot & crate::cache::meta_cache_delete_prefix(pool, &own).is_ok()
 }
 
 /// The kept filing of Kitsu's `kitsu_id` on MyAnimeList entry `mal`,

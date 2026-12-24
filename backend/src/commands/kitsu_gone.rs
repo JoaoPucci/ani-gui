@@ -4,7 +4,8 @@
 //! before anything else. The mark is written by any detail fetch a
 //! user action makes — never by a warm or background path — and only
 //! for a 404 or 410, and takes the id's kept entry with it (the
-//! cached detail row, and the catalogue's own copy);
+//! cached detail row, the catalogue's own copy, and the filings that
+//! count it);
 //! every other failure says nothing about the id. A later
 //! fetch that succeeds clears it, as does a detail served from the
 //! cache, and neither verdict outlives a newer one: a failure of a read
@@ -56,9 +57,11 @@ fn gone_key(id: &str) -> String {
 /// catalogue's own copy of the entry ([`crate::foundation`]), which a
 /// card's check, the batch and the catalogue read a play and a page's
 /// check take would otherwise go on reading the removed show's status
-/// and count from. A cache that cannot delete
-/// the rows or store the mark leaves the id standing, the state before
-/// the mark existed.
+/// and count from. So do the filings that count the show
+/// ([`crate::foundation::forget_filings`]): who is filed on an entry
+/// it shared keeps its count, and every part's filing there is summed
+/// from it. A cache that cannot delete the rows or store the mark
+/// leaves the id standing, the state before the mark existed.
 ///
 /// The step takes the id's turn, and writes under the history's guard
 /// as well: the removal it asks about must not land between its answer
@@ -87,7 +90,8 @@ pub(crate) fn note_failure(state: &AppState, begun: Epoch, id: &str, err: &AniEr
         let mut deleted = false;
         crate::sources::notes::writing_hold(&state.cache_pool, id, || {
             deleted = meta_cache_delete(&state.cache_pool, &detail).is_ok()
-                && meta_cache_delete(&state.cache_pool, &copy).is_ok();
+                && meta_cache_delete(&state.cache_pool, &copy).is_ok()
+                && crate::foundation::forget_filings(&state.cache_pool, id);
         });
         if deleted && meta_cache_put(&state.cache_pool, &gone_key(id), "1", GONE_TTL_SECS).is_ok() {
             held.kitsu_gone(id);
