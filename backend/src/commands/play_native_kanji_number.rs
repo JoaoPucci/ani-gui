@@ -48,7 +48,8 @@ pub(super) fn kanji_number(text: &str) -> Option<u32> {
 /// Japanese number is expected — right after 第, or right before a
 /// counter (号, 期, 話, 部, クール) — written in ASCII digits:
 /// "怪獣八号" reads "怪獣8号", "第十二部" "第12部". Any other run is
-/// left as it is, so the 一 of "一騎当千" is no number.
+/// left as it is, so the 一 of "一騎当千" is no number, and so is a
+/// run before a counter glued straight after a digit ("1十話").
 pub(super) fn with_kanji_numbers(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -65,9 +66,13 @@ pub(super) fn with_kanji_numbers(text: &str) -> String {
         let run: String = chars[i..end].iter().collect();
         let after_dai = i > 0 && chars[i - 1] == '第';
         let rest: String = chars[end..].iter().collect();
-        let before_counter = ["号", "期", "話", "部", "クール"]
-            .iter()
-            .any(|c| rest.starts_with(c));
+        // Digits right before the run would join the digits it is
+        // rewritten in, making a number nobody wrote ("1十話" is no 110).
+        let after_digit = i > 0 && chars[i - 1].is_ascii_digit();
+        let before_counter = !after_digit
+            && ["号", "期", "話", "部", "クール"]
+                .iter()
+                .any(|c| rest.starts_with(c));
         match kanji_number(&run).filter(|_| after_dai || before_counter) {
             Some(n) => out.push_str(&n.to_string()),
             None => out.push_str(&run),
