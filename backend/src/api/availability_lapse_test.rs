@@ -146,7 +146,11 @@ async fn into_the_file_answers(state: &Arc<AppState>) -> Value {
 
 /// Every note row kept, read for `secs` more seconds.
 fn notes_for(state: &AppState, secs: u64) {
-    let prefix = crate::cache::families::SOURCE_NOTE;
+    rows_for(state, crate::cache::families::SOURCE_NOTE, secs);
+}
+
+/// Every row under `prefix`, read for `secs` more seconds.
+fn rows_for(state: &AppState, prefix: &str, secs: u64) {
     for (key, body) in
         crate::cache::meta_cache_entries_prefix(&state.cache_pool, prefix).expect("the notes")
     {
@@ -190,4 +194,26 @@ async fn an_answer_resting_on_a_lapsing_note_is_asked_again_when_it_lapses() {
     assert_eq!(onto[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
     let lapse = recheck(&onto[0]);
     assert!(lapse.is_some_and(|secs| (1..=30).contains(&secs)), "{onto}");
+}
+
+/// A file kept as holding two episodes is read only while its row is:
+/// Continue opens the file of 1 and 2 where 2 begins, and opens 2 once
+/// the row lapses. The answer says to ask again then.
+#[tokio::test]
+async fn an_answer_resting_on_a_lapsing_joined_file_is_asked_again_when_it_lapses() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    rows_for(&state, crate::cache::families::SOURCE_JOINED, 30);
+    let body = json!({ "asks": [
+        { "cap": 2, "last_watched": 2, "left_part_way": true, "kitsu_id": "1", "mode": "sub" }
+    ]})
+    .to_string();
+    let answer = answered(&test_router(Arc::clone(&state)), STEPS, &body).await["steps"][0].clone();
+    assert_eq!(answer["resume"]["episode"].as_f64(), Some(1.0));
+    assert_eq!(answer["resume_at"], json!(1440));
+    let lapse = recheck(&answer);
+    assert!(
+        lapse.is_some_and(|secs| (1..=30).contains(&secs)),
+        "{answer}"
+    );
 }
