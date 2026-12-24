@@ -581,3 +581,19 @@ async fn an_unexplained_filing_read_under_way_at_kitsus_gone_answer_keeps_nothin
         Vec::<String>::new()
     );
 }
+
+/// Removing a show from history deletes its marks, a mark past its
+/// lifetime included, which no reader counts but nothing else deletes.
+#[tokio::test]
+async fn removing_a_show_from_history_deletes_its_lapsed_mark() {
+    let kitsu = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    answered_gone(&s, "1");
+    age(&s, &mark("1"), 2 * 365 * 24 * 60 * 60);
+    assert!(!crate::commands::kitsu_gone::is_gone(&s, "1").expect("the mark"));
+
+    crate::commands::kitsu_gone::forget(&s, &["1".to_string()]).expect("removed");
+
+    let row = crate::cache::meta_cache_row(&s.cache_pool, &mark("1")).expect("the cache");
+    assert!(row.is_none(), "{row:?}");
+}
