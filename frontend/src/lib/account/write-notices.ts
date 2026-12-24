@@ -19,10 +19,17 @@ let writes = 0;
 /** Per tracker and show, the notice its writes have on screen. */
 const notices = new Map<string, string>();
 
+/** The notices a write took off the stack: gone, but not closed by the
+ *  user. Each is forgotten once its own write lets go of it. */
+const takenDown = new Set<string>();
+
 /** Take down `key`'s notice, if one is up. */
 export function takeDownNotice(key: string): void {
 	const id = notices.get(key);
-	if (id !== undefined) toastStore.dismiss(id);
+	if (id !== undefined && toastStore.has(id)) {
+		takenDown.add(id);
+		toastStore.dismiss(id);
+	}
 	notices.delete(key);
 }
 
@@ -65,13 +72,20 @@ export function writeNotice(
 	let retrying = false;
 	let closed = false;
 	const isMine = () => mine !== null && notices.get(key) === mine;
+	// The user closed the retrying notice — off the stack, and no write
+	// took it off — and the write keeps quiet, whatever notice took the
+	// show's place since.
+	const noteClosed = () => {
+		if (retrying && mine !== null && !toastStore.has(mine) && !takenDown.has(mine)) closed = true;
+	};
+	const letGo = () => {
+		if (mine !== null) takenDown.delete(mine);
+		mine = null;
+	};
 	const putUp = (put: () => string, isRetrying: boolean) => {
-		// The user closed the retrying notice: the write keeps quiet. A
-		// notice another write took down is no longer the show's; one the
-		// user closed still is.
-		if (retrying && mine !== null && notices.get(key) === mine && !toastStore.has(mine))
-			closed = true;
+		noteClosed();
 		takeDownNotice(key);
+		letGo();
 		mine = put();
 		retrying = isRetrying;
 		notices.set(key, mine);
@@ -79,6 +93,7 @@ export function writeNotice(
 	return {
 		busy: (put) => putUp(put, false),
 		retrying: (text, spoken) => {
+			noteClosed();
 			if (retrying && isMine()) return;
 			if (!closed) {
 				putUp(() => noticeRetrying(text, spoken), true);
@@ -87,7 +102,7 @@ export function writeNotice(
 			// Closed by the user: a busy notice in between says nothing true
 			// of this wait, and goes; none takes its place.
 			if (isMine()) takeDownNotice(key);
-			mine = null;
+			letGo();
 		},
 		unsaved: (text, spoken) => {
 			const own = retrying && isMine() ? mine : null;
@@ -102,6 +117,7 @@ export function writeNotice(
 		landed: () => takeDownCovered(key, { seq, who }, sent),
 		release: () => {
 			if (isMine()) takeDownNotice(key);
+			letGo();
 		}
 	};
 }
