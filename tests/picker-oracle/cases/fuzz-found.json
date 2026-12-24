@@ -41,5 +41,8 @@
  {"id": "fuzz/counter-kanji-hundred", "titles": ["Show 百話"], "count": null, "entry_year": 2020, "rows": [["x", "Show Part 100", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
  {"id": "fuzz/no-counter-be", "titles": ["Show 100部"], "count": 12, "entry_year": 2020, "rows": [["x", "Show Part 100", 12]], "expect": null, "family": "fuzz-found"},
  {"id": "fuzz/no-counter-be-kanji", "titles": ["Show 八部"], "count": 12, "entry_year": 2020, "rows": [["x", "Show Part 8", 12]], "expect": null, "family": "fuzz-found"},
- {"id": "fuzz/division-number-reads-none", "titles": ["Show 12第一〇〇〇部"], "count": 12, "entry_year": 2020, "rows": [["x", "Show", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"}
+ {"id": "fuzz/division-number-reads-none", "titles": ["Show 12第一〇〇〇部"], "count": 12, "entry_year": 2020, "rows": [["x", "Show", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
+ {"id": "fuzz/division-kanji-zero-inside", "titles": ["Show 12第十〇部"], "count": 12, "entry_year": 2020, "rows": [["x", "Show", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
+ {"id": "fuzz/division-kanji-rei", "titles": ["Show"], "count": 12, "entry_year": 2020, "rows": [["x", "Show 第零期", 12]], "expect": {"pick": "x", "count": 12}, "family": "fuzz-found"},
+ {"id": "fuzz/kanji-after-digits-continues", "titles": ["Show 2八号"], "count": 12, "entry_year": 2020, "rows": [["x", "Show 28号", 12]], "expect": null, "family": "fuzz-found"}
 ]

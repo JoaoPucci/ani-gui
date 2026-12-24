@@ -529,6 +529,22 @@ class TheModelReadsTheDocs(unittest.TestCase):
         self.assertEqual(oracle._tokenize("show 12第十二部"), ["show", "12", "第十二部"])
         self.assertFalse(oracle.before_entry(["Show 12第一〇〇〇部"], "Show"))
 
+    def test_a_kanji_number_is_written_the_compound_way_and_zero_only_alone(self):
+        # 〇 is the zeroth only standing alone; 零 is no kanji numeral
+        self.assertEqual(oracle.kanji_number("〇"), 0)
+        for text in ("十〇", "〇十", "百〇", "一〇", "零"):
+            self.assertIsNone(oracle.kanji_number(text), text)
+        self.assertEqual(oracle._tokenize("show 12第十〇部"), ["show", "12第十〇部"])
+        self.assertEqual(oracle.strip_trailing("Show 第零期"), ("show 第零期", []))
+        self.assertEqual(oracle.strip_trailing("Show 第十〇部"), ("show 第十〇部", []))
+
+    def test_a_kanji_number_glued_straight_after_digits_is_no_number(self):
+        # rewritten, the run would join the digits: "2八号" is no 28
+        self.assertEqual(oracle.first_number("Show 2八号"), ("show", "2"))
+        self.assertEqual(oracle.first_number("Show 1十話"), ("show", "1"))
+        self.assertEqual(oracle.first_number("Show 第十期"), ("show第", "10"))
+        self.assertNotIn(28, oracle.named(["Show 2八号"]))
+
     def test_a_span_through_the_first_part_reads_as_the_whole(self):
         self.assertEqual(oracle.Reading("Haikyuu!!: To the Top (Part 1+2)").ords, [])
         self.assertTrue(oracle.names(["Haikyuu!!: To the Top"], "Haikyuu!!: To the Top (Part 1+2)"))
