@@ -514,7 +514,7 @@ class TheModelReadsTheDocs(unittest.TestCase):
         self.assertIn(100, oracle.named(["Show 百話"]))
         self.assertNotIn(100, oracle.named(["Show 100部"]))
         self.assertNotIn(8, oracle.named(["Show 八部"]))
-        # two digits glued before a 部 still stand as a number
+        # one or two digits glued before a 部 still stand as a number
         self.assertIn(10, oracle.named(["Show 10部"]))
         # four digits are no ordinal anywhere, nor are their last three
         for n in (1220, 220):
