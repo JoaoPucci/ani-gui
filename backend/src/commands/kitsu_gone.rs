@@ -170,14 +170,17 @@ pub(crate) fn marked_since<'a>(
     })
 }
 
-/// Delete the marks of `kitsu_ids`, as a read Kitsu serves takes one
-/// ([`take_mark`]).
+/// Delete the marks of `kitsu_ids`, one past its lifetime included,
+/// counting each that still stood as a change of what the steps read,
+/// as a read Kitsu serves does ([`take_mark`]).
 ///
 /// # Errors
 /// SQLite write failures propagate.
 pub(crate) fn forget(state: &AppState, kitsu_ids: &[String]) -> Result<()> {
     for id in kitsu_ids {
-        take_mark(state, id)?;
+        let stood = is_gone(state, id).unwrap_or(true);
+        meta_cache_delete(&state.cache_pool, &gone_key(id))?;
+        crate::sources::kept_revision::moved_if(stood);
     }
     Ok(())
 }
