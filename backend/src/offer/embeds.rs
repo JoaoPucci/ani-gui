@@ -17,10 +17,11 @@
 //!
 //! - **Only a show known to have finished** ([`notes::holds_for`]): one
 //!   still airing, or whose status is not known, keeps its yes, and its
-//!   rows are not read. The batch lists no verdict on such a yes when
-//!   it knows no status only for want of Kitsu's kept entry
-//!   ([`crate::offer::answer::kept_verdicts`]): the card's check, handed
-//!   the status by the page, says which.
+//!   rows are not read. The batch, where it has no status or no count
+//!   for the show, lists such a yes only when it would also be one for
+//!   a finished show of one episode
+//!   ([`crate::offer::answer::kept_verdicts`]); otherwise the card's
+//!   check, handed both by the page, says which.
 //! - **Only where the listing source alone claims it**: every source
 //!   asked by number that addresses the show said no. One that did not
 //!   answer leaves the yes, and so does one that was asked for this

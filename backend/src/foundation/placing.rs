@@ -11,10 +11,10 @@
 //! count and the status, though: a show of one episode only the
 //! listing source claims ([`crate::offer::embeds`]), and a finished
 //! show's episodes a play found missing ([`crate::offer::noted`]). So
-//! both readings take them from Kitsu's entry where it is kept, and a
-//! card's check, the answer it is told into and the batch read one show
-//! by them. A card's check falls back on what the page handed it where
-//! no entry is kept; the batch has nothing handed to it
+//! both readings take them from Kitsu's entry where it is kept. A card's
+//! check falls back on what the page handed it for a fact the entry
+//! does not give, or where no entry is kept; the batch has nothing
+//! handed to it
 //! ([`crate::offer::answer::kept_verdicts`] says what it does then).
 //!
 //! [`kept`] asks nobody: the number and the filing as the app has

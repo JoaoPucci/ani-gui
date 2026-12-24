@@ -14,8 +14,8 @@
 //! again, and the next play asks the sites afresh. Only a show known
 //! to have finished is held so ([`notes::holds_for`]): an episode of
 //! one still airing, or whose status is not known, is offered whatever
-//! was noted. The batch lists no verdict on such a yes when it knows no
-//! status only for want of Kitsu's kept entry
+//! was noted. The batch, where it has no status for the show, lists
+//! such a yes only when it would also be one for a finished show
 //! ([`crate::offer::answer::kept_verdicts`]).
 
 use crate::cache::SqlitePool;
