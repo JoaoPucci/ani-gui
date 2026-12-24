@@ -137,3 +137,50 @@ async fn kitsus_gone_answer_takes_the_filings_that_counted_the_show() {
     assert_eq!(keys_under(&s, filing), [format!("{filing}1:m1")]);
     assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
 }
+
+/// How many times Kitsu was asked for the mappings to MAL `mal`.
+async fn mapping_reads(server: &MockServer, mal: u32) -> usize {
+    let asked = server.received_requests().await.unwrap_or_default();
+    asked
+        .iter()
+        .filter(|r| r.url.path() == "/mappings")
+        .filter(|r| {
+            r.url
+                .query_pairs()
+                .any(|(k, v)| k == "filter[externalId]" && v == mal.to_string())
+        })
+        .count()
+}
+
+/// A read of who is filed on an entry that was under way when Kitsu
+/// answered a part gone keeps its row outside the answer's step, and
+/// can land it after; a row kept before the build that takes them
+/// stays as well. A kept row listing a part the mark stands for is
+/// not read: the next filing on the entry asks who is filed there
+/// afresh.
+#[tokio::test]
+async fn who_is_filed_beside_kitsus_gone_answer_is_read_afresh() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("46038"), &[&site], &anilist).await;
+    let sharing = format!("{}m51535", crate::cache::families::FOUNDATION_SHARING);
+    let listed = crate::cache::meta_cache_get(&s.cache_pool, &sharing)
+        .expect("the cache")
+        .expect("who is filed");
+    assert_eq!(mapping_reads(&kitsu, 51535).await, 1);
+
+    answered_gone(&s, "46038");
+    crate::cache::meta_cache_put(&s.cache_pool, &sharing, &listed, 3_600).expect("landed late");
+    anilist_records(&s, 51535, &[]);
+    read(&s, &ask("47132"), &[&site], &anilist).await;
+
+    assert_eq!(
+        mapping_reads(&kitsu, 51535).await,
+        2,
+        "the kept row listed a part Kitsu answered gone, and was read again"
+    );
+}
