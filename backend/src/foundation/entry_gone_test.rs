@@ -138,6 +138,21 @@ async fn kitsus_gone_answer_takes_the_filings_that_counted_the_show() {
     assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
 }
 
+/// Say the row under `key` was written `seconds` before it was.
+fn age(state: &AppState, key: &str, seconds: i64) {
+    let conn = state.cache_pool.get().expect("the cache");
+    conn.execute(
+        "UPDATE meta_cache SET fetched_at = fetched_at - ?1 WHERE key = ?2",
+        rusqlite::params![seconds, key],
+    )
+    .expect("aged");
+}
+
+/// The key of Kitsu's answer that `id` is gone.
+fn mark(id: &str) -> String {
+    format!("{}{id}", crate::commands::kitsu_gone::GONE_PREFIX)
+}
+
 /// How many times Kitsu was asked for the mappings to MAL `mal`.
 async fn mapping_reads(server: &MockServer, mal: u32) -> usize {
     let asked = server.received_requests().await.unwrap_or_default();
@@ -152,14 +167,12 @@ async fn mapping_reads(server: &MockServer, mal: u32) -> usize {
         .count()
 }
 
-/// A read of who is filed on an entry that was under way when Kitsu
-/// answered a part gone keeps its row outside the answer's step, and
-/// can land it after; a row kept before the build that takes them
-/// stays as well. A kept row listing a part the mark stands for is
-/// not read: the next filing on the entry asks who is filed there
-/// afresh.
+/// A row of who is filed kept before Kitsu answered a part gone, by a
+/// build before the verdict deleted such rows, still names the part.
+/// A kept row naming a part answered gone after it was written is not
+/// read: the next filing on the entry asks who is filed there afresh.
 #[tokio::test]
-async fn who_is_filed_beside_kitsus_gone_answer_is_read_afresh() {
+async fn who_is_filed_kept_before_kitsus_gone_answer_is_read_afresh() {
     let kitsu = MockServer::start().await;
     let anilist = MockServer::start().await;
     final_chapters(&kitsu).await;
@@ -174,23 +187,24 @@ async fn who_is_filed_beside_kitsus_gone_answer_is_read_afresh() {
     assert_eq!(mapping_reads(&kitsu, 51535).await, 1);
 
     answered_gone(&s, "46038");
-    crate::cache::meta_cache_put(&s.cache_pool, &sharing, &listed, 3_600).expect("landed late");
+    crate::cache::meta_cache_put(&s.cache_pool, &sharing, &listed, 3_600).expect("kept");
+    age(&s, &sharing, 60);
     anilist_records(&s, 51535, &[]);
     read(&s, &ask("47132"), &[&site], &anilist).await;
 
     assert_eq!(
         mapping_reads(&kitsu, 51535).await,
         2,
-        "the kept row listed a part Kitsu answered gone, and was read again"
+        "the kept row listed a part Kitsu answered gone since, and was read again"
     );
 }
 
-/// A part's filing read while Kitsu answered another part on its entry
-/// gone keeps its row outside the answer's step too, summed from the
-/// removed part's count. A kept filing summed from a part the mark
-/// stands for is not read.
+/// A part's filing kept before Kitsu answered another part on its
+/// entry gone, and not deleted with it, is summed from the removed
+/// part's count. A kept filing read from a part answered gone after it
+/// was written is not read.
 #[tokio::test]
-async fn a_filing_summed_from_a_part_kitsu_answered_gone_is_not_read() {
+async fn a_filing_kept_before_kitsus_gone_answer_for_a_part_it_counts_is_not_read() {
     let kitsu = MockServer::start().await;
     let anilist = MockServer::start().await;
     final_chapters(&kitsu).await;
@@ -205,9 +219,34 @@ async fn a_filing_summed_from_a_part_kitsu_answered_gone_is_not_read() {
         .expect("the filing");
 
     answered_gone(&s, "46038");
-    crate::cache::meta_cache_put(&s.cache_pool, &key, &summed, 3_600).expect("landed late");
+    crate::cache::meta_cache_put(&s.cache_pool, &key, &summed, 3_600).expect("kept");
+    age(&s, &key, 60);
 
     assert_eq!(kept(&s, "47132").await.query.filing, Filing::Unread);
+}
+
+/// A mark Kitsu no longer stands by (an entry it restored, which no
+/// viewer has opened since) can stand beside its mappings, which list
+/// the part again. Who is filed, read after the mark, and the filing
+/// read from it, are kept like any other: the next check asks nothing.
+#[tokio::test]
+async fn who_is_filed_read_after_kitsus_gone_answer_is_kept() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1, 2]);
+    answered_gone(&s, "46038");
+    age(&s, &mark("46038"), 60);
+
+    let mut asked = Vec::new();
+    for _ in 0..2 {
+        anilist_records(&s, 51535, &[]);
+        let part2 = read(&s, &ask("47132"), &[&site], &anilist).await;
+        assert_eq!(part2.query.filing, Filing::Shared { lead: 1, count: 1 });
+        asked.push((mapping_reads(&kitsu, 51535).await, site.asked().len()));
+    }
+    assert_eq!(asked[0], asked[1], "the second check asked again");
 }
 
 /// A show's own filings go with Kitsu's verdict where no kept row of
