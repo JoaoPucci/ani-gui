@@ -1038,3 +1038,72 @@ fn an_entry_without_its_status_or_progress_is_no_answer() {
         r#"{"data":{"Media":{"mediaListEntry":{"status":"CURRENT","progress":null}}}}"#;
     assert!(parse_media_entry_response(null_progress.as_bytes()).is_ok());
 }
+
+/// AniList's answer to a bearer it does not take, as it sent it to a
+/// made-up bearer: HTTP 400, not 401, with `Invalid token` as the
+/// error.
+const INVALID_TOKEN_400: &str =
+    r#"{"data":null,"errors":[{"message":"Invalid token","status":400}]}"#;
+
+async fn answering(status: u16, body: &str) -> wiremock::MockServer {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(wiremock::ResponseTemplate::new(status).set_body_string(body))
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn a_progress_read_anilist_refuses_the_bearer_for_is_an_invalid_token() {
+    // Read as a rejection, the write said "Couldn't save your progress"
+    // on every play and the sign-in was never marked expired.
+    let server = answering(400, INVALID_TOKEN_400).await;
+    let provider = make_provider(&server.uri(), "http://unused-token");
+    let err = provider
+        .tracked_media(&dummy_tokens(), ProviderMediaId(159_322))
+        .await
+        .expect_err("a refused bearer is an error");
+    assert!(matches!(err, AniError::InvalidToken), "got {err:?}");
+}
+
+#[tokio::test]
+async fn a_write_and_a_profile_read_anilist_refuses_the_bearer_for_are_invalid_tokens() {
+    let server = answering(400, INVALID_TOKEN_400).await;
+    let provider = make_provider(&server.uri(), "http://unused-token");
+    let write = provider
+        .update_entry(
+            &dummy_tokens(),
+            ProviderMediaId(159_322),
+            EntryUpdate {
+                progress_episodes: Some(1),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("a refused bearer is an error");
+    assert!(matches!(write, AniError::InvalidToken), "got {write:?}");
+    let me = provider
+        .me(&dummy_tokens())
+        .await
+        .expect_err("a refused bearer is an error");
+    assert!(matches!(me, AniError::InvalidToken), "got {me:?}");
+}
+
+#[tokio::test]
+async fn another_400_stays_the_tracker_rejecting_the_request() {
+    let server = answering(
+        400,
+        r#"{"data":null,"errors":[{"message":"Validation error.","status":400}]}"#,
+    )
+    .await;
+    let provider = make_provider(&server.uri(), "http://unused-token");
+    let err = provider
+        .tracked_media(&dummy_tokens(), ProviderMediaId(159_322))
+        .await
+        .expect_err("a rejected request is an error");
+    assert!(
+        matches!(err, AniError::TrackerRejected { status: 400 }),
+        "got {err:?}"
+    );
+}

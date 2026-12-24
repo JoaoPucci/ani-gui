@@ -79,6 +79,40 @@ describe('pushWatchedToTrackers', () => {
 		expect(reported).toEqual(['mal']);
 	});
 
+	it('reports a failure with the bearer the write was sent with, refreshed or not', async () => {
+		// The bearer is read again as the write goes: the one it went with
+		// is the one a refusal is about.
+		const reported: [Provider, string][] = [];
+		let reads = 0;
+		const d = {
+			connected: ['anilist'] as Provider[],
+			bearerFor: () => (reads++ === 0 ? 'tok-old' : 'tok-new'),
+			updateProgress: vi.fn(async () => {
+				throw new Error('refused');
+			}),
+			reportFailure: (provider: Provider, _e: unknown, bearer: string) =>
+				reported.push([provider, bearer])
+		};
+		await pushWatchedToTrackers(d, 'kitsu-12', 3);
+		expect(reported).toEqual([['anilist', 'tok-new']]);
+	});
+
+	it('reports the bearer the write started with when none is to be had as it goes', async () => {
+		const reported: [Provider, string][] = [];
+		let reads = 0;
+		const d = {
+			connected: ['anilist'] as Provider[],
+			bearerFor: () => (reads++ === 0 ? 'tok-start' : null),
+			updateProgress: vi.fn(async () => {
+				throw new Error('refused');
+			}),
+			reportFailure: (provider: Provider, _e: unknown, bearer: string) =>
+				reported.push([provider, bearer])
+		};
+		await pushWatchedToTrackers(d, 'kitsu-12', 3);
+		expect(reported).toEqual([['anilist', 'tok-start']]);
+	});
+
 	it('no-ops on empty kitsu_id or no connected providers', async () => {
 		const { d: d1, calls: c1 } = deps();
 		await pushWatchedToTrackers(d1, '', 5);

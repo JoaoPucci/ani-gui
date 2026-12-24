@@ -210,8 +210,8 @@ pub enum AniError {
     /// other than a rate limit (429, [`Self::RateLimited`]), a request
     /// timeout (408) or too early (425) — the tracker not taking the
     /// request this time, which stays [`Self::Upstream`] like its 5xx —
-    /// or, on its authenticated API, a refused bearer (401,
-    /// [`Self::InvalidToken`]; a token endpoint's 401 is a rejection like
+    /// or, on its authenticated API, a refused bearer (401, or AniList's
+    /// 400 `Invalid token`: [`Self::InvalidToken`]; a token endpoint's 401 is a rejection like
     /// its other 4xx, which the refresh grant reads as
     /// [`Self::RefreshRejected`]): it rejected the request, or — 404/410 —
     /// does not have what was asked for. An answer, not the tracker
@@ -337,7 +337,8 @@ pub enum AniError {
 
     /// A token or secret the request carried is missing, expired or
     /// forged: a stream session's token at the proxy, an account's
-    /// bearer at the account routes, AniList or MAL answering 401, the
+    /// bearer at the account routes, AniList or MAL answering 401 (or
+    /// AniList its 400 `Invalid token`), the
     /// internal secret the Watch Later bridge checks. The `stream` in
     /// its key is older than the account uses.
     #[error("invalid stream token")]
@@ -453,7 +454,8 @@ impl AniError {
     }
 
     /// The error for a tracker's non-success `status` once its rate limit
-    /// (429) — and, on the authenticated API, its refused bearer (401) —
+    /// (429) — and, on the authenticated API, its refused bearer (401, or
+    /// AniList's 400 `Invalid token`) —
     /// are read: a 4xx is the tracker's rejection
     /// ([`Self::TrackerRejected`]), unless it says the tracker did not
     /// take the request this time (`is_transient_4xx`); that, and

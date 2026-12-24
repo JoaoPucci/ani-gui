@@ -1,7 +1,7 @@
 /**
- * What the app does when a tracker refuses a read's bearer.
+ * What the app does when a tracker refuses an account call's bearer.
  *
- * A read refused with a 401 says the access token no longer works,
+ * A read or a write refused with a 401 says the access token no longer works,
  * whatever its expiry date said. A sign-in that can be renewed is
  * renewed; one that cannot is marked expired, so the sign-in notice
  * can say so.
@@ -38,29 +38,33 @@ export function refusalApplies(
 	return !changing && state.kind === 'connected' && state.account.access_token === refusedBearer;
 }
 
+/** Renew or end the sign-in a refusal of `refusedBearer` is about.
+ *  Settles with the bearer it renewed the sign-in to, or `null` when it
+ *  renewed nothing. */
 export async function handleRefusedBearer(
 	deps: RefusedBearerDeps,
 	provider: Provider,
 	refusedBearer: string
-): Promise<void> {
+): Promise<string | null> {
 	const state = deps.state(provider);
-	if (!refusalApplies(state, deps.changing(provider), refusedBearer)) return;
+	if (!refusalApplies(state, deps.changing(provider), refusedBearer)) return null;
 	const { account } = state;
 	if (!account.refresh_token) {
 		// No renewal is possible, so none was refused: the sign-in has
 		// ended, which the expired-session notice says.
 		deps.setExpired(provider, account);
-		return;
+		return null;
 	}
 	const outcome = await refreshAccount(deps, provider, account);
 	if (outcome.kind === 'refreshed') {
 		deps.setConnected(provider, outcome.account);
-		return;
+		return outcome.account.access_token;
 	}
 	// `superseded` when the account changed while renewing: the refused
 	// bearer was the old one's, and the new sign-in owes the user no
 	// notice. refreshAccount checks the generation for a failure too.
-	if (outcome.kind !== 'failed') return;
+	if (outcome.kind !== 'failed') return null;
 	deps.setExpired(provider, account);
 	deps.noteRenewalFailed(provider, outcome.failure);
+	return null;
 }

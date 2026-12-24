@@ -716,7 +716,8 @@ starting it, and delete it when you find it done.
   the only trace. A sign-in still valid whose renewal was refused
   leaves none. A tracker list
   pull for the Watch Later rail that fails for any other reason is
-  quieter still: the rail keeps its saved copy and nothing says so.
+  quieter still: the rail keeps its saved copy and nothing tells the
+  viewer so; only the app's log does.
 - **No way from a Continue Watching card to the show's page.** A
   card on the home page's Continue Watching row, once its history
   entry has been matched to a Kitsu show, is a button that tries to
