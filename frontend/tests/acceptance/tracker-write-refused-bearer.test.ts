@@ -7,8 +7,9 @@
 // progress write, the list editor's save and its removal each used to
 // answer "Couldn't save" on every try and leave the sign-in as it was.
 // Each case answers one write with the backend's refused bearer and
-// asks that the sign-in ends, the viewer is told the write failed, and
-// the log names the call and the error key but never the bearer.
+// asks that the sign-in ends and the log names the call and the error
+// key but never the bearer; the progress write's also asks that the
+// viewer is told it failed.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http } from 'msw';

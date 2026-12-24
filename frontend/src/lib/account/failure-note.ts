@@ -1,10 +1,10 @@
 // The renderer's log line for an account call that failed: a write
 // that could not be saved, or a read (`tracker-failure.ts`).
 //
-// A failed write is told to the viewer in a toast, a failed read in what
-// the page shows; the log is the only record anyone can read afterwards,
-// and a call that failed before the backend answered left the backend's
-// log empty. The line names the call, the tracker and what
+// A failed write is told to the viewer in a toast, and a failed read
+// often not at all; the log is the only record anyone can read
+// afterwards, and a call that failed before the backend answered left
+// the backend's log empty. The line names the call, the tracker and what
 // failed: the backend's HTTP status and error key when it answered, or
 // the error thrown when it did not. It is built from those alone — the
 // bearer never reaches it, and neither does a response body beyond its
