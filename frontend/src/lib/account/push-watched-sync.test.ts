@@ -121,6 +121,55 @@ describe('syncWatchedToTrackers', () => {
 			m.account_progress_save_failed({ provider: m.account_provider_mal() })
 		]);
 	});
+
+	it('says in the log why a progress write could not be saved, naming the tracker and never the bearer', async () => {
+		// The toast is all the viewer gets; the log is all anyone gets
+		// afterwards. A backend refusal names its status and error key.
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-secret-a' } };
+		updateProgress.mockRejectedValue(
+			Object.assign(new Error('account api 422'), {
+				status: 422,
+				detail: wire<AniErrorPayload>({
+					kind: 'tracker_rejected',
+					key: 'error.account.tracker_rejected',
+					status: 400
+				} as unknown as AniErrorPayload)
+			})
+		);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		await syncWatchedToTrackers('kitsu-12', 7);
+		const lines = warn.mock.calls.map((args) => args.map(String).join(' '));
+		warn.mockRestore();
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain('anilist');
+		expect(lines[0]).toContain('422');
+		expect(lines[0]).toContain('error.account.tracker_rejected');
+		expect(lines[0]).not.toContain('tok-secret-a');
+	});
+
+	it('says in the log a progress write that failed before the backend answered', async () => {
+		// Nothing reached the backend, so its log has nothing: the
+		// renderer's line is the only record of what went wrong.
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-secret-m' } };
+		updateProgress.mockRejectedValue(new TypeError('Failed to fetch'));
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		await syncWatchedToTrackers('kitsu-12', 7);
+		const lines = warn.mock.calls.map((args) => args.map(String).join(' '));
+		warn.mockRestore();
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain('mal');
+		expect(lines[0]).toContain('TypeError: Failed to fetch');
+		expect(lines[0]).not.toContain('tok-secret-m');
+	});
+
+	it('says nothing in the log of a write that landed', async () => {
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		await syncWatchedToTrackers('kitsu-12', 7);
+		const calls = warn.mock.calls.length;
+		warn.mockRestore();
+		expect(calls).toBe(0);
+	});
 });
 
 describe('a held progress write a newer one replaces', () => {
