@@ -273,7 +273,7 @@ CARD = {
         "fifteen sixteen seventeen eighteen nineteen twenty".split()
     )
 }
-KANJI_DIGIT = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+KANJI_DIGIT = {"〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 KANJI_UNIT = {"十": 10, "百": 100}
 
 
@@ -282,6 +282,9 @@ def kanji_number(s):
     第百期 100, 第〇期 the zeroth); a run that writes no number that way
     is none."""
     if not s or any(c not in KANJI_DIGIT and c not in KANJI_UNIT for c in s):
+        return None
+    # 〇 writes the zeroth standing alone and is no digit of a compound
+    if "〇" in s and s != "〇":
         return None
     if all(c in KANJI_DIGIT for c in s):
         return KANJI_DIGIT[s] if len(s) == 1 else None
@@ -365,13 +368,13 @@ def named(titles):
             out.add(int(m.group(1)))
         for m in _SUFFIXED_MARKER_RX.finditer(n):
             out.add(int(m.group(1)))
-        for m in re.finditer(r"第([0-9]{1,3}(?![0-9])|[〇零一二三四五六七八九十百]+)", n):
+        for m in re.finditer(r"第([0-9]{1,3}(?![0-9])|[〇一二三四五六七八九十百]+)", n):
             k = _jp_ordinal(m.group(1))
             if k is not None:
                 out.add(k)
         # a counter is 号, 期 or 話 (a 部 is a division only after 第), and
         # its number up to three digits: four are no ordinal anywhere
-        for m in re.finditer(r"(?<![0-9])([0-9]{1,3}|[〇零一二三四五六七八九十百]+)[号期話]", n):
+        for m in re.finditer(r"(?<![0-9])([0-9]{1,3}|[〇一二三四五六七八九十百]+)[号期話]", n):
             k = _jp_ordinal(m.group(1))
             if k is not None:
                 out.add(k)
@@ -444,7 +447,9 @@ def bare_number(stem):
     return int(m.group(1)) if m else None
 
 
-_KANJI_RUN = re.compile(r"(第?)([〇零一二三四五六七八九十百]+)(?=[号期話部]|クール)")
+#: a run glued straight after digits is left as written: rewritten, it
+#: would join them ("2八号" is no 28)
+_KANJI_RUN = re.compile(r"(第?)(?<![0-9０-９])([〇一二三四五六七八九十百]+)(?=[号期話部]|クール)")
 
 
 def kanji_as_digits(n):
@@ -752,8 +757,8 @@ def pickable(titles, cand):
 #: A word: any run of letters and digits, in any script — "推しの子IX" is
 #: one word, as "Show2" is — with the "+" a span is written with.
 _WORD = re.compile("[" + _class_body(_ALNUM_RANGES) + "+]+")
-_JP_DIV = re.compile(r"第([0-9]{1,3}|[〇零一二三四五六七八九十百]+)(期|部|クール)")
-_JP_DIV_END = re.compile(r"第([0-9]{1,3}|[〇零一二三四五六七八九十百]+)(期|部|クール)$")
+_JP_DIV = re.compile(r"第([0-9]{1,3}|[〇一二三四五六七八九十百]+)(期|部|クール)")
+_JP_DIV_END = re.compile(r"第([0-9]{1,3}|[〇一二三四五六七八九十百]+)(期|部|クール)$")
 _JP_DIGITS_END = re.compile(r"^(.*[" + JP + r"])([0-9]+)$")
 #: A span: one- or two-digit numbers joined by "+" ("1+2"); "12+131"
 #: names no span.
