@@ -18,10 +18,10 @@
 //! - **Only a show known to have finished** ([`notes::holds_for`]): one
 //!   still airing, or whose status is not known, keeps its yes, and its
 //!   rows are not read. The batch, where it has no status or no count
-//!   for the show, lists such a yes only when it would also be one for
-//!   a finished show of one episode
+//!   for the show, lists such a yes only when it would also be one with
+//!   what is missing read as finished, or as one episode
 //!   ([`crate::offer::answer::kept_verdicts`]); otherwise the card's
-//!   check, handed both by the page, says which.
+//!   check, which falls back on what the page sent, says which.
 //! - **Only where the listing source alone claims it**: every source
 //!   asked by number that addresses the show said no. One that did not
 //!   answer leaves the yes, and so does one that was asked for this

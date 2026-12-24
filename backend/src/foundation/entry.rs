@@ -52,8 +52,10 @@ pub(super) struct Kept {
 
 /// Kitsu's entry for `kitsu_id` as the app has kept it, asking nobody:
 /// the page's row when there is one, else the catalogue's own copy.
-/// Each fact is read on its own, as the notes' hold reads the status
-/// ([`crate::sources::notes::holds_kept`]).
+/// Each fact is read on its own, so a row without one still gives the
+/// others, and a fact the page's row lacks is not looked for in the
+/// copy. The notes' hold, handed no status, reads it from the page's
+/// row alone ([`crate::sources::notes::holds_kept`]).
 pub(super) fn kept(state: &AppState, kitsu_id: &str) -> Option<Kept> {
     let page = crate::commands::kitsu::anime_detail_key(kitsu_id);
     [page, key(kitsu_id)].iter().find_map(|row| {

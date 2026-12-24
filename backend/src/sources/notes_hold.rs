@@ -35,16 +35,20 @@ pub fn holds(status: Option<&str>, next: Option<u32>) -> bool {
     status == Some("finished") && next.is_none()
 }
 
-/// Whether a "not there" holds for `show`: its status as the catalogue
-/// read it, else Kitsu's entry as the app keeps it, and AniList's
-/// schedule as the app keeps it. Nothing is asked for.
+/// Whether a "not there" holds for `show`: the status it was placed
+/// with (by the catalogue read, Kitsu's kept entry or what a page sent,
+/// as its reader places it), else the status in the show page's kept
+/// row of Kitsu's entry, and AniList's schedule as the app keeps it.
+/// The catalogue's own copy of the entry is not read here. Nothing is
+/// asked for.
 #[must_use]
 pub fn holds_for(pool: &SqlitePool, show: &ShowQuery) -> bool {
     holds_kept(pool, &show.kitsu_id, show.status.as_deref())
 }
 
 /// [`holds_for`] for the show `kitsu_id` names, whose status is
-/// `status` when it was read, else Kitsu's entry as the app keeps it.
+/// `status` when it was read, else the status in the show page's kept
+/// row of Kitsu's entry.
 #[must_use]
 pub fn holds_kept(pool: &SqlitePool, kitsu_id: &str, status: Option<&str>) -> bool {
     let status = status.map(str::to_string).or_else(|| {
@@ -66,10 +70,11 @@ pub fn holds_kept(pool: &SqlitePool, kitsu_id: &str, status: Option<&str>) -> bo
 }
 
 /// Run `write`, a write of what [`holds_kept`] reads for `kitsu_id`
-/// (Kitsu's entry, the airing row), and count it as a change of what
-/// the steps route reads ([`crate::sources::kept_revision`]) when it
-/// changed whether a note holds there: a steps answer kept before it
-/// would go on reading the hold as it was.
+/// (the show page's row of Kitsu's entry, the airing row), and count
+/// it as a change of what the steps route reads
+/// ([`crate::sources::kept_revision`]) when it changed whether a note
+/// holds there: a steps answer kept before it would go on reading the
+/// hold as it was.
 pub fn writing_hold(pool: &SqlitePool, kitsu_id: &str, write: impl FnOnce()) {
     let was = holds_kept(pool, kitsu_id, None);
     write();

@@ -143,7 +143,8 @@ pub async fn offer(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Sh
 /// is not kept, a source asked by number has not answered, so the show
 /// is not listed as unplayable on the word of the others alone; a show
 /// kept as having no number is one such a source cannot address.
-/// The show's count and status are Kitsu's entry's as it is kept; where
+/// The show's count and status are Kitsu's entry's as it is kept (the
+/// show page's row, else the catalogue's own copy); where
 /// either is missing, a yes is listed only when it would be one with
 /// the missing one read as one episode, or as finished, too
 /// ([`kept_verdict`]).
