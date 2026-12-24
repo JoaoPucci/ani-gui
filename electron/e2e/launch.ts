@@ -33,13 +33,14 @@ import {
 	type ElectronApplication,
 	type Page
 } from '@playwright/test';
-import { type ChildProcess, type StdioOptions } from 'node:child_process';
+import { type ChildProcess, type SpawnOptions, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
-import { isClosedTargetError } from '../lib/cold-launch.cjs';
+import { BootStall, isClosedTargetError, retryBootStall, watchLaunch } from '../lib/cold-launch.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
 import { groupEmpty, statFields, stopOwnGroup } from '../lib/own-group.cjs';
 import {
@@ -48,7 +49,8 @@ import {
 	guardPolicy,
 	guardSpawned,
 	recordAppOutput,
-	recordLaunch
+	recordLaunch,
+	test
 } from './policy-guard';
 import { answer } from './stubs';
 
@@ -143,14 +145,23 @@ function readSpawnsFromTheStart(): void {
 	childProcess.spawn = function (this: unknown, ...args: unknown[]) {
 		const child = (unwrappedSpawn as (...a: unknown[]) => ChildProcess).apply(this, args);
 		if (typeof args[0] === 'string' && launching.has(args[0])) {
-			recordAppOutput(child);
+			const output = recordAppOutput(child);
 			guardSpawned(child);
 			readFromSpawn.add(child);
+			// The launch this spawn is for, told by the refusing proxy its
+			// environment names, which is each launch's own.
+			const origin = (args[2] as SpawnOptions | undefined)?.env?.http_proxy;
+			if (origin) spawnWatchers.get(origin)?.(child, output);
 		}
 		return child;
 	} as typeof unwrappedSpawn;
 }
 let readingSpawns = false;
+
+/** The launches under way whose app's output is watched for the boot
+ *  stall, each told of its app as it is spawned: by the origin of the
+ *  launch's refusing proxy. */
+const spawnWatchers = new Map<string, (child: ChildProcess, output: () => string) => void>();
 
 /** Removes the scratch directory `dir`, that path alone. A failure is
  *  reported, never thrown: it would surface in whatever test is running
@@ -263,6 +274,21 @@ export function profileWriters(pid: number): number[] {
  *  the one reported (a stop that refused leaves the app running, and
  *  so its group), and the profile is left in place, named in it. */
 export async function removeWhenGone(dir: string, groups: Iterable<number>): Promise<void> {
+	const waiting = await groupsLeft(groups);
+	expect
+		.soft(
+			waiting,
+			`process groups still running ${BACKEND_STOP_MS} ms after the app was stopped; ` +
+				`its profile ${dir} is left in place`
+		)
+		.toEqual([]);
+	if (waiting.length === 0) fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/** Waits up to BACKEND_STOP_MS for every process group in `groups` to
+ *  empty, and resolves with those still not empty then. Waited for,
+ *  never signalled. */
+async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
 	const waiting = new Set(groups);
 	const until = Date.now() + BACKEND_STOP_MS;
 	for (;;) {
@@ -270,14 +296,7 @@ export async function removeWhenGone(dir: string, groups: Iterable<number>): Pro
 		if (waiting.size === 0 || Date.now() >= until) break;
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
-	expect
-		.soft(
-			[...waiting],
-			`process groups still running ${BACKEND_STOP_MS} ms after the app was stopped; ` +
-				`its profile ${dir} is left in place`
-		)
-		.toEqual([]);
-	if (waiting.size === 0) fs.rmSync(dir, { recursive: true, force: true });
+	return [...waiting];
 }
 
 /** Launch the packaged app with `env` as its whole environment, as a
@@ -308,7 +327,18 @@ export async function removeWhenGone(dir: string, groups: Iterable<number>): Pro
  *  shipped one (tests/fixtures/onboarding). `flagOverrides` is, the
  *  same way, the only way to have the test run read the profile's
  *  Debug page flag overrides (`ANI_GUI_TEST_FLAG_OVERRIDES`); without
- *  it a launch reads none. */
+ *  it a launch reads none.
+ *
+ *  A launch whose app hits CI's boot stall (lib/cold-launch.cjs: the
+ *  backend ready, the splash stuck without ever having painted, the
+ *  first page never committed) is abandoned while Playwright's launch
+ *  is still blocked on it, about 16 s in, and made once more, on the
+ *  profile put back as it was before the first attempt; the stall is
+ *  reported on the test's stderr and in its report, and the test gets
+ *  the time the stalled attempt took on top of its timeout. A second
+ *  stall fails the launch, as does a stall on a launch that names no
+ *  `profile`, which leaves the helper nothing to start afresh. Every
+ *  other launch failure fails it as it came. */
 export async function launchPackagedApp(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
@@ -340,36 +370,42 @@ export async function launchPackagedApp(
 	// The launcher script execs the binary beside it in the same process;
 	// resolved before the launch, so a launched app is always recorded.
 	const exe = fs.realpathSync(`${binary}.bin`);
-	// Whatever a spec stubs, the backend reaches no host beyond this
-	// machine: its proxy refuses every connection, and says which it
-	// refused (outboundAttempts). Set after the spec's environment, so
-	// no spec can lift it.
-	const proxy = await refusingProxy();
-	readSpawnsFromTheStart();
-	launching.set(binary, (launching.get(binary) ?? 0) + 1);
-	let app: ElectronApplication;
+	const options = {
+		executablePath: binary,
+		args: [...testLaunchSwitches, ...switches],
+		cwd
+	};
+	const environment = { env, flagsFile, onboardingVersion, onboardingRegistry, flagOverrides };
+	// The profile as the spec left it, for a relaunch after a boot stall
+	// to start from.
+	const seed = profile ? seedOf(profile) : null;
+	let started = Date.now();
+	let launch: { app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> };
 	try {
-		app = await _electron.launch({
-			executablePath: binary,
-			args: [...testLaunchSwitches, ...switches],
-			env: appEnv(env, {
-				proxyOrigin: proxy.origin,
-				flagsFile,
-				onboardingVersion,
-				onboardingRegistry,
-				flagOverrides
-			}),
-			cwd
-		});
+		launch = await retryBootStall(
+			() => {
+				started = Date.now();
+				return launchWatched(binary, exe, options, environment);
+			},
+			{
+				onRetry: async (stall: BootStall) => {
+					if (!profile) {
+						throw new Error(`${stall.message}; not launched again: the launch named no profile to start afresh`, {
+							cause: stall
+						});
+					}
+					startAfresh(profile, seed);
+					await announceRelaunch(stall, Date.now() - started);
+				}
+			}
+		);
 	} catch (err) {
-		proxy.close();
 		if (profile) removeScratch(profile);
 		throw err;
 	} finally {
-		const left = (launching.get(binary) ?? 1) - 1;
-		if (left > 0) launching.set(binary, left);
-		else launching.delete(binary);
+		if (typeof seed === 'string') removeScratch(seed);
 	}
+	const { app, proxy } = launch;
 	app.process().once('exit', () => {
 		proxy.close();
 		if (profile) removeAfterExit(profile);
@@ -394,6 +430,155 @@ export async function launchPackagedApp(
 	refused.set(app, proxy.seen);
 	guardPolicy(app);
 	return app;
+}
+
+/** One launch through Playwright's driver, behind a refusing proxy of
+ *  its own (which is the app's once the launch resolves, and closed
+ *  here otherwise), its app's output watched for the boot stall while
+ *  the launch is pending (lib/cold-launch.cjs watchLaunch): a launch
+ *  whose app shows it is abandoned, the app stopped and whatever
+ *  writes to its profile waited for, and rejects with a BootStall. An
+ *  app whose spawn goes unseen is not watched, and its launch runs as
+ *  it did before the watch. */
+async function launchWatched(
+	binary: string,
+	exe: string,
+	options: { executablePath: string; args: string[]; cwd?: string },
+	{
+		env,
+		...named
+	}: {
+		env: Parameters<typeof appEnv>[0];
+		flagsFile?: string;
+		onboardingVersion?: string;
+		onboardingRegistry?: string;
+		flagOverrides?: boolean;
+	}
+): Promise<{ app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> }> {
+	// Whatever a spec stubs, the backend reaches no host beyond this
+	// machine: its proxy refuses every connection, and says which it
+	// refused (outboundAttempts). Set after the spec's environment, so
+	// no spec can lift it.
+	const proxy = await refusingProxy();
+	readSpawnsFromTheStart();
+	const seen: { child: ChildProcess | null; output: () => string } = { child: null, output: () => '' };
+	const listeners = new Set<() => void>();
+	const wrote = () => {
+		for (const listener of [...listeners]) listener();
+	};
+	spawnWatchers.set(proxy.origin, (child, output) => {
+		seen.child = child;
+		seen.output = output;
+		child.stdout?.on('data', wrote);
+		child.stderr?.on('data', wrote);
+	});
+	launching.set(binary, (launching.get(binary) ?? 0) + 1);
+	try {
+		const app = await watchLaunch({
+			launch: () =>
+				_electron.launch({
+					...options,
+					env: appEnv(env, { proxyOrigin: proxy.origin, ...named })
+				}),
+			output: () => seen.output(),
+			onOutput: (listener: () => void) => {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			abandon: () => abandonStalled(seen.child, exe),
+			discard: (late: ElectronApplication) => late.close()
+		});
+		return { app, proxy };
+	} catch (err) {
+		proxy.close();
+		throw err;
+	} finally {
+		spawnWatchers.delete(proxy.origin);
+		seen.child?.stdout?.off('data', wrote);
+		seen.child?.stderr?.off('data', wrote);
+		const left = (launching.get(binary) ?? 1) - 1;
+		if (left > 0) launching.set(binary, left);
+		else launching.delete(binary);
+	}
+}
+
+/** Stops the app of a launch abandoned on the boot stall, through its
+ *  own process group as stopApp does (lib/own-group.cjs), and waits for
+ *  every group that can write to its profile to empty (profileWriters),
+ *  so a relaunch starts on a profile nothing else touches. An app found
+ *  gone however the stop ended will do — Playwright kills the group
+ *  itself when its launch fails as the app goes, and the stop then
+ *  reports a signal it did not send. An app still running, or a writer
+ *  still running past BACKEND_STOP_MS, fails the launch. */
+async function abandonStalled(child: ChildProcess | null, exe: string): Promise<void> {
+	if (!child?.pid) return;
+	const writers = profileWriters(child.pid);
+	try {
+		await stopOwnGroup(child, { exe, termMs: 1500, killMs: 2000 });
+	} catch (err) {
+		if (child.exitCode === null && child.signalCode === null) throw err;
+	}
+	const left = await groupsLeft(writers);
+	if (left.length > 0) {
+		throw new Error(`process groups ${left.join(', ')} still running ${BACKEND_STOP_MS} ms after the stalled app was stopped`);
+	}
+}
+
+/** A copy, under the system's temporary directory, of the profile `dir`
+ *  as it stands before a launch; null when there is no such directory
+ *  yet; or the error that kept the copy from being made, which only a
+ *  relaunch needs to report. */
+function seedOf(dir: string): string | null | Error {
+	if (!fs.existsSync(dir)) return null;
+	let seed: string | null = null;
+	try {
+		seed = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-profile-seed-'));
+		fs.cpSync(dir, seed, { recursive: true, verbatimSymlinks: true });
+		return seed;
+	} catch (err) {
+		if (seed) removeScratch(seed);
+		return err instanceof Error ? err : new Error(String(err));
+	}
+}
+
+/** Puts the profile `dir` back as `seed` (seedOf) holds it, for a
+ *  relaunch to start from what the spec left there and nothing the
+ *  abandoned launch wrote. */
+function startAfresh(dir: string, seed: string | null | Error): void {
+	if (seed instanceof Error) {
+		throw new Error(`not launched again: no copy of the profile ${dir} could be kept to start afresh from: ${seed.message}`);
+	}
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+	if (seed) fs.cpSync(seed, dir, { recursive: true, verbatimSymlinks: true });
+}
+
+/** How many of a stalled launch's last lines go to the test's stderr,
+ *  as a failing test's app output does (policy-guard.ts); the whole of
+ *  it is attached to the test. */
+const STALL_PRINTED_LINES = 150;
+
+/** Says, loudly, that a launch was abandoned on the boot stall `stall`
+ *  after `elapsedMs` and is being made again: on the test's stderr,
+ *  which the CI log shows whether the test passes or not, with the
+ *  abandoned launch's output; as an annotation on the test, with that
+ *  output attached, in the HTML report. And gives the test that much
+ *  more time: the relaunch gets the budget the stalled launch spent. */
+async function announceRelaunch(stall: BootStall, elapsedMs: number): Promise<void> {
+	const seconds = (elapsedMs / 1000).toFixed(1);
+	const said = `${stall.message}; abandoned after ${seconds} s, launched once more on a fresh copy of its profile`;
+	const shown = stall.record.split('\n').slice(-STALL_PRINTED_LINES).join('\n');
+	process.stderr.write(
+		`\n══ BOOT STALL ══ ${said}\n── the stalled launch's app output ──\n${shown}\n══ end of the stalled launch ══\n`
+	);
+	let info: ReturnType<typeof test.info>;
+	try {
+		info = test.info();
+	} catch {
+		return; // outside a test: nothing to annotate or extend
+	}
+	info.annotations.push({ type: 'boot stall', description: said });
+	await info.attach('stalled launch: app output', { body: stall.record, contentType: 'text/plain' });
+	if (info.timeout > 0) info.setTimeout(info.timeout + elapsedMs);
 }
 
 /** Launch the packaged app as a plain child process, not through

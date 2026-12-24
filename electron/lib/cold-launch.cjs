@@ -121,10 +121,12 @@ function isBootStall(output) {
 const STALL_WORDS =
 	'the backend was ready, but the splash never painted and the first page never committed (lib/cold-launch.cjs)';
 
-/** A launch abandoned on the boot stall, with what its app had written
- *  (`output`). `again` once the one relaunch has stalled too. */
+/** A launch abandoned on the boot stall: `output` is what its app had
+ *  written when the stall was seen, the evidence isBootStall judged;
+ *  `record` all it wrote until it was stopped, which a report shows.
+ *  `again` once the one relaunch has stalled too. */
 class BootStall extends Error {
-	constructor(output, { again = false } = {}) {
+	constructor(output, { again = false, record = output } = {}) {
 		super(
 			again
 				? `the app's boot stalled again on its one relaunch: ${STALL_WORDS}`
@@ -132,6 +134,7 @@ class BootStall extends Error {
 		);
 		this.name = 'BootStall';
 		this.output = output;
+		this.record = record;
 		this.again = again;
 	}
 }
@@ -196,7 +199,7 @@ async function watchLaunch({ launch, output, onOutput, abandon, discard = async 
 		throw new Error(`the app's boot stalled, and stopping it failed: ${why}`, { cause: err });
 	}
 	await settledWithin(pending.then(discard), settleMs);
-	throw new BootStall(seen);
+	throw new BootStall(seen, { record: output() });
 }
 
 /**
@@ -217,7 +220,7 @@ async function retryBootStall(attempt, { onRetry }) {
 		return await attempt(1);
 	} catch (err) {
 		if (!(err instanceof BootStall)) throw err;
-		throw new BootStall(err.output, { again: true });
+		throw new BootStall(err.output, { again: true, record: err.record });
 	}
 }
 
