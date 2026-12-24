@@ -1,0 +1,198 @@
+//! What the backend's log says when a tracker write the renderer asked
+//! for fails: one warning naming the tracker, the stage the write got
+//! to and the error's key, and never the bearer it was sent with. The
+//! renderer only tells the viewer the save failed; without this line a
+//! failed save left nothing to read afterwards.
+
+use super::*;
+use crate::default_log::Captured;
+use axum::body::Body;
+use axum::http::Request;
+use std::future::Future;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+/// A bearer that must never reach the log.
+const BEARER: &str = "secret-bearer-7f3a";
+
+/// The Kitsu entry of a show Kitsu maps to AniList media 159322 and to
+/// no MyAnimeList id, so resolving it asks AniList nothing.
+const ANILIST_ONLY: &str = r#"{
+    "data": { "id": "46903", "type": "anime", "attributes": { "canonicalTitle": "Bleach" } },
+    "included": [{
+        "id": "1",
+        "type": "mappings",
+        "attributes": { "externalSite": "anilist/anime", "externalId": "159322" }
+    }]
+}"#;
+
+/// Run `f` on a fresh runtime with the app's default filter writing to
+/// a capture; the warnings a failed tracker request logged.
+fn failures_logged<F: Future>(f: impl FnOnce() -> F) -> Vec<String> {
+    let captured = Captured::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(
+            crate::DEFAULT_LOG_FILTER,
+        ))
+        .with_ansi(false)
+        .without_time()
+        .with_writer(captured.clone())
+        .finish();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    // See `anilist_gate_test.rs`: a second dispatcher kept alive makes
+    // every callsite registration ask this test's subscriber too.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::callsite::rebuild_interest_cache();
+        runtime.block_on(f());
+    });
+    let text = captured.text();
+    assert!(
+        !text.contains(BEARER),
+        "the bearer reached the log:\n{text}"
+    );
+    text.lines()
+        .filter(|l| l.contains("tracker request failed"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// App state whose Kitsu answers from `kitsu_uri` and whose trackers
+/// are out of reach, as they are for a user with no network.
+fn state(td: &TempDir, kitsu_uri: &str) -> Arc<AppState> {
+    Arc::new(AppState {
+        secret: crate::proxy::AppSecret::random(),
+        sessions: crate::proxy::SessionTable::new(),
+        proxy_http: crate::offline::client(),
+        host_budget: crate::proxy::host_budget::HostBudget::fresh(),
+        meta_http: crate::offline::client(),
+        proxy_origin: crate::proxy::ProxyOrigin::new("127.0.0.1", 12_345),
+        bundled_bin: None,
+        legacy_sweep: crate::legacy_script::SweepReport::default(),
+        history_path: td.path().join("history"),
+        providers: crate::provider_set::ProviderSet::for_tests(),
+        image_cache_dir: td.path().join("images"),
+        cache_pool: crate::cache::open_in_memory().expect("in-mem pool"),
+        kitsu: crate::meta::kitsu::KitsuClient::with_base(crate::offline::client(), kitsu_uri),
+        config_path: td.path().join("config.toml"),
+        state_dir: td.path().join("state"),
+        internal_secret: crate::account::InternalSecret::from_hex_for_test("dead").unwrap(),
+        mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
+        account_write_locks: crate::commands::account::AccountWriteLocks::new(),
+        availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
+    })
+}
+
+/// A Kitsu that answers the show's entry with `status` and `body`.
+async fn kitsu(status: u16, body: &str) -> wiremock::MockServer {
+    use wiremock::matchers::{method, path};
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(method("GET"))
+        .and(path("/anime/46903"))
+        .respond_with(wiremock::ResponseTemplate::new(status).set_body_string(body))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// Send `request` through the account routes over `state`; the status
+/// it answered with.
+async fn send(state: Arc<AppState>, request: Request<Body>) -> axum::http::StatusCode {
+    router()
+        .with_state(state)
+        .oneshot(request)
+        .await
+        .expect("answered")
+        .status()
+}
+
+fn progress(body: &str) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/api/account/update/anilist")
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {BEARER}"))
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+#[test]
+fn a_progress_write_that_cannot_read_the_tracker_says_so_at_the_read_stage() {
+    let lines = failures_logged(|| async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(200, ANILIST_ONLY).await;
+        let status = send(
+            state(&td, &kitsu.uri()),
+            progress(r#"{"kitsu_id":"46903","progress":1}"#),
+        )
+        .await;
+        assert!(!status.is_success(), "the write failed: {status}");
+    });
+    assert_eq!(
+        lines.len(),
+        1,
+        "one warning for the failed write: {lines:?}"
+    );
+    let line = &lines[0];
+    assert!(line.contains("WARN"), "{line}");
+    assert!(line.contains(r#"provider="anilist""#), "{line}");
+    assert!(line.contains(r#"operation="progress""#), "{line}");
+    assert!(line.contains(r#"stage="read""#), "{line}");
+    assert!(
+        line.contains(r#"error="error.network.unreachable""#),
+        "{line}"
+    );
+}
+
+#[test]
+fn a_progress_write_whose_show_kitsu_cannot_resolve_says_so_at_the_resolve_stage() {
+    let lines = failures_logged(|| async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(500, "").await;
+        let status = send(
+            state(&td, &kitsu.uri()),
+            progress(r#"{"kitsu_id":"46903","progress":1}"#),
+        )
+        .await;
+        assert!(!status.is_success(), "the write failed: {status}");
+    });
+    assert_eq!(
+        lines.len(),
+        1,
+        "one warning for the failed write: {lines:?}"
+    );
+    assert!(lines[0].contains(r#"stage="resolve""#), "{}", lines[0]);
+    assert!(lines[0].contains(r#"provider="anilist""#), "{}", lines[0]);
+}
+
+#[test]
+fn a_progress_write_the_route_refuses_says_so_at_the_request_stage() {
+    let lines = failures_logged(|| async {
+        let td = TempDir::new().unwrap();
+        let kitsu = kitsu(200, ANILIST_ONLY).await;
+        let status = send(
+            state(&td, &kitsu.uri()),
+            progress(r#"{"kitsu_id":"not-an-id","progress":1}"#),
+        )
+        .await;
+        assert!(!status.is_success(), "the write failed: {status}");
+    });
+    assert_eq!(
+        lines.len(),
+        1,
+        "one warning for the refused write: {lines:?}"
+    );
+    assert!(lines[0].contains(r#"stage="request""#), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&format!(
+            r#"error="{}""#,
+            crate::i18n::keys::REQUEST_INVALID_KITSU_ID
+        )),
+        "{}",
+        lines[0]
+    );
+}

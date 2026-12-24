@@ -409,3 +409,7 @@ async fn delete_list_cache_all(
 #[cfg(test)]
 #[path = "account_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "account_failure_log_test.rs"]
+mod failure_log_tests;
