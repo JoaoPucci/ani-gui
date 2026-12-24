@@ -90,7 +90,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
-	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
+	import { followAim, jumpAimOf, type JumpAim } from '$lib/availability/jump-aim';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
@@ -243,12 +243,7 @@
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
 	import { shouldThrottleSeek } from '$lib/play/seek-throttle';
 	import { isStaleDragCallback } from '$lib/play/drag-generation';
-	import {
-		extraOnPage,
-		parseEpisodeNumber,
-		stripColumns,
-		wholeEpisodeCount
-	} from '$lib/play/episode-number';
+	import { parseEpisodeNumber, stripColumns, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
@@ -264,7 +259,8 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
-	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
+	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
 	import {
@@ -2226,52 +2222,18 @@
 	 *  whenever the raw fetch lands OR the cap/extras change so a
 	 *  fetch that completed before detail/availability still gets
 	 *  padded once those land. */
-	const episodes: KitsuEpisode[] | null = $derived.by(() => {
-		if (rawWindowed === null) return null;
-		const out = [
-			...rawWindowed,
-			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
-		];
-		const cap = stripCap;
-		if (cap !== null) {
-			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
-			const end = episodesPage * UI_PAGE_SIZE;
-			const have = new Set(out.map((ep) => ep.number ?? ep.relative_number ?? -1));
-			const padTo = Math.min(end, cap);
-			for (let n = start; n <= padTo; n++) {
-				if (have.has(n)) continue;
-				out.push({
-					id: `__placeholder__${n}`,
-					number: n,
-					relative_number: null,
-					season_number: null,
-					canonical_title: null,
-					synopsis: null,
-					airdate: null,
-					length: null,
-					thumbnail: null
-				});
-			}
-			for (const tag of extraEpisodes) {
-				const n = parseFloat(tag);
-				if (!Number.isFinite(n) || !extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
-				out.push({
-					id: `__placeholder__${n}`,
-					number: n,
-					relative_number: null,
-					season_number: null,
-					canonical_title: null,
-					synopsis: null,
-					airdate: null,
-					length: null,
-					thumbnail: null
-				});
-			}
-		}
-		// The rows read elsewhere in the list are put in their place too.
-		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
-		return out;
-	});
+	const episodes: KitsuEpisode[] | null = $derived.by(() =>
+		rawWindowed === null
+			? null
+			: stripRows(rawWindowed, {
+					read: kitsuPageCache,
+					page: episodesPage,
+					pageSize: UI_PAGE_SIZE,
+					cap: stripCap,
+					extras: extraEpisodes
+				})
+	);
+
 	// Navigation ceiling: the playable cap clamped to the aired count,
 	// so the next arrow and auto-play-next can't walk into a greyed
 	// tile. Unknown airing passes the cap through untouched. The cap is
@@ -2724,7 +2686,7 @@
 	// Only while that question is out: an answer that fails leaves the
 	// row to the episode's own card. Only the joins are held: a hole the
 	// last answer drew shows as playable meanwhile, as before the joins
-	// were held, and the steps read the answer on screen.
+	// were held, and the steps read the answer on screen
 	// ($lib/play/joins-hold).
 	const joinsHold = new JoinsHold<NonNullable<typeof offered>>();
 	const stripOffered = $derived(
@@ -2818,8 +2780,9 @@
 		// effect re-runs once `episodes` updates; if same page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
-		// Only an answer still out can move the episode's card.
-		jumpAim = availabilitySettled ? null : { episode: n, page: target };
+		// Only an answer still out can move the episode's card
+		// ($lib/availability/jump-aim `jumpAimOf`).
+		jumpAim = jumpAimOf(n, target, availabilitySettled);
 		gotoPage(target);
 		jumpInput = '';
 	}

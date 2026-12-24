@@ -113,7 +113,8 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
-	import { pageOf, rowsMissed, wholeNumbers } from '$lib/detail/listed-rows';
+	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
+	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
 	import { BeyondReads } from '$lib/detail/beyond-reads';
 	import {
@@ -136,7 +137,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
-	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
+	import { followAim, jumpAimOf, type JumpAim } from '$lib/availability/jump-aim';
 	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -162,7 +163,7 @@
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow, openPicker } from '$lib/detail/change-show';
 	import { playHeldOf, pressPlay } from '$lib/detail/play-press';
-	import { PageVisits, pageTurn } from '$lib/detail/page-turn';
+	import { PageVisits, pageTurn, turnMeasure } from '$lib/detail/page-turn';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { beginVisit, readUntil, visitSeries, type Visit } from '$lib/navigation/visit';
@@ -201,7 +202,7 @@
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAsk } from '$lib/availability/steps';
-	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
+	import { parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { leftPartWay as keptPartWay, markStarted, movePosition } from '$lib/play/watch-position';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
@@ -856,33 +857,18 @@
 	 *  Kitsu stops at 1106, the provider has 1161) plus the announced
 	 *  unaired tail, and non-integer extras ("1061.5" recaps) splice
 	 *  in — `String(number)` round-trips those to the provider fine. */
-	const episodes: KitsuEpisode[] | null = $derived.by(() => {
-		if (rawWindowed === null) return null;
-		const out = [
-			...rawWindowed,
-			...rowsMissed(kitsuPageCache, rawWindowed, episodesPage, UI_PAGE_SIZE)
-		];
-		const cap = stripCap;
-		if (cap !== null) {
-			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
-			const end = episodesPage * UI_PAGE_SIZE;
-			const have = new Set(out.map((ep) => ep.number ?? ep.relative_number ?? -1));
-			const padTo = Math.min(end, cap);
-			for (let n = start; n <= padTo; n++) {
-				if (have.has(n)) continue;
-				out.push(placeholderEpisode(n));
-			}
-			for (const tag of extraEpisodes) {
-				const n = parseFloat(tag);
-				if (!Number.isFinite(n)) continue;
-				if (!extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
-				out.push(placeholderEpisode(n));
-			}
-		}
-		// The rows read elsewhere in the list are put in their place too.
-		out.sort((a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0));
-		return out;
-	});
+	const episodes: KitsuEpisode[] | null = $derived.by(() =>
+		rawWindowed === null
+			? null
+			: stripRows(rawWindowed, {
+					read: kitsuPageCache,
+					page: episodesPage,
+					pageSize: UI_PAGE_SIZE,
+					cap: stripCap,
+					extras: extraEpisodes
+				})
+	);
+
 	// What the pager reads: the pages of Kitsu's list read so far, how far
 	// the grid draws without them (stripCap, not the action cap, so it
 	// reaches the greyed unaired pages), and how far the show is out while
@@ -1030,24 +1016,6 @@
 		void fetchEpisodesPage(episodesPage);
 	}
 
-	/** Synthetic episode record used to fill the gap between Kitsu's
-	 *  catalogued range and the provider's playable count. The renderer's
-	 *  null-title / null-thumbnail branches already handle missing
-	 *  metadata — this just gives the each block a keyed id. */
-	function placeholderEpisode(n: number): KitsuEpisode {
-		return {
-			id: `__placeholder__${n}`,
-			number: n,
-			relative_number: null,
-			season_number: null,
-			canonical_title: null,
-			synopsis: null,
-			airdate: null,
-			length: null,
-			thumbnail: null
-		};
-	}
-
 	// Warm the cache for ±1 UI pages so prev/next feels instant. Quietly
 	// swallows failures — the user-driven path surfaces errors itself.
 	function prefetchAdjacent(uiPage: number): Promise<unknown> {
@@ -1119,11 +1087,13 @@
 		// `episodes` array lands; if we're already on the right page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
-		// Only an answer still out can move the episode's tile.
-		jumpAim = availabilitySettled ? null : { episode: n, page: target };
+		// Only an answer still out can move the episode's tile
+		// ($lib/availability/jump-aim `jumpAimOf`).
+		jumpAim = jumpAimOf(n, target, availabilitySettled);
 		jumpAimKey = rowKey;
-		// While a page loads, the one asked for is what the grid lands on.
-		gotoPage(target, episodesLoading ? 'asked' : 'drawn');
+		// While a page loads, the one asked for is what the grid lands on
+		// ($lib/detail/page-turn `turnMeasure`).
+		gotoPage(target, turnMeasure(episodesLoading));
 		jumpInput = '';
 	}
 

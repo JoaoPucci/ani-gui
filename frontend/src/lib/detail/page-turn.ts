@@ -15,6 +15,12 @@ export interface TurnFrom {
 	asked: () => number;
 }
 
+/** What a jump's turn is measured against: while a page loads, the one
+ *  the address asks for is what the grid lands on. */
+export function turnMeasure(loading: boolean): TurnFrom['against'] {
+	return loading ? 'asked' : 'drawn';
+}
+
 /** A turn to page `p` (at least 1): the page, and the address's query
  *  with its other parameters kept in order and `page` replaced; null
  *  when the grid is on that page already. */
@@ -26,6 +32,9 @@ export function pageTurn(
 	const next = Math.max(1, p);
 	const on = from.against === 'asked' ? from.asked() : from.drawn;
 	if (next === on) return null;
+	// Built by hand, keeping the order the address had; the component
+	// this came from could not hold a mutable URLSearchParams
+	// (svelte/prefer-svelte-reactivity).
 	const parts: string[] = [];
 	for (const [k, v] of params) {
 		if (k === 'page') continue;

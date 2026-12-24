@@ -20,7 +20,7 @@
 	import { allOffReason, namesNothingYet } from '$lib/download/count-wait';
 	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
 	import { folderFill } from '$lib/download/folder-fill';
-	import { rangeSeed } from '$lib/download/range-seed';
+	import { rangeSeed, seedLook } from '$lib/download/range-seed';
 	import {
 		inputsInvalid,
 		rangeError as rangeErrorFor,
@@ -178,11 +178,13 @@
 		},
 		// The whole listed range, for an ask that could not be answered.
 		opening: knownRange,
+		// What each state draws ($lib/download/range-seed `seedLook`).
 		state: (s) => {
+			const look = seedLook(s);
 			rangeTyped = false;
-			rangeAsking = s === 'asking';
-			rangeUnchecked = s === 'unchecked';
-			if (s === 'asking') {
+			rangeAsking = look.asking;
+			rangeUnchecked = look.unchecked;
+			if (look.clears) {
 				startEp = null;
 				endEp = null;
 			}
