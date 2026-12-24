@@ -44,12 +44,22 @@ export const refusals = new Map<
 >();
 
 /** The bearer a refusal's own renewal issued, per provider, under the
- *  account generation it was issued in. A refusal of that bearer is not
- *  renewed again: a tracker that refuses what it has just issued would
- *  keep the page's re-read and the renewal going round, so the sign-in
- *  ends instead. A bearer from anywhere else — a proactive renewal, a
- *  new sign-in — is never recorded here. */
-export const renewedOnRefusal = new Map<Provider, { generation: number; bearer: string }>();
+ *  account generation it was issued in and when. A refusal of that
+ *  bearer within `REFUSAL_LOOP_WINDOW_MS` is not renewed again: a
+ *  tracker that refuses what it has just issued would keep the page's
+ *  re-read and the renewal going round, so the sign-in ends instead.
+ *  Later, a refusal is the bearer lapsing and is renewed as usual. A
+ *  bearer from anywhere else — a proactive renewal, a new sign-in — is
+ *  never recorded here. */
+export const renewedOnRefusal = new Map<
+	Provider,
+	{ generation: number; bearer: string; issuedAtMs: number }
+>();
+
+/** How long after a renewal on refusal a refusal of the bearer it issued
+ *  counts as the tracker refusing what it has just issued. The loop it
+ *  guards goes round in seconds. */
+export const REFUSAL_LOOP_WINDOW_MS = 60_000;
 
 /** Test-only: forget every renewal, refusal and recorded bearer. */
 export function resetRenewalsInFlight(): void {

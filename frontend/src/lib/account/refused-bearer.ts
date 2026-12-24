@@ -8,7 +8,7 @@ import { accountStore } from './store.svelte';
 import { persistAccount, refreshTokens } from './api';
 import { handleRefusedBearer, refusalApplies } from './read-refusal';
 import { beginOwnWrite } from './own-writes';
-import { refusals, renewals, renewedOnRefusal } from './renewals-in-flight';
+import { REFUSAL_LOOP_WINDOW_MS, refusals, renewals, renewedOnRefusal } from './renewals-in-flight';
 
 /**
  * A tracker refused a call's bearer: renew the sign-in if it can be,
@@ -19,9 +19,9 @@ import { refusals, renewals, renewedOnRefusal } from './renewals-in-flight';
  * changes nothing.
  */
 export function bearerRefusedFor(provider: Provider, refusedBearer: string): Promise<void> {
-	// A bearer the sign-in no longer holds is an older call's: an account
-	// never goes back to a bearer it left, so the refusal changes nothing,
-	// and it must not take the place of one being handled.
+	// A refusal of a bearer the account does not hold now is an older
+	// call's: it changes nothing, and it must not take the place of one
+	// being handled.
 	const state = accountStore.byProvider[provider];
 	if (state.kind !== 'connected' || state.account.access_token !== refusedBearer) {
 		return Promise.resolve();
@@ -39,7 +39,12 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 		// The generation now: a renewal awaited above has moved it.
 		const issued = renewedOnRefusal.get(provider);
 		const current = accountStore.accountGeneration[provider];
-		if (issued && issued.generation === current && issued.bearer === refusedBearer) {
+		if (
+			issued &&
+			issued.generation === current &&
+			issued.bearer === refusedBearer &&
+			Date.now() - issued.issuedAtMs < REFUSAL_LOOP_WINDOW_MS
+		) {
 			return refusedAgain(provider, refusedBearer);
 		}
 		const renewedTo = await handleRefusedBearer(
@@ -62,7 +67,8 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 		if (renewedTo !== null) {
 			renewedOnRefusal.set(provider, {
 				generation: accountStore.accountGeneration[provider],
-				bearer: renewedTo
+				bearer: renewedTo,
+				issuedAtMs: Date.now()
 			});
 		}
 	})().finally(() => {
