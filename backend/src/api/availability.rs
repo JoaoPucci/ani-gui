@@ -152,3 +152,7 @@ mod warm_sources_tests;
 #[cfg(test)]
 #[path = "availability_joined_test.rs"]
 mod joined_tests;
+
+#[cfg(test)]
+#[path = "availability_agree_test.rs"]
+mod agree_tests;

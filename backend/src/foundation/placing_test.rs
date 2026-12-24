@@ -1,5 +1,6 @@
 //! Where a show is asked for by number, as a card's check and the
 //! batch read of a list of shows read it: the number and the filing,
+//! with Kitsu's count, status, kind and year where its entry is kept,
 //! and nothing a card does not need.
 
 use super::*;
@@ -259,4 +260,54 @@ async fn a_cards_check_reads_where_its_show_sits_in_the_background() {
         classes.iter().all(|c| *c == Class::Background),
         "{classes:?}"
     );
+}
+
+/// Kitsu's entry for `kitsu_id`, kept under `key` with `episodes`
+/// episodes and `status`.
+fn entry_row(state: &AppState, key: &str, episodes: u32, status: &str) {
+    let body = json!({
+        "id": "1", "episode_count": episodes, "status": status,
+        "subtype": "movie", "start_date": "2012-05-16"
+    });
+    crate::cache::meta_cache_put(&state.cache_pool, key, &body.to_string(), 3600)
+        .expect("seed the entry");
+}
+
+#[tokio::test]
+async fn kitsus_kept_entry_gives_the_kept_show_its_facts() {
+    let kitsu = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    let page = crate::commands::kitsu::anime_detail_key("1");
+    let own = format!("{}1", crate::cache::families::FOUNDATION_ENTRY);
+    // The catalogue's own copy, with no page row.
+    entry_row(&s, &own, 1, "finished");
+    let placed = kept(&s, &ask("1")).await;
+    assert_eq!(placed.query.episode_count, Some(1));
+    assert_eq!(placed.query.status.as_deref(), Some("finished"));
+    assert_eq!(placed.query.subtype.as_deref(), Some("movie"));
+    assert_eq!(placed.query.year, Some(2012));
+    // The page's row comes first.
+    entry_row(&s, &page, 12, "current");
+    let placed = kept(&s, &ask("1")).await;
+    assert_eq!(placed.query.episode_count, Some(12));
+    assert_eq!(placed.query.status.as_deref(), Some("current"));
+    assert_eq!(requests(&kitsu).await, 0);
+}
+
+#[tokio::test]
+async fn a_card_read_past_nothing_kept_still_takes_the_kept_entrys_facts() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    entry_row(
+        &s,
+        &crate::commands::kitsu::anime_detail_key("1"),
+        1,
+        "finished",
+    );
+    // Kitsu maps nothing it answers, so the number is not read.
+    let show = for_card(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(show.query.episode_count, Some(1));
+    assert_eq!(show.query.status.as_deref(), Some("finished"));
 }

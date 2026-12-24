@@ -143,6 +143,10 @@ pub async fn offer(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Sh
 /// is not kept, a source asked by number has not answered, so the show
 /// is not listed as unplayable on the word of the others alone; a show
 /// kept as having no number is one such a source cannot address.
+/// The show's count and status are Kitsu's entry's as it is kept; where
+/// either is missing, a yes is listed only when it would be one with
+/// the missing one read as one episode, or as finished, too
+/// ([`kept_verdict`]).
 pub async fn kept_verdicts(
     state: &Arc<AppState>,
     on: SourcesOn,
@@ -221,9 +225,43 @@ async fn kept_count(
 /// have kept, with no site asked, a yes from a source left with
 /// nothing to play by what plays found missing read as a no, as a
 /// card's check reads it ([`crate::offer::noted::told`]).
+///
+/// A show placed with no count or no status (Kitsu's entry not kept,
+/// or kept without them) lacks what a card's check is handed by the
+/// page, and the rules a verdict is read under read both. A yes is
+/// kept as the verdict only when the show, with what is missing read as
+/// those rules bite hardest on it (one episode, finished), would be a
+/// yes too; otherwise nothing kept says which it is, and the card's
+/// check is left to say.
 async fn kept_verdict(
     pool: &crate::cache::SqlitePool,
     show: &Show,
+    audio: Audio,
+    seated: &[Seated],
+) -> Verdict {
+    let query = &show.query;
+    let verdict = kept_verdict_as(pool, query, audio, seated).await;
+    if verdict != Verdict::Yes || (query.status.is_some() && query.episode_count.is_some()) {
+        return verdict;
+    }
+    let strictest = crate::sources::ShowQuery {
+        episode_count: query.episode_count.or(Some(1)),
+        status: query
+            .status
+            .clone()
+            .or_else(|| Some("finished".to_string())),
+        ..query.clone()
+    };
+    match kept_verdict_as(pool, &strictest, audio, seated).await {
+        Verdict::Yes => Verdict::Yes,
+        Verdict::No | Verdict::NotKnown => Verdict::NotKnown,
+    }
+}
+
+/// [`kept_verdict`] of the show `query`, read as it was placed.
+async fn kept_verdict_as(
+    pool: &crate::cache::SqlitePool,
+    query: &crate::sources::ShowQuery,
     audio: Audio,
     seated: &[Seated],
 ) -> Verdict {
@@ -235,16 +273,12 @@ async fn kept_verdict(
     let mut denied = super::card::Denied::default();
     for seat in seated
         .iter()
-        .filter(|seat| seat.source.descriptor().addressing.addresses(&show.query))
+        .filter(|seat| seat.source.descriptor().addressing.addresses(query))
     {
-        let answer = seat.source.carries(&cx, &show.query, audio).await;
+        let answer = seat.source.carries(&cx, query, audio).await;
         let one = Said::of(&answer, seat.standing == Standing::Usable);
-        let one = crate::offer::noted::told(pool, seat, &show.query, audio, one).await;
-        said.push(
-            denied
-                .told(pool, &cx, seat, (&show.query, audio), one)
-                .await,
-        );
+        let one = crate::offer::noted::told(pool, seat, query, audio, one).await;
+        said.push(denied.told(pool, &cx, seat, (query, audio), one).await);
     }
     card::verdict(&said)
 }

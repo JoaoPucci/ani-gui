@@ -36,6 +36,34 @@ fn page_row_exists(state: &AppState, kitsu_id: &str) -> bool {
     matches!(meta_cache_get(&state.cache_pool, &page), Ok(Some(_)))
 }
 
+/// What a kept entry of Kitsu's says of a show, as far as it says it.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default)]
+pub(super) struct Kept {
+    /// Kitsu's count of its episodes.
+    pub(super) episode_count: Option<u32>,
+    /// When it began airing.
+    pub(super) start_date: Option<String>,
+    /// Kitsu's status: `finished`, `current`, ...
+    pub(super) status: Option<String>,
+    /// Kitsu's kind: `TV`, `movie`, ...
+    pub(super) subtype: Option<String>,
+}
+
+/// Kitsu's entry for `kitsu_id` as the app has kept it, asking nobody:
+/// the page's row when there is one, else the catalogue's own copy.
+/// Each fact is read on its own, as the notes' hold reads the status
+/// ([`crate::sources::notes::holds_kept`]).
+pub(super) fn kept(state: &AppState, kitsu_id: &str) -> Option<Kept> {
+    let page = crate::commands::kitsu::anime_detail_key(kitsu_id);
+    [page, key(kitsu_id)].iter().find_map(|row| {
+        meta_cache_get(&state.cache_pool, row)
+            .ok()
+            .flatten()
+            .and_then(|body| serde_json::from_str(&body).ok())
+    })
+}
+
 /// Kitsu's entry for `kitsu_id`: the page's row when there is one,
 /// else the catalogue's own copy, else Kitsu's answer, which is then
 /// kept as that copy unless the read kept it as the page's row.

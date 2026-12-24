@@ -1,13 +1,21 @@
 //! Where a show is asked for by number, read for a card on a list of
-//! shows: its MyAnimeList number and its filing on that entry, and
-//! nothing else.
+//! shows: its MyAnimeList number and its filing on that entry, with
+//! Kitsu's count, status, kind and year as its entry is kept.
 //!
 //! A card's check asks a source by number about the show's first
 //! episode, which needs only the number and the filing. So it reads
 //! none of what [`super::show`] reads for a play or a show's page:
-//! no episodes, no ceiling, and Kitsu's entry only where the filing
-//! is not kept yet, since the filing is the one thing the entry is
-//! read for.
+//! no episodes, no ceiling, and asks Kitsu for its entry only where
+//! the filing is not kept yet, since the filing is the one thing the
+//! entry is asked for. The rules a verdict is read under read the
+//! count and the status, though: a show of one episode only the
+//! listing source claims ([`crate::offer::embeds`]), and a finished
+//! show's episodes a play found missing ([`crate::offer::noted`]). So
+//! both readings take them from Kitsu's entry where it is kept. A card's
+//! check falls back on what the page handed it for a fact the entry
+//! does not give, or where no entry is kept; the batch has nothing
+//! handed to it
+//! ([`crate::offer::answer::kept_verdicts`] says what it does then).
 //!
 //! [`kept`] asks nobody: the number and the filing as the app has
 //! kept them, which is what the batch read of a list of shows reads.
@@ -27,8 +35,10 @@ use super::witness::Witness;
 use super::{entry, filing, Ask, Show};
 
 /// Where the show `ask` names is asked for by number, as the app
-/// has kept it. Asks nobody. A number or a filing not kept is
-/// [`Filing::Unread`].
+/// has kept it, with Kitsu's count, status, kind and year as its kept
+/// entry gives them ([`entry::kept`]). Asks nobody. A number or a
+/// filing not kept is [`Filing::Unread`], and a fact of an entry not
+/// kept is not known.
 #[must_use]
 pub fn kept(state: &AppState, _on: SourcesOn, ask: &Ask<'_>) -> Show {
     let pool = &state.cache_pool;
@@ -40,7 +50,20 @@ pub fn kept(state: &AppState, _on: SourcesOn, ask: &Ask<'_>) -> Show {
         Number::None => (None, Filing::NoEntry),
         Number::Unread => (None, Filing::Unread),
     };
-    placed(ask, mal_id, filing)
+    with_kept_facts(state, ask.kitsu_id, placed(ask, mal_id, filing))
+}
+
+/// `show`, with Kitsu's count, status, kind and year as its entry for
+/// `kitsu_id` is kept ([`entry::kept`]); as it was when none is kept.
+fn with_kept_facts(state: &AppState, kitsu_id: &str, mut show: Show) -> Show {
+    if let Some(entry) = entry::kept(state, kitsu_id) {
+        let query = &mut show.query;
+        query.episode_count = entry.episode_count;
+        query.year = entry.start_date.as_deref().and_then(super::began::year);
+        query.status = entry.status;
+        query.subtype = entry.subtype;
+    }
+    show
 }
 
 /// The show `ask` names, on MyAnimeList entry `mal_id` filed as
@@ -59,8 +82,10 @@ fn placed(ask: &Ask<'_>, mal_id: Option<u32>, filing: Filing) -> Show {
 
 /// Where the show `ask` names is asked for by number, read for a
 /// card's check: what is kept, and what is not asked for, with the
-/// witnesses `witnesses` for a shared entry's total. Inside
-/// [`super::BUDGET`]; a read past it is [`Show::unread`].
+/// witnesses `witnesses` for a shared entry's total, and Kitsu's count,
+/// status, kind and year as [`kept`] reads them. Inside
+/// [`super::BUDGET`]; a read past it is [`Show::unread`] with those
+/// facts.
 pub async fn for_card(
     state: &Arc<AppState>,
     on: SourcesOn,
@@ -107,7 +132,7 @@ pub(crate) async fn for_card_asking(
             filing::filing(&reading, on, &ours, mal).await,
         )
     };
-    tokio::time::timeout(super::BUDGET, read)
+    let show = tokio::time::timeout(super::BUDGET, read)
         .await
         .unwrap_or_else(|_| {
             tracing::debug!(
@@ -115,5 +140,6 @@ pub(crate) async fn for_card_asking(
                 "card read past its budget; left unread"
             );
             Show::unread(ask)
-        })
+        });
+    with_kept_facts(state, ask.kitsu_id, show)
 }

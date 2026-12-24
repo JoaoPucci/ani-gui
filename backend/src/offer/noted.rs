@@ -14,7 +14,9 @@
 //! again, and the next play asks the sites afresh. Only a show known
 //! to have finished is held so ([`notes::holds_for`]): an episode of
 //! one still airing, or whose status is not known, is offered whatever
-//! was noted.
+//! was noted. The batch, where it has no status for the show, lists
+//! such a yes only when it would also be one for a finished show
+//! ([`crate::offer::answer::kept_verdicts`]).
 
 use crate::cache::SqlitePool;
 use crate::offer::card::Said;
