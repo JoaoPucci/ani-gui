@@ -30,13 +30,20 @@ pub(crate) fn refuses_bearer(body: &[u8]) -> bool {
         #[serde(default)]
         errors: Vec<Error>,
     }
+    // Each error's message as whatever JSON it is: one that is `null`,
+    // a number or missing must not fail the parse and hide the refusal
+    // beside it.
     #[derive(Deserialize)]
     struct Error {
         #[serde(default)]
-        message: String,
+        message: serde_json::Value,
     }
-    serde_json::from_slice::<Answer>(body)
-        .is_ok_and(|answer| answer.errors.iter().any(|e| e.message == INVALID_TOKEN))
+    serde_json::from_slice::<Answer>(body).is_ok_and(|answer| {
+        answer
+            .errors
+            .iter()
+            .any(|e| e.message.as_str() == Some(INVALID_TOKEN))
+    })
 }
 
 #[cfg(test)]
