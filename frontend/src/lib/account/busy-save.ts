@@ -107,7 +107,13 @@ export function saveWhenTrackerAllows<T>(
 	const notice = writeNotice(key);
 	return saveWhenAllowed(run, {
 		notify: (seconds, refusedBy) => notice.busy(() => noticeBusy(provider, seconds, refusedBy)),
-		dropped: dropped && { notify: () => notice.retrying(dropped.retrying) },
+		// A write newer ones took over says nothing more: it ends superseded
+		// at the end of its wait.
+		dropped: dropped && {
+			notify: () => {
+				if (held.left().length > 0) notice.retrying(dropped.retrying);
+			}
+		},
 		// Ended early only on what cannot come back: newer writes took every
 		// field, or the tracker is disconnected or another user's. A sign-in
 		// or an account change under way may end on the same user; the

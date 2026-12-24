@@ -42,8 +42,9 @@ export interface WriteNotice {
 	/** Put up the busy notice `put` pushes. */
 	busy(put: () => string): void;
 	/** Say the write is being tried again, in `text`: put up at the first
-	 *  drop, and quiet at the rest — and for the rest of the write once
-	 *  the user has closed it, a busy notice in between or not. */
+	 *  drop, and again at a later one after another notice took its
+	 *  place, and quiet otherwise — and, once the user has closed it, for
+	 *  the rest of the write (a busy wait still shows its own notice). */
 	retrying(text: string): void;
 	/** Say, in `text`, that the write could not be saved: in its notice
 	 *  that it was being tried again, where that stands and is still the
@@ -61,8 +62,11 @@ export function writeNotice(key: string): WriteNotice {
 	let closed = false;
 	const isMine = () => mine !== null && notices.get(key) === mine;
 	const putUp = (put: () => string, isRetrying: boolean) => {
-		// The user closed the retrying notice: the write keeps quiet.
-		if (retrying && mine !== null && !toastStore.has(mine)) closed = true;
+		// The user closed the retrying notice: the write keeps quiet. A
+		// notice another write took down is no longer the show's; one the
+		// user closed still is.
+		if (retrying && mine !== null && notices.get(key) === mine && !toastStore.has(mine))
+			closed = true;
 		takeDownNotice(key);
 		mine = put();
 		retrying = isRetrying;
@@ -71,7 +75,7 @@ export function writeNotice(key: string): WriteNotice {
 	return {
 		busy: (put) => putUp(put, false),
 		retrying: (text) => {
-			if (retrying) return;
+			if (retrying && isMine()) return;
 			if (!closed) {
 				putUp(() => noticeRetrying(text), true);
 				return;
