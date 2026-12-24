@@ -2,7 +2,8 @@
  * The look a jump takes in Kitsu's list for an episode past the ones the
  * page knows of, before it turns or is refused: the pages of the list the
  * episode's own grid page reads, then what $lib/detail/beyond-page adds,
- * within its limit. The jump box's limits then go by what was read.
+ * within its limit. The jump box's limits then go by what was read
+ * (`jumpMax`), as does the total the strip names (`namedTotal`).
  */
 
 import { pageBeyond } from './beyond-page';

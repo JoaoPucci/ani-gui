@@ -3,7 +3,8 @@
  * null when the range is valid and a message for the inline error row
  * when it is not; the modal also disables Confirm while it is non-null.
  * Only Range mode is checked — This and All build their episode arg
- * from constants.
+ * from constants. `inputsInvalid` says which of the two inputs the
+ * modal marks wrong.
  *
  * `rangeMax` is the highest episode the range may reach: the show's
  * known episode count, or the modal's fallback cap when the count is

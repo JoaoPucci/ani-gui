@@ -16,7 +16,8 @@
  * ($lib/play/step-press). Either is held back
  * while an episode switch is on its way, as the switch takes one at a
  * time, and for as long as the switch would refuse the episode it goes
- * to ({@link switchRefuses}).
+ * to ({@link switchRefuses}). What the switch does with an episode it
+ * does not refuse is {@link switchGate}'s.
  */
 
 import { deadEnd, type EpisodeStanding } from './reload-offer';

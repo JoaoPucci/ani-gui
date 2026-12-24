@@ -150,7 +150,7 @@
 	import { guessedId, recordableId, withGuess, withRow } from '$lib/play/play-origin';
 	import { openCardLink as runOpenCardLink } from '$lib/history/open-card-link';
 	import { pressPill as pressPillFlow } from '$lib/history/pill-press';
-	import { resumeFailed } from '$lib/history/resume-failure';
+	import { resumeFailed, type ResumedCard, type ResumeFailure } from '$lib/history/resume-failure';
 	import { settleOnThrow } from '$lib/settle-on-throw';
 	import { loadRail, refreshRail } from '$lib/account/watch-later-rail';
 	import { sortByWatchedAt } from '$lib/history/sort';
@@ -709,23 +709,11 @@
 	let settingsRead = $state(false);
 	let resumeBusy = $state<string | null>(null);
 	let resumeProgress = $state<string | null>(null);
-	let resumeFailure = $state<{
-		title: string;
-		/** `null` for a notice whose headline says it all. */
-		message: string | null;
-		/** The show is one video: the no-dub notice names no episode. */
-		single?: boolean;
-		/** A guessed card's failure: its row, guess and episode, for the
-		 *  overlay's "Pick the right show". */
-		guess?: { row: string; matchId: string; title: string; episode: number };
-		/** An episode with no dub, with the video sources on: the card
-		 *  it was, played again with subtitles by the overlay's button
-		 *  ($lib/play/no-dub). */
-		noDub?: { entry: HistoryEntry; match: KitsuAnimeRef };
-	} | null>(null);
+	// What the overlay shows ($lib/history/resume-failure).
+	let resumeFailure = $state<ResumeFailure | null>(null);
 	// The card a Continue click is for, so a failure that offers the
 	// subtitles plays the same card again.
-	let lastResume: { entry: HistoryEntry; match: KitsuAnimeRef } | null = null;
+	let lastResume: ResumedCard | null = null;
 	/** A Continue card's click, as `startResume` plays it. */
 	function resumeCard(entry: HistoryEntry, match: KitsuAnimeRef, mode?: 'sub') {
 		lastResume = { entry, match };

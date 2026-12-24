@@ -82,9 +82,10 @@ export interface SlipNow {
 export class CaughtWatch {
 	#said = '';
 
-	/** Watches `session`'s check through `read` while `watching` (the
-	 *  video sources on, a dub play the check may check, no switch under
-	 *  way): the returned stop ends the wait. A catch sets the slip
+	/** Watches `session`'s check through `read` when `watching`, read once
+	 *  as it is asked (the video sources on, a dub play the check may
+	 *  check, no switch under way): the returned stop ends the wait, which
+	 *  the page calls once any of those changes. A catch sets the slip
 	 *  ({@link slipOnCaught}) from the page as it stands then (`now`).
 	 *  Nothing is watched for no session, or one the slip was opened
 	 *  for. */

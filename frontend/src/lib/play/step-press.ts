@@ -2,7 +2,8 @@
  * Whether the answer to where the player's Previous and Next go is
  * out. A press then waits for it; whether a press is taken at all is
  * the step rule's ($lib/play/step-enabled), which reads this as its
- * `unanswered` fact beside a question that failed.
+ * `unanswered` fact beside a question that failed. And the press itself
+ * (`pressStep`): what a press of Previous or Next does once taken.
  */
 
 /** Whether the answer to the player's question about the steps from the

@@ -84,9 +84,9 @@ export interface StartChoice {
 
 /** The download Start download starts from `args`: the episodes and
  *  folder picked, in the audio downloaded. One in the other audio than
- *  that of `args` (only This episode can be, in `thisAudio`) says so,
- *  for the downloads panel, and names the captions remembered for that
- *  audio in place of those of `args`. */
+ *  that of `args` (only This episode can be: the dialog downloads it in
+ *  `thisAudio`) says so, for the downloads panel, and names the captions
+ *  remembered for `thisAudio` in place of those of `args`. */
 export function startedDownload(
 	args: DownloadArgs,
 	choice: StartChoice
