@@ -13,7 +13,7 @@
 import type { KitsuAnimeRef, PlayArgs, PlayFinished, VersionKind } from '$lib/api';
 import { playArgsFor } from './owned-play';
 import type { sessionShow } from './session-show';
-import type { ShowName } from '$lib/account/show-name';
+import { showNameOf, type ShowName } from '$lib/account/show-name';
 
 export interface FinishedFile {
 	/** The play's request, as its start recorded it. */
@@ -33,8 +33,8 @@ export interface FinishedFile {
 	seriesTotal: number | null;
 	seriesFinished: boolean;
 	/** The show as the notice of a tracker write whose connection
-	 *  dropped will name it. Not set yet. */
-	show?: ShowName;
+	 *  dropped names it. */
+	show: ShowName;
 }
 
 export interface FinishedFileDeps {
@@ -44,7 +44,7 @@ export interface FinishedFileDeps {
 		episode: number,
 		seriesTotal: number | null,
 		seriesFinished: boolean,
-		show?: ShowName
+		show: ShowName
 	) => Promise<void>;
 	/** Forgets where `episode` of `showId` was left. Omitted, nothing is
 	 *  forgotten. */
@@ -86,7 +86,7 @@ export async function finishFile(
 	);
 	if (marked !== null && file.mirror) {
 		await asked(() =>
-			deps.syncTrackers(file.showId, marked, file.seriesTotal, file.seriesFinished)
+			deps.syncTrackers(file.showId, marked, file.seriesTotal, file.seriesFinished, file.show)
 		).catch(() => {});
 	}
 	return marked;
@@ -168,6 +168,7 @@ export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 		covers: file.covers,
 		mirror: file.as.mirrors && !file.unverified && (!file.fromGuess || file.guessSettled),
 		seriesTotal: file.show.episode_count ?? null,
-		seriesFinished: file.show.status === 'finished'
+		seriesFinished: file.show.status === 'finished',
+		show: showNameOf(file.show, title)
 	};
 }

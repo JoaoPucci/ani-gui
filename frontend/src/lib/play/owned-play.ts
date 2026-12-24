@@ -29,7 +29,7 @@ import {
 	type VersionKind
 } from '$lib/api';
 import { guessBinds, recordableId } from './play-origin';
-import type { ShowName } from '$lib/account/show-name';
+import { showNameOf, type ShowName } from '$lib/account/show-name';
 
 /** A play's claim on the show and the route visit it was started for. */
 export interface PlayOwner {
@@ -185,7 +185,7 @@ export function recordPlayed(
 			episode: number,
 			seriesTotal: number | null,
 			seriesFinished: boolean,
-			show?: ShowName
+			show: ShowName
 		) => Promise<void>;
 	}
 ): Promise<void> {
@@ -196,7 +196,8 @@ export function recordPlayed(
 				input.showId,
 				input.episode,
 				input.show?.episode_count ?? null,
-				input.show?.status === 'finished'
+				input.show?.status === 'finished',
+				showNameOf(input.show, input.args.title)
 			)
 		);
 	}

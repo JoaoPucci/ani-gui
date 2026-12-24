@@ -183,14 +183,14 @@ export interface StartResumeDeps {
 		line_kept?: boolean;
 	}>;
 	markWatched: (args: ResumePlayArgs) => Promise<void>;
-	/** Writes `episode` of the show to the trackers; `show` will name it
-	 *  in the notice of a write whose connection dropped. */
+	/** Writes `episode` of the show to the trackers; `show` names it in
+	 *  the notice of a write whose connection dropped. */
 	syncTrackers: (
 		kitsuId: string,
 		episode: number,
 		seriesTotal: number | null,
 		seriesFinished: boolean,
-		show?: ShowName
+		show: ShowName
 	) => Promise<void>;
 	navigateToSession: (
 		kitsuId: string,

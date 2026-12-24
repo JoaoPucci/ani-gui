@@ -1715,7 +1715,9 @@
 		// Completion is decided against the FULL finite series total
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
-		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
+		// The show's name goes with it, for the notice of a save whose
+		// connection dropped: passed through whole, so no argument is lost.
+		syncTrackers: syncWatchedToTrackers,
 		// Whether the player of the show opened on the session the click
 		// resolved: a navigation a later one overtook settles elsewhere,
 		// one whose route failed shows the error page, and one whose play

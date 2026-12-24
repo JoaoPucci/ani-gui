@@ -1,6 +1,10 @@
 // The show a progress save is for, as the notice about that save names
 // it (`drop-copy.ts`): its title, and whether it is one video, named
-// without an episode.
+// without an episode. Handed down from the surface that played it, which
+// has the show's record at hand, so a notice that changes a minute later
+// names the show even once the viewer has moved on.
+
+import { singleOf } from '$lib/detail/play-label';
 
 /** The show a progress save is for, as its notice names it. */
 export interface ShowName {
@@ -11,8 +15,9 @@ export interface ShowName {
 	single: boolean;
 }
 
-/** The name of `show`, or of the play's `title`. Not written yet: the
- *  play's title, as a series. */
+/** The name of `show` as Kitsu describes it, or of the play's `title`
+ *  when the show's record is not at hand or has no title (a series,
+ *  then, when there is no record to say otherwise). */
 export function showNameOf(
 	show: {
 		canonical_title?: string | null;
@@ -22,6 +27,5 @@ export function showNameOf(
 	} | null,
 	title: string
 ): ShowName {
-	void show;
-	return { title, single: false };
+	return { title: show?.canonical_title || title, single: singleOf(show) };
 }

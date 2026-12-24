@@ -6,6 +6,7 @@
 
 import { markedEpisode } from '$lib/play/marked-episode';
 import { guessBinds } from '$lib/play/play-origin';
+import { showNameOf } from '$lib/account/show-name';
 import type { ResumePlayArgs, StartResumeDeps } from './start-resume';
 
 /** Records `played`, the episode the session plays, for the click that
@@ -41,6 +42,14 @@ export function recordResumePlay(
 	// does an episode the session could not verify: a row past Kitsu's
 	// count that may be an extra the provider appended.
 	if (binds && !session.episode_unverified) {
-		void deps.syncTrackers(args.match.id, played, series.total, series.finished).catch(() => {});
+		void deps
+			.syncTrackers(
+				args.match.id,
+				played,
+				series.total,
+				series.finished,
+				showNameOf(args.match, args.title)
+			)
+			.catch(() => {});
 	}
 }
