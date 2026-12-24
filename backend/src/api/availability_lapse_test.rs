@@ -131,3 +131,63 @@ async fn a_lapse_that_changes_nothing_asks_for_nothing() {
 
 /// How long an answer a hole closed holds.
 const HOLE_RECHECK: u32 = crate::offer::steps_joined::HOLE_RECHECK_SECS;
+
+/// The steps route's answers from the extra 1.5 beside the file of 1
+/// and 2, back from 3, and Continue after 1.5.
+async fn into_the_file_answers(state: &Arc<AppState>) -> Value {
+    let body = json!({ "asks": [
+        { "cap": 3, "extras": ["1.5"], "playing": 1.5, "kitsu_id": "1", "mode": "sub" },
+        { "cap": 3, "extras": ["1.5"], "playing": 3, "kitsu_id": "1", "mode": "sub" },
+        { "cap": 3, "extras": ["1.5"], "last_watched": 1.5, "kitsu_id": "1", "mode": "sub" }
+    ]})
+    .to_string();
+    answered(&test_router(Arc::clone(state)), STEPS, &body).await["steps"].clone()
+}
+
+/// Every note row kept, read for `secs` more seconds.
+fn notes_for(state: &AppState, secs: u64) {
+    let prefix = crate::cache::families::SOURCE_NOTE;
+    for (key, body) in
+        crate::cache::meta_cache_entries_prefix(&state.cache_pool, prefix).expect("the notes")
+    {
+        crate::cache::meta_cache_put(&state.cache_pool, &key, &body, secs).expect("a row");
+    }
+}
+
+/// What the steps read of a source's notes lapses too. A note that it
+/// has nothing at 2 answers for an hour from when it was noted: while
+/// it does, the source that found its file at 1 holding 1 alone holds
+/// nothing at 2, and Next from 1.5 goes past the file; once it lapses,
+/// it goes to 2. And a length measured at 2 near Kitsu's is read only
+/// while its row is: Next from 1.5 goes to 2 on it, and past the file
+/// once the row lapses. Each answer says to ask again then.
+#[tokio::test]
+async fn an_answer_resting_on_a_lapsing_note_is_asked_again_when_it_lapses() {
+    let kitsu = kitsu().await;
+    let other = ORDER[1];
+    let scope = ShowScope::new(other, "1", Audio::Sub);
+    let noted = seated(&kitsu, true);
+    kept_entry_for(&noted, "finished", 3_600);
+    joins::note_alone(&noted.cache_pool, &scope, 1);
+    let hour = crate::sources::notes::NOT_THERE_SECS;
+    crate::sources::notes::note_not_there_at(
+        &noted.cache_pool,
+        &scope,
+        "m1",
+        2,
+        crate::sources::facts::now() - (hour - 10),
+    );
+    let past = into_the_file_answers(&noted).await;
+    assert_eq!(past[0]["around"]["next"]["episode"].as_f64(), Some(3.0));
+    let lapse = recheck(&past[0]);
+    assert!(lapse.is_some_and(|secs| (1..=10).contains(&secs)), "{past}");
+
+    let measured = seated(&kitsu, true);
+    kitsu_lengths_at_hand(&measured);
+    measured_two(&measured, other, Audio::Sub, 24.0 * 60.0);
+    notes_for(&measured, 30);
+    let onto = into_the_file_answers(&measured).await;
+    assert_eq!(onto[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
+    let lapse = recheck(&onto[0]);
+    assert!(lapse.is_some_and(|secs| (1..=30).contains(&secs)), "{onto}");
+}
