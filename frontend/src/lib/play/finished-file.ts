@@ -13,6 +13,7 @@
 import type { KitsuAnimeRef, PlayArgs, PlayFinished, VersionKind } from '$lib/api';
 import { playArgsFor } from './owned-play';
 import type { sessionShow } from './session-show';
+import type { ShowName } from '$lib/account/show-name';
 
 export interface FinishedFile {
 	/** The play's request, as its start recorded it. */
@@ -31,6 +32,9 @@ export interface FinishedFile {
 	 *  completion is judged against. */
 	seriesTotal: number | null;
 	seriesFinished: boolean;
+	/** The show as the notice of a tracker write whose connection
+	 *  dropped will name it. Not set yet. */
+	show?: ShowName;
 }
 
 export interface FinishedFileDeps {
@@ -39,7 +43,8 @@ export interface FinishedFileDeps {
 		kitsuId: string,
 		episode: number,
 		seriesTotal: number | null,
-		seriesFinished: boolean
+		seriesFinished: boolean,
+		show?: ShowName
 	) => Promise<void>;
 	/** Forgets where `episode` of `showId` was left. Omitted, nothing is
 	 *  forgotten. */

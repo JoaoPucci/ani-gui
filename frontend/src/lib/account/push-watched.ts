@@ -13,6 +13,7 @@ import { reportProgressNotSaved, saveWhenTrackerAllows } from './busy-save';
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
 import { trackerCallFailed } from './tracker-failure';
+import type { ShowName } from './show-name';
 
 export interface PushWatchedDeps {
 	/** Providers currently connected (from the account store). */
@@ -145,8 +146,12 @@ export async function syncWatchedToTrackers(
 	kitsuId: string,
 	episode: number,
 	seriesTotal: number | null = null,
-	seriesFinished: boolean = false
+	seriesFinished: boolean = false,
+	/** The show, for the notice of a write whose connection dropped. Not
+	 *  read yet. */
+	show?: ShowName
 ): Promise<void> {
+	void show;
 	const connected = accountStore.connected;
 	// The account each tracker is listed under, read before any await.
 	const listed = listAccounts(connected);

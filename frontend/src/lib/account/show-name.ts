@@ -10,3 +10,18 @@ export interface ShowName {
 	 *  episode (`isSingleVideo`) — named without an episode. */
 	single: boolean;
 }
+
+/** The name of `show`, or of the play's `title`. Not written yet: the
+ *  play's title, as a series. */
+export function showNameOf(
+	show: {
+		canonical_title?: string | null;
+		subtype?: string | null;
+		episode_count?: number | null;
+		status?: string | null;
+	} | null,
+	title: string
+): ShowName {
+	void show;
+	return { title, single: false };
+}

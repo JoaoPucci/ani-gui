@@ -29,6 +29,7 @@ import {
 	type VersionKind
 } from '$lib/api';
 import { guessBinds, recordableId } from './play-origin';
+import type { ShowName } from '$lib/account/show-name';
 
 /** A play's claim on the show and the route visit it was started for. */
 export interface PlayOwner {
@@ -183,7 +184,8 @@ export function recordPlayed(
 			kitsuId: string,
 			episode: number,
 			seriesTotal: number | null,
-			seriesFinished: boolean
+			seriesFinished: boolean,
+			show?: ShowName
 		) => Promise<void>;
 	}
 ): Promise<void> {

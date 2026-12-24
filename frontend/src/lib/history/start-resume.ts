@@ -44,6 +44,7 @@ import {
 } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { ShowName } from '$lib/account/show-name';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
@@ -182,11 +183,14 @@ export interface StartResumeDeps {
 		line_kept?: boolean;
 	}>;
 	markWatched: (args: ResumePlayArgs) => Promise<void>;
+	/** Writes `episode` of the show to the trackers; `show` will name it
+	 *  in the notice of a write whose connection dropped. */
 	syncTrackers: (
 		kitsuId: string,
 		episode: number,
 		seriesTotal: number | null,
-		seriesFinished: boolean
+		seriesFinished: boolean,
+		show?: ShowName
 	) => Promise<void>;
 	navigateToSession: (
 		kitsuId: string,
