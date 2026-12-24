@@ -31,6 +31,15 @@ export class SupersededError extends Error {
 	}
 }
 
+/** A write whose connection dropped on every try for the whole retry
+ *  window: not saved, and its notice already says so — nothing else
+ *  should. `cause` is the last try's failure, for the log. */
+export class UnreachedError extends Error {
+	constructor(cause: unknown) {
+		super('the tracker could not be reached', { cause });
+	}
+}
+
 /**
  * The seconds a refused write is asked to wait, or `null` when `error`
  * is not a rate limit. A 429 whose body carries no usable
@@ -79,6 +88,9 @@ export interface SaveWaitDeps {
 	maxAttempts?: number;
 	/** Whether the write is still the one to send, asked after each wait. */
 	stillWanted?: () => boolean;
+	/** Try a write whose connection dropped again, waiting each gap of
+	 *  `gaps` in turn, and say so before each wait. Not read yet. */
+	dropped?: { notify: () => void; gaps?: readonly number[] };
 }
 
 /**
