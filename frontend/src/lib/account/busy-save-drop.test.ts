@@ -433,6 +433,49 @@ describe('a dropped write whose notice another write took down', () => {
 		expect(rows()).toEqual([]);
 	});
 
+	it("stays closed when the viewer closed it before another write took the show's place", async () => {
+		// The viewer closes the progress save's notice; an older save still
+		// holding the show's status is then held back by AniList, and its
+		// busy notice takes the show's place. The progress save's next drop
+		// keeps quiet: the viewer closed its notice, whatever came after.
+		let holdOlder: (e: unknown) => void = () => {};
+		const older = vi
+			.fn<() => Promise<string>>()
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (holdOlder = reject)))
+			.mockResolvedValue('older saved');
+		const olderDone = saveWhenTrackerAllows('anilist', '542', older, ['status', 'progress']);
+		await vi.advanceTimersByTimeAsync(0);
+		const newer = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'542',
+			newer,
+			['progress'],
+			undefined,
+			words(7)
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 7' }]);
+		toastStore.dismiss(toastStore.items[0].id);
+		holdOlder(busy(1));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows().map((r) => r.kind)).toEqual(['info']);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await olderDone).toBe('older saved');
+		expect(rows()).toEqual([]);
+		// The progress save's second try drops: nothing comes back.
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 - 1000);
+		expect(newer).toHaveBeenCalledTimes(2);
+		expect(rows()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await pending).toBe('saved');
+		expect(rows()).toEqual([]);
+	});
+
 	it('does not put it back for a write a newer one took over while its try was on its way', async () => {
 		// Episode 5's second try is out when episode 6 starts, which takes
 		// the notice down. The try then drops: episode 5's save is over,
