@@ -21,7 +21,7 @@ import { accountStore } from './store.svelte';
 import { freshBearer } from './refresh-flow';
 import { persistAccount, refreshTokens } from './api';
 import { bearerFor } from './state-helpers';
-import { handleRefusedBearer } from './read-refusal';
+import { handleRefusedBearer, refusalApplies } from './read-refusal';
 import { beginOwnWrite } from './own-writes';
 
 /**
@@ -87,6 +87,12 @@ export function freshBearerFor(provider: Provider): Promise<string | null> {
  * which would end the sign-in the first renewed. Refusals of one bearer
  * under one account generation share one handling.
  */
+/** The bearer each provider's last refusal left the account holding,
+ *  when it changed it. A refusal of that bearer is not renewed again:
+ *  a tracker that refuses what it has just issued would keep the page's
+ *  re-read and the renewal going round, so the sign-in ends instead. */
+const renewedOnRefusal: Partial<Record<Provider, string>> = {};
+
 const refusalsInFlight: Partial<
 	Record<Provider, { generation: number; bearer: string; promise: Promise<void> }>
 > = {};
@@ -108,6 +114,7 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 	const renewing = inFlight[provider];
 	const promise = (async () => {
 		if (renewing && renewing.generation === generation) await renewing.promise.catch(() => null);
+		if (renewedOnRefusal[provider] === refusedBearer) return refusedAgain(provider, refusedBearer);
 		await handleRefusedBearer(
 			{
 				state: (prov) => accountStore.byProvider[prov],
@@ -123,11 +130,24 @@ export function bearerRefusedFor(provider: Provider, refusedBearer: string): Pro
 			provider,
 			refusedBearer
 		);
+		const after = accountStore.byProvider[provider];
+		if (after.kind === 'connected' && after.account.access_token !== refusedBearer) {
+			renewedOnRefusal[provider] = after.account.access_token;
+		}
 	})().finally(() => {
 		if (refusalsInFlight[provider]?.promise === promise) delete refusalsInFlight[provider];
 	});
 	refusalsInFlight[provider] = { generation, bearer: refusedBearer, promise };
 	return promise;
+}
+
+/** The bearer a refusal renewed the sign-in to, refused in turn: the
+ *  sign-in ends, as one whose renewal was refused does. */
+function refusedAgain(provider: Provider, refusedBearer: string): void {
+	const state = accountStore.byProvider[provider];
+	if (!refusalApplies(state, accountStore.accountChanging[provider], refusedBearer)) return;
+	accountStore.setExpired(provider, state.account);
+	accountStore.noteRenewalFailed(provider, 'rejected');
 }
 
 /** Test-only: clear the in-flight refresh map between cases. */
@@ -137,5 +157,8 @@ export function __resetInFlightRefreshes(): void {
 	}
 	for (const key of Object.keys(refusalsInFlight) as Provider[]) {
 		delete refusalsInFlight[key];
+	}
+	for (const key of Object.keys(renewedOnRefusal) as Provider[]) {
+		delete renewedOnRefusal[key];
 	}
 }
