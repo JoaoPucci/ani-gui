@@ -6,11 +6,14 @@
 //! is counted as no change, so the answer has to say it.
 //!
 //! A [`Reading`] reads each row once, with the moment its lifetime
-//! ends, and notes that moment for each row it is asked for, and the
-//! moments its reader hands it ([`Reading::rests_on`]). A later reading
-//! of the same rows ([`Reading::later`]) reads them as they will be
-//! then: a row past its lifetime is not there, as
-//! [`super::meta_cache_get`] would answer then. Nothing is written, and
+//! ends. It notes that moment for each row asked for by its key
+//! ([`Reading::get`]); of the rows under a prefix
+//! ([`Reading::under`]), its reader hands it the ends of the ones it
+//! takes, and any other moment what it read changes at
+//! ([`Reading::rests_on`]). A later reading of the same rows
+//! ([`Reading::later`]) reads them as they will be then: a row past its
+//! lifetime is not there, as [`super::meta_cache_get`] would answer
+//! then for a row written before it. Nothing is written, and
 //! a row written after the first read is not seen: what is asked is
 //! what lapsing alone does to an answer. [`first_change`] then finds the
 //! first of those moments at which the answer is not the same.

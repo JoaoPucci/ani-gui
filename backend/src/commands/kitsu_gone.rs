@@ -54,8 +54,9 @@ fn gone_key(id: &str) -> String {
 /// goes with the mark, in the same step: a row beside the mark would
 /// answer the next read as Kitsu serving the id. So does the
 /// catalogue's own copy of the entry ([`crate::foundation`]), which a
-/// card's check and the batch would otherwise go on reading the
-/// removed show's status and count from. A cache that cannot delete
+/// card's check, the batch and the catalogue read a play and a page's
+/// check take would otherwise go on reading the removed show's status
+/// and count from. A cache that cannot delete
 /// the rows or store the mark leaves the id standing, the state before
 /// the mark existed.
 ///
