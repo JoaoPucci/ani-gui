@@ -6,9 +6,9 @@
 import type { EntryView, ListEntry, ListStatus, Provider } from './types';
 import { getEntry, removeEntry, setEntry } from './entry-api';
 import { forgetCachedUnder } from './forget-cached';
-import { failureResult, outcomeFlags, tallyFanout, type FanoutResult } from './set-entry-outcome';
-import { ALL_FIELDS, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
-import { sendRemoval, sendSave } from './set-entry-send';
+import { failedWith, outcomeFlags, tallyFanout, type FanoutResult } from './set-entry-outcome';
+import { ALL_FIELDS, type HeldWrite, type WriteField } from './save-when-allowed';
+import { bearerNow, sendRemoval, sendSave } from './set-entry-send';
 import { accountStore } from './store.svelte';
 import { freshBearerFor } from './fresh-bearer';
 import { invalidateWatchLater } from './watch-later-refresh';
@@ -106,30 +106,6 @@ export interface SetOutcome {
  *  set it, the progress always. */
 export function savedFields(save: EditorSave): readonly WriteField[] {
 	return save.statusChanged ? ALL_FIELDS : ['progress'];
-}
-
-/** The bearer `provider`'s account holds as an attempt starts: a held
- *  write waits long enough for the token to be refreshed meanwhile.
- *  The one the write started with when none is to be had. */
-async function bearerNow(
-	deps: { bearerFor: (provider: Provider) => string | null | Promise<string | null> },
-	provider: Provider,
-	started: string
-): Promise<string> {
-	return (await deps.bearerFor(provider)) ?? started;
-}
-
-/** The result a thrown save or removal stands for, handed on to
- *  `noteFailure` unless a newer write replaced it. */
-function failedWith(
-	deps: Pick<SetEntryDeps, 'noteFailure'>,
-	provider: Provider,
-	error: unknown,
-	bearer: string
-): FanoutResult {
-	const superseded = error instanceof SupersededError;
-	if (!superseded) deps.noteFailure?.(provider, error, bearer);
-	return failureResult(error, superseded);
 }
 
 /**

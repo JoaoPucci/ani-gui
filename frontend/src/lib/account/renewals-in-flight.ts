@@ -1,0 +1,59 @@
+// The renewals and refusals of each provider's sign-in under way now,
+// shared by the bearer's reader (`fresh-bearer.ts`) and the handling of
+// a refused bearer (`refused-bearer.ts`), so neither starts an exchange
+// of a refresh token the other is already exchanging.
+
+import type { Provider } from './types';
+
+/**
+ * Per-provider in-flight refresh promise (`freshBearerFor`). When two call sites hit the
+ * same near-expiry connected provider at once, both would otherwise
+ * reach `freshBearer` with the same snapshot and start independent
+ * refresh-token exchanges; with rotating refresh tokens that races two
+ * rotations to disk while only one survives in memory. Sharing the promise
+ * means concurrent callers get the same rotated account from a single exchange.
+ * Cleared once it settles so a later call (e.g. after the token drifts back
+ * toward expiry) starts a fresh one.
+ *
+ * The entry is tagged with the `accountGeneration` captured when it
+ * started. A caller only reuses it while that generation still matches:
+ * if the user disconnected / reconnected the provider mid-flight the
+ * generation has advanced, the pending refresh belongs to the old
+ * account (and will resolve `superseded`), and reusing it would fall
+ * back to the previous session's bearer for the new connection — i.e.
+ * the prior user's token. A generation-changed
+ * caller starts its own refresh instead.
+ */
+export const renewals = new Map<
+	Provider,
+	{ generation: number; promise: Promise<string | null> }
+>();
+
+/**
+ * Per-provider in-flight handling of a refused bearer. Several calls can
+ * meet the same refused bearer before its renewal lands — a refused
+ * write and the re-read it announces — and each renewal exchanges the
+ * same refresh token: a tracker that rotates them refuses the second,
+ * which would end the sign-in the first renewed. Refusals of one bearer
+ * under one account generation share one handling, and a reader asking
+ * for the bearer meanwhile waits for it (`freshBearerFor`).
+ */
+export const refusals = new Map<
+	Provider,
+	{ generation: number; bearer: string; promise: Promise<void> }
+>();
+
+/** The bearer a refusal's own renewal issued, per provider, under the
+ *  account generation it was issued in. A refusal of that bearer is not
+ *  renewed again: a tracker that refuses what it has just issued would
+ *  keep the page's re-read and the renewal going round, so the sign-in
+ *  ends instead. A bearer from anywhere else — a proactive renewal, a
+ *  new sign-in — is never recorded here. */
+export const renewedOnRefusal = new Map<Provider, { generation: number; bearer: string }>();
+
+/** Test-only: forget every renewal, refusal and recorded bearer. */
+export function resetRenewalsInFlight(): void {
+	renewals.clear();
+	refusals.clear();
+	renewedOnRefusal.clear();
+}
