@@ -52,3 +52,28 @@ proptest! {
 fn an_answer_with_data_and_no_errors_is_no_refusal() {
     assert!(!refuses_bearer(br#"{"data":{"Media":{"episodes":13}}}"#));
 }
+
+/// An error beside the refusal whose message is not a string — `null`,
+/// a number, an object, or missing — hides nothing.
+fn odd_error() -> impl Strategy<Value = serde_json::Value> {
+    prop_oneof![
+        Just(serde_json::json!({ "message": null, "status": 400 })),
+        any::<i64>().prop_map(|n| serde_json::json!({ "message": n })),
+        Just(serde_json::json!({ "message": { "text": "x" } })),
+        Just(serde_json::json!({ "status": 400 })),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn the_refusal_is_found_beside_errors_whose_message_is_no_string(
+        before in proptest::collection::vec(odd_error(), 0..3),
+        after in proptest::collection::vec(odd_error(), 1..3),
+    ) {
+        let mut errors = before;
+        errors.push(serde_json::json!({ "message": "Invalid token", "status": 400 }));
+        errors.extend(after);
+        let body = serde_json::to_vec(&serde_json::json!({ "data": null, "errors": errors })).unwrap();
+        prop_assert!(refuses_bearer(&body));
+    }
+}
