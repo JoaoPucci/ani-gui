@@ -353,6 +353,18 @@ describe('bearerRefusedFor', () => {
 			expect(store.byProvider.mal.kind).toBe('expired');
 		});
 
+		it('ends the sign-in when refused at once', async () => {
+			await refusedAgainAfter(0);
+			expect(refreshTokens).toHaveBeenCalledTimes(1);
+			expect(store.byProvider.mal.kind).toBe('expired');
+		});
+
+		it('renews when the clock stepped back by a millisecond', async () => {
+			await refusedAgainAfter(-1);
+			expect(refreshTokens).toHaveBeenCalledTimes(2);
+			expect(store.byProvider.mal.kind).toBe('connected');
+		});
+
 		it('renews at five minutes', async () => {
 			await refusedAgainAfter(300_000);
 			expect(refreshTokens).toHaveBeenCalledTimes(2);
