@@ -6,8 +6,12 @@
 // seconds until it may go (`retry_after_secs`), sending nothing. A write
 // the user made — a list-editor save or removal, a watched episode's
 // progress — is not dropped on that answer: it waits the advertised
-// time, says so, and goes again, a bounded number of times. The last
-// refusal, or any other failure, is the caller's to report.
+// time, says so, and goes again, a bounded number of times. A write
+// whose connection dropped before the tracker answered — a network that
+// went away for a moment — is tried again too, when the caller asks for
+// it (`SaveWaitDeps.dropped`): it says so and tries five more times
+// with gaps adding up to a minute (`connection-drop.ts`). The last refusal, the last
+// drop, or any other failure, is the caller's to report.
 
 /** Attempts a refused write gets in all, the first included. */
 export const MAX_SAVE_ATTEMPTS = 4;
@@ -19,6 +23,7 @@ export const DEFAULT_WAIT_S = 60;
 export const MAX_WAIT_S = 120;
 
 import type { Provider } from './types';
+import { DROP_RETRY_GAPS_S, isConnectionDrop } from './connection-drop';
 
 export { ALL_FIELDS, keepFields, keepWrite, type HeldWrite, type WriteField } from './write-fields';
 export { waitWhileWanted } from './wait-while-wanted';
@@ -89,30 +94,61 @@ export interface SaveWaitDeps {
 	/** Whether the write is still the one to send, asked after each wait. */
 	stillWanted?: () => boolean;
 	/** Try a write whose connection dropped again, waiting each gap of
-	 *  `gaps` in turn, and say so before each wait. Not read yet. */
+	 *  `gaps` ({@link DROP_RETRY_GAPS_S} when omitted) in turn, and say
+	 *  so before each wait. Omitted, a dropped write fails as it came. */
 	dropped?: { notify: () => void; gaps?: readonly number[] };
+}
+
+/** The tries a write has had: the rate-limit refusals and the dropped
+ *  connections so far. */
+interface Tries {
+	busy: number;
+	drops: number;
+}
+
+/** How long a write that failed with `error` waits before it goes
+ *  again, once the user has been told why; `null` when it goes no more.
+ *  A rate limit waits what it advertised, up to the attempt cap; a
+ *  dropped connection the next gap of its schedule, while one is left. */
+function holdFor(error: unknown, tries: Tries, max: number, deps: SaveWaitDeps): number | null {
+	const secs = busyWaitSecs(error);
+	if (secs !== null) {
+		tries.busy += 1;
+		if (tries.busy >= max) return null;
+		deps.notify(secs, refuserOf(error));
+		return secs * 1000;
+	}
+	if (!deps.dropped || !isConnectionDrop(error)) return null;
+	const gap = (deps.dropped.gaps ?? DROP_RETRY_GAPS_S)[tries.drops];
+	if (gap === undefined) return null;
+	tries.drops += 1;
+	deps.dropped.notify();
+	return gap * 1000;
 }
 
 /**
  * Run `attempt`, and while it is refused as a rate limit, notify, wait
- * the advertised time and run it again — up to the attempt cap. Returns
- * the first answer that lands; rethrows the last refusal, or the first
- * failure that is not a rate limit, as it came. A write `stillWanted`
- * disowns after a wait ends in {@link SupersededError}, unsent.
+ * the advertised time and run it again — up to the attempt cap; and,
+ * when `deps.dropped` asks for it, while its connection drops, say so,
+ * wait the schedule's next gap and run it again — until the schedule
+ * is spent. The two count apart. Returns the first answer that lands;
+ * rethrows the last refusal, the last drop, or the first failure that
+ * is neither, as it came. A write `stillWanted` disowns after a wait
+ * ends in {@link SupersededError}, unsent.
  */
 export async function saveWhenAllowed<T>(
 	attempt: () => Promise<T>,
 	deps: SaveWaitDeps
 ): Promise<T> {
 	const max = deps.maxAttempts ?? MAX_SAVE_ATTEMPTS;
-	for (let tried = 1; ; tried += 1) {
+	const tries: Tries = { busy: 0, drops: 0 };
+	for (;;) {
 		try {
 			return await attempt();
 		} catch (e) {
-			const secs = busyWaitSecs(e);
-			if (secs === null || tried >= max) throw e;
-			deps.notify(secs, refuserOf(e));
-			await deps.wait(secs * 1000);
+			const ms = holdFor(e, tries, max, deps);
+			if (ms === null) throw e;
+			await deps.wait(ms);
 			if (deps.stillWanted && !deps.stillWanted()) throw new SupersededError();
 		}
 	}
