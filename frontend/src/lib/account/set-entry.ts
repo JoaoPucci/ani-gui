@@ -15,6 +15,7 @@ import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
 import { saveWhenTrackerAllows } from './busy-save';
 import { listAccounts } from './held-account';
+import { trackerCallFailed } from './tracker-failure';
 
 /**
  * A deliberate edit from the detail-page editor. `status` is the value shown
@@ -118,6 +119,19 @@ async function bearerNow(
 	return (await deps.bearerFor(provider)) ?? started;
 }
 
+/** The result a thrown save or removal stands for, handed on to
+ *  `noteFailure` unless a newer write replaced it. */
+function failedWith(
+	deps: Pick<SetEntryDeps, 'noteFailure'>,
+	provider: Provider,
+	error: unknown,
+	bearer: string
+): FanoutResult {
+	const superseded = error instanceof SupersededError;
+	if (!superseded) deps.noteFailure?.(provider, error, bearer);
+	return failureResult(error, superseded);
+}
+
 /**
  * Write the editor's save to every connected tracker, deciding per
  * provider off that provider's live entry: send `status` only where the
@@ -139,24 +153,28 @@ export async function setEntryAcrossTrackers(
 		deps.connected.map(async (provider): Promise<FanoutResult> => {
 			const bearer = await deps.bearerFor(provider);
 			if (!bearer) return 'failed'; // connected but unreachable — can't confirm written
+			// The bearer the save last went with: a refusal is about it.
+			let sent = bearer;
 			try {
 				const res = await runWrite(
 					provider,
 					kitsuId,
-					async (held) =>
-						sendSave(
+					async (held) => {
+						sent = await bearerNow(deps, provider, bearer);
+						return sendSave(
 							deps,
-							{ provider, bearer: await bearerNow(deps, provider, bearer), kitsuId, held },
+							{ provider, bearer: sent, kitsuId, held },
 							save,
 							savedFields(save)
-						),
+						);
+					},
 					savedFields(save)
 				);
 				return res !== null ? 'ok' : 'neither'; // null = unmappable → neither
 			} catch (e) {
 				// A 429 is still a failure (nothing was written), but flagged so the
 				// editor can say "rate-limited" rather than a generic error.
-				return failureResult(e, e instanceof SupersededError);
+				return failedWith(deps, provider, e, sent);
 			}
 		})
 	);
@@ -199,17 +217,15 @@ export async function removeEntryAcrossTrackers(
 		deps.connected.map(async (provider): Promise<FanoutResult> => {
 			const bearer = await deps.bearerFor(provider);
 			if (!bearer) return 'failed'; // connected but unreachable — can't confirm clean
+			// The bearer the removal last went with: a refusal is about it.
+			let sent = bearer;
 			try {
-				return await runWrite(provider, kitsuId, async (held) =>
-					sendRemoval(deps, {
-						provider,
-						bearer: await bearerNow(deps, provider, bearer),
-						kitsuId,
-						held
-					})
-				);
+				return await runWrite(provider, kitsuId, async (held) => {
+					sent = await bearerNow(deps, provider, bearer);
+					return sendRemoval(deps, { provider, bearer: sent, kitsuId, held });
+				});
 			} catch (e) {
-				return failureResult(e, e instanceof SupersededError);
+				return failedWith(deps, provider, e, sent);
 			}
 		})
 	);
@@ -233,6 +249,8 @@ export async function syncSetEntry(kitsuId: string, save: EditorSave): Promise<S
 			bearerFor: (provider) => freshBearerFor(provider),
 			getEntry,
 			setEntry,
+			noteFailure: (provider, error, bearer) =>
+				void trackerCallFailed(provider, 'list save', error, bearer),
 			runWrite: (provider, id, attempt, fields) =>
 				recordEnd(
 					ends,
@@ -264,6 +282,8 @@ export async function syncRemoveEntry(kitsuId: string): Promise<RemoveOutcome> {
 			removeEntry,
 			// Under the user the removal was made for, read before any await.
 			forgetCached: forgetCachedUnder(listed),
+			noteFailure: (provider, error, bearer) =>
+				void trackerCallFailed(provider, 'list removal', error, bearer),
 			runWrite: (provider, id, attempt, fields) =>
 				recordEnd(
 					ends,

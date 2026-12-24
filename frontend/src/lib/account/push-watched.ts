@@ -12,6 +12,7 @@ import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-chan
 import { reportProgressNotSaved, saveWhenTrackerAllows } from './busy-save';
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
+import { trackerCallFailed } from './tracker-failure';
 
 export interface PushWatchedDeps {
 	/** Providers currently connected (from the account store). */
@@ -104,6 +105,8 @@ export async function pushWatchedToTrackers(
 		deps.connected.map(async (provider) => {
 			const bearer = await deps.bearerFor(provider);
 			if (!bearer) return;
+			// The bearer the write last went with: a refusal is about it.
+			let sent = bearer;
 			try {
 				await runWrite(
 					provider,
@@ -112,6 +115,7 @@ export async function pushWatchedToTrackers(
 						// The bearer the account holds now: a held write waits
 						// long enough for its token to be refreshed meanwhile.
 						const now = (await deps.bearerFor(provider)) ?? bearer;
+						sent = now;
 						// Only what no newer write of the show has covered, and
 						// never a completion without its episode (`keepWrite`).
 						const rest = keepWrite(body, fields, held.left());
@@ -125,7 +129,7 @@ export async function pushWatchedToTrackers(
 				// reject the caller; it is reported to the user instead —
 				// unless a newer write of the show replaced it while it
 				// waited, which is no failure.
-				if (!(e instanceof SupersededError)) deps.reportFailure?.(provider, e, bearer);
+				if (!(e instanceof SupersededError)) deps.reportFailure?.(provider, e, sent);
 			}
 		})
 	);
@@ -166,7 +170,12 @@ export async function syncWatchedToTrackers(
 					provider,
 					saveWhenTrackerAllows(provider, id, attempt, fields, listed[provider])
 				),
-			reportFailure: reportProgressNotSaved
+			// The toast for the viewer; the log line, and a refused bearer
+			// handed to the sign-in, for everything after.
+			reportFailure: (provider, error, bearer) => {
+				reportProgressNotSaved(provider);
+				void trackerCallFailed(provider, 'progress write', error, bearer);
+			}
 		},
 		kitsuId,
 		episode,

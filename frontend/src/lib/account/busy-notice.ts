@@ -6,7 +6,6 @@
 
 import type { Provider } from './types';
 import { startCountdown } from './busy-countdown';
-import { failureNote } from './failure-note';
 import { toastStore } from '$lib/toasts/store.svelte';
 import { m } from '$lib/paraglide/messages';
 
@@ -73,10 +72,8 @@ export function noticeBusy(
 	return id;
 }
 
-/** The error toast for a progress write that could not be saved, and
- *  the log line saying why (`failure-note.ts`). */
-export function reportProgressNotSaved(provider: Provider, error?: unknown): void {
-	console.warn(failureNote(provider, error));
+/** The error toast for a progress write that could not be saved. */
+export function reportProgressNotSaved(provider: Provider): void {
 	toastStore.push({
 		kind: 'error',
 		message: m.account_progress_save_failed({ provider: providerName(provider) })

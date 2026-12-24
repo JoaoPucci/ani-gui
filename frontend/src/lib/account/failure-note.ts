@@ -39,5 +39,5 @@ export function failureNote(
 	error: unknown,
 	call: TrackerCall = 'progress write'
 ): string {
-	return `account: the ${call} to ${provider} could not be saved: ${whatFailed(error)}`;
+	return `account: ${call} on ${provider} failed: ${whatFailed(error)}`;
 }
