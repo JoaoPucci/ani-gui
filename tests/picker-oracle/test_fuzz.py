@@ -62,7 +62,8 @@ class Fuzz(unittest.TestCase):
         # punctuation, and joins with no space
         text = "\n".join(t for c in fuzz.fuzz(19, 3000) for t in c["titles"] + [r[1] for r in c["rows"]])
         for piece in ["ショー", "Café", "ＳＨＯＷ", "２", "II", "Second", "Season", "Part", "Cour", "Stage",
-                      "Half", "Final Season", "第", "(", "［", "（", "【", "Uncensored", "!", "☆", "・"]:
+                      "Half", "Final Season", "第", "(", "［", "（", "【", "Uncensored", "!", "☆", "・",
+                      "号", "話", "章", "百", "十〇", "零"]:
             self.assertIn(piece, text, piece)
         self.assertTrue(any(c["count"] is None for c in fuzz.fuzz(19, 300)))
         self.assertTrue(any(c["entry_year"] is None for c in fuzz.fuzz(19, 300)))

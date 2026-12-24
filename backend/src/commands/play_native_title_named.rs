@@ -17,11 +17,12 @@ pub(crate) fn sole_ordinal(rest: &str) -> Option<u32> {
 }
 
 /// Every ordinal a title names anywhere: each season or part marker,
-/// every small number or numeral in it ("Tokyo Ghoul:re 2", "Mushoku
-/// Tensei II: Isekai Ittara Honki Dasu"), a Japanese 第N, and a number
-/// written before a Japanese counter (the ８ of "怪獣８号"). Read as
-/// evidence of what an entry names, so reading too much only ever
-/// admits more.
+/// its number glued to Japanese after it included, every small number
+/// or numeral in it ("Tokyo Ghoul:re 2", "Mushoku Tensei II: Isekai
+/// Ittara Honki Dasu"), a Japanese 第N, and a number of up to three
+/// digits written before a Japanese counter (the ８ of "怪獣８号").
+/// Read as evidence of what an entry names, so reading too much only
+/// ever admits more.
 pub(crate) fn named_ordinals(title: &str) -> BTreeSet<u32> {
     let words = apart_glued(words(title));
     let mut out: BTreeSet<u32> = words
@@ -35,8 +36,14 @@ pub(crate) fn named_ordinals(title: &str) -> BTreeSet<u32> {
             .filter_map(|w| small_number(w).or_else(|| spelled_ordinal(w))),
     );
     // Japanese writes a number glued to the word beside it, with no
-    // space to make it a word of its own ("…生活２", "86第4部").
+    // space to make it a word of its own ("…生活２", "86第4部"), a
+    // marker's number included ("Part 100第1220部").
     out.extend(words.iter().flat_map(|w| standing_numbers(w)));
+    out.extend(
+        words
+            .windows(2)
+            .filter_map(|w| glued_marker_number(&w[0], &w[1])),
+    );
     let half = with_kanji_numbers(
         &untagged(title)
             .trim_end()
