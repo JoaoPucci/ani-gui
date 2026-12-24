@@ -597,3 +597,40 @@ async fn removing_a_show_from_history_deletes_its_lapsed_mark() {
     let row = crate::cache::meta_cache_row(&s.cache_pool, &mark("1")).expect("the cache");
     assert!(row.is_none(), "{row:?}");
 }
+
+/// Kitsu's verdict deletes the show's rows, then stores its mark. A
+/// filing written between the two, and looked over again before the
+/// mark is there, sees no answer, and one nothing explains names no
+/// part for a reader to judge. The verdict takes the show's filings
+/// again once its mark is stored.
+#[tokio::test]
+async fn a_filing_written_while_kitsus_gone_answer_is_stored_goes_with_it() {
+    let kitsu = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    let sharing = format!("{}m51535", crate::cache::families::FOUNDATION_SHARING);
+    let listed = r#"{"owners":[{"id":"46038","episodes":null,"start":null,"end":null},{"id":"47132","episodes":1,"start":null,"end":null}],"complete":true}"#;
+    kept_page(&s, "46038", 1, &[(1, Some(24), None)]);
+    let filed = filing::key("47132", 51535);
+    let unexplained = serde_json::to_string(&filing::Kept::Unexplained).expect("row");
+    // The verdict's last delete, the pages, lets the read write.
+    let writes = format!(
+        "CREATE TRIGGER writes AFTER DELETE ON meta_cache \
+         WHEN old.key LIKE '{}46038:p%' \
+         BEGIN INSERT OR REPLACE INTO meta_cache(key, body, fetched_at, ttl_seconds) \
+         VALUES ('{sharing}', '{listed}', CAST(strftime('%s','now') AS INTEGER), 86400), \
+         ('{filed}', '{unexplained}', CAST(strftime('%s','now') AS INTEGER), 86400); END;",
+        crate::cache::families::KITSU_EPISODES
+    );
+    s.cache_pool
+        .get()
+        .expect("the cache")
+        .execute_batch(&writes)
+        .expect("the trigger");
+
+    answered_gone(&s, "46038");
+
+    for key in [&sharing, &filed] {
+        let row = crate::cache::meta_cache_row(&s.cache_pool, key).expect("the cache");
+        assert!(row.is_none(), "{key}: {row:?}");
+    }
+}
