@@ -232,3 +232,20 @@ async fn the_batch_says_yes_for_a_show_not_known_to_have_finished_with_nothing_n
     assert_eq!(got.cached.get("7"), Some(&true));
     assert_eq!(got.playable_episode_counts.get("7"), Some(&1));
 }
+
+/// The batch counts a finished show by the count Kitsu's kept entry
+/// gives, as the card's answer does: a last episode noted not there is
+/// left out of how far it plays.
+#[tokio::test]
+async fn the_batch_counts_a_finished_show_without_its_noted_last_episode() {
+    let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
+    let body = r#"{"id":"7","status":"finished","episode_count":12}"#;
+    let key = crate::commands::kitsu::anime_detail_key("7");
+    crate::cache::meta_cache_put(&state.cache_pool, &key, body, 3_600).expect("kept");
+    noted(&state, &listed, 12, now());
+    let got = kept_verdicts_of(&state, on, &batch(), &[seat(&listed)]).await;
+    assert_eq!(got.cached.get("7"), Some(&true));
+    assert_eq!(got.playable_episode_counts.get("7"), Some(&11));
+}

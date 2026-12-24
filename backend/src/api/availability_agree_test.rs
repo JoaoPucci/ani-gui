@@ -215,12 +215,17 @@ async fn paged(app: &axum::Router) -> Option<bool> {
 async fn the_search_card_and_the_show_page_agree_on_the_film() {
     let (_kitsu, state) = viewer().await;
     let app = test_router(Arc::clone(&state));
+    // The batch itself says so: no card is left to its own check.
+    let batch = answered(&app, "/api/availability/batch", BATCH).await;
+    assert_eq!(batch["cached"]["7083"], false, "{batch}");
     assert_eq!(searched(&app).await, Some(false), "the search card");
     assert_eq!(paged(&app).await, Some(false), "the show page");
 }
 
 /// Kitsu's entry for the film is no longer kept, while what the sources
-/// said of it is: its row lasts a week and theirs a month. The batch then
+/// said of it is: the page refreshes the entry and nothing else does,
+/// while a card's check rewrites what the sources said, and hianime's
+/// row and its rows of the film outlast both. The batch then
 /// has no count to read the film by, and keeps no verdict on a yes the
 /// count could overturn; the card's check, handed the count by the page,
 /// says what the show page says.
