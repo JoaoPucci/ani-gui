@@ -1039,9 +1039,9 @@ fn an_entry_without_its_status_or_progress_is_no_answer() {
     assert!(parse_media_entry_response(null_progress.as_bytes()).is_ok());
 }
 
-/// AniList's answer to a bearer it no longer takes — revoked from
-/// anilist.co, or past its year — as it sends it: HTTP 400, not 401,
-/// with `Invalid token` as the error.
+/// AniList's answer to a bearer it does not take, as it sent it to a
+/// made-up bearer: HTTP 400, not 401, with `Invalid token` as the
+/// error.
 const INVALID_TOKEN_400: &str =
     r#"{"data":null,"errors":[{"message":"Invalid token","status":400}]}"#;
 
