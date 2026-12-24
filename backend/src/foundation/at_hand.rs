@@ -15,11 +15,15 @@ use super::page_fact;
 
 /// What the kept pages of Kitsu's episodes for `kitsu_id` say. A
 /// page past its lifetime is not read, and neither is one that does
-/// not parse. A cache that cannot be read holds nothing. Each page
+/// not parse, nor any while Kitsu's answer that the show is gone
+/// stands ([`forget`]: one beside it landed after it). A cache that cannot be read holds nothing. Each page
 /// comes with the count of rows Kitsu served on it where the
 /// catalogue's read recorded one for the page as it is kept
 /// ([`page_fact`]).
 pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
+    if crate::commands::kitsu_gone::is_gone_in(pool, kitsu_id).unwrap_or(true) {
+        return listed(&BTreeMap::new(), usize::from(EPISODES_PAGE_LIMIT));
+    }
     let prefix = pages_prefix(kitsu_id);
     let rows = meta_cache_list_prefix(pool, &prefix).unwrap_or_default();
     let pages: BTreeMap<u32, Page> = rows
@@ -66,7 +70,8 @@ fn page_of(prefix: &str, key: &str, body: &str) -> Option<(u32, Vec<KitsuEpisode
 /// the kept pages of its episodes say it, read as `reading` reads them:
 /// the end of each page that parses is noted in `reading`
 /// ([`crate::cache::as_of`]). `None` when no page at hand lists the
-/// episode, or it carries no length. Kitsu is not asked. A length needs
+/// episode, or it carries no length, and while Kitsu's answer that the
+/// show is gone stands, as [`episodes`] reads none. Kitsu is not asked. A length needs
 /// no count of the rows Kitsu served on a page, which only says where
 /// its list ends, so none is read.
 pub(crate) fn length_minutes_in(
@@ -74,6 +79,10 @@ pub(crate) fn length_minutes_in(
     kitsu_id: &str,
     episode: u32,
 ) -> Option<u32> {
+    let mark = format!("{}{kitsu_id}", crate::commands::kitsu_gone::GONE_PREFIX);
+    if reading.get(&mark).is_some() {
+        return None;
+    }
     let prefix = pages_prefix(kitsu_id);
     let pages: BTreeMap<u32, Page> = reading
         .under(&prefix, |_| true)
