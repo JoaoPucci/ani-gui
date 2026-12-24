@@ -547,6 +547,8 @@ class TheModelReadsTheDocs(unittest.TestCase):
         # nor is any tail of such a run: the 二 of "100十二話" is no 2
         self.assertEqual(oracle.named(["Show 100十二話"]), set())
         self.assertEqual(oracle.kanji_as_digits("show 100十二話"), "show 100十二話")
+        # digits glued after the run join it as well: 第十2期 is no 第10
+        self.assertEqual(oracle.named(["Show 第十2期"]), {2})
 
     def test_a_span_through_the_first_part_reads_as_the_whole(self):
         self.assertEqual(oracle.Reading("Haikyuu!!: To the Top (Part 1+2)").ords, [])
