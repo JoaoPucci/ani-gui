@@ -1,0 +1,198 @@
+//! The search page's cards and the show page say the same of a show:
+//! both go by one verdict. Seeded with the rows a viewer's app kept
+//! for Pokemon Black and White 2: Introduction Movie (Kitsu 7083,
+//! MyAnimeList 14123, one episode), whose show page drew it as one
+//! that cannot be played while its search card stood undimmed.
+//!
+//! What the rows say: both sources asked by number kept that they do
+//! not carry it; the source with a list of its own lists it, and its
+//! rows for the one episode both embed the second of those sources'
+//! page for it by number; each source noted the episode not there, two
+//! days before; and the listing source's kept row says the show is
+//! there. Every row stands at the age it had when the viewer opened the
+//! show page, so the case reads as that day did whenever it runs.
+
+use std::sync::Arc;
+
+use wiremock::MockServer;
+
+use super::by_number_tests::seated_with;
+use super::tests::answered;
+use crate::api::test_router;
+use crate::app::AppState;
+use crate::scraper::table_provider::TableProvider;
+use crate::sources::facts::now;
+
+/// When the viewer opened the show page: the last row's write.
+const OPENED: u64 = 1_798_084_895;
+
+/// The show page's question, as the page asks it.
+const PAGE: &str = r#"{"title":"Pokemon Black and White 2: Introduction Movie","mode":"sub","kitsu_id":"7083","episode_count":1,"subtype":"ONA","year":2012,"status":"finished"}"#;
+
+/// The search page's batch read of its cards.
+const BATCH: &str = r#"{"kitsu_ids":["7083"],"mode":"sub"}"#;
+
+/// The rows, as `(key, body, written, lifetime)`; a `{t:N}` in a body
+/// is the time `N`, moved with the rest.
+const ROWS: &[(&str, &str, u64, u64)] = &[
+    (
+        "kitsu:external-ids:v3:k7083",
+        r#"{"mal":14123,"anilist":14123,"cover":false}"#,
+        1_797_947_335,
+        2_592_000,
+    ),
+    (
+        "anilist:media-ids-recording-mal:v1:14123",
+        "14123",
+        1_797_947_336,
+        2_592_000,
+    ),
+    (
+        "foundation:filing:v1:7083:m14123",
+        r#""Alone""#,
+        1_797_947_336,
+        2_592_000,
+    ),
+    (
+        "source-carried:v1:megaplay:sub:m14123:7083",
+        r#"{"carried":false,"at":{t:1797947336},"lasts":604800}"#,
+        1_797_947_336,
+        604_800,
+    ),
+    (
+        "source-note:v1:megaplay:sub:m14123e1:7083",
+        r#"{"not_there_at":{t:1797947336}}"#,
+        1_797_947_336,
+        2_592_000,
+    ),
+    (
+        "source-carried:v1:zokoanime:sub:m14123:7083",
+        r#"{"carried":false,"at":{t:1797947338},"lasts":604800}"#,
+        1_797_947_338,
+        604_800,
+    ),
+    (
+        "source-note:v1:zokoanime:sub:m14123e1:7083",
+        r#"{"not_there_at":{t:1797947338}}"#,
+        1_797_947_338,
+        2_592_000,
+    ),
+    (
+        "availability:v25:7083:sub",
+        r#"{"available":true,"episode_count":1,"extra_episodes":[],"episode_count_approximate":false,"provider":"hianime"}"#,
+        1_797_947_343,
+        2_592_000,
+    ),
+    (
+        "anilist:media-id-for-mal:v1:14123",
+        "14123",
+        1_797_947_645,
+        2_592_000,
+    ),
+    (
+        "source-memory-rows:v1:hianime:7083|hianime:pokemon-black-and-white-2-introduction-movie-5361|1",
+        r#"{"slot":1,"rows":[{"mode":"sub","name":"HD-1","embed_url":"https://zokoanime.video/stream/mal/14123/1/sub"},{"mode":"sub","name":"ZokoStream","embed_url":"https://zokoanime.video/stream/mal/14123/1/sub?s=backup"}]}"#,
+        1_797_947_660,
+        i64::MAX as u64,
+    ),
+    (
+        "source-memory:v1:hianime:7083",
+        r#"{"copies":[{"label":null,"key":"hianime:pokemon-black-and-white-2-introduction-movie-5361","title":"Pokémon Black and White 2: Introduction Movie","listed":[[1,"1"]],"offset":0,"unread_past":null,"extras":[]}],"alignment":"Plain","formers":[],"gone":[],"heard":{"run":1788228012514363195,"start":227,"at":228}}"#,
+        1_797_947_660,
+        i64::MAX as u64,
+    ),
+    (
+        "kitsu:v5:anime:7083",
+        r#"{"id":"7083","canonical_title":"Pokemon Black and White 2: Introduction Movie","titles":{"en_jp":"Pokemon Black and White 2: Introduction Movie","ja_jp":"ポケットモンスターブラック２・ホワイト２"},"abbreviated_titles":["Pokémon Black and White 2: Introduction Movie","Pocket Monsters Black and White 2: Introduction Movie"],"slug":"pokemon-black-and-white-2-introduction-movie","synopsis":"Promotional short for Pokemon Black and White 2.","start_date":"2012-05-16","end_date":"2012-05-16","episode_count":1,"average_rating":72.66,"subtype":"ONA","status":"finished","age_rating":"PG","popularity_rank":4607,"poster_image":{"tiny":"https://media.kitsu.app/anime/poster_images/7083/tiny.jpg","small":"https://media.kitsu.app/anime/poster_images/7083/small.jpg","medium":"https://media.kitsu.app/anime/poster_images/7083/medium.jpg","large":"https://media.kitsu.app/anime/poster_images/7083/large.jpg","original":"https://media.kitsu.app/anime/poster_images/7083/original.jpg"},"cover_image":null}"#,
+        1_797_947_660,
+        604_800,
+    ),
+    (
+        "source-note:v1:hianime:sub:e1:7083",
+        r#"{"not_there_at":{t:1797947647}}"#,
+        1_797_947_661,
+        2_592_000,
+    ),
+    ("kitsu:episodes:7083:p1", "[]", 1_798_084_895, 604_800),
+];
+
+/// `body` with each `{t:N}` moved by `shift`.
+fn moved(body: &str, shift: u64) -> String {
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some(at) = rest.find("{t:") {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at + 3..];
+        let end = tail.find('}').expect("a closed time");
+        let time: u64 = tail[..end].parse().expect("a time");
+        out.push_str(&(time + shift).to_string());
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The viewer's rows in `state`'s cache, each as old as it was when
+/// the show page was opened.
+fn seed(state: &AppState) {
+    let shift = now() - OPENED;
+    let conn = state.cache_pool.get().expect("conn");
+    for (key, body, written, lifetime) in ROWS {
+        conn.execute(
+            "INSERT OR REPLACE INTO meta_cache(key, body, fetched_at, ttl_seconds) \
+             VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![
+                key,
+                moved(body, shift),
+                i64::try_from(written + shift).expect("fits"),
+                i64::try_from(*lifetime).expect("fits"),
+            ],
+        )
+        .expect("seed a row");
+    }
+}
+
+/// A seated state holding the viewer's rows: no site holds the show,
+/// so whatever either surface says comes from what is kept.
+async fn viewer() -> (MockServer, crate::scratch::Scratch<Arc<AppState>>) {
+    let kitsu = MockServer::start().await;
+    let (state, _, _) = seated_with(&kitsu, true, &[], &[], TableProvider::new());
+    seed(&state);
+    (kitsu, state)
+}
+
+/// The verdict the search page draws a card on, read as the page reads
+/// it: the batch's, and where the batch lists nothing, the card's own
+/// check's. `None` when neither settles it, and the card is drawn as it
+/// always is.
+async fn searched(app: &axum::Router) -> Option<bool> {
+    let batch = answered(app, "/api/availability/batch", BATCH).await;
+    if let Some(kept) = batch["cached"]["7083"].as_bool() {
+        return Some(kept);
+    }
+    let card = PAGE.replace(r#""status""#, r#""background":true,"status""#);
+    let checked = answered(app, "/api/availability", &card).await;
+    checked
+        .get("unsettled")
+        .is_none()
+        .then(|| checked["available"].as_bool())
+        .flatten()
+}
+
+/// The verdict the show page draws Play on: `false` draws the line
+/// saying the show cannot be played, and no Play.
+async fn paged(app: &axum::Router) -> Option<bool> {
+    let page = answered(app, "/api/availability", PAGE).await;
+    page.get("unsettled")
+        .is_none()
+        .then(|| page["available"].as_bool())
+        .flatten()
+}
+
+#[tokio::test]
+async fn the_search_card_and_the_show_page_agree_on_the_film() {
+    let (_kitsu, state) = viewer().await;
+    let app = test_router(Arc::clone(&state));
+    assert_eq!(searched(&app).await, Some(false), "the search card");
+    assert_eq!(paged(&app).await, Some(false), "the show page");
+}
