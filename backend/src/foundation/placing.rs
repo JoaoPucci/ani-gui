@@ -1,23 +1,24 @@
 //! Where a show is asked for by number, read for a card on a list of
-//! shows: its MyAnimeList number and its filing on that entry, and
-//! nothing else.
+//! shows: its MyAnimeList number and its filing on that entry, with
+//! Kitsu's count, status, kind and year as its entry is kept.
 //!
 //! A card's check asks a source by number about the show's first
 //! episode, which needs only the number and the filing. So it reads
 //! none of what [`super::show`] reads for a play or a show's page:
-//! no episodes, no ceiling, and Kitsu's entry only where the filing
-//! is not kept yet, since the filing is the one thing the entry is
-//! read for.
+//! no episodes, no ceiling, and asks Kitsu for its entry only where
+//! the filing is not kept yet, since the filing is the one thing the
+//! entry is asked for. The rules a verdict is read under read the
+//! count and the status, though: a show of one episode only the
+//! listing source claims ([`crate::offer::embeds`]), and a finished
+//! show's episodes a play found missing ([`crate::offer::noted`]). So
+//! both readings take them from Kitsu's entry where it is kept, and a
+//! card's check, the answer it is told into and the batch read one show
+//! by them. A card's check falls back on what the page handed it where
+//! no entry is kept; the batch has nothing handed to it
+//! ([`crate::offer::answer::kept_verdicts`] says what it does then).
 //!
 //! [`kept`] asks nobody: the number and the filing as the app has
-//! kept them, which is what the batch read of a list of shows reads,
-//! with Kitsu's count, status, kind and year where its entry is kept.
-//! The batch has no page to hand it those, as a card's check is handed
-//! them, and the rules a verdict is read under read them: a show of
-//! one episode only the listing source claims ([`crate::offer::embeds`]),
-//! and a finished show's episodes a play found missing
-//! ([`crate::offer::noted`]). Read without them, the batch kept a yes
-//! the card's check and the show's page both said was a no.
+//! kept them, which is what the batch read of a list of shows reads.
 //! [`for_card`] asks where nothing is kept: Kitsu's mappings for the
 //! number (and AniList's record only where Kitsu gives none), then,
 //! when the filing is not kept, Kitsu's entry and the filing read
