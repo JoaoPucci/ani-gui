@@ -255,3 +255,23 @@ async fn kitsus_gone_answer_takes_the_pages_of_the_shows_episodes() {
     let served = crate::cache::families::FOUNDATION_EPISODE_PAGE;
     assert_eq!(keys_under(&s, served), [format!("{served}12:p1")]);
 }
+
+/// A page of a show's episodes read while Kitsu answered it gone (the
+/// show's page lists them apart from its entry) can land after the
+/// verdict. Neither a play nor the steps read a page beside the mark.
+#[tokio::test]
+async fn a_page_of_episodes_beside_kitsus_gone_answer_is_not_read() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    answered_gone(&s, "1");
+    kept_page(&s, "1", 1, &[(1, Some(24), None), (2, Some(24), None)]);
+
+    let reading = crate::cache::as_of::Reading::now(&s.cache_pool);
+    assert_eq!(
+        crate::foundation::kept_length_minutes_in(&reading, "1", 1),
+        None
+    );
+    let play = read(&s, &ask("1"), &[], &anilist).await;
+    assert!(play.query.episodes.is_empty(), "{:?}", play.query.episodes);
+}
