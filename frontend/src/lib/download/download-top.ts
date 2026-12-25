@@ -63,16 +63,25 @@ function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | 
 	return last >= Math.floor(playing ?? 0) ? last : null;
 }
 
-/** The last episode to offer. The source's count, no further than what
- *  has aired. With none, what has aired where that is known, whatever is
- *  announced or listed: a season can run longer than announced. Else
- *  Kitsu's count. Those two give way to the episode playing in the audio
- *  downloaded, which is out whatever they say. Null when nothing counts
- *  the show. */
+/** The smaller of two counts, either one where the other is unknown. */
+function smaller(a: number | null, b: number | null): number | null {
+	if (a === null) return b;
+	return b === null ? a : Math.min(a, b);
+}
+
+/** The last episode to offer. With the video sources on, the count
+ *  their check gave, no further than what has aired: it shows they have
+ *  the episodes, past Kitsu's count when a season ran long. Otherwise
+ *  the smaller of the source's count and Kitsu's, and what has aired
+ *  only lowers that: an airing schedule can be a longer entry's than the
+ *  season on the page. With neither count, what has aired, where that
+ *  is known. Those give way to the episode playing in the audio
+ *  downloaded, which is out whatever they say, though never past what a
+ *  source counts in that audio. Null when nothing counts the show. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	const { playable, airing, playing, inOther } = known;
-	if (playable !== null) return airedCap(playable, airing);
-	const top = airing?.aired ?? kitsuCount(known);
+	const { playable, airing, playing, inOther, sourcesOn } = known;
+	if (sourcesOn && playable !== null) return airedCap(playable, airing);
+	const top = airedCap(smaller(playable, kitsuCount(known)), airing);
 	if (top === null || inOther) return top;
-	return Math.max(top, Math.floor(playing ?? 0));
+	return smaller(playable, Math.max(top, Math.floor(playing ?? 0)));
 }
