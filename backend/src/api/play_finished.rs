@@ -44,6 +44,10 @@ pub(super) struct FinishedAsk {
     /// The last episode the file covers, as the play's session said.
     #[serde(default)]
     covers: Option<u32>,
+    /// The moment the first try of a finish tried again was asked
+    /// (`MarkAsk::asked_at` in the api module).
+    #[serde(default)]
+    asked_at: Option<i64>,
 }
 
 /// `POST /api/play/finished`. See the module docs.
@@ -60,12 +64,16 @@ pub(super) async fn finished(
     State(state): State<Arc<AppState>>,
     Json(ask): Json<FinishedAsk>,
 ) -> Result<Json<Finished>, crate::error::AniError> {
-    let FinishedAsk { args, covers } = ask;
+    let FinishedAsk {
+        args,
+        covers,
+        asked_at,
+    } = ask;
     let mut marked = marked(&state, &args, covers).await;
     if let Some(last) = marked {
         // Named only when recorded: the renderer tells the trackers
         // what it is named.
-        match super::record_marked(&state, &args, Some(&last.to_string())).await? {
+        match super::record_marked(&state, &args, Some(&last.to_string()), asked_at).await? {
             super::Marked::Recorded => {}
             super::Marked::NothingToRecord => marked = None,
             super::Marked::NotOnRecord => return Err(crate::error::AniError::PlayNotOnRecord),

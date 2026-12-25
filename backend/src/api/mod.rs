@@ -918,9 +918,10 @@ async fn post_play_external(
 /// lost watch passing in silence.
 async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
-    Json(args): Json<play_inner::PlayArgs>,
+    Json(ask): Json<MarkAsk>,
 ) -> Result<StatusCode, AniError> {
-    if record_marked(&state, &args, None).await? != Marked::NotOnRecord {
+    let MarkAsk { args, asked_at } = ask;
+    if record_marked(&state, &args, None, asked_at).await? != Marked::NotOnRecord {
         return Ok(StatusCode::NO_CONTENT);
     }
     // No title: what the viewer watches stays out of the log.
@@ -945,6 +946,7 @@ async fn record_marked(
     state: &Arc<AppState>,
     args: &play_inner::PlayArgs,
     last: Option<&str>,
+    first_asked: Option<i64>,
 ) -> Result<Marked, AniError> {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
@@ -997,6 +999,7 @@ async fn record_marked(
                     args.recordable_kitsu_id(&cached.show_id),
                 ),
                 begun,
+                first_asked,
                 // Which card the row's play came from, when a card's play
                 // landed on another listing; none otherwise.
                 args.card(),
@@ -1007,6 +1010,22 @@ async fn record_marked(
         return Ok(Marked::NothingToRecord);
     }
     Ok(Marked::NotOnRecord)
+}
+
+/// What the renderer marks watched with: the play, and, for a watch it
+/// tries again, the moment its first try was asked, in the history's
+/// milliseconds since the epoch. The history's guard compares moments
+/// of this process, and only from this try's request on; a watch
+/// recorded between the first try and this one — a handoff, a play of
+/// another Kitsu entry that shares the row, across a backend restart —
+/// stands over it only by the row's own moment, which `asked_at` is
+/// compared with.
+#[derive(Debug, serde::Deserialize)]
+struct MarkAsk {
+    #[serde(flatten)]
+    args: play_inner::PlayArgs,
+    #[serde(default)]
+    asked_at: Option<i64>,
 }
 
 /// What a mark-watched's recording came to, short of an error.

@@ -185,7 +185,8 @@ pub(crate) async fn record_watch_requested_at(
 ) {
     // A handoff's player has started: the failure is in the log, and
     // nobody is waiting on an answer.
-    let _logged = try_record_watch_requested_at(state, watch, kitsu_id, requested, card).await;
+    let _logged =
+        try_record_watch_requested_at(state, watch, kitsu_id, requested, None, card).await;
 }
 
 /// [`record_watch_requested_at`], saying whether the watch reached the
@@ -196,6 +197,11 @@ pub(crate) async fn record_watch_requested_at(
 /// from a recorded one. What follows the row (the mapping, the row's
 /// Kitsu id) is no part of the answer: the watch is on the history.
 ///
+/// `first_asked` is the moment a watch tried again was first asked, in
+/// the history's milliseconds: nor is it recorded over a row watched
+/// after that ([`crate::history::guard::watched_after`]), since the
+/// guard's moments reach back only to `requested`, this try's.
+///
 /// # Errors
 /// The history's read or write failing: the file, or the drive it is
 /// on, out of reach, or a write refused.
@@ -204,6 +210,7 @@ pub(crate) async fn try_record_watch_requested_at(
     watch: &Watch,
     kitsu_id: Option<&str>,
     requested: Epoch,
+    first_asked: Option<i64>,
     card: Option<&str>,
 ) -> crate::error::Result<()> {
     if watch.show_id.is_empty() {
@@ -212,7 +219,13 @@ pub(crate) async fn try_record_watch_requested_at(
     // A row keyed by its Kitsu entry is that entry's: nothing to guard
     // or map ([`super::play_sources_record`]).
     if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
-        return super::play_sources_record::record_watch(state, watch, requested, card);
+        return super::play_sources_record::record_watch(
+            state,
+            watch,
+            requested,
+            first_asked,
+            card,
+        );
     }
     // Only a Kitsu id is one: anything else the page sent is no id, and
     // reaches neither the row nor the mapping and its played mark.
@@ -241,7 +254,9 @@ pub(crate) async fn try_record_watch_requested_at(
         page: given,
     };
     let recorded = crate::history::guard::hold(&state.history_path, |held| {
-        if held.overtaken_since(asked, &watch.show_id) {
+        if held.overtaken_since(asked, &watch.show_id)
+            || super::play_sources_record::overtaken_on_file(held, &watch.show_id, first_asked)?
+        {
             return Ok(None);
         }
         // The id the row held is read in the same hold as the write:

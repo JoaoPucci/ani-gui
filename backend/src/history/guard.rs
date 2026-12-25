@@ -140,11 +140,16 @@ static HISTORIES: Mutex<BTreeMap<PathBuf, Removals>> = Mutex::new(BTreeMap::new(
 
 /// Whether the row of the show `id` among `entries` carries a watch
 /// moment later than `at_ms`, in the history's milliseconds since the
-/// epoch. Not yet asked by anything: the rule comes with its tests.
+/// epoch. A watch tried again asks it of the moment its first try was
+/// asked: the guard's own moments are this process's, so they neither
+/// reach back past the try that is asking nor survive a restart, while
+/// the row's moment is on the file. A row with no moment, or one
+/// watched at `at_ms` or before, was not watched after it.
 #[must_use]
 pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64) -> bool {
-    let _ = (entries, id, at_ms);
-    false
+    entries
+        .iter()
+        .any(|e| e.id == id && e.watched_at.is_some_and(|at| at > at_ms))
 }
 
 /// A history file, held: no other writer of it, no read that holds
@@ -214,6 +219,15 @@ impl Held<'_> {
     /// The file exists but cannot be read.
     pub fn rows(&self) -> Result<Vec<HistoryEntry>> {
         read_all(self.path)
+    }
+
+    /// Whether the show `id`'s row was given a watch moment after
+    /// `at_ms` ([`watched_after`]), read from the file.
+    ///
+    /// # Errors
+    /// The file exists but cannot be read.
+    pub fn watched_after(&self, id: &str, at_ms: i64) -> Result<bool> {
+        Ok(watched_after(&self.rows()?, id, at_ms))
     }
 
     /// Replace the file's rows.
