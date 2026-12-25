@@ -123,7 +123,7 @@ async fn asked_out_of_reach(
 #[tokio::test]
 async fn a_play_recorded_out_of_reach_leaves_the_history_as_it_is() {
     for case in cases::all("history") {
-        let Some((status, _)) = asked_out_of_reach(
+        let Some((status, body)) = asked_out_of_reach(
             &case,
             "POST",
             "/api/play/mark-watched",
@@ -133,8 +133,10 @@ async fn a_play_recorded_out_of_reach_leaves_the_history_as_it_is() {
         else {
             continue;
         };
-        // Playback goes on: the player is told nothing.
-        assert_eq!(status, StatusCode::NO_CONTENT, "{}", case.name);
+        // Nothing was recorded, and the renderer is told so: playback
+        // goes on, and the page can try again and say so.
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{}", case.name);
+        assert!(body.contains("error.io.generic"), "{}: {body}", case.name);
     }
 }
 

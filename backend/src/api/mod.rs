@@ -1102,6 +1102,10 @@ mod history_guessed_from_tests;
 mod history_unreachable_tests;
 
 #[cfg(test)]
+#[path = "mark_watched_outcome_test.rs"]
+mod mark_watched_outcome_tests;
+
+#[cfg(test)]
 #[path = "switch_episode_test.rs"]
 mod switch_episode_tests;
 
@@ -2777,7 +2781,8 @@ mod tests {
             .await
             .expect("oneshot");
 
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        // The watch is not on disk, and the renderer is told so.
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(
             crate::cache::meta_cache_get(&pool, "watched-at:v1:vDTSJHSpYnrkZnAvG").expect("get"),
             None,

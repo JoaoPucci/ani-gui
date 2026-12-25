@@ -187,3 +187,23 @@ async fn finishing_records_only_the_last_episode_a_kept_file_of_the_episode_hold
     assert_eq!(finished, json!({ "marked": null }));
     assert_eq!(history(&seated.state), before);
 }
+
+#[tokio::test]
+async fn a_finish_the_history_could_not_take_is_an_error_and_names_nothing() {
+    // The watch at the file's last episode does not reach the history:
+    // the renderer is told, so it can try again and tell the viewer,
+    // rather than a `null` that reads as a file of one episode.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joined(&seated.state, Audio::Sub);
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, played) = post(&app, "/api/play", PLAY).await;
+    assert_eq!(status, StatusCode::OK, "{played}");
+    let before = history(&seated.state);
+    let sidecar = seated.state.history_path.with_file_name("history.new");
+    std::fs::create_dir_all(sidecar.join("inside")).expect("the folder");
+    let (status, finished) = post(&app, "/api/play/finished", FINISHED).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{finished}");
+    assert_eq!(finished["key"], "error.io.generic", "{finished}");
+    assert_eq!(history(&seated.state), before);
+}
