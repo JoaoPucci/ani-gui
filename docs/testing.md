@@ -231,6 +231,31 @@ later Playwright starts the app some other way, the spawn goes unseen
 and the app is read from the moment its launch resolved. The record
 says so, and `app-output.spec.ts` fails.
 
+That stall has one known shape, seen only on CI runners, in about one
+Playwright run in sixty: the backend logs ready and the splash gets
+through its first two steps, then nothing renders. The splash never
+paints, the first page never commits, and at 120 s the app's
+first-show deadline fails the boot. Sixteen seconds in, the splash has
+already gone stuck without having painted, which no healthy launch
+does. While Playwright's launch is pending, the helper watches the
+app's output for that signature (`isBootStall` in
+`electron/lib/cold-launch.cjs`, tested on recorded CI output). When it
+appears, the helper stops that app through its own process group,
+waits for its backend to stop and restores the profile as the spec
+left it. Then it launches once more. A second stall fails the test, as
+does a stall in a launch that names no `profile`. Any other failure
+propagates as it came. The relaunch is written to the test's stderr
+with the abandoned launch's output, which the CI log shows even when
+the test passes, and is attached to the test's report. As soon as the
+stall is seen, the test's timeout grows by the time the stalled launch
+has taken and the most stopping it can take. A launch started less
+than about 16 s before its test's timeout is not rescued: the timeout
+comes before the stall can be seen.
+`boot-stall.spec.ts` makes the stall in the packaged app with
+Chromium's `--renderer-startup-dialog`, which pauses every renderer as
+it starts, and runs the relaunch, a second stall and a launch without
+a profile.
+
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
 runs through the backend: its play route, its session and its stream

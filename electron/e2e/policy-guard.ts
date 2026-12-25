@@ -238,11 +238,13 @@ const PRINTED_LINES = 150;
  *  started under); `since` says from when on its output was read, for
  *  a child whose first lines went before it was handed over. A stream
  *  that is not a pipe this process reads is not seen, and the record
- *  says so. */
+ *  says so. Returns what the record holds so far, as a report shows
+ *  it, for the launch helper's watch of a launch still pending
+ *  (./launch.ts). */
 export function recordAppOutput(
 	child: ChildProcess,
 	{ name = 'app', since }: { name?: string; since?: string } = {}
-): void {
+): () => string {
 	const unread = (['stdout', 'stderr'] as const).filter((stream) => !child[stream]);
 	const notes = [since, ...unread.map((stream) => `${stream} not read`)].filter(Boolean);
 	const record = outputRecorder(`${name} pid ${child.pid ?? '?'}${notes.length ? ` (${notes.join('; ')})` : ''}`);
@@ -257,6 +259,7 @@ export function recordAppOutput(
 	child.once('error', (err) => {
 		if (child.pid === undefined) record.failed(err);
 	});
+	return () => record.text();
 }
 
 /** The record of each app launched so far in the current test, as its

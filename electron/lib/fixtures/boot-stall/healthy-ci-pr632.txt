@@ -1,0 +1,28 @@
+app pid 22742: exited with code 0
+[stderr] Debugger listening on ws://127.0.0.1:46277/a6698740-35d3-49b1-b5c3-d7c9f815919c
+[stderr] For help, see: https://nodejs.org/en/docs/inspector
+[stderr] Debugger attached.
+[stderr] 
+[stderr] DevTools listening on ws://127.0.0.1:36655/devtools/browser/6534537c-da6c-41ff-a6a6-b5ca8007c976
+[stdout] [main] splash asked for (+0 ms)
+[stdout] [backend] [2m2026-12-24T17:53:06.168921Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m ani-gui-backend ready [3mlanes[0m[2m=[0m[(Api, "http://127.0.0.1:45857"), (Stream, "http://127.0.0.1:43521"), (Image, "http://127.0.0.1:36297"), (Probe, "http://127.0.0.1:35271"), (Resolve, "http://127.0.0.1:38265"), (Download, "http://127.0.0.1:33709"), (Franchise, "http://127.0.0.1:39669")]
+[stdout] [main] splash step 1, backend (+84 ms)
+[stderr] [22771:1224/175306.181194:ERROR:viz_main_impl.cc(181)] Exiting GPU process due to errors during initialization
+[stdout] [main] splash step 2, flags (+121 ms)
+[stderr] [ipc] refused ani-gui:internal-secret from 
+[stderr] [22833:1224/175306.271840:ERROR:viz_main_impl.cc(181)] Exiting GPU process due to errors during initialization
+[stdout] [main] splash shown (+331 ms)
+[stdout] [main] splash painted (+359 ms)
+[stdout] [main] app's first page rendered
+[stdout] [main] splash step 3, page (+427 ms)
+[stdout] [backend] [2m2026-12-24T17:53:06.532398Z[0m [32m INFO[0m [2mani_gui::meta::anilist_gate::turn[0m[2m:[0m anilist request sent [3mprovider[0m[2m=[0m"anilist" [3mpurpose[0m[2m=[0mtrending [3mclass[0m[2m=[0mInteractive [3min_window[0m[2m=[0m1 [3mretries_in_window[0m[2m=[0m0 [3mwaited_ms[0m[2m=[0m0 [3mbehind_retry[0m[2m=[0mfalse [3mcapacity[0m[2m=[0m25 [3mbackground_capacity[0m[2m=[0m20
+[stdout] [backend] [2m2026-12-24T17:53:06.533255Z[0m [33m WARN[0m [2mani_gui::commands::kitsu::trending_anilist[0m[2m:[0m anilist trending failed; serving the last list AniList gave, else Kitsu's [3merror[0m[2m=[0mNetwork
+[stdout] [main] splash closed by the boot (+874 ms, on screen 515 ms after painting)
+[stderr] [ipc] refused ani-gui:internal-secret from about:blank
+[stdout] [backend] [2m2026-12-24T17:53:07.524692Z[0m [32m INFO[0m [2mani_gui::commands::play[0m[2m:[0m play: cache hit (HEAD ok) [3mtitle[0m[2m=[0mContinue Test Show [3mepisode[0m[2m=[0m6 [3mupstream[0m[2m=[0m"http://127.0.0.1:34037/master.m3u8"
+[stdout] [renderer:verbose] [play] quality: start: 72p (level 1, 0.1 Mbps) (app://localhost/_app/immutable/nodes/9.Dwe41jPe.js:40)
+[stdout] [renderer:verbose] [play] quality: auto, 2 levels (app://localhost/_app/immutable/nodes/9.Dwe41jPe.js:40)
+[stdout] [renderer:verbose] [play] quality: playing 72p (level 1, 0.1 Mbps) (app://localhost/_app/immutable/nodes/9.Dwe41jPe.js:40)
+[stdout] [backend] [2m2026-12-24T17:53:27.968978Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m stopping [3mreason[0m[2m=[0mTerminated
+[stdout] [backend] exited (code=0, signal=null)
+[stderr] Waiting for the debugger to disconnect...
