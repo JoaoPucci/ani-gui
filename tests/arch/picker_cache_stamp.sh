@@ -18,8 +18,8 @@
 # answers for as long as each row lives — a show judged missing stays
 # hidden for up to a week. The way out has always been to move the
 # version each store is keyed under, and the file history of every
-# version says so; the one change that forgot (0.20.0's three-digit
-# counters) shipped with nothing going red.
+# version says so; the one change that forgot (the three-digit
+# counters, merged after 0.19.0) landed with nothing going red.
 #
 # So the picker's recorded answers and the three versions are stamped
 # together, in the ledger beside the answers
@@ -32,16 +32,18 @@
 #   - the last stamp's digest is the inputs' digest now, and each of its
 #     declaration lines is the line its file declares now: anything else
 #     fails, and the failure prints the stamp line to append;
-#   - two stamps whose digests differ differ in every declaration line:
-#     a stamp cannot record changed answers without every store having
-#     moved, so appending the printed line is refused, in effect, until
-#     each version has been moved;
+#   - a stamp whose digest differs from the one before it differs from
+#     it in every declaration line, and no stamp returns to a line an
+#     earlier stamp left: a stamp cannot record changed answers without
+#     every store having moved past every version stamped before, so
+#     the check prints no stamp to append until each has;
 #   - every declaration is exactly one line starting at column zero
 #     with its `declares` text, and every input exists.
 #
-# The digest runs git over the inputs as the index lists them — each
-# tracked file's blob id and path, then git's id of that listing — so
-# it is the same on every checkout of a commit, line endings included.
+# The digest runs git over the inputs it tracks: the paths, then each
+# file's content hashed as git would store it, then git's id of the
+# two — so it is the same on every checkout of a commit, line endings
+# included. A file git does not track is no input.
 # Reading a declaration is a syntactic constraint: a line either starts
 # at column zero with the declared text or it does not.
 #
@@ -51,16 +53,27 @@
 #     The inputs are the picker's answers — the recorded shows' golden,
 #     the hand-written cases, the allowlist, the recordings — not its
 #     code, whose every edit would otherwise force a re-key. The
-#     oracle's README makes a pinned case or a recording part of every
-#     picker fix; a fix that skips them is not seen here.
+#     oracle's README asks a recording of every reported mispick and a
+#     case of every shape the fuzzer or the generated set finds, but
+#     some rules are pinned only by Rust tests beside the picker (the
+#     shapes its driver cannot express: a hit's genre or rating, a page
+#     naming no year), and a fix pinned only that way is not seen here.
+#   - that a version moved, as a value: "moved" is the declaration
+#     line's text changing, so a comment added to the line, or the same
+#     number written another way, reads as moved.
 #   - that a version moved for the right reason, or that the stores
 #     named are all the picker's output. The hianime memory the video
-#     sources keep is learned from the pick too, and is left out on
-#     purpose: it is kept to play a show when hianime is gone, it is
-#     replaced by the next read of hianime's listing for the entry, and
-#     re-keyed on every picker change it would be lost exactly when it
-#     cannot be learned again. The title matches are the Continue
-#     guess's, over Kitsu's search, not the picker's.
+#     sources keep (`source-memory:`) is learned from the pick too, and
+#     is not stamped: it is kept to play a show when hianime is gone,
+#     and re-keyed on every picker change it would be lost exactly when
+#     it cannot be learned again. A pick that changes to another
+#     listing replaces it at the next read; a listing the picker now
+#     refuses does not, since a read that picks nothing teaches it
+#     nothing, so after such a change the memory goes on serving the
+#     refused listing until the show leaves the history or the cache
+#     is cleared. No released build has written it, and what a picker
+#     change should do to it is open. The title matches are the
+#     Continue guess's, over Kitsu's search, not the picker's.
 #   - a stamp edited in place rather than appended: the ledger's
 #     history is in git, and the diff shows it.
 #
@@ -129,18 +142,28 @@ stamps=$(field_lines stamp)
 [ -n "$stamps" ] || die "$LEDGER holds no stamp; append this line to it (fields are tab-separated):
 $expected"
 
-# Every stamp recording other answers than the one before it moved
-# every version.
-chain=$(printf '%s\n' "$stamps" | awk -F "$TAB" -v n="$count" '
-    NF != n + 2 { printf "a stamp has %d fields, not %d: %s\n", NF, n + 2, $0 }
-    NR > 1 && $2 != digest {
-        for (i = 3; i <= NF; i++)
-            if ($i == before[i])
-                printf "the stamp of %s records changed answers and leaves %s as it was\n", $2, $i
-    }
-    { digest = $2; for (i = 3; i <= NF; i++) before[i] = $i }
-')
-[ -z "$chain" ] || die "$chain"
+# What a sequence of stamps breaks of the ledger's rules: a stamp
+# recording other answers than the one before it moves every version,
+# and no stamp returns to a version an earlier stamp left.
+history() {
+    awk -F "$TAB" -v n="$count" '
+        NF != n + 2 { printf "a stamp has %d fields, not %d: %s\n", NF, n + 2, $0 }
+        NR > 1 {
+            for (i = 3; i <= NF; i++) {
+                if ($i == before[i]) {
+                    if ($2 != digest)
+                        printf "the stamp of %s records changed answers and leaves %s as it was\n", $2, $i
+                } else if ((i SUBSEP $i) in seen) {
+                    printf "the stamp of %s: %s returns to a version an earlier stamp left\n", $2, $i
+                }
+            }
+        }
+        { digest = $2; for (i = 3; i <= NF; i++) { before[i] = $i; seen[i SUBSEP $i] = 1 } }
+    '
+}
+
+broken=$(printf '%s\n' "$stamps" | history)
+[ -z "$broken" ] || die "$broken"
 
 last=$(printf '%s\n' "$stamps" | tail -n 1)
 [ "$last" = "$expected" ] && {
@@ -148,21 +171,11 @@ last=$(printf '%s\n' "$stamps" | tail -n 1)
     exit 0
 }
 
-last_digest=$(printf '%s\n' "$last" | cut -f 2)
-if [ "$last_digest" != "$digest" ]; then
-    unmoved=''
-    i=0
-    while [ "$i" -lt "$count" ]; do
-        i=$((i + 1))
-        now=$(printf '%s\n' "$current" | cut -f $((i + 1)))
-        then_=$(printf '%s\n' "$last" | cut -f $((i + 2)))
-        [ "$now" = "$then_" ] && unmoved="$unmoved
-    $now"
-    done
-    [ -z "$unmoved" ] || die "the picker's recorded answers changed since the last stamp, and these still read as stamped:$unmoved
-each keys rows stamped by the picker's output, which would go on serving the picker before's answers: move every one, and this check then prints the stamp to append"
-    die "the picker's recorded answers and the versions moved since the last stamp; append this line to $LEDGER (fields are tab-separated):
-$expected"
-fi
-die "a version moved since the last stamp; append this line to $LEDGER (fields are tab-separated):
+# The stamp the tree needs, read against the ledger's history: refused,
+# the versions it names have to move first.
+broken=$(printf '%s\n%s\n' "$stamps" "$expected" | history)
+[ -z "$broken" ] || die "the tree has moved since the last stamp, and the stamp it needs would break the ledger's rules:
+$broken
+each version keys rows the picker's output stamped, which a version kept or returned to would go on serving: move every one past every version stamped before, and this check then prints the stamp to append"
+die "the tree has moved since the last stamp; append this line to $LEDGER (fields are tab-separated):
 $expected"
