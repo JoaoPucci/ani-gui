@@ -14,7 +14,7 @@
 //!   under, so what a viewer's app learned before the video sources
 //!   came on is what this source knows on its first launch with them,
 //!   as far as a release keyed under the same version learned it: the
-//!   version moves with every change to the picker's choice.
+//!   version is moved with every change to the picker's choice.
 //! - **One episode** is the released resolve
 //!   ([`crate::commands::play_native_resolve`]) asked of this
 //!   source's provider alone, which keeps the order it tries the

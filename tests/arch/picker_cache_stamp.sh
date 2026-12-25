@@ -40,11 +40,11 @@
 #   - every declaration is exactly one line starting at column zero
 #     with its `declares` text, and every input exists.
 #
-# The digest runs git over the inputs it tracks: the paths, written
-# raw whatever the local core.quotePath, then each file's content
-# hashed as git would store it, then git's id of the two — so it is
-# the same on every checkout of a commit, line endings included. A
-# file git does not track is no input.
+# The digest runs git over the inputs it tracks: the paths, unquoted
+# past ASCII whatever the local core.quotePath, then each file's
+# content hashed as git would store it, then git's id of the two — so
+# it is the same on every checkout of a commit, line endings included.
+# A file git does not track is no input.
 # Reading a declaration is a syntactic constraint: a line either starts
 # at column zero with the declared text or it does not.
 #
@@ -72,9 +72,8 @@
 #     refuses does not, since a read that picks nothing teaches it
 #     nothing, so after such a change the memory goes on serving the
 #     refused listing until the show leaves the history or the cache
-#     is cleared. No released build has written it, and what a picker
-#     change should do to it is open. The title matches are the
-#     Continue guess's, over Kitsu's search, not the picker's.
+#     is cleared. No released build has written it. The title matches
+#     are the Continue guess's, over Kitsu's search, not the picker's.
 #   - a stamp edited in place rather than appended: the ledger's
 #     history is in git, and the diff shows it.
 #
