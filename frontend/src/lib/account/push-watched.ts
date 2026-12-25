@@ -9,9 +9,12 @@ import { accountStore } from './store.svelte';
 import { freshBearerFor } from './fresh-bearer';
 import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
-import { reportProgressNotSaved, saveWhenTrackerAllows } from './busy-save';
+import { reportProgressNotSaved, saveWhenTrackerAllows, UnreachedError } from './busy-save';
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
+import { trackerCallFailed } from './tracker-failure';
+import { dropWords } from './drop-copy';
+import type { ShowName } from './show-name';
 
 export interface PushWatchedDeps {
 	/** Providers currently connected (from the account store). */
@@ -33,8 +36,9 @@ export interface PushWatchedDeps {
 		attempt: (held: HeldWrite) => Promise<T>,
 		fields?: readonly WriteField[]
 	) => Promise<T>;
-	/** Tell the user `provider` did not take the write. */
-	reportFailure?: (provider: Provider) => void;
+	/** Tell the user `provider` did not take the write, and why; `bearer`
+	 *  is the one the write was sent with. */
+	reportFailure?: (provider: Provider, error: unknown, bearer: string) => void;
 }
 
 /**
@@ -103,6 +107,8 @@ export async function pushWatchedToTrackers(
 		deps.connected.map(async (provider) => {
 			const bearer = await deps.bearerFor(provider);
 			if (!bearer) return;
+			// The bearer the write last went with: a refusal is about it.
+			let sent = bearer;
 			try {
 				await runWrite(
 					provider,
@@ -111,10 +117,12 @@ export async function pushWatchedToTrackers(
 						// The bearer the account holds now: a held write waits
 						// long enough for its token to be refreshed meanwhile.
 						const now = (await deps.bearerFor(provider)) ?? bearer;
+						sent = now;
 						// Only what no newer write of the show has covered, and
 						// never a completion without its episode (`keepWrite`).
 						const rest = keepWrite(body, fields, held.left());
 						if (rest === null) throw new SupersededError();
+						held.sending?.(rest);
 						return deps.updateProgress(provider, now, rest);
 					},
 					fields
@@ -124,7 +132,7 @@ export async function pushWatchedToTrackers(
 				// reject the caller; it is reported to the user instead —
 				// unless a newer write of the show replaced it while it
 				// waited, which is no failure.
-				if (!(e instanceof SupersededError)) deps.reportFailure?.(provider);
+				if (!(e instanceof SupersededError)) deps.reportFailure?.(provider, e, sent);
 			}
 		})
 	);
@@ -135,12 +143,18 @@ export async function pushWatchedToTrackers(
  * episode out to every connected tracker. Reads the connected
  * providers + their bearers off the account store and delegates to
  * the pure `pushWatchedToTrackers`. Best-effort — safe to `void`.
+ *
+ * A write whose connection dropped is tried again, its gaps adding up to a minute,
+ * under a notice naming `show` and the episode, which says so in place
+ * if it could not be saved (`saveWhenTrackerAllows`). Without a `show`
+ * to name, a drop is reported at once, as any other failure is.
  */
 export async function syncWatchedToTrackers(
 	kitsuId: string,
 	episode: number,
 	seriesTotal: number | null = null,
-	seriesFinished: boolean = false
+	seriesFinished: boolean = false,
+	show?: ShowName
 ): Promise<void> {
 	const connected = accountStore.connected;
 	// The account each tracker is listed under, read before any await.
@@ -159,13 +173,29 @@ export async function syncWatchedToTrackers(
 			},
 			// A write AniList holds back waits with a notice and goes again;
 			// one that still cannot be saved is said, not dropped.
+			// A write whose connection dropped is tried again under a notice
+			// naming the show and the episode.
 			runWrite: (provider, id, attempt, fields) =>
 				recordEnd(
 					ends,
 					provider,
-					saveWhenTrackerAllows(provider, id, attempt, fields, listed[provider])
+					saveWhenTrackerAllows(
+						provider,
+						id,
+						attempt,
+						fields,
+						listed[provider],
+						show && dropWords(provider, show, episode)
+					)
 				),
-			reportFailure: reportProgressNotSaved
+			// The toast for the viewer — unless the write's own notice says it
+			// could not be saved; the log line, and a refused bearer handed to
+			// the sign-in, for everything after.
+			reportFailure: (provider, error, bearer) => {
+				const unreached = error instanceof UnreachedError;
+				if (!unreached) reportProgressNotSaved(provider);
+				void trackerCallFailed(provider, 'progress write', unreached ? error.cause : error, bearer);
+			}
 		},
 		kitsuId,
 		episode,

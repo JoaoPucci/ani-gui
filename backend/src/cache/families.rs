@@ -19,8 +19,10 @@
 //! again or the history removal takes them:
 //!
 //! - the availability verdicts, whose window a reschedule rewrites in
-//!   place and whose served mode a replay merges into an expired row
-//!   (`availability_reschedule`, `availability_served_mode`);
+//!   place, whose served mode a replay merges into an expired row,
+//!   and whose "the show is there" a viewer's check again reads past
+//!   its window for a source closed to it (`availability_reschedule`,
+//!   `availability_served_mode`, `availability_kept::seen_row`);
 //! - AniList's trending list, served stale while AniList is down
 //!   (`kitsu_trending_anilist`);
 //! - the reverse mappings and the title matches, which a history
@@ -161,6 +163,93 @@ pub(crate) const LISTING_TAGS: &str = "listing-tags:v3:";
 pub(crate) const IMAGE_DEAD: &str = "image:dead:v1:";
 /// A tracker's mapping of a Kitsu entry.
 pub(crate) const TRACKER_MAP: &str = "tracker-map:v3:";
+/// Where a Kitsu entry's episodes sit on its MyAnimeList entry, for
+/// the video sources asked by tracker number. Written only in the
+/// video sources' mode ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_FILING: &str = "foundation:filing:v1:";
+/// How many rows Kitsu served on a page of a show's episodes the
+/// catalogue's read fetched, beside the page it counts. Written only
+/// in the video sources' mode ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
+/// Kitsu's entry for a show whose page has not kept it: one with no
+/// cover, kept by the page only with AniList's answer. Written only
+/// in the video sources' mode ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_ENTRY: &str = "foundation:entry:v1:";
+/// Who is filed on a MyAnimeList entry, as the catalogue's read of a
+/// show's filing read it of Kitsu (and AniList), per entry, kept
+/// thirty days once it is settled and a day before; and, beside it,
+/// that a card check's read was refused, kept as long as the refusal
+/// said to stay away. Written only in the video sources' mode
+/// ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_SHARING: &str = "foundation:sharing:v1:";
+/// A video source's health: whether it answers, and when it is next
+/// tried if it does not, one row per source. Written only in the
+/// video sources' mode ([`crate::offer::mode`]).
+pub(crate) const SOURCE_HEALTH: &str = "source-health:v1:";
+/// How far a video source asked by number was seen carrying a show in
+/// one audio, per source, show, audio and the show's place on its
+/// MyAnimeList entry. Written only in the video sources' mode.
+pub(crate) const SOURCE_REACH: &str = "source-reach:v1:";
+/// Whether a video source asked by number carries a show in one
+/// audio, per source, show, audio and the show's place on its
+/// MyAnimeList entry, with when it was heard. Written only in the
+/// video sources' mode.
+pub(crate) const SOURCE_CARRIED: &str = "source-carried:v1:";
+/// What a video source was seen doing with one episode of a show in
+/// one audio: its episode notes, kept by a source asked by number at
+/// the show's place on its MyAnimeList entry. Written only in the
+/// video sources' mode.
+pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
+/// What the length check of plays found of a video source's files,
+/// counted for Diagnostics, one row per source; beside it, under
+/// `dub:` and `card:`, what the dub check found of its files and what
+/// card checks heard from it (`sources::verdicts`). Written only in
+/// the video sources' mode.
+pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
+/// A show a play could not ask the sources asked by number for, and
+/// why, one row per show, for Diagnostics (`sources::unasked`).
+/// Written only in the video sources' mode.
+pub(crate) const SOURCE_UNASKED: &str = "source-unasked:v1:";
+/// What the dub check found of a file a video source served for a
+/// dub, per source, show, episode and file: a dub, the source's sub
+/// served as a dub, or a file played unchecked from a source whose dub
+/// is trusted; beside each, the dub self-check's mark that a watched
+/// play of the file was counted. And, per source, show and episode as
+/// the source numbers it, the mark saying why a file was found to hold
+/// no dub. Kept thirty days. Written only in the video sources' mode.
+pub(crate) const SOURCE_DUB: &str = "source-dub:v1:";
+/// The files of a video source that hold two of Kitsu's episodes, per
+/// source, show and audio: each file's first and last episode, its
+/// length and where its second episode begins. Kept thirty days.
+/// Written only in the video sources' mode.
+pub(crate) const SOURCE_JOINED: &str = "source-joined:v1:";
+/// The name a download in the video sources found a show filed under
+/// by a released version, per Kitsu entry and download folder, so the
+/// show's later episodes keep its folder. Written only in the video
+/// sources' mode.
+pub(crate) const DOWNLOAD_FILED: &str = "download-filed:v1:";
+/// The episodes a file a range download in the video sources fetched
+/// holds when it holds more than its own, per file, so a later range
+/// that finds the file there knows what it holds. Written only in the
+/// video sources' mode.
+pub(crate) const DOWNLOAD_HELD: &str = "download-held:v1:";
+/// What a video source with a list of its own remembers of a show's
+/// listing, per source and Kitsu entry: its copies, its extras and
+/// where each sits, and how its numbering counts past them. Kept with
+/// no time limit, written only by that source, and only in the video
+/// sources' mode.
+pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";
+/// The server rows such a source listed for one episode of one copy of
+/// a show, per source, Kitsu entry, copy and episode. Kept with no
+/// time limit, written only by that source, and only in the video
+/// sources' mode.
+pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v1:";
+/// That a check asked a video source with a list of its own for the
+/// server rows of one episode of a show, in one audio, and read none,
+/// per source, Kitsu entry, copy, episode and audio: kept an hour, so
+/// the next check does not ask again. Written only in the video
+/// sources' mode.
+pub(crate) const SOURCE_EMBEDS_ASKED: &str = "source-embeds-asked:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -228,6 +317,23 @@ pub fn live() -> Vec<Family> {
         ANILIST_MEDIA_RECORDING_MAL,
         IMAGE_DEAD,
         TRACKER_MAP,
+        FOUNDATION_FILING,
+        FOUNDATION_EPISODE_PAGE,
+        FOUNDATION_ENTRY,
+        FOUNDATION_SHARING,
+        SOURCE_HEALTH,
+        SOURCE_REACH,
+        SOURCE_CARRIED,
+        SOURCE_NOTE,
+        SOURCE_COUNT,
+        SOURCE_UNASKED,
+        SOURCE_DUB,
+        SOURCE_JOINED,
+        DOWNLOAD_FILED,
+        DOWNLOAD_HELD,
+        SOURCE_MEMORY,
+        SOURCE_MEMORY_ROWS,
+        SOURCE_EMBEDS_ASKED,
         LISTING_TAGS,
     ]
     .into_iter()

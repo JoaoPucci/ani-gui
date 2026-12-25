@@ -44,7 +44,7 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { KitsuAnimeRef } from '../../src/lib/api';
 const ROW = {
 	ep_no: '1',
-	id: 'hianime:seitokai-10497',
+	id: 'listing:seitokai-10497',
 	title: 'Seitokai ni mo Ana wa Aru!',
 	kitsu_id: '49877'
 };

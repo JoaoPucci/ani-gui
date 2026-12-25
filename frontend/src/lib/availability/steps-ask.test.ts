@@ -1,0 +1,292 @@
+// The steps route answers from what the page asks, on this machine, so
+// a failure is the backend being briefly out of reach: the pages ask
+// again a few times before they take it for an answer.
+
+import { describe, expect, it, vi } from 'vitest';
+import type { Steps, StepsAsk } from './steps';
+import fc from 'fast-check';
+import {
+	askedAgain,
+	askSteps,
+	ASKED_AGAIN_AFTER,
+	bounded,
+	shaped,
+	STEPS_TIMEOUT_MS
+} from './steps-ask';
+import { isAnswer } from './steps-shape';
+import { fakeSteps } from '../../test/steps-fake';
+
+const api = vi.hoisted(() => ({
+	availabilitySteps: vi.fn<(a: StepsAsk[], opts?: { signal?: AbortSignal }) => Promise<Steps[]>>()
+}));
+vi.mock('$lib/api', () => api);
+
+const asks: StepsAsk[] = [{ cap: 12, last_watched: 5 }];
+
+/** A reader handed the signal of the page asking. */
+type SignalledReader = (a: StepsAsk[], opts?: { signal?: AbortSignal }) => Promise<Steps[]>;
+
+/** A reader that fails `failures` times, then answers. */
+function failing(failures: number) {
+	let left = failures;
+	return vi.fn<(a: StepsAsk[], opts?: { signal?: AbortSignal }) => Promise<Steps[]>>(async (a) => {
+		if (left > 0) {
+			left -= 1;
+			throw new Error('down');
+		}
+		return fakeSteps(a);
+	});
+}
+
+describe('askedAgain', () => {
+	it('answers with the first answer, asking once', async () => {
+		const read = failing(0);
+		const sleep = vi.fn(async () => {});
+		const steps = await askedAgain(read, [5, 10], sleep)(asks);
+		expect(steps[0].resume.episode).toBe(6);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(sleep).not.toHaveBeenCalled();
+	});
+
+	it('asks again after each wait until one answers', async () => {
+		const read = failing(2);
+		const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+		const steps = await askedAgain(read, [5, 10, 20], sleep)(asks);
+		expect(steps[0].resume.episode).toBe(6);
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([5, 10]);
+	});
+
+	it('fails with the last failure once every wait is spent', async () => {
+		const read = failing(9);
+		const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+		await expect(askedAgain(read, [5, 10], sleep)(asks)).rejects.toThrow('down');
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([5, 10]);
+	});
+
+	it('waits out each wait on the clock when no sleep is handed in', async () => {
+		vi.useFakeTimers();
+		try {
+			const read = failing(1);
+			const asked = askedAgain(read, [300])(asks);
+			await vi.advanceTimersByTimeAsync(299);
+			expect(read).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1);
+			const steps = await asked;
+			expect(steps[0].resume.episode).toBe(6);
+			expect(read).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('hands its signal to every ask, and asks no more once it is aborted', async () => {
+		const read = failing(9);
+		const left = new AbortController();
+		let waited!: () => void;
+		const sleep = vi.fn(() => new Promise<void>((resolve) => (waited = resolve)));
+		const reader: SignalledReader = askedAgain(read, [5, 10], sleep);
+		const asked = reader(asks, { signal: left.signal });
+		await vi.waitFor(() => expect(sleep).toHaveBeenCalledTimes(1));
+		expect(read.mock.calls[0][1]).toEqual({ signal: left.signal });
+		left.abort();
+		waited();
+		await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+
+	it('stops a wait on the clock as soon as its signal is aborted', async () => {
+		vi.useFakeTimers();
+		try {
+			const read = failing(9);
+			const left = new AbortController();
+			const reader: SignalledReader = askedAgain(read, [60_000]);
+			const asked = reader(asks, { signal: left.signal });
+			const settled = asked.catch((e: unknown) => e);
+			await vi.advanceTimersByTimeAsync(10);
+			left.abort();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await settled).toMatchObject({ name: 'AbortError' });
+			expect(read).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves nothing listening on its signal once a wait on the clock is over', async () => {
+		vi.useFakeTimers();
+		try {
+			const left = new AbortController();
+			const listening = new Set<unknown>();
+			const signal = left.signal;
+			const add = signal.addEventListener.bind(signal);
+			const remove = signal.removeEventListener.bind(signal);
+			vi.spyOn(signal, 'addEventListener').mockImplementation((type, fn, opts) => {
+				listening.add(fn);
+				add(type, fn, opts);
+			});
+			vi.spyOn(signal, 'removeEventListener').mockImplementation((type, fn, opts) => {
+				listening.delete(fn);
+				remove(type, fn, opts);
+			});
+			const read = failing(2);
+			const asked = askedAgain(read, [10, 20])(asks, { signal });
+			await vi.advanceTimersByTimeAsync(40);
+			await asked;
+			expect(listening.size).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('waits a few seconds in all before it gives up', () => {
+		const total = ASKED_AGAIN_AFTER.reduce((a, b) => a + b, 0);
+		expect(total).toBeGreaterThanOrEqual(1000);
+		expect(total).toBeLessThanOrEqual(10_000);
+	});
+});
+
+/** A reader that never answers: like a request to a backend that took
+ *  it and never answers, it ends only when its signal is aborted, and
+ *  rejects with the reason. */
+function hanging() {
+	return vi.fn<SignalledReader>(
+		(_a, opts) =>
+			new Promise<Steps[]>((_resolve, reject) => {
+				const signal = opts?.signal;
+				if (signal?.aborted) return reject(signal.reason);
+				signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+			})
+	);
+}
+
+describe('bounded', () => {
+	it('gives up an ask never answered once it has waited its bound', async () => {
+		const read = hanging();
+		const started = Date.now();
+		await expect(bounded(read, 30)(asks)).rejects.toMatchObject({ name: 'TimeoutError' });
+		expect(Date.now() - started).toBeGreaterThanOrEqual(20);
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers with an answer that comes within its bound', async () => {
+		const read = failing(0);
+		const steps = await bounded(read, 1000)(asks);
+		expect(steps[0].resume.episode).toBe(6);
+	});
+
+	it("gives the ask up at once when the page's signal is aborted", async () => {
+		const read = hanging();
+		const left = new AbortController();
+		const asked = bounded(read, 60_000)(asks, { signal: left.signal });
+		left.abort();
+		await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('is asked again on its waits, and fails once they are spent, when the backend never answers', async () => {
+		const read = hanging();
+		await expect(askedAgain(bounded(read, 10), [1, 1, 1])(asks)).rejects.toMatchObject({
+			name: 'TimeoutError'
+		});
+		expect(read).toHaveBeenCalledTimes(4);
+	});
+
+	it('asks nothing more once the page has gone, though its bound was what ended the ask', async () => {
+		const read = hanging();
+		const left = new AbortController();
+		const sleep = vi.fn(async () => {
+			left.abort();
+		});
+		const asked = askedAgain(bounded(read, 10), [5], sleep)(asks, { signal: left.signal });
+		await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('shaped', () => {
+	it('answers only one answer per ask, each naming where Continue goes, and fails anything else', async () => {
+		const answer = fc.record({ resume: fc.record({ episode: fc.nat() }) });
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 3 }),
+				fc.oneof(fc.jsonValue(), fc.array(fc.oneof(answer, fc.jsonValue()), { maxLength: 4 })),
+				async (n, said) => {
+					const asked = Array.from({ length: n }, (_, i) => ({ cap: 12, last_watched: i + 1 }));
+					const read = shaped(async () => said as unknown as Steps[]);
+					const whole = Array.isArray(said) && said.length === n && said.every(isAnswer);
+					if (whole) expect(await read(asked)).toBe(said);
+					else await expect(read(asked)).rejects.toThrow();
+				}
+			)
+		);
+	});
+
+	it('hands the reader what it was handed', async () => {
+		const read = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const signal = new AbortController().signal;
+		await shaped(read)(asks, { signal });
+		expect(read).toHaveBeenCalledWith(asks, { signal });
+	});
+});
+
+describe('askSteps', () => {
+	it('fails an answer whose steps around the episode playing name none, without asking again', async () => {
+		try {
+			api.availabilitySteps.mockResolvedValue([
+				{ resume: { episode: 6 }, around: {} }
+			] as unknown as Steps[]);
+			await expect(askSteps(asks)).rejects.toThrow();
+			expect(api.availabilitySteps).toHaveBeenCalledTimes(1);
+		} finally {
+			api.availabilitySteps.mockReset();
+		}
+	});
+
+	it('fails an answer that names no Continue, without asking again', async () => {
+		try {
+			api.availabilitySteps.mockResolvedValue([{}] as unknown as Steps[]);
+			await expect(askSteps(asks)).rejects.toThrow();
+			expect(api.availabilitySteps).toHaveBeenCalledTimes(1);
+		} finally {
+			api.availabilitySteps.mockReset();
+		}
+	});
+
+	it('gives each ask of the steps route up once it has waited the bound', async () => {
+		const bound = new AbortController();
+		const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(bound.signal);
+		try {
+			api.availabilitySteps.mockImplementation(hanging());
+			const left = new AbortController();
+			const asked = askSteps(asks, { signal: left.signal });
+			const settled = asked.catch((e: unknown) => e);
+			await vi.waitFor(() => expect(api.availabilitySteps).toHaveBeenCalledTimes(1));
+			expect(timeout).toHaveBeenCalledWith(STEPS_TIMEOUT_MS);
+			const handed = api.availabilitySteps.mock.calls[0][1]?.signal;
+			expect(handed?.aborted).toBe(false);
+			bound.abort(new DOMException('The bound was spent.', 'TimeoutError'));
+			expect(handed?.aborted).toBe(true);
+			left.abort();
+			expect(await settled).toMatchObject({ name: 'AbortError' });
+		} finally {
+			timeout.mockRestore();
+			api.availabilitySteps.mockReset();
+		}
+	});
+
+	it("waits past the backend's wait for the launch's flags, and a few seconds at most", () => {
+		// The route reads the mode, which waits at most three seconds for
+		// the launch's flags to be decided (backend/src/flags/store.rs
+		// SETTLE_LIMIT): a healthy launch's first ask must not be given up.
+		const LAUNCH_FLAGS_WAIT_MS = 3000;
+		expect(STEPS_TIMEOUT_MS).toBeGreaterThan(LAUNCH_FLAGS_WAIT_MS);
+		expect(STEPS_TIMEOUT_MS).toBeLessThanOrEqual(5000);
+	});
+
+	it('gives a backend that never answers up within half a minute in all', () => {
+		const waits = ASKED_AGAIN_AFTER.reduce((a, b) => a + b, 0);
+		const asks = ASKED_AGAIN_AFTER.length + 1;
+		expect(waits + asks * STEPS_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
+	});
+});

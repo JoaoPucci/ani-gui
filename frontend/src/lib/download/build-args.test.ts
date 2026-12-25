@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { KitsuAnimeRef } from '$lib/api';
-import { buildDownloadArgs, withPageChoice } from './build-args';
+import type { DownloadArgs } from '$lib/api';
+import { buildDownloadArgs, startedDownload, withPageChoice, type StartChoice } from './build-args';
 
 // The detail page was conflating Kitsu's
 // announced total with the provider's currently-released count when
@@ -141,6 +142,77 @@ describe('withPageChoice', () => {
 					expect(next.mode).toBe(mode);
 					expect(next === args).toBe(mode === 'sub' && built_caption === caption);
 					expect(args.caption).toBe(built_caption);
+				}
+			)
+		);
+	});
+});
+
+describe('startedDownload', () => {
+	const ARGS: DownloadArgs = {
+		title: 'Gintama',
+		episode: '3',
+		mode: 'dub',
+		quality: 'best',
+		kitsu_id: '7',
+		caption: 'en'
+	};
+	const choice = (over: Partial<StartChoice> = {}): StartChoice => ({
+		episode: '3-5',
+		dir: '/tmp/dl',
+		audio: 'dub',
+		thisAudio: null,
+		captionIn: (audio) => `${audio}-remembered`,
+		single: false,
+		...over
+	});
+
+	it('starts the episodes and folder picked in the audio of the args, with their captions', () => {
+		expect(startedDownload(ARGS, choice())).toEqual({
+			...ARGS,
+			episode: '3-5',
+			download_dir: '/tmp/dl',
+			destDir: '/tmp/dl',
+			otherAudio: false,
+			single: false
+		});
+	});
+
+	it("names This episode's other audio, with the captions remembered for it", () => {
+		const started = startedDownload(ARGS, choice({ episode: '3', audio: 'sub', thisAudio: 'sub' }));
+		expect(started).toMatchObject({ mode: 'sub', otherAudio: true, caption: 'sub-remembered' });
+	});
+
+	it('keeps the captions of the args when no remembered choice can be read', () => {
+		expect(
+			startedDownload(ARGS, choice({ audio: 'sub', thisAudio: 'sub', captionIn: undefined }))
+				.caption
+		).toBe('en');
+		expect(startedDownload(ARGS, choice({ audio: 'sub', thisAudio: null })).caption).toBe('en');
+	});
+
+	it('carries a show of one video on', () => {
+		expect(startedDownload(ARGS, choice({ single: true })).single).toBe(true);
+	});
+
+	it('is in the other audio exactly when it differs from the args, and keeps every other field (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom('sub', 'dub'),
+				fc.constantFrom('sub', 'dub'),
+				fc.option(fc.constantFrom<'sub' | 'dub'>('sub', 'dub'), { nil: null }),
+				fc.string(),
+				fc.boolean(),
+				(argsMode, audio, thisAudio, dir, single) => {
+					const args = { ...ARGS, mode: argsMode };
+					const started = startedDownload(args, choice({ audio, thisAudio, dir, single }));
+					const other = audio !== argsMode;
+					expect(started.otherAudio).toBe(other);
+					expect(started.mode).toBe(audio);
+					expect(started.caption).toBe(other && thisAudio ? `${thisAudio}-remembered` : 'en');
+					expect([started.download_dir, started.destDir]).toEqual([dir, dir]);
+					expect(started.title).toBe(ARGS.title);
+					expect(started.kitsu_id).toBe(ARGS.kitsu_id);
 				}
 			)
 		);

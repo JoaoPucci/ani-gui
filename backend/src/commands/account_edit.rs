@@ -24,6 +24,7 @@ use crate::account::provider::{
 };
 use crate::app::AppState;
 use crate::commands::account::{provider_for_kind, resolve_native_media_id};
+use crate::commands::account_failure::{enter, Stage};
 use crate::error::{AniError, Result};
 
 /// Read the user's current list entry for a show (status + watched
@@ -59,6 +60,7 @@ async fn get_entry_via(
     // Save would otherwise force-write that stale value over the just-synced
     // higher one.
     let _read_guard = state.account_write_locks.hold(kind, kitsu_id).await;
+    enter(Stage::Resolve);
     let Some(native) = resolve_native_media_id(state, kind, kitsu_id, None).await? else {
         return Ok(None);
     };
@@ -80,6 +82,7 @@ pub(crate) async fn read_entry_at(
     // Noted, so a removal's local clear acts only on what this read found.
     let revisions = &state.account_write_locks.cache_revisions;
     let read = revisions.start_read(kind);
+    enter(Stage::Read);
     // A tracker that no longer has the entry has no row on it either:
     // the show reads as one no tracker id maps.
     let entry = AniError::unless_absent(provider.current_entry(tokens, native).await)?.flatten();
@@ -130,13 +133,16 @@ async fn set_entry_via(
     // explicit edit and a concurrent mark-watched write serialize across
     // their whole resolve→write.
     let _write_guard = state.account_write_locks.hold(kind, kitsu_id).await;
+    enter(Stage::Resolve);
     let Some(native) = resolve_native_media_id(state, kind, kitsu_id, None).await? else {
         return Ok(None);
     };
     let _entry_guard = state.account_write_locks.hold_entry(kind, native).await;
     // Resolve the cache owner before the mutation: the write may spend
     // the last allowance, so a profile request afterwards can be refused.
+    enter(Stage::Owner);
     let owner = super::account_owner::before_write(state, kind, provider, tokens).await?;
+    enter(Stage::Write);
     // A tracker that no longer has the entry wrote nothing: the save
     // answers as for a show no tracker id maps.
     let Some(entry) =
@@ -185,6 +191,7 @@ async fn remove_entry_via(
     // delete serializes with a concurrent mark-watched write / editor read
     // across their whole resolve→write.
     let _write_guard = state.account_write_locks.hold(kind, kitsu_id).await;
+    enter(Stage::Resolve);
     let Some(native) = resolve_native_media_id(state, kind, kitsu_id, None).await? else {
         return Ok(false);
     };
@@ -201,7 +208,9 @@ async fn remove_entry_via(
     // idempotent case: the show is off the list.
     // The bearer's user (remembered once the tracker has named it): the
     // delete and the cache row's drop both go by it.
+    enter(Stage::Owner);
     let owner = super::account_owner::before_write(state, kind, provider, tokens).await?;
+    enter(Stage::Write);
     let deleted = match &owner {
         Some(user) => provider.delete_entry_for(tokens, native, user).await,
         None => provider.delete_entry(tokens, native).await,
@@ -236,6 +245,7 @@ pub async fn forget_cached_entry(
 ) -> Result<()> {
     let began = state.account_write_locks.epochs.current(kind);
     let _write_guard = state.account_write_locks.hold(kind, kitsu_id).await;
+    enter(Stage::Resolve);
     let Some(native) = resolve_native_media_id(state, kind, kitsu_id, None).await? else {
         return Ok(());
     };

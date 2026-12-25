@@ -1,8 +1,11 @@
 // The live wiring of `saveWhenAllowed` for a tracker write the user
 // made: the ledger of writes per tracker and show that decides what a
 // held write may still send, a real timer, and the busy notice
-// (`busy-notice.ts`) put up and taken down around each wait. Split from
-// the pure module so that one stays free of the toast store.
+// (`busy-notice.ts`) put up and taken down around each wait — and, for
+// a write whose connection dropped, the notice that it is being tried
+// again, which says in place that it could not be saved when every try
+// dropped. Split from the pure module so that one stays free of the
+// toast store.
 
 import type { Provider } from './types';
 import {
@@ -10,16 +13,28 @@ import {
 	saveWhenAllowed,
 	waitWhileWanted,
 	SupersededError,
+	UnreachedError,
 	type HeldWrite,
 	type WriteField
 } from './save-when-allowed';
 import { coverFields, fieldsLeft, type Coverage } from './write-fields';
-import { toastStore } from '$lib/toasts/store.svelte';
 import { accountLeft, followAccount, type ListedAccount } from './held-account';
 import { after, monotonic, noticeBusy } from './busy-notice';
+import { isConnectionDrop } from './connection-drop';
+import { takeDownNotice, writeNotice } from './write-notices';
 
-/** Per tracker and show: the count of writes started, the newest write
- *  to cover each field, and the busy notice on screen. A write held
+/** What the notice of a write whose connection dropped says: while it
+ *  is tried again, and once every try dropped. */
+export interface DropWords {
+	retrying: string;
+	failed: string;
+	/** What a screen reader hears in their place. */
+	spoken?: { retrying: string; failed: string };
+}
+
+/** Per tracker and show: the count of writes started, and the newest
+ *  write to cover each field; the notice on screen is kept by
+ *  `write-notices.ts`. A write held
  *  back by a rate limit sends again only the fields no newer write for
  *  the same show has covered — a newer write, issued or landed during
  *  the wait, has said what the tracker should hold for those, and the
@@ -27,17 +42,10 @@ import { after, monotonic, noticeBusy } from './busy-notice';
 const started = new Map<string, number>();
 const inFlight = new Map<string, number>();
 const coverage = new Map<string, Coverage>();
-const notices = new Map<string, string>();
 
 /** How many tracker-and-show keys the ledger holds. */
 export function trackedWriteKeys(): number {
 	return started.size;
-}
-
-function takeDownNotice(key: string): void {
-	const id = notices.get(key);
-	if (id !== undefined) toastStore.dismiss(id);
-	notices.delete(key);
 }
 
 /** Record a write of `fields` starting for `key`; returns its number. */
@@ -68,13 +76,23 @@ function settle(key: string): void {
  *  limit with a notice — see `saveWhenAllowed`. The attempt asks its
  *  `HeldWrite` which of `fields` are still its own, and sends only
  *  those; a write with none left ends in `SupersededError`, unsent. Each
- *  wait replaces the show's notice, and a newer write takes it down. */
+ *  wait replaces the show's notice, and a newer write takes it down.
+ *
+ *  Given `dropped`, a write whose connection dropped is tried again over
+ *  gaps adding up to a minute, under one notice saying
+ *  `dropped.retrying`, put up at the first drop. It goes with the write
+ *  when a try lands, fails otherwise or is superseded; when every try
+ *  dropped, it says `dropped.failed` where it stands, stays until the
+ *  user closes it or a newer write of the show lands that leaves
+ *  nothing of this one missing (`coversUnsaved`), and the write ends in
+ *  `UnreachedError`, which needs no other word. */
 export function saveWhenTrackerAllows<T>(
 	provider: Provider,
 	kitsuId: string,
 	attempt: (held: HeldWrite) => Promise<T>,
 	fields: readonly WriteField[] = ALL_FIELDS,
-	listed?: ListedAccount
+	listed?: ListedAccount,
+	dropped?: DropWords
 ): Promise<T> {
 	const key = `${provider}:${kitsuId}`;
 	// Started even when it will not go: a write dropped for its account
@@ -84,18 +102,22 @@ export function saveWhenTrackerAllows<T>(
 	// being changed as it was made — nothing of it is left, and it goes
 	// no further: not its re-read, not its write.
 	const sameAccount = followAccount(provider, listed);
+	// This write's notice, while it is the show's.
+	const notice = writeNotice(key, fields, listed?.user);
 	const held: HeldWrite = {
-		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : [])
+		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
+		sending: (body) => notice.sending(body)
 	};
 	const run = () =>
 		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
-	// This write's notice, while it is the show's.
-	let mine: string | null = null;
 	return saveWhenAllowed(run, {
-		notify: (seconds, refusedBy) => {
-			takeDownNotice(key);
-			mine = noticeBusy(provider, seconds, refusedBy);
-			notices.set(key, mine);
+		notify: (seconds, refusedBy) => notice.busy(() => noticeBusy(provider, seconds, refusedBy)),
+		// A write newer ones took over says nothing more: it ends superseded
+		// at the end of its wait.
+		dropped: dropped && {
+			notify: () => {
+				if (held.left().length > 0) notice.retrying(dropped.retrying, dropped.spoken?.retrying);
+			}
 		},
 		// Ended early only on what cannot come back: newer writes took every
 		// field, or the tracker is disconnected or another user's. A sign-in
@@ -110,12 +132,28 @@ export function saveWhenTrackerAllows<T>(
 					!accountLeft(provider, listed)
 			}),
 		stillWanted: () => held.left().length > 0
-	}).finally(() => {
-		// Landed, failed or superseded: its notice goes with it, unless a
-		// newer write's has replaced it.
-		if (mine !== null && notices.get(key) === mine) takeDownNotice(key);
-		settle(key);
-	});
+	})
+		.then((saved) => {
+			notice.landed();
+			return saved;
+		})
+		.catch((e: unknown) => {
+			if (!dropped || !isConnectionDrop(e)) throw e;
+			// The last try, sent with no wait after it, may have been taken
+			// over meanwhile — by a newer write, or with its account: then
+			// it is superseded, as after a wait, and says nothing.
+			if (held.left().length === 0) throw new SupersededError();
+			// Every try dropped: the notice says so where it stands.
+			notice.unsaved(dropped.failed, dropped.spoken?.failed);
+			throw new UnreachedError(e);
+		})
+		.finally(() => {
+			// Landed, failed or superseded: its notice goes with it, unless a
+			// newer write's has replaced it.
+			notice.release();
+			settle(key);
+		});
 }
 
 export { noticeBusy, providerName, reportProgressNotSaved } from './busy-notice';
+export { UnreachedError } from './save-when-allowed';

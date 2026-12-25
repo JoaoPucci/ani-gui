@@ -53,13 +53,15 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 const KITSU_ID = '7154';
 const TITLE = "JoJo's Bizarre Adventure";
 const EPISODES = 26;
 
 const TWO_VERSIONS: VersionInfo[] = [
-	{ kind: 'uncensored', show_key: 'hianime:jojos-bizarre-adventure-uncensored-1' },
-	{ kind: 'standard', show_key: 'hianime:jojos-bizarre-adventure-2' }
+	{ kind: 'uncensored', show_key: 'listing:jojos-bizarre-adventure-uncensored-1' },
+	{ kind: 'standard', show_key: 'listing:jojos-bizarre-adventure-2' }
 ];
 
 type EsHandler = (ev: MessageEvent) => void;
@@ -252,6 +254,253 @@ async function chooseRange(from: string, to: string) {
 	typeInto(dialogInput(m.download_range_to_aria_label())!, to);
 }
 
+/** The opening ranges the dialog asks for, each answered when the
+ *  case says, with what the case says. */
+function holdOpeningRanges() {
+	const asked: ((range: { from: number; to: number }) => void)[] = [];
+	server.use(
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			const answer = fakeSteps(body.asks);
+			if (!body.asks.some((ask) => 'download_max' in ask)) {
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: answer });
+			}
+			const range = await new Promise<{ from: number; to: number }>((r) => asked.push(r));
+			return HttpResponse.json<{ steps: Steps[] }>({
+				steps: answer.map((steps) => ({ ...steps, download: range }))
+			});
+		})
+	);
+	return asked;
+}
+
+const rangeInputs = () => [
+	dialogInput(m.download_range_from_aria_label())?.value,
+	dialogInput(m.download_range_to_aria_label())?.value
+];
+
+describe('detail route — the range a download opens on', () => {
+	it('keeps a range typed before the opening range lands', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		// The ask is out before the viewer types, and the backend answers
+		// it after the typing: an answer the dialog no longer takes.
+		await until(() => asked.length === 1, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
+		typeInto(dialogInput(m.download_range_to_aria_label())!, '5');
+		asked[0]({ from: 1, to: EPISODES });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(['2', '5']);
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('episode')).toBe('2-5');
+	});
+
+	it.each([
+		['From', [m.download_range_from_aria_label()], ['1', '']],
+		['To', [m.download_range_to_aria_label()], ['', '1']],
+		[
+			'From and To',
+			[m.download_range_from_aria_label(), m.download_range_to_aria_label()],
+			['1', '1']
+		]
+	])('keeps %s typed before the opening range lands', async (_typed, labels, kept) => {
+		// While the opening range is out the inputs hold nothing, and what
+		// the viewer types is theirs: the answer is not written over it,
+		// not even into an input they left empty.
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		await until(() => asked.length === 1, 'the opening range to be asked');
+		expect(rangeInputs()).toEqual(['', '']);
+		for (const label of labels) typeInto(dialogInput(label)!, '1');
+		asked[0]({ from: 1, to: EPISODES });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(kept);
+		if (kept.includes('')) {
+			// One input left empty: the range is not whole, and says so. It
+			// names no range anywhere meanwhile: not "1–0" in the eyebrow,
+			// nor a count of episodes in the hint.
+			expect(dialogButton(m.download_button_confirm())!.disabled).toBe(true);
+			expect(dialog()!.textContent).toContain(m.download_range_error_not_a_number());
+			const eyebrow = dialog()!.querySelector('.dl-eyebrow-value')?.textContent?.trim();
+			expect(eyebrow).toBe(m.download_mode_range());
+			for (const count of [0, 1, 2])
+				expect(dialog()!.textContent).not.toContain(m.download_hint_range({ count }));
+			return;
+		}
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('episode')).toBe('1');
+	});
+
+	it('takes no opening range asked for before the dialog was closed and opened again', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 1, 'the first opening range to be asked');
+		dialogButton(m.download_button_cancel())!.click();
+		flushSync();
+		await until(() => dialog() === null, 'the dialog to close');
+		detailDownloadButton()!.click();
+		await until(() => dialog() !== null, 'the dialog again');
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 2, 'the second opening range to be asked');
+		const opened = rangeInputs();
+		// The first dialog's answer lands now: it is for a dialog that has
+		// gone, and this one keeps what it opened on.
+		asked[0]({ from: 3, to: 7 });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(opened);
+		asked[1]({ from: 1, to: EPISODES });
+		await until(() => rangeInputs().join('-') === `1-${EPISODES}`, "this dialog's opening range");
+	});
+});
+
+describe('detail route — a range not answered yet is named nowhere', () => {
+	// The dialog asks the backend for Range's opening range as it enters
+	// Range. Until that answer lands it names no range, not the episode
+	// Download was asked from, which the answer would take back, and Start
+	// download waits, busy: a confirm made meanwhile could only send a
+	// range the dialog then replaces.
+	const eyebrow = () => dialog()?.querySelector('.dl-eyebrow-value')?.textContent?.trim() ?? '';
+
+	it('waits, busy, until the opening range lands, then downloads it', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 1, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		expect(rangeInputs()).toEqual(['', '']);
+		expect(eyebrow()).toBe(m.download_range_checking());
+		expect(dialog()!.textContent).toContain(m.download_range_checking());
+		expect(dialog()!.textContent).not.toContain(m.download_range_error_not_a_number());
+		const start = dialogButton(m.download_button_confirm())!;
+		expect(start.disabled).toBe(true);
+		expect(start.getAttribute('aria-busy')).toBe('true');
+		start.click();
+		flushSync();
+		expect(downloads()).toHaveLength(0);
+		asked[0]({ from: 1, to: EPISODES });
+		await until(() => rangeInputs().join('-') === `1-${EPISODES}`, 'the opening range');
+		expect(eyebrow()).toBe(m.download_eyebrow_value_range({ start: 1, end: EPISODES }));
+		expect(dialog()!.textContent).not.toContain(m.download_range_checking());
+		expect(dialogButton(m.download_button_confirm())!.getAttribute('aria-busy')).toBeNull();
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('episode')).toBe(`1-${EPISODES}`);
+	});
+
+	it("falls back to the whole season, saying it couldn't check, when the range can't be asked", async () => {
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				if (!body.asks.some((ask) => 'download_max' in ask)) {
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				}
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		expect(rangeInputs()).toEqual(['', '']);
+		expect(dialogButton(m.download_button_confirm())!.disabled).toBe(true);
+		// Given up past the reader's short waits, a few seconds in all.
+		await until(
+			() => rangeInputs().join('-') === `1-${EPISODES}`,
+			'the whole season written',
+			12_000
+		);
+		expect(dialog()!.textContent).toContain(m.download_range_unchecked());
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('episode')).toBe(`1-${EPISODES}`);
+	}, 20_000);
+});
+
+describe('detail route — the opening range asked no more', () => {
+	/** The dialog's opening-range questions fail, counted; the page's
+	 *  own steps questions are answered. */
+	function failOpeningRanges() {
+		const seen = { asked: 0, firstAt: undefined as number | undefined };
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				if (!body.asks.some((ask) => 'download_max' in ask)) {
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				}
+				seen.asked += 1;
+				seen.firstAt ??= Date.now();
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		return seen;
+	}
+
+	/** Once the dialog or the page went: left while the second wait
+	 *  (1.25 s after the first failure) still runs, and nothing asked in
+	 *  the window after it. */
+	async function askedNoMore(seen: { asked: number; firstAt?: number }) {
+		const atLeave = seen.asked;
+		expect(Date.now() - seen.firstAt!).toBeLessThan(1250);
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(seen.asked).toBe(atLeave);
+	}
+
+	it('once the dialog closed', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		dialogButton(m.download_button_cancel())!.click();
+		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the dialog left Range', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		dialogButton(m.download_mode_all())!.click();
+		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the viewer typed in the range', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
+		await askedNoMore(seen);
+	});
+
+	it('once the page went', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		unmount(app!);
+		app = null;
+		await askedNoMore(seen);
+	});
+});
+
 describe('detail route — a download names the remembered version', () => {
 	it('names it on a download of the whole show', async () => {
 		applyChoice(KITSU_ID, 'standard');
@@ -309,9 +558,9 @@ const menuItem = (label: string) =>
 
 /** Mount the play page on a playing session for episode 3 and open
  *  the download dialog from "More actions". */
-async function openPlayDownload() {
+async function openPlayDownload(extra: Record<string, string> = {}) {
 	useShowHandlers();
-	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '3', kind: 'mp4' });
+	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '3', kind: 'mp4', ...extra });
 	app = mount(PlayPage, { target });
 	await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
 	await until(() => moreButton() !== null, 'the More actions button under the player');
@@ -426,5 +675,35 @@ describe('a dub download names the captions choice of a dub play', () => {
 		const dl = await confirmDownload();
 		expect(dl.searchParams.get('mode')).toBe('dub');
 		expect(dl.searchParams.get('caption')).toBe('vi');
+	});
+});
+
+// An episode of a dub show with no dub plays in the subtitles, which its
+// address says (`audio=sub`): "This episode" downloads it in the
+// subtitles, naming the sub plays' choice. All goes on asking in the
+// dub, naming the dub plays' choice.
+describe('a download from an episode playing in the subtitles for want of a dub', () => {
+	it("names the sub plays' choice for This episode", async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
+		await openPlayDownload({ audio: 'sub' });
+		dialogButton(m.download_mode_this_episode())!.click();
+		flushSync();
+
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('sub');
+		expect(dl.searchParams.get('caption')).toBe('vi');
+	});
+
+	it("names the dub plays' choice for All", async () => {
+		rememberAudio(KITSU_ID, 'dub');
+		rememberCaption(KITSU_ID, 'sub', 'vi');
+		await openPlayDownload({ audio: 'sub' });
+		dialogButton(m.download_mode_all())!.click();
+		flushSync();
+
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('mode')).toBe('dub');
+		expect(dl.searchParams.get('caption')).toBe('off');
 	});
 });

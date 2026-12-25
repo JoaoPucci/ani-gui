@@ -49,7 +49,7 @@ pub fn router() -> Router<Arc<AppState>> {
 
 /// `body` as the response, with `tickets` in [`REFILL_HEADER`] when
 /// there are any.
-fn with_refills(body: impl IntoResponse, tickets: &[u64]) -> Response {
+pub(super) fn with_refills(body: impl IntoResponse, tickets: &[u64]) -> Response {
     let mut resp = body.into_response();
     if tickets.is_empty() {
         return resp;
@@ -107,9 +107,11 @@ pub(super) struct ContinueWarmBody {
 }
 
 /// Warm a Continue strip's stills and banners at once
-/// (`commands::strip_warm`), answering once the warm is done. Home asks
-/// with its page's signal: leaving Home closes the request, which drops
-/// the warm and every lookup only it was waiting on.
+/// (`commands::strip_warm`), answering once they are in, and with the
+/// video sources on hand its shows' grouping reads on to a task of their
+/// own. Home asks with its page's signal: leaving Home closes the
+/// request, which drops the warm and every lookup only it was waiting
+/// on, but for the grouping reads already handed on.
 async fn post_continue_warm(
     State(state): State<Arc<AppState>>,
     Json(body): Json<ContinueWarmBody>,

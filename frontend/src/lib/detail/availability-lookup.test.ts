@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { startAvailabilityLookup, type AvailabilityLookupDeps } from './availability-lookup';
-import type { AvailabilityPatch } from './availability-writeback';
+import type { AvailabilityAnswer, AvailabilityPatch } from './availability-writeback';
 import type { AvailabilityResponse, VersionInfo } from '$lib/api';
+import type { PageAvailability } from '$lib/availability/offer';
 
 const SUBJECT = {
 	title: 'Ongoing Show',
@@ -17,19 +18,26 @@ const answer = (over: Partial<AvailabilityResponse> = {}): AvailabilityResponse 
 	episode_count: 4,
 	extra_episodes: [],
 	episode_count_approximate: false,
-	provider: 'hianime',
+	provider: 'source-a',
 	...over
 });
 
 /** A lookup whose response the test releases by hand. */
-function harness(respond?: () => Promise<AvailabilityResponse>) {
+function harness(respond?: () => Promise<PageAvailability>) {
 	const applied: AvailabilityPatch[] = [];
 	const resolved: boolean[] = [];
+	const settledSaid: boolean[] = [];
+	/** What the lookup asked to be told when the read once more ends. */
+	const ends: (() => void)[] = [];
 	const listed: (boolean | null)[] = [];
 	const sent: unknown[] = [];
+	/** What the lookup asked to be told when a reading lands. */
+	const landings: ((again: AvailabilityResponse) => void)[] = [];
 	const deps: AvailabilityLookupDeps = {
-		check: (args) => {
+		check: (args, opts) => {
 			sent.push(args);
+			if (opts?.onRefill) landings.push(opts.onRefill);
+			if (opts?.onRefillEnd) ends.push(opts.onRefillEnd);
 			return respond ? respond() : Promise.resolve(answer());
 		},
 		// Passes the answer through, so the assertions are about the
@@ -43,14 +51,40 @@ function harness(respond?: () => Promise<AvailabilityResponse>) {
 		}),
 		apply: (p) => applied.push(p),
 		setResolved: (r) => resolved.push(r),
+		setSettled: (s) => settledSaid.push(s),
 		setListed: (l) => listed.push(l)
 	};
 	/** The versions each applied patch carried. */
 	const versions = () => applied.map((p) => p.versions);
-	return { deps, applied, resolved, listed, versions, sent };
+	return { deps, applied, resolved, listed, versions, sent, landings, settledSaid, ends };
 }
 
 const settled = () => new Promise((r) => setTimeout(r, 0));
+
+describe('startAvailabilityLookup, telling the page when its question is sent', () => {
+	it('tells the page each time the question is sent, and not once it was cancelled', async () => {
+		const h = harness();
+		let send: (() => void) | undefined;
+		const told: string[] = [];
+		const deps: AvailabilityLookupDeps = {
+			...h.deps,
+			check: (args, opts) => {
+				send = opts?.onSent;
+				return h.deps.check(args, opts);
+			},
+			onSent: () => told.push('sent')
+		};
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', deps);
+		expect(told).toEqual([]);
+		send!();
+		send!();
+		expect(told).toEqual(['sent', 'sent']);
+		cancel();
+		send!();
+		expect(told).toEqual(['sent', 'sent']);
+		await settled();
+	});
+});
 
 describe('startAvailabilityLookup', () => {
 	it('asks about the show in the mode it was given', async () => {
@@ -90,6 +124,54 @@ describe('startAvailabilityLookup', () => {
 
 		await settled();
 		expect(h.resolved).toEqual([false, true]);
+	});
+
+	it('is settled once answered and the read once more is over, in either order', async () => {
+		const h = harness();
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		expect(h.settledSaid).toEqual([false]);
+		await settled();
+		// Answered, the reading behind it still out.
+		expect(h.resolved).toEqual([false, true]);
+		expect(h.settledSaid).toEqual([false]);
+		h.ends[0]();
+		expect(h.settledSaid).toEqual([false, true]);
+
+		const early = harness();
+		startAvailabilityLookup(SUBJECT, 'sub', early.deps);
+		early.ends[0]();
+		expect(early.settledSaid).toEqual([false]);
+		await settled();
+		expect(early.settledSaid).toEqual([false, true]);
+	});
+
+	it('waits out the read once more when writing the answer throws', async () => {
+		const h = harness();
+		h.deps.apply = () => {
+			throw new Error('the page could not take it');
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		// Answered, though the page could not take it; the reading behind
+		// it is still out.
+		expect(h.resolved).toEqual([false, true]);
+		expect(h.settledSaid).toEqual([false]);
+		h.ends[0]();
+		expect(h.settledSaid).toEqual([false, true]);
+	});
+
+	it('is settled when the lookup fails, and says nothing once cancelled', async () => {
+		const failed = harness(() => Promise.reject(new Error('down')));
+		startAvailabilityLookup(SUBJECT, 'sub', failed.deps);
+		await settled();
+		expect(failed.settledSaid).toEqual([false, true]);
+
+		const gone = harness();
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', gone.deps);
+		cancel();
+		gone.ends[0]();
+		await settled();
+		expect(gone.settledSaid).toEqual([false]);
 	});
 
 	it('writes what the writeback allows', async () => {
@@ -336,8 +418,8 @@ describe('startAvailabilityLookup — cancellation is idempotent', () => {
 describe("startAvailabilityLookup — the show's versions", () => {
 	it("writes the show's versions with the patch it settles, none when the answer names none", async () => {
 		const two: VersionInfo[] = [
-			{ kind: 'uncensored', show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard', show_key: 'hianime:show-2' }
+			{ kind: 'uncensored', show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard', show_key: 'listing:show-2' }
 		];
 		// Through the patch, so the writeback's ownership holds for the
 		// versions as for the count: a cache-bypassing re-ask that
@@ -388,5 +470,84 @@ describe("startAvailabilityLookup — the show's versions", () => {
 		expect(refused.applied).toEqual([
 			{ available: false, count: null, extraEpisodes: [], versions: [], refused: true }
 		]);
+	});
+
+	it('writes the answer read once more when a reading behind the first lands', async () => {
+		// The video sources' check answers ahead of a source still
+		// being read, and the check is made once more when the reading
+		// lands: the page shows the first answer, then the fuller one.
+		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		expect(h.applied).toEqual([{ available: true, count: 8, extraEpisodes: [], versions: [] }]);
+		expect(h.landings).toHaveLength(1);
+
+		h.landings[0](answer({ episode_count: 12, extra_episodes: ['11.5'] }));
+		expect(h.applied.at(-1)).toEqual({
+			available: true,
+			count: 12,
+			extraEpisodes: ['11.5'],
+			versions: []
+		});
+		expect(h.listed).toEqual([null, true, true]);
+		// The question was answered once, by the first answer.
+		expect(h.resolved).toEqual([false, true]);
+	});
+
+	it('keeps what it has when the answer read once more settles nothing', async () => {
+		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+
+		h.landings[0](answer({ available: false, episode_count: null, unsettled: 'unanswered' }));
+		expect(h.applied).toHaveLength(1);
+		expect(h.listed).toEqual([null, true]);
+	});
+
+	it('hands the writeback how far the held-back episodes go, when the answer says', async () => {
+		const h = harness(() => Promise.resolve({ ...answer({ episode_count: 8 }), heldUpto: 12 }));
+		const answers: AvailabilityAnswer[] = [];
+		h.deps.begin = () => (a) => {
+			answers.push(a);
+			return {};
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		// A landing read as the released answer says nothing of it.
+		h.landings[0](answer({ episode_count: 12 }));
+
+		expect(answers.map((a) => a.heldUpto)).toEqual([12, undefined]);
+		expect('heldUpto' in answers[1]).toBe(false);
+	});
+
+	it('hands the writeback what an offer says past the count, when it says', async () => {
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		const h = harness(() => Promise.resolve({ ...answer({ episode_count: 4 }), offered }));
+		const answers: AvailabilityAnswer[] = [];
+		h.deps.begin = () => (a) => {
+			answers.push(a);
+			return {};
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		h.landings[0](answer({ episode_count: 12 }));
+
+		expect(answers[0].offered).toEqual(offered);
+		expect('offered' in answers[1]).toBe(false);
+	});
+
+	it('writes nothing from a landing once the lookup was cancelled', async () => {
+		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		cancel();
+
+		h.landings[0](answer({ episode_count: 12 }));
+		expect(h.applied).toHaveLength(1);
+		expect(h.listed).toEqual([null, true]);
 	});
 });

@@ -126,6 +126,34 @@ describe('toastStore.update and onClose', () => {
 		expect(toastStore.items.map((t) => t.id)).toEqual([b]);
 	});
 
+	it('changes a kind where it stands when asked, and only then', () => {
+		const a = toastStore.push({ kind: 'warning', message: 'trying', duration: null });
+		const b = toastStore.push({ kind: 'info', message: 'B', duration: null });
+		toastStore.update(a, 'trying');
+		expect(toastStore.items.map((t) => t.kind)).toEqual(['warning', 'info']);
+		// Same words, another kind: still a change.
+		toastStore.update(a, 'trying', { kind: 'error' });
+		expect(toastStore.items.map((t) => [t.id, t.kind, t.message])).toEqual([
+			[a, 'error', 'trying'],
+			[b, 'info', 'B']
+		]);
+		toastStore.update(a, 'gave up', { kind: 'error' });
+		expect(toastStore.items[0]).toMatchObject({
+			id: a,
+			kind: 'error',
+			message: 'gave up',
+			duration: null
+		});
+	});
+
+	it('says whether a toast is on the stack', () => {
+		const a = toastStore.push({ kind: 'info', message: 'A', duration: null });
+		expect(toastStore.has(a)).toBe(true);
+		toastStore.dismiss(a);
+		expect(toastStore.has(a)).toBe(false);
+		expect(toastStore.has('toast-unknown')).toBe(false);
+	});
+
 	it('tells a toast it left, once, by every route', () => {
 		vi.useFakeTimers();
 		const closed: string[] = [];
@@ -174,6 +202,41 @@ describe('toastStore.update and what is announced', () => {
 		const id = toastStore.push({ kind: 'info', message: 'first', duration: null });
 		toastStore.update(id, 'quietly', { silent: true });
 		expect(toastStore.items[0]).toMatchObject({ message: 'quietly', announcement: 'first' });
+	});
+
+	it('announces a new announcement even when the message stays the same', () => {
+		const id = toastStore.push({
+			kind: 'error',
+			message: 'Could not save A very lo…',
+			announcement: 'Could not save A very long title',
+			duration: null
+		});
+		toastStore.update(id, 'Could not save A very lo…', {
+			announcement: 'Could not save A very long title indeed'
+		});
+		expect(toastStore.items[0].announcement).toBe('Could not save A very long title indeed');
+	});
+
+	it('announces what it is told to in place of a shortened message, pushed or updated', () => {
+		const id = toastStore.push({
+			kind: 'warning',
+			message: 'Trying again to save A very lo…',
+			announcement: 'Trying again to save A very long title indeed',
+			duration: null
+		});
+		expect(toastStore.items[0]).toMatchObject({
+			message: 'Trying again to save A very lo…',
+			announcement: 'Trying again to save A very long title indeed'
+		});
+		toastStore.update(id, 'Could not save A very lo…', {
+			kind: 'error',
+			announcement: 'Could not save A very long title indeed'
+		});
+		expect(toastStore.items[0]).toMatchObject({
+			kind: 'error',
+			message: 'Could not save A very lo…',
+			announcement: 'Could not save A very long title indeed'
+		});
 	});
 });
 

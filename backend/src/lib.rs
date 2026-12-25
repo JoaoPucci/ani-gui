@@ -34,6 +34,7 @@ pub mod config;
 pub(crate) mod default_log;
 pub mod error;
 pub mod flags;
+pub mod foundation;
 #[cfg(test)]
 #[path = "held_test.rs"]
 pub(crate) mod held;
@@ -47,6 +48,7 @@ pub mod lanes;
 pub mod legacy_script;
 pub mod logging;
 pub mod meta;
+pub mod offer;
 #[cfg(test)]
 #[path = "offline_test.rs"]
 pub(crate) mod offline;
@@ -62,6 +64,7 @@ pub mod scraper;
 #[path = "scratch_test.rs"]
 pub(crate) mod scratch;
 pub mod shutdown;
+pub mod sources;
 pub mod spawn;
 #[cfg(all(test, unix))]
 #[path = "stub_file_test.rs"]

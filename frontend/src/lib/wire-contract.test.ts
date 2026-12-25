@@ -35,10 +35,12 @@
 //   backend requires, not by the kinds of their values. A body nested
 //   in another is held only by an entry of its own (`RowMatch`,
 //   `CardRow`); the guess's `hits` has none, and is not held.
-// - The Debug page's flag overrides view (`FlagOverridesView`) is not in
-//   the contract: only a backend built with its `flag-overrides`
-//   feature serves it, and its shape is pinned by the backend's
-//   api/flag_overrides_test.rs and $lib/diagnostics/flag-overrides.test.ts.
+// - The Debug page's flag overrides view (`FlagOverridesView`) and the
+//   player's source label (`PlaySource`) are not in the contract: only
+//   a backend built with its `flag-overrides` feature serves them. The
+//   first's shape is pinned by the backend's api/flag_overrides_test.rs
+//   and $lib/diagnostics/flag-overrides.test.ts, the second's by
+//   api/play_source_test.rs and $lib/play/source-label.test.ts.
 // - Query strings and URL paths the renderer builds as text are not
 //   held, but for the proxy media URL below; nor is the search-page
 //   body, which the backend reads through structs local to its reader.
@@ -51,8 +53,12 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import {
+	DUB_CHECK_STATES,
 	MEDIA_KINDS,
 	VERSION_KINDS,
+	GUESS_SETTLE_STATES,
+	type GuessSettle,
+	type GuessSettleAsk,
 	type AiringStatus,
 	type AniErrorPayload,
 	type AppInfo,
@@ -69,6 +75,22 @@ import {
 	type Config,
 	type CreateSessionResponse,
 	type DownloadArgs,
+	type DubCheck,
+	type SourceCheckBody,
+	type SourcesDiagnostics,
+	type SourceDiagnostics,
+	type TrustRow,
+	type SelfCheckRow,
+	type SelfCheckHit,
+	type Unasked,
+	type DubCounts,
+	type LengthCounts,
+	type CardCounts,
+	UNASKED_WHY,
+	type SourceLine,
+	type SourceRow,
+	type SourcesList,
+	type SourceCheckAnswer,
 	type DownloadProgress,
 	type DownloadResponse,
 	type ExternalPlayerKind,
@@ -106,6 +128,7 @@ import {
 	type HandoffMatch,
 	type LinkWire,
 	type NextWire,
+	type PlayFinished,
 	type PlayedRow,
 	type ProgressView,
 	type RailRequest,
@@ -149,6 +172,7 @@ import {
 	type LinkVerdict,
 	type SwitchEpisode,
 	type SwitchEpisodeRequest,
+	type SwitchOpens,
 	type LinkWarning,
 	type LinkedRow,
 	type PlayArgs,
@@ -169,7 +193,26 @@ import {
 import type { RetiredSweepReport } from './diagnostics/retired-sweep';
 import type { CacheReclaimReport } from './diagnostics/cache-reclaim';
 import type { RefillEnded } from './refill/refill-waiter';
-import type { StreamProvider } from './history/show-key';
+import {
+	OFFER_UNSETTLED,
+	OFFER_WITHHELD_REASONS,
+	type OfferJoined,
+	type OfferSpan,
+	type OfferVersion,
+	type OfferWithheld,
+	type ShowOffer
+} from './availability/offer';
+import type {
+	OtherAudio,
+	OtherAudioAsk,
+	Step,
+	Steps,
+	StepsAnswers,
+	StepsAround,
+	StepsAsk,
+	StepsAsks,
+	StepsResume
+} from './availability/steps';
 import type { ReleaseInfo } from './update/release-parse';
 import type {
 	EntryView,
@@ -190,9 +233,11 @@ import type {
 } from './account/api';
 import type { SetEntryBody } from './account/entry-api';
 import { WATCH_LATER_BRIDGE_MAX_IDS } from './account/watch-later-loader';
+import { RANGE_FALLBACK_CAP } from './download/default-range';
 import { SECRET_HEADER } from './backend/secret';
 import { LANES } from './backend/lanes';
 import { REFILL_HEADER } from './refill/refill';
+import { FACTS_HEADER } from './availability/steps-facts';
 import { buildMediaUrl } from './play/media-url';
 import type { SidecarTrack } from './play/sidecar-tracks';
 
@@ -428,8 +473,105 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		versions: '?object[]',
 		version: '?string',
 		own_listing: '?boolean',
-		line_kept: '?boolean'
+		line_kept: '?boolean',
+		covers_to: '?number',
+		covers_split: '?number',
+		dub_check: '?boolean',
+		guess_settle: '?object'
 	} satisfies Spec<CreateSessionResponse>,
+	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
+	DubCheck: { state: 'string' } satisfies Spec<DubCheck>,
+	SourcesList: { sources: 'object[]' } satisfies Spec<SourcesList>,
+	SourceCheckAnswer: { sources: 'object[]', checked: 'boolean' } satisfies Spec<SourceCheckAnswer>,
+	SourceRow: {
+		id: 'string',
+		name: 'string',
+		on: 'boolean',
+		locked: 'boolean',
+		usable_here: 'boolean',
+		reachable: 'boolean',
+		since: '?number',
+		strikes: 'number',
+		next_trial_at: '?number',
+		health_stamp: 'number',
+		sites: 'string[]',
+		servers_of: 'string[]',
+		line: 'object',
+		still_served_by: 'string[]'
+	} satisfies Spec<SourceRow>,
+	SourceLine: { key: 'string', about: '?string' } satisfies Spec<SourceLine>,
+	SourcesDiagnostics: {
+		sources: 'object[]',
+		order: 'object[]',
+		self_check_readable: 'boolean',
+		recheck_of: 'number',
+		unasked: 'object[]'
+	} satisfies Spec<SourcesDiagnostics>,
+	SourceDiagnostics: {
+		id: 'string',
+		name: 'string',
+		on: 'boolean',
+		usable_here: 'boolean',
+		reachable: 'boolean',
+		since: '?number',
+		strikes: 'number',
+		next_trial_at: '?number',
+		by_number: 'boolean',
+		trusts: 'object[]',
+		dub: 'object',
+		length: 'object',
+		cards: 'object',
+		self_check: '?object'
+	} satisfies Spec<SourceDiagnostics>,
+	TrustRow: {
+		check: 'string',
+		standing: 'string',
+		study: 'string',
+		sample: 'string',
+		measured_on: 'string',
+		good_through: '?string',
+		days_left: '?number',
+		expired: 'boolean'
+	} satisfies Spec<TrustRow>,
+	SelfCheckRow: {
+		seen: 'number',
+		sampled: 'number',
+		clean: 'number',
+		unknown: 'number',
+		hits: 'object[]',
+		full_check_since: '?number',
+		rechecking: '?number'
+	} satisfies Spec<SelfCheckRow>,
+	SelfCheckHit: {
+		at: 'number',
+		kitsu_id: 'string',
+		title: 'string',
+		episode: 'string'
+	} satisfies Spec<SelfCheckHit>,
+	Unasked: {
+		kitsu_id: 'string',
+		title: 'string',
+		why: 'string',
+		episode: '?number',
+		at: 'number'
+	} satisfies Spec<Unasked>,
+	DubCounts: {
+		tracks_with_dub: 'number',
+		tracks_no_dub: 'number',
+		real: 'number',
+		same_as_sub: 'number',
+		unknown: 'number',
+		on_trust: 'number'
+	} satisfies Spec<DubCounts>,
+	LengthCounts: {
+		near: 'number',
+		far_confirmed: 'number',
+		far_lost: 'number',
+		far_alone: 'number',
+		no_kitsu_length: 'number'
+	} satisfies Spec<LengthCounts>,
+	CardCounts: { yes: 'number', no: 'number', not_known: 'number' } satisfies Spec<CardCounts>,
+	GuessSettle: { state: 'string', ticket: '?number' } satisfies Spec<GuessSettle>,
 	SessionSubtitle: {
 		lang: 'string',
 		label: 'string',
@@ -714,7 +856,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		use_custom_player_controls: 'boolean',
 		update_include_prereleases: 'boolean',
 		primary_account: 'string',
-		watch_order: 'string'
+		watch_order: 'string',
+		sources_off: '?string[]'
 	} satisfies Spec<Config>,
 	'ProgressLine.searching': {
 		kind: 'string',
@@ -728,6 +871,9 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		kind: 'string',
 		provider: 'string'
 	} satisfies Spec<ProgressOf<'links_fetched'>>,
+	'ProgressLine.still_working': {
+		kind: 'string'
+	} satisfies Spec<ProgressOf<'still_working'>>,
 	DownloadProgress: { line: 'string' } satisfies Spec<DownloadProgress>,
 	DownloadResponse: { dest_dir: 'string' } satisfies Spec<DownloadResponse>,
 	AvailabilityResponse: {
@@ -744,6 +890,43 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		cached: 'object',
 		playable_episode_counts: 'object'
 	} satisfies Spec<AvailabilityBatchResponse>,
+	ShowOffer: {
+		available: 'boolean',
+		episode_count: 'number|null',
+		extra_episodes: 'string[]',
+		unsettled: '?string',
+		versions: '?object[]',
+		known_upto: 'number|null',
+		also_playable: 'object[]',
+		withheld: 'object[]',
+		joined: '?object[]',
+		pending: 'boolean',
+		revision: 'string'
+	} satisfies Spec<ShowOffer>,
+	OfferVersion: {
+		kind: 'string',
+		show_key: 'string',
+		has_mode: '?boolean'
+	} satisfies Spec<OfferVersion>,
+	OfferSpan: { from: 'number', to: 'number' } satisfies Spec<OfferSpan>,
+	OfferJoined: { first: 'number', last: 'number', secs: 'number' } satisfies Spec<OfferJoined>,
+	OfferWithheld: {
+		from: 'number',
+		to: 'number',
+		reason: 'string'
+	} satisfies Spec<OfferWithheld>,
+	StepsAnswers: { steps: 'object[]' } satisfies Spec<StepsAnswers>,
+	Steps: {
+		resume: 'object',
+		around: '?object',
+		download: 'object',
+		resume_at: '?number',
+		recheck_in: '?number'
+	} satisfies Spec<Steps>,
+	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
+	StepsAround: { previous: 'object', next: 'object' } satisfies Spec<StepsAround>,
+	Step: { episode: 'number', open: 'boolean' } satisfies Spec<Step>,
+	OtherAudio: { show: 'boolean|null', episode: 'boolean|null' } satisfies Spec<OtherAudio>,
 	Ended: {
 		ticket: 'number',
 		landed: 'boolean'
@@ -811,8 +994,11 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		kept: 'boolean'
 	} satisfies Spec<LinkVerdict>,
 	SwitchEpisode: {
-		episode: 'number|null'
+		episode: 'number|null',
+		opens: '?object',
+		holds_to: '?number'
 	} satisfies Spec<SwitchEpisode>,
+	SwitchOpens: { episode: 'number', at: 'number' } satisfies Spec<SwitchOpens>,
 	HeroPick: { hero: 'string[]', row: 'string[]', walk: 'object' } satisfies Spec<HeroPick>,
 	HeroWalk: {
 		airing_first: 'boolean',
@@ -903,6 +1089,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			guess_row: 'optional',
 			card_row: 'optional',
 			guess_id: 'optional',
+			shown_id: 'optional',
 			caption: 'optional'
 		} satisfies BodySpec<PlayArgs>,
 		// Added to every play by `withUiLocale` in api.ts, not by the type.
@@ -943,6 +1130,31 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 	AvailabilityBatchArgs: {
 		spec: { kitsu_ids: 'required', mode: 'required' } satisfies BodySpec<AvailabilityBatchBody>
 	},
+	StepsAsks: { spec: { asks: 'required' } satisfies BodySpec<StepsAsks> },
+	StepsAsk: {
+		spec: {
+			cap: 'optional',
+			extras: 'optional',
+			last_watched: 'optional',
+			left_part_way: 'optional',
+			playing: 'optional',
+			download_max: 'optional',
+			kitsu_id: 'optional',
+			mode: 'optional',
+			covers: 'optional',
+			version: 'optional'
+		} satisfies BodySpec<StepsAsk>
+	},
+	GuessSettleAsk: {
+		spec: { guess_row: 'required', kitsu_id: 'required' } satisfies BodySpec<GuessSettleAsk>
+	},
+	OtherAudioAsk: {
+		spec: {
+			kitsu_id: 'required',
+			mode: 'required',
+			episode: 'optional'
+		} satisfies BodySpec<OtherAudioAsk>
+	},
 	AvailabilityWarmArgs: {
 		spec: { items: 'required' } satisfies BodySpec<AvailabilityWarmBody>
 	},
@@ -964,7 +1176,8 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			use_custom_player_controls: 'required',
 			update_include_prereleases: 'required',
 			primary_account: 'required',
-			watch_order: 'required'
+			watch_order: 'required',
+			sources_off: 'optional'
 		} satisfies BodySpec<Config>
 	},
 	RuledOutRequest: {
@@ -981,11 +1194,12 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			title: 'required',
 			cour: 'required',
 			kitsu_id: 'required',
-			provider: 'required',
+			show_id: 'optional',
 			year: 'optional'
 		} satisfies BodySpec<TitleMatchBody>
 	},
 	SearchBody: { spec: { query: 'required' } satisfies BodySpec<KitsuSearchBody> },
+	SourceCheckBody: { spec: { source: 'required' } satisfies BodySpec<SourceCheckBody> },
 	KitsuByMalIdsBody: { spec: { mal_ids: 'required' } satisfies BodySpec<KitsuByMalIdsBody> },
 	WatchOrderDayBody: {
 		spec: { today: 'required' } satisfies BodySpec<WatchOrderDayBody>
@@ -1133,7 +1347,9 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			card: 'required',
 			episode: 'required',
 			episode_count: 'required',
-			part_way: 'required'
+			part_way: 'required',
+			mode: 'optional',
+			version: 'optional'
 		} satisfies BodySpec<SwitchEpisodeRequest>
 	}
 };
@@ -1142,8 +1358,6 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 
 const UNSETTLED = ['refused', 'unanswered', 'past_affinity', 'superseded'] as const;
 same<(typeof UNSETTLED)[number], UnsettledReason>(true);
-const STREAM_PROVIDERS = ['hianime'] as const;
-same<(typeof STREAM_PROVIDERS)[number], StreamProvider>(true);
 const PLAYER_KINDS = ['mpv', 'vlc', 'iina', 'custom'] as const;
 same<(typeof PLAYER_KINDS)[number], ExternalPlayerKind>(true);
 const SEARCH_ORDERS = ['relevance', 'year', 'rating'] as const;
@@ -1169,7 +1383,7 @@ same<(typeof MEDIA_KINDS)[number], CreateSessionResponse['media_kind']>(true);
 same<(typeof VERSION_KINDS)[number], VersionInfo['kind']>(true);
 same<ExternalPlayerKind, Config['external_player_kind']>(true);
 same<SidecarTrack, SessionSubtitle>(true);
-const PROGRESS_KINDS = ['searching', 'matched', 'links_fetched'] as const;
+const PROGRESS_KINDS = ['searching', 'matched', 'links_fetched', 'still_working'] as const;
 same<(typeof PROGRESS_KINDS)[number], PlayProgress['kind']>(true);
 const LINK_WARNINGS = ['season', 'episode'] as const;
 same<(typeof LINK_WARNINGS)[number], LinkWarning>(true);
@@ -1179,6 +1393,11 @@ const STRIP_KINDS = ['run', 'side'] as const;
 same<(typeof STRIP_KINDS)[number], StripKind>(true);
 const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
+same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
+same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
+same<DubCheck['state'], (typeof DUB_CHECK_STATES)[number]>(true);
+same<GuessSettle['state'], (typeof GUESS_SETTLE_STATES)[number]>(true);
+same<Unasked['why'], (typeof UNASKED_WHY)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
 
@@ -1186,7 +1405,6 @@ const ENUMS: Record<string, readonly string[]> = {
 	MediaKind: MEDIA_KINDS,
 	VersionKind: VERSION_KINDS,
 	UnsettledReason: UNSETTLED,
-	ProviderId: STREAM_PROVIDERS,
 	ExternalPlayerKind: PLAYER_KINDS,
 	SearchOrder: SEARCH_ORDERS,
 	ListStatus: LIST_STATUSES,
@@ -1196,6 +1414,7 @@ const ENUMS: Record<string, readonly string[]> = {
 	Lane: LANES,
 	LinkWarning: LINK_WARNINGS,
 	OfferKind: OFFER_KINDS,
+	UnaskedWhy: UNASKED_WHY,
 	WatchOrder: WATCH_ORDERS,
 	StripKind: STRIP_KINDS,
 	Seam: SEAMS,
@@ -1204,7 +1423,11 @@ const ENUMS: Record<string, readonly string[]> = {
 	HeroSkippedBecause: HERO_SKIPPED_BECAUSE,
 	OnboardingKind: ONBOARDING_KINDS,
 	OnboardingSurface: ONBOARDING_SURFACES,
-	OnboardingMoment: ONBOARDING_MOMENTS
+	OnboardingMoment: ONBOARDING_MOMENTS,
+	OfferWithheldReason: OFFER_WITHHELD_REASONS,
+	OfferUnsettled: OFFER_UNSETTLED,
+	DubCheckState: DUB_CHECK_STATES,
+	GuessSettleState: GUESS_SETTLE_STATES
 };
 
 // — The error envelope ——————————————————————————————————————————————
@@ -1218,7 +1441,8 @@ const ERROR_SPEC = {
 	refused_by: '?string',
 	binary: '?string',
 	stage: '?string',
-	host: '?string|null'
+	host: '?string|null',
+	sub_served: '?boolean'
 } satisfies Spec<AniErrorPayload>;
 
 /** The error kinds the renderer compares an error's `kind` against,
@@ -1230,6 +1454,7 @@ const ERROR_KINDS_NAMED = [
 	'gate_refused',
 	'io',
 	'network',
+	'no_dub',
 	'no_results',
 	'parse_failed',
 	'player_spawn_failed',
@@ -1287,12 +1512,21 @@ describe('the renderer holds the backend wire contract', () => {
 		expect(WATCH_LATER_BRIDGE_MAX_IDS).toBe(CONTRACT.constants.WATCH_LATER_BRIDGE_MAX_IDS);
 	});
 
-	it('the secret and refill headers are the backend names, and the secret has no query name', () => {
-		expect({ SECRET_HEADER, REFILL_HEADER }).toEqual({
+	it("a download's range ends where the backend opens one whose count is unknown", () => {
+		expect(RANGE_FALLBACK_CAP).toBe(CONTRACT.constants.DOWNLOAD_FALLBACK_END);
+	});
+
+	it('the secret, refill and facts headers are the backend names, and the secret has no query name', () => {
+		expect({ SECRET_HEADER, REFILL_HEADER, FACTS_HEADER }).toEqual({
 			SECRET_HEADER: CONTRACT.names.INTERNAL_SECRET_HEADER,
-			REFILL_HEADER: CONTRACT.names.REFILL_HEADER
+			REFILL_HEADER: CONTRACT.names.REFILL_HEADER,
+			FACTS_HEADER: CONTRACT.names.FACTS_HEADER
 		});
-		expect(Object.keys(CONTRACT.names).sort()).toEqual(['INTERNAL_SECRET_HEADER', 'REFILL_HEADER']);
+		expect(Object.keys(CONTRACT.names).sort()).toEqual([
+			'FACTS_HEADER',
+			'INTERNAL_SECRET_HEADER',
+			'REFILL_HEADER'
+		]);
 	});
 
 	it.each(MEDIA_KINDS)('a %s session plays at the URL the backend gives it', (kind) => {

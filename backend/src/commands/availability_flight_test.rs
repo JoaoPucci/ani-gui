@@ -12,7 +12,9 @@
 
 use super::tests::cache_only_state;
 use super::*;
-use crate::commands::availability_flight::{check_shared, UNWATCHED_MAX};
+use crate::commands::availability_flight::{
+    check_shared, check_shared_claiming, Walked, UNWATCHED_MAX,
+};
 use crate::commands::availability_warm::WARM_QUEUE_MAX;
 use crate::scraper::provider::{BrowseHit, ProviderId};
 use crate::scraper::table_provider::{listing_of, TableProvider};
@@ -80,6 +82,14 @@ fn spawn_lookup(
     tokio::spawn(async move { check_shared(&state, args).await })
 }
 
+fn spawn_claiming(
+    state: &Arc<AppState>,
+    args: AvailabilityArgs,
+) -> tokio::task::JoinHandle<Walked> {
+    let state = Arc::clone(state);
+    tokio::spawn(async move { check_shared_claiming(&state, args).await })
+}
+
 fn row(id: &str) -> String {
     cache_key(id, "sub")
 }
@@ -108,6 +118,100 @@ async fn two_lookups_of_one_row_share_one_walk() {
     assert_eq!(a.episode_count, b.episode_count);
     assert_eq!(table.asked().len(), expected, "one walk, not two");
     assert_eq!(flights.live(), 0, "the finished walk leaves nothing behind");
+}
+
+#[tokio::test]
+async fn of_the_callers_sharing_one_walk_one_alone_claims_what_it_came_to() {
+    let (hold, gate) = crate::held::gate();
+    let table = carrying(Some(hold));
+    let td = tempfile::tempdir().expect("td");
+    let state = state_with(&td, &table);
+
+    let first = spawn_claiming(&state, lookup("700", false));
+    gate.asked().await;
+    let second = spawn_claiming(&state, lookup("700", false));
+    let flights = state.availability_refreshes.flights.clone();
+    crate::held::until("the second lookup waits on the first's walk", || {
+        flights.waiting(&row("700")) == Some(2)
+    })
+    .await;
+    gate.release();
+
+    let a = first.await.expect("joins");
+    let b = second.await.expect("joins");
+    assert!(
+        a.answer.is_ok() && b.answer.is_ok(),
+        "both callers hear the verdict"
+    );
+    assert_eq!(
+        [a.claim.take(), b.claim.take()]
+            .into_iter()
+            .filter(|first| *first)
+            .count(),
+        1,
+        "one walk is claimed once"
+    );
+}
+
+#[tokio::test]
+async fn a_claim_the_first_caller_leaves_untaken_is_the_next_ones() {
+    let (hold, gate) = crate::held::gate();
+    let table = carrying(Some(hold));
+    let td = tempfile::tempdir().expect("td");
+    let state = state_with(&td, &table);
+
+    let first = spawn_claiming(&state, lookup("700", false));
+    gate.asked().await;
+    let second = spawn_claiming(&state, lookup("700", false));
+    let flights = state.availability_refreshes.flights.clone();
+    crate::held::until("the second lookup waits on the first's walk", || {
+        flights.waiting(&row("700")) == Some(2)
+    })
+    .await;
+    gate.release();
+
+    // The flight takes no claim for its callers: neither has taken
+    // it, so it is there for whichever takes it first.
+    let a = first.await.expect("joins");
+    let b = second.await.expect("joins");
+    assert!(b.claim.take(), "the claim was left for the next caller");
+    assert!(!a.claim.take(), "a taken claim is taken for every caller");
+}
+
+#[tokio::test]
+async fn a_released_caller_of_a_walk_claims_nothing_of_it() {
+    let (hold, gate) = crate::held::gate();
+    let table = carrying(Some(hold));
+    let td = tempfile::tempdir().expect("td");
+    let state = state_with(&td, &table);
+
+    let released = spawn_lookup(&state, lookup("700", false));
+    gate.asked().await;
+    let claiming = spawn_claiming(&state, lookup("700", false));
+    let flights = state.availability_refreshes.flights.clone();
+    crate::held::until("the claiming lookup joins the released one's walk", || {
+        flights.waiting(&row("700")) == Some(2)
+    })
+    .await;
+    gate.release();
+
+    released.await.expect("joins").expect("answers");
+    let claimed = claiming.await.expect("joins");
+    assert!(claimed.answer.is_ok());
+    assert!(claimed.claim.take(), "the walk was left for it to claim");
+}
+
+#[tokio::test]
+async fn a_caller_walking_alone_claims_what_its_walk_came_to() {
+    let table = carrying(None);
+    let td = tempfile::tempdir().expect("td");
+    let state = state_with(&td, &table);
+    // A cache-skipping refresh walks on its own.
+    let mut args = lookup("700", false);
+    args.bypass_cache = true;
+    let walked = check_shared_claiming(&state, args).await;
+    assert!(walked.answer.is_ok());
+    assert!(walked.claim.take());
 }
 
 #[tokio::test]

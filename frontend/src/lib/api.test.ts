@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history/guess-plays';
+import { guessSettleOf, __resetGuessSettlesForTests } from './play/guess-session';
 import { readPosition, savePosition } from './play/watch-position';
+import { keepAll, keptBy, keptFor } from './availability/steps-kept';
+import { fakeSteps } from '../test/steps-fake';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
+import type { PageAvailability, ShowOffer } from './availability/offer';
+import type { OtherAudio, Steps, StepsAnswers, StepsAsk } from './availability/steps';
 import {
 	externalPlayerCommandAfterKindChange,
 	externalPlayerStandard,
@@ -16,8 +21,11 @@ import {
 	aniskipGet,
 	appInfo,
 	availabilityBatch,
+	availabilityOtherAudio,
+	availabilitySteps,
 	availabilityWarm,
 	continueWarm,
+	availabilitySeed,
 	checkAvailability,
 	downloadDefaultDir,
 	downloadStream,
@@ -54,9 +62,11 @@ import {
 	onboardingDebug,
 	onboardingDebugSeen,
 	setFlagOverride,
+	playSource,
 	onboardingSeen,
 	onboardingTips,
 	markWatched,
+	playFinished,
 	metaCacheClear,
 	play,
 	playExternal,
@@ -66,10 +76,16 @@ import {
 	refillsRelease,
 	settingsGet,
 	settingsPut,
+	sourcesCheck,
+	sourcesDiagnostics,
+	sourcesList,
 	watchedAtAll,
 	yearFromKitsuRef,
 	type AiringStatus,
 	type AniErrorPayload,
+	type SourcesDiagnostics,
+	type ReadOptions,
+	type SourcesList,
 	type AppInfo,
 	type AvailabilityBatchResponse,
 	type AvailabilityResponse,
@@ -84,10 +100,16 @@ import {
 	type FirstHopAnswer,
 	type Config,
 	type CreateSessionResponse,
+	type PlayArgs,
+	type PlayFinished,
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
+	refillLanded,
+	guessSettleNow,
+	type GuessSettle,
 	type FlagOverridesView,
+	type PlaySource,
 	type HeroWalkView,
 	type KitsuAnimeRef,
 	type CardLine,
@@ -351,6 +373,39 @@ describe('play', () => {
 	});
 });
 
+describe('a play or a hand-off the sources resolve, asked over a fetch', () => {
+	const session: CreateSessionResponse = {
+		session_id: 'sid',
+		media_url: `${BASE}/s/sid/master.m3u8`,
+		media_kind: 'hls',
+		cache_hit: false,
+		subtitles: []
+	};
+	const args: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub' };
+	const asks: [string, () => Promise<unknown>, () => ReturnType<typeof vi.fn>][] = [
+		['play', () => play(args), () => mockFetchUnread(session)],
+		['playExternal', () => playExternal(args), () => mockFetchEmpty(202)],
+		['playSyncplay', () => playSyncplay(args), () => mockFetchEmpty(202)]
+	];
+
+	it.each(asks)(
+		'%s, with the switch on, drops the steps answers kept once it settles, served or not',
+		async (_, call, served) => {
+			for (const answered of [
+				served,
+				() => mockFetchOnce<AniErrorPayload>({ kind: 'io', key: 'error.io.generic' }, 500)
+			]) {
+				const open = () => {
+					globalThis.fetch = answered() as unknown as typeof fetch;
+					return call();
+				};
+				expect(await keptAcross(true, open, () => {}, 'done')).toBe(false);
+				expect(await keptAcross(false, open, () => {}, 'done')).toBe(true);
+			}
+		}
+	);
+});
+
 describe('playExternal', () => {
 	it('tolerates an empty 2xx body without throwing a JSON parse error', async () => {
 		// /api/play/external returns 202 Accepted with no body. expect2xx
@@ -398,7 +453,7 @@ describe('a handoff and the guessed plays it settles ($lib/history/guess-plays)'
 	it("settles the show's guessed line only once the handoff's player started", async () => {
 		for (const handoff of [playExternal, playSyncplay]) {
 			__resetGuessPlaysForTests();
-			notePlayed({ guess_row: 'hianime:show-1', guess_id: '42' });
+			notePlayed({ guess_row: 'listing:show-1', guess_id: '42' });
 			globalThis.fetch = mockFetchOnce<AniErrorPayload>(
 				{ kind: 'io', key: 'error.io.generic' },
 				500
@@ -407,10 +462,10 @@ describe('a handoff and the guessed plays it settles ($lib/history/guess-plays)'
 				handoff({ title: 'Show', episode: '1', mode: 'sub', kitsu_id: '42' })
 			).rejects.toBeDefined();
 			// A handoff that failed played nothing.
-			expect(guessPlayed('hianime:show-1', '42')).toBe(true);
+			expect(guessPlayed('listing:show-1', '42')).toBe(true);
 			globalThis.fetch = mockFetchEmpty(202) as unknown as typeof fetch;
 			await handoff({ title: 'Show', episode: '1', mode: 'sub', kitsu_id: '42' });
-			expect(guessPlayed('hianime:show-1', '42')).toBe(false);
+			expect(guessPlayed('listing:show-1', '42')).toBe(false);
 		}
 	});
 
@@ -420,10 +475,10 @@ describe('a handoff and the guessed plays it settles ($lib/history/guess-plays)'
 			title: 'Show',
 			episode: '1',
 			mode: 'sub',
-			guess_row: 'hianime:show-1',
+			guess_row: 'listing:show-1',
 			guess_id: '42'
 		});
-		expect(guessPlayed('hianime:show-1', '42')).toBe(true);
+		expect(guessPlayed('listing:show-1', '42')).toBe(true);
 	});
 });
 
@@ -490,6 +545,19 @@ describe('markWatched', () => {
 	});
 });
 
+describe('playFinished', () => {
+	it('POSTs the PlayArgs payload to /api/play/finished and answers what was marked', async () => {
+		const fetchMock = mockFetchOnce<PlayFinished>({ marked: 2 });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const answer = await playFinished({ title: 'Gintama', episode: '1', mode: 'sub' });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/finished`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toMatchObject({ title: 'Gintama', episode: '1' });
+		expect(answer).toEqual({ marked: 2 });
+	});
+});
+
 describe('evictPlayCache', () => {
 	it('POSTs the PlayArgs payload to /api/play/cache/evict', async () => {
 		// 204 No Content is the documented success status for the
@@ -512,6 +580,60 @@ describe('evictPlayCache', () => {
 		});
 	});
 });
+
+describe('the count of changes to what the steps read', () => {
+	// The backend says it on every response, whatever wrote the change:
+	// a card's check, the warm behind a list, a check refilled later.
+	it('drops the steps answers kept when any response says a new one, a failed one too', async () => {
+		for (const ok of [true, false]) {
+			const said = (count: string) => {
+				globalThis.fetch = vi.fn(
+					async () =>
+						new Response(ok ? '{"cached":{},"playable_episode_counts":{}}' : '{"kind":"http"}', {
+							status: ok ? 200 : 500,
+							headers: { 'x-ani-gui-facts': count }
+						})
+				) as unknown as typeof fetch;
+				return availabilityBatch(['1'], 'sub').catch(() => undefined);
+			};
+			const kept = keptBy(vi.fn(async (a: StepsAsk[]) => fakeSteps(a)));
+			const ask: StepsAsk = { cap: 12, last_watched: 5 };
+			await said('100');
+			keepAll(kept, [['a', ask]], fakeSteps([ask]));
+			await said('100');
+			expect(keptFor(kept, ask), `${ok}`).toBeDefined();
+			await said('101');
+			expect(keptFor(kept, ask), `${ok}`).toBeUndefined();
+		}
+	});
+});
+
+/** Whether a steps answer kept before a stream settles, `settle`
+ *  ending it served or failed, is still kept after, with the video
+ *  sources' switch `on`. */
+async function keptAcross(
+	on: boolean,
+	open: () => Promise<unknown>,
+	settle: (outcome: 'done' | 'error') => void,
+	outcome: 'done' | 'error'
+): Promise<boolean> {
+	const w = globalThis as unknown as { window?: unknown };
+	w.window = { aniGui: { flags: { video_sources: on } } };
+	try {
+		const reader = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const kept = keptBy(reader);
+		const ask: StepsAsk = { cap: 12, last_watched: 5 };
+		keepAll(kept, [['a', ask]], fakeSteps([ask]));
+		const promise = open().catch(() => undefined);
+		await Promise.resolve();
+		await Promise.resolve();
+		settle(outcome);
+		await promise;
+		return keptFor(kept, ask) !== undefined;
+	} finally {
+		delete w.window;
+	}
+}
 
 describe('playStream', () => {
 	// Minimal EventSource shim: enough surface area for `playStream` to
@@ -578,6 +700,31 @@ describe('playStream', () => {
 		expect(es.url).toBe(
 			`${BASE}/api/play/stream?title=One+Piece&episode=1&mode=sub&episode_count=1100&locale=${getLocale()}`
 		);
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+	});
+
+	it('with the switch on, drops the steps answers kept once a play settles, served or not', async () => {
+		// What the sources keep may have changed: a file found holding
+		// two episodes, or one with nothing at an episode.
+		for (const outcome of ['done', 'error'] as const) {
+			const settle = (o: 'done' | 'error') => {
+				const es = FakeEventSource.instances.at(-1)!;
+				if (o === 'done') es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+				else es.dispatch('error', JSON.stringify({ key: 'error.play.episode_unavailable' }));
+			};
+			const open = () => playStream({ title: 'Gintama', episode: '1', mode: 'sub' }, vi.fn());
+			expect(await keptAcross(true, open, settle, outcome)).toBe(false);
+			expect(await keptAcross(false, open, settle, outcome)).toBe(true);
+		}
+	});
+
+	it('names the episode whose place Continue resumes, when it names one', async () => {
+		const promise = playStream({ title: 'Gintama', episode: '1', mode: 'sub', place: 2 }, vi.fn());
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('place')).toBe('2');
 		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await promise;
 	});
@@ -745,13 +892,13 @@ describe('playStream', () => {
 
 	it("names the card's row of a session no guess opened on the SSE query", async () => {
 		const promise = playStream(
-			{ title: 'X', episode: '1', mode: 'sub', kitsu_id: '42', card_row: 'hianime:x-1' },
+			{ title: 'X', episode: '1', mode: 'sub', kitsu_id: '42', card_row: 'listing:x-1' },
 			() => {}
 		);
 		await Promise.resolve();
 		await Promise.resolve();
 		const es = FakeEventSource.instances[0];
-		expect(new URL(es.url).searchParams.get('card_row')).toBe('hianime:x-1');
+		expect(new URL(es.url).searchParams.get('card_row')).toBe('listing:x-1');
 		es.dispatch('done', JSON.stringify(donePayload()));
 		await promise;
 	});
@@ -760,13 +907,13 @@ describe('playStream', () => {
 		// The session then says whether the play landed on that row's own
 		// listing, which is what lets the guess be recorded on it.
 		const promise = playStream(
-			{ title: 'X', episode: '1', mode: 'sub', guess_row: 'hianime:x-1', guess_id: '42' },
+			{ title: 'X', episode: '1', mode: 'sub', guess_row: 'listing:x-1', guess_id: '42' },
 			() => {}
 		);
 		await Promise.resolve();
 		await Promise.resolve();
 		const es = FakeEventSource.instances[0];
-		expect(new URL(es.url).searchParams.get('guess_row')).toBe('hianime:x-1');
+		expect(new URL(es.url).searchParams.get('guess_row')).toBe('listing:x-1');
 		// The guess rides beside it, apart from the page's id.
 		expect(new URL(es.url).searchParams.get('guess_id')).toBe('42');
 		expect(new URL(es.url).searchParams.has('kitsu_id')).toBe(false);
@@ -781,6 +928,54 @@ describe('playStream', () => {
 		expect(new URL(es2.url).searchParams.has('card_row')).toBe(false);
 		es2.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await plain;
+	});
+
+	it('names the show a linked guessed session plays on the SSE query when given, and only then', async () => {
+		const promise = playStream(
+			{
+				title: 'X',
+				episode: '1',
+				mode: 'sub',
+				guess_row: 'listing:x-1',
+				guess_id: '9999',
+				shown_id: '42'
+			},
+			() => {}
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('shown_id')).toBe('42');
+		expect(new URL(es.url).searchParams.get('guess_id')).toBe('9999');
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+		const plain = playStream({ title: 'X', episode: '1', mode: 'sub' }, () => {});
+		await Promise.resolve();
+		await Promise.resolve();
+		const es2 = FakeEventSource.instances[1];
+		expect(new URL(es2.url).searchParams.has('shown_id')).toBe(false);
+		es2.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await plain;
+	});
+
+	it("notes the settle a guessed card's session answered with, for the player it opens", async () => {
+		__resetGuessSettlesForTests();
+		const promise = playStream(
+			{ title: 'X', episode: '1', mode: 'sub', guess_row: 'listing:x-1', guess_id: '42' },
+			() => {}
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		es.dispatch(
+			'done',
+			wire<CreateSessionResponse>({
+				...donePayload(),
+				guess_settle: { state: 'settling', ticket: 3 }
+			})
+		);
+		await promise;
+		expect(guessSettleOf('sid')).toEqual({ state: 'settling', ticket: 3 });
 	});
 
 	it('appends kitsu_id to the SSE query when provided', async () => {
@@ -816,12 +1011,12 @@ describe('playStream', () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		const es = FakeEventSource.instances[0];
-		es.dispatch('progress', wire<PlayProgress>({ kind: 'searching', provider: 'hianime' }));
+		es.dispatch('progress', wire<PlayProgress>({ kind: 'searching', provider: 'source-a' }));
 		es.dispatch('progress', wire<PlayProgress>({ kind: 'matched', title: 'The Show' }));
 		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await promise;
 		expect(seen).toEqual([
-			{ kind: 'searching', provider: 'hianime' },
+			{ kind: 'searching', provider: 'source-a' },
 			{ kind: 'matched', title: 'The Show' }
 		]);
 	});
@@ -1213,14 +1408,14 @@ describe('kitsuGuessRuledOut', () => {
 			'Jujutsu Kaisen (TV)',
 			24,
 			[hit],
-			'hianime:jujutsu-kaisen-237',
+			'listing:jujutsu-kaisen-237',
 			true
 		);
 		const { url, init } = lastCall(fetchMock);
 		expect(url).toBe(`${BASE}/api/history/guess/ruled-out`);
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(init?.body as string)).toEqual({
-			key: 'hianime:jujutsu-kaisen-237',
+			key: 'listing:jujutsu-kaisen-237',
 			title: 'Jujutsu Kaisen (TV)',
 			episode: 24,
 			hits: [hit],
@@ -1301,26 +1496,31 @@ describe('kitsuTopRated', () => {
 });
 
 describe('kitsuTitleMatchGet', () => {
-	it('GETs /api/title-match with title + cour as query params', async () => {
+	it('GETs /api/title-match with title, cour and the row the title is from', async () => {
 		const fetchMock = mockFetchOnce<string | null>('kitsu-id-42');
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		const got = await kitsuTitleMatchGet('Stone Ocean Part 2', 2, 'hianime');
+		const got = await kitsuTitleMatchGet('Stone Ocean Part 2', 2, 'listing:stone-ocean-2');
 		const { url } = lastCall(fetchMock);
 		// URLSearchParams emits `+` for spaces in `application/x-www-form-urlencoded`.
-		expect(url).toBe(`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2&provider=hianime`);
+		// Whose title it is the backend reads from the row's key.
+		expect(url).toBe(
+			`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2&show_id=listing%3Astone-ocean-2`
+		);
 		expect(got).toBe('kitsu-id-42');
 	});
 
-	it('asks without a provider for a row whose key names none', async () => {
+	it('names the row whatever its key, one that names no source included', async () => {
 		const fetchMock = mockFetchOnce<string | null>(null);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchGet('Stone Ocean Part 2', 2, null);
-		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2`);
+		await kitsuTitleMatchGet('Stone Ocean Part 2', 2, 'stone-ocean-2');
+		expect(lastCall(fetchMock).url).toBe(
+			`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2&show_id=stone-ocean-2`
+		);
 	});
 
 	it('returns null on cache miss', async () => {
 		globalThis.fetch = mockFetchOnce<string | null>(null) as unknown as typeof fetch;
-		const got = await kitsuTitleMatchGet('Whatever', 1, 'hianime');
+		const got = await kitsuTitleMatchGet('Whatever', 1, 'listing:whatever-1');
 		expect(got).toBeNull();
 	});
 });
@@ -1329,7 +1529,7 @@ describe('the title match of a row that names a year', () => {
 	it('asks for the guess its year keyed', async () => {
 		const fetchMock = mockFetchOnce<string | null>('7730');
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchGet("JoJo's Bizarre Adventure", 1, 'hianime', 2000);
+		await kitsuTitleMatchGet("JoJo's Bizarre Adventure", 1, 'listing:jojo-2000', 2000);
 		const url = new URL(lastCall(fetchMock).url);
 		expect(url.searchParams.get('year')).toBe('2000');
 	});
@@ -1337,12 +1537,12 @@ describe('the title match of a row that names a year', () => {
 	it('stores the guess under its year', async () => {
 		const fetchMock = mockFetchEmpty(204);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchPut("JoJo's Bizarre Adventure", 1, '7730', 'hianime', 2000);
+		await kitsuTitleMatchPut("JoJo's Bizarre Adventure", 1, '7730', 'listing:jojo-2000', 2000);
 		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toEqual({
 			title: "JoJo's Bizarre Adventure",
 			cour: 1,
 			kitsu_id: '7730',
-			provider: 'hianime',
+			show_id: 'listing:jojo-2000',
 			year: 2000
 		});
 	});
@@ -1350,7 +1550,7 @@ describe('the title match of a row that names a year', () => {
 	it('names no year for a row that names none', async () => {
 		const fetchMock = mockFetchOnce<string | null>(null);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchGet('Demon Slayer', 1, 'hianime', null);
+		await kitsuTitleMatchGet('Demon Slayer', 1, 'listing:demon-slayer-1', null);
 		expect(new URL(lastCall(fetchMock).url).searchParams.has('year')).toBe(false);
 	});
 });
@@ -1359,7 +1559,7 @@ describe('kitsuTitleMatchPut', () => {
 	it('PUTs the JSON body the backend expects (kitsu_id snake_case)', async () => {
 		const fetchMock = mockFetchEmpty(204);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchPut('Demon Slayer', 1, 'kitsu-x', 'hianime');
+		await kitsuTitleMatchPut('Demon Slayer', 1, 'kitsu-x', 'listing:demon-slayer-1');
 		const { url, init } = lastCall(fetchMock);
 		expect(url).toBe(`${BASE}/api/title-match`);
 		expect(init?.method).toBe('PUT');
@@ -1368,7 +1568,7 @@ describe('kitsuTitleMatchPut', () => {
 			title: 'Demon Slayer',
 			cour: 1,
 			kitsu_id: 'kitsu-x',
-			provider: 'hianime'
+			show_id: 'listing:demon-slayer-1'
 		});
 	});
 });
@@ -1422,9 +1622,9 @@ describe('allmangaKitsuMapPlayed', () => {
 	it('GETs /api/allmanga-kitsu-map/:show_id/played with the id URL-encoded', async () => {
 		const fetchMock = mockFetchOnce<string | null>('49877');
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		const got = await allmangaKitsuMapPlayed('hianime:seitokai/10497');
+		const got = await allmangaKitsuMapPlayed('listing:seitokai/10497');
 		const { url } = lastCall(fetchMock);
-		expect(url).toBe(`${BASE}/api/allmanga-kitsu-map/hianime%3Aseitokai%2F10497/played`);
+		expect(url).toBe(`${BASE}/api/allmanga-kitsu-map/listing%3Aseitokai%2F10497/played`);
 		// The id the play stored, which the caller compares to its own.
 		expect(got).toBe('49877');
 	});
@@ -1443,9 +1643,9 @@ describe('allmangaKitsuMapDelete', () => {
 	it('names the judged id as kitsu_id when one is given', async () => {
 		const fetchMock = mockFetchEmpty(204);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await allmangaKitsuMapDelete('hianime:x-1', '47328');
+		await allmangaKitsuMapDelete('listing:x-1', '47328');
 		const { url, init } = lastCall(fetchMock);
-		expect(url).toBe(`${BASE}/api/allmanga-kitsu-map/hianime%3Ax-1?kitsu_id=47328`);
+		expect(url).toBe(`${BASE}/api/allmanga-kitsu-map/listing%3Ax-1?kitsu_id=47328`);
 		expect(init?.method).toBe('DELETE');
 	});
 });
@@ -1501,6 +1701,32 @@ describe('kitsuEpisodes', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(onRefill).not.toHaveBeenCalled();
+	});
+});
+
+describe('guessSettleNow', () => {
+	it("POSTs the card's row and the streamed show, and reads the settle", async () => {
+		const fetchMock = mockFetchOnce<GuessSettle>({ state: 'settled' });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const known = await guessSettleNow({ guess_row: 'listing:show-1', kitsu_id: '1' });
+		expect(known).toEqual({ state: 'settled' });
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe(`${BASE}/api/play/guess-settle`);
+		expect(init.method).toBe('POST');
+		expect(JSON.parse(init.body as string)).toEqual({
+			guess_row: 'listing:show-1',
+			kitsu_id: '1'
+		});
+	});
+});
+
+describe('refillLanded', () => {
+	it('waits on the tickets through the shared refill wait, and says whether one landed', async () => {
+		const fetchMock = refillingFetch<never[]>([], [], true);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await expect(refillLanded([7])).resolves.toBe(true);
+		const wait = fetchMock.mock.calls.find((c) => (c[0] as string).endsWith('/api/refills/wait'));
+		expect(JSON.parse(wait?.[1]?.body as string)).toEqual({ tickets: [7] });
 	});
 });
 
@@ -1695,6 +1921,53 @@ describe('settingsPut', () => {
 	});
 });
 
+describe('the streaming sources', () => {
+	it('sourcesList GETs /api/sources', async () => {
+		const fetchMock = mockFetchOnce<SourcesList>({ sources: [] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await sourcesList()).toEqual({ sources: [] });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/sources`);
+		expect(init?.method ?? 'GET').toBe('GET');
+	});
+
+	it('sourcesCheck POSTs the one source to /api/sources/check', async () => {
+		const fetchMock = mockFetchOnce<SourcesList>({ sources: [] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await sourcesCheck('first')).toEqual({ sources: [] });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/sources/check`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual({ source: 'first' });
+	});
+
+	it('sourcesCheck can be given up by its caller', async () => {
+		const fetchMock = mockFetchOnce<SourcesList>({ sources: [] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const stop = new AbortController();
+		const check: (source: string, opts?: ReadOptions) => Promise<unknown> = sourcesCheck;
+		await check('first', { signal: stop.signal });
+		const { init } = lastCall(fetchMock);
+		expect(init?.signal?.aborted).toBe(false);
+		stop.abort();
+		expect(init?.signal?.aborted).toBe(true);
+	});
+
+	it('sourcesDiagnostics GETs /api/sources/diagnostics', async () => {
+		const told: SourcesDiagnostics = {
+			sources: [],
+			order: [],
+			self_check_readable: true,
+			recheck_of: 20,
+			unasked: []
+		};
+		const fetchMock = mockFetchOnce<SourcesDiagnostics>(told);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await sourcesDiagnostics()).toEqual(told);
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/sources/diagnostics`);
+	});
+});
+
 describe('metaCacheClear', () => {
 	it('DELETEs /api/cache', async () => {
 		const fetchMock = mockFetchEmpty(204);
@@ -1821,8 +2094,8 @@ describe('historyNumber', () => {
 	it('GETs /api/history/<id>/number and returns what the row reads as', async () => {
 		const fetchMock = mockFetchOnce<HistoryNumber | null>({ ep_no: '12.5', former_ep_no: '24.5' });
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		const got = await historyNumber('hianime:show-4');
-		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/history/hianime%3Ashow-4/number`);
+		const got = await historyNumber('listing:show-4');
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/history/listing%3Ashow-4/number`);
 		expect(got).toEqual({ ep_no: '12.5', former_ep_no: '24.5' });
 	});
 });
@@ -1851,6 +2124,52 @@ describe('historyByKitsu', () => {
 });
 
 describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
+	it('checkAvailability says when its request is sent, once the probes it queues behind let it go', async () => {
+		// The background probes' limiter lets three out at a time: a
+		// fourth is sent only once one of them has answered.
+		const answers: (() => void)[] = [];
+		const fetchMock = vi.fn(
+			() =>
+				new Promise<Response>((resolve) =>
+					answers.push(() =>
+						resolve(
+							new Response(
+								JSON.stringify({
+									available: true,
+									episode_count: 1,
+									extra_episodes: [],
+									episode_count_approximate: false,
+									provider: 'source-a'
+								}),
+								{ status: 200, headers: { 'content-type': 'application/json' } }
+							)
+						)
+					)
+				)
+		);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const sent: number[] = [];
+		const checks = [0, 1, 2, 3].map((n) =>
+			checkAvailability(
+				{ title: `X${n}`, mode: 'sub', background: true },
+				{ onSent: () => sent.push(n) }
+			)
+		);
+		try {
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+			expect(sent).toEqual([0, 1, 2]);
+			answers[0]();
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+			expect(sent).toEqual([0, 1, 2, 3]);
+		} finally {
+			// Every probe answered, so none holds the shared limiter.
+			for (const answer of answers) answer();
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+			for (const answer of answers) answer();
+			await Promise.allSettled(checks);
+		}
+	});
+
 	it('checkAvailability forwards subtype in the POST body', async () => {
 		// The backend probe now applies the same format disproof play
 		// and download use, but only if the caller sends the subtype:
@@ -1861,7 +2180,7 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 			episode_count: 1,
 			extra_episodes: [],
 			episode_count_approximate: false,
-			provider: 'hianime'
+			provider: 'source-a'
 		});
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		await checkAvailability({
@@ -1884,11 +2203,11 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 			episode_count: 12,
 			extra_episodes: [],
 			episode_count_approximate: false,
-			provider: 'hianime'
+			provider: 'source-a'
 		});
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		const got = await checkAvailability({ title: 'X', mode: 'sub', kitsu_id: 'kid-1' });
-		expect(got.provider).toBe('hianime');
+		expect(got.provider).toBe('source-a');
 		const legacy = mockFetchOnce<AvailabilityResponse>({
 			available: true,
 			episode_count: 12,
@@ -1901,13 +2220,56 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 		expect(before.provider).toBeNull();
 	});
 
+	it('checkAvailability reads once more when the reading behind its answer lands', async () => {
+		const offer = (count: number, pending: boolean): ShowOffer => ({
+			available: true,
+			episode_count: count,
+			extra_episodes: [],
+			known_upto: 12,
+			also_playable: [],
+			withheld: [],
+			pending,
+			revision: `r${count}`
+		});
+		const fetchMock = refillingFetch<ShowOffer>(offer(8, true), offer(12, false), true);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const onRefill = vi.fn();
+		const first = await checkAvailability(
+			{ title: 'X', mode: 'sub', kitsu_id: '7', bypass_cache: true },
+			{ onRefill }
+		);
+		// The pages read the answer they have always read, and how far
+		// the episodes the offer holds back go: none here.
+		const read = (count: number): PageAvailability => ({
+			available: true,
+			episode_count: count,
+			extra_episodes: [],
+			episode_count_approximate: false,
+			provider: null,
+			heldUpto: null,
+			unreachable: [],
+			offered: { alsoPlayable: [], withheld: [], joined: [] }
+		});
+		expect(first).toEqual(read(8));
+		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(12)));
+		expect(fetchMock.mock.calls.map((c) => c[0] as string)).toEqual([
+			`${BASE}/api/availability`,
+			`${BASE}/api/refills/wait`,
+			`${BASE}/api/availability`
+		]);
+		const bodies = fetchMock.mock.calls.map((c) => JSON.parse(c[1]?.body as string));
+		expect(bodies[0].bypass_cache).toBe(true);
+		expect(bodies[1]).toEqual({ tickets: [7] });
+		expect(bodies[2]).toEqual({ title: 'X', mode: 'sub', kitsu_id: '7' });
+	});
+
 	it('checkAvailability POSTs the args to /api/availability', async () => {
 		const fetchMock = mockFetchOnce<AvailabilityResponse>({
 			available: true,
 			episode_count: 12,
 			extra_episodes: [],
 			episode_count_approximate: false,
-			provider: 'hianime'
+			provider: 'source-a'
 		});
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		const got = await checkAvailability({
@@ -1961,6 +2323,49 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 		expect(url).toBe(`${BASE}/api/availability/warm`);
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(init?.body as string)).toEqual({ items });
+		expect(got).toBeUndefined();
+	});
+
+	it('availabilitySteps POSTs the asks to /api/availability/steps and reads the answers out', async () => {
+		const answer: Steps = {
+			resume: { episode: 6 },
+			download: { from: 6, to: 12 }
+		};
+		const fetchMock = mockFetchOnce<StepsAnswers>({ steps: [answer] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const asks: StepsAsk[] = [{ cap: 12, last_watched: 5 }];
+		const got = await availabilitySteps(asks);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/availability/steps`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual({ asks });
+		expect(got).toEqual([answer]);
+	});
+
+	it('availabilityOtherAudio POSTs the ask to /api/availability/other-audio', async () => {
+		const fetchMock = mockFetchOnce<OtherAudio>({ show: true, episode: null });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const ask = { kitsu_id: '7', mode: 'sub', episode: 3 };
+		const got = await availabilityOtherAudio(ask);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/availability/other-audio`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual(ask);
+		expect(got).toEqual({ show: true, episode: null });
+	});
+});
+
+describe('availabilitySeed', () => {
+	it("POSTs the cards' Kitsu ids to /api/availability/seed with the page's signal", async () => {
+		const fetchMock = mockFetchEmpty(204);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const signal = new AbortController().signal;
+		const got = await availabilitySeed(['12', '21'], { signal });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/availability/seed`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual({ kitsu_ids: ['12', '21'] });
+		expect(init?.signal).toBe(signal);
 		expect(got).toBeUndefined();
 	});
 });
@@ -2075,6 +2480,22 @@ describe('flag overrides', () => {
 			expect(init?.method).toBe('PUT');
 			expect(JSON.parse(String(init?.body))).toEqual({ value });
 		}
+	});
+});
+
+describe('playSource', () => {
+	it('GETs /api/play/source for the session and returns its answer', async () => {
+		const answer: PlaySource = {
+			origin: { site: 'site-a', server: 'HD-1', host: 'host-b.example' },
+			audio: 'sub'
+		};
+		const fetchMock = mockFetchOnce<PlaySource>(answer);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const signal = new AbortController().signal;
+		expect(await playSource('a b/c', { signal })).toEqual(answer);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/source?session=a%20b%2Fc`);
+		expect(init?.signal).toBe(signal);
 	});
 });
 
@@ -2356,6 +2777,20 @@ describe('downloadStream', () => {
 		await promise;
 	});
 
+	it('with the switch on, drops the steps answers kept once a download settles, done or not', async () => {
+		// A download resolves through the sources as a play does.
+		for (const outcome of ['done', 'error'] as const) {
+			const settle = (o: 'done' | 'error') => {
+				const es = FakeEventSource.instances.at(-1)!;
+				if (o === 'done') es.dispatch('done', wire<DownloadResponse>(donePayload()));
+				else es.dispatch('error', JSON.stringify({ key: 'error.download.failed' }));
+			};
+			const open = () => downloadStream({ title: 'Gintama', episode: '1-2', mode: 'sub' }, vi.fn());
+			expect(await keptAcross(true, open, settle, outcome)).toBe(false);
+			expect(await keptAcross(false, open, settle, outcome)).toBe(true);
+		}
+	});
+
 	it('names the version to download in the query when one is set, and only then', async () => {
 		const named = downloadStream(
 			{ title: 'X', episode: '1', mode: 'sub', version: 'uncensored' },
@@ -2554,19 +2989,19 @@ describe('historyLink', () => {
 	it('posts the rows and the id, and reads back what was written', async () => {
 		const outcome = {
 			kitsu_id: '13209',
-			linked: [{ row: 'hianime:black-clover-949', previous: null, ep_no: '1', watched_at: 5 }]
+			linked: [{ row: 'listing:black-clover-949', previous: null, ep_no: '1', watched_at: 5 }]
 		};
 		const fetchMock = mockFetchOnce<LinkOutcome>(outcome);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		expect(
-			await historyLink('hianime:black-clover-949', ['hianime:black-clover-949'], '13209')
+			await historyLink('listing:black-clover-949', ['listing:black-clover-949'], '13209')
 		).toEqual(outcome);
 		const { url, init } = lastCall(fetchMock);
 		expect(url).toBe(`${BASE}/api/history/link`);
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(String(init?.body))).toEqual({
-			card: 'hianime:black-clover-949',
-			rows: ['hianime:black-clover-949'],
+			card: 'listing:black-clover-949',
+			rows: ['listing:black-clover-949'],
 			kitsu_id: '13209'
 		});
 	});
@@ -2575,11 +3010,11 @@ describe('historyLink', () => {
 		const fetchMock = mockFetchOnce<LinkOutcome>({ kitsu_id: '13209', linked: [] });
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		await historyLink(
-			'hianime:jojo-2000-5182',
-			['hianime:jojo-2000-5182', 'hianime:jojo-2012-708'],
+			'listing:jojo-2000-5182',
+			['listing:jojo-2000-5182', 'listing:jojo-2012-708'],
 			'13209'
 		);
-		expect(JSON.parse(String(lastCall(fetchMock).init?.body)).card).toBe('hianime:jojo-2000-5182');
+		expect(JSON.parse(String(lastCall(fetchMock).init?.body)).card).toBe('listing:jojo-2000-5182');
 	});
 
 	it('names the card even when no row is left to link', async () => {
@@ -2587,24 +3022,24 @@ describe('historyLink', () => {
 		// says which card it was made from.
 		const fetchMock = mockFetchOnce<LinkOutcome>({ kitsu_id: '13209', linked: [] });
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await historyLink('hianime:jojo-2000-5182', [], '13209');
+		await historyLink('listing:jojo-2000-5182', [], '13209');
 		expect(JSON.parse(String(lastCall(fetchMock).init?.body))).toEqual({
-			card: 'hianime:jojo-2000-5182',
+			card: 'listing:jojo-2000-5182',
 			rows: [],
 			kitsu_id: '13209'
 		});
 	});
 
 	it('asks which rows a link from the card would write, from each row and its match', async () => {
-		const fetchMock = mockFetchOnce<string[]>(['hianime:jojo-2000-5182']);
+		const fetchMock = mockFetchOnce<string[]>(['listing:jojo-2000-5182']);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		const request = {
-			card: 'hianime:jojo-2000-5182',
+			card: 'listing:jojo-2000-5182',
 			show: '7158',
 			saved: null,
-			rows: [{ id: 'hianime:jojo-2012-708', show: '7158', trusted: false }]
+			rows: [{ id: 'listing:jojo-2012-708', show: '7158', trusted: false }]
 		};
-		expect(await historyLinkGroup(request)).toEqual(['hianime:jojo-2000-5182']);
+		expect(await historyLinkGroup(request)).toEqual(['listing:jojo-2000-5182']);
 		const { url, init } = lastCall(fetchMock);
 		expect(url).toBe(`${BASE}/api/history/link-group`);
 		expect(init?.method).toBe('POST');
@@ -2615,7 +3050,7 @@ describe('historyLink', () => {
 		const fetchMock = mockFetchOnce<LinkCandidate[]>([]);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		const request = {
-			row: 'hianime:black-clover-949',
+			row: 'listing:black-clover-949',
 			title: 'Black Clover',
 			current: null,
 			query: null,
@@ -2635,7 +3070,7 @@ describe('historyLink', () => {
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		const request = {
 			pick: '8063',
-			card: 'hianime:jojo-diu-1388',
+			card: 'listing:jojo-diu-1388',
 			episode: 2,
 			episode_count: 48,
 			part_way: [6]
@@ -2704,7 +3139,10 @@ describe('reads a page can cancel', () => {
 		['kitsuEpisodes', (signal) => kitsuEpisodes('7', 1, { signal })],
 		['airingGet', (signal) => airingGet('7', { signal })],
 		['aniskipGet', (signal) => aniskipGet('7', '1', 1420, { signal })],
-		['kitsuTitleMatchGet', (signal) => kitsuTitleMatchGet('Frieren', 1, null, null, { signal })],
+		[
+			'kitsuTitleMatchGet',
+			(signal) => kitsuTitleMatchGet('Frieren', 1, 'show-1', null, { signal })
+		],
 		['allmangaKitsuMapGet', (signal) => allmangaKitsuMapGet('show-1', { signal })],
 		['allmangaKitsuMapPlayed', (signal) => allmangaKitsuMapPlayed('show-1', { signal })],
 		[
@@ -2715,7 +3153,14 @@ describe('reads a page can cancel', () => {
 			'kitsuGuessRuledOut',
 			(signal) => kitsuGuessRuledOut('Frieren', 1, [], 'show-1', true, { signal })
 		],
-		['availabilityBatch', (signal) => availabilityBatch(['7'], 'sub', { signal })]
+		['availabilityBatch', (signal) => availabilityBatch(['7'], 'sub', { signal })],
+		['availabilitySteps', (signal) => availabilitySteps([], { signal })],
+		[
+			'availabilityOtherAudio',
+			(signal) => availabilityOtherAudio({ kitsu_id: '7', mode: 'sub' }, { signal })
+		],
+		['sourcesList', (signal) => sourcesList({ signal })],
+		['sourcesDiagnostics', (signal) => sourcesDiagnostics({ signal })]
 	];
 
 	it.each(reads)('%s hands its signal to the request', async (_name, read) => {

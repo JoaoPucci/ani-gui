@@ -1,8 +1,14 @@
 {
   "constants": {
+    "DOWNLOAD_FALLBACK_END": 10,
     "WATCH_LATER_BRIDGE_MAX_IDS": 500
   },
   "enums": {
+    "DubCheckState": [
+      "checking",
+      "clean",
+      "caught"
+    ],
     "EntryView.status": [
       "planning",
       "watching",
@@ -16,6 +22,11 @@
       "vlc",
       "iina",
       "custom"
+    ],
+    "GuessSettleState": [
+      "settling",
+      "settled",
+      "ask"
     ],
     "HeroArt": [
       "banner",
@@ -62,6 +73,14 @@
       "guess",
       "again"
     ],
+    "OfferUnsettled": [
+      "refused",
+      "unanswered"
+    ],
+    "OfferWithheldReason": [
+      "not_hosted_yet",
+      "source_unreachable"
+    ],
     "OnboardingKind": [
       "single",
       "sequence",
@@ -83,9 +102,6 @@
       "plain",
       "S256"
     ],
-    "ProviderId": [
-      "hianime"
-    ],
     "ProviderKind": [
       "anilist",
       "mal",
@@ -103,6 +119,11 @@
     "StripKind": [
       "run",
       "side"
+    ],
+    "UnaskedWhy": [
+      "no_number",
+      "unexplained",
+      "outside_share"
     ],
     "UnsettledReason": [
       "refused",
@@ -151,6 +172,19 @@
     {
       "key": "error.play.episode_unavailable",
       "kind": "episode_unavailable"
+    },
+    {
+      "key": "error.play.not_playable_now",
+      "kind": "not_playable_now"
+    },
+    {
+      "key": "error.settings.sources_all_off",
+      "kind": "sources_all_off"
+    },
+    {
+      "key": "error.play.no_dub",
+      "kind": "no_dub",
+      "sub_served": true
     },
     {
       "host": "zokoanime.video",
@@ -267,6 +301,7 @@
     }
   },
   "names": {
+    "FACTS_HEADER": "x-ani-gui-facts",
     "INTERNAL_SECRET_HEADER": "x-ani-gui-internal-secret",
     "REFILL_HEADER": "x-ani-gui-refill"
   },
@@ -379,6 +414,7 @@
         "locale",
         "mode",
         "primary_account",
+        "sources_off",
         "syncplay_binary",
         "update_include_prereleases",
         "use_custom_player_controls",
@@ -416,6 +452,16 @@
       "requires": [
         "code",
         "pkce"
+      ]
+    },
+    "GuessSettleAsk": {
+      "accepts": [
+        "guess_row",
+        "kitsu_id"
+      ],
+      "requires": [
+        "guess_row",
+        "kitsu_id"
       ]
     },
     "HandoffMatch": {
@@ -516,6 +562,17 @@
         "id"
       ]
     },
+    "OtherAudioAsk": {
+      "accepts": [
+        "episode",
+        "kitsu_id",
+        "mode"
+      ],
+      "requires": [
+        "kitsu_id",
+        "mode"
+      ]
+    },
     "PkceWire": {
       "accepts": [
         "challenge",
@@ -542,6 +599,7 @@
         "mode",
         "prefetch",
         "record_later",
+        "shown_id",
         "subtype",
         "title",
         "version",
@@ -626,13 +684,46 @@
         "kitsu_id"
       ]
     },
+    "SourceCheckBody": {
+      "accepts": [
+        "source"
+      ],
+      "requires": [
+        "source"
+      ]
+    },
+    "StepsAsk": {
+      "accepts": [
+        "cap",
+        "covers",
+        "download_max",
+        "extras",
+        "kitsu_id",
+        "last_watched",
+        "left_part_way",
+        "mode",
+        "playing",
+        "version"
+      ],
+      "requires": []
+    },
+    "StepsAsks": {
+      "accepts": [
+        "asks"
+      ],
+      "requires": [
+        "asks"
+      ]
+    },
     "SwitchArgs": {
       "accepts": [
         "card",
         "episode",
         "episode_count",
+        "mode",
         "part_way",
-        "pick"
+        "pick",
+        "version"
       ],
       "requires": [
         "card",
@@ -644,7 +735,7 @@
       "accepts": [
         "cour",
         "kitsu_id",
-        "provider",
+        "show_id",
         "title",
         "year"
       ],
@@ -838,6 +929,18 @@
         "provider": null
       }
     },
+    "CardCounts": {
+      "full": {
+        "no": 2,
+        "not_known": 3,
+        "yes": 1
+      },
+      "min": {
+        "no": 0,
+        "not_known": 0,
+        "yes": 0
+      }
+    },
     "CardLine": {
       "full": {
         "correctable": true,
@@ -902,6 +1005,9 @@
         "locale": "pt-BR",
         "mode": "dub",
         "primary_account": "anilist",
+        "sources_off": [
+          "a-source"
+        ],
         "syncplay_binary": "syncplay",
         "update_include_prereleases": true,
         "use_custom_player_controls": true,
@@ -930,9 +1036,16 @@
     "CreateSessionResponse": {
       "full": {
         "cache_hit": true,
+        "covers_split": 1440,
+        "covers_to": 13,
+        "dub_check": true,
         "episode": "12.5",
         "episode_unverified": true,
         "former_episode": "24.5",
+        "guess_settle": {
+          "state": "settling",
+          "ticket": 41
+        },
         "line_kept": true,
         "media_kind": "hls",
         "media_url": "http://127.0.0.1:4100/s/3f1c/master.m3u8",
@@ -977,6 +1090,32 @@
       },
       "min": {
         "dest_dir": "/home/u/Downloads/Frieren"
+      }
+    },
+    "DubCheck": {
+      "full": {
+        "state": "caught"
+      },
+      "min": {
+        "state": "caught"
+      }
+    },
+    "DubCounts": {
+      "full": {
+        "on_trust": 6,
+        "real": 3,
+        "same_as_sub": 4,
+        "tracks_no_dub": 2,
+        "tracks_with_dub": 1,
+        "unknown": 5
+      },
+      "min": {
+        "on_trust": 0,
+        "real": 0,
+        "same_as_sub": 0,
+        "tracks_no_dub": 0,
+        "tracks_with_dub": 0,
+        "unknown": 0
       }
     },
     "Ended": {
@@ -1557,6 +1696,15 @@
         "versions": []
       }
     },
+    "GuessSettle": {
+      "full": {
+        "state": "settling",
+        "ticket": 41
+      },
+      "min": {
+        "state": "settling"
+      }
+    },
     "Handoff": {
       "full": {
         "finished": {
@@ -2007,6 +2155,22 @@
         "next_offset": null
       }
     },
+    "LengthCounts": {
+      "full": {
+        "far_alone": 4,
+        "far_confirmed": 2,
+        "far_lost": 3,
+        "near": 1,
+        "no_kitsu_length": 5
+      },
+      "min": {
+        "far_alone": 0,
+        "far_confirmed": 0,
+        "far_lost": 0,
+        "near": 0,
+        "no_kitsu_length": 0
+      }
+    },
     "LinkCandidate": {
       "full": {
         "current": true,
@@ -2285,6 +2449,51 @@
         "kind": "unaired"
       }
     },
+    "OfferJoined": {
+      "full": {
+        "first": 1,
+        "last": 2,
+        "secs": 2868
+      },
+      "min": {
+        "first": 1,
+        "last": 2,
+        "secs": 2868
+      }
+    },
+    "OfferSpan": {
+      "full": {
+        "from": 14,
+        "to": 15
+      },
+      "min": {
+        "from": 14,
+        "to": 15
+      }
+    },
+    "OfferVersion": {
+      "full": {
+        "has_mode": true,
+        "kind": "uncut",
+        "show_key": "a-show-uncut-18"
+      },
+      "min": {
+        "kind": "uncut",
+        "show_key": "a-show-uncut-18"
+      }
+    },
+    "OfferWithheld": {
+      "full": {
+        "from": 16,
+        "reason": "not_hosted_yet",
+        "to": 24
+      },
+      "min": {
+        "from": 16,
+        "reason": "not_hosted_yet",
+        "to": 24
+      }
+    },
     "OnboardingDebugTip": {
       "full": {
         "ends": "0.21.0",
@@ -2454,6 +2663,24 @@
         "version": "0.19.0"
       }
     },
+    "OtherAudio": {
+      "full": {
+        "episode": false,
+        "show": true
+      },
+      "min": {
+        "episode": null,
+        "show": null
+      }
+    },
+    "PlayFinished": {
+      "full": {
+        "marked": 2
+      },
+      "min": {
+        "marked": null
+      }
+    },
     "ProgressLine.links_fetched": {
       "full": {
         "kind": "links_fetched",
@@ -2482,6 +2709,14 @@
       "min": {
         "kind": "searching",
         "provider": "hianime"
+      }
+    },
+    "ProgressLine.still_working": {
+      "full": {
+        "kind": "still_working"
+      },
+      "min": {
+        "kind": "still_working"
       }
     },
     "ProgressView.none": {
@@ -2833,6 +3068,45 @@
         ]
       }
     },
+    "SelfCheckHit": {
+      "full": {
+        "at": 1765000000,
+        "episode": "3",
+        "kitsu_id": "1",
+        "title": "A Show"
+      },
+      "min": {
+        "at": 1765000000,
+        "episode": "3",
+        "kitsu_id": "1",
+        "title": "A Show"
+      }
+    },
+    "SelfCheckRow": {
+      "full": {
+        "clean": 1,
+        "full_check_since": 0,
+        "hits": [
+          {
+            "at": 1765000000,
+            "episode": "3",
+            "kitsu_id": "1",
+            "title": "A Show"
+          }
+        ],
+        "rechecking": 7,
+        "sampled": 2,
+        "seen": 21,
+        "unknown": 0
+      },
+      "min": {
+        "clean": 1,
+        "hits": [],
+        "sampled": 2,
+        "seen": 21,
+        "unknown": 0
+      }
+    },
     "SessionSubtitle": {
       "full": {
         "default": true,
@@ -2845,6 +3119,56 @@
         "label": "English",
         "lang": "en",
         "url": "http://127.0.0.1:4100/s/3f1c/sub/0.vtt"
+      }
+    },
+    "ShowOffer": {
+      "full": {
+        "also_playable": [
+          {
+            "from": 14,
+            "to": 15
+          }
+        ],
+        "available": true,
+        "episode_count": 12,
+        "extra_episodes": [
+          "11.5"
+        ],
+        "joined": [
+          {
+            "first": 1,
+            "last": 2,
+            "secs": 2868
+          }
+        ],
+        "known_upto": 24,
+        "pending": true,
+        "revision": "9f3c1a0d5b7e2468",
+        "unsettled": "unanswered",
+        "versions": [
+          {
+            "has_mode": true,
+            "kind": "uncut",
+            "show_key": "a-show-uncut-18"
+          }
+        ],
+        "withheld": [
+          {
+            "from": 16,
+            "reason": "not_hosted_yet",
+            "to": 24
+          }
+        ]
+      },
+      "min": {
+        "also_playable": [],
+        "available": false,
+        "episode_count": null,
+        "extra_episodes": [],
+        "known_upto": null,
+        "pending": false,
+        "revision": "9f3c1a0d5b7e2468",
+        "withheld": []
       }
     },
     "ShowView": {
@@ -2993,6 +3317,325 @@
         "start_time": 90.5
       }
     },
+    "SourceCheckAnswer": {
+      "full": {
+        "checked": true,
+        "sources": [
+          {
+            "health_stamp": 1765000000000,
+            "id": "a-source",
+            "line": {
+              "about": "another",
+              "key": "settings_sources_line_same"
+            },
+            "locked": true,
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": false,
+            "reachable": false,
+            "servers_of": [
+              "another"
+            ],
+            "since": 1765000000,
+            "sites": [
+              "a-source.invalid"
+            ],
+            "still_served_by": [
+              "another"
+            ],
+            "strikes": 1,
+            "usable_here": true
+          }
+        ]
+      },
+      "min": {
+        "checked": false,
+        "sources": []
+      }
+    },
+    "SourceDiagnostics": {
+      "full": {
+        "by_number": true,
+        "cards": {
+          "no": 2,
+          "not_known": 3,
+          "yes": 1
+        },
+        "dub": {
+          "on_trust": 6,
+          "real": 3,
+          "same_as_sub": 4,
+          "tracks_no_dub": 2,
+          "tracks_with_dub": 1,
+          "unknown": 5
+        },
+        "id": "a-source",
+        "length": {
+          "far_alone": 4,
+          "far_confirmed": 2,
+          "far_lost": 3,
+          "near": 1,
+          "no_kitsu_length": 5
+        },
+        "name": "a-source",
+        "next_trial_at": 1765000060,
+        "on": true,
+        "reachable": false,
+        "self_check": {
+          "clean": 1,
+          "full_check_since": 0,
+          "hits": [
+            {
+              "at": 1765000000,
+              "episode": "3",
+              "kitsu_id": "1",
+              "title": "A Show"
+            }
+          ],
+          "rechecking": 7,
+          "sampled": 2,
+          "seen": 21,
+          "unknown": 0
+        },
+        "since": 1765000000,
+        "strikes": 1,
+        "trusts": [
+          {
+            "check": "dub_same_as_sub",
+            "days_left": -1,
+            "expired": true,
+            "good_through": "2027-03-06",
+            "measured_on": "2026-12-06",
+            "sample": "0 of 10",
+            "standing": "trusted",
+            "study": "a-study"
+          }
+        ],
+        "usable_here": false
+      },
+      "min": {
+        "by_number": false,
+        "cards": {
+          "no": 2,
+          "not_known": 3,
+          "yes": 1
+        },
+        "dub": {
+          "on_trust": 6,
+          "real": 3,
+          "same_as_sub": 4,
+          "tracks_no_dub": 2,
+          "tracks_with_dub": 1,
+          "unknown": 5
+        },
+        "id": "a-source",
+        "length": {
+          "far_alone": 4,
+          "far_confirmed": 2,
+          "far_lost": 3,
+          "near": 1,
+          "no_kitsu_length": 5
+        },
+        "name": "a-source",
+        "on": true,
+        "reachable": true,
+        "strikes": 0,
+        "trusts": [
+          {
+            "check": "dub_same_as_sub",
+            "expired": false,
+            "measured_on": "2026-12-06",
+            "sample": "0 of 10",
+            "standing": "checked",
+            "study": "a-study"
+          }
+        ],
+        "usable_here": true
+      }
+    },
+    "SourceLine": {
+      "full": {
+        "about": "another",
+        "key": "settings_sources_line_same"
+      },
+      "min": {
+        "key": "settings_sources_line_same"
+      }
+    },
+    "SourceRow": {
+      "full": {
+        "health_stamp": 1765000000000,
+        "id": "a-source",
+        "line": {
+          "about": "another",
+          "key": "settings_sources_line_same"
+        },
+        "locked": true,
+        "name": "a-source",
+        "next_trial_at": 1765000060,
+        "on": false,
+        "reachable": false,
+        "servers_of": [
+          "another"
+        ],
+        "since": 1765000000,
+        "sites": [
+          "a-source.invalid"
+        ],
+        "still_served_by": [
+          "another"
+        ],
+        "strikes": 1,
+        "usable_here": true
+      },
+      "min": {
+        "health_stamp": 1765000000000,
+        "id": "a-source",
+        "line": {
+          "key": "settings_sources_line_same"
+        },
+        "locked": false,
+        "name": "a-source",
+        "on": true,
+        "reachable": true,
+        "servers_of": [],
+        "sites": [
+          "a-source.invalid"
+        ],
+        "still_served_by": [],
+        "strikes": 0,
+        "usable_here": true
+      }
+    },
+    "SourcesDiagnostics": {
+      "full": {
+        "order": [
+          {
+            "check": "dub_same_as_sub",
+            "days_left": -1,
+            "expired": true,
+            "good_through": "2027-03-06",
+            "measured_on": "2026-12-06",
+            "sample": "0 of 10",
+            "standing": "trusted",
+            "study": "a-study"
+          }
+        ],
+        "recheck_of": 20,
+        "self_check_readable": true,
+        "sources": [
+          {
+            "by_number": true,
+            "cards": {
+              "no": 2,
+              "not_known": 3,
+              "yes": 1
+            },
+            "dub": {
+              "on_trust": 6,
+              "real": 3,
+              "same_as_sub": 4,
+              "tracks_no_dub": 2,
+              "tracks_with_dub": 1,
+              "unknown": 5
+            },
+            "id": "a-source",
+            "length": {
+              "far_alone": 4,
+              "far_confirmed": 2,
+              "far_lost": 3,
+              "near": 1,
+              "no_kitsu_length": 5
+            },
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": true,
+            "reachable": false,
+            "self_check": {
+              "clean": 1,
+              "full_check_since": 0,
+              "hits": [
+                {
+                  "at": 1765000000,
+                  "episode": "3",
+                  "kitsu_id": "1",
+                  "title": "A Show"
+                }
+              ],
+              "rechecking": 7,
+              "sampled": 2,
+              "seen": 21,
+              "unknown": 0
+            },
+            "since": 1765000000,
+            "strikes": 1,
+            "trusts": [
+              {
+                "check": "dub_same_as_sub",
+                "days_left": -1,
+                "expired": true,
+                "good_through": "2027-03-06",
+                "measured_on": "2026-12-06",
+                "sample": "0 of 10",
+                "standing": "trusted",
+                "study": "a-study"
+              }
+            ],
+            "usable_here": false
+          }
+        ],
+        "unasked": [
+          {
+            "at": 1765000000,
+            "episode": 14,
+            "kitsu_id": "1",
+            "title": "A Show",
+            "why": "outside_share"
+          }
+        ]
+      },
+      "min": {
+        "order": [],
+        "recheck_of": 20,
+        "self_check_readable": false,
+        "sources": [],
+        "unasked": []
+      }
+    },
+    "SourcesList": {
+      "full": {
+        "sources": [
+          {
+            "health_stamp": 1765000000000,
+            "id": "a-source",
+            "line": {
+              "about": "another",
+              "key": "settings_sources_line_same"
+            },
+            "locked": true,
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": false,
+            "reachable": false,
+            "servers_of": [
+              "another"
+            ],
+            "since": 1765000000,
+            "sites": [
+              "a-source.invalid"
+            ],
+            "still_served_by": [
+              "another"
+            ],
+            "strikes": 1,
+            "usable_here": true
+          }
+        ]
+      },
+      "min": {
+        "sources": []
+      }
+    },
     "StandardProgram": {
       "full": {
         "name": "vlc",
@@ -3003,6 +3646,108 @@
         "name": null,
         "path": null,
         "supported": false
+      }
+    },
+    "Step": {
+      "full": {
+        "episode": 13.0,
+        "open": false
+      },
+      "min": {
+        "episode": 13.0,
+        "open": false
+      }
+    },
+    "Steps": {
+      "full": {
+        "around": {
+          "next": {
+            "episode": 13.0,
+            "open": false
+          },
+          "previous": {
+            "episode": 11.5,
+            "open": true
+          }
+        },
+        "download": {
+          "from": 1,
+          "to": 12
+        },
+        "recheck_in": 60,
+        "resume": {
+          "episode": 12.5
+        },
+        "resume_at": 1440
+      },
+      "min": {
+        "download": {
+          "from": 1,
+          "to": 12
+        },
+        "resume": {
+          "episode": 12.5
+        }
+      }
+    },
+    "StepsAnswers": {
+      "full": {
+        "steps": [
+          {
+            "around": {
+              "next": {
+                "episode": 13.0,
+                "open": false
+              },
+              "previous": {
+                "episode": 11.5,
+                "open": true
+              }
+            },
+            "download": {
+              "from": 1,
+              "to": 12
+            },
+            "recheck_in": 60,
+            "resume": {
+              "episode": 12.5
+            },
+            "resume_at": 1440
+          }
+        ]
+      },
+      "min": {
+        "steps": []
+      }
+    },
+    "StepsAround": {
+      "full": {
+        "next": {
+          "episode": 13.0,
+          "open": false
+        },
+        "previous": {
+          "episode": 11.5,
+          "open": true
+        }
+      },
+      "min": {
+        "next": {
+          "episode": 13.0,
+          "open": false
+        },
+        "previous": {
+          "episode": 11.5,
+          "open": true
+        }
+      }
+    },
+    "StepsResume": {
+      "full": {
+        "episode": 12.5
+      },
+      "min": {
+        "episode": 12.5
       }
     },
     "StripCaption.alone": {
@@ -3215,10 +3960,25 @@
     },
     "SwitchEpisode": {
       "full": {
-        "episode": 7.0
+        "episode": 7.0,
+        "holds_to": 2.0,
+        "opens": {
+          "at": 1440,
+          "episode": 1.0
+        }
       },
       "min": {
         "episode": null
+      }
+    },
+    "SwitchOpens": {
+      "full": {
+        "at": 1440,
+        "episode": 1.0
+      },
+      "min": {
+        "at": 1440,
+        "episode": 1.0
       }
     },
     "TitleRef": {
@@ -3241,6 +4001,41 @@
         "access_token": "at",
         "expires_at_epoch_s": 1700000000,
         "refresh_token": null
+      }
+    },
+    "TrustRow": {
+      "full": {
+        "check": "dub_same_as_sub",
+        "days_left": -1,
+        "expired": true,
+        "good_through": "2027-03-06",
+        "measured_on": "2026-12-06",
+        "sample": "0 of 10",
+        "standing": "trusted",
+        "study": "a-study"
+      },
+      "min": {
+        "check": "dub_same_as_sub",
+        "expired": false,
+        "measured_on": "2026-12-06",
+        "sample": "0 of 10",
+        "standing": "checked",
+        "study": "a-study"
+      }
+    },
+    "Unasked": {
+      "full": {
+        "at": 1765000000,
+        "episode": 14,
+        "kitsu_id": "1",
+        "title": "A Show",
+        "why": "outside_share"
+      },
+      "min": {
+        "at": 1765000000,
+        "kitsu_id": "1",
+        "title": "A Show",
+        "why": "no_number"
       }
     },
     "UpNextView": {

@@ -51,6 +51,9 @@ fn pairs() -> Vec<Pair> {
         AniError::NoResults => AniError::NoResults,
         AniError::RefusedByName => AniError::RefusedByName,
         AniError::EpisodeUnavailable => AniError::EpisodeUnavailable,
+        AniError::NotPlayableNow => AniError::NotPlayableNow,
+        AniError::SourcesAllOff => AniError::SourcesAllOff,
+        AniError::NoDub { .. } => AniError::NoDub { sub_served: true },
         AniError::StreamServerFailed { .. } => AniError::StreamServerFailed {
             stage: "embed",
             host: Some("zokoanime.video".into()),

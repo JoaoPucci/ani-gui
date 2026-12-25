@@ -34,6 +34,9 @@ export interface UpNextState {
 	 *  entry's end. A single video takes no step, so the play page reads
 	 *  one as the entry's end once its details say so. */
 	readonly hasNext: boolean;
+	/** The backend has answered where the episode playing goes: until
+	 *  it has, the step reads closed, and the entry's end is not known. */
+	readonly stepsAnswered: boolean;
 	readonly resumeHolding: boolean;
 	readonly dismissed: boolean;
 	/** The <video> itself is fullscreen: nothing else on the page is drawn. */
@@ -46,6 +49,7 @@ export interface UpNextState {
 export function upNextShown(state: UpNextState): boolean {
 	return (
 		state.card &&
+		state.stepsAnswered &&
 		!state.hasNext &&
 		!state.resumeHolding &&
 		!state.dismissed &&

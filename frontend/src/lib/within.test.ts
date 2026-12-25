@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { within } from './within';
+import { answeredWithin, endedByAny, within } from './within';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -40,5 +40,53 @@ describe('within', () => {
 		await within(1000, Promise.reject(new Error('down')), 'late').catch(() => {});
 		await vi.advanceTimersByTimeAsync(0);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+describe('answeredWithin', () => {
+	it('gives the answer, or null for a failure, and ends neither', async () => {
+		const stops: AbortSignal[] = [];
+		const asking = (answer: () => Promise<string>) => (stop: AbortSignal) => {
+			stops.push(stop);
+			return answer();
+		};
+		expect(
+			await answeredWithin(
+				1000,
+				asking(async () => 'answer')
+			)
+		).toBe('answer');
+		const failing = asking(() => Promise.reject(new Error('down')));
+		expect(await answeredWithin(1000, failing)).toBeNull();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(stops.map((s) => s.aborted)).toEqual([false, false]);
+	});
+
+	it('gives up one that is late, and ends it', async () => {
+		let stop: AbortSignal | undefined;
+		const settled = vi.fn();
+		void answeredWithin(1000, (s) => {
+			stop = s;
+			return new Promise(() => {});
+		}).then(settled);
+		await vi.advanceTimersByTimeAsync(999);
+		expect(stop?.aborted).toBe(false);
+		expect(settled).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(stop?.aborted).toBe(true);
+		expect(settled).toHaveBeenCalledWith(null);
+	});
+});
+
+describe('endedByAny', () => {
+	it('ends with whichever of its signals does first, none given among them', () => {
+		for (const first of [0, 1]) {
+			const both = [new AbortController(), new AbortController()];
+			const ends = endedByAny(both[0].signal, undefined, both[1].signal);
+			expect(ends.aborted).toBe(false);
+			both[first].abort();
+			expect(ends.aborted).toBe(true);
+		}
+		expect(endedByAny(undefined).aborted).toBe(false);
 	});
 });

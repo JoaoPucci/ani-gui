@@ -11,8 +11,10 @@
  * accepts snake_case in API DTO interfaces only.
  */
 
-import type { StreamProvider } from '$lib/history/show-key';
 import { notePlayed } from '$lib/history/guess-plays';
+import { noteGuessSettle } from '$lib/play/guess-session';
+import { sourcesAsked } from '$lib/availability/steps-kept';
+import { FACTS_HEADER, factsSeen } from '$lib/availability/steps-facts';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
 import { clearAllPositions } from '$lib/play/watch-position';
@@ -21,6 +23,16 @@ import { withSecretHeader } from '$lib/backend/secret';
 import { getLocale } from '$lib/paraglide/runtime';
 import { probeLimiter } from '$lib/availability/probe-limiter';
 import { probeScope } from '$lib/availability/probe-scope';
+import { checkOffered } from '$lib/availability/offered-check';
+import type { PageAvailability, ShowOffer } from '$lib/availability/offer';
+import type {
+	OtherAudio,
+	OtherAudioAsk,
+	Steps,
+	StepsAnswers,
+	StepsAsk,
+	StepsAsks
+} from '$lib/availability/steps';
 import {
 	REFILL_HEADER,
 	RefillWaiter,
@@ -94,6 +106,13 @@ declare global {
 			 *  Electron main so the close handler can decide whether
 			 *  to prompt the user before quitting. Fire-and-forget. */
 			notifyActiveDownloads?: (count: number) => void;
+			/** The Settings writes still to send: told to Electron main,
+			 *  which holds the window's close while the renderer flushes
+			 *  them ($lib/settings/pending-writes). */
+			settings?: {
+				pending: (pending: boolean) => void;
+				onFlush: (flush: () => Promise<void>) => void;
+			};
 			/** Open an https URL in the OS browser. Used by the
 			 *  /account page's Privacy Policy link. */
 			openExternal?: (url: string) => Promise<boolean>;
@@ -204,6 +223,8 @@ function windowApiBase(): string {
  * becomes `{ kind: 'http', status }`.
  */
 async function expect2xx<T>(resp: Response): Promise<T> {
+	// A response built without headers (a test's stand-in) has none.
+	factsSeen((resp.headers as Headers | undefined)?.get(FACTS_HEADER));
 	if (!resp.ok) {
 		let detail: unknown;
 		try {
@@ -264,6 +285,14 @@ export function refillsRelease(tickets: number[]): void {
 
 /** The renderer's one waiter on refills. */
 const refillWaiter = new RefillWaiter(refillsWait, undefined, refillsRelease);
+
+/** Resolves true once one of `tickets` landed, false once they all
+ *  ended unlanded, the waiter gave up, or `signal` aborted: a page
+ *  waiting on work a read was answered ahead of, through the one wait
+ *  every page shares. */
+export function refillLanded(tickets: number[], signal?: AbortSignal): Promise<boolean> {
+	return refillWaiter.landed(tickets, signal);
+}
 
 /** What a read the page waits on a refill for takes: what to do with
  *  the read fetched once more after the refill landed, and what says
@@ -326,15 +355,32 @@ export interface ReadOptions {
 	signal?: AbortSignal;
 }
 
-async function postJson<T>(path: string, body: unknown, opts: RequestOptions = {}): Promise<T> {
+async function postFor(path: string, body: unknown, opts: RequestOptions): Promise<Response> {
 	const init: RequestInit = {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body)
 	};
 	if (opts.signal) init.signal = opts.signal;
-	const resp = await fetch(await url(path, opts.lane), withSecretHeader(init));
-	return expect2xx<T>(resp);
+	return fetch(await url(path, opts.lane), withSecretHeader(init));
+}
+
+async function postJson<T>(path: string, body: unknown, opts: RequestOptions = {}): Promise<T> {
+	return expect2xx<T>(await postFor(path, body, opts));
+}
+
+/** A POST's JSON body, with the tickets of the work it was answered
+ *  ahead of (`$lib/refill/refill`). */
+async function postJsonServed<T>(
+	path: string,
+	body: unknown,
+	opts: RequestOptions
+): Promise<Served<T>> {
+	const resp = await postFor(path, body, opts);
+	const data = await expect2xx<T>(resp);
+	// A response built without headers (a test's stand-in) has none.
+	const headers = resp.headers as Headers | undefined;
+	return { data, refills: parseRefills(headers?.get(REFILL_HEADER)) };
 }
 
 async function putJson<T>(path: string, body: unknown): Promise<T> {
@@ -389,8 +435,8 @@ export interface HistoryEntry {
 	 *  Absent on rows written before history recorded it. */
 	kitsu_id?: string;
 	/** The release year the row's show key names among its slug's words
-	 *  (`hianime:jojos-bizarre-adventure-2000-5182` names 2000), read by
-	 *  the backend; absent when it names none. */
+	 *  (a walked source's `<label>:jojos-bizarre-adventure-2000-5182`
+	 *  names 2000), read by the backend; absent when it names none. */
 	key_year?: number;
 	/** The Continue card whose play wrote this row on another listing —
 	 *  JoJo's 2000 card for the 2012 listing's row its play wrote. Home's
@@ -468,6 +514,76 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** The last episode the played file holds, when the play can say.
+	 *  Past the one played, the player plays the file as one, naming
+	 *  them all ($lib/play/playing-unit): Next steps past them and
+	 *  finishing the file marks the last watched; the one played itself,
+	 *  for a file found holding it alone, Next goes on to the next
+	 *  whatever another source's file holds. Only the video sources'
+	 *  mode says it. */
+	covers_to?: number;
+	/** Where in the played file its last episode begins, in seconds,
+	 *  when it holds more than the one played. */
+	covers_split?: number;
+	/** Whether the dub self-check may check this play: the page asks
+	 *  what it found by the session (`GET /api/play/dub-check`,
+	 *  `dubCheckNow`), which answers `checking` until the player has
+	 *  been served the session and the check, if one runs (the sampler
+	 *  took the play, or its source has come under the full check since
+	 *  it was answered),
+	 *  has finished; then `caught`, or `clean` otherwise. Absent for
+	 *  every other play. */
+	dub_check?: boolean;
+	/** Where the quiet settle of a guessed card's play stands, with the
+	 *  video sources switched on ($lib/play/guess-hold.ts). Absent for
+	 *  every other play, and with the switch off. */
+	guess_settle?: GuessSettle;
+}
+
+/** Where a guessed card's quiet settle stands as its play answers:
+ *  still reading, settled (the guess stands for the card's row), or
+ *  nothing settles it and the viewer is asked. */
+export const GUESS_SETTLE_STATES = ['settling', 'settled', 'ask'] as const;
+export type GuessSettleState = (typeof GUESS_SETTLE_STATES)[number];
+
+/** What the player asks of a guessed card's settle once the read it
+ *  followed ended, landed or not: the card's history row, and the Kitsu
+ *  entry its session streams. */
+export interface GuessSettleAsk {
+	guess_row: string;
+	kitsu_id: string;
+}
+
+/** Whether what is known now, with no request to any source, settles
+ *  the guess `ask` names. */
+export function guessSettleNow(ask: GuessSettleAsk): Promise<GuessSettle> {
+	return postJson<GuessSettle>('/api/play/guess-settle', ask);
+}
+
+/** A guessed card's quiet settle: its state, and while it reads, the
+ *  ticket that lands when the guess settles and ends unlanded when it
+ *  does not. */
+export interface GuessSettle {
+	state: GuessSettleState;
+	ticket?: number;
+}
+
+/** The answer of `POST /api/play/finished`: the episode finishing a
+ *  file that holds several recorded as watched, the last of them, or
+ *  `null` when it recorded nothing. */
+export interface PlayFinished {
+	marked: number | null;
+}
+
+/** Where a play's dub self-check stands: still checking, nothing to
+ *  tell (a real dub, a check that could not say, or no check), or the
+ *  dub caught as the original audio. */
+export const DUB_CHECK_STATES = ['checking', 'clean', 'caught'] as const;
+export type DubCheckState = (typeof DUB_CHECK_STATES)[number];
+
+/** What `GET /api/play/dub-check` answers. */
+export interface DubCheck {
+	state: DubCheckState;
 }
 
 /** Which copy of a season a version is: the provider lists some
@@ -554,6 +670,10 @@ export interface AniErrorPayload {
 	 *  names. */
 	stage?: string;
 	host?: string | null;
+	/** Whether a source was seen serving the episode's sub, on an
+	 *  episode with no dub. `false` says the sub was not seen, not that
+	 *  it is missing. */
+	sub_served?: boolean;
 }
 
 /** Portrait poster URLs (5:7) at Kitsu's pre-rendered sizes. */
@@ -601,6 +721,194 @@ export interface Config {
 	 *  prequel and sequel links give (the default) or start dates. The
 	 *  backend reads an unknown stored value as `'linked'`. */
 	watch_order: 'linked' | 'released';
+	/** The video sources switched off, by label. Sent only when one
+	 *  is; a write that leaves it out switches none off, so a copy of
+	 *  the settings read and written back carries it through. Read by
+	 *  the backend only with the video sources' rollout switch on. */
+	sources_off?: string[];
+}
+
+/** The video sources as the Settings list draws them
+ *  (`GET /api/sources`): one row per source, in the order they are
+ *  asked in. Empty with the video sources' rollout switch off. */
+export interface SourcesList {
+	sources: SourceRow[];
+}
+
+/** What "Check now" answers: the list as it then stands, and whether
+ *  what the source's site said was recorded. A source this build
+ *  cannot make is asked nothing, and a request the app itself held
+ *  back, or an answer that says nothing of the site, records nothing.
+ *  Either way the rows are the ones before the check. */
+export interface SourceCheckAnswer {
+	sources: SourceRow[];
+	checked: boolean;
+}
+
+/** A source's row in the Streaming sources list. Every word that
+ *  tells one source from another is data: its name, its sites, the
+ *  key of its line and the names it speaks of. The renderer names no
+ *  source. */
+export interface SourceRow {
+	/** The stable label the settings list it by when switched off,
+	 *  and "Check now" names it by. */
+	id: string;
+	/** Its name, a brand, never translated. */
+	name: string;
+	/** Switched on, kept on by the rule that some source stays on
+	 *  included. */
+	on: boolean;
+	/** Its switch cannot be turned off. */
+	locked: boolean;
+	/** This build can use it. */
+	usable_here: boolean;
+	/** It answers, as its health has it. */
+	reachable: boolean;
+	/** Down: since when; up: since it came back, absent when never
+	 *  down. Seconds since 1970-01-01. */
+	since?: number;
+	/** Down: its failures since it went down. Up: zero. */
+	strikes: number;
+	/** Down: when it may be tried again, seconds since 1970-01-01. */
+	next_trial_at?: number;
+	/** The stamp of the reading its health was taken from: of two rows
+	 *  of one source, the one with the later stamp was read after every
+	 *  record the other carries. */
+	health_stamp: number;
+	/** The sites its own requests start at. */
+	sites: string[];
+	/** The names of the sources whose video servers its list points at. */
+	servers_of: string[];
+	/** The line saying what it brings. */
+	line: SourceLine;
+	/** Switched off: the names of the sources switched on that still
+	 *  play video kept on its servers. */
+	still_served_by: string[];
+}
+
+/** A source's line, as a message key and the name it speaks of. */
+export interface SourceLine {
+	key: string;
+	about?: string;
+}
+
+/** What "Check now" sends: the source's label. */
+export interface SourceCheckBody {
+	source: string;
+}
+
+/** Why a play could not ask the sources asked by number for a show. */
+export const UNASKED_WHY = ['no_number', 'unexplained', 'outside_share'] as const;
+export type UnaskedWhy = (typeof UNASKED_WHY)[number];
+
+/** What Diagnostics is told of the video sources
+ *  (`GET /api/sources/diagnostics`). Empty with the rollout switch
+ *  off. */
+export interface SourcesDiagnostics {
+	sources: SourceDiagnostics[];
+	/** The trusts the order itself rests on. */
+	order: TrustRow[];
+	/** Whether the dub self-check's record could be read. While it
+	 *  cannot, every source is under the full check since a moment
+	 *  unknown, and no source's entry is told. */
+	self_check_readable: boolean;
+	/** The clean checks a rechecked source needs. */
+	recheck_of: number;
+	/** Shows a play could not ask by number, newest first. */
+	unasked: Unasked[];
+}
+
+/** One source in Diagnostics. */
+export interface SourceDiagnostics {
+	id: string;
+	name: string;
+	on: boolean;
+	/** This build can make it. One it cannot is never asked, and its
+	 *  health says nothing. */
+	usable_here: boolean;
+	reachable: boolean;
+	since?: number;
+	strikes: number;
+	next_trial_at?: number;
+	/** It is asked by MyAnimeList number. */
+	by_number: boolean;
+	trusts: TrustRow[];
+	dub: DubCounts;
+	length: LengthCounts;
+	cards: CardCounts;
+	/** Its entry in the dub self-check's record, where it has one. */
+	self_check?: SelfCheckRow;
+}
+
+/** One trust, with how long its evidence holds. A checked line has
+ *  no gate, and so no expiry. */
+export interface TrustRow {
+	check: string;
+	standing: string;
+	study: string;
+	sample: string;
+	measured_on: string;
+	good_through?: string;
+	days_left?: number;
+	expired: boolean;
+}
+
+/** A source's entry in the dub self-check's record. */
+export interface SelfCheckRow {
+	seen: number;
+	sampled: number;
+	clean: number;
+	unknown: number;
+	hits: SelfCheckHit[];
+	/** Under the full check since, seconds since 1970-01-01; 0 when
+	 *  the moment is unknown. */
+	full_check_since?: number;
+	/** Rechecking: the clean checks so far. */
+	rechecking?: number;
+}
+
+/** A check that found the sub served as a dub. */
+export interface SelfCheckHit {
+	at: number;
+	kitsu_id: string;
+	title: string;
+	episode: string;
+}
+
+/** A show a play could not ask by number, and why. */
+export interface Unasked {
+	kitsu_id: string;
+	title: string;
+	why: UnaskedWhy;
+	/** The episode, where the reason is the episode's. */
+	episode?: number;
+	at: number;
+}
+
+/** What the dub check found of a source's files. */
+export interface DubCounts {
+	tracks_with_dub: number;
+	tracks_no_dub: number;
+	real: number;
+	same_as_sub: number;
+	unknown: number;
+	on_trust: number;
+}
+
+/** What the length check found of a source's files. */
+export interface LengthCounts {
+	near: number;
+	far_confirmed: number;
+	far_lost: number;
+	far_alone: number;
+	no_kitsu_length: number;
+}
+
+/** What card checks heard from a source. */
+export interface CardCounts {
+	yes: number;
+	no: number;
+	not_known: number;
 }
 
 /** Single-size thumbnail Kitsu exposes for episodes (no tiny/small variants). */
@@ -895,20 +1203,40 @@ export function historyLinkVerdict(
 }
 
 /** What "Switch to it now" asks of the show picked for a card: the
- *  card's row, the episode playing, the pick's count, and its episodes
- *  with a kept position (left part-way). */
+ *  card's row, the episode playing, the pick's count, its episodes
+ *  with a kept position (left part-way), and the audio and copy its
+ *  play names. */
 export interface SwitchEpisodeRequest {
 	pick: string;
 	card: string;
 	episode: number;
 	episode_count: number | null;
 	part_way: number[];
+	/** `dub`, or anything else for the sub. */
+	mode?: string;
+	/** The copy the pick's play names; absent for none named. */
+	version?: string;
+}
+
+/** A file that holds the episode a switch opens after an earlier one:
+ *  the file's first episode, which its play asks for, and where in it
+ *  the episode opened begins, in seconds. */
+export interface SwitchOpens {
+	episode: number;
+	at: number;
 }
 
 /** Where the switch opens the pick: its own episode, further than the
- *  card's, or null for the card's episode and point. */
+ *  card's, or null for the card's episode and point; and, with the
+ *  video sources on, the file that place opens in when a source keeps
+ *  it inside a file of an earlier episode. */
 export interface SwitchEpisode {
 	episode: number | null;
+	opens?: SwitchOpens;
+	/** The last episode of the video the switch's play asks for, when a
+	 *  source keeps it as holding the ones after its own too: the player
+	 *  names it for all of them. Only the video sources' mode says it. */
+	holds_to?: number;
 }
 
 /** Where a switch opens the show picked for a card, as the backend
@@ -1010,8 +1338,13 @@ export interface PlayArgs {
 	 *  provider's browse-card badges. Kitsu can return null. */
 	subtype?: string | null;
 	/** Which version of the show to play when its pick has several.
-	 *  Absent plays the backend's default, the uncensored one; a
-	 *  version the pick lacks plays the pick. The backend keys its
+	 *  Absent plays the backend's default: the uncensored one, except
+	 *  that with the video sources switched on a play they take plays
+	 *  the copy the episode's number plays, the standard one where a
+	 *  show has both, a guessed Continue card's included. A play naming
+	 *  no Kitsu entry takes the released path even then
+	 *  (`$lib/versions/version-choice.ts`). A version the pick lacks
+	 *  plays the pick. The backend keys its
 	 *  resolution cache on it, so a stamp or an eviction names the
 	 *  version its play named. */
 	version?: VersionKind;
@@ -1027,6 +1360,11 @@ export interface PlayArgs {
 	 *  resolve writes only when the play landed on that row's own
 	 *  listing, and reads it for nothing else. */
 	guess_id?: string;
+	/** The Kitsu id of the show a guessed card's session plays, sent
+	 *  with `guess_row` once another show was picked for the card from
+	 *  that session while what plays stays the show before: `guess_id`
+	 *  then names the pick. The video sources stream this show. */
+	shown_id?: string;
 	/** The captions choice remembered for the show in the play's audio
 	 *  (`$lib/play/caption-choice.ts`): a BCP 47 tag, or `off` — which a
 	 *  dub play names until the viewer turns captions on in one. The
@@ -1060,7 +1398,25 @@ function uiLocale(): string {
 /** Play an episode in the embedded player. Returns the session URLs
  *  the renderer feeds to hls.js after navigating to /play. */
 export function play(args: PlayArgs): Promise<CreateSessionResponse> {
-	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' });
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then((resp) => {
+			noteGuessSettle(resp);
+			return resp;
+		});
+}
+
+/** Where the dub self-check of a play's `session` stands
+ *  (`GET /api/play/dub-check`). The backend holds the request up to
+ *  twenty seconds while the check runs, so it goes on the resolve
+ *  lane, beside the play it checks; `signal` cancels it. */
+export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<DubCheck> {
+	return getJson<DubCheck>(`/api/play/dub-check?session=${encodeURIComponent(session)}`, {
+		...opts,
+		lane: 'resolve'
+	});
 }
 
 /** Play an episode in the user's external media player (default mpv).
@@ -1068,9 +1424,11 @@ export function play(args: PlayArgs): Promise<CreateSessionResponse> {
  *  directly with the resolved Referer. */
 export function playExternal(args: PlayArgs): Promise<void> {
 	// Noted once its player started: a handoff that failed played nothing.
-	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' }).then(() =>
-		notePlayed(args)
-	);
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then(() => notePlayed(args));
 }
 
 /** Launch the resolved episode in the user's Syncplay binary. Same
@@ -1081,9 +1439,11 @@ export function playExternal(args: PlayArgs): Promise<void> {
  *  via the play page's `ErrorOverlay` with a syncplay.pl link. */
 export function playSyncplay(args: PlayArgs): Promise<void> {
 	// Noted once its player started: a handoff that failed played nothing.
-	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' }).then(() =>
-		notePlayed(args)
-	);
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then(() => notePlayed(args));
 }
 
 /** Drop the cached play resolution for `args` so the next play call
@@ -1092,6 +1452,13 @@ export function playSyncplay(args: PlayArgs): Promise<void> {
  *  it was alive), the renderer evicts and silently retries. */
 export function evictPlayCache(args: PlayArgs): Promise<void> {
 	return postJson<void>('/api/play/cache/evict', args);
+}
+
+/** Tell the backend the file `args` played was watched to its end. When
+ *  it holds several episodes, the backend records the watch at the
+ *  last of them and answers it; otherwise it records nothing. */
+export function playFinished(args: PlayArgs & { covers?: number }): Promise<PlayFinished> {
+	return postJson<PlayFinished>('/api/play/finished', args);
 }
 
 /** Record the watch of a play the player opened on: its history row,
@@ -1113,14 +1480,15 @@ export function markWatched(args: PlayArgs): Promise<void> {
 export type PlayProgress =
 	| { kind: 'searching'; provider: string }
 	| { kind: 'matched'; title: string }
-	| { kind: 'links_fetched'; provider: string };
+	| { kind: 'links_fetched'; provider: string }
+	| { kind: 'still_working' };
 
 /** Streaming variant of {@link play}: opens an SSE connection so the
  *  caller hears resolution progress as it happens. `onProgress`
  *  receives every {@link PlayProgress} variant — `searching`,
- *  `matched` and `links_fetched` — in whatever order the resolve
- *  emits them, so a caller that renders only one of the three goes
- *  quiet for the stages it ignores. Resolves with the same
+ *  `matched`, `links_fetched` and the video sources' `still_working`
+ *  — in whatever order the resolve emits them, so a caller that
+ *  renders only some of them goes quiet for the stages it ignores. Resolves with the same
  *  `CreateSessionResponse` `play()` returns; rejects on server-side
  *  errors or when the stream closes without a `done` event.
  *
@@ -1133,8 +1501,15 @@ export type PlayProgress =
  *  the stream opens, nothing is sent at all. Used by play-cache's
  *  `clearForShow` to cancel a show's abandoned plays when the user
  *  navigates away from it. */
+/** A play's stream request: the play, and the episode whose place
+ *  Continue resumes when that is later than the one asked for, inside
+ *  the file it expects that one's play to serve (`place`, read by the
+ *  stream route apart from the play): the backend plays it instead
+ *  when the file served holds the episode asked for alone. */
+export type PlayStreamArgs = PlayArgs & { place?: number };
+
 export function playStream(
-	args: PlayArgs,
+	args: PlayStreamArgs,
 	onProgress: (p: PlayProgress) => void,
 	signal?: AbortSignal
 ): Promise<CreateSessionResponse> {
@@ -1162,11 +1537,13 @@ export function playStream(
 	if (args.alt_titles && args.alt_titles.length > 0)
 		params.set('alt_titles', args.alt_titles.join('\n'));
 	if (args.prefetch === true) params.set('prefetch', '1');
+	if (typeof args.place === 'number') params.set('place', String(args.place));
 	if (args.record_later === true) params.set('record_later', '1');
 	if (args.version) params.set('version', args.version);
 	if (args.guess_row) params.set('guess_row', args.guess_row);
 	if (args.card_row) params.set('card_row', args.card_row);
 	if (args.guess_id) params.set('guess_id', args.guess_id);
+	if (args.shown_id) params.set('shown_id', args.shown_id);
 	if (args.caption) params.set('caption', args.caption);
 	params.set('locale', uiLocale());
 
@@ -1186,6 +1563,9 @@ export function playStream(
 					if (settled) return;
 					settled = true;
 					es.close();
+					// Served or not, the sources may keep something new
+					// ($lib/availability/steps-kept).
+					sourcesAsked();
 					fn();
 				};
 				// Cancellation: abort during a streaming resolve closes
@@ -1207,6 +1587,8 @@ export function playStream(
 				es.addEventListener('done', (ev) => {
 					try {
 						const resp = JSON.parse((ev as MessageEvent).data) as CreateSessionResponse;
+						// The player the session opens reads its guess's settle.
+						noteGuessSettle(resp);
 						finish(() => resolve(resp));
 					} catch (e) {
 						finish(() => reject(e));
@@ -1322,6 +1704,9 @@ export function downloadStream(
 					if (settled) return;
 					settled = true;
 					es.close();
+					// Served or not, the sources may keep something new
+					// ($lib/availability/steps-kept).
+					sourcesAsked();
 					fn();
 				};
 				if (signal) {
@@ -1437,10 +1822,11 @@ export interface AvailabilityResponse {
 	 *  is why the cap retry does not spend an attempt on it. Absent
 	 *  (false) otherwise. */
 	gate_refused?: boolean;
-	/** The provider whose catalogue carries the show — the one that
-	 *  answered `available`. `null` on negative rows and on rows from
-	 *  before the backend named it. */
-	provider: StreamProvider | null;
+	/** The source whose catalogue carries the show — the one that
+	 *  answered `available` — as the backend names it. `null` on
+	 *  negative rows and on rows from before the backend named it.
+	 *  Read by nothing here: the renderer names no source. */
+	provider: string | null;
 	/** Present when the probe reached the provider and came back
 	 *  without a settled verdict, naming why ({@link UnsettledReason}).
 	 *  (A show found nowhere is the clean miss: settled, and kept.)
@@ -1471,14 +1857,50 @@ export type UnsettledReason =
 
 /** "Is this title in the provider's catalog?" probe. The detail page hits
  *  this on mount so it can gate the Play + Download CTAs ahead of a
- *  click instead of letting the user discover the gap by clicking. */
+ *  click instead of letting the user discover the gap by clicking.
+ *
+ *  With the video sources switched on the backend answers an offer,
+ *  which is read here as the answer the pages have always read, and
+ *  may answer ahead of a source still being read: `opts.onRefill` is
+ *  then handed the answer read once more when that reading lands
+ *  (`$lib/availability/offered-check`). */
 export function checkAvailability(
 	args: AvailabilityArgs,
-	opts: { signal?: AbortSignal } = {}
-): Promise<AvailabilityResponse> {
+	opts: {
+		signal?: AbortSignal;
+		onRefill?: (answer: PageAvailability) => void;
+		onRefillEnd?: () => void;
+		/** Told when the request leaves the probes' limiter for the
+		 *  backend, each time it does. */
+		onSent?: () => void;
+	} = {}
+): Promise<PageAvailability> {
 	const signal = opts.signal ?? probeScope.signal();
+	return checkOffered(
+		args,
+		{ signal, onRefill: opts.onRefill, onRefillEnd: opts.onRefillEnd },
+		{
+			post: (a, s) => postAvailability(a, s, opts.onSent),
+			waiter: refillWaiter,
+			kinds: VERSION_KINDS
+		}
+	);
+}
+
+/** POST the check, in the probes' lane and under their limiter. */
+function postAvailability(
+	args: AvailabilityArgs,
+	signal: AbortSignal,
+	onSent?: () => void
+): Promise<Served<AvailabilityResponse | ShowOffer>> {
 	return probeLimiter.run(
-		(s) => postJson<AvailabilityResponse>('/api/availability', args, { lane: 'probe', signal: s }),
+		(s) => {
+			onSent?.();
+			return postJsonServed<AvailabilityResponse | ShowOffer>('/api/availability', args, {
+				lane: 'probe',
+				signal: s
+			});
+		},
 		{ background: args.background === true, signal }
 	);
 }
@@ -1490,9 +1912,10 @@ export function checkAvailability(
  *
  *  `playable_episode_counts` carries the provider's truthful per-show
  *  episode cap (same value the detail page reads via inline
- *  checkAvailability). The home Continue Watching strip uses it to
- *  derive its pickNextEpisode cap so home and detail compute the same
- *  "Continue" episode without home spawning its own probe per card.
+ *  checkAvailability). The home Continue Watching strip asks
+ *  Continue's episode at that cap, so home and detail are answered the
+ *  same "Continue" episode without home spawning its own probe per
+ *  card.
  *  Absent for unavailable rows and pre-v2 legacy rows — call sites
  *  fall back to Kitsu's announced count in those cases. */
 export interface AvailabilityBatchResponse {
@@ -1517,15 +1940,52 @@ export function availabilityBatch(
 	});
 }
 
+/** Where each viewer asked about goes from where they stand, one
+ *  answer per ask in order ($lib/availability/steps-book). The same in
+ *  either way the app finds video, and it asks no provider. */
+export function availabilitySteps(asks: StepsAsk[], opts: ReadOptions = {}): Promise<Steps[]> {
+	const body: StepsAsks = { asks };
+	return postJson<StepsAnswers>('/api/availability/steps', body, { signal: opts.signal }).then(
+		(answers) => answers.steps
+	);
+}
+
+/** What is known of the other audio of a show and an episode, read
+ *  from what the check kept, asking no provider. */
+export function availabilityOtherAudio(
+	ask: OtherAudioAsk,
+	opts: ReadOptions = {}
+): Promise<OtherAudio> {
+	return postJson<OtherAudio>('/api/availability/other-audio', ask, { signal: opts.signal });
+}
+
 /** Hands the backend a Continue strip's recorded Kitsu ids, in strip
  *  order, so it fills every card's stills and banner from AniList at
  *  once instead of card by card as each row becomes ready. Answers
- *  once the warm is done; aborting `signal` (Home left) drops it. */
+ *  once the stills and banners are in; aborting `signal` (Home left)
+ *  drops them, but with the video sources on not the shows' grouping
+ *  reads once the backend has handed them on, which it does as soon as
+ *  the shows' Kitsu mappings are read. */
 export function continueWarm(
 	kitsuIds: string[],
 	opts: { signal?: AbortSignal } = {}
 ): Promise<void> {
 	return postJson<unknown>('/api/continue/warm', { kitsu_ids: kitsuIds }, opts).then(
+		() => undefined
+	);
+}
+
+/** Hands the backend the Kitsu shows of the cards a page is about to
+ *  check one at a time, so that, with the video sources on, it asks
+ *  AniList together what each check reads on its own: which media
+ *  record the show's MyAnimeList id. Answers once that is kept;
+ *  aborting `signal` (the page left) drops it. The search page sends
+ *  it for its cards, Home for its Continue rows matched by title. */
+export function availabilitySeed(
+	kitsuIds: string[],
+	opts: { signal?: AbortSignal } = {}
+): Promise<void> {
+	return postJson<unknown>('/api/availability/seed', { kitsu_ids: kitsuIds }, opts).then(
 		() => undefined
 	);
 }
@@ -1744,6 +2204,32 @@ export interface FlagOverridesView {
  *  without them. */
 export function flagOverrides(opts: ReadOptions = {}): Promise<FlagOverridesView> {
 	return getJson<FlagOverridesView>('/api/flags/overrides', opts);
+}
+
+/** Where a session's stream came from (`GET /api/play/source`,
+ *  backend/src/api/play_source.rs): the site that served the play, the
+ *  server its listing named, and the host of the player page when it is
+ *  another site's. */
+export interface PlayOrigin {
+	site: string;
+	server?: string;
+	host?: string;
+}
+
+/** What the player's source label reads of its session: the origin,
+ *  `null` when the play could not say, and the audio the session plays.
+ *  Only a build with the backend's `flag-overrides` feature serves the
+ *  route; a release answers 404, as for a session the backend does not
+ *  hold. */
+export interface PlaySource {
+	origin: PlayOrigin | null;
+	audio: 'sub' | 'dub' | null;
+}
+
+/** Where session `session`'s stream came from. Rejects with a 404 in a
+ *  build without the route. */
+export function playSource(session: string, opts: ReadOptions = {}): Promise<PlaySource> {
+	return getJson<PlaySource>(`/api/play/source?session=${encodeURIComponent(session)}`, opts);
 }
 
 /** Save flag `name`'s override for the next launch: on, off, or `null`
@@ -2469,13 +2955,13 @@ export function kitsuEpisodes(
 export function kitsuTitleMatchGet(
 	title: string,
 	cour: number,
-	provider: StreamProvider | null,
+	showId: string,
 	year: number | null = null,
 	opts: ReadOptions = {}
 ): Promise<string | null> {
-	const qs = new URLSearchParams({ title, cour: String(cour) });
-	// A history row whose key names no provider asks without one.
-	if (provider !== null) qs.set('provider', provider);
+	// The row the title is from: whose title it is, the backend reads
+	// from the row's key.
+	const qs = new URLSearchParams({ title, cour: String(cour), show_id: showId });
 	// A row that names a year keeps its guess apart from a row titled
 	// alike that names another.
 	if (year !== null) qs.set('year', String(year));
@@ -2487,7 +2973,8 @@ export interface TitleMatchBody {
 	title: string;
 	cour: number;
 	kitsu_id: string;
-	provider: StreamProvider | null;
+	/** The history row the title is from, by its key. */
+	show_id?: string;
 	year?: number;
 }
 
@@ -2495,17 +2982,18 @@ export interface TitleMatchBody {
  * Persist a `(title, cour) → kitsu_id` mapping resolved by the
  * frontend picker. Idempotent — re-puts overwrite any prior value.
  * The backend stores it only while a history row carries the title on
- * that provider: a row removed while its search was out leaves nothing
- * to match, and the call still succeeds.
+ * the source of the row `showId` (read from its key): a row removed
+ * while its search was out leaves nothing to match, and the call still
+ * succeeds.
  */
 export function kitsuTitleMatchPut(
 	title: string,
 	cour: number,
 	kitsuId: string,
-	provider: StreamProvider | null,
+	showId: string,
 	year: number | null = null
 ): Promise<void> {
-	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, provider };
+	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, show_id: showId };
 	if (year !== null) body.year = year;
 	return putJson<void>('/api/title-match', body);
 }
@@ -2648,6 +3136,25 @@ export function settingsGet(opts: ReadOptions = {}): Promise<Config> {
 
 export function settingsPut(cfg: Config): Promise<void> {
 	return putJson<void>('/api/settings', cfg);
+}
+
+/** The video sources as the Settings list draws them. Empty with the
+ *  rollout switch off. */
+export function sourcesList(opts: ReadOptions = {}): Promise<SourcesList> {
+	return getJson<SourcesList>('/api/sources', opts);
+}
+
+/** "Check now": one request to the source's site, its health recorded
+ *  from the answer, and the list as it then stands. Up to six seconds.
+ *  `opts.signal` gives it up. */
+export function sourcesCheck(source: string, opts: ReadOptions = {}): Promise<SourceCheckAnswer> {
+	const body: SourceCheckBody = { source };
+	return postJson<SourceCheckAnswer>('/api/sources/check', body, { signal: opts.signal });
+}
+
+/** What Diagnostics shows of the video sources. */
+export function sourcesDiagnostics(opts: ReadOptions = {}): Promise<SourcesDiagnostics> {
+	return getJson<SourcesDiagnostics>('/api/sources/diagnostics', opts);
 }
 
 /**

@@ -27,6 +27,9 @@
 //!   records, the ones its mapping and title match name, the pages
 //!   this process saw it played from — with the rows of the key that
 //!   carried the MAL id alone, which nothing reads any more;
+//! - what a video source with a list of its own remembers of the
+//!   show, found by every Kitsu id the show is known by that no
+//!   remaining row claims ([`crate::sources::registry::memory::forget`]);
 //! - the show's numbering offsets, in the file beside the history.
 //!   Clearing removes the offsets of the cleared rows' shows and of
 //!   the keys their pages resolved under, not those of shows never in
@@ -113,6 +116,7 @@ pub(crate) fn forget_show(
     kitsu_ids.retain(|k| !claimed.iter().any(|c| crate::history::same_kitsu_id(c, k)));
     super::history_forget_skips::forget_skip_times(state, &kitsu_ids)?;
     super::kitsu_gone::forget(state, &kitsu_ids)?;
+    crate::sources::registry::memory::forget(state, &kitsu_ids)?;
     Ok(kitsu_ids)
 }
 
@@ -147,14 +151,23 @@ pub(crate) fn forget_finders(
 }
 
 /// Delete everything every history row left in the cache, all of it or
-/// none ([`crate::cache::db::meta_cache_delete_prefixes`]). Clear history
+/// none ([`crate::cache::db::meta_cache_delete_prefixes`]), counting the
+/// marks of shows Kitsu answered gone among it as a change of what the
+/// steps read ([`super::kitsu_gone::any_mark`]), then what the
+/// video sources remember of every show
+/// ([`crate::sources::registry::memory::forget_all`]). Clear history
 /// calls it once the empty history is written; the offsets go between
-/// the two ([`sweep_offsets`]).
+/// the two ([`sweep_offsets`]). A failure in either part fails the clear,
+/// and a retry drops the rest, since every prefix goes whatever the
+/// history holds.
 ///
 /// # Errors
 /// Cache write failures propagate.
 pub(crate) fn forget_all_after(state: &AppState) -> Result<()> {
-    crate::cache::db::meta_cache_delete_prefixes(&state.cache_pool, &HISTORY_PREFIXES)
+    let marked = super::kitsu_gone::any_mark(state);
+    crate::cache::db::meta_cache_delete_prefixes(&state.cache_pool, &HISTORY_PREFIXES)?;
+    crate::sources::kept_revision::moved_if(marked);
+    crate::sources::registry::memory::forget_all(state)
 }
 
 /// [`forget_all_after`], for the tests that clear the cache alone.

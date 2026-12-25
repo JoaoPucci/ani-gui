@@ -59,6 +59,26 @@ export function beginVisit(): Visit {
 	};
 }
 
+/** A read of `visit` that `until` cancels as well, while it is out. What
+ *  waits on its answer after, a refill, is the visit's alone. */
+export async function readUntil<T>(
+	visit: Pick<Visit, 'signal'>,
+	until: AbortSignal,
+	read: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+	const either = new AbortController();
+	const stop = () => either.abort();
+	for (const signal of [visit.signal, until]) {
+		if (signal.aborted) stop();
+		signal.addEventListener('abort', stop, { once: true });
+	}
+	try {
+		return await read(either.signal);
+	} finally {
+		until.removeEventListener('abort', stop);
+	}
+}
+
 /** Visits that follow one another: a read asked again supersedes the
  *  one before, as a show's list entry is read again after a save. */
 export interface VisitSeries {

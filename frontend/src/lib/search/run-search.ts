@@ -60,6 +60,7 @@ export function createSearchRunner(deps: SearchRunnerDeps): {
 	const restore = (saved: SearchSnapshot, kept: SearchCheckpoint, probes: ProbeRun) => {
 		Object.assign(begin(saved.q, saved.order, probes, null), restoredState(kept));
 		deps.onResults(kept.hits);
+		deps.onRestored?.(kept.hits, kept.mode, probes.signal);
 		setPhase({ kind: kept.phase });
 		deps.onReached?.(anchorShown(saved.anchor, kept.hits));
 	};

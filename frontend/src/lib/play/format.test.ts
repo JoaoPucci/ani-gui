@@ -6,19 +6,25 @@ describe('progressLabel', () => {
 	it('annotates the provider name with a checkmark for links_fetched', () => {
 		// `links_fetched` fires once the episode's embeds are in hand;
 		// the ✓ tells the user "the provider answered, moving on."
-		expect(progressLabel({ kind: 'links_fetched', provider: 'hianime' })).toBe('hianime ✓');
+		expect(progressLabel({ kind: 'links_fetched', provider: 'source-a' })).toBe('source-a ✓');
 	});
 
 	it('renders the searching and matched kinds through Paraglide', () => {
 		// The resolver runs in the backend, which never returns
 		// localized strings: these arrive as a kind plus interpolation
 		// data, and every locale renders its own message.
-		expect(progressLabel({ kind: 'searching', provider: 'hianime' })).toBe(
-			m.play_progress_searching({ provider: 'hianime' })
+		expect(progressLabel({ kind: 'searching', provider: 'source-a' })).toBe(
+			m.play_progress_searching({ provider: 'source-a' })
 		);
 		expect(progressLabel({ kind: 'matched', title: 'The Show' })).toBe(
 			m.play_progress_matched({ title: 'The Show' })
 		);
+	});
+
+	it('says a play is still working without naming a site', () => {
+		// The video sources' watchdog: five seconds with nothing served.
+		// Which site is being asked is not the viewer's concern.
+		expect(progressLabel({ kind: 'still_working' })).toBe(m.play_progress_still_working());
 	});
 });
 

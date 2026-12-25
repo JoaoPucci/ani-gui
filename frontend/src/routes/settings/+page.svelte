@@ -1,9 +1,10 @@
 <!--
   Settings — editorial register, sectioned. Loads via settingsGet on mount,
-  saves via settingsPut on blur (or on segmented-button click), debounced
-  300ms for free-text inputs to avoid hammering the IPC channel. The
-  oxblood "Clear history" and "Clear image cache" buttons are the page's
-  destructive actions.
+  saves each change through the settings' write chain, one write at a
+  time, each its changes over the settings as then stored; a typed
+  value's write waits 300 ms after the last keystroke, or goes as the
+  page closes ($lib/settings/typed-write). The oxblood "Clear history"
+  and "Clear image cache" buttons are the page's destructive actions.
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
@@ -16,19 +17,23 @@
 		historyClear,
 		imageCacheClear,
 		settingsGet,
-		settingsPut,
 		type AppInfo,
 		type Config,
 		type ExternalPlayerKind
 	} from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { externalOpenLabel } from '$lib/play/external-label';
-	import { failed, landed, type ErrorBlock } from '$lib/settings/error-block';
+	import {
+		failed,
+		landed,
+		saveFailed,
+		type ErrorAction,
+		type ErrorBlock
+	} from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
 	import { describedOr } from '$lib/described-or';
 	import { settleOnThrow } from '$lib/settle-on-throw';
-	import { createKindChange } from '$lib/settings/kind-change';
 	import {
 		createStandardLookup,
 		standardHint,
@@ -36,10 +41,25 @@
 		type Found
 	} from '$lib/settings/standard-program';
 	import { DOWNLOAD_QUALITIES, downloadQuality } from '$lib/download/download-quality';
-	import { setLocale as paraglideSetLocale } from '$lib/paraglide/runtime';
-	import { applyLocale } from '$lib/settings/apply-locale';
+	import {
+		getLocale as paraglideGetLocale,
+		isLocale as paraglideIsLocale,
+		setLocale as paraglideSetLocale
+	} from '$lib/paraglide/runtime';
 	import type { WatchOrder } from '$lib/api';
-	import { watchOrderSaved } from '$lib/watch-order/session-memo';
+	import { flagOn } from '$lib/flags';
+	import SourceList from '$lib/sources/SourceList.svelte';
+	import {
+		READ_WAIT_MS,
+		saveLanded,
+		settingsWrites,
+		within,
+		writeSettings
+	} from '$lib/settings/write-chain';
+	import { pendingWrites } from '$lib/settings/pending-writes';
+	import { createSettingsSaves } from '$lib/settings/settings-saves';
+	import { browseProgram } from '$lib/settings/browse-program';
+	import { runClear } from '$lib/settings/clear-action';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -58,8 +78,10 @@
 	// The error block: the last failure of a save or a clear, until its
 	// own action lands ($lib/settings/error-block).
 	let errorBlock = $state<ErrorBlock>(null);
-	const errorHeadline = {
+	const errorHeadline: Record<ErrorAction, () => string> = {
 		save: () => m.settings_error_save_headline(),
+		save_sources: () => m.settings_error_save_headline(),
+		save_kind: () => m.settings_error_save_headline(),
 		clear_history: () => m.settings_clear_history_failed(),
 		clear_images: () => m.settings_clear_images_failed()
 	};
@@ -101,8 +123,16 @@
 	const reads = beginVisit();
 	onDestroy(reads.end);
 	onMount(() => {
+		// Read once the writes a page closed before left out have landed,
+		// those it held back too (a switch press still queued, a type
+		// change still asked about), so the page draws what they saved
+		// and its saves carry it.
 		void reads
-			.keep(settingsGet({ signal: reads.signal }))
+			.keep(
+				within(pendingWrites.flush(), READ_WAIT_MS).then(() =>
+					settingsGet({ signal: reads.signal })
+				)
+			)
 			.then((c) => {
 				cfg = c;
 				savedOrder = c.watch_order;
@@ -116,35 +146,47 @@
 			});
 	});
 
-	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
-	async function persist(next: Config) {
-		// Cancel any pending debounced write before the explicit
-		// save lands. Otherwise a user who types into a text input
-		// (queuing persistDebounced) and then clicks a Browse /
-		// segmented-button / switch within the 300ms window would
-		// see the explicit save get clobbered seconds later by the
-		// stale typed value firing through the trailing timeout.
-		if (debounceHandle) {
-			clearTimeout(debounceHandle);
-			debounceHandle = null;
-		}
-		cfg = next;
-		try {
-			await settingsPut(next);
-			// The shows remembered this session were read in the order
-			// saved before ($lib/watch-order/session-memo).
-			savedOrder = watchOrderSaved(savedOrder, next.watch_order);
-			savedAt = Date.now();
-			errorBlock = landed(errorBlock, 'save');
-		} catch (e) {
-			errorBlock = failed(errorBlock, 'save', settingsFailure(e));
-		}
+	// A save landed, whichever control made it ($lib/settings/write-chain).
+	function saveDone(sent: Config, actions?: ErrorAction[]) {
+		const next = saveLanded({ savedOrder, errorBlock, savedAt }, sent, Date.now(), actions);
+		savedOrder = next.savedOrder;
+		savedAt = next.savedAt;
+		errorBlock = next.errorBlock;
 	}
-	function persistDebounced(next: Config) {
-		cfg = next; // optimistic
-		if (debounceHandle) clearTimeout(debounceHandle);
-		debounceHandle = setTimeout(() => void persist(next), 300);
-	}
+	// The page's saves ($lib/settings/settings-saves): the page holds the
+	// settings and the error block, and hands every change to it.
+	const saves = createSettingsSaves({
+		read: () => cfg,
+		write: (next) => (cfg = next),
+		landed: saveDone,
+		failed: (action, e) => (errorBlock = failed(errorBlock, action, settingsFailure(e))),
+		save: writeSettings,
+		chain: settingsWrites,
+		pending: pendingWrites,
+		askKind: externalPlayerCommandAfterKindChange,
+		locale: {
+			inUse: () => paraglideGetLocale(),
+			known: (l) => paraglideIsLocale(l),
+			// paraglideSetLocale defaults to `reload: true`, the only
+			// reliable way to draw every `m.foo()` call again.
+			reload: (next) => {
+				try {
+					paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);
+				} catch {
+					/* unknown locale — fall through; the picker's `disabled`
+					   guard should keep this branch unreachable. */
+				}
+			}
+		}
+	});
+	onDestroy(saves.close);
+	const persist = saves.persist;
+	// The Streaming sources list, with the video sources' rollout switch
+	// on ($lib/sources/SourceList.svelte). Its switches save the
+	// settings with their switched-off list.
+	const sourcesShown = flagOn('video_sources');
+	const saveOff = saves.saveOff;
+	const persistDebounced = saves.typed;
 
 	function setMode(mode: 'sub' | 'dub') {
 		if (!cfg) return;
@@ -155,23 +197,7 @@
 		void persist({ ...cfg, download_quality: q });
 	}
 	function setLocale(l: string) {
-		if (!cfg) return;
-		// Order (persist → runtime flip) is load-bearing for the
-		// preload's "config wins" policy — see $lib/settings/apply-locale
-		// and its tests for the why. paraglideSetLocale defaults to
-		// `reload: true`, which is the only reliable way to re-render
-		// every `m.foo()` call in the SPA.
-		void applyLocale(l, cfg, {
-			persist,
-			setRuntimeLocale: (next) => {
-				try {
-					paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);
-				} catch {
-					/* unknown locale — fall through; the picker's `disabled`
-					   guard should keep this branch unreachable. */
-				}
-			}
-		});
+		saves.setLocale(l);
 	}
 	function setExternalPlayer(value: string) {
 		if (!cfg) return;
@@ -197,76 +223,50 @@
 		iina: m.settings_external_player_kind_iina,
 		custom: m.settings_external_player_kind_custom
 	};
-	// What the command becomes is the backend's to say
-	// ($lib/settings/kind-change.ts).
-	const changeKind = createKindChange(
-		externalPlayerCommandAfterKindChange,
-		() => cfg,
-		persist,
-		(e) => (errorBlock = failed(errorBlock, 'save', settingsFailure(e)))
-	);
 	function setExternalPlayerKind(kind: ExternalPlayerKind) {
-		void changeKind(kind);
+		saves.setKind(kind);
 	}
 	function setExternalPlayerCustomArgs(value: string) {
 		if (!cfg) return;
 		persistDebounced({ ...cfg, external_player_custom_args: value });
 	}
-	// The pickers are the desktop shell's, over IPC: a call that fails is
-	// logged, and the setting is left as it was.
+	// The desktop's file picker, for a program's path
+	// ($lib/settings/browse-program). It is the desktop shell's, over
+	// IPC: a call that fails is logged, and the setting is left as it was.
 	const browseExternalPlayer = () =>
 		settleOnThrow('settings: the file picker could not open', pickExternalPlayer);
 	const browseSyncplayBinary = () =>
 		settleOnThrow('settings: the file picker could not open', pickSyncplayBinary);
-	async function pickExternalPlayer() {
-		// Native file picker provided by the Electron preload (main.js
-		// `ani-gui:pick-file`). Useful on Windows where mpv.exe is
-		// often installed outside %PATH%, but also handy on Linux for
-		// pointing at a specific build under /opt or /usr/local/bin.
-		const picker = typeof window !== 'undefined' ? window.aniGui?.pickFile : null;
-		if (!picker || !cfg) return;
-		const isWin = typeof navigator !== 'undefined' && /Win/i.test(navigator.platform);
-		const filters = isWin
-			? [
-					{ name: m.settings_file_filter_executables(), extensions: ['exe'] },
-					{ name: m.settings_file_filter_all_files(), extensions: ['*'] }
-				]
-			: [{ name: m.settings_file_filter_all_files(), extensions: ['*'] }];
-		const picked = await picker({
-			title: m.settings_field_external_player_browse_dialog_title(),
-			defaultPath: cfg.external_player || undefined,
-			filters
+	function browseFor(title: string, current: string) {
+		return browseProgram(typeof window !== 'undefined' ? window.aniGui?.pickFile : null, {
+			title,
+			current,
+			windows: typeof navigator !== 'undefined' && /Win/i.test(navigator.platform),
+			labels: {
+				executables: m.settings_file_filter_executables(),
+				all: m.settings_file_filter_all_files()
+			}
 		});
-		if (picked) {
-			void persist({ ...cfg, external_player: picked });
-		}
+	}
+	async function pickExternalPlayer() {
+		if (!cfg) return;
+		const picked = await browseFor(
+			m.settings_field_external_player_browse_dialog_title(),
+			cfg.external_player
+		);
+		if (picked && cfg) void persist({ ...cfg, external_player: picked });
 	}
 	function setSyncplayBinary(value: string) {
 		if (!cfg) return;
 		persistDebounced({ ...cfg, syncplay_binary: value });
 	}
 	async function pickSyncplayBinary() {
-		// Same Electron pick-file path as pickExternalPlayer; Syncplay
-		// on Windows often sits in `C:\Program Files\Syncplay\` outside
-		// %PATH%, and the macOS .app inner exec is awkward to type by
-		// hand. Useful on Linux too for AppImage-based installs.
-		const picker = typeof window !== 'undefined' ? window.aniGui?.pickFile : null;
-		if (!picker || !cfg) return;
-		const isWin = typeof navigator !== 'undefined' && /Win/i.test(navigator.platform);
-		const filters = isWin
-			? [
-					{ name: m.settings_file_filter_executables(), extensions: ['exe'] },
-					{ name: m.settings_file_filter_all_files(), extensions: ['*'] }
-				]
-			: [{ name: m.settings_file_filter_all_files(), extensions: ['*'] }];
-		const picked = await picker({
-			title: m.settings_field_syncplay_binary_browse_dialog_title(),
-			defaultPath: cfg.syncplay_binary || undefined,
-			filters
-		});
-		if (picked) {
-			void persist({ ...cfg, syncplay_binary: picked });
-		}
+		if (!cfg) return;
+		const picked = await browseFor(
+			m.settings_field_syncplay_binary_browse_dialog_title(),
+			cfg.syncplay_binary
+		);
+		if (picked && cfg) void persist({ ...cfg, syncplay_binary: picked });
 	}
 	function setCacheCap(valueRaw: string) {
 		if (!cfg) return;
@@ -307,32 +307,22 @@
 		void persist({ ...cfg, update_include_prereleases: value });
 	}
 
-	async function clearHistory() {
-		clearing = true;
-		try {
-			await historyClear();
-			errorBlock = landed(errorBlock, 'clear_history');
-			cleared = true;
-			setTimeout(() => (cleared = false), 2400);
-		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_history', clearFailure(e));
-		} finally {
-			clearing = false;
-		}
+	// The Clear buttons ($lib/settings/clear-action).
+	function clearHistory() {
+		return runClear(historyClear, {
+			busy: (on) => (clearing = on),
+			done: () => (errorBlock = landed(errorBlock, 'clear_history')),
+			failed: (e) => (errorBlock = failed(errorBlock, 'clear_history', clearFailure(e))),
+			flash: (on) => (cleared = on)
+		});
 	}
-
-	async function clearImages() {
-		clearingImages = true;
-		try {
-			await imageCacheClear();
-			errorBlock = landed(errorBlock, 'clear_images');
-			imagesCleared = true;
-			setTimeout(() => (imagesCleared = false), 2400);
-		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_images', clearFailure(e));
-		} finally {
-			clearingImages = false;
-		}
+	function clearImages() {
+		return runClear(imageCacheClear, {
+			busy: (on) => (clearingImages = on),
+			done: () => (errorBlock = landed(errorBlock, 'clear_images')),
+			failed: (e) => (errorBlock = failed(errorBlock, 'clear_images', clearFailure(e))),
+			flash: (on) => (imagesCleared = on)
+		});
 	}
 
 	// "Saved" affordance — fades after 1.6s.
@@ -360,7 +350,8 @@
 			<!-- Saved indicator now lives inline with the eyebrow rather
 			     than in a per-route topbar (the global topbar from
 			     +layout.svelte already owns the back button). -->
-			<span class="saved" class:visible={showSaved} aria-live="polite">
+			<!-- Never beside a failed save's error ($lib/settings/error-block). -->
+			<span class="saved" class:visible={showSaved && !saveFailed(errorBlock)} aria-live="polite">
 				<span class="saved-mark" aria-hidden="true">✓</span>
 				<span>{m.settings_saved_label()}</span>
 			</span>
@@ -749,6 +740,18 @@
 				</label>
 			</div>
 		</section>
+
+		{#if sourcesShown}
+			<hr class="manga-rule" aria-hidden="true" />
+
+			<!-- STREAMING SOURCES -->
+			<SourceList
+				storedOff={() => cfg?.sources_off ?? []}
+				{saveOff}
+				failed={(e) => (errorBlock = failed(errorBlock, 'save_sources', settingsFailure(e)))}
+				signal={reads.signal}
+			/>
+		{/if}
 
 		<hr class="manga-rule" aria-hidden="true" />
 

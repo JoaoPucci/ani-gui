@@ -80,6 +80,36 @@ pub enum AniError {
     #[error("episode unavailable")]
     EpisodeUnavailable,
 
+    /// Nothing served the episode, and a source that might have did
+    /// not answer, answered nothing that settles it, or could not be
+    /// asked: the episode cannot be played right now, which says
+    /// nothing of whether it exists. The video sources' verdict for a
+    /// play no source served ([`crate::offer::run`]). Distinct from
+    /// [`Self::EpisodeUnavailable`], every source asked saying it does
+    /// not have the episode.
+    #[error("episode not playable right now")]
+    NotPlayableNow,
+
+    /// A settings save would switch off every video source this build
+    /// can use. Refused, and nothing written: some source stays on
+    /// (`crate::sources::listed`). Asking again gets the same answer.
+    #[error("a video source stays on")]
+    SourcesAllOff,
+
+    /// Every file served for a dub of the episode was found to hold
+    /// none, and no other source served a dub: the episode has no dub.
+    /// The video sources' verdict for a dub play
+    /// ([`crate::sources::dub`]). Distinct from
+    /// [`Self::EpisodeUnavailable`]: a source did serve something, in
+    /// the original audio.
+    #[error("no dub for this episode")]
+    NoDub {
+        /// Whether the play saw a source serve the episode's sub: a
+        /// file served as the dub was that source's own sub. `false`
+        /// says the sub was not seen, not that it is missing.
+        sub_served: bool,
+    },
+
     /// The show was found and its stream server did not serve the
     /// episode: a host the episode's chain asked — the provider's own
     /// listing of the episode's servers, a server's embed host, the
@@ -180,8 +210,8 @@ pub enum AniError {
     /// other than a rate limit (429, [`Self::RateLimited`]), a request
     /// timeout (408) or too early (425) — the tracker not taking the
     /// request this time, which stays [`Self::Upstream`] like its 5xx —
-    /// or, on its authenticated API, a refused bearer (401,
-    /// [`Self::InvalidToken`]; a token endpoint's 401 is a rejection like
+    /// or, on its authenticated API, a refused bearer (401, or AniList's
+    /// 400 `Invalid token`: [`Self::InvalidToken`]; a token endpoint's 401 is a rejection like
     /// its other 4xx, which the refresh grant reads as
     /// [`Self::RefreshRejected`]): it rejected the request, or — 404/410 —
     /// does not have what was asked for. An answer, not the tracker
@@ -307,7 +337,8 @@ pub enum AniError {
 
     /// A token or secret the request carried is missing, expired or
     /// forged: a stream session's token at the proxy, an account's
-    /// bearer at the account routes, AniList or MAL answering 401, the
+    /// bearer at the account routes, AniList or MAL answering 401 (or
+    /// AniList its 400 `Invalid token`), the
     /// internal secret the Watch Later bridge checks. The `stream` in
     /// its key is older than the account uses.
     #[error("invalid stream token")]
@@ -361,6 +392,9 @@ impl AniError {
             Self::TransferTimeout => crate::i18n::keys::DOWNLOAD_TRANSFER_TIMEOUT,
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
+            Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
+            Self::SourcesAllOff => crate::i18n::keys::SETTINGS_SOURCES_ALL_OFF,
+            Self::NoDub { .. } => crate::i18n::keys::PLAY_NO_DUB,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
             Self::ParseFailed { .. } => "error.scraper.parse_failed",
             Self::FfmpegMissing => crate::i18n::keys::DOWNLOAD_FFMPEG_MISSING,
@@ -420,7 +454,8 @@ impl AniError {
     }
 
     /// The error for a tracker's non-success `status` once its rate limit
-    /// (429) — and, on the authenticated API, its refused bearer (401) —
+    /// (429) — and, on the authenticated API, its refused bearer (401, or
+    /// AniList's 400 `Invalid token`) —
     /// are read: a 4xx is the tracker's rejection
     /// ([`Self::TrackerRejected`]), unless it says the tracker did not
     /// take the request this time (`is_transient_4xx`); that, and
@@ -460,7 +495,15 @@ impl AniError {
     #[must_use]
     pub fn http_status_code(&self) -> u16 {
         match self {
-            Self::NoResults | Self::RefusedByName | Self::EpisodeUnavailable => 404,
+            Self::NoResults
+            | Self::RefusedByName
+            | Self::EpisodeUnavailable
+            | Self::NoDub { .. } => 404,
+            // A state that passes: asked again later, it may serve.
+            Self::NotPlayableNow => 503,
+            // The save conflicts with the rule that some source stays
+            // on.
+            Self::SourcesAllOff => 409,
             Self::InvalidToken | Self::RefreshRejected => 401,
             // A rate-limit passes through verbatim so the frontend can tell it
             // apart from a generic bad gateway and tell the user to retry.

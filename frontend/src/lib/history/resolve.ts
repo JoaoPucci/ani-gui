@@ -274,8 +274,9 @@ export function deriveSlug(s: string): string {
 }
 
 /** Kitsu `subtype` for a music video / song clip. The app offers none:
- *  Kitsu lists far more of them than the provider serves (hianime
- *  played about 20 of the 81 it listed on 2026-11-16), so the backend
+ *  Kitsu lists far more of them than the provider serves (the
+ *  source walked then played about 20 of the 81 it listed on
+ *  2026-11-16), so the backend
  *  drops them from every Kitsu list it answers (search and slug
  *  lookups included), the detail page holds one unavailable, and the
  *  guesses here pass one over. No play therefore starts from a music

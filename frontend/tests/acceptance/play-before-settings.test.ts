@@ -10,7 +10,9 @@
 // Each case holds the settings answer on the real page. What the viewer
 // pressed looks busy and waits for it, for at most five seconds, and
 // then plays in Dub, or gives up: nothing asked, a notice, and the
-// stream on screen left as it was, a failed one with its Reload.
+// stream on screen left as it was, a failed one with its Reload. Next
+// names no episode until then, since where it goes is asked in the
+// audio the settings name, and a press on it waits as any other does.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -219,7 +221,9 @@ async function open(
 	serve(listed, settings, autoPlay);
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
-	await until(() => card(3) !== null && next()?.disabled === false, 'the tiles and Next');
+	// Next names no episode until its steps are asked, which they are in
+	// the audio the settings name.
+	await until(() => card(3) !== null && next() !== null, 'the tiles and Next');
 	await fetches.settled('the page to settle', { except: isSettings });
 }
 
@@ -451,16 +455,16 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 		expect(played()).toEqual(['2 dub']);
 	});
 
-	it('turns at once once their read has failed, and saves over the settings read again', async () => {
-		// The switch keeps a turn whose save fails, as it always has: the
-		// viewer asked for it now.
+	it('turns at once once their read has failed, and says when its save cannot hold', async () => {
 		await open(undefined, 'fails');
 		answer();
 		await fetches.settled('the settings read to fail');
 		autoPlay()!.click();
-		await until(() => on(), 'the switch on');
-		await fetches.settled('the save to settle');
-		expect(gaveUp()).toBe(false);
+		await until(
+			() => toastStore.items.some((t) => t.message === m.play_auto_play_save_error()),
+			'the notice that it did not save'
+		);
+		expect(on()).toBe(false);
 	});
 
 	it('after a failed read, saves the presses in the order they were made, a slow read again included', async () => {
@@ -640,6 +644,19 @@ describe('player — a failed stream fetched again before the settings arrive, t
 		await until(() => played().length > 0, 'the play');
 		expect(evicted()).toEqual(['1 dub']);
 		expect(played()).toEqual(['1 dub']);
+	});
+
+	it('is fetched again at once with subtitles when the episode plays with them', async () => {
+		// The episode has no dub, and plays with subtitles in place of the
+		// show's audio, as its address says: the audio it is fetched again
+		// in is known, whatever the settings name.
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '1', kind: 'mp4', audio: 'sub' });
+		await open();
+		failStream();
+		await until(() => played().length > 0, 'the play');
+		expect(evicted()).toEqual(['1 sub']);
+		expect(played()).toEqual(['1 sub']);
+		expect(gaveUp()).toBe(false);
 	});
 
 	it('is fetched again in Sub once the settings read has failed', async () => {

@@ -119,16 +119,83 @@ fn a_number_before_a_japanese_counter_is_named_by_the_entry() {
     assert!(entry(&["怪獣８号"]).admits("Kaiju No. 8"));
     assert!(!entry(&["怪獣８号"]).admits("Kaiju No. 9"));
     assert!(entry(&["ショー２話"]).admits("Show 2"));
+    // Up to three digits, as a 第N's number: "Show 100期" names its
+    // season 100, and so does a kanji 百 before a counter.
+    assert!(entry(&["Show 100期"]).admits("Show Season 100"));
+    assert!(entry(&["Show 百話"]).admits("Show Part 100"));
+    assert!(!entry(&["Show 1220期"]).admits("Show Season 220"));
+    // A 部 is no counter: a kanji number or three digits before it name
+    // nothing, while one or two digits glued before it still stand as a
+    // number.
+    assert!(!named_ordinals("Show 100部").contains(&100));
+    assert!(!named_ordinals("Show 八部").contains(&8));
+    assert!(named_ordinals("Show 10部").contains(&10));
+}
+
+#[test]
+fn a_markers_number_glued_before_japanese_is_named_whatever_follows() {
+    // Digits glued before a Japanese letter stand as a number, so the
+    // 100 of "Part 100" is the part's number though Japanese is glued
+    // to it — here a 第1220部 that is no division, four digits being
+    // no ordinal anywhere.
+    let title = "Spy x Family Part 100第1220部";
+    assert!(named_ordinals(title).contains(&100), "{title}");
+    assert!(entry(&[title]).admits("Spy x Family - Part 100"));
+    for title in [
+        "Show Cour 100クール",
+        "Show Season 100ショー",
+        "Show Stage 100第3章",
+        "Show Part １００第一〇〇〇部",
+    ] {
+        assert!(named_ordinals(title).contains(&100), "{title}");
+    }
+    // The marker's number, not any number before Japanese: three
+    // digits standing alone are no sequel's number, and a number
+    // glued to a Latin letter is that word's own.
+    assert!(!named_ordinals("Show 100ショー").contains(&100));
+    assert!(!named_ordinals("Show Part 100xショー").contains(&100));
 }
 
 proptest::proptest! {
-    /// A number of one or two digits written straight before a
-    /// Japanese counter is named, in ASCII or full-width digits; three
-    /// digits name nothing.
+    /// The number after a marker word, up to three digits, is named
+    /// where a Japanese letter is glued straight after it, whatever
+    /// the Japanese is — a division, a word, or a 第 that makes no
+    /// division — in ASCII or full-width digits. A four-digit number
+    /// is no ordinal anywhere, nor are its last three digits.
     #[test]
-    fn a_number_before_a_counter_is_named_exactly_when_small(
+    fn a_markers_number_glued_before_japanese_is_named_up_to_three_digits(
+        marker in proptest::sample::select(vec!["Season", "Part", "Cour", "Stage", "season"]),
+        n in proptest::prop_oneof![0u32..100, 100u32..1000, 1000u32..10000],
+        wide in proptest::bool::ANY,
+        tail in proptest::sample::select(vec![
+            "第1220部", "第1220期", "第1220クール", "第3章", "第三章", "第12部",
+            "第X部", "第一〇〇〇部", "ショー", "期", "クール", "号", "推しの子",
+        ]),
+    ) {
+        let digits: String = n
+            .to_string()
+            .chars()
+            .map(|c| if wide { char::from_u32(c as u32 - '0' as u32 + '０' as u32).unwrap() } else { c })
+            .collect();
+        let title = format!("Show {marker} {digits}{tail}");
+        let named = named_ordinals(&title);
+        proptest::prop_assert_eq!(named.contains(&n), n < 1000, "{:?}: {:?}", title, named);
+        if n >= 1000 {
+            // nothing of the number is named: the title names what it
+            // would with no number there at all
+            let without = named_ordinals(&format!("Show {marker} {tail}"));
+            proptest::prop_assert_eq!(&named, &without, "{:?}", title);
+        }
+    }
+
+    /// A number of up to three digits written straight before a
+    /// Japanese counter is named, in ASCII or full-width digits ("Show
+    /// 100期" names its season 100, as "Show 第100期" does); four digits
+    /// are no ordinal anywhere, nor are their last three.
+    #[test]
+    fn a_number_before_a_counter_is_named_up_to_three_digits(
         head in "[ぁ-んァ-ン一-龥]{1,4}",
-        n in proptest::prop_oneof![0u32..100, 100u32..1000],
+        n in proptest::prop_oneof![0u32..100, 100u32..1000, 1000u32..10000],
         wide in proptest::bool::ANY,
         counter in proptest::sample::select(vec!['号', '期', '話']),
     ) {
@@ -137,10 +204,13 @@ proptest::proptest! {
             .chars()
             .map(|c| if wide { char::from_u32(c as u32 - '0' as u32 + '０' as u32).unwrap() } else { c })
             .collect();
-        // 第 before the number makes a division, read by its own rule.
-        proptest::prop_assume!(!head.ends_with('第'));
+        // 第 makes a division of the number after it, kanji included,
+        // read by its own rule.
+        proptest::prop_assume!(!head.contains('第'));
         let title = format!("{head}{digits}{counter}");
-        proptest::prop_assert_eq!(named_ordinals(&title).contains(&n), n < 100, "{:?}", title);
+        let named = named_ordinals(&title);
+        proptest::prop_assert_eq!(named.contains(&n), n < 1000, "{:?}", title);
+        proptest::prop_assert!(n < 1000 || !named.contains(&(n % 1000)), "{:?}", title);
     }
 
     /// A title of plain words followed by a bare number is admitted by

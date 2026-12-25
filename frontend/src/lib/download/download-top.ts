@@ -1,0 +1,76 @@
+/**
+ * The last episode a page's download dialog offers, on the show page
+ * and in the player.
+ */
+
+import type { AiringStatus } from '$lib/api';
+import { airedCap } from '$lib/detail/episode-caps';
+import { GRID_PAGE_SIZE, listedEpisodes, type ListedRow } from '$lib/detail/listed-episodes';
+import { EPISODES_KITSU_PAGE_SIZE } from '$lib/history/resolve';
+
+/** What the pages know of how far a show's downloads go. */
+export interface KnownEpisodes {
+	/** The last episode a source plays, null while no check counted it. */
+	playable: number | null;
+	/** The first page of Kitsu's list, null while it is not read. */
+	rows: readonly ListedRow[] | null;
+	/** The total Kitsu announces, null when it names none. */
+	announced: number | null;
+	/** How far the page draws its episodes ($lib/detail/episode-caps). */
+	cap: number | null;
+	airing: AiringStatus | null;
+	/** The episode playing, null on a page that plays none. */
+	playing: number | null;
+	/** It plays in the other audio than the one downloaded: the show has
+	 *  the episode, and the audio downloaded may not. */
+	inOther: boolean;
+}
+
+/** The whole episodes among the rows. A number past the page of the list
+ *  they were read on is left out, since a stray one can stand in it. */
+function wholeListed(rows: readonly ListedRow[] | null): number[] {
+	return (rows ?? [])
+		.map((row) => row.number ?? row.relative_number)
+		.filter(
+			(n): n is number =>
+				n !== null && Number.isInteger(n) && n >= 1 && n <= EPISODES_KITSU_PAGE_SIZE
+		);
+}
+
+/** The last episode listed, to go beside an announced total. 0 for a list
+ *  that does not start at episode 1: one that numbers a season on from the
+ *  season before says nothing of how far this one goes. */
+function lastListed(listed: readonly number[]): number {
+	return listed.includes(1) ? Math.max(...listed) : 0;
+}
+
+/** The show's count by what Kitsu says of it. The announced total, or
+ *  the last episode on the list's first page when that is further on:
+ *  what is listed is there. With none announced, Kitsu's list when that
+ *  is taken for whole: it neither may go on ($lib/detail/listed-episodes)
+ *  nor stops short of the episode playing. One that holds an episode past
+ *  a page of the grid may go on, however few it counts. A list that holds
+ *  no episodes counts none: the show has no count, not a count of 0. */
+function kitsuCount({ rows, announced, cap, playing }: KnownEpisodes): number | null {
+	const listed = wholeListed(rows);
+	if (announced !== null) return Math.max(announced, lastListed(listed));
+	const counted = listedEpisodes({ rows, cap }) || null;
+	if (counted === null || listed.some((n) => n > GRID_PAGE_SIZE)) return null;
+	// The list may leave episodes out before its last, the first one too.
+	const last = Math.max(counted, ...listed);
+	return last >= Math.floor(playing ?? 0) ? last : null;
+}
+
+/** The last episode to offer. The source's count, no further than what
+ *  has aired. With none, what has aired where that is known, whatever is
+ *  announced or listed: a season can run longer than announced. Else
+ *  Kitsu's count. Those two give way to the episode playing in the audio
+ *  downloaded, which is out whatever they say. Null when nothing counts
+ *  the show. */
+export function downloadTop(known: KnownEpisodes): number | null {
+	const { playable, airing, playing, inOther } = known;
+	if (playable !== null) return airedCap(playable, airing);
+	const top = airing?.aired ?? kitsuCount(known);
+	if (top === null || inOther) return top;
+	return Math.max(top, Math.floor(playing ?? 0));
+}

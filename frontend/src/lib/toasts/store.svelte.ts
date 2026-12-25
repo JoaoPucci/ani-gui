@@ -10,12 +10,19 @@
  * fill up with stale "Sent to mpv." rows piling on a single retry
  * burst. Pinned rows (`duration: null`) wait for the user and are never
  * trimmed, so a stack of pinned rows can go past the cap by the one
- * passing row pushed beside them. Three kinds pin: the sign-in notice,
+ * passing row pushed beside them. Four kinds pin: the sign-in notice,
  * one per provider; the busy notice of a held tracker write, one per
  * tracker and show — so saves of several shows inside one cool-down
  * stack one each, and none outlives its write, at most three waits of
- * up to two minutes each; and the keyring notice, one, up while a
- * saved sign-in waits on the keyring. The user can dismiss any.
+ * up to two minutes each; the notice of a progress save whose
+ * connection dropped — up while the save is tried again, for gaps that
+ * add up to a minute, and then, if it could not be saved, saying so
+ * until the user closes it or a newer save that covers it lands — at
+ * most two per tracker and show: one
+ * saying an older save could not be made, which a newer such failure
+ * replaces, beside the newer save's while it is tried again; and the
+ * keyring notice, one, up while a saved sign-in waits on the keyring.
+ * The user can dismiss any.
  */
 
 export type ToastKind = 'success' | 'info' | 'warning' | 'error';
@@ -39,6 +46,9 @@ export interface ToastItem {
 export interface PushArgs {
 	kind: ToastKind;
 	message: string;
+	/** What the live region announces in its place: the message, when
+	 *  omitted. */
+	announcement?: string;
 	/** Defaults to 4000ms when omitted. `null` to pin. */
 	duration?: number | null;
 	actionLabel?: string;
@@ -81,7 +91,7 @@ class ToastStore {
 			id,
 			kind: args.kind,
 			message: args.message,
-			announcement: args.message,
+			announcement: args.announcement ?? args.message,
 			duration,
 			actionLabel: args.actionLabel ?? null,
 			onAction: args.onAction ?? null
@@ -108,15 +118,35 @@ class ToastStore {
 		this.closed(id);
 	}
 
-	/** Change toast `id`'s message where it stands: the row is kept, so it
-	 *  neither moves nor animates in again. A `silent` update changes what
-	 *  is shown and not what is announced. A toast no longer on the stack
-	 *  is left alone. */
-	update(id: string, message: string, opts: { silent?: boolean } = {}): void {
-		if (!this.items.some((i) => i.id === id && i.message !== message)) return;
+	/** Change toast `id`'s message where it stands, and its `kind` when
+	 *  one is given: the row is kept, so it neither moves nor animates in
+	 *  again. A `silent` update changes what is shown and not what is
+	 *  announced. A toast no longer on the stack is left alone. */
+	update(
+		id: string,
+		message: string,
+		opts: { silent?: boolean; kind?: ToastKind; announcement?: string } = {}
+	): void {
+		const changes = (i: ToastItem) =>
+			i.message !== message ||
+			(opts.kind ?? i.kind) !== i.kind ||
+			(opts.announcement ?? i.announcement) !== i.announcement;
+		if (!this.items.some((i) => i.id === id && changes(i))) return;
 		this.items = this.items.map((i) =>
-			i.id === id ? { ...i, message, announcement: opts.silent ? i.announcement : message } : i
+			i.id === id
+				? {
+						...i,
+						kind: opts.kind ?? i.kind,
+						message,
+						announcement: opts.silent ? i.announcement : (opts.announcement ?? message)
+					}
+				: i
 		);
+	}
+
+	/** Whether toast `id` is on the stack. */
+	has(id: string): boolean {
+		return this.items.some((i) => i.id === id);
 	}
 
 	private closed(id: string): void {

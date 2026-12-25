@@ -1,8 +1,11 @@
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
-import type { AvailabilityResponse, VersionInfo } from '$lib/api';
+import type { VersionInfo } from '$lib/api';
+import type { OfferSpan, PageAvailability } from '$lib/availability/offer';
+import type { OfferedEpisodes } from '$lib/availability/episode-offer';
+import { checkInTime } from '$lib/availability/check-in-time';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
+import { verdictFor } from './cap-gate-verdict';
 import { settleThrown, triedOutcomes, type SettleOutcome } from './cap-gate-settle';
-import { judgeAnswer } from './cap-gate-answer';
 
 /**
  * Re-asking availability when a user clicks a cap-gated episode tile.
@@ -58,6 +61,16 @@ export interface CapGateAnswer {
 	/** True when `available: false` is the provider refusing the title
 	 *  by name. */
 	refused?: boolean;
+	/** The last episode the answer holds back, `null` for none; absent
+	 *  from an answer that says nothing of it ($lib/availability/offer). */
+	heldUpto?: number | null;
+	/** The runs the answer holds back because a source that holds them,
+	 *  or may, could not be asked or did not answer; absent from an
+	 *  answer that says nothing of it. */
+	unreachable?: OfferSpan[];
+	/** What the answer says of the episodes beyond its count; absent
+	 *  from an answer that says nothing of it. */
+	offered?: OfferedEpisodes;
 }
 
 /**
@@ -97,6 +110,12 @@ export interface CapGateRefresh {
 	 *  an empty list from an answer that could not look would take a
 	 *  choice away that exists. */
 	versions: VersionInfo[] | null;
+	/** The last episode held back, `null` for none. Absent when the
+	 *  answer said nothing of it, or was unconfirmed. */
+	heldUpto?: number | null;
+	/** What the answer says of the episodes beyond the count. Absent
+	 *  when it said nothing of it, or was unconfirmed. */
+	offered?: OfferedEpisodes;
 }
 
 /**
@@ -112,7 +131,7 @@ export interface CapGateRefresh {
  * show, and the answer is the show unavailable
  * (`$lib/availability/verdict`).
  */
-export function capGateAnswerFrom(r: AvailabilityResponse): CapGateAnswer | null {
+export function capGateAnswerFrom(r: PageAvailability): CapGateAnswer | null {
 	const available = availabilityVerdict(r);
 	if (available === null) return null;
 	return {
@@ -122,7 +141,11 @@ export function capGateAnswerFrom(r: AvailabilityResponse): CapGateAnswer | null
 		extraEpisodes: r.extra_episodes ?? [],
 		versions: r.versions ?? [],
 		// Present only when true, as every answer before refusals reads.
-		...(refusedByName(r) ? { refused: true } : {})
+		...(refusedByName(r) ? { refused: true } : {}),
+		// Present only when the answer says it: an offer does.
+		...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {}),
+		...(r.unreachable !== undefined ? { unreachable: r.unreachable } : {}),
+		...(r.offered !== undefined ? { offered: r.offered } : {})
 	};
 }
 
@@ -130,7 +153,9 @@ export interface CapGateProbeDeps {
 	/** Ask the provider about THIS SHOW, skipping the cached row. Answers
 	 *  with the whole fresh row; null when it could not answer at all.
 	 *  Takes no episode: the question is show-level. `signal` is the
-	 *  recheck's own run, which `supersede` ends. */
+	 *  recheck's own run, which `supersede` ends, and so does its bound
+	 *  ($lib/availability/check-in-time): a recheck given up is one that
+	 *  could not answer. */
 	probe: (signal?: AbortSignal) => Promise<CapGateAnswer | null>;
 	/** What the answer will be about — read when the click goes out and
 	 *  again when it lands. Everything that changes the meaning of a
@@ -189,10 +214,10 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 		// the context moved — settings landing on dub — asks again
 		// rather than taking the other audio's answer, which would
 		// pass the check the answer is judged by, since the page is
-		// still on the context that click asked in. The lookup it replaces is
-		// stopped, as a supersede stops it: its answer is about a
-		// context the page has left, and once replaced nothing but
-		// leaving the page would stop it. Cleared as soon as the
+		// still on the context that click asked in. The lookup it
+		// replaces is stopped, as a supersede stops it: its answer is
+		// about a context the page has left, and once replaced nothing
+		// but leaving the page would stop it. Cleared as soon as the
 		// request settles, so a click after this one gets a current
 		// answer instead of joining a lookup that has already
 		// finished.
@@ -214,7 +239,7 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 			}
 			const mine = {
 				context: asked,
-				answer: probed.finally(() => {
+				answer: checkInTime(probed, own.end).finally(() => {
 					// Only its own: a lookup superseded and replaced must
 					// not clear the one that replaced it.
 					if (pending === mine) pending = null;
@@ -224,6 +249,21 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 			pending = mine;
 		}
 		return pending.answer;
+	}
+
+	/** Tell the page what `answer` settles for `episode`, asked in
+	 *  `asked`. */
+	function judge(
+		told: CapGateProbeDeps,
+		episode: number,
+		asked: string,
+		answer: CapGateAnswer | null
+	): void {
+		if (deps.currentContext() !== asked) return told.onSuperseded(episode);
+		const verdict = verdictFor(episode, answer);
+		if (verdict.kind === 'failed') return told.onFailed(episode, verdict.refresh);
+		if (verdict.kind === 'still-gated') return told.onStillGated(episode, verdict.refresh);
+		told.onCleared(episode, verdict.count, verdict.refresh);
 	}
 
 	return {
@@ -262,7 +302,7 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 			}
 			void answer
 				.then(
-					(found) => judgeAnswer(told, episode, asked, found),
+					(found) => judge(told, episode, asked, found),
 					// Same guard on the failure path: an error toast about a
 					// title the user has already left is noise attached to
 					// something they are no longer doing.
@@ -272,7 +312,8 @@ export function createCapGateProbe(deps: CapGateProbeDeps): {
 							: told.onFailed(episode, null)
 				)
 				// An outcome that threw, or a context that could not be read:
-				// logged, and the page let go all the same.
+				// logged, and the page let go all the same, without asking an
+				// outcome already asked.
 				.catch((thrown) =>
 					settleThrown(told, episode, tried, thrown, () => deps.currentContext() === asked)
 				)

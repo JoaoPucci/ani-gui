@@ -102,7 +102,7 @@ const resumeButton = () =>
 function useRecordedShow(watched: Record<string, unknown>[], mode: 'sub' | 'dub' = 'sub') {
 	server.use(
 		...homeHandlers(
-			{ history: [{ ep_no: '3', id: 'hianime:jojo-2', title: SHOW, kitsu_id: '2' }], mode },
+			{ history: [{ ep_no: '3', id: 'listing:jojo-2', title: SHOW, kitsu_id: '2' }], mode },
 			[
 				http.get(`${API_BASE}/api/kitsu/anime/2`, () =>
 					HttpResponse.json<KitsuAnimeRef>(kitsuRef('2', SHOW, 26))
@@ -156,6 +156,61 @@ describe('a Continue card and the versions of its show', () => {
 		expect((await clickCard()).searchParams.has('version')).toBe(false);
 		await until(() => watched.length > 0, 'the Continue Watching stamp');
 		expect('version' in watched[0]).toBe(false);
+	});
+});
+
+describe('a Continue card and the versions of its show, with the video sources switched on', () => {
+	// A card whose show was only guessed and a card that recorded its
+	// show both play through the sources, where naming no version plays
+	// the copy the episode's number plays. Either names the version
+	// chosen for the show, so both play it.
+	type Bridge = { aniGui?: Record<string, unknown> };
+	let bridge: Record<string, unknown> | undefined;
+	beforeEach(() => {
+		const w = window as unknown as Bridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...bridge, flags: { video_sources: true } };
+	});
+	afterEach(() => {
+		(window as unknown as Bridge).aniGui = bridge;
+	});
+
+	it('a guessed card plays and stamps the Standard version chosen for the show', async () => {
+		applyChoice('2', 'uncensored');
+		applyChoice('2', 'standard');
+		const watched: Record<string, unknown>[] = [];
+		server.use(
+			...homeHandlers({ history: [{ ep_no: '3', id: 'listing:jojo-2', title: SHOW }] }, [
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('2', SHOW, 26)])
+				),
+				http.get(`${API_BASE}/api/kitsu/anime/2`, () =>
+					HttpResponse.json<KitsuAnimeRef>(kitsuRef('2', SHOW, 26))
+				),
+				http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+					watched.push((await request.json()) as Record<string, unknown>);
+					return new HttpResponse(null, { status: 204 });
+				})
+			])
+		);
+		app = mount(HomePage, { target });
+
+		const asked = await clickCard();
+		expect(asked.searchParams.get('guess_row')).toBe('listing:jojo-2');
+		expect(asked.searchParams.get('version')).toBe('standard');
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect(watched[0].version).toBe('standard');
+	});
+
+	it('a card that recorded its show plays the Uncensored version chosen for it', async () => {
+		applyChoice('2', 'uncensored');
+		const watched: Record<string, unknown>[] = [];
+		useRecordedShow(watched);
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.get('version')).toBe('uncensored');
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect(watched[0].version).toBe('uncensored');
 	});
 });
 

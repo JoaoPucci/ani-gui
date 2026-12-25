@@ -1,0 +1,11 @@
+{
+  "$comment": "Shared vectors for where a viewer goes from where they stand: backend/src/offer/steps.rs and the renderer's fake of its route (frontend/src/test/steps-fake.ts) each run every vector and must answer its `steps`. Not recordings. Each `ask` is what a page sends POST /api/availability/steps: the cap it draws with, the extras it was answered, the last episode the viewer's history names and whether it was left part-way, the episode playing, and how far a download may go. The cases are the renderer's own from before the rules moved to the backend (next-episode, episode-step, auto-play-next and default-range tests), and their answers were written by the renderer's rules of that time.",
+  "captured_at": "2026-12-09",
+  "fixtures": {
+    "vectors.json": {
+      "source": "Hand-assembled from the renderer's test cases for Continue's episode, the steps around an episode, auto-play and the default download range; answers written by running the renderer's rules over them (frontend/src/lib/play/next-episode.ts, episode-step.ts, download/default-range.ts) before they were removed.",
+      "size": 18543,
+      "sha256": "b8d42ea502a681a306a0afe37a92a21a3ba7acb04fb4f6233f82d77110fdf640"
+    }
+  }
+}

@@ -23,8 +23,7 @@ interface World {
 
 function world(
 	over: Partial<PickSwitchDeps> = {},
-	outcome: SwitchOutcome | (() => Promise<SwitchOutcome>) = 'switched',
-	playing = true
+	outcome: SwitchOutcome | (() => Promise<SwitchOutcome>) = 'switched'
 ): World {
 	const w: World = {
 		busy: false,
@@ -40,9 +39,11 @@ function world(
 			w.busy = b;
 			w.busyLog.push(b);
 		},
-		playback: () => ({ at: 74, playing, rate: 1.5 }),
-		pause: () => w.log.push('pause'),
-		resume: () => w.log.push('resume'),
+		playback: () => ({ at: 74, rate: 1.5 }),
+		hold: () => {
+			w.log.push('pause');
+			return (play) => w.log.push(play ? 'resume' : 'let go');
+		},
 		storedAudio: () => undefined,
 		knownAudio: () => 'dub',
 		carryAudio: (showId, audio) => {
@@ -53,7 +54,7 @@ function world(
 		},
 		choices: () => ({ version: 'uncensored', caption: 'en' }),
 		episode: () => 2,
-		row: () => 'hianime:jojos-bizarre-adventure-2000-5182',
+		row: () => 'listing:jojos-bizarre-adventure-2000-5182',
 		claim: () => () => true,
 		run: async (req) => {
 			w.requests.push(req);
@@ -67,7 +68,12 @@ function world(
 	return w;
 }
 
+/** console.error, silenced and watched: the switch logs what threw. */
+const errors = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
 describe('switchToPick', () => {
+	afterEach(() => vi.restoreAllMocks());
+
 	it('does nothing with no pick, or while the lock is held', async () => {
 		const w = world();
 		expect(await switchToPick(null, w.deps)).toBe('skipped');
@@ -80,13 +86,14 @@ describe('switchToPick', () => {
 	it('pauses, carries the audio, holds the lock while it runs, and asks for the same episode and point', async () => {
 		const w = world();
 		expect(await switchToPick(PICK, w.deps)).toBe('switched');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		// The pick's player has the screen: the hold lets go, playing nothing.
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.requests).toEqual([
 			{
 				to: PICK.show,
 				episode: 2,
 				at: 74,
-				row: 'hianime:jojos-bizarre-adventure-2000-5182',
+				row: 'listing:jojos-bizarre-adventure-2000-5182',
 				mode: 'dub',
 				version: 'uncensored',
 				caption: 'en',
@@ -94,8 +101,41 @@ describe('switchToPick', () => {
 			}
 		]);
 		expect(w.busyLog).toEqual([true, false]);
-		// The pick's player took the audio as it mounted: none is left.
+		// Taken by the pick's player as it mounts, or back by the switch:
+		// none is left.
 		expect(w.carried).toBeNull();
+	});
+
+	it('asks for the episode and point the moment is in, in a file that holds a later episode too', async () => {
+		// The file on screen holds episodes 1 and 2, 2 beginning 1440 s in,
+		// and playback stands 60 s into 2.
+		const w = world({
+			episode: () => 1,
+			playback: () => ({ at: 1500, rate: 1 }),
+			served: () => ({ covers: 2, split: 1440 })
+		});
+		await switchToPick(PICK, w.deps);
+		expect(w.requests[0]).toMatchObject({ episode: 2, at: 60 });
+	});
+
+	it('asks for the episode playing in such a file while the moment is before the later one', async () => {
+		const w = world({
+			episode: () => 1,
+			playback: () => ({ at: 600, rate: 1 }),
+			served: () => ({ covers: 2, split: 1440 })
+		});
+		await switchToPick(PICK, w.deps);
+		expect(w.requests[0]).toMatchObject({ episode: 1, at: 600 });
+	});
+
+	it('asks from the place it is handed, the one the picker opened at, whatever playback says now', async () => {
+		const w = world({
+			episode: () => 1,
+			playback: () => ({ at: 1400, rate: 1 }),
+			served: () => ({ covers: 2, split: 1440 })
+		});
+		await switchToPick(PICK, w.deps, { episode: 2, seconds: 60 });
+		expect(w.requests[0]).toMatchObject({ episode: 2, at: 60 });
 	});
 
 	it("plays the pick in its own stored audio, else the session's", async () => {
@@ -137,30 +177,200 @@ describe('switchToPick', () => {
 		}
 	});
 
-	it('says a failed switch failed, plays the episode on again if it was playing, and leaves nothing carried', async () => {
-		const w = world({}, 'failed', true);
+	it('says a failed switch failed, releases the episode on screen to play on, and leaves nothing carried', async () => {
+		// The hold plays only what was playing or started meanwhile
+		// ($lib/play/hold-playback).
+		const w = world({}, 'failed');
 		expect(await switchToPick(PICK, w.deps)).toBe('failed');
 		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 		expect(w.carried).toBeNull();
 		expect(w.busy).toBe(false);
 	});
 
-	it('leaves a paused episode paused when its switch fails', async () => {
-		const w = world({}, 'failed', false);
-		await switchToPick(PICK, w.deps);
-		expect(w.log).not.toContain('resume');
-		expect(w.log).toContain(`failed:${PICK.id}`);
+	it.each([
+		['the stored audio', 'storedAudio', []],
+		['carrying the audio', 'carryAudio', []],
+		['the remembered choices', 'choices', []],
+		['the card row', 'row', []],
+		['the claim', 'claim', [true, false]]
+	] as const)(
+		'says the switch failed and lets go of the episode on screen to go on as it was, the lock free and nothing carried, when %s throws before the switch, logged once',
+		async (_what, step, busyLog) => {
+			// The player holds no promise of the switch: nothing escapes.
+			const logged = errors();
+			// Defensive: the steps before the switch read and write the
+			// page's own stores, none known to throw today; one that did
+			// must not leave the element held for the life of the page.
+			let claims = 0;
+			const w = world({
+				claim: () => {
+					claims += 1;
+					if (step === 'claim') throw new Error('refused');
+					return () => true;
+				}
+			});
+			if (step !== 'claim') {
+				w.deps[step] = () => {
+					throw new Error('refused');
+				};
+			}
+			await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+			// Nothing switched and the viewer is still on the player.
+			expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
+			expect(w.busy).toBe(false);
+			expect(w.carried).toBeNull();
+			expect(w.requests).toEqual([]);
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(String(logged.mock.calls[0][1])).toContain('refused');
+			// The audio, the choices and the row are read before the lock is
+			// taken and the player claimed: one that threw neither starts the
+			// switch's band nor outdates the play holding the player. When
+			// the claim itself throws, it was asked for once; otherwise not
+			// at all.
+			expect(w.busyLog).toEqual(busyLog);
+			expect(claims).toBe(step === 'claim' ? 1 : 0);
+		}
+	);
+
+	it('frees the lock when taking it throws partway, and says so', async () => {
+		// Taking the lock runs the page's own effects after the flag is
+		// set; one that threw must not leave the next switch turned away.
+		const logged = errors();
+		const w = world();
+		const take = w.deps.setBusy;
+		w.deps.setBusy = (b) => {
+			take(b);
+			if (b) throw new Error('refused');
+		};
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
+		expect(w.busy).toBe(false);
+		expect(w.carried).toBeNull();
+		expect(w.requests).toEqual([]);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says the switch failed, holding nothing, when reading where playback stands throws', async () => {
+		const logged = errors();
+		const w = world({
+			playback: () => {
+				throw new Error('refused');
+			}
+		});
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		// Nothing was held, carried or locked.
+		expect(w.log).toEqual([`failed:${PICK.id}`]);
+		expect(w.busyLog).toEqual([]);
+		expect(w.carried).toBeNull();
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets go playing nothing, and says nothing, when tidying up after a switch that played throws', async () => {
+		const logged = errors();
+		const w = world({
+			takeAudio: () => {
+				throw new Error('refused');
+			}
+		});
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('switched');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
+		expect(w.busy).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says nothing and plays nothing on for a switch the viewer left, when tidying up after it throws', async () => {
+		const logged = errors();
+		const w = world(
+			{
+				takeAudio: () => {
+					throw new Error('refused');
+				}
+			},
+			'abandoned'
+		);
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('abandoned');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
+		expect(w.busy).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says a failed switch failed and releases the episode on screen to play on when tidying up after it throws', async () => {
+		const logged = errors();
+		const w = world(
+			{
+				takeAudio: () => {
+					throw new Error('refused');
+				}
+			},
+			'failed'
+		);
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
+		expect(w.busy).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('releases the episode on screen to play on when saying a switch failed throws, said once, logged once', async () => {
+		const logged = errors();
+		let said = 0;
+		const w = world(
+			{
+				failed: () => {
+					said += 1;
+					throw new Error('refused');
+				}
+			},
+			'failed'
+		);
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'resume']);
+		expect(said).toBe(1);
+		expect(w.busy).toBe(false);
+		expect(logged).toHaveBeenCalledTimes(1);
+	});
+
+	it('says it failed once when saying a switch that threw before it ran failed throws', async () => {
+		const logged = errors();
+		let said = 0;
+		const w = world({
+			storedAudio: () => {
+				throw new Error('refused');
+			},
+			failed: () => {
+				said += 1;
+				throw new Error('refused again');
+			}
+		});
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(said).toBe(1);
+		expect(w.log).toEqual(['pause', 'resume']);
+		// Both throws, on one line.
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0].map(String).join(' ')).toContain('refused again');
+	});
+
+	it('leaves nothing carried when carrying the audio throws once it was written', async () => {
+		const logged = errors();
+		const w = world();
+		w.deps.carryAudio = (showId, audio) => {
+			w.carried = { showId, audio };
+			throw new Error('refused');
+		};
+		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
+		expect(w.carried).toBeNull();
+		expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
+		expect(logged).toHaveBeenCalledTimes(1);
 	});
 
 	it('says nothing and resumes nothing once the viewer left', async () => {
-		const w = world({}, 'abandoned', true);
+		const w = world({}, 'abandoned');
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.carried).toBeNull();
 		expect(w.busy).toBe(false);
 	});
 
-	it('treats a switch that threw as failed: says so, plays on, leaves nothing carried and frees the lock', async () => {
+	it('treats a switch that threw as failed: says so, releases the episode on screen to play on, leaves nothing carried and frees the lock', async () => {
 		// Defensive: none of the switch's effects is known to throw today
 		// (switch-show.ts catches what its own steps can), but a switch
 		// that rejected must not leave the page paused and locked.
@@ -185,9 +395,29 @@ describe('switchToPick', () => {
 			throw new Error('storage refused');
 		});
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.carried).toBeNull();
 		expect(w.busy).toBe(false);
+	});
+
+	it('treats a switch that threw as abandoned when asking whether the viewer is still on the player throws too', async () => {
+		// Not known to happen: the claim reads the page's own state. If it
+		// did, whether the viewer is still there is unknown, and the old
+		// episode is not played again under them.
+		const w = world(
+			{
+				claim: () => () => {
+					throw new Error('claim refused');
+				}
+			},
+			async () => {
+				throw new Error('storage refused');
+			}
+		);
+		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
+		expect(w.busy).toBe(false);
+		expect(w.carried).toBeNull();
 	});
 
 	it('claims the player once, as the switch runs, and hands the switch that claim', async () => {
@@ -224,84 +454,5 @@ describe('switchToPick', () => {
 		release('switched');
 		expect(await first).toBe('switched');
 		expect(w.requests.length).toBe(1);
-	});
-});
-
-// The player starts the switch without holding its promise. A step
-// around the switch that throws — one the switch's own catch does not
-// cover — must still free the lock, leave nothing carried, say the
-// switch failed while the viewer is on it and play on, logged once.
-describe('switchToPick, a step around the switch that throws', () => {
-	const boom = new Error('boom');
-	const throws = () => {
-		throw boom;
-	};
-	afterEach(() => vi.restoreAllMocks());
-
-	it('settles when claiming the player throws: frees the lock, says so, plays on', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const w = world({ claim: throws });
-		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
-		expect(w.busy).toBe(false);
-		expect(w.carried).toBeNull();
-		expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
-		expect(logged).toHaveBeenCalledTimes(1);
-		expect(logged.mock.calls[0]).toContain(boom);
-	});
-
-	it('frees the lock when handing the audio back throws, and a switch that went through says nothing', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const w = world({ takeAudio: throws });
-		await expect(switchToPick(PICK, w.deps)).resolves.toBe('switched');
-		expect(w.busy).toBe(false);
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
-		expect(logged).toHaveBeenCalledTimes(1);
-	});
-
-	it('says a failed switch failed and plays on when handing the audio back throws', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const w = world({ takeAudio: throws }, 'failed');
-		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
-		expect(w.busy).toBe(false);
-		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
-		expect(logged).toHaveBeenCalledTimes(1);
-	});
-
-	it('says so and plays on when reading the stored audio throws, the lock never taken', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const w = world({ storedAudio: throws });
-		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
-		expect(w.busyLog).toEqual([]);
-		expect(w.log).toEqual(['pause', `failed:${PICK.id}`, 'resume']);
-		expect(logged).toHaveBeenCalledTimes(1);
-	});
-
-	it('says nothing and plays nothing on for a switch the viewer left, when a step after it throws', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const w = world({ takeAudio: throws }, 'abandoned');
-		await expect(switchToPick(PICK, w.deps)).resolves.toBe('abandoned');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
-		expect(w.busy).toBe(false);
-		expect(logged).toHaveBeenCalledTimes(1);
-	});
-
-	it('says it failed once when saying so throws, logged once', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		let said = 0;
-		const w = world(
-			{
-				failed: () => {
-					said += 1;
-					throw boom;
-				}
-			},
-			'failed'
-		);
-		await expect(switchToPick(PICK, w.deps)).resolves.toBe('failed');
-		expect(said).toBe(1);
-		// The episode on screen still plays on.
-		expect(w.log).toContain('resume');
-		expect(w.busy).toBe(false);
-		expect(logged).toHaveBeenCalledTimes(1);
 	});
 });

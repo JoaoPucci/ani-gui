@@ -1,5 +1,5 @@
 // Acceptance: the extras a provider appends after a show's last
-// episode — Noragami's two OADs, which hianime lists as rows 13 and 14
+// episode — Noragami's two OADs, which a source lists as rows 13 and 14
 // of a twelve-episode show — are tiles of their own beside episode 12,
 // named as extras, and request themselves by their own numbers.
 // Whether they are extras is the backend's call (docs/title-resolution.md,
@@ -183,7 +183,7 @@ async function requestedBy(n: number): Promise<string> {
 const WHOLE = Array.from({ length: 12 }, (_, i) => i + 1);
 
 describe('detail route — extras a provider appends after the last episode', () => {
-	// Noragami: Kitsu counts twelve episodes; hianime lists its two OADs
+	// Noragami: Kitsu counts twelve episodes; a source lists its two OADs
 	// after them, which the backend now answers as the extras 12.1 and
 	// 12.2 beside episode 12, capped at twelve.
 	it('shows the OADs as extras beside episode 12, never as episodes 13 and 14', async () => {

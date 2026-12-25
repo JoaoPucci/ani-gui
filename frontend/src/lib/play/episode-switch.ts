@@ -43,9 +43,10 @@ export interface EpisodeSwitch {
 	/** Take the lock. `here` is the switch's claim: whether the viewer
 	 *  is still on the visit it was started for. */
 	hold(here: () => boolean): void;
-	/** The play failed, worded `message`: say so. Nothing replaced the
-	 *  stream on screen, so its error stands. */
-	failed(message: string): void;
+	/** The play failed, worded `message`: say so. With `null` the page
+	 *  says it its own way, or its caller does ($lib/play/no-dub).
+	 *  Nothing replaced the stream on screen, so its error stands. */
+	failed(message: string | null): void;
 	/** Whether the player opened on the switch's session, noted. */
 	landed(opened: boolean): boolean;
 	/** The switch replaced nothing on screen: the stream's error stands,
@@ -84,7 +85,8 @@ export function runEpisodeSwitch(
 			errorBefore = page.takeError();
 		},
 		failed: (message) => {
-			tell(message);
+			told = true;
+			if (message !== null) tell(message);
 			putBack();
 		},
 		landed: (o) => (opened = o),

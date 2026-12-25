@@ -1,6 +1,11 @@
 // Fan-out outcome folding for the detail-page list editor, split out of
 // `set-entry.ts` so that file's per-file CRAP stays under the ratchet (the
-// 429/rate-limit branches pushed it over). Pure + unit-tested.
+// 429/rate-limit branches pushed it over). The folding is pure and
+// unit-tested; `failedWith` also hands the failure to the caller's
+// `noteFailure`, and set-entry's tests cover it.
+
+import type { Provider } from './types';
+import { SupersededError } from './save-when-allowed';
 
 /** True when a failed account call was a 429 (rate limit) — lets the fan-out
  *  flag rate-limiting so the editor prompts a retry instead of a generic
@@ -53,4 +58,17 @@ export function tallyFanout(results: FanoutResult[]): FanoutTally {
 		failed: results.filter((r) => r === 'failed' || r === 'ratelimited').length,
 		rateLimited: results.includes('ratelimited')
 	};
+}
+
+/** The result a thrown save or removal stands for, handed on to
+ *  `noteFailure` unless a newer write replaced it. */
+export function failedWith(
+	deps: { noteFailure?: (provider: Provider, error: unknown, bearer: string) => void },
+	provider: Provider,
+	error: unknown,
+	bearer: string
+): FanoutResult {
+	const superseded = error instanceof SupersededError;
+	if (!superseded) deps.noteFailure?.(provider, error, bearer);
+	return failureResult(error, superseded);
 }

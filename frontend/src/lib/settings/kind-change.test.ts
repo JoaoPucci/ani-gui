@@ -187,3 +187,40 @@ describe('changing the player type — answers the backend never sends', () => {
 		expect(saved, 'the property reached answers that are a command').toBeGreaterThan(0);
 	});
 });
+
+describe('changes still to finish', () => {
+	it('are pending from the change until its save lands, a second one queued included', async () => {
+		const p = page(config('mpv', 'mpv'));
+		const answers: (() => void)[] = [];
+		let told = 0;
+		const ask = vi.fn(
+			(command: string, _from: ExternalPlayerKind, to: ExternalPlayerKind) =>
+				new Promise<string>((resolve) =>
+					answers.push(() => resolve(to === 'custom' ? command : to))
+				)
+		);
+		const change = createKindChange(
+			ask,
+			p.current,
+			p.save,
+			() => {},
+			() => (told += 1)
+		);
+		expect(change.pending()).toBe(false);
+		void change('vlc');
+		void change('iina');
+		expect(change.pending()).toBe(true);
+		expect(told).toBeGreaterThan(0);
+		let drained = false;
+		const done = change.drained().then(() => (drained = true));
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		answers[0]();
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		expect(drained).toBe(false);
+		expect(change.pending()).toBe(true);
+		answers[1]();
+		await done;
+		expect(change.pending()).toBe(false);
+		expect(p.saved.map((c) => c.external_player_kind)).toEqual(['vlc', 'iina']);
+	});
+});

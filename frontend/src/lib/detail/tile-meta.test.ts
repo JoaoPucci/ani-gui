@@ -22,6 +22,16 @@ describe('tileMeta', () => {
 		expect(tileMeta(tile({ notListed: true, hasThumb: false }))).toEqual({ kind: 'not-listed' });
 	});
 
+	it('says the same tile cannot be played right now with the video sources on', () => {
+		expect(tileMeta(tile({ notListed: true, held: true }))).toEqual({ kind: 'held' });
+		expect(tileMeta(tile({ notListed: true, held: false }))).toEqual({ kind: 'not-listed' });
+		// A playable or unaired episode is never said to be held.
+		expect(tileMeta(tile({ held: true }))).toEqual({ kind: 'length', minutes: 24 });
+		expect(tileMeta(tile({ unaired: true, notListed: true, held: true }))).toEqual({
+			kind: 'unaired'
+		});
+	});
+
 	it("gives an unaired episode's airing under a picture, and leaves it to the placeholder without one", () => {
 		expect(tileMeta(tile({ unaired: true }))).toEqual({ kind: 'unaired' });
 		expect(tileMeta(tile({ unaired: true, hasThumb: false }))).toBeNull();

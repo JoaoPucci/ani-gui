@@ -38,40 +38,46 @@ pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<()> {
     // embedded player likely just resolved this exact (title, mode,
     // episode) tuple. Without it, the user waits another
     // ~30s for a fresh resolve.
-    // Syncplay wraps whichever player the user already configured
-    // for the "Open in …" item — most users have one media player
-    // installed, and routing both flows through the same kind keeps
-    // the per-stream flag shapes (referer) consistent between the
-    // two surfaces.
-    let player_kind = cfg.external_player_kind;
-
     // Reuse the long-term cache the same way play_external does — the
     // embedded player likely just resolved this exact (title, mode,
     // episode) tuple. The cached referer rides along so
     // Syncplay's wrapped player gets the same flags it would have
     // under play_external.
     if let Some((launch, watch)) = try_launch_args_from_cache(state, args, &cfg).await {
-        open_syncplay(&syncplay_launch_for(
-            launch,
-            cfg.syncplay_binary,
-            player_kind,
-            syncplay_player(&cfg.external_player, player_kind).await,
-        ))?;
+        open_for(launch, &cfg).await?;
         crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
         return Ok(());
     }
 
     let (launch, watch) =
         crate::commands::play_handoff::resolve_launch_args(state, args, asked).await?;
-    open_syncplay(&syncplay_launch_for(
-        launch,
-        cfg.syncplay_binary,
-        player_kind,
-        syncplay_player(&cfg.external_player, player_kind).await,
-    ))?;
+    open_for(launch, &cfg).await?;
     // The spawn is the watch: recorded once Syncplay has started.
     crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
     Ok(())
+}
+
+/// Open Syncplay on `launch`, wrapping the player `cfg` names.
+///
+/// # Errors
+/// What [`open_syncplay`] fails with: a missing binary or a failed
+/// spawn.
+pub(crate) async fn open_for(
+    launch: crate::commands::external_player::LaunchArgs,
+    cfg: &crate::config::Config,
+) -> Result<()> {
+    // Syncplay wraps whichever player the user already configured
+    // for the "Open in …" item — most users have one media player
+    // installed, and routing both flows through the same kind keeps
+    // the per-stream flag shapes (referer) consistent between the
+    // two surfaces.
+    let player_kind = cfg.external_player_kind;
+    open_syncplay(&syncplay_launch_for(
+        launch,
+        cfg.syncplay_binary.clone(),
+        player_kind,
+        syncplay_player(&cfg.external_player, player_kind).await,
+    ))
 }
 
 /// The player Syncplay is told to wrap: a bare standard name is the

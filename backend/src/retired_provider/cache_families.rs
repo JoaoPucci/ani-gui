@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use crate::app::AppState;
 use crate::error::Result;
 
-use super::cache_keys::{mapping_key_id, rows, walked_provider};
-use super::walks;
+use super::cache_keys::{known_provider, mapping_key_id, rows};
+use super::known;
 
 const STAMPS: &str = crate::cache::families::WATCHED_AT;
 
@@ -35,7 +35,7 @@ pub(super) fn mappings(state: &AppState, ids: &HashSet<&str>) -> Result<Vec<Stri
 pub(super) fn resolutions(state: &AppState) -> Result<Vec<String>> {
     Ok(rows(state, "play:", Some("$.show_id"))?
         .into_iter()
-        .filter(|(_, show)| !show.as_deref().is_some_and(|id| walks(state, id)))
+        .filter(|(_, show)| !show.as_deref().is_some_and(|id| known(state, id)))
         .map(|(key, _)| key)
         .collect())
 }
@@ -45,12 +45,12 @@ pub(super) fn resolutions(state: &AppState) -> Result<Vec<String>> {
 pub(super) fn verdicts(state: &AppState) -> Result<Vec<String>> {
     Ok(rows(state, "availability:", Some("$.provider"))?
         .into_iter()
-        .filter(|(_, p)| !p.as_deref().is_some_and(|p| walked_provider(state, p)))
+        .filter(|(_, p)| !p.as_deref().is_some_and(|p| known_provider(state, p)))
         .map(|(key, _)| key)
         .collect())
 }
 
 /// Whether `id` is a retired key no history row carries.
 fn retired_rowless(state: &AppState, ids: &HashSet<&str>, id: &str) -> bool {
-    !walks(state, id) && !ids.contains(id)
+    !known(state, id) && !ids.contains(id)
 }

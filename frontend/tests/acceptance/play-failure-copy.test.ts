@@ -259,6 +259,24 @@ describe('detail — play failures render the shared copy with the override', ()
 		);
 	});
 
+	it('an episode with no dub says so and points at the subtitles', async () => {
+		// Every file served as the dub held the original audio. The
+		// episode is there, so neither the missing-episode copy nor the
+		// retry copy fits, whether or not a source was seen serving the
+		// sub.
+		useDetailHandlers();
+		await mountAndFailEpisode(
+			4,
+			wire<AniErrorPayload>({ kind: 'no_dub', key: 'error.play.no_dub', sub_served: true })
+		);
+		await until(
+			() => (target.textContent ?? '').includes(m.backend_error_play_no_dub()),
+			'the no-dub copy on the play failure overlay'
+		);
+		expect(target.textContent).not.toContain(m.play_play_failure_episode_unavailable());
+		expect(target.textContent).not.toContain(m.play_play_failure_generic());
+	});
+
 	it("a stream server that did not serve names the source's video server, not the connection", async () => {
 		// The chain's verdict for a host that did not answer, or
 		// answered nothing playable, past searches that answered. The
@@ -272,14 +290,14 @@ describe('detail — play failures render the shared copy with the override', ()
 				kind: 'stream_server_failed',
 				key: 'error.play.stream_server_failed',
 				stage: 'embed',
-				host: 'zokoanime.video'
+				host: 'video-host.example'
 			})
 		);
 		await until(
 			() => (target.textContent ?? '').includes(m.backend_error_play_stream_server_failed()),
 			'the stream-server copy on the play failure overlay'
 		);
-		expect(target.textContent).not.toContain('zokoanime.video');
+		expect(target.textContent).not.toContain('video-host.example');
 		expect(target.textContent).not.toContain(m.play_play_failure_network());
 	});
 
@@ -295,17 +313,17 @@ describe('detail — play failures render the shared copy with the override', ()
 			wire<AniErrorPayload>({
 				kind: 'dns_failed',
 				key: 'error.network.dns_failed',
-				host: 'hianime.invalid'
+				host: 'listing.invalid'
 			})
 		);
 		await until(
 			() =>
 				(target.textContent ?? '').includes(
-					m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+					m.backend_error_network_dns_failed({ host: 'listing.invalid' })
 				),
 			'the lookup-failure copy on the play failure overlay'
 		);
-		expect(target.textContent).toContain('hianime.invalid');
+		expect(target.textContent).toContain('listing.invalid');
 		expect(target.textContent).not.toContain(m.play_play_failure_network());
 	});
 

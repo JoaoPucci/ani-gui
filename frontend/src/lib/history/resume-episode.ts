@@ -48,10 +48,12 @@
  * Optional: callers with no live view of the cap simply omit it.
  *
  * What this settles is the source's count and its provenance. The
- * resume click ($lib/history/start-resume) decides the episode against
- * it through `resumeCap`, the rule the card and the show page share —
- * which falls back to the anime database's count when this settles
- * none, and stops at an airing show's aired count.
+ * resume click ($lib/history/start-resume) turns it into the cap it
+ * asks the backend where Continue goes with
+ * (`POST /api/availability/steps`) through `resumeCap`, the rule the
+ * card and the show page share — which falls back to the anime
+ * database's count when this settles none, and stops at an airing
+ * show's aired count.
  */
 
 export async function resolveResumeCount(

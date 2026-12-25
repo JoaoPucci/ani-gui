@@ -147,7 +147,7 @@ async fn handle_master(
     // first segment has already competed with it. A download's own
     // session is not the player, and marks nothing.
     if !sess.background {
-        state.sessions.note_media_fetch();
+        state.sessions.note_media_fetch_of(sess.id);
     }
     // The manifest's relative URIs resolve against where it was served
     // from, which a redirect can move away from the session's URL.
@@ -331,7 +331,7 @@ async fn handle_mp4(
         );
     }
     if !sess.background {
-        state.sessions.note_media_fetch();
+        state.sessions.note_media_fetch_of(sess.id);
     }
 
     let range = headers_in
@@ -500,7 +500,7 @@ async fn handle_seg(
     // fetching, and a segment every few seconds is what a download
     // must leave room for. A download's own session marks nothing.
     if !sess.background {
-        state.sessions.note_media_fetch();
+        state.sessions.note_media_fetch_of(sess.id);
     }
     if is_manifest {
         // The kind of stream the master named this playlist as, which

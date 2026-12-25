@@ -33,6 +33,9 @@ pub struct CreateSessionArgs {
     /// The audio the play's mode asks for, which the session's master
     /// starts on ([`StreamSession::audio`]).
     pub audio: Option<crate::scraper::audio_track::Wanted>,
+    /// Where the stream came from, when the play can say
+    /// ([`StreamSession::origin`]).
+    pub origin: Option<crate::scraper::play_origin::PlayOrigin>,
 }
 
 /// What the frontend gets back: a session id, the proxy URL the
@@ -102,6 +105,22 @@ pub struct CreateSessionResponse {
     /// it. False for every other play.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_kept: bool,
+    /// Whether the dub self-check may check this play, an unchecked dub
+    /// from a trusted source that no watched play has counted: it is
+    /// counted once its player is served, and the page asks what the
+    /// check found by the session (`/api/play/dub-check`,
+    /// [`crate::commands::play_sources_dub_check`]), which tells
+    /// nothing unless the sampler takes it or its source has come under
+    /// the full check since the play was answered. False for every other
+    /// play, and for every play with the video sources switched off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dub_check: bool,
+    /// Where the quiet settle of a guessed Continue card's play stands
+    /// in the video sources ([`crate::sources::registry::guess`]).
+    /// `None` for every other play, and for every play with the switch
+    /// off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess_settle: Option<crate::sources::registry::guess::GuessSettle>,
 }
 
 /// The proxy URL a session's media is fetched at. The path segment
@@ -156,6 +175,7 @@ fn create_session_inner(
     }
     session.subtitles = tracks.to_vec();
     session.audio = args.audio;
+    session.origin = args.origin.clone();
     let id = session.id;
     state.sessions.insert(session);
 
@@ -181,6 +201,8 @@ fn create_session_inner(
         episode_unverified: false,
         own_listing: false,
         line_kept: false,
+        dub_check: false,
+        guess_settle: None,
     })
 }
 
@@ -247,6 +269,7 @@ mod tests {
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )
@@ -278,6 +301,7 @@ mod tests {
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )
@@ -302,6 +326,7 @@ mod tests {
                 upstream_url: "not a url".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         );
@@ -319,6 +344,7 @@ mod tests {
                 upstream_url: "file:///etc/passwd".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         );
@@ -336,6 +362,7 @@ mod tests {
                 upstream_url: "http://insecure.example/master.m3u8".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )
@@ -360,6 +387,8 @@ mod tests {
             episode_unverified: false,
             own_listing: false,
             line_kept: false,
+            dub_check: false,
+            guess_settle: None,
         };
         let s = serde_json::to_string(&r).unwrap();
         assert!(s.contains("\"session_id\":\"abc\""));
@@ -382,6 +411,7 @@ mod tests {
                 upstream_url: "https://video.example/1080/file.mp4".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Mp4,
         )
@@ -405,6 +435,7 @@ mod tests {
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
+                origin: None,
             },
             MediaKind::Hls,
         )

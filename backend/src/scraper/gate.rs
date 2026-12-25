@@ -121,6 +121,9 @@ pub(super) struct GateState {
     /// process, so a gate nothing has answered through has recovered
     /// nothing, whatever its breaker reads.
     answered: bool,
+    /// When the provider last sent any response at all, whatever its
+    /// status: the site heard from, as a transport sees it.
+    heard_at: Option<Instant>,
 }
 
 /// See the module docs. One instance lives in `AppState`; every
@@ -146,6 +149,7 @@ impl ScraperGate {
                 half_open_trial_at: None,
                 last_recovery_at: None,
                 answered: false,
+                heard_at: None,
             }),
         }
     }
@@ -383,6 +387,9 @@ mod open_tests;
 
 #[path = "gate_recording.rs"]
 mod recording;
+
+#[path = "gate_heard.rs"]
+mod heard;
 
 impl Default for ScraperGate {
     fn default() -> Self {

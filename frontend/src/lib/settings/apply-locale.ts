@@ -16,7 +16,16 @@ import type { Config } from '$lib/api';
  * reactivity (toast, etc.) after both writes complete.
  */
 export interface ApplyLocaleDeps {
-	persist: (cfg: Config) => Promise<void>;
+	/** Saves `cfg`. May answer another language to reload into, when
+	 *  that is the one stored. */
+	persist: (cfg: Config) => Promise<string | void>;
+	/** Every write held back or still out lands, or its bound passes:
+	 *  the reload that follows ends the page, and a write not yet sent
+	 *  with it ($lib/settings/pending-writes). */
+	drain?: () => Promise<void>;
+	/** Whether the pick is still the one to reload into, asked once the
+	 *  writes have drained, just before the reload. */
+	current?: () => boolean;
 	setRuntimeLocale: (l: string) => void;
 }
 
@@ -25,6 +34,10 @@ export async function applyLocale(
 	cfg: Config,
 	deps: ApplyLocaleDeps
 ): Promise<void> {
-	await deps.persist({ ...cfg, locale: newLocale });
-	deps.setRuntimeLocale(newLocale);
+	const into = (await deps.persist({ ...cfg, locale: newLocale })) || newLocale;
+	await deps.drain?.();
+	// A newer pick made while the writes drained answers for the
+	// language: this one no longer reloads.
+	if (deps.current && !deps.current()) return;
+	deps.setRuntimeLocale(into);
 }

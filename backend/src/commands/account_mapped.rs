@@ -10,6 +10,7 @@ use crate::account::status::ListStatus;
 use crate::error::{AniError, Result};
 
 use super::account::{push_progress_from, push_progress_read, reconcile_for, write_through};
+use super::account_failure::{enter, Stage};
 use super::tracker_map::{episode_map_for, episode_map_for_unresolved, MapAsk};
 
 /// Push `update` for Kitsu's `kitsu_id`, which Kitsu's mappings resolve
@@ -70,12 +71,14 @@ pub(crate) async fn push_progress_mapped_at(
     let guard = hold_entry(ask, native.0).await;
     // A tracker that no longer has the resolved entry serves nothing
     // Kitsu resolves the show to: it is written as such a show is.
+    enter(Stage::Read);
     let Some(media) =
         AniError::unless_absent(ask.provider.tracked_media(ask.tokens, native).await)?
     else {
         drop(guard);
         return write_unresolved(ask, kitsu_id, episode, &update, began).await;
     };
+    enter(Stage::Map);
     match episode_map_for(ask, kitsu_id, native, media.episodes)
         .await?
         .target(episode)
@@ -114,6 +117,7 @@ async fn write_unresolved(
     update: &EntryUpdate,
     began: u64,
 ) -> Result<Option<ListEntry>> {
+    enter(Stage::Map);
     match episode_map_for_unresolved(ask, kitsu_id)
         .await?
         .target(episode)
@@ -136,6 +140,7 @@ async fn hold_entry(ask: &MapAsk<'_>, entry: u32) -> tokio::sync::OwnedMutexGuar
 /// on their list), or `None` when the tracker no longer has the entry:
 /// a cached map can name one it has since removed.
 async fn row_on(ask: &MapAsk<'_>, entry: u32) -> Result<Option<Option<CurrentEntry>>> {
+    enter(Stage::Read);
     let media = ask
         .provider
         .tracked_media(ask.tokens, ProviderMediaId(entry))

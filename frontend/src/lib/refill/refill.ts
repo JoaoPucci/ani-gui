@@ -56,7 +56,7 @@ export function parseRefills(header: string | null | undefined): number[] {
  * When `served` waits on refills, wait for them and — once one landed
  * and `signal` has not aborted — fetch once more and hand the result
  * to `apply`. Never fetches more than once, and a refetch that is
- * itself served without a fill is applied as it is.
+ * itself served without a fill is applied as it is. Never rejects.
  */
 export async function refetchOnRefill<T>(
 	served: Served<T>,

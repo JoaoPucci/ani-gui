@@ -28,6 +28,8 @@ import type {
 } from '../lib/api';
 import { parseHistoryEpisode } from '../lib/play/episode-number';
 import { parseCour } from '../lib/history/resolve';
+import type { Steps, StepsAsk } from '../lib/availability/steps';
+import { askFakeSteps } from './steps-fake';
 
 /** The episode a switch opens the pick at, for its own row at `own`
  *  (commands/switch_episode.rs `switch_episode`): Continue's episode
@@ -44,7 +46,7 @@ export function switchEpisode(
 	return opened > episode ? opened : null;
 }
 
-/** A row's episode as the history reads it (`row_episode`). */
+/** A row's episode as the history reads it (offer/resume.rs `history_episode`). */
 export const rowEpisode = (epNo: string): number | null => parseHistoryEpisode(epNo);
 
 export function verdict(r: VerdictRequest): LinkVerdict {
@@ -56,12 +58,16 @@ export function verdict(r: VerdictRequest): LinkVerdict {
 	return { offer: guess ? 'guess' : again ? 'again' : null, kept };
 }
 
-const walked = (id: string) => id.startsWith('hianime:');
+// A walked source's row: its key carries the label of a source the
+// app walks, which the backend reads from the sources it knows
+// (scraper/show_key.rs); any other label is part of a bare row's slug.
+// The cases name no source, so they give a walked source's rows the
+// label `listing:`, and this fake reads that label, and only that one,
+// as the backend reads a walked source's.
+const WALKED = 'listing:';
+const walked = (id: string) => id.startsWith(WALKED);
 const words = (id: string) =>
-	id
-		.replace(/^hianime:/, '')
-		.match(/^(.+)-\d+$/)?.[1]
-		?.toLowerCase() ?? null;
+	(walked(id) ? id.slice(WALKED.length) : id).match(/^(.+)-\d+$/)?.[1]?.toLowerCase() ?? null;
 
 /** Whether `row` shares the listing of the card whose row is `card`
  *  (history_link_plan.rs `card_listing`): the card's own row, or a
@@ -212,10 +218,13 @@ export function ruleDeps(search: (query: string, opts?: ReadOptions) => Promise<
 	candidates: (r: CandidatesRequest, opts?: ReadOptions) => Promise<LinkCandidate[]>;
 	verdict: (r: VerdictRequest) => Promise<LinkVerdict>;
 	group: (r: LinkGroupRequest) => Promise<string[]>;
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 } {
 	return {
 		candidates: (r, opts) => candidates(r, search, opts),
 		verdict: async (r) => verdict(r),
-		group: async (r) => groupMembers(r.card, r.show, r.saved, r.rows)
+		group: async (r) => groupMembers(r.card, r.show, r.saved, r.rows),
+		// Where a card's Continue goes (offer/steps.rs), as its fake answers.
+		steps: askFakeSteps
 	};
 }

@@ -27,6 +27,9 @@ export function handoffArgs(input: {
 	cardRow?: string;
 	/** The guess the session's plays name for the card (`guessId`). */
 	guessId?: string;
+	/** The show the session plays once another was picked for the card
+	 *  from it (`shownId`). */
+	shownId?: string;
 	config: { mode: string };
 	detail: KitsuAnimeRef | null;
 	/** The version the embedded play names for the show. */
@@ -44,6 +47,7 @@ export function handoffArgs(input: {
 		guessRow: input.guessRow,
 		cardRow: input.cardRow,
 		guessId: input.guessId,
+		shownId: input.shownId,
 		version: input.version,
 		caption: input.caption
 	});

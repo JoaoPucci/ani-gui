@@ -5,25 +5,51 @@
 
 use serde::Deserialize;
 
-use super::{Keyed, Space};
+use super::{Keyed, Kind, Space};
 use crate::error::{AniError, Result};
-use crate::meta::anilist_pages::{by_key, Page};
+use crate::meta::anilist_pages::Page;
 
-/// The page a batch request came back as: cut, or whole with each
-/// node's listing by the key it was asked by.
+/// The page a batch request of kind `K` came back as: cut, or whole
+/// with each node's listing, read with the kind's node reader, by the
+/// key it was asked by. A key several nodes give is answered with the
+/// kind's answer for their listings ([`Kind::merged`]), and handed to
+/// its show's single lookup where the kind gives none.
 ///
 /// # Errors
 /// [`AniError::ParseFailed`] when the body is not a `Page` holding
 /// `pageInfo.hasNextPage` and `media`, or a node is not an object or
 /// leaves out a field the batch asked for. A node whose key is null
 /// names no show and is left out; one whose listing cannot be read is
-/// handed to its show's single lookup, with the keys several nodes
-/// answer.
+/// handed to its show's single lookup.
+pub(crate) fn parse_page_for<K: Kind>(body: &[u8], space: Space) -> Result<Page<Keyed<K::Out>>> {
+    parse_page_merging(body, space, K::FIELDS, K::read, K::merged)
+}
+
+/// A page read with `fields` and `read`, every key several nodes give
+/// handed to its show's single lookup. Tests only: the batch reads its
+/// pages with [`parse_page_for`].
+///
+/// # Errors
+/// As [`parse_page_for`].
+#[cfg(test)]
 pub(crate) fn parse_page<T>(
     body: &[u8],
     space: Space,
     fields: &[&str],
     read: fn(serde_json::Value) -> Option<T>,
+) -> Result<Page<Keyed<T>>> {
+    parse_page_merging(body, space, fields, read, |_| None)
+}
+
+/// A page read with `fields` and `read`, a key several nodes give
+/// answered with `merged`'s answer for their listings, in page order,
+/// where it gives one.
+fn parse_page_merging<T>(
+    body: &[u8],
+    space: Space,
+    fields: &[&str],
+    read: fn(serde_json::Value) -> Option<T>,
+    merged: fn(Vec<T>) -> Option<T>,
 ) -> Result<Page<Keyed<T>>> {
     #[derive(Deserialize)]
     struct Wrap {
@@ -63,7 +89,7 @@ pub(crate) fn parse_page<T>(
             Node::Nameless => {}
         }
     }
-    let (mut once, mut several) = by_key(media);
+    let (mut once, mut several) = by_key(media, merged);
     for key in unreadable {
         once.remove(&key);
         if !several.contains(&key) {
@@ -71,6 +97,44 @@ pub(crate) fn parse_page<T>(
         }
     }
     Ok(Page::Whole((once, several)))
+}
+
+/// Each key's listing, and the keys several nodes give and `merged`
+/// gives no answer for, in the order the page first gave them.
+fn by_key<T>(
+    media: Vec<(u32, T)>,
+    merged: fn(Vec<T>) -> Option<T>,
+) -> (std::collections::HashMap<u32, T>, Vec<u32>) {
+    let mut order = Vec::new();
+    let mut grouped: std::collections::HashMap<u32, Vec<T>> = std::collections::HashMap::new();
+    for (key, node) in media {
+        grouped
+            .entry(key)
+            .or_insert_with(|| {
+                order.push(key);
+                Vec::new()
+            })
+            .push(node);
+    }
+    let mut once = std::collections::HashMap::new();
+    let mut several = Vec::new();
+    for key in order {
+        let Some(mut nodes) = grouped.remove(&key) else {
+            continue;
+        };
+        let answer = if nodes.len() == 1 {
+            nodes.pop()
+        } else {
+            merged(nodes)
+        };
+        match answer {
+            Some(answer) => {
+                once.insert(key, answer);
+            }
+            None => several.push(key),
+        }
+    }
+    (once, several)
 }
 
 /// What one node of a page reads as.

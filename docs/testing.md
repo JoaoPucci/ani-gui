@@ -231,6 +231,31 @@ later Playwright starts the app some other way, the spawn goes unseen
 and the app is read from the moment its launch resolved. The record
 says so, and `app-output.spec.ts` fails.
 
+That stall has one known shape, seen only on CI runners, in about one
+Playwright run in sixty: the backend logs ready and the splash gets
+through its first two steps, then nothing renders. The splash never
+paints, the first page never commits, and at 120 s the app's
+first-show deadline fails the boot. Sixteen seconds in, the splash has
+already gone stuck without having painted, which no healthy launch
+does. While Playwright's launch is pending, the helper watches the
+app's output for that signature (`isBootStall` in
+`electron/lib/cold-launch.cjs`, tested on recorded CI output). When it
+appears, the helper stops that app through its own process group,
+waits for its backend to stop and restores the profile as the spec
+left it. Then it launches once more. A second stall fails the test, as
+does a stall in a launch that names no `profile`. Any other failure
+propagates as it came. The relaunch is written to the test's stderr
+with the abandoned launch's output, which the CI log shows even when
+the test passes, and is attached to the test's report. As soon as the
+stall is seen, the test's timeout grows by the time the stalled launch
+has taken and the most stopping it can take. A launch started less
+than about 16 s before its test's timeout is not rescued: the timeout
+comes before the stall can be seen.
+`boot-stall.spec.ts` makes the stall in the packaged app with
+Chromium's `--renderer-startup-dialog`, which pauses every renderer as
+it starts, and runs the relaunch, a second stall and a launch without
+a profile.
+
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
 runs through the backend: its play route, its session and its stream
@@ -447,7 +472,7 @@ Layer-specific. CI fails on regression below the baseline in `coverage-baseline.
 
 The CRAP ceilings (`crap.*` in `coverage-baseline.json`) are a separate, firm gate. A PR that would push a file's CRAP score above `max_le`, or push the count of high-risk files above `high_risk_le`, must refactor (split files, extract helpers, cover more) to bring the code under the ceiling — raising the ceiling to fit new code is not allowed. The tool deliberately leaves `crap.*` untouched on `--update` so the policy is enforced mechanically, not just by reading discipline. A separate `--update-crap` opt-in lets a deliberate cleanup *tighten* the CRAP ceilings (it refuses to write any value looser than the current baseline).
 
-The complexity side of CRAP comes from a parser per language: `tools/rust-ccn` (on `syn`) for `backend/src` and `tools/ts-ccn.mjs` (on the TypeScript compiler) for `frontend/src`. Each counts every function its parser finds — closures in Rust and arrow functions in TypeScript included, each a unit of its own, while a Rust async block is charged to the function that evaluates it — at 1 plus one per decision — `if`, `for`, `while`, `&&`, `||` in both languages; `match`, `where` and `?` in Rust; `case`, `catch`, the conditional `? :`, `&&=` and `||=` in TypeScript — and fails the job on a file it cannot parse, or on a root that does not exist or holds nothing to measure. What they do not measure, they print in the job log: Rust functions written inside an item-position macro such as `proptest!` are counted as that macro's block rather than one by one, and a closure written inside macro input (`assert!`, `tokio::select!`) counts for the unit around it, since macro input is not parsed (there the pipes of an empty closure still read as a `||` decision); decisions outside every function (the `for` of `impl Trait for Type`, module-scope code) are counted and charged to no file. Every file under a root is measured, listed as not measured, or fails the job. `ts-ccn` measures every script kind the compiler reads (`.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`); the coverage run instruments only `src/lib/**/*.ts`, so a measured production file outside that glob scores at zero coverage (test files are left out of the ranking). It lists `.svelte` components, declaration files, and `.html` (without an inline `<script>`), `.css` and `.json` as not measured, and counts the generated Paraglide output it skips (`src/lib/paraglide`, the compiler's output directory, and nothing else). `rust-ccn` measures `.rs` and lists `.sql`, `.json`, `.toml`, `.txt` and `.md` as holding no Rust. A file of any other kind fails the job until its kind is measured or declared in the tool. To reproduce a run locally, generate both lcov files (`sh tools/rust-lcov.sh` from the repository root, which writes `backend/lcov.info`, and `pnpm run test:coverage` in `frontend/`), then run the commands of the "Compute CRAP" step in `.github/workflows/crap.yml` from the repository root. Both coverage runs generate the same property inputs every time: `tools/rust-lcov.sh` pins proptest's seed (`PROPTEST_RNG_SEED`), and the frontend's coverage run hands fast-check a fixed seed (`FAST_CHECK_SEED`, from `vite.config.ts`, applied by `tests/property-seed.ts`), so a file's coverage, and with it whether it crosses the high-risk bar, does not change with the property seed (inputs that depend on something else, such as a HashMap's iteration order, the clock or a test that reaches the network, can still move it); `tests/arch/coverage_seed.sh` keeps the pins in place. The ordinary test runs keep a fresh seed. The toolchain is the one `rust-toolchain.toml` pins, for CI's coverage jobs as for a local run: the workflows install stable, and rustup takes the pinned toolchain over it in the repository. The scorer's table lists the worst files and every file within five of the high-risk bar, so the ones a sliver of coverage would tip over are read from there, in the build log or locally, rather than kept anywhere by hand.
+The complexity side of CRAP comes from a parser per language: `tools/rust-ccn` (on `syn`) for `backend/src` and `tools/ts-ccn.mjs` (on the TypeScript compiler) for `frontend/src`. Each counts every function its parser finds — closures in Rust and arrow functions in TypeScript included, each a unit of its own, while a Rust async block is charged to the function that evaluates it — at 1 plus one per decision — `if`, `for`, `while`, `&&`, `||` in both languages; `match`, `where` and `?` in Rust; `case`, `catch`, the conditional `? :`, `&&=` and `||=` in TypeScript — and fails the job on a file it cannot parse, or on a root that does not exist or holds nothing to measure. What they do not measure, they print in the job log: Rust functions written inside an item-position macro such as `proptest!` are counted as that macro's block rather than one by one, and a closure written inside macro input (`assert!`, `tokio::select!`) counts for the unit around it, since macro input is not parsed (there the pipes of an empty closure still read as a `||` decision); decisions outside every function (the `for` of `impl Trait for Type`, module-scope code) are counted and charged to no file. Every file under a root is measured, listed as not measured, or fails the job. `ts-ccn` measures every script kind the compiler reads (`.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`); the coverage run instruments only `src/lib/**/*.ts`, so a measured production file outside that glob scores at zero coverage (test files are left out of the ranking). It lists `.svelte` components, declaration files, and `.html` (without an inline `<script>`), `.css` and `.json` as not measured, and counts the generated Paraglide output it skips (`src/lib/paraglide`, the compiler's output directory, and nothing else). `rust-ccn` measures `.rs` and lists `.sql`, `.json`, `.toml`, `.txt`, `.md` and `.tsv` as holding no Rust. A file of any other kind fails the job until its kind is measured or declared in the tool. To reproduce a run locally, generate both lcov files (`sh tools/rust-lcov.sh` from the repository root, which writes `backend/lcov.info`, and `pnpm run test:coverage` in `frontend/`), then run the commands of the "Compute CRAP" step in `.github/workflows/crap.yml` from the repository root. Both coverage runs generate the same property inputs every time: `tools/rust-lcov.sh` pins proptest's seed (`PROPTEST_RNG_SEED`), and the frontend's coverage run hands fast-check a fixed seed (`FAST_CHECK_SEED`, from `vite.config.ts`, applied by `tests/property-seed.ts`), so a file's coverage, and with it whether it crosses the high-risk bar, does not change with the property seed (inputs that depend on something else, such as a HashMap's iteration order, the clock or a test that reaches the network, can still move it); `tests/arch/coverage_seed.sh` keeps the pins in place. The ordinary test runs keep a fresh seed. The toolchain is the one `rust-toolchain.toml` pins, for CI's coverage jobs as for a local run: the workflows install stable, and rustup takes the pinned toolchain over it in the repository. The scorer's table lists the worst files and every file within five of the high-risk bar, so the ones a sliver of coverage would tip over are read from there, in the build log or locally, rather than kept anywhere by hand.
 
 The percentage baselines (`rust.*`, `frontend.*`) are tighten-only by the same mechanism: `node tools/check-coverage-baseline.mjs --update` will *raise* a floor when the measurement is higher than the baseline, but refuses to lower it. A PR that drops coverage has to restore it (or write the missing tests at a different layer) rather than re-baseline. The CRAP rule says "you can't loosen the ceiling for new code"; this is the symmetric rule for the floor.
 
@@ -474,6 +499,7 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; the release-shaped package and Windows backend jobs report without being required checks |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
+| `release-gate.yml` | every PR; the gate on stale trust evidence (`tools/trust-evidence-gate.sh`, which `tests/bash/arch/trust_evidence_gate.bats` runs) runs only when the PR changes the version in `electron/package.json`, as a release or a hotfix does — decided by `tools/release-filter.sh`, which `tests/bash/arch/release_filter.bats` runs, from the PR's own changes since it branched | its `release gate (trust evidence)` job always reports, passing when the gate passed or was not needed; whether it is required is the repository's ruleset |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
 
 ### The Electron helper tests in CI
@@ -542,11 +568,14 @@ every pull request the filter skipped. A Windows runner that GitHub
 cancels fails that job and blocks the merge until the run is re-run,
 as with the macOS leg of `rust.yml`.
 
-Started by hand it uploads the packages. They are unsigned, as the
-hand-built release packages are. Beyond the AppImage's start-up check
-nothing in CI installs a package or runs the app from one, so the
-Windows installer and the `.deb` are still checked by hand on a real
-machine. To build a branch, tag or commit:
+A release run started by hand first runs the gate on stale trust
+evidence, in the filter job, over the built commit's own trust listing:
+when it refuses, nothing is built (`docs/sources.md`, "Stale evidence
+blocks a release"). Started by hand it uploads the packages. They are
+unsigned, as the hand-built release packages are. Beyond the AppImage's
+start-up check nothing in CI installs a package or runs the app from
+one, so the Windows installer and the `.deb` are still checked by hand
+on a real machine. To build a branch, tag or commit:
 
 1. On GitHub, open the repository's **Actions** tab and choose
    **Packages** in the list of workflows on the left.
@@ -728,6 +757,11 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | No hardcoded English in `.svelte` files, or in `.ts` modules under `frontend/src/` (must go through `m.<key>()`) | custom ESLint rule `no-hardcoded-strings`, `i18n-ignore` escape; `tests/arch/frontend_i18n.sh` (grep for sentence-like template text in `src/routes/` and `src/lib/components/`) |
 | Crate dependency direction (`cache` doesn't depend on `reqwest`, etc.) | `tests/arch/dep_direction.sh` (grep) |
 | Only the backend's test harness names the test-only profile root (`ANI_GUI_TEST_PROFILE_ROOT`) | `tests/arch/test_profile_root.sh` (grep) |
+| Every declared trust of a video source is listed once and has its row in `docs/sources.md`, and a trust is written out in full, in a trust file | `tests/arch/source_trusts.sh` (fixed strings over `backend/src/sources/trusts.tsv`) |
+| A video source is named only in its own directory, the registry, the trust files, its site client, the trusts' re-measure example and a list that only shrinks (`tests/arch/provider_names.allow`), across every file under `backend/src`, `backend/examples` and `backend/tests` (and benches and a build script once there are any); under `frontend/src` and `frontend/tests` only a file on that list names one | `tests/arch/provider_names.sh` (grep) |
+| No video source reaches into another source's module, and the offer (`backend/src/offer/`) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
+| A release is checked for stale trust evidence: `release-gate.yml` runs the filter and the gate on every pull request, `packages.yml` runs the gate before a release run started by hand builds anything, and the committed trust listing passes the gate on the day its newest trusted line was measured | `tests/arch/release_gate.sh` (PyYAML over the two workflows, each step's command compared whole; runs the gate) |
+| The video sources' rollout switch is named only in the file that reads it (`backend/src/offer/mode.rs` and the `mode_*.rs` files beside it), the list of declared flags and the flag matrix; no other file under `backend/src` but a test spells its name | `tests/arch/rollout_switch.sh` (fixed strings) |
 | The Electron main process opens with the warm-up of Node's lazy `performance` global (`electron/lib/warm-globals.cjs`), before anything can load fetch | `tests/arch/main_warm_up.sh` (grep); `electron/lib/warm-globals.test.cjs` runs the race the warm-up closes |
 | The Electron helper tests run on Linux and on Windows: a `windows-latest` job and an `ubuntu-latest` job of `e2e.yml` each install the workspace and run `pnpm test` in `electron/` with no condition beyond the workflow's filter | `tests/arch/electron_unit.sh` (PyYAML) |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
@@ -785,8 +819,9 @@ requests asked for in any order
 (`anilist_streaming_eps_fake_test::asked_in_any_order`). Where the
 order is the point, read it from the AniList gate a test shares
 (`share_for_tests`): `let_go()` lists the class of each request in the
-order the gate let it go, and `waiting()` counts the requests other
-than retries waiting for their turn.
+order the gate let it go, `waiting()` counts the requests other than
+retries and spare ones waiting for their turn, and `retries_waiting()`
+counts the held-back fills whose retry ranks to go or runs.
 
 A test that needs one request still out while another arrives holds
 the first (`crate::held`) instead of delaying it and hoping the second

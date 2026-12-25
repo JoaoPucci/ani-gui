@@ -15,7 +15,9 @@
 	"error_network_rate_limited": "El servicio está ocupado en este momento. Espera unos segundos e inténtalo de nuevo.",
 	"error_network_unreachable": "No se pudo conectar con el servicio. Revisa tu conexión e inténtalo de nuevo.",
 	"error_network_upstream": "El servicio respondió con un error (HTTP {status}). Inténtalo más tarde.",
-	"error_play_episode_unavailable": "La fuente tiene este anime, pero no tiene stream de este episodio en el audio elegido.",
+	"error_play_episode_unavailable": "No hay stream de este episodio en el audio elegido.",
+	"error_play_no_dub": "Este episodio no tiene versión doblada. Cambia el audio para verlo subtitulado.",
+	"error_play_not_playable_now": "Este episodio no se puede reproducir ahora. Vuelve a intentarlo en unos minutos.",
 	"error_play_stream_server_failed": "La fuente tiene este anime, pero su servidor de video no entregó un stream reproducible de este episodio. Inténtalo más tarde o prueba otro episodio.",
 	"error_player_spawn_failed": "No se pudo iniciar {binary}. Revisa el reproductor externo en Ajustes.",
 	"error_request_invalid_body": "La app envió una solicitud que no se pudo leer. Reinicia la app e inténtalo de nuevo.",
@@ -24,6 +26,7 @@
 	"error_scraper_parse_failed": "El servicio envió una respuesta que la app no pudo leer. Inténtalo más tarde.",
 	"error_scraper_timeout": "El servicio tardó demasiado en responder. Inténtalo de nuevo en un momento.",
 	"error_search_no_results": "No se encontró este anime en la fuente de streaming.",
+	"error_settings_sources_all_off": "Al menos una fuente queda activada.",
 	"error_stream_invalid_token": "Esta sesión ya no es válida. Puede que un enlace del video haya expirado o que se haya rechazado el inicio de sesión de una cuenta. Inicia el episodio de nuevo o vuelve a conectar la cuenta en Ajustes.",
 	"error_syncplay_spawn_failed": "No se pudo iniciar Syncplay ({binary}). Revisa que esté instalado y que la ruta en Ajustes sea correcta."
 }

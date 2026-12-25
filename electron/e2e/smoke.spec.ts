@@ -180,6 +180,9 @@ async function launchAppWithStubsOnce(
   await stub("**/api/availability", (r) =>
     answer(r, json({ available: true, episode_count: 12, extra_episodes: [] })),
   );
+  // Where the show page's Play goes is the backend's own rule, from
+  // what the page holds (stubs.ts).
+  await stub("**/api/availability/steps", (r) => r.continue());
   // The page looks the show up by title and starts resolving its first
   // episode ahead of a click; neither is what the click test checks.
   await stub("**/api/kitsu/search", (r) => answer(r, json([])));
@@ -309,7 +312,11 @@ test("a test launch takes its flags from the test, not from GitHub", async () =>
     }));
     expect(seen).toEqual({
       origin: "test",
-      flags: { hero_airing_first: false, test_run_probe: false },
+      flags: {
+        hero_airing_first: false,
+        test_run_probe: false,
+        video_sources: false,
+      },
     });
   } finally {
     await stopApp(app);
@@ -827,7 +834,11 @@ test("the renderer cannot change the launch's flags", async () => {
     expect(seen).toEqual({
       flagsFrozen: true,
       bridgeFrozen: true,
-      flags: { hero_airing_first: false, test_run_probe: false },
+      flags: {
+        hero_airing_first: false,
+        test_run_probe: false,
+        video_sources: false,
+      },
     });
   } finally {
     await stopApp(app);
@@ -1291,6 +1302,8 @@ test("every IPC channel refuses a sender that is not the app's document", async 
         "ani-gui:window:close",
         "ani-gui:window:is-maximized",
         "ani-gui:active-downloads",
+        "ani-gui:settings:pending",
+        "ani-gui:settings:flushed",
         "ani-gui:read-config-locale",
         "ani-gui:internal-secret",
       ]),

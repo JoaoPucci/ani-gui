@@ -54,6 +54,7 @@ fn a_session_offers_its_sidecar_tracks_through_the_proxy() {
                 url: "https://cdn.example/x/subs/es.vtt".into(),
             },
         ],
+        origin: None,
     };
     let resp = create_session_with_kind(&state, &args, MediaKind::Hls).expect("session");
     let base = format!("http://127.0.0.1:4242/s/{}", resp.session_id);
@@ -90,6 +91,7 @@ fn a_session_without_tracks_offers_none() {
         upstream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: String::new(),
         subtitles: Vec::new(),
+        origin: None,
     };
     let resp = create_session_with_kind(&state, &args, MediaKind::Hls).expect("session");
     assert!(resp.subtitles.is_empty());
@@ -115,6 +117,7 @@ fn a_session_keeps_only_the_first_cap_many_tracks() {
                 url: format!("https://cdn.example/x/subs/l{i:02}.vtt"),
             })
             .collect(),
+        origin: None,
     };
     let resp = create_session_with_kind(&state, &args, MediaKind::Hls).expect("session");
     assert_eq!(resp.subtitles.len(), SUBTITLE_TRACK_CAP);

@@ -9,8 +9,8 @@ import type { CardLine, CardLineRow } from '$lib/api';
 import { CardLines } from './card-lines.svelte';
 import { cardLines } from '../../test/link-rules-fake';
 
-const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
-const PLAYED = 'hianime:jojos-bizarre-adventure-2012-708';
+const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
+const PLAYED = 'listing:jojos-bizarre-adventure-2012-708';
 
 const rows = (cardShow: string): CardLineRow[] => [
 	{ id: PLAYED, guessed_from: CARD, show: '7158', guess: true, named: false },
@@ -216,5 +216,34 @@ describe('CardLines, an answer not the shape expected', () => {
 		expect(lines.lineOf(PLAYED)).toBe(PLAYED);
 		expect(lines.correctable(PLAYED)).toBe(false);
 		expect(lines.clickLineOf(PLAYED)).toBeNull();
+	});
+});
+
+describe('CardLines.clickLineSettled', () => {
+	// A Continue click hands this promise to a click that may return
+	// before reading it (another resume busy): it never rejects. A line
+	// that cannot be read is none, as a failed answer gives, said once.
+	it('is the line once the answer is in', async () => {
+		const { ask, asks } = gated();
+		const lines = new CardLines(ask);
+		lines.update(rows('7158'));
+		const line = lines.clickLineSettled(PLAYED);
+		asks[0].answer(true);
+		await expect(line).resolves.toBe(CARD);
+	});
+
+	it('is none, said once, when reading the line throws', async () => {
+		const { ask } = gated();
+		const lines = new CardLines(ask);
+		vi.spyOn(lines, 'clickLineOf').mockImplementation(() => {
+			throw new Error('the rows could not be read');
+		});
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await expect(lines.clickLineSettled(PLAYED)).resolves.toBeNull();
+			expect(logged).toHaveBeenCalledTimes(1);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 });

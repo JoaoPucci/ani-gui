@@ -30,6 +30,7 @@ describe('resolveResumeSettings', () => {
 
 	it('falls back to sub when settings never load', async () => {
 		const r = await resolveResumeSettings(null, Promise.reject(new Error('settings down')));
+		// Sub plays, and it says the settings were not read: nobody chose it.
 		expect(r).toEqual({ mode: 'sub', read: false });
 	});
 

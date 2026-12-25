@@ -1,7 +1,9 @@
 {
 	"loading_aria": "Загрузка видео",
 	"starting": "Загрузка эпизода {n}",
+	"starting_range": "Загрузка эпизодов {range}",
 	"resuming": "Продолжаем с {time}",
 	"buffering": "Подгрузка",
-	"episode": "Эпизод {n}"
+	"episode": "Эпизод {n}",
+	"episodes": "Эпизоды {range}"
 }

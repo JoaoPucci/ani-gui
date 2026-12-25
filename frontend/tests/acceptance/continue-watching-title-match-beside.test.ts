@@ -30,7 +30,7 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 
 import type { KitsuAnimeRef } from '../../src/lib/api';
 
-const ROW = { ep_no: '2', id: 'hianime:demon-slayer-47', title: 'Demon Slayer' };
+const ROW = { ep_no: '2', id: 'listing:demon-slayer-47', title: 'Demon Slayer' };
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;

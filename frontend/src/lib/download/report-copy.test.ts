@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { m } from '$lib/paraglide/messages';
 import { progressTitle, reportText, terminalReportText } from './report-copy';
-import type { DownloadItem } from './store.svelte';
+import { parseProgressStatus, type DownloadItem } from './store.svelte';
 
 function item(over: Partial<DownloadItem>): DownloadItem {
 	return {
@@ -45,6 +45,93 @@ describe('reportText', () => {
 			m.download_status_repackage_retry()
 		);
 		expect(reportText({ key: 'retry_ffmpeg', path: null })).toBe(m.download_status_retry_ffmpeg());
+		expect(reportText({ key: 'still_looking', path: null })).toBe(
+			m.download_status_still_looking()
+		);
+	});
+});
+
+describe('the included report', () => {
+	it('names the episode and the episode whose file holds it', () => {
+		expect(reportText({ key: 'included', path: '2 1' })).toBe(
+			m.download_status_included({ episode: '2', first: '1' })
+		);
+	});
+
+	it('is what a finished range that ended on it still says', () => {
+		const ended = item({ status: 'done', progressStatus: { key: 'included', path: '2 1' } });
+		expect(terminalReportText(ended)).toBe(
+			m.download_status_included({ episode: '2', first: '1' })
+		);
+	});
+
+	it('shows a report it cannot read as the backend sent it', () => {
+		expect(reportText({ key: 'included', path: '2' })).toBe('2');
+		expect(reportText({ key: 'included', path: null })).toBe('');
+	});
+});
+
+describe('the missing report', () => {
+	it('names the episode, and the file before it that may hold it', () => {
+		const s = parseProgressStatus('status.download.missing 2 1');
+		expect(s && reportText(s)).toBe(m.download_status_missing_from({ episode: '2', first: '1' }));
+	});
+
+	it('is what a finished range that ended on it still says', () => {
+		const ended = item({
+			status: 'done',
+			progressStatus: parseProgressStatus('status.download.missing 2 1')
+		});
+		expect(terminalReportText(ended)).toBe(
+			m.download_status_missing_from({ episode: '2', first: '1' })
+		);
+	});
+
+	it('shows a report it cannot read as the backend sent it', () => {
+		expect(reportText({ key: 'missing', path: '2' })).toBe('2');
+		expect(reportText({ key: 'missing', path: null })).toBe('');
+	});
+});
+
+/** The sentence listing `episodes` a range skipped, said of `count`
+ *  of them. */
+function skippedAs(episodes: string, count: number): string {
+	return m.download_status_skipped({ count, episodes });
+}
+
+/** The sentence listing the episodes a range skipped. */
+function skipped(episodes: string[]): string {
+	return skippedAs(episodes.join(', '), episodes.length);
+}
+
+describe('the unavailable report', () => {
+	it('names the episode a range skipped', () => {
+		const s = parseProgressStatus('status.download.unavailable 5');
+		expect(s && reportText(s)).toBe(m.download_status_unavailable({ episode: '5' }));
+		expect(reportText({ key: 'unavailable', path: '5 1' })).toBe('5 1');
+	});
+
+	it('lists every episode a finished or failed range skipped', () => {
+		for (const status of ['done', 'error'] as const) {
+			expect(terminalReportText(item({ status, skipped: ['5', '7'] }))).toBe(skipped(['5', '7']));
+		}
+		// Beside what the range ended by saying.
+		const both = item({
+			status: 'done',
+			skipped: ['5'],
+			progressStatus: parseProgressStatus('status.download.included 2 1')
+		});
+		expect(terminalReportText(both)).toBe(
+			`${m.download_status_included({ episode: '2', first: '1' })} ${skipped(['5'])}`
+		);
+		expect(terminalReportText(item({ status: 'active', skipped: ['5'] }))).toBeNull();
+		expect(terminalReportText(item({ status: 'done', skipped: [] }))).toBeNull();
+	});
+
+	it('names one skipped episode in the singular, and several in the plural', () => {
+		expect(terminalReportText(item({ status: 'done', skipped: ['5'] }))).toBe(skipped(['5']));
+		// The one-episode sentence is not the several-episode one.
+		expect(skipped(['5'])).not.toBe(skippedAs('5', 2));
 	});
 });
 

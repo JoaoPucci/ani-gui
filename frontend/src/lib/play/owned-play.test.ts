@@ -287,20 +287,31 @@ describe("playArgsFor — a guessed card's row", () => {
 	};
 
 	it("names the guessed card's row when given, and only then", () => {
-		expect(playArgsFor({ ...base, guessRow: 'hianime:show-1' }).guess_row).toBe('hianime:show-1');
+		expect(playArgsFor({ ...base, guessRow: 'listing:show-1' }).guess_row).toBe('listing:show-1');
 		expect('guess_row' in playArgsFor(base)).toBe(false);
 	});
 
 	it("names the card's row of a session no guess opened when given, and only then", () => {
-		expect(playArgsFor({ ...base, cardRow: 'hianime:show-1' }).card_row).toBe('hianime:show-1');
+		expect(playArgsFor({ ...base, cardRow: 'listing:show-1' }).card_row).toBe('listing:show-1');
 		expect('card_row' in playArgsFor(base)).toBe(false);
 	});
 
 	it("names the guessed card's guess when given, and only then", () => {
-		const args = playArgsFor({ ...base, guessId: '42', guessRow: 'hianime:show-1' });
+		const args = playArgsFor({ ...base, guessId: '42', guessRow: 'listing:show-1' });
 		expect(args.guess_id).toBe('42');
 		expect('kitsu_id' in args).toBe(false);
 		expect('guess_id' in playArgsFor(base)).toBe(false);
+	});
+
+	it('names the show a guessed session plays apart from its pick when given, and only then', () => {
+		const args = playArgsFor({
+			...base,
+			guessId: '9999',
+			shownId: '42',
+			guessRow: 'listing:show-1'
+		});
+		expect(args.shown_id).toBe('42');
+		expect('shown_id' in playArgsFor(base)).toBe(false);
 	});
 });
 
@@ -336,7 +347,7 @@ describe('playedRecord', () => {
 	});
 
 	it("records no id and mirrors nothing for a guess's play that landed elsewhere", () => {
-		const guessed = { ...args, guess_row: 'hianime:show-1' };
+		const guessed = { ...args, guess_row: 'listing:show-1' };
 		expect(playedRecord(guessed, '42', true, { own_listing: false })).toEqual({
 			args: guessed,
 			mirror: false
@@ -395,7 +406,7 @@ describe('recordPlayed', () => {
 			{ markWatched, syncTrackers }
 		);
 		expect(markWatched).toHaveBeenCalledWith(args);
-		expect(syncTrackers).toHaveBeenCalledWith('42', 5, 12, true);
+		expect(syncTrackers).toHaveBeenCalledWith('42', 5, 12, true, { title: 'Title', single: false });
 	});
 
 	it('mirrors nothing for a guessed match, and still stamps the watch', () => {
@@ -436,7 +447,11 @@ describe('recordPlayed', () => {
 				{ markWatched, syncTrackers }
 			)
 		).not.toThrow();
-		expect(syncTrackers).toHaveBeenCalledWith('42', 5, null, false);
+		// No record of the show: named by the play's own title.
+		expect(syncTrackers).toHaveBeenCalledWith('42', 5, null, false, {
+			title: 'Show',
+			single: false
+		});
 	});
 
 	it('settles once both writes have, without rejecting when either fails', async () => {

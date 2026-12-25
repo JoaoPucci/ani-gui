@@ -29,6 +29,10 @@ export interface DownloadItem {
 	/** Episode arg as sent to the backend — `"5"` for single, `"5-12"` for range. */
 	episode: string;
 	mode: string;
+	/** `mode` is not the audio chosen for the show, so the row names it. */
+	otherAudio?: boolean;
+	/** The show is one video: the row names no episode. */
+	single?: boolean;
 	quality: string;
 	destDir: string;
 	status: DownloadStatus;
@@ -53,19 +57,26 @@ export interface DownloadItem {
 	 *  backend's own `status.download.*` reports rather than tool
 	 *  output. The backend sends stable keys — the sentence lives in
 	 *  the message bundles — and the dock renders the translation.
-	 *  Cleared when a later raw line supersedes the report. */
+	 *  Cleared when a later raw line supersedes the report, and for
+	 *  the still-looking report by the first rate report too. */
 	progressStatus: ProgressStatus | null;
 	/** The download's speed in bytes a second, from the backend's
 	 *  latest `status.download.rate` report; null until the first. A
-	 *  rate report updates this alone — the progress line the dock
-	 *  shows stays as it was. */
+	 *  rate report leaves the progress line the dock shows as it was,
+	 *  but for the still-looking report, which it ends. */
 	speed: number | null;
+	/** The episodes a range skipped as no source has them, in the order
+	 *  it reported them. */
+	skipped?: string[];
 }
 
 /** One of the backend's own progress reports, as a stable key the UI
  *  translates. `path`, where present, follows the key after the first
  *  space and is kept verbatim — it names the user's file, whatever
- *  characters the title brought with it. */
+ *  characters the title brought with it. For `included` it is the
+ *  episode and the episode whose file holds it ({@link includedIn}),
+ *  and for `missing` the episode and the episode whose file may hold
+ *  it ({@link missingFrom}). */
 export interface ProgressStatus {
 	key: ProgressStatusKey;
 	path: string | null;
@@ -76,14 +87,22 @@ export type ProgressStatusKey =
 	| 'abandoned_claim'
 	| 'claim_pending'
 	| 'repackage_retry'
-	| 'retry_ffmpeg';
+	| 'retry_ffmpeg'
+	| 'still_looking'
+	| 'included'
+	| 'missing'
+	| 'unavailable';
 
 const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'already_here',
 	'abandoned_claim',
 	'claim_pending',
 	'repackage_retry',
-	'retry_ffmpeg'
+	'retry_ffmpeg',
+	'still_looking',
+	'included',
+	'missing',
+	'unavailable'
 ];
 
 /** The reports that explain an ended download — the last thing the
@@ -98,9 +117,17 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 		case 'already_here':
 		case 'abandoned_claim':
 		case 'claim_pending':
+		case 'included':
+		case 'missing':
+			// A range that ends on an episode an earlier file holds, or
+			// one that may be inside the file before it, ended by saying so.
 			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':
+		case 'still_looking':
+		case 'unavailable':
+			// An episode a range skipped is said by the list of every one
+			// it skipped, not by the last report.
 			return null;
 	}
 }
@@ -119,6 +146,29 @@ export function parseProgressStatus(line: string): ProgressStatus | null {
 	const key = PROGRESS_STATUS_KEYS.find((k) => k === name);
 	if (!key) return null;
 	return { key, path: path && path.length > 0 ? path : null };
+}
+
+/** The episode an `included` report names, and the episode whose file
+ *  holds it: `status.download.included <episode> <first>`. Null for a
+ *  report that does not read as two. */
+export function includedIn(s: ProgressStatus): { episode: string; first: string } | null {
+	const match = s.key === 'included' ? (s.path ?? '').match(/^(\S+) (\S+)$/) : null;
+	return match ? { episode: match[1], first: match[2] } : null;
+}
+
+/** The episode a `missing` report names, and the episode whose file may
+ *  hold it: `status.download.missing <episode> <first>`. Null for a
+ *  report that does not read as two. */
+export function missingFrom(s: ProgressStatus): { episode: string; first: string } | null {
+	const match = s.key === 'missing' ? (s.path ?? '').match(/^(\S+) (\S+)$/) : null;
+	return match ? { episode: match[1], first: match[2] } : null;
+}
+
+/** The episode an `unavailable` report names: `status.download.
+ *  unavailable <episode>`. Null for a report that does not read as one. */
+export function unavailableEpisode(s: ProgressStatus): string | null {
+	const match = s.key === 'unavailable' ? (s.path ?? '').match(/^(\S+)$/) : null;
+	return match ? match[1] : null;
 }
 
 /** The bytes a second a backend `status.download.rate N` report
@@ -153,6 +203,8 @@ class DownloadStore {
 		mode: string;
 		quality: string;
 		destDir: string;
+		otherAudio?: boolean;
+		single?: boolean;
 	}): string {
 		const id = `dl-${nextId++}`;
 		// Parse `"M-N"` to compute the range size up front so the dock
@@ -167,6 +219,8 @@ class DownloadStore {
 				title: args.title,
 				episode: args.episode,
 				mode: args.mode,
+				otherAudio: args.otherAudio,
+				single: args.single,
 				quality: args.quality,
 				destDir: args.destDir,
 				status: 'pending',
@@ -199,10 +253,19 @@ class DownloadStore {
 
 	setProgress(id: string, line: string) {
 		// The backend's speed report, once a second while a tool runs:
-		// it updates the speed alone, and the line the dock shows stays.
+		// it updates the speed, and the line the dock shows stays, but
+		// for the still-looking report below.
 		const speed = parseRateReport(line);
 		if (speed !== null) {
-			this.items = this.items.map((i) => (i.id === id ? { ...i, speed } : i));
+			// A transfer under way ends the video sources' still-looking
+			// line: nothing else replaces it before the download ends.
+			this.items = this.items.map((i) =>
+				i.id !== id
+					? i
+					: i.progressStatus?.key === 'still_looking'
+						? { ...i, speed, progress: null, progressStatus: null }
+						: { ...i, speed }
+			);
 			return;
 		}
 		// A range download emits `Playing episode N` before it resolves each
@@ -214,9 +277,17 @@ class DownloadStore {
 		const match = line.match(/^Playing episode\s+(\d+(?:\.\d+)?)/i);
 		const currentEp = match ? Number.parseFloat(match[1]) : null;
 		const progressStatus = parseProgressStatus(line);
+		// An episode a range skipped is kept for the row's last word.
+		const skippedNow = progressStatus ? unavailableEpisode(progressStatus) : null;
 		this.items = this.items.map((i) =>
 			i.id === id
-				? { ...i, progress: line, currentEp: currentEp ?? i.currentEp, progressStatus }
+				? {
+						...i,
+						progress: line,
+						currentEp: currentEp ?? i.currentEp,
+						progressStatus,
+						...(skippedNow ? { skipped: [...(i.skipped ?? []), skippedNow] } : {})
+					}
 				: i
 		);
 	}

@@ -339,7 +339,7 @@ test('Continue card shows last+1 and clicking it plays that episode', async () =
 		const card = strip.getByRole('button').first();
 		await expect(card).toBeVisible({ timeout: 10_000 });
 
-		// last_watched=5, cap=12 → pickNextEpisode = 6. Badge surfaces
+		// last_watched=5, cap=12 → the backend's steps answer 6. Badge surfaces
 		// the episode the click would actually play.
 		await expect(card).toContainText('6');
 
@@ -396,7 +396,7 @@ test('Continue card at the announced cap shows the same episode (replay)', async
 		const card = strip.getByRole('button').first();
 		await expect(card).toBeVisible({ timeout: 10_000 });
 
-		// last_watched=12, cap=12 → pickNextEpisode returns 12 (replay)
+		// last_watched=12, cap=12 → the backend's steps answer 12 (replay)
 		// so the card surfaces ep 12 in its badge — not 13, which the
 		// stream wouldn't have anyway.
 		await expect(card).toContainText('12');

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 314c712debabca55bc3454cf24a58be33f07395631fb5a9f86d5228817a95d1a # shrinks to fake = FakeAniList { media: [] }, wants = [Want { mal: Some(17), anilist: None }, Want { mal: Some(1), anilist: None }]
+cc 209ff2b734b257544ddbfba4a8ec7966ca319c30429dbbc712f7fc33ef476bb1 # shrinks to fake = FakeAniList { media: [FakeMedia { id: 1, mal: Some(21), listed: 1 }] }, wants = [Want { mal: Some(21), anilist: Some(59) }, Want { mal: None, anilist: Some(1) }, Want { mal: None, anilist: Some(59) }]

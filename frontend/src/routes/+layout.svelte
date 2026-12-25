@@ -18,6 +18,7 @@
 <script lang="ts">
 	import '$lib/design/tokens.css';
 	import { onDestroy, onMount } from 'svelte';
+	import { pendingWrites } from '$lib/settings/pending-writes';
 	import { createLiveSearch } from '$lib/topbar/live-search';
 	import { signalAppReady } from '$lib/app-ready';
 	import { markRouterReady } from '$lib/router-ready';
@@ -38,7 +39,10 @@
 		type Config,
 		type KitsuAnimeRef
 	} from '$lib/api';
-	import { filterAvailableCacheOnly } from '$lib/availability/filter';
+	import { liveResultsFilter } from '$lib/availability/surface-filters';
+	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
+	import { liveHitLine, noVideo } from '$lib/search/no-video';
+	import { flagOn } from '$lib/flags';
 	import { secretHeaders } from '$lib/backend/secret';
 	import AccountChip from '$lib/components/AccountChip.svelte';
 	import WindowControls from '$lib/components/WindowControls.svelte';
@@ -93,6 +97,11 @@
 	$effect(() => {
 		const count = downloadStore.active.length;
 		if (typeof window !== 'undefined') window.aniGui?.notifyActiveDownloads?.(count);
+	});
+	// The window's close waits for the settings writes still to send
+	// ($lib/settings/pending-writes): main asks, the writes are flushed.
+	onMount(() => {
+		window.aniGui?.settings?.onFlush(() => pendingWrites.flush());
 	});
 
 	// Routes where the chrome should yield to content.
@@ -252,6 +261,10 @@
 	// so the constants live next to the helpers that consume them.
 
 	let liveResults = $state<KitsuAnimeRef[] | null>(null);
+	// In the video sources' mode the live results keep every hit, each
+	// carrying its kept verdict as `data-verdict`.
+	const liveVerdicts = createCardVerdicts();
+	const liveFilter = liveResultsFilter(flagOn('video_sources'), liveVerdicts);
 	let liveBusy = $state(false);
 	let liveError = $state(false);
 	let dropdownOpen = $state(false);
@@ -333,8 +346,7 @@
 		// than LIVE_MAX_HITS rows when filtering trims hits; over-fetching
 		// to backfill is deliberately not done — the dropdown is a
 		// quick-jump, not a complete listing.
-		filter: (hits, signal) =>
-			filterAvailableCacheOnly(hits, config?.mode === 'dub' ? 'dub' : 'sub', { signal }),
+		filter: (hits, signal) => liveFilter(hits, config?.mode === 'dub' ? 'dub' : 'sub', signal),
 		currentQuery: () => topbarQuery.trim(),
 		changed: (view) => {
 			liveResults = view.results;
@@ -484,10 +496,13 @@
 			hit.poster_image?.small ?? hit.poster_image?.medium ?? hit.poster_image?.original ?? null;
 		return imageProxyUrl(url);
 	}
-	function hitMeta(hit: KitsuAnimeRef): string {
+	// A show no source has leads its line with "No video"
+	// ($lib/search/no-video).
+	function hitMeta(hit: KitsuAnimeRef, marked: boolean): string {
 		const year = hit.start_date ? hit.start_date.slice(0, 4) : null;
-		const subtype = subtypeLabel(hit.subtype);
-		return year ? `${year} · ${subtype}` : subtype;
+		return liveHitLine(marked, m.search_card_no_video(), year, subtypeLabel(hit.subtype)).join(
+			' · '
+		);
 	}
 </script>
 
@@ -681,6 +696,8 @@
 								<a
 									class="topbar-hit"
 									class:selected={i === selectedIdx}
+									class:topbar-hit-no-video={noVideo($liveVerdicts, hit.id)}
+									data-verdict={verdictAttr($liveVerdicts, hit.id)}
 									href={resolve('/anime/[id]', { id: hit.id })}
 									role="option"
 									aria-selected={i === selectedIdx}
@@ -698,7 +715,9 @@
 									</span>
 									<span class="topbar-hit-text">
 										<span class="topbar-hit-title">{hit.canonical_title}</span>
-										<span class="topbar-hit-meta">{hitMeta(hit)}</span>
+										<span class="topbar-hit-meta"
+											>{hitMeta(hit, noVideo($liveVerdicts, hit.id))}</span
+										>
 									</span>
 								</a>
 							{/each}
@@ -1603,6 +1622,16 @@
 		font-size: var(--type-micro);
 		letter-spacing: var(--tracking-micro);
 		text-transform: uppercase;
+		color: var(--bone-300);
+	}
+	/* A show no source has, as the search page draws it: the poster
+	   steps back to a little over a third, most of its colour gone, and
+	   the title a tier down. It still opens its page. */
+	.topbar-hit-no-video .topbar-hit-poster img {
+		opacity: 0.38;
+		filter: saturate(0.25);
+	}
+	.topbar-hit-no-video .topbar-hit-title {
 		color: var(--bone-300);
 	}
 	.topbar-dropdown-empty {

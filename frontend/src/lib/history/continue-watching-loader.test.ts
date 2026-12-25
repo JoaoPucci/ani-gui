@@ -634,6 +634,252 @@ describe('a row queued for its first probe', () => {
 	});
 });
 
+describe('a row beginning to wait for its check', () => {
+	it('is said as its probe is queued, before the probe is sent, behind the probes ahead of it', async () => {
+		const history = ['1', '2'].map((i) => makeEntry(`h${i}`, '1', `T${i}`));
+		const first = defer<{ episode_count: number }>();
+		const log: string[] = [];
+		const done = loadContinueWatchingState(history, {
+			resolveMatch: (e: HistoryEntry) => Promise.resolve(makeMatch(`k-${e.id}`, 12)),
+			fetchAvailability: (m, _mode, _signal, onSent) => {
+				onSent?.();
+				return m.id === 'k-h1' ? first.promise : Promise.resolve({ episode_count: 12 });
+			},
+			getMode: subMode,
+			probeConcurrency: 1,
+			onRowWaiting: (id) => log.push(`waiting:${id}`),
+			onRowSent: (id) => log.push(`sent:${id}`)
+		});
+		await vi.waitFor(() => expect(log).toContain('sent:h1'));
+		// h2 waits behind h1's probe: waiting, not sent.
+		expect(log).toContain('waiting:h2');
+		expect(log).not.toContain('sent:h2');
+		first.resolve({ episode_count: 12 });
+		await done;
+		expect(log.indexOf('waiting:h1')).toBeLessThan(log.indexOf('sent:h1'));
+		expect(log.indexOf('waiting:h2')).toBeLessThan(log.indexOf('sent:h2'));
+	});
+
+	it('keeps the card and its probe when the page throws on hearing it, and gives the row up', async () => {
+		// A handler that throws leaves the row with no bound to give it
+		// up: it is given up now, the card keeps its match, the probe
+		// still runs, and its answer takes the row back.
+		const ready: Array<[string, string | null]> = [];
+		const failed: string[] = [];
+		const checked: string[] = [];
+		const fetchAvailability = vi.fn(() => Promise.resolve({ episode_count: 12 }));
+		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-h1', 12)),
+			fetchAvailability,
+			getMode: subMode,
+			onRowReady: (id, match) => ready.push([id, match?.id ?? null]),
+			onRowWaiting: () => {
+				throw new Error('the page broke');
+			},
+			onRowFailed: (id) => failed.push(id),
+			onRowChecked: (id) => checked.push(id)
+		});
+		expect(ready.every(([, match]) => match === 'k-h1')).toBe(true);
+		expect(failed).toEqual(['h1']);
+		expect(fetchAvailability).toHaveBeenCalledTimes(1);
+		expect(checked).toEqual(['h1']);
+	});
+
+	it('is not said for a row with no match, which waits for no check', async () => {
+		const waiting: string[] = [];
+		await loadContinueWatchingState([makeEntry('h1', '1', 'T1')], {
+			resolveMatch: () => Promise.resolve(null),
+			fetchAvailability: vi.fn(),
+			getMode: subMode,
+			onRowWaiting: (id) => waiting.push(id)
+		});
+		expect(waiting).toEqual([]);
+	});
+});
+
+describe('rows queued for their checks', () => {
+	it('leave the queue in strip order, whatever order they were matched in', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.integer({ min: 2, max: 7 })
+					.chain((n) =>
+						fc.tuple(fc.constant(n), fc.shuffledSubarray([...Array(n).keys()], { minLength: n }))
+					),
+				async ([n, matchOrder]) => {
+					const history = Array.from({ length: n }, (_, i) => makeEntry(`h${i}`, '1', `T${i}`));
+					const matched = history.map(() => defer<KitsuAnimeRef>());
+					const gate = defer<{ episode_count: number }>();
+					const probed: string[] = [];
+					const asked = new Set<number>();
+					const done = loadContinueWatchingState(history, {
+						resolveMatch: (e: HistoryEntry) => {
+							const at = Number(e.id.slice(1));
+							asked.add(at);
+							return matched[at].promise;
+						},
+						fetchAvailability: (m) => {
+							probed.push(m.id);
+							return gate.promise;
+						},
+						getMode: subMode,
+						probeConcurrency: 1
+					});
+					// Every row matched, in the order drawn, before the first
+					// probe answers: the first match the loader sees holds the
+					// one slot, the rest queue. A row the loader has not asked
+					// yet, its match waiting a turn, is not seen when its
+					// answer is drawn: it is asked, and lands, only after a
+					// row already asked lands. The first seen is the first
+					// drawn of the rows already asked.
+					let firstSeen: number | undefined;
+					// The rows whose turn has come are asked.
+					for (let k = 0; k < 5; k++) await Promise.resolve();
+					for (const i of matchOrder) {
+						if (firstSeen === undefined && asked.has(i)) firstSeen = i;
+						matched[i].resolve(makeMatch(`k-h${i}`, 12));
+						for (let k = 0; k < 5; k++) await Promise.resolve();
+					}
+					gate.resolve({ episode_count: 12 });
+					await done;
+					const first = `k-h${firstSeen}`;
+					const rest = history.map((h) => `k-${h.id}`).filter((id) => id !== first);
+					expect(probed).toEqual([first, ...rest]);
+				}
+			),
+			{ numRuns: 40 }
+		);
+	});
+});
+
+describe("a row's check landing", () => {
+	// A Continue card waits for its check before it names an episode:
+	// the count it asks where it goes with is then the source's, or the
+	// show's when the check established none. The loader says when each
+	// row's check has landed, whatever it answered.
+	async function checkedWith(
+		answer: () => Promise<{ episode_count: number | null } | null>
+	): Promise<string[]> {
+		const log: string[] = [];
+		await loadContinueWatchingState([makeEntry('hist-a', '5', 'Show A')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-a', 12)),
+			fetchAvailability: answer,
+			getMode: subMode,
+			onRowReady: (id, _m, count) => log.push(`ready:${id}:${count}`),
+			onRowChecked: (id, m) => log.push(`checked:${id}:${m.id}`)
+		});
+		return log;
+	}
+
+	it("says when each row's check is sent, and not before", async () => {
+		const probe = defer<{ episode_count: number }>();
+		const log: string[] = [];
+		let send: () => void = () => {};
+		const done = loadContinueWatchingState([makeEntry('hist-a', '5', 'Show A')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-a', 12)),
+			fetchAvailability: (_m, _mode, _signal, onSent) => {
+				send = () => onSent?.();
+				return probe.promise;
+			},
+			getMode: subMode,
+			onRowSent: (id) => log.push(`sent:${id}`),
+			onRowChecked: (id) => log.push(`checked:${id}`)
+		});
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(log).toEqual([]);
+		send();
+		expect(log).toEqual(['sent:hist-a']);
+		probe.resolve({ episode_count: 10 });
+		await done;
+		expect(log).toEqual(['sent:hist-a', 'checked:hist-a']);
+	});
+
+	it('says so after the count it found', async () => {
+		expect(await checkedWith(async () => ({ episode_count: 10 }))).toEqual([
+			'ready:hist-a:null',
+			'ready:hist-a:10',
+			'checked:hist-a:k-a'
+		]);
+	});
+
+	it('says so for a check that found no count', async () => {
+		expect(await checkedWith(async () => ({ episode_count: null }))).toEqual([
+			'ready:hist-a:null',
+			'checked:hist-a:k-a'
+		]);
+		expect(await checkedWith(async () => null)).toEqual([
+			'ready:hist-a:null',
+			'checked:hist-a:k-a'
+		]);
+	});
+
+	it('says so for a check that failed', async () => {
+		expect(
+			await checkedWith(async () => {
+				throw new Error('breaker open');
+			})
+		).toEqual(['ready:hist-a:null', 'checked:hist-a:k-a']);
+	});
+
+	it('says nothing for a row it did not check: matched again meanwhile, or none matched', async () => {
+		const checked: string[] = [];
+		await loadContinueWatchingState(
+			[makeEntry('h1', '1', 'T1'), makeEntry('h2', '1', 'T2'), makeEntry('h3', '1', 'T3')],
+			{
+				resolveMatch: (e) => Promise.resolve(e.id === 'h3' ? null : makeMatch(`k-${e.id}`, 12)),
+				fetchAvailability: async () => ({ episode_count: 12 }),
+				getMode: subMode,
+				shouldProbe: (id) => id !== 'h2',
+				onRowChecked: (id) => checked.push(id)
+			}
+		);
+		expect(checked).toEqual(['h1']);
+	});
+
+	it('says nothing for a row whose check its page left while it was out', async () => {
+		const controller = new AbortController();
+		const probe = defer<{ episode_count: number }>();
+		const checked: string[] = [];
+		const done = loadContinueWatchingState([makeEntry('hist-a', '5', 'Show A')], {
+			resolveMatch: () => Promise.resolve(makeMatch('k-a', 12)),
+			fetchAvailability: () => probe.promise,
+			getMode: subMode,
+			signal: controller.signal,
+			onRowChecked: (id) => checked.push(id)
+		});
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		controller.abort();
+		probe.reject(new DOMException('aborted', 'AbortError'));
+		await done;
+		expect(checked).toEqual([]);
+	});
+
+	it('says so once for each row it checked, whatever each answered', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(fc.constantFrom('count', 'none', 'fails'), { minLength: 1, maxLength: 6 }),
+				async (answers) => {
+					const history = answers.map((_, i) => makeEntry(`h${i}`, '1', `T${i}`));
+					const checked: string[] = [];
+					await loadContinueWatchingState(history, {
+						resolveMatch: (e) => Promise.resolve(makeMatch(`k-${e.id}`, 12)),
+						fetchAvailability: async (m) => {
+							const a = answers[Number(m.id.slice(3))];
+							if (a === 'fails') throw new Error('down');
+							return { episode_count: a === 'count' ? 10 : null };
+						},
+						getMode: subMode,
+						probeConcurrency: 2,
+						onRowChecked: (id) => checked.push(id)
+					});
+					expect(checked.sort()).toEqual(history.map((h) => h.id).sort());
+				}
+			),
+			{ numRuns: 50 }
+		);
+	});
+});
+
 // Home starts the load without holding its promise and waits on it for
 // the second pass over the rows whose count it could not vouch for. A
 // throw from one of Home's callbacks must cost only that row: logged
@@ -693,6 +939,107 @@ describe('loadContinueWatchingState, a callback that throws', () => {
 		});
 	}
 
+	// A card waits for its row's check before it names an episode
+	// ($lib/history/checked-rows.svelte): a row whose probe threw before
+	// its check was said to land would leave its card waiting, with no
+	// bound running when the throw came before the check was sent.
+	for (const step of ['shouldProbe', 'modeFor', 'onRowReady', 'onRowChecked'] as const) {
+		it(`gives up the row whose ${step} throws, once, and checks the others`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const failed: string[] = [];
+			const checked: string[] = [];
+			const deps: ContinueWatchingLoaderDeps = {
+				resolveMatch: matchOf,
+				fetchAvailability: async () => ({ episode_count: 12 }),
+				getMode: subMode,
+				shouldProbe: (id) => {
+					if (step === 'shouldProbe' && id === broken.id) throw boom;
+					return true;
+				},
+				modeFor: (kitsuId, fallback) => {
+					if (step === 'modeFor' && kitsuId === 'k-broken') throw boom;
+					return fallback;
+				},
+				onRowReady: (id, _match, count) => {
+					if (step === 'onRowReady' && id === broken.id && count !== null) throw boom;
+				},
+				onRowChecked: (id) => {
+					if (step === 'onRowChecked' && id === broken.id) throw boom;
+					checked.push(id);
+				},
+				onRowFailed: (id) => failed.push(id)
+			};
+			await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+			expect(failed).toEqual([broken.id]);
+			expect(checked).toEqual([fine.id]);
+			expect(logged).toHaveBeenCalledTimes(1);
+		});
+	}
+
+	it('logs a give-up that throws on the line of the throw it follows', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const again = new Error('again');
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			modeFor: (kitsuId, fallback) => {
+				if (kitsuId === 'k-broken') throw boom;
+				return fallback;
+			},
+			onRowFailed: () => {
+				throw again;
+			}
+		};
+		const state = await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(state.matches[fine.id]?.id).toBe('k-fine');
+		expect(logged).toHaveBeenCalledTimes(1);
+		expect(logged.mock.calls[0]).toEqual(expect.arrayContaining([boom, again]));
+	});
+
+	it('gives up no row matched again since its probe began, whose own check answers for it', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let linked = false;
+		const failed: string[] = [];
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			shouldProbe: (id) => !(linked && id === broken.id),
+			onRowReady: (id, _match, count) => {
+				if (id === broken.id && count !== null) {
+					// The viewer links the card as the probe's answer lands.
+					linked = true;
+					throw boom;
+				}
+			},
+			onRowFailed: (id) => failed.push(id)
+		};
+		await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(failed).toEqual([]);
+	});
+
+	it('gives up no row of a page that is gone', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const leave = new AbortController();
+		const failed: string[] = [];
+		const deps: ContinueWatchingLoaderDeps = {
+			resolveMatch: matchOf,
+			fetchAvailability: async () => ({ episode_count: 12 }),
+			getMode: subMode,
+			signal: leave.signal,
+			onRowReady: (id, _match, count) => {
+				if (id === broken.id && count !== null) {
+					leave.abort();
+					throw boom;
+				}
+			},
+			onRowFailed: (id) => failed.push(id)
+		};
+		await nothingEscapes(() => loadContinueWatchingState([broken, fine], deps));
+		expect(failed).toEqual([]);
+	});
+
 	it('settles the load when releasing a matched row throws, logged once', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const deps: ContinueWatchingLoaderDeps = {
@@ -707,6 +1054,91 @@ describe('loadContinueWatchingState, a callback that throws', () => {
 		expect(state.matches[fine.id]?.id).toBe('k-fine');
 		expect(logged).toHaveBeenCalledTimes(1);
 		expect(logged.mock.calls[0]).toContain(boom);
+	});
+});
+
+describe("the rows' matches settling", () => {
+	it('is said once, with every match, as the last row matches, before its checks land', async () => {
+		const history = ['a', 'b', 'c'].map((i) => makeEntry(`h-${i}`, '1', i));
+		const late = defer<KitsuAnimeRef | null>();
+		const checks = defer<{ episode_count: number }>();
+		const settled = vi.fn<NonNullable<ContinueWatchingLoaderDeps['onMatchesSettled']>>();
+		const done = loadContinueWatchingState(history, {
+			resolveMatch: (e) =>
+				e.id === 'h-a'
+					? Promise.resolve(makeMatch('k-a', 12))
+					: e.id === 'h-b'
+						? Promise.resolve(null)
+						: late.promise,
+			fetchAvailability: () => checks.promise,
+			getMode: subMode,
+			onMatchesSettled: settled
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(settled).not.toHaveBeenCalled();
+		late.resolve(makeMatch('k-c', 24));
+		await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(1));
+		const matches = settled.mock.calls[0][0];
+		expect(matches['h-a']?.id).toBe('k-a');
+		expect(matches['h-b']).toBeNull();
+		expect(matches['h-c']?.id).toBe('k-c');
+		checks.resolve({ episode_count: 12 });
+		await done;
+		expect(settled).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts a row whose match failed as settled, unmatched', async () => {
+		const settled = vi.fn<NonNullable<ContinueWatchingLoaderDeps['onMatchesSettled']>>();
+		await loadContinueWatchingState([makeEntry('h-x', '1', 'x')], {
+			resolveMatch: () => Promise.reject(new Error('kitsu down')),
+			fetchAvailability: async () => null,
+			getMode: subMode,
+			onMatchesSettled: settled
+		});
+		expect(settled).toHaveBeenCalledTimes(1);
+		expect(settled.mock.calls[0][0]['h-x']).toBeNull();
+	});
+
+	it('is not said for an empty history, nor once the page has been left', async () => {
+		const settled = vi.fn<NonNullable<ContinueWatchingLoaderDeps['onMatchesSettled']>>();
+		await loadContinueWatchingState([], {
+			resolveMatch: async () => null,
+			fetchAvailability: async () => null,
+			getMode: subMode,
+			onMatchesSettled: settled
+		});
+		const leave = new AbortController();
+		const match = defer<KitsuAnimeRef | null>();
+		const done = loadContinueWatchingState([makeEntry('h-y', '1', 'y')], {
+			resolveMatch: () => match.promise,
+			fetchAvailability: async () => null,
+			getMode: subMode,
+			signal: leave.signal,
+			onMatchesSettled: settled
+		});
+		leave.abort();
+		match.resolve(makeMatch('k-y', 12));
+		await done;
+		expect(settled).not.toHaveBeenCalled();
+	});
+
+	it('goes on with the load when the page throws on hearing it, logged', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = new Error('boom');
+		const checked: string[] = [];
+		const state = await loadContinueWatchingState([makeEntry('h-z', '1', 'z')], {
+			resolveMatch: async () => makeMatch('k-z', 12),
+			fetchAvailability: async () => ({ episode_count: 10 }),
+			getMode: subMode,
+			onMatchesSettled: () => {
+				throw boom;
+			},
+			onRowChecked: (id) => checked.push(id)
+		});
+		expect(state.playableCounts['h-z']).toBe(10);
+		expect(checked).toEqual(['h-z']);
+		expect(logged.mock.calls.some((call) => call.includes(boom))).toBe(true);
+		logged.mockRestore();
 	});
 });
 

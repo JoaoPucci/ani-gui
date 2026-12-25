@@ -65,8 +65,10 @@ pub use store::FlagStore;
 
 /// Every flag this build declares: the home hero's airing preference
 /// ([`crate::hero::HERO_AIRING_FIRST`]), read where the hero's pick is
-/// made. A test-run build (the `test-run-key` feature, which no
-/// release has) also declares [`test_run::PROBE`],
+/// made, and the video sources' rollout switch
+/// ([`crate::offer::mode::VIDEO_SOURCES`]), read by the one function
+/// that decides a request's mode. A test-run build (the `test-run-key`
+/// feature, which no release has) also declares [`test_run::PROBE`],
 /// which gates nothing and lets the end-to-end suite drive the flags in
 /// each state.
 ///
@@ -78,6 +80,7 @@ pub use store::FlagStore;
 /// value of a declared flag has none.
 pub const DECLARED: &[FlagDecl] = &[
     crate::hero::HERO_AIRING_FIRST,
+    crate::offer::mode::VIDEO_SOURCES,
     #[cfg(feature = "test-run-key")]
     test_run::PROBE,
 ];

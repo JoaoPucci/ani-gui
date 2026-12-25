@@ -1,0 +1,14 @@
+app pid 9024: still running when the test ended
+[stderr] Debugger listening on ws://127.0.0.1:38437/493a9f3d-6dca-4082-90ea-c700192babca
+[stderr] For help, see: https://nodejs.org/en/docs/inspector
+[stderr] Debugger attached.
+[stderr] 
+[stderr] DevTools listening on ws://127.0.0.1:42417/devtools/browser/cfe1941f-9819-43be-8ed1-e2a4dd87990b
+[stdout] [main] splash asked for (+0 ms)
+[stdout] [backend] [2m2026-12-23T10:40:35.301077Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m ani-gui-backend ready [3mlanes[0m[2m=[0m[(Api, "http://127.0.0.1:38007"), (Stream, "http://127.0.0.1:40217"), (Image, "http://127.0.0.1:37005"), (Probe, "http://127.0.0.1:45597"), (Resolve, "http://127.0.0.1:35173"), (Download, "http://127.0.0.1:35847"), (Franchise, "http://127.0.0.1:33173")]
+[stdout] [main] splash step 1, backend (+138 ms)
+[stderr] [9057:1223/104035.361508:ERROR:viz_main_impl.cc(181)] Exiting GPU process due to errors during initialization
+[stdout] [main] splash step 2, flags (+250 ms)
+[stderr] [ipc] refused ani-gui:internal-secret from 
+[stdout] [main] splash stuck: the page step is still pending 15012 ms after the splash painted (+16079 ms)
+[stdout] [main] splash shown (+16087 ms)

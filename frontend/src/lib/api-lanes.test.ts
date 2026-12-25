@@ -14,6 +14,7 @@ import {
 	availabilityWarm,
 	checkAvailability,
 	downloadStream,
+	dubCheckNow,
 	imageProxyUrl,
 	kitsuFranchiseFirstHop,
 	kitsuSearch,
@@ -120,6 +121,16 @@ describe('lanes', () => {
 			`${LANES.resolve}/api/play/syncplay`
 		]);
 		expect(FakeEventSource.urls[0]).toMatch(new RegExp(`^${LANES.resolve}/api/play/stream\\?`));
+	});
+
+	it("a play's dub check waits on the resolve lane, beside the play", async () => {
+		g.fetch = answering({ state: 'checking' }) as unknown as typeof fetch;
+		const visit = new AbortController();
+		await dubCheckNow('3f1c-a b', { signal: visit.signal });
+		expect(fetched.map((f) => f.url)).toEqual([
+			`${LANES.resolve}/api/play/dub-check?session=3f1c-a%20b`
+		]);
+		expect(fetched[0].init?.signal).toBe(visit.signal);
 	});
 
 	it("a download's progress stream goes to the download lane", async () => {

@@ -24,8 +24,8 @@ pub(crate) struct FlagCase {
     pub(crate) check: fn(&Resolved),
 }
 
-/// Every consumer's cases: the home hero's airing preference, and a
-/// test-run build's probe.
+/// Every consumer's cases: the home hero's airing preference, the
+/// video sources' rollout switch, and a test-run build's probe.
 pub(crate) const CASES: &[FlagCase] = &[
     FlagCase {
         flag: crate::hero::HERO_AIRING_FIRST,
@@ -36,6 +36,16 @@ pub(crate) const CASES: &[FlagCase] = &[
         flag: crate::hero::HERO_AIRING_FIRST,
         value: FlagValue::Bool(true),
         check: crate::hero::check_on,
+    },
+    FlagCase {
+        flag: crate::offer::mode::VIDEO_SOURCES,
+        value: FlagValue::Bool(false),
+        check: crate::offer::mode::check_off,
+    },
+    FlagCase {
+        flag: crate::offer::mode::VIDEO_SOURCES,
+        value: FlagValue::Bool(true),
+        check: crate::offer::mode::check_on,
     },
     #[cfg(feature = "test-run-key")]
     FlagCase {

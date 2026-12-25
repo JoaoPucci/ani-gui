@@ -1,7 +1,7 @@
 // Acceptance: the player of a guessed Continue session asks whether
 // this is the show the user meant.
 //
-// The JoJo card's own row is hianime's 2000 OVA listing, which a guess
+// The JoJo card's own row is a source's 2000 OVA listing, which a guess
 // from its title matched to the 2012 series; its play landed on the
 // 2012 listing and wrote a row there, which the same guess matches.
 // The player's slip — a line attached to the now-playing row, never
@@ -18,6 +18,9 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
+import { rememberChoice } from '../../src/lib/versions/version-choice';
+import { fakeStep } from '../../src/test/steps-fake';
+import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { landAt, landOnErrorAt, openPlayerAt } from './navigation';
 import { appConfig, kitsuRef } from './home-handlers';
@@ -26,6 +29,7 @@ import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
 import { externalOpenLabel } from '../../src/lib/play/external-label';
+import { formatTime } from '../../src/lib/play/format';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -44,9 +48,11 @@ vi.mock('$app/navigation', () => ({
 
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import PlayRoute from './PlayRoute.svelte';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
-import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { __resetPlayCacheForTests, getOrFireNow, makeKey } from '../../src/lib/play/play-cache';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
 import { __resetSwitchAudioForTests } from '../../src/lib/play/switch-audio';
@@ -55,16 +61,20 @@ import { __resetSwitchAudioForTests } from '../../src/lib/play/switch-audio';
 const AUDIO_KEY = 'ani-gui.audio-choices';
 import { __resetHiddenRowsForTests } from '../../src/lib/history/in-place-link.svelte';
 import { recoveryResume } from '../../src/lib/play/resume-after-recovery';
-import { savePosition } from '../../src/lib/play/watch-position';
+import { readKept, savePosition } from '../../src/lib/play/watch-position';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
+	CandidatesRequest,
 	Config,
 	HistoryEntry,
 	KitsuAnimeRef,
 	KitsuEpisode,
 	LinkOutcome,
-	SkipInterval
+	PlaySource,
+	SkipInterval,
+	SwitchEpisode,
+	SwitchEpisodeRequest
 } from '../../src/lib/api';
 import { availabilityAnswer, errorAnswer } from '../answers';
 
@@ -100,10 +110,10 @@ const RIGHT_TITLE = 'JoJo no Kimyou na Bouken (2000)';
 const THIRD = '9999';
 const THIRD_TITLE = 'JoJo no Kimyou na Bouken (2007)';
 /** The card's own row, and the row its guessed play wrote. */
-const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
-const PLAYED = 'hianime:jojos-bizarre-adventure-2012-708';
+const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
+const PLAYED = 'listing:jojos-bizarre-adventure-2012-708';
 /** The pick's own row, from plays of the OVA on its own listing. */
-const PICK_OWN = 'hianime:jojos-bizarre-adventure-ova-77';
+const PICK_OWN = 'listing:jojos-bizarre-adventure-ova-77';
 
 let backend: LinkBackend;
 let target: HTMLElement;
@@ -179,6 +189,8 @@ beforeEach(() => {
 	__resetPlayCacheForTests();
 	__resetHiddenRowsForTests();
 	__resetSwitchAudioForTests();
+	// A point a case carried that no attach took is no later case's.
+	recoveryResume.forgetAll();
 	FakeEventSource.instances.length = 0;
 	g.EventSource = FakeEventSource;
 	window.localStorage.clear();
@@ -441,6 +453,20 @@ describe('the picker on the player', () => {
 		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
 		const v = video(true);
 		await openPicker();
+		expect(v.pause).toHaveBeenCalledTimes(1);
+		button(m.detail_link_cancel_button())!.click();
+		await until(() => dialog() === null, 'the picker to close');
+		await until(() => v.play.mock.calls.length === 1, 'playback again');
+	});
+
+	it('holds back a stream that starts while it is open, and plays it when closed', async () => {
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		const v = video(false);
+		await openPicker();
+		// The stream starts on its own under the picker: its autoplay, or
+		// its resume seek landing.
+		target.querySelector('.player-video-slot video')!.dispatchEvent(new Event('play'));
 		expect(v.pause).toHaveBeenCalledTimes(1);
 		button(m.detail_link_cancel_button())!.click();
 		await until(() => dialog() === null, 'the picker to close');
@@ -723,6 +749,8 @@ describe('switching to the pick', () => {
 		const play = pickPlay()!;
 		const asked = new URL(play.url, 'http://x').searchParams;
 		expect(asked.get('episode')).toBe('2');
+		// A file the switch opens holds the episode alone: no later place.
+		expect(asked.get('place')).toBeNull();
 		expect(asked.get('guess_row')).toBeNull();
 		expect(asked.get('guess_id')).toBeNull();
 		// The band between episodes holds the player meanwhile.
@@ -774,6 +802,78 @@ describe('switching to the pick', () => {
 		expect(marks[0].kitsu_id).toBe(RIGHT);
 	});
 
+	it("names no source while the switch's play is out", async () => {
+		// A debug build's source label (play-source-label.test.ts). The
+		// pick plays on a page of its own (play/[id]/+layout.svelte),
+		// which reads its session's source afresh as any opened player
+		// does; until the switch lands, the page on screen names nothing.
+		const sources: Record<string, PlaySource> = {
+			'session-1': { origin: { site: 'site-a', server: 'HD-1' }, audio: 'sub' }
+		};
+		server.use(
+			http.get(`${API_BASE}/api/play/source`, ({ request }) => {
+				const answer = sources[new URL(request.url).searchParams.get('session') ?? ''];
+				return answer
+					? HttpResponse.json<PlaySource>(answer)
+					: new HttpResponse(null, { status: 404 });
+			})
+		);
+		const label = () =>
+			target.querySelector('[data-testid="player-source"]')?.textContent?.trim() ?? null;
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await until(() => label() === 'source: site-a HD-1 · sub', "the session's source");
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		expect(label()).toBeNull();
+		await answerSwitch();
+	});
+
+	it("asks its own play of the pick, not one some other page warmed for the pick's episode", async () => {
+		// A warm of the pick's episode fired without the card, answered: it
+		// never asked whether its row keeps the card's line.
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		await getOrFireNow(makeKey(RIGHT, 2, 'sub'), async () => ({
+			session_id: 'warmed',
+			media_url: '/s/w/file.mp4',
+			media_kind: 'mp4',
+			cache_hit: false,
+			subtitles: []
+		}));
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, "the switch's own play of the pick");
+		expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('card_row')).toBe(CARD);
+	});
+
+	it("asks the pick's steps in the copy the pick's play names", async () => {
+		// The pick's own copy is the uncensored one; the steps the player
+		// opening on it reads are asked in that copy, as its play is.
+		rememberChoice(RIGHT, 'uncensored');
+		const asked: StepsAsk[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				asked.push(...body.asks);
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: body.asks.map(fakeStep) });
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		await until(() => asked.some((a) => a.kitsu_id === RIGHT), "the pick's steps asked");
+		for (const ask of asked.filter((a) => a.kitsu_id === RIGHT)) {
+			expect(ask.version).toBe('uncensored');
+		}
+	});
+
 	it('does not take a pick the viewer is further along in back to the episode playing', async () => {
 		// The viewer watched the pick on its own listing up to episode 6;
 		// the card's line, a wrong guess, is at episode 2. "Switch to it
@@ -795,6 +895,20 @@ describe('switching to the pick', () => {
 		await until(() => pickPlay() !== undefined, 'the play of the pick');
 		const asked = Number(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode'));
 		expect(asked).toBeGreaterThanOrEqual(6);
+	});
+
+	it("carries the copy chosen for the pick when its play was asked into the pick's player", async () => {
+		rememberChoice(RIGHT, 'uncensored');
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(0);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		expect(new URL(pickPlay()?.url ?? '', 'http://x').searchParams.get('version') ?? 'none').toBe(
+			'uncensored'
+		);
+		const url = new URL(await answerSwitch(), 'http://x');
+		expect(url.searchParams.get('chose')).toBe('uncensored');
 	});
 
 	it('starts the pick at 0:00 when the switch was made there, over a point the pick kept', async () => {
@@ -837,6 +951,638 @@ describe('switching to the pick', () => {
 		expect(recoveryResume.consume(RIGHT, 7)).toBeNull();
 	});
 
+	it('has where the player goes from the episode the pick opens on answered as it opens', async () => {
+		// The pick's own row is at episode 10, watched through: the
+		// switch opens 11, which no other case here opens, so no answer
+		// kept from another case is the one found. The player the switch
+		// opens draws its Previous and Next buttons from that answer, so
+		// it is in by then, as they always drew at once.
+		backend.rows = [
+			...backend.rows,
+			{ ep_no: '10', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
+		];
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		await openPicker();
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the pick among the candidates');
+		row()!.click();
+		await until(
+			() => (dialog()?.textContent ?? '').includes(m.play_link_switch_hint_own({ episode: '11' })),
+			'the step saying where the pick picks up'
+		);
+		button(m.play_link_switch_now(), dialog()!)!.click();
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		// `drawAnswered` reads what is kept, asking nothing.
+		const answered = () =>
+			new StepsBook(askSteps).drawAnswered('player', {
+				cap: null,
+				extras: [],
+				playing: 11,
+				kitsu_id: RIGHT,
+				mode: 'sub'
+			}) !== undefined;
+		let answeredAtOpen = false;
+		vi.mocked(goto).mockImplementationOnce(async () => {
+			answeredAtOpen = answered();
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+		expect(answeredAtOpen).toBe(true);
+	});
+
+	describe('with the video sources on, across a file that holds two episodes', () => {
+		// The pick's sources keep its first file as holding episodes 1 and
+		// 2, 2 beginning 24 minutes in: the backend names that file for a
+		// place in 2.
+		const OPENS = { episode: 1, at: 1440 };
+		/** What the page asked of the switch-episode route. */
+		let asked: SwitchEpisodeRequest[];
+
+		function answerWith(answer: SwitchEpisode) {
+			asked = [];
+			server.use(
+				http.post(`${API_BASE}/api/history/switch-episode`, async ({ request }) => {
+					asked.push((await request.json()) as SwitchEpisodeRequest);
+					return HttpResponse.json<SwitchEpisode>(answer);
+				})
+			);
+		}
+
+		/** The play the switch asks for, answered; where the player opens.
+		 *  The route mounts a new page for the pick, which the navigation
+		 *  lands on, as `answerSwitch` has it: a switch whose player
+		 *  never opened leaves nothing for a later page. */
+		async function land() {
+			const play = pickPlay()!;
+			vi.mocked(goto).mockImplementationOnce(async (href) => {
+				if (app) unmount(app);
+				app = null;
+				openPlayerAt(href);
+			});
+			play.dispatch(
+				'done',
+				JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+			);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+			return new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+		}
+
+		it("opens the pick's own place in that file where the episode begins, as Continue does", async () => {
+			// The pick's own row is at 2, left five minutes in; the card plays
+			// episode 1.
+			backend.rows = [
+				...backend.rows,
+				{ ep_no: '2', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
+			];
+			savePosition(RIGHT, 2, 300, 1420);
+			answerWith({ episode: 2, opens: OPENS, holds_to: 2 });
+			await openPlayer({ guess: '1', row: CARD, episode: '1' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			// The step names the video the switch opens, the file of 1 and 2,
+			// where the viewer left it.
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint_own_range({ range: '1–2' })
+					),
+				'the step saying where the pick picks up'
+			);
+			button(m.play_link_switch_now(), dialog()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// Asked in the audio the pick plays in.
+			expect(asked.at(-1)).toMatchObject({ pick: RIGHT, episode: 1, mode: 'sub' });
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('1');
+			expect(params.get('place')).toBe('2');
+			const url = await land();
+			expect(url.searchParams.get('episode')).toBe('1');
+			// The place is kept in the file, as Continue keeps it: five
+			// minutes into 2, which begins 24 minutes in.
+			expect(readKept(RIGHT, 1)).toEqual({ seconds: 1740, holds: { last: 2, split: 1440 } });
+			// The card's point is not the pick's: none is carried.
+			expect(recoveryResume.consume(RIGHT, 1)).toBeNull();
+		});
+
+		it("opens the pick's own point kept past where the later episode of its file begins, as Continue does", async () => {
+			// The pick's own row is at 3, whose file holds 4 too from 1440 s,
+			// and its point there was kept 60 s into 4. The backend names 3,
+			// in no earlier file; Continue asks 3's play with 4 beside it.
+			backend.rows = [
+				...backend.rows,
+				{ ep_no: '3', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
+			];
+			savePosition(RIGHT, 3, 1500, Number.NaN, undefined, null, { last: 4, split: 1440 });
+			answerWith({ episode: 3 });
+			await openPlayer({ guess: '1', row: CARD, episode: '1' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('3');
+			expect(params.get('place')).toBe('4');
+		});
+
+		it("asks from the place the card's own file is at, when that file holds a later episode too", async () => {
+			// The card's session plays a file that holds 1 and 2, 2 beginning
+			// 1440 s in, and stands 60 s into 2. The pick keeps no such file.
+			answerWith({ episode: null });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			// The picker takes where playback stands as it opens.
+			videoAt(1500);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			// The step names where the moment is: 2, a minute in.
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
+					),
+				'the step saying where the pick picks up'
+			);
+			button(m.play_link_switch_now(), dialog()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// The step's own question and the switch's ask from the same
+			// place, so the step says where the switch goes.
+			expect(asked.length).toBeGreaterThan(1);
+			expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
+			expect(asked.at(-1)).toMatchObject({ pick: RIGHT, episode: 2 });
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('2');
+			expect(params.get('place')).toBeNull();
+			await land();
+			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+		});
+
+		it('names the video playing as one in the picker, warning of a pick that lists fewer, and asks from the episode the moment is in', async () => {
+			// The card's session plays a file that holds 1 and 2, 2 beginning
+			// 1440 s in, and stands 60 s into 2. The pick lists one episode.
+			answerWith({ episode: null });
+			const oneEpisode = { ...show(RIGHT), episode_count: 1, subtype: 'TV' };
+			const candidatesAsked: CandidatesRequest[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), oneEpisode])
+				),
+				http.get(`${API_BASE}/api/kitsu/anime/${RIGHT}`, () =>
+					HttpResponse.json<KitsuAnimeRef>(oneEpisode)
+				),
+				http.post(`${API_BASE}/api/history/link-candidates`, async ({ request }) => {
+					// Noted, then answered by the fake backend's own route.
+					candidatesAsked.push((await request.clone().json()) as CandidatesRequest);
+					return undefined;
+				})
+			);
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(1500).dispatchEvent(new Event('timeupdate'));
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			// The candidates are measured against the episode the moment is in.
+			expect(candidatesAsked.length).toBeGreaterThan(0);
+			expect(candidatesAsked.map((a) => a.episode)).toEqual(candidatesAsked.map(() => 2));
+			// The video playing is one: the picker names all it holds.
+			expect(dialog()!.textContent).toContain(
+				m.play_link_dialog_body_range({ range: '1–2', title: TITLE })
+			);
+			row()!.click();
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_warning_episodes({ range: '1–2', count: '1' })
+					),
+				'the warning naming the video playing'
+			);
+			// The step's line waits for the backend's answer on the pick; a
+			// pick of one episode is picked up at the time alone.
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint_single({ time: formatTime(60) })
+					),
+				'the step naming the time in 2'
+			);
+		});
+
+		it("names the pick's video of several the switch opens, at the time in it", async () => {
+			// The card stands 60 s into 2, in its file of 1 and 2. The pick
+			// keeps 2 inside its own file of 1 and 2, from 1440 s: the switch
+			// opens that file, 25 minutes in.
+			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(1500);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint_range({ range: '1–2', time: formatTime(1500) })
+					),
+				'the step naming the video the switch opens'
+			);
+			button(m.play_link_switch_now(), dialog()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// What the step named is what the switch plays: the file of 1 and
+			// 2, at 1500 s.
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('1');
+			expect(params.get('place')).toBe('2');
+			await land();
+			expect(recoveryResume.consume(RIGHT, 1, { covers: 2, split: 1440 })).toBe(1500);
+		});
+
+		it('warns of a pick that lists fewer than the video playing holds, before the later episode too', async () => {
+			// The same file, 60 s in: the place is 1, which the pick lists,
+			// but the video playing holds 2 as well.
+			answerWith({ episode: null });
+			const oneEpisode = { ...show(RIGHT), episode_count: 1, subtype: 'TV' };
+			server.use(
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), oneEpisode])
+				),
+				http.get(`${API_BASE}/api/kitsu/anime/${RIGHT}`, () =>
+					HttpResponse.json<KitsuAnimeRef>(oneEpisode)
+				)
+			);
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(60).dispatchEvent(new Event('timeupdate'));
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_warning_episodes({ range: '1–2', count: '1' })
+					),
+				'the warning naming the video playing'
+			);
+		});
+
+		/** Opens the picker from the ⋯ menu. */
+		async function openFromMenu() {
+			await until(() => slipText().includes(guessNote()), 'the slip');
+			await moreMenu();
+			await until(() => button(m.play_link_menu_item()) !== null, 'the menu entry');
+			button(m.play_link_menu_item())!.click();
+			await until(() => dialog()?.open === true, 'the picker');
+		}
+
+		for (const [entry, open] of [
+			['the ⋯ menu', openFromMenu],
+			['the slip', openPicker]
+		] as const) {
+			it(`takes the place once as the picker opens from ${entry}, from the video, and keeps it`, async () => {
+				// The video stands 60 s into 2 of a file holding 1 and 2, but the
+				// player has not heard a time update since it began: the place is
+				// read from the video as the picker opens.
+				answerWith({ episode: null });
+				await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+				await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+				const video = videoAt(1500);
+				await open();
+				await until(
+					() =>
+						(dialog()?.textContent ?? '').includes(
+							m.play_link_dialog_body_range({ range: '1–2', title: TITLE })
+						),
+					'the picker naming the video playing as one'
+				);
+				// A time update while the picker is open, back before 2 begins,
+				// moves nothing the picker or its switch says.
+				Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 1400 });
+				video.dispatchEvent(new Event('timeupdate'));
+				const row = () =>
+					Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+						(b.textContent ?? '').includes(RIGHT_TITLE)
+					);
+				await until(() => row() !== undefined, 'the pick among the candidates');
+				row()!.click();
+				await until(
+					() =>
+						(dialog()?.textContent ?? '').includes(
+							m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
+						),
+					'the step from the place the picker opened at'
+				);
+				button(m.play_link_switch_now(), dialog()!)!.click();
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
+				await land();
+				expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+				// The step's preview asked from the place the picker opened at,
+				// and nothing asked again from the moment once it closed.
+				expect(asked.length).toBeGreaterThan(0);
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
+			});
+		}
+
+		const MOVES = {
+			// Auto-play's step, its answer in after the picker opened.
+			'a step on to the next file': {
+				opens: { episode: '2', time: 60, at: 60 },
+				moves: { episode: '3' },
+				plays: { episode: '3' }
+			},
+			// Back under the picker, to a file that holds the episode it opened
+			// at too, but stands in its own.
+			'a move back to a file that holds the episode it opened at': {
+				opens: { episode: '2', time: 60, at: 60 },
+				moves: { episode: '1', covers: '2', split: '1440' },
+				plays: { range: '1–2' }
+			},
+			// A play of the same episode again (a Reload, or the player's own
+			// recovery) that says, as the one before did not, that its file
+			// holds 2 too, from 1440 s. It carries the point it was asked
+			// from, as a recovery does, and stands there: in 2.
+			'a play of the same episode again that says its file holds the next one too': {
+				opens: { episode: '1', time: 1500, at: 1500 },
+				moves: { episode: '1', covers: '2', split: '1440' },
+				plays: { range: '1–2' },
+				carries: 1500
+			}
+		} as const;
+		for (const [move, entry] of Object.entries(MOVES)) {
+			const { opens, moves, plays } = entry;
+			const carries = 'carries' in entry ? entry.carries : null;
+			it(`keeps the place it opened at through ${move} under it, while the player names the file on screen`, async () => {
+				answerWith({ episode: null });
+				await openPlayer({ guess: '1', row: CARD, episode: opens.episode });
+				await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+				videoAt(opens.at).dispatchEvent(new Event('timeupdate'));
+				await openPicker();
+				const body = m.play_link_dialog_body({ episode: opens.episode, title: TITLE });
+				await until(
+					() => (dialog()?.textContent ?? '').includes(body),
+					`the picker naming ${opens.episode}`
+				);
+				if (carries !== null) recoveryResume.capture(GUESS, Number(opens.episode), carries);
+				setUrl(`/play/${GUESS}`, {
+					session: 'session-2',
+					kind: 'mp4',
+					guess: '1',
+					row: CARD,
+					...moves
+				});
+				const bar = () => target.querySelector('.np-ep')?.textContent?.trim();
+				// The player names the video on screen, as one where it holds
+				// several episodes.
+				const playing =
+					'range' in plays
+						? m.play_now_playing_episodes_label({ range: plays.range })
+						: m.play_now_playing_episode_label({ episode: plays.episode });
+				await until(() => bar() === playing, `the bar naming ${playing}`);
+				expect(dialog()?.open).toBe(true);
+				expect(dialog()!.textContent).toContain(body);
+				const row = () =>
+					Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+						(b.textContent ?? '').includes(RIGHT_TITLE)
+					);
+				await until(() => row() !== undefined, 'the pick among the candidates');
+				row()!.click();
+				const hint = m.play_link_switch_hint({
+					episode: opens.episode,
+					time: formatTime(opens.time)
+				});
+				await until(
+					() => (dialog()?.textContent ?? '').includes(hint),
+					'the step from the place the picker opened at'
+				);
+				// The switch picks up where the step says.
+				button(m.play_link_switch_now(), dialog()!)!.click();
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe(
+					opens.episode
+				);
+				await land();
+				expect(recoveryResume.consume(RIGHT, Number(opens.episode))).toBe(opens.time);
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => Number(opens.episode)));
+			});
+		}
+
+		for (const [entry, open] of [
+			['the ⋯ menu', openFromMenu],
+			['the slip', openPicker]
+		] as const) {
+			it(`opened from ${entry} while the stream is on its way to its resume point, asks from that point`, async () => {
+				// Episode 1 was left 60 s into 2, in a file holding 1 and 2.
+				// The stream is still on its way there: its resume hold is on,
+				// and the video reads zero.
+				savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
+				answerWith({ episode: null });
+				await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+				await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+				await open();
+				await until(
+					() =>
+						(dialog()?.textContent ?? '').includes(
+							m.play_link_dialog_body_range({ range: '1–2', title: TITLE })
+						),
+					'the picker naming the video playing as one'
+				);
+				await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
+				expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
+				await land();
+				expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+			});
+		}
+
+		it('switched to from the slip while the stream is on its way to its resume point, picks up at that point', async () => {
+			savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
+			answerWith({ episode: null });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE);
+			await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+			expect(target.querySelector('.player-resuming')).not.toBeNull();
+			button(m.play_link_switch_now(), slip()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
+			await land();
+			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+		});
+
+		it('holds the episode on screen through the switch while the stream reaches its resume point, and plays it on when the switch fails', async () => {
+			savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
+			answerWith({ episode: null });
+			// The stream gets a length here, which asks for its skip times.
+			server.use(
+				http.get(`${API_BASE}/api/aniskip/:id/:episode`, () =>
+					HttpResponse.json<SkipInterval[]>([])
+				)
+			);
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+			// The element as a browser plays it: a play is reported, and the
+			// seek moves the playhead.
+			const v = target.querySelector<HTMLVideoElement>('.player-video-slot video')!;
+			let paused = true;
+			let at = 0;
+			Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+			Object.defineProperty(v, 'duration', { configurable: true, get: () => 2880 });
+			Object.defineProperty(v, 'currentTime', {
+				configurable: true,
+				get: () => at,
+				set: (t: number) => (at = t)
+			});
+			const pause = vi.fn(() => {
+				paused = true;
+			});
+			const play = vi.fn(async () => {
+				paused = false;
+				v.dispatchEvent(new Event('play'));
+			});
+			v.pause = pause;
+			v.play = play;
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE);
+			await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+			button(m.play_link_switch_now(), slip()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// While the pick's stream is asked for, the stream on screen
+			// reaches its point, and its resume hold starts it there.
+			v.dispatchEvent(new Event('loadedmetadata'));
+			v.dispatchEvent(new Event('seeked'));
+			await until(() => play.mock.calls.length > 0, 'the resume hold starting it');
+			expect(paused).toBe(true);
+			pickPlay()!.dispatch('error', JSON.stringify({ kind: 'timeout' }));
+			await until(
+				() => toastWith(m.play_link_switch_failed({ title: RIGHT_TITLE })) !== undefined,
+				'the failure'
+			);
+			// The episode goes on where it was on its way to.
+			await until(() => !paused, 'playback again');
+			expect(at).toBe(1500);
+		});
+
+		/** Switches to the pick across its file of 1 and 2, the play of
+		 *  the pick answered and its navigation stubbed by `nav`. The play
+		 *  asked, and the watches marked. */
+		async function switchIntoTheFile(nav: (href: string) => void | Promise<void>) {
+			const marks: string[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+					marks.push(((await request.json()) as { episode: string }).episode);
+					return new HttpResponse(null, { status: 204 });
+				})
+			);
+			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
+			await openPlayer();
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			vi.mocked(goto).mockImplementationOnce(async (href) => {
+				// The route mounts a new page for the pick.
+				if (app) unmount(app);
+				app = null;
+				await nav(String(href));
+			});
+			pickPlay()!.dispatch(
+				'done',
+				JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+			);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to navigate');
+			return { params, marks };
+		}
+		const quiet = async () => {
+			for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+		};
+
+		it("asks the pick's file with the backend writing no history, and records it once the pick's player opened", async () => {
+			let land: (() => void) | null = null;
+			const { params, marks } = await switchIntoTheFile(
+				(href) =>
+					new Promise<void>((r) => {
+						land = () => {
+							openPlayerAt(href);
+							r();
+						};
+					})
+			);
+			expect(params.get('record_later')).toBe('1');
+			expect(params.get('place')).toBe('2');
+			await quiet();
+			expect(marks).toEqual([]);
+			land!();
+			await until(() => marks.length > 0, 'the watch recorded');
+			await quiet();
+			// Once, under the file's episode the play asked for and landed on.
+			expect(marks).toEqual(['1']);
+		});
+
+		for (const [what, at] of [
+			['a later navigation overtook the switch', () => landAt('/elsewhere')],
+			['the player route failed and its error page shows', (href: string) => landOnErrorAt(href)],
+			["the pick's play page threw as it rendered", (href: string) => landAt(href)]
+		] as const) {
+			it(`records nothing, and leaves nothing for a later page, when ${what}`, async () => {
+				const { marks } = await switchIntoTheFile(at);
+				await quiet();
+				expect(marks).toEqual([]);
+				expect(recoveryResume.consume(RIGHT, 1, { covers: 2, split: 1440 })).toBeNull();
+			});
+		}
+
+		it("carries the card's point into the pick's file that holds the card's episode", async () => {
+			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
+			await openPlayer();
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('1');
+			expect(params.get('place')).toBe('2');
+			const url = await land();
+			expect(url.searchParams.get('episode')).toBe('1');
+			// 74 s into 2, in the file that holds it from 1440 s.
+			expect(recoveryResume.consume(RIGHT, 1, { covers: 2, split: 1440 })).toBe(1514);
+		});
+	});
+
 	it("keeps the card's episode for a pick the viewer is not further along in", async () => {
 		backend.rows = [
 			...backend.rows,
@@ -862,6 +1608,42 @@ describe('switching to the pick', () => {
 		button(m.play_link_switch_now(), slip()!)!.click();
 		const href = await answerSwitch();
 		expect(new URL(href, 'http://x').pathname).toBe(`/play/${RIGHT}`);
+		expect(recoveryResume.consume(RIGHT, 2)).toBe(30);
+	});
+
+	it('from the slip after the episode was handed to another player, picks up where it was let go of', async () => {
+		server.use(
+			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		// An mp4 stream 30 s in: handed off, it is let go of, and the
+		// element, unloaded, reads zero.
+		const v = target.querySelector<HTMLVideoElement>('.player-video-slot video')!;
+		let at = 30;
+		Object.defineProperty(v, 'currentTime', {
+			configurable: true,
+			get: () => at,
+			set: (t: number) => (at = t)
+		});
+		v.load = vi.fn(() => {
+			at = 0;
+		});
+		v.pause = vi.fn();
+		v.play = vi.fn(async () => {});
+		await moreMenu();
+		const item = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
+			);
+		await until(() => item() !== undefined, 'the external player menu item');
+		item()!.click();
+		await until(() => at === 0, 'the stream let go of');
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE);
+		await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+		button(m.play_link_switch_now(), slip()!)!.click();
+		await answerSwitch();
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(30);
 	});
 
@@ -1063,7 +1845,7 @@ describe('switching to the pick', () => {
 		expect(slip()!.querySelector('button:not(.hide)')).toBeNull();
 		// The pick's player, and it alone, resumes from the point carried.
 		const handed = consumed.mock.calls
-			.map((args, i) => [args, consumed.mock.results[i].value] as const)
+			.map(([show, episode], i) => [[show, episode], consumed.mock.results[i].value] as const)
 			.filter(([, at]) => at !== null);
 		expect(handed).toEqual([[[RIGHT, 2], 74]]);
 		consumed.mockRestore();
@@ -1201,6 +1983,30 @@ describe('switching to the pick', () => {
 			await openPicker();
 			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
 		}
+
+		it("asks the step's preview in no audio before them, and in Dub once they are in", async () => {
+			// The step names the episode "Switch to it now" picks the pick up
+			// at, which the backend answers for the audio the pick plays in.
+			const previews = () =>
+				fetches.sent
+					.filter((f) => f.path === '/api/history/switch-episode')
+					.map((f) => String(f.body.mode));
+			await openPlayer();
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			await fetches.settled('the step to settle', { except: (f) => f.path === '/api/settings' });
+			expect(previews()).toEqual([]);
+			answer();
+			await until(() => previews().length > 0, "the step's preview");
+			expect(previews()).toEqual(['dub']);
+		});
 
 		it('waits for them, claiming no audio for the pick, and switches in Dub', async () => {
 			await switchNow();
@@ -1391,6 +2197,51 @@ describe('switching to the pick', () => {
 		await until(() => backend.linkCalls.length === 1, 'the link');
 		// The link's answer has reached the page, and what it set off has
 		// run: a switch would have started there.
+		await pageSettled();
+		expect(backend.rows.find((r) => r.id === CARD)?.kitsu_id).toBe(RIGHT);
+		expect(pickPlay()).toBeUndefined();
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('switches to nothing when the pick is saved after the player moved to a session that keeps a pick of its own', async () => {
+		// Another line the user named the pick for: its session keeps that
+		// pick, with its own way to switch to it.
+		const OTHER = 'listing:steel-ball-run-1';
+		backend.rows = [
+			...backend.rows,
+			{ ep_no: '1', id: OTHER, title: TITLE, kitsu_id: RIGHT, named: true }
+		];
+		let release: () => void = () => {};
+		const saved = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		// Held, then answered by the fake backend's own route.
+		server.use(
+			http.post(`${API_BASE}/api/history/link`, async () => {
+				await saved;
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the pick among the candidates');
+		row()!.click();
+		await until(() => !button(m.play_link_switch_now(), dialog()!)?.disabled, 'Switch');
+		button(m.play_link_switch_now(), dialog()!)!.click();
+		// The player moves to the other line's session while the pick is
+		// being saved.
+		setUrl(`/play/${GUESS}`, { session: 'session-2', kind: 'mp4', episode: '1', row: OTHER });
+		await until(
+			() => slipText().includes(m.play_link_linked_note({ title: RIGHT_TITLE })),
+			"the other session's kept pick"
+		);
+		release();
+		await until(() => backend.linkCalls.length === 1, 'the link');
 		await pageSettled();
 		expect(backend.rows.find((r) => r.id === CARD)?.kitsu_id).toBe(RIGHT);
 		expect(pickPlay()).toBeUndefined();

@@ -5,7 +5,7 @@ import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { keptOnArrival, KeptPicks } from './kept-pick';
 
 const ref = (id: string) => ({ id, canonical_title: `Show ${id}` }) as KitsuAnimeRef;
-const LINE: HistoryEntry = { id: 'hianime:jojo-2000-5182', title: 'JoJo', ep_no: '2' };
+const LINE: HistoryEntry = { id: 'listing:jojo-2000-5182', title: 'JoJo', ep_no: '2' };
 
 // Whether the line keeps a pick is the backend's verdict
 // (commands/link_verdict.rs), found with the arrival's offer

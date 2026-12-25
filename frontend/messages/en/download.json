@@ -1,6 +1,7 @@
 {
 	"eyebrow_key": "Download",
 	"eyebrow_value_this": "episode {episode}",
+	"eyebrow_value_this_range": "episodes {range}",
 	"eyebrow_value_all": [
 		{
 			"declarations": ["input count"],
@@ -24,7 +25,11 @@
 	"range_announced_suffix": " · {count} announced",
 	"range_max_prefix": "max {max}",
 	"range_unknown_suffix": " · episode count unknown",
+	"range_checking": "Checking…",
+	"range_unchecked": "Couldn't check right now",
 	"hint_this": "Downloads episode {episode} only.",
+	"hint_single": "Downloads the video.",
+	"hint_this_range": "Downloads episodes {range} only.",
 	"hint_all_total": [
 		{
 			"declarations": ["input count"],
@@ -172,10 +177,27 @@
 	"error_ffmpeg_missing_body_darwin": "ani-gui uses ffmpeg to save downloads as MP4, but it isn't installed on this system. Install it via Homebrew with `brew install ffmpeg`, or download a build manually.",
 	"error_ffmpeg_missing_action_label": "Download ffmpeg",
 	"status_already_here": "That episode is already in this folder. Keeping the existing file.",
+	"status_already_here_single": "This video is already in this folder. Keeping the existing file.",
 	"status_abandoned_claim": "An interrupted download left an empty file at {path}. Delete it and try again.",
 	"status_claim_pending": "Another download is publishing {path} and has not finished. Try again shortly.",
 	"status_repackage_retry": "yt-dlp could not repackage the stream. Retrying with ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp failed. Retrying with ffmpeg.",
+	"status_still_looking": "Still looking for the episode…",
+	"status_still_looking_single": "Still looking…",
+	"status_included": "Episode {episode} is included in episode {first}, already downloaded.",
+	"status_missing_from": "Episode {episode} isn't available on its own. It may be inside episode {first}'s file, which was already in the folder.",
+	"status_unavailable": "Episode {episode} isn't available for this download, so it was skipped.",
+	"status_unavailable_single": "This video isn't available to download.",
+	"status_skipped": [
+		{
+			"declarations": ["input count", "input episodes"],
+			"selectors": ["count"],
+			"match": {
+				"count=1": "Skipped episode {episodes}, which isn't available for this download.",
+				"count=*": "Skipped episodes {episodes}, which aren't available for this download."
+			}
+		}
+	],
 	"range_error_not_a_number": "Enter both episode numbers.",
 	"range_error_below_one": "Episode numbers start at 1.",
 	"range_error_start_over_max": "The first episode can't be past {max}, the last one available.",

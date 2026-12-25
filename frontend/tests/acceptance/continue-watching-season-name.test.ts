@@ -207,7 +207,7 @@ async function play(title: string): Promise<{ recorded: string | null; guess: bo
 
 describe('a Continue card bound to a later season by a play', () => {
 	it("is linked when Kitsu titles the entry as the provider does (Gintama Season 2 → Gintama')", async () => {
-		mountWithPlayedMapping('hianime:gintama-season-2-1153', 'Gintama Season 2', GINTAMA_2);
+		mountWithPlayedMapping('listing:gintama-season-2-1153', 'Gintama Season 2', GINTAMA_2);
 
 		expect(await play(GINTAMA_2.canonical_title)).toEqual({ recorded: '5971', guess: false });
 	});
@@ -215,7 +215,7 @@ describe('a Continue card bound to a later season by a play', () => {
 	it('stays a guess when the entry is another season (Stone Ocean Part 2 → Part 1)', async () => {
 		const title = "JoJo's Bizarre Adventure Part 6: Stone Ocean Part 2";
 		mountWithPlayedMapping(
-			'hianime:jojos-bizarre-adventure-stone-ocean-part-2-1464',
+			'listing:jojos-bizarre-adventure-stone-ocean-part-2-1464',
 			title,
 			STONE_OCEAN_1
 		);
@@ -226,7 +226,7 @@ describe('a Continue card bound to a later season by a play', () => {
 	it('stays a guess for Slime Season 2, which no Kitsu title names as the provider does', async () => {
 		const title = 'That Time I Got Reincarnated as a Slime Season 2';
 		mountWithPlayedMapping(
-			'hianime:that-time-i-got-reincarnated-as-a-slime-season-2-1',
+			'listing:that-time-i-got-reincarnated-as-a-slime-season-2-1',
 			title,
 			SLIME_2
 		);
@@ -242,7 +242,7 @@ describe('a Continue card bound to a later season by a play', () => {
 describe('a Continue card whose title runs a word of the entry together', () => {
 	it('is linked when the words name the entry (ReZERO … Season 4 → Re:ZERO Season 4)', async () => {
 		mountWithPlayedMapping(
-			'hianime:rezero-starting-life-in-another-world-season-4-4587',
+			'listing:rezero-starting-life-in-another-world-season-4-4587',
 			'ReZERO Starting Life in Another World Season 4',
 			REZERO_4
 		);
@@ -252,7 +252,7 @@ describe('a Continue card whose title runs a word of the entry together', () => 
 
 	it('stays a guess when the words name another season (Season 3 → Season 4)', async () => {
 		mountWithPlayedMapping(
-			'hianime:rezero-starting-life-in-another-world-season-3-1',
+			'listing:rezero-starting-life-in-another-world-season-3-1',
 			'ReZERO Starting Life in Another World Season 3',
 			REZERO_4
 		);
@@ -270,7 +270,7 @@ describe('a remembered title match to a later season', () => {
 		server.use(
 			...homeHandlers(
 				{
-					history: [{ ep_no: '3', id: 'hianime:gintama-season-2-1153', title: 'Gintama Season 2' }]
+					history: [{ ep_no: '3', id: 'listing:gintama-season-2-1153', title: 'Gintama Season 2' }]
 				},
 				[
 					http.get(`${API_BASE}/api/title-match`, () =>

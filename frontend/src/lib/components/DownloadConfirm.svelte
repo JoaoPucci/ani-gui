@@ -10,15 +10,24 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
 	import { startPress } from '$lib/download/start-press';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
-	import { defaultRangeOnEnter } from '$lib/download/default-range';
+	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
+	import { allOffReason, namesNothingYet } from '$lib/download/count-wait';
 	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
 	import { folderFill } from '$lib/download/folder-fill';
-	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
+	import { rangeSeed, seedLook } from '$lib/download/range-seed';
+	import {
+		inputsInvalid,
+		rangeError as rangeErrorFor,
+		waitsOnCount
+	} from '$lib/download/range-error';
+	import { startedDownload } from '$lib/download/build-args';
+	import { audioLabel } from '$lib/download/audio-label';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { settleOnThrow } from '$lib/settle-on-throw';
@@ -27,12 +36,13 @@
 	interface Props {
 		open: boolean;
 		args: DownloadArgs | null;
+		/** The show is one video: a failed download names no episode. */
+		single?: boolean;
 		defaultDir: string;
-		/** Overrides args.episode_count for the "All" + Range upper
-		 *  bound when Kitsu has indexed fewer episodes than the show
-		 *  announces (e.g. currently-airing seasons: episode_count=19
-		 *  but only 5 aired). Detail page passes its
-		 *  knownAvailableEpisodes; otherwise null. */
+		/** The last episode the page offers ($lib/download/download-top),
+		 *  which overrides args.episode_count for "All" and Range's upper
+		 *  bound: a season on air has fewer out than it announces. Null when
+		 *  nothing counts the show. */
 		availableEpisodes?: number | null;
 		/** Whether to offer the "This episode" segment. The /play page
 		 *  passes true (the playing episode is the obvious default);
@@ -41,6 +51,55 @@
 		 *  case. When false it opens on All, or on Range while no
 		 *  count is known. */
 		showThisEpisode?: boolean;
+		/** On the player: "This episode" downloads the video playing, whose
+		 *  episodes these are when it holds more than one ("1–2",
+		 *  $lib/play/playing-unit). */
+		thisRange?: string | null;
+		/** The audio that video plays in. The other one for an episode that
+		 *  fell back to the subtitles, while All and Range stay in the
+		 *  audio of `args`: the dialog and the downloads panel then name
+		 *  it. */
+		thisAudio?: 'sub' | 'dub' | null;
+		/** The captions choice remembered for the show in an audio
+		 *  (`storedCaption` in `$lib/play/caption-choice.ts`), which a
+		 *  download in the other audio than that of `args` names in place
+		 *  of theirs. */
+		captionIn?: (audio: 'sub' | 'dub') => string | undefined;
+		/** The episodes the dialog may offer are being checked: the page's
+		 *  first check of the show, on the player, which offers its download
+		 *  before that is in, or the check of an audio its late Settings
+		 *  turned it to.
+		 *  All and Range then name no count, Range's inputs hold nothing
+		 *  and take nothing, and Start download waits, as while Range's
+		 *  own opening range is out; the count that check brings could
+		 *  take back one named before it. Once it is in, Range asks afresh,
+		 *  unless the dialog opened on Range by itself and the count it
+		 *  brings turns it to All. A range the viewer typed is theirs: it
+		 *  stays in the inputs, which go on taking it, only Start download
+		 *  waits, and the count the check brings is what can refuse it. */
+		countPending?: boolean;
+		/** Something that may bring the show's count is still out: the check
+		 *  of its episodes, a source still being read behind that check's
+		 *  answer, or, while nothing counts the show, Kitsu's list.
+		 *  While no count is known the dialog says it is checking, rather
+		 *  than that there is none, and All waits for it. A range past the
+		 *  last episode known, or past the fallback cap, waits for it too.
+		 *  Everything else goes on as it is. */
+		countAwaited?: boolean;
+		/** What would count the show could not be read
+		 *  ($lib/download/count-wait `countUnread`): the check of its
+		 *  episodes failed, gave no verdict, or was out for longer than the
+		 *  page waits ($lib/download/check-wait), or Kitsu's list was not
+		 *  read. With no count known, All then says it could not be checked,
+		 *  rather than that it is off for the show. */
+		countUnchecked?: boolean;
+		/** Set once the sources are all in and none has the show in the
+		 *  audio of `args`: what the dialog says of it
+		 *  ($lib/download/none-here). All and Range then start nothing,
+		 *  whatever total the show announces: All is off, and Range's inputs
+		 *  hold nothing and take nothing, but for a range the viewer typed,
+		 *  which stays. "This episode" goes on as it is. */
+		noneHere?: string | null;
 		/** What a press of Start download waits for, null when nothing is
 		 *  out ($lib/download/start-wait). `counted` says the press goes by
 		 *  the listing. `args` and `availableEpisodes` are read once it is
@@ -54,9 +113,17 @@
 	let {
 		open = $bindable(),
 		args,
+		single = false,
 		defaultDir,
 		availableEpisodes = null,
 		showThisEpisode = true,
+		thisRange = null,
+		thisAudio = null,
+		captionIn,
+		countPending = false,
+		countAwaited = false,
+		countUnchecked = false,
+		noneHere = null,
 		waitToStart,
 		returnFocus,
 		onClose
@@ -65,22 +132,79 @@
 	// Effective max — what "All" actually targets and what Range
 	// inputs clamp to. Falls back to the announced count when we
 	// don't have a tighter bound.
-	const maxEpisode = $derived(availableEpisodes ?? args?.episode_count ?? null);
+	const maxEpisode = $derived(
+		noneHere === null ? (availableEpisodes ?? args?.episode_count ?? null) : null
+	);
+	// Range has nothing to offer: the episodes are being checked, or there
+	// are none.
+	const rangeHeld = $derived(countPending || noneHere !== null);
 	const announcedEpisode = $derived(args?.episode_count ?? null);
 	const hasGap = $derived(
 		availableEpisodes != null && announcedEpisode != null && availableEpisodes < announcedEpisode
 	);
-	// Range upper bound. When the episode count is unknown (Kitsu
-	// gap, ova, currently-airing without count), cap at 10 so a
-	// stray "200" in the To input can't kick off a runaway loop.
-	const RANGE_FALLBACK_CAP = 10;
-	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
-
+	// Why All is off, while no count is known ($lib/download/count-wait).
+	const ALL_OFF_WORDS = {
+		checking: m.download_range_checking,
+		unchecked: m.download_range_unchecked,
+		uncounted: m.download_disabled_all_tooltip
+	};
+	const allOffWhy = $derived(
+		noneHere ?? ALL_OFF_WORDS[allOffReason({ countPending, countAwaited, countUnchecked })]()
+	);
 	// The episode the dialog opened from.
 	const clickedEp = $derived.by(() => {
 		const episode = args ? Number.parseInt(args.episode, 10) : 1;
 		return Number.isFinite(episode) && episode > 0 ? episode : 1;
 	});
+	// Range upper bound. When the episode count is unknown (Kitsu
+	// gap, ova, currently-airing without count), cap at 10 so a
+	// stray "200" in the To input can't kick off a runaway loop. The
+	// episode the dialog opened from is never past it.
+	const rangeMax = $derived(maxEpisode ?? Math.max(RANGE_FALLBACK_CAP, clickedEp));
+
+	// Range's opening range, asked for as the dialog enters Range and
+	// written once it lands, or the whole listed range when it could not
+	// be asked, unless the viewer typed meanwhile or the dialog left Range
+	// ($lib/download/range-seed). While it is asked for the inputs hold
+	// nothing and Start download waits: a range shown then could be taken
+	// back by the answer.
+	const seed = rangeSeed({
+		// No answer is written while the episodes offered are being checked:
+		// Range asks once they are in, if there are any.
+		inRange: () => mode === 'range' && !rangeHeld,
+		apply: (range) => {
+			startEp = range.start;
+			endEp = range.end;
+		},
+		// The whole listed range, for an ask that could not be answered.
+		opening: knownRange,
+		// What each state draws ($lib/download/range-seed `seedLook`).
+		state: (s) => {
+			const look = seedLook(s);
+			rangeTyped = false;
+			rangeAsking = look.asking;
+			rangeUnchecked = look.unchecked;
+			if (look.clears) {
+				startEp = null;
+				endEp = null;
+			}
+		}
+	});
+
+	/** Range holds nothing, and asks for nothing. */
+	function letGo() {
+		seed.drop();
+		startEp = null;
+		endEp = null;
+	}
+	/** The dialog enters Range: it asks for the opening range, or holds
+	 *  nothing while the episodes offered are being checked. An
+	 *  answer asked for then would never be written; Range asks once they
+	 *  are in. */
+	function enterRange() {
+		if (rangeHeld) letGo();
+		else seed.ask(maxEpisode);
+	}
 
 	let dir = $state('');
 	// Start download was pressed, and waits (`waitToStart`).
@@ -93,40 +217,42 @@
 	// "this" defaults to args.episode (the episode the user clicked
 	// from); "range" surfaces From/To inputs; "all" expands 1..episode_count.
 	let mode = $state<EpisodeMode>('this');
-	let startEp = $state(1);
-	let endEp = $state(1);
-	// What the viewer pressed ($lib/download/episode-choice), and whether
-	// the range in the inputs is one they typed.
+	// Null while empty: an input the viewer cleared (as Svelte binds an
+	// empty number input), or the opening range still being asked for.
+	// Read as numbers, null is 0, as it always was here.
+	let startEp = $state<number | null>(1);
+	let endEp = $state<number | null>(1);
+	// Whether Range's opening range is out, and whether the last one could
+	// not be asked and the whole listed range was written instead.
+	let rangeAsking = $state(false);
+	let rangeUnchecked = $state(false);
+	// Whether the range in the inputs is one the viewer typed.
+	let rangeTyped = $state(false);
+	// What the viewer pressed ($lib/download/episode-choice).
 	const choice = episodeChoice();
-	let rangeTyped = false;
 	function press(pressed: EpisodeMode) {
 		if (!choice.press(pressed, maxEpisode)) return;
-		// Entering Range from another mode: seed with a useful default so
-		// the user doesn't land on clicked-ep..clicked-ep (e.g. 13..13 on
-		// the last episode of a 13-episode show). Pressed again while
-		// already in Range, the inputs keep what they hold.
-		if (pressed === 'range' && mode !== 'range') fillRange();
-		// Another choice gives up a range typed before it.
-		if (pressed !== 'range') rangeTyped = false;
+		// Entering Range from another mode asks for the range it opens on.
+		// Pressed again while already in it, the inputs keep what they hold.
+		if (pressed === 'range' && mode !== 'range') enterRange();
 		mode = pressed;
 	}
-	function fillRange() {
-		const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-		startEp = r.start;
-		endEp = r.end;
-		rangeTyped = false;
+	function onRangeTyped() {
+		seed.typed();
+		rangeTyped = seed.typedHeld();
 	}
 
 	// The folder the dialog holds ($lib/download/folder-fill), on its own:
-	// the page can hand the default after the dialog opened, and that
-	// moves no choice of episodes.
+	// the pages read the default once and may hand it after the dialog
+	// opened, and that moves neither the choice of episodes nor Range's
+	// question.
 	const fillFolder = folderFill();
 	$effect(() => {
 		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
 		dir = untrack(() => fillFolder(isOpen, handed, dir));
 	});
 	// What it opens on, made again when a count comes or goes.
-	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode }));
+	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode, single }));
 	$effect(() => {
 		if (open) {
 			// IMPORTANT: never *read* a piece of $state inside this
@@ -135,34 +261,53 @@
 			// immediately retrigger this effect and snap state back to
 			// the modal-open defaults (i.e. the picker locks on This).
 			// Compute every initial value into a local before writing. The
-			// audio and quality of `args` are not among them: settings that
-			// land late change those, and that alone moves no choice made
+			// audio and quality of `args` are not among them: the Settings
+			// landing late change those, and that alone moves no choice made
 			// here.
 			const openedFrom = clickedEp;
 			const desiredMode = openingMode;
-			// Nor does a count take the viewer out of a Range they pressed or
-			// typed in.
-			if (choice.keepsRange(rangeTyped)) return;
+			// A count, the Settings landing late or the check they send take
+			// the viewer out of no Range they pressed or typed in. One the
+			// dialog opened on by itself, for want of a count, is All's once
+			// a count is known.
+			if (choice.keepsRange(seed.typedHeld())) return;
 			startEp = openedFrom;
 			endEp = openedFrom;
 			mode = desiredMode;
 			// Starting directly in Range (detail page, count unknown):
-			// seed with 1..rangeMax so the user lands on a useful
-			// default rather than clicked-ep..clicked-ep.
-			if (desiredMode === 'range') untrack(fillRange);
+			// seed with the backend's opening range (the whole listed range
+			// when it cannot be asked) so the user lands on a useful default
+			// rather than clicked-ep..clicked-ep.
+			if (desiredMode === 'range') untrack(enterRange);
 		} else {
+			// Closed: an opening range still out answers to nothing.
+			seed.drop();
 			choice.closed();
-			rangeTyped = false;
 			untrack(startNow.drop);
 		}
 	});
-	// A range left as the dialog filled it goes by the count there is now.
+	// Out of Range, an opening range still out answers to nothing: it is
+	// written only in Range, and every way back into Range asks afresh.
 	$effect(() => {
-		void maxEpisode;
-		untrack(() => {
-			if (open && mode === 'range' && !rangeTyped) fillRange();
-		});
+		if (mode !== 'range') seed.drop();
 	});
+	// The episodes offered being checked (`countPending`): Range
+	// lets go of what it holds, and asks afresh once they are in. It asks
+	// afresh for a count that moves with no check out too. A range the
+	// viewer typed is left as it is ($lib/download/pending-range).
+	const onPending = followPending(false, {
+		ask: () => seed.ask(maxEpisode),
+		letGo
+	});
+	$effect(() => {
+		const [held, count] = [rangeHeld, maxEpisode];
+		untrack(() => onPending(held, open && mode === 'range' && !seed.typedHeld(), count));
+	});
+	onDestroy(() => seed.drop());
+
+	// The audio downloaded, named where it is not the one chosen.
+	const downloadAudio = $derived((mode === 'this' ? thisAudio : null) ?? args?.mode ?? 'sub');
+	const otherAudio = $derived(args !== null && downloadAudio !== args.mode);
 
 	// The modal hands focus back to what opened it as it goes; what was
 	// drawn anew meanwhile left it on nothing.
@@ -176,36 +321,51 @@
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';
 		if (mode === 'all') {
-			const last = maxEpisode ?? Math.floor(endEp);
-			return `1-${Math.max(1, last)}`;
+			return `1-${Math.max(1, maxEpisode ?? 1)}`;
 		}
 		// range — clamp end to the rangeMax so the unknown-count case
 		// can't ask the provider for episodes 1-200.
-		const s = Math.max(1, Math.floor(startEp));
-		const eRaw = Math.floor(endEp);
+		const s = Math.max(1, Math.floor(Number(startEp)));
+		const eRaw = Math.floor(Number(endEp));
 		const e = Math.max(s, Math.min(rangeMax, eRaw));
 		return s === e ? String(s) : `${s}-${e}`;
 	});
 	const rangeCount = $derived.by(() => {
 		if (mode === 'this') return 1;
 		if (mode === 'all') return Math.max(1, maxEpisode ?? 1);
-		return Math.max(1, Math.floor(endEp) - Math.floor(startEp) + 1);
+		return Math.max(1, Math.floor(Number(endEp)) - Math.floor(Number(startEp)) + 1);
 	});
 
 	// Range validation lives in $lib/download/range-error: null when
-	// valid, the inline error row's message when not.
-	const rangeError = $derived(rangeErrorFor({ mode, startEp, endEp, rangeMax, maxEpisode }));
-	const startInvalid = $derived(
-		mode === 'range' &&
-			(!Number.isFinite(startEp) || Math.floor(startEp) < 1 || Math.floor(startEp) > rangeMax)
+	// valid, the inline error row's message when not. A range still being
+	// asked for is neither: it is not shown yet, nor is anything else the
+	// dialog would name before it is known ($lib/download/count-wait).
+	const asking = $derived(
+		namesNothingYet({ mode, countPending, countAwaited, rangeAsking, maxEpisode })
 	);
-	const endInvalid = $derived(
-		mode === 'range' &&
-			(!Number.isFinite(endEp) ||
-				Math.floor(endEp) < 1 ||
-				Math.floor(endEp) > rangeMax ||
-				Math.floor(endEp) < Math.floor(startEp))
-	);
+	// Range with an input empty names no range: neither the eyebrow nor
+	// the hint counts one, and the error row says what is missing.
+	const rangeWhole = $derived(startEp !== null && endEp !== null);
+	const rangeInput = $derived({ mode, startEp, endEp, rangeMax, maxEpisode });
+	// A range past the last episode known, or the fallback cap, while the
+	// count is still awaited: the count can make it right, so the dialog
+	// says it is checking and Start download waits, rather than name an
+	// end of the show it can take back.
+	const pastCap = $derived(countAwaited && !asking && waitsOnCount(rangeInput));
+	const waiting = $derived(asking || pastCap);
+	const rangeError = $derived(waiting || noneHere !== null ? null : rangeErrorFor(rangeInput));
+	// What no source has: the episodes past this one, or, for a show of
+	// one video on its own page, the video itself. The player is playing
+	// it, whatever the listing says of the audio.
+	const noneOfIt = $derived(noneHere !== null && single && !showThisEpisode);
+	const startsNothing = $derived(noneHere !== null && (mode !== 'this' || noneOfIt));
+	// All chosen for a count the show no longer has: there is no last
+	// episode to name, the hint points to Range, and nothing starts.
+	const allUncounted = $derived(mode === 'all' && !maxEpisode);
+	// Which inputs are marked wrong ($lib/download/range-error).
+	const invalid = $derived(inputsInvalid({ ...rangeInput, waiting, none: startsNothing }));
+	const startInvalid = $derived(invalid.start);
+	const endInvalid = $derived(invalid.end);
 
 	// The picker is the desktop shell's, over IPC: a call that fails is
 	// logged, and the folder is left as it was.
@@ -227,16 +387,33 @@
 			episode: episodeArg,
 			typed: rangeTyped,
 			maxEpisode,
-			refused: rangeError !== null
+			refused: rangeError !== null,
+			none: startsNothing
 		}),
 		wait: (counted) => waitToStart?.(counted) ?? null,
 		hold: (busy) => (starting = busy),
 		unchecked: (say) => (unchecked = say),
 		start: (episode) => {
-			if (!args) return;
+			// The wait can bring word that the show is not there in this
+			// audio: the dialog says so, and the press starts nothing and
+			// says nothing more (`none`). A check still out once the wait is
+			// over is not waited for again: the press goes by the count
+			// known ($lib/download/start-press).
+			if (!args || startsNothing) return;
 			// The episode is either "5" or "5-12" — the backend accepts
 			// both and loops a range sequentially.
-			startDownload({ ...args, episode, download_dir: dir, destDir: dir });
+			// Only This episode is in the other audio: `thisAudio`'s
+			// ($lib/download/build-args `startedDownload`).
+			startDownload(
+				startedDownload(args, {
+					episode,
+					dir,
+					audio: downloadAudio,
+					thisAudio,
+					captionIn,
+					single
+				})
+			);
 			open = false;
 			onClose();
 		}
@@ -249,7 +426,7 @@
 	}
 
 	function confirm() {
-		if (!args || !dir.trim()) return;
+		if (!args || !dir.trim() || waiting || startsNothing || allUncounted) return;
 		return settleOnThrow('download: Start download could not go on', startNow.press, startNow.drop);
 	}
 </script>
@@ -281,164 +458,196 @@
 				     and is the source of truth. -->
 				<p class="dl-eyebrow">
 					<span class="dl-eyebrow-key">{m.download_eyebrow_key()}</span>
-					<span class="dl-eyebrow-rule" aria-hidden="true"></span>
-					<span class="dl-eyebrow-value">
-						{mode === 'this'
-							? m.download_eyebrow_value_this({ episode: args.episode })
-							: mode === 'all'
-								? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
-								: m.download_eyebrow_value_range({
-										start: Math.floor(startEp),
-										end: Math.floor(endEp)
-									})}
-					</span>
+					<!-- A show of one video: "Download" alone, naming no episode. -->
+					{#if !single}
+						<span class="dl-eyebrow-rule" aria-hidden="true"></span>
+						<span class="dl-eyebrow-value">
+							{mode === 'this'
+								? thisRange
+									? m.download_eyebrow_value_this_range({ range: thisRange })
+									: m.download_eyebrow_value_this({ episode: args.episode })
+								: asking
+									? m.download_range_checking()
+									: mode === 'all'
+										? startsNothing
+											? m.download_mode_all()
+											: m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
+										: !rangeWhole
+											? m.download_mode_range()
+											: m.download_eyebrow_value_range({
+													start: Math.floor(Number(startEp)),
+													end: Math.floor(Number(endEp))
+												})}
+						</span>
+					{/if}
+					{#if otherAudio}
+						<span class="dl-eyebrow-audio">{audioLabel(downloadAudio)}</span>
+					{/if}
 				</p>
 				<h2 id="dl-confirm-title" class="dl-title">{args.title}</h2>
 			</header>
 
 			<!-- Held as it was pressed while Start download waits. -->
 			<div class="dl-body" inert={starting}>
-				<span class="dl-label">{m.download_label_episodes()}</span>
-				<!-- Order varies by surface: /play has a clear "current"
+				<!-- A show of one video has no episodes to choose: the dialog
+				     downloads the video ($lib/download/episode-choice). -->
+				{#if !single}
+					<span class="dl-label">{m.download_label_episodes()}</span>
+					<!-- Order varies by surface: /play has a clear "current"
 				     episode so This → Range → All keeps the obvious
 				     default first. The detail page has no current
 				     referent and the user is more likely to grab the
 				     whole season than to dial in a range, so put All
 				     ahead of Range there. -->
-				<div class="dl-mode" role="group" aria-label={m.download_label_episodes()}>
-					{#if showThisEpisode}
-						<button
-							type="button"
-							class="dl-mode-btn"
-							class:active={mode === 'this'}
-							aria-pressed={mode === 'this'}
-							onclick={() => press('this')}
-						>
-							{m.download_mode_this_episode()}
-							<span class="dl-mode-num">{args.episode}</span>
-						</button>
-						<button
-							type="button"
-							class="dl-mode-btn"
-							class:active={mode === 'range'}
-							aria-pressed={mode === 'range'}
-							onclick={() => press('range')}
-						>
-							{m.download_mode_range()}
-						</button>
-						<!-- aria-disabled keeps the button hoverable so the
-						     custom tooltip fires immediately on hover. The
-						     wrapper carries the tooltip; native title is
-						     dropped because Chromium delays it ~600ms. -->
-						<span class="dl-mode-tip-wrap">
+					<div class="dl-mode" role="group" aria-label={m.download_label_episodes()}>
+						{#if showThisEpisode}
 							<button
 								type="button"
 								class="dl-mode-btn"
-								class:active={mode === 'all'}
-								class:dl-mode-btn-disabled={!maxEpisode}
-								aria-pressed={mode === 'all'}
-								aria-disabled={!maxEpisode}
-								onclick={() => press('all')}
+								class:active={mode === 'this'}
+								aria-pressed={mode === 'this'}
+								onclick={() => press('this')}
 							>
-								{m.download_mode_all()}
-								{#if maxEpisode}
-									<span class="dl-mode-num">{maxEpisode}</span>
-								{/if}
+								{m.download_mode_this_episode()}
+								<span class="dl-mode-num">{args.episode}</span>
 							</button>
-							{#if !maxEpisode}
-								<span class="dl-tip" role="tooltip">
-									{m.download_disabled_all_tooltip()}
-								</span>
-							{/if}
-						</span>
-					{:else}
-						<!-- aria-disabled keeps the button hoverable so the
-						     custom tooltip fires immediately on hover. The
-						     wrapper carries the tooltip; native title is
-						     dropped because Chromium delays it ~600ms. -->
-						<span class="dl-mode-tip-wrap">
 							<button
 								type="button"
 								class="dl-mode-btn"
-								class:active={mode === 'all'}
-								class:dl-mode-btn-disabled={!maxEpisode}
-								aria-pressed={mode === 'all'}
-								aria-disabled={!maxEpisode}
-								onclick={() => press('all')}
+								class:active={mode === 'range'}
+								aria-pressed={mode === 'range'}
+								onclick={() => press('range')}
 							>
-								{m.download_mode_all()}
-								{#if maxEpisode}
-									<span class="dl-mode-num">{maxEpisode}</span>
-								{/if}
+								{m.download_mode_range()}
 							</button>
-							{#if !maxEpisode}
-								<span class="dl-tip" role="tooltip">
-									{m.download_disabled_all_tooltip()}
-								</span>
-							{/if}
-						</span>
-						<button
-							type="button"
-							class="dl-mode-btn"
-							class:active={mode === 'range'}
-							aria-pressed={mode === 'range'}
-							onclick={() => press('range')}
-						>
-							{m.download_mode_range()}
-						</button>
-					{/if}
-				</div>
-
-				{#if mode === 'range'}
-					<div class="dl-row dl-row-eps">
-						<input
-							id="dl-start-ep"
-							class="dl-input dl-input-num"
-							class:dl-input-error={startInvalid}
-							type="number"
-							min="1"
-							max={rangeMax}
-							bind:value={startEp}
-							oninput={() => (rangeTyped = true)}
-							aria-label={m.download_range_from_aria_label()}
-							aria-invalid={startInvalid}
-						/>
-						<span class="dl-range-sep" aria-hidden="true">{m.download_range_separator()}</span>
-						<input
-							class="dl-input dl-input-num"
-							class:dl-input-error={endInvalid}
-							type="number"
-							min={Math.floor(startEp)}
-							max={rangeMax}
-							bind:value={endEp}
-							oninput={() => (rangeTyped = true)}
-							aria-label={m.download_range_to_aria_label()}
-							aria-invalid={endInvalid}
-						/>
-						{#if maxEpisode}
-							<span class="dl-range-total">
-								{m.download_range_of({ total: maxEpisode })}
-								{#if hasGap && announcedEpisode != null}
-									<span class="dl-range-faint"
-										>{m.download_range_announced_suffix({ count: announcedEpisode })}</span
-									>
+							<!-- aria-disabled keeps the button hoverable so the
+						     custom tooltip fires immediately on hover. The
+						     wrapper carries the tooltip; native title is
+						     dropped because Chromium delays it ~600ms. -->
+							<span class="dl-mode-tip-wrap">
+								<button
+									type="button"
+									class="dl-mode-btn"
+									class:active={mode === 'all'}
+									class:dl-mode-btn-disabled={!maxEpisode}
+									aria-pressed={mode === 'all'}
+									aria-disabled={!maxEpisode}
+									onclick={() => press('all')}
+								>
+									{m.download_mode_all()}
+									{#if maxEpisode && !countPending}
+										<span class="dl-mode-num">{maxEpisode}</span>
+									{/if}
+								</button>
+								{#if !maxEpisode}
+									<span class="dl-tip" role="tooltip">{allOffWhy}</span>
 								{/if}
 							</span>
 						{:else}
-							<span class="dl-range-total">
-								{m.download_range_max_prefix({ max: rangeMax })}
-								<span class="dl-range-faint">{m.download_range_unknown_suffix()}</span>
+							<!-- aria-disabled keeps the button hoverable so the
+						     custom tooltip fires immediately on hover. The
+						     wrapper carries the tooltip; native title is
+						     dropped because Chromium delays it ~600ms. -->
+							<span class="dl-mode-tip-wrap">
+								<button
+									type="button"
+									class="dl-mode-btn"
+									class:active={mode === 'all'}
+									class:dl-mode-btn-disabled={!maxEpisode}
+									aria-pressed={mode === 'all'}
+									aria-disabled={!maxEpisode}
+									onclick={() => press('all')}
+								>
+									{m.download_mode_all()}
+									{#if maxEpisode && !countPending}
+										<span class="dl-mode-num">{maxEpisode}</span>
+									{/if}
+								</button>
+								{#if !maxEpisode}
+									<span class="dl-tip" role="tooltip">{allOffWhy}</span>
+								{/if}
 							</span>
+							<button
+								type="button"
+								class="dl-mode-btn"
+								class:active={mode === 'range'}
+								aria-pressed={mode === 'range'}
+								onclick={() => press('range')}
+							>
+								{m.download_mode_range()}
+							</button>
 						{/if}
 					</div>
-					{#if rangeError}
-						<p class="dl-error" role="alert" aria-live="polite">{rangeError}</p>
+
+					{#if mode === 'range'}
+						<div class="dl-row dl-row-eps" aria-busy={asking ? 'true' : undefined}>
+							<input
+								id="dl-start-ep"
+								class="dl-input dl-input-num"
+								class:dl-input-error={startInvalid}
+								type="number"
+								min="1"
+								max={rangeMax}
+								bind:value={startEp}
+								disabled={rangeHeld && !rangeTyped}
+								oninput={onRangeTyped}
+								aria-label={m.download_range_from_aria_label()}
+								aria-invalid={startInvalid}
+							/>
+							<span class="dl-range-sep" aria-hidden="true">{m.download_range_separator()}</span>
+							<input
+								class="dl-input dl-input-num"
+								class:dl-input-error={endInvalid}
+								type="number"
+								min={Math.floor(Number(startEp))}
+								max={rangeMax}
+								bind:value={endEp}
+								disabled={rangeHeld && !rangeTyped}
+								oninput={onRangeTyped}
+								aria-label={m.download_range_to_aria_label()}
+								aria-invalid={endInvalid}
+							/>
+							{#if rangeHeld}
+								<!-- No count while the episodes offered are checked, nor for none. -->
+							{:else if maxEpisode}
+								<span class="dl-range-total">
+									{m.download_range_of({ total: maxEpisode })}
+									{#if hasGap && announcedEpisode != null}
+										<span class="dl-range-faint"
+											>{m.download_range_announced_suffix({ count: announcedEpisode })}</span
+										>
+									{/if}
+								</span>
+							{:else if countAwaited}
+								<span class="dl-range-total">{m.download_range_checking()}</span>
+							{:else}
+								<span class="dl-range-total">
+									{m.download_range_max_prefix({ max: rangeMax })}
+									<span class="dl-range-faint">{m.download_range_unknown_suffix()}</span>
+								</span>
+							{/if}
+						</div>
+						{#if rangeError}
+							<p class="dl-error" role="alert" aria-live="polite">{rangeError}</p>
+						{/if}
 					{/if}
 				{/if}
 
 				<p class="dl-hint">
-					{#if mode === 'this'}
-						{m.download_hint_this({ episode: args.episode })}
+					{#if single}
+						{#if noneOfIt}
+							<span role="status">{noneHere}</span>
+						{:else}
+							{m.download_hint_single()}
+						{/if}
+					{:else if mode === 'this'}
+						{thisRange
+							? m.download_hint_this_range({ range: thisRange })
+							: m.download_hint_this({ episode: args.episode })}
+					{:else if waiting}
+						<span role="status">{m.download_range_checking()}</span>
+					{:else if noneHere !== null}
+						<span role="status">{noneHere}</span>
 					{:else if mode === 'all'}
 						{#if maxEpisode}
 							{hasGap
@@ -452,6 +661,11 @@
 						{:else}
 							{m.download_hint_all_unknown()}
 						{/if}
+					{:else if !rangeWhole}
+						<!-- The error row says what is missing. -->
+					{:else if rangeUnchecked}
+						<span role="status">{m.download_range_unchecked()}</span>
+						· {m.download_hint_range({ count: rangeCount })}
 					{:else}
 						{m.download_hint_range({ count: rangeCount })}
 					{/if}
@@ -503,9 +717,9 @@
 					type="button"
 					class="dl-btn dl-btn-accent"
 					onclick={confirm}
-					disabled={!dir.trim() || rangeError !== null}
+					disabled={waiting || startsNothing || allUncounted || !dir.trim() || rangeError !== null}
 					aria-disabled={starting ? 'true' : undefined}
-					aria-busy={starting ? 'true' : undefined}
+					aria-busy={starting || waiting ? 'true' : undefined}
 				>
 					{starting ? m.download_button_confirming() : m.download_button_confirm()}
 				</button>
@@ -568,6 +782,9 @@
 	}
 	.dl-eyebrow-key {
 		color: var(--brand);
+	}
+	.dl-eyebrow-audio {
+		color: var(--bone-100);
 	}
 	.dl-eyebrow-rule {
 		display: inline-block;

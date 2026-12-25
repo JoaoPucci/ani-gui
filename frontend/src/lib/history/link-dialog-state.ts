@@ -89,20 +89,38 @@ function single(show: KitsuAnimeRef | null): boolean {
 
 /** The picker's first line: the title the history saved and the
  *  episode the picker names for the card's line. On the player
- *  (`playing`) that is the episode playing, and none for a single-video
- *  work, as the player names none; Home's card and the show page name
- *  an episode whatever the work. `current` is the show the card shows now,
- *  null while it is not known. */
+ *  (`playing`) that is the video playing: its episode, or the episodes
+ *  it holds (`range`), and none for a single-video work, as the player
+ *  names none; Home's card and the show page name an episode whatever
+ *  the work, or
+ *  the episodes of the video it starts (`range`,
+ *  $lib/history/link-unit), and none when `episode` is empty, as it
+ *  is while the backend cannot say where the card's line goes (or, on
+ *  the show page, where its Play goes).
+ *  `current` is the show the card shows now, null while it is not
+ *  known. */
 export function listBody(o: {
 	playing: boolean;
 	episode: string;
 	savedTitle: string;
 	current: KitsuAnimeRef | null;
+	/** The episodes of the video named, when it holds more than one: on
+	 *  the player the video playing ($lib/play/playing-unit), elsewhere
+	 *  the video the card's episode starts ($lib/history/link-unit). */
+	range?: string | null;
 }): string {
 	const title = o.savedTitle;
-	if (!o.playing) return m.detail_link_dialog_body({ episode: o.episode, title });
-	return single(o.current)
-		? m.play_link_dialog_body_single({ title })
+	if (!o.playing) {
+		if (o.range) return m.detail_link_dialog_body_range({ range: o.range, title });
+		// No episode to name (the backend could not say where the card's
+		// line, or the show page's Play, goes): words that need none.
+		return o.episode === ''
+			? m.detail_link_dialog_body_no_episode({ title })
+			: m.detail_link_dialog_body({ episode: o.episode, title });
+	}
+	if (single(o.current)) return m.play_link_dialog_body_single({ title });
+	return o.range
+		? m.play_link_dialog_body_range({ range: o.range, title })
 		: m.play_link_dialog_body({ episode: o.episode, title });
 }
 
@@ -116,9 +134,17 @@ export function switchHint(o: {
 	time: string;
 	to: KitsuAnimeRef;
 	own?: { episode: string } | null | 'pending';
+	/** The episodes of the video the switch opens, when it holds
+	 *  several: named in place of the episode, `time` being in it. */
+	range?: string | null;
 }): string {
 	if (o.own === 'pending') return '';
-	if (o.own) return m.play_link_switch_hint_own({ episode: o.own.episode });
+	const range = o.range ?? null;
+	if (o.own)
+		return range === null
+			? m.play_link_switch_hint_own({ episode: o.own.episode })
+			: m.play_link_switch_hint_own_range({ range });
+	if (range !== null) return m.play_link_switch_hint_range({ range, time: o.time });
 	return single(o.to)
 		? m.play_link_switch_hint_single({ time: o.time })
 		: m.play_link_switch_hint({ episode: o.episode, time: o.time });

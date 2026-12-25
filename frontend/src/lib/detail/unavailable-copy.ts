@@ -8,13 +8,12 @@
  * the cache only (see $lib/play/other-audio), never from a probe.
  */
 
-import { availabilityBatch } from '$lib/api';
+import { availabilityOtherAudio } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import type { OtherAudio } from '$lib/play/error-copy';
-import { lookupOtherAudioShow } from '$lib/play/other-audio';
+import { lookupOtherAudioShow, type OtherAudioRead } from '$lib/play/other-audio';
+import { endedByAny } from '$lib/within';
 import { beginVisit } from '$lib/navigation/visit';
-
-type Batch = typeof availabilityBatch;
 
 /** The notice for a title unavailable in `mode`, given what the cache
  *  says about the other audio. Only `true` names the other audio. */
@@ -46,13 +45,17 @@ export function asksOtherAudio(state: {
 export function watchOtherAudio(
 	q: { kitsuId: string | null | undefined; mode: string },
 	onAnswer: (answer: OtherAudio) => void,
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): () => void {
 	// Cancelling ends the lookup's visit: its request is cancelled too,
-	// and an answer it still gives is dropped.
+	// as its own bound cancels it, and an answer it still gives is dropped.
 	const reads = beginVisit();
 	void reads
-		.keep(lookupOtherAudioShow(q, (ids, mode) => batch(ids, mode, { signal: reads.signal })))
+		.keep(
+			lookupOtherAudioShow(q, (ask, opts) =>
+				read(ask, { signal: endedByAny(reads.signal, opts?.signal) })
+			)
+		)
 		.then(onAnswer);
 	return reads.end;
 }

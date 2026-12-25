@@ -7,11 +7,14 @@
  * sequencing is unit-testable (AGENTS.md §2).
  *
  * Sequencing contract (pinned by start-resume.test.ts):
- *   guard busy/title → busy on → settings → episode resolution
- *   (an exact probed cap as-is; otherwise ONE interactive lookup;
- *   the last watched episode again when it was left part-way, stopped
- *   at the aired count, the schedule asked once the settings are in)
- *   → cap write-back → play resolution (the backend asked to write no
+ *   guard busy/title → busy on → settings → count resolution (an exact
+ *   probed cap as-is; otherwise ONE interactive lookup, which past the
+ *   check bound gives the click up as a held card's check again is; the
+ *   schedule asked once the settings are in) → the backend's steps asked where
+ *   Continue goes, with that count raised past a gap and through the
+ *   episodes held back, then stopped at the aired count (`clickCap`) —
+ *   the last watched episode again when it was left part-way → cap
+ *   write-back → play resolution (the backend asked to write no
  *   history, `recordLater`) → navigate → once the navigation landed on
  *   the player of that session (`landed`), watched + tracker fan-out
  *   (fire-and-forget). A play
@@ -30,19 +33,27 @@
  *   (gaveUp), and settings that answer later do not revive it.
  */
 
+import {
+	airingAsked,
+	boundedClickCount,
+	clickCap,
+	clickMode,
+	letGo,
+	ownAudioOf,
+	playArgs
+} from './resume-asks';
+import { askPlaceOf } from '$lib/play/opened-inside';
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { resolveResumeCount } from './resume-episode';
-import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
+import type { ShowName } from '$lib/account/show-name';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
-import { resumeCap } from '$lib/detail/episode-caps';
-import { settledRow } from './settled-row';
-import { guessRow } from '$lib/play/play-origin';
-import { ownAudioOf } from './resume-asks';
+import { lastSettled } from './settled-row';
+import { copyAsked } from './copy-asked';
 import { openThenRecord } from '$lib/play/record-on-open';
 import { recordResumePlay } from './resume-record';
 import { settleOnThrow } from '$lib/settle-on-throw';
-import { airingAsked, settingsInTime } from './resume-waits';
+import { settingsInTime } from './resume-waits';
 import { newResumeRun, resumeSettleSteps, trackedResumeDeps } from './start-resume-settle';
 
 export interface ResumePlayArgs {
@@ -60,6 +71,9 @@ export interface ResumePlayArgs {
 	title: string;
 	episode: number;
 	mode: 'sub' | 'dub';
+	/** The episode whose place Continue resumes, later than `episode`,
+	 *  inside the file it expects `episode`'s play to serve. */
+	place?: number;
 	/** The backend is asked to write no history as the play resolves
 	 *  (`record_later`): its watch is recorded once the player opened. */
 	recordLater?: boolean;
@@ -88,6 +102,9 @@ export interface StartResumeDeps {
 		 *  the card's own row, which may not be the line. */
 		lineUnread?: boolean
 	) => void | Promise<void>;
+	/** Says the click could not be acted on: where Continue goes could
+	 *  not be asked. Omitted, nothing is said. */
+	onUnanswered?: () => void;
 	/** Says the click failed, worded without any lookup: for a step that
 	 *  threw outside the play's own failure, or a failure whose wording
 	 *  threw. `error` is the play's own failure when there was one, or
@@ -108,14 +125,25 @@ export interface StartResumeDeps {
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
+	/** The copy a question about the clicked show in the audio `mode`
+	 *  names: with the video sources on, the one it was last served in
+	 *  while the choice at that play stands; else the one chosen ($lib/versions/served-copy
+	 *  `askedCopy`). Omitted, none is named. */
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	/** Asks for the show's airing schedule; once it is in, a reader of
 	 *  the schedule as the card reads it — with the floor its episode
-	 *  pages proved. The click calls it once its count and row have
-	 *  settled, and decides against the aired count the card knows then
-	 *  ($lib/history/continue-airing.svelte). The reader answers null
-	 *  when nothing is known, which gates nothing. Omitted, nothing is. */
+	 *  pages proved. The click calls it once its settings are in, reads it once
+	 *  its count and row have settled, and asks its steps with the aired
+	 *  count the card knows then ($lib/history/continue-airing.svelte). The reader answers
+	 *  null when nothing is known, which gates nothing. Omitted, nothing
+	 *  is. */
 	airingFor?: (match: KitsuAnimeRef) => Promise<() => AiringStatus | null>;
 	getPlayableCount: (entryId: string) => number | null;
+	/** The cap Continue's steps are asked with, from the settled one:
+	 *  with the video sources on, on through the episodes that play past
+	 *  a gap and the ones held back, as the card draws it
+	 *  ($lib/history/continue-held). Omitted, the settled cap. */
+	stepsCap?: (kitsuId: string, cap: number | null) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —
 	 *  provenance decides, not the episode's position, because the
@@ -131,7 +159,13 @@ export interface StartResumeDeps {
 	 *  let an approximate answer be recorded as confirmed. */
 	fetchInteractiveCount: (
 		match: KitsuAnimeRef,
-		mode: 'sub' | 'dub'
+		mode: 'sub' | 'dub',
+		/** Whether what the lookup says may be kept for the card: only
+		 *  when it was asked in the card's own audio. */
+		keep: boolean,
+		/** Ends the lookup's request: the click gave it up past the check
+		 *  bound ($lib/availability/check-bound). */
+		signal?: AbortSignal
 	) => Promise<{ count: number | null; approximate: boolean }>;
 	/** getOrFire + playStream, reporting progress labels. */
 	resolvePlay: (
@@ -149,11 +183,14 @@ export interface StartResumeDeps {
 		line_kept?: boolean;
 	}>;
 	markWatched: (args: ResumePlayArgs) => Promise<void>;
+	/** Writes `episode` of the show to the trackers; `show` names it in
+	 *  the notice of a write whose connection dropped. */
 	syncTrackers: (
 		kitsuId: string,
 		episode: number,
 		seriesTotal: number | null,
-		seriesFinished: boolean
+		seriesFinished: boolean,
+		show: ShowName
 	) => Promise<void>;
 	navigateToSession: (
 		kitsuId: string,
@@ -161,9 +198,10 @@ export interface StartResumeDeps {
 		episode: number,
 		guess?: boolean,
 		row?: string,
+		/** Asked with subtitles in place of the show's audio. */
+		subbed?: boolean,
 		/** The show's Sub or Dub the click played in: its own, else the
-		 *  Settings default; only its own when the settings could not be
-		 *  read, and none when it has no audio of its own then. */
+		 *  Settings default once read. Omitted when neither is known. */
 		showAudio?: 'sub' | 'dub'
 	) => Promise<void>;
 	/** Whether the page is on the player of `kitsuId`, on the session
@@ -178,6 +216,19 @@ export interface StartResumeDeps {
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept. Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** Where Continue goes from where the viewer stands, as the backend
+	 *  answers it ($lib/availability/steps-ask `askSteps`). */
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** Keeps where the answer opens Continue's file, when it opens
+	 *  inside one that holds several episodes, from `last`, the episode
+	 *  the row names ($lib/play/opened-inside), and says the later
+	 *  episode whose place it opens: the play is asked with it. Any
+	 *  other answer names none. Omitted, nothing is kept. */
+	openInside?: (
+		kitsuId: string,
+		last: number | null,
+		steps: Steps
+	) => number | boolean | null | void;
 	/** Marks `episode` of `kitsuId` started, before the resolve.
 	 *  Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is
@@ -225,14 +276,25 @@ export function makeStartResume(deps: StartResumeDeps): (
 	 *  one it shows ($lib/history/card-lines.svelte.ts): the play is a guess of
 	 *  that line, from the shown row's progress. Home hands it while it may
 	 *  still be asking; `null` when it could not be read. */
-	cardRow?: string | null | Promise<string | null>
+	cardRow?: string | null | Promise<string | null>,
+	/** The audio the viewer took for this click: the subtitles, for an
+	 *  episode with no dub ($lib/play/no-dub). Omitted, the show's. */
+	modeAsked?: 'sub' | 'dub'
 ) => Promise<void> {
-	return (entry, match, seriesTotal, seriesFinished, cardRow) => {
+	return (entry, match, seriesTotal, seriesFinished, cardRow, modeAsked) => {
 		const run = newResumeRun();
+		const tracked = trackedResumeDeps(deps, run);
 		return settleOnThrow(
 			'continue: the resume could not be settled',
 			() =>
-				resume(trackedResumeDeps(deps, run), entry, match, seriesTotal, seriesFinished, cardRow),
+				resume(
+					tracked,
+					entry,
+					match,
+					{ total: seriesTotal, finished: seriesFinished },
+					cardRow,
+					modeAsked
+				),
 			...resumeSettleSteps(deps, run, match.canonical_title)
 		);
 	};
@@ -242,9 +304,9 @@ async function resume(
 	deps: StartResumeDeps,
 	entry: HistoryEntry,
 	match: KitsuAnimeRef,
-	seriesTotal: number | null,
-	seriesFinished: boolean,
-	cardRow: string | null | Promise<string | null> | undefined
+	series: { total: number | null; finished: boolean },
+	cardRow: string | null | Promise<string | null> | undefined,
+	modeAsked: 'sub' | 'dub' | undefined
 ): Promise<void> {
 	if (deps.isBusy()) return;
 	const title = match.canonical_title;
@@ -275,36 +337,35 @@ async function resume(
 		deps.gaveUp?.(title);
 		return;
 	}
-	const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
-	// What the player is told to keep for the session: the show's audio
-	// the click plays in, but for a Sub it fell back to because the
-	// settings could not be read, which is nobody's choice; the player
-	// reads the settings itself.
-	const showAudio = settings.read === false ? ownAudioOf(deps.modeFor, match.id) : mode;
+	const mode = clickMode(modeAsked, deps.modeFor, match.id, settings.mode);
+	// The show's audio as the card plays it: its own, else the Settings
+	// default.
+	const asShown = clickMode(undefined, deps.modeFor, match.id, settings.mode);
+	// What the player is told to keep for the session: that, but for a
+	// Sub the click fell back to because the settings could not be read,
+	// which is nobody's choice; the player reads the settings itself.
+	const showAudio = settings.read === false ? ownAudioOf(deps.modeFor, match.id) : asShown;
+	// What a click asked in another audio than the card's finds says
+	// nothing of the card: neither its lookup nor its count is kept.
+	const own = mode === asShown;
 	// Read once the cap and the row have settled: the click decides
-	// against the aired count the card knows then.
-	const airingIn = airingAsked(deps, match);
+	// against the aired count the card knows then. One that cannot be
+	// read is unknown, which gates nothing.
+	const airingIn = airingAsked(deps.airingFor, match);
 	const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-	const resolved = await resolveResumeCount(
-		deps.getPlayableCount(entry.id),
-		() => deps.fetchInteractiveCount(match, mode),
-		// Re-read rather than reuse the snapshot above: the
-		// background probe can publish a cap while the interactive
-		// lookup is in flight, and any cap beats falling back to
-		// Kitsu's optimistic count if the lookup fails.
-		() => ({
-			count: deps.getPlayableCount(entry.id),
-			approximate: deps.isPlayableCountApproximate?.(entry.id) ?? false
-		}),
-		deps.isPlayableCountApproximate?.(entry.id) ?? false
+	const counted = await boundedClickCount(deps, entry.id, (signal) =>
+		deps.fetchInteractiveCount(match, mode, own, signal)
 	);
-	const { count, approximate } = resolved;
+	// A lookup still out past the check bound was given up, as a held
+	// card's check again is: nothing goes by a count nobody gave.
+	if (!counted) return letGo(deps, stillHere);
+	const { count, approximate } = counted;
 	// The row as it reads now: the lookup that settled the cap pays
 	// for the listing that puts its numbering right, and the card
 	// read it before. A position kept under what it read as moves.
 	const card = Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null;
 	const guess = deps.isGuess?.(line) ?? false;
-	const now = await settledRow(
+	const last = await lastSettled(
 		deps,
 		entry.id,
 		card,
@@ -317,34 +378,33 @@ async function resume(
 		},
 		stillHere
 	);
-	if (now.former !== null && now.last !== null) {
-		deps.movePosition?.(match.id, now.former, now.last);
-	}
-	const last = now.last;
-	// The row as it reads now, against the cap the lookup settled,
-	// stopped at the aired count (`resumeCap`, the show page's rule).
+	// Where Continue goes from the row as it reads now, within the
+	// settled cap stopped at the aired count (`clickCap`), is the
+	// backend's: on to the next episode, the last one again at the
+	// cap, or back to it when it was left part-way.
 	const readAiring = await airingIn;
-	const next = pickNextEpisode(
-		last,
-		resumeCap(count, match.episode_count ?? null, readAiring?.() ?? null)
-	);
-	// The last watched episode was left part-way: going back to it,
-	// not on to the next, is what Continue means.
-	const episode = resumeOr(
-		last,
-		next,
-		last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
-	);
-	if (typeof count === 'number' && asFound(entry.id)) {
+	const answered = await deps
+		.steps([
+			{
+				cap: clickCap(deps.stepsCap, match, count, readAiring),
+				last_watched: last,
+				left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
+				kitsu_id: match.id,
+				mode,
+				...copyAsked(deps.versionOf, match.id, mode)
+			}
+		])
+		.catch(() => null);
+	if (own && typeof count === 'number' && asFound(entry.id)) {
 		deps.setPlayableCount(entry.id, count, approximate);
 	}
+	const episode = answered?.[0]?.resume.episode;
+	// The backend could not be asked: nothing is played, the card is
+	// free to be clicked again, which asks again, and the viewer is
+	// told so, unless they moved on meanwhile.
+	if (episode === undefined) return letGo(deps, stillHere);
 
-	const row = guessRow(guess, line);
-	const args: ResumePlayArgs = { match, title, episode, mode, guess };
-	if (row) args.row = row;
-	// No guess: the card's line, so a correction that lands before the
-	// play is recorded keeps its show.
-	else args.cardRow = line;
+	const args = playArgs({ match, title, episode, mode, guess }, line);
 	// The viewer moved on while the click was still settling what to
 	// play: no play has begun, so none is resolved, started or
 	// recorded.
@@ -352,6 +412,10 @@ async function resume(
 		deps.onBusy(null);
 		return;
 	}
+	// A place kept inside a file that holds several episodes opens
+	// that file where the episode begins: kept before the start mark,
+	// which keeps a place already there.
+	askPlaceOf(args, episode, answered?.[0], (steps) => deps.openInside?.(match.id, last, steps));
 	deps.markStarted?.(match.id, episode, line);
 	try {
 		const session = await deps.resolvePlay({ ...args, recordLater: true }, (label) =>
@@ -372,13 +436,18 @@ async function resume(
 		// fails, or that a later one overtook, leaves the history, and the
 		// trackers, as they were.
 		const opened = await openThenRecord(
-			() => deps.navigateToSession(match.id, session, played, guess, line, showAudio),
-			() => deps.landed(match.id, session.session_id),
 			() =>
-				recordResumePlay(deps, args, session, played, {
-					total: seriesTotal,
-					finished: seriesFinished
-				})
+				deps.navigateToSession(
+					match.id,
+					session,
+					played,
+					guess,
+					line,
+					modeAsked === 'sub',
+					showAudio
+				),
+			() => deps.landed(match.id, session.session_id),
+			() => recordResumePlay(deps, args, session, played, series)
 		);
 		if (!opened) {
 			deps.onProgress(null);

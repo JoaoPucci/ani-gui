@@ -8,6 +8,8 @@ import { m } from '$lib/paraglide/messages';
 import { LinkSession, type LinkNotice, type LinkSessionDeps } from './link-session.svelte';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { ruleDeps } from '../../test/link-rules-fake';
+import { listBody } from './link-dialog-state';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 	return {
@@ -32,7 +34,7 @@ function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 }
 
 const CARD: HistoryEntry = {
-	id: 'hianime:gintama-season-4-1381',
+	id: 'listing:gintama-season-4-1381',
 	title: 'Gintama Season 4',
 	ep_no: '3'
 };
@@ -95,6 +97,30 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('7');
 	});
 
+	it("names the video the card's episode starts, as the surface reads it for the show", async () => {
+		const asked: [string, number][] = [];
+		const unitLast = (kitsuId: string, episode: number) => {
+			asked.push([kitsuId, episode]);
+			return episode === 7 ? 8 : null;
+		};
+		const s = new LinkSession(fake({ unitLast }).deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start(7);
+		expect(s.unit).toEqual({ range: '7–8', last: 8 });
+		expect(asked.at(-1)).toEqual([GUESS, 7]);
+		// The episode a Continue click plays, when the surface names none.
+		await s.start();
+		expect(s.unit).toEqual({ range: null, last: null });
+		expect(asked.at(-1)).toEqual([GUESS, 4]);
+	});
+
+	it('names no video of several on a surface that reads none', async () => {
+		const s = new LinkSession(fake().deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start(7);
+		expect(s.unit).toEqual({ range: null, last: null });
+	});
+
 	it('is the episode a Continue click plays when the surface names none', async () => {
 		const s = new LinkSession(fake().deps);
 		await s.arrive(CARD.id, GUESS);
@@ -129,6 +155,262 @@ describe('the episode the picker names', () => {
 		await s.start();
 		await s.search('gintama');
 		expect(asked).toEqual([3, 3]);
+	});
+
+	it('is asked again as the picker opens, in the audio the surface plays then', async () => {
+		// The page's audio can change after its arrival (its settings read
+		// late, or the viewer's choice): the picker names where the row's
+		// Continue goes in the audio as it opens.
+		let mode = 'sub';
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map((a) => ({
+					resume: { episode: a.mode === 'dub' ? 11 : 9 },
+					download: { from: 1, to: 12 }
+				}))
+		);
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('9');
+		mode = 'dub';
+		await s.start();
+		await vi.waitFor(() => expect(s.episode).toBe('11'));
+		expect(steps.mock.calls.at(-1)![0]).toEqual([
+			{ cap: null, last_watched: 3, left_part_way: false, kitsu_id: GUESS, mode: 'dub' }
+		]);
+	});
+
+	it('opens only once the episode it names is answered, and asks nothing again for an unchanged ask', async () => {
+		let mode = 'sub';
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map((a) => ({
+				resume: { episode: a.mode === 'dub' ? 11 : 9 },
+				download: { from: 1, to: 12 }
+			}));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		// The same audio as the arrival's: nothing is asked again.
+		await s.start();
+		expect(s.episode).toBe('9');
+		expect(steps).toHaveBeenCalledTimes(1);
+		s.cancel();
+		// Another: the picker is not drawn naming no episode while the
+		// answer is out.
+		mode = 'dub';
+		const opening = s.start();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(s.open).toBe(false);
+		release();
+		await opening;
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('11');
+	});
+
+	it('waits for the answer asked again after a failed one before it opens', async () => {
+		let fail = true;
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (fail) throw new Error('sidecar gone');
+			await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps }).deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('');
+		fail = false;
+		const opening = s.start();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(s.open).toBe(false);
+		release();
+		await opening;
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('9');
+	});
+
+	it('leaves an opening still waiting to the one made after it', async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const f = fake({ steps, stepsAs: () => ({ mode }) });
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		mode = 'dub';
+		// The first opening names none and waits; the second names 7.
+		const first = s.start();
+		await s.start(7);
+		expect(s.episode).toBe('7');
+		const loads = candidates.mock.calls.length;
+		release();
+		await first;
+		expect(s.episode).toBe('7');
+		// Nor are its candidates read again.
+		expect(candidates.mock.calls.length).toBe(loads);
+	});
+
+	it('opens nothing for an offer a link took away while it waited', async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		mode = 'dub';
+		const opening = s.start();
+		// A link landing on this surface takes the offer away
+		// ($lib/history/link-answer).
+		s.offer = null;
+		release();
+		await opening;
+		expect(s.open).toBe(false);
+	});
+
+	it('opens nothing for an offer a later arrival replaced while it waited', async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+		});
+		const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }) }).deps);
+		await s.arrive(CARD.id, GUESS);
+		mode = 'dub';
+		const opening = s.start();
+		const arriving = s.arrive(null, '999');
+		release();
+		await opening;
+		await arriving;
+		expect(s.open).toBe(false);
+	});
+
+	describe('to the press that waits for it', () => {
+		// The surface shows its control busy from the press until `opened`.
+		type Start = (episode?: number | null, opened?: () => void) => Promise<void>;
+		/** A session on the guessed card's page, whose next opening waits
+		 *  until `release`. */
+		async function waiting(over: Partial<LinkSessionDeps> = {}) {
+			let release: () => void = () => {};
+			const held = new Promise<void>((r) => (release = r));
+			let mode = 'sub';
+			const steps = vi.fn(async (asks: StepsAsk[]): Promise<Steps[]> => {
+				if (asks.some((a) => a.mode === 'dub')) await held;
+				return asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 12 } }));
+			});
+			const s = new LinkSession(fake({ steps, stepsAs: () => ({ mode }), ...over }).deps);
+			await s.arrive(CARD.id, GUESS);
+			mode = 'dub';
+			const start: Start = s.start.bind(s);
+			return { s, start, release };
+		}
+
+		it('says it is open as it opens, its candidates still on their way', async () => {
+			const { s, start, release } = await waiting({ candidates: () => new Promise(() => {}) });
+			const opened = vi.fn(() => expect(s.open).toBe(true));
+			void start(undefined, opened);
+			await Promise.resolve();
+			expect(opened).not.toHaveBeenCalled();
+			release();
+			await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+			expect(s.candidates).toBeNull();
+		});
+
+		it('says so when the opening is given up, or there is nothing to open', async () => {
+			const { s, start, release } = await waiting();
+			const opened = vi.fn();
+			const opening = start(undefined, opened);
+			s.offer = null;
+			release();
+			await opening;
+			expect(s.open).toBe(false);
+			expect(opened).toHaveBeenCalledTimes(1);
+			await start(undefined, opened);
+			expect(opened).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	it("is the backend's answer for the row's Continue, asked with the guessed show and its count", async () => {
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 10 } }))
+		);
+		const s = new LinkSession(fake({ steps }).deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('9');
+		expect(steps.mock.calls[0][0]).toEqual([
+			{ cap: null, last_watched: 3, left_part_way: false, kitsu_id: GUESS }
+		]);
+	});
+
+	it("ends the question about the row's Continue with the session's reads", async () => {
+		const signals: (AbortSignal | undefined)[] = [];
+		const steps = vi.fn(
+			(_asks: StepsAsk[], opts?: { signal?: AbortSignal }) =>
+				new Promise<Steps[]>(() => signals.push(opts?.signal))
+		);
+		const s = new LinkSession(fake({ steps }).deps);
+		void s.arrive(CARD.id, GUESS);
+		await vi.waitFor(() => expect(signals).toHaveLength(1));
+		expect(signals[0]?.aborted).toBe(false);
+		s.endReads();
+		expect(signals[0]?.aborted).toBe(true);
+	});
+
+	it('names no episode when the backend cannot be asked, in words that need none, and reads no candidates', async () => {
+		const f = fake({ steps: () => Promise.reject(new Error('sidecar gone')) });
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('');
+		await s.start();
+		// The picker's words, as the show page draws them: no "at episode"
+		// left with nothing after it.
+		expect(
+			listBody({ playing: false, episode: s.episode, savedTitle: CARD.title, current: null })
+		).toBe(m.detail_link_dialog_body_no_episode({ title: CARD.title }));
+		expect(candidates).not.toHaveBeenCalled();
+		expect(s.failed).toBe(true);
+	});
+
+	it('names none when the surface could not name it, asking nothing and reading no candidates', async () => {
+		// The show page whose Play's question failed opens the picker with
+		// null: no episode, a list that says it could not load, and a
+		// typed search that fails too.
+		const f = fake();
+		const steps = vi.spyOn(f.deps, 'steps');
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		const askedOnArrival = steps.mock.calls.length;
+		await s.start(null);
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('');
+		expect(s.unit).toEqual({ range: null, last: null });
+		expect(steps.mock.calls.length).toBe(askedOnArrival);
+		expect(candidates).not.toHaveBeenCalled();
+		expect(s.candidates).toEqual([]);
+		expect(s.failed).toBe(true);
+		await s.search('gintama');
+		expect(s.failed).toBe(true);
+		expect(s.candidates).toEqual([]);
+		// Opened again with an episode named, it names that one.
+		await s.start(4);
+		expect(s.episode).toBe('4');
+		expect(s.failed).toBe(false);
 	});
 
 	it('is the one the backend measures the candidates against', async () => {
@@ -567,7 +849,7 @@ describe('LinkSession', () => {
 		// new arrival's offer nor takes the user away from it.
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		const link = f.deps.link;
@@ -596,7 +878,7 @@ describe('LinkSession', () => {
 	it('says a link that failed after a later arrival in a notice, not in the new picker', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		f.deps.link = async () => {

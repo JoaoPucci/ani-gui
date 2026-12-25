@@ -251,7 +251,7 @@ describe('play route — the player-error overlay offers Reload only where it ca
 		// The show page a guessed card leads to can say what history
 		// title it was matched from; the way back from a dead end is one
 		// of the links up to it.
-		const ROW = 'hianime:finished-show-7';
+		const ROW = 'listing:finished-show-7';
 		useHandlers({ availability: { available: false, episode_count: null } });
 		await failStream(1, DECODE, { guess: '1', row: ROW });
 		await bodyBecomes(m.detail_unavailable_message());
@@ -304,6 +304,40 @@ describe('play route — the player-error overlay offers Reload only where it ca
 		useHandlers({ availability: { available: true, episode_count: 12 }, aired: 5 });
 		await failStream(7, DECODE);
 		await bodyBecomes(m.detail_ep_unaired_tooltip());
+		expectDeadEnd();
+	});
+
+	it("a subtitled session keeps its Reload where only the show's dub is delisted", async () => {
+		// The play fell back to the subtitles for an episode with no dub
+		// (`audio=sub`); the dub is still the show's choice, and the
+		// provider no longer lists the show in it. That says nothing of
+		// the subtitles the episode on screen plays in.
+		const seen = useHandlers({
+			mode: 'dub',
+			availability: { available: false, episode_count: null },
+			reloadResolves: true
+		});
+		await failStream(1, DECODE, { audio: 'sub' });
+		await until(() => reloadButton() !== null, 'the Reload');
+		expect(body()).not.toBe(m.detail_unavailable_message());
+		// And the Reload goes through: the switch asks in the subtitles,
+		// which nothing refuses.
+		(reloadButton() as HTMLButtonElement).click();
+		await until(() => seen.resolves === 1, 'the Reload to resolve the episode again');
+	});
+
+	it("a subtitled session keeps its Reload where the episode is past the dub's count", async () => {
+		useHandlers({ mode: 'dub', availability: { available: true, episode_count: 8 } });
+		await failStream(10, DECODE, { audio: 'sub' });
+		await until(() => reloadButton() !== null, 'the Reload');
+	});
+
+	it('a subtitled session of a show delisted in sub is a dead end', async () => {
+		// The show's audio is the subtitles here, so the answer is about
+		// the audio on screen.
+		useHandlers({ mode: 'sub', availability: { available: false, episode_count: null } });
+		await failStream(1, DECODE, { audio: 'sub' });
+		await bodyBecomes(m.detail_unavailable_message());
 		expectDeadEnd();
 	});
 

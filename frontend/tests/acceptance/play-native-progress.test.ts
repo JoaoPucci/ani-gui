@@ -177,9 +177,10 @@ describe('play route — native progress through Paraglide', () => {
 		const es = FakeEventSource.instances.find((i) => i.url.includes('episode=5'))!;
 		expect(es).toBeTruthy();
 
-		es.dispatch('progress', wire<PlayProgress>({ kind: 'searching', provider: 'hianime' }));
+		es.dispatch('progress', wire<PlayProgress>({ kind: 'searching', provider: 'source-a' }));
 		await until(
-			() => (target.textContent ?? '').includes(m.play_progress_searching({ provider: 'hianime' })),
+			() =>
+				(target.textContent ?? '').includes(m.play_progress_searching({ provider: 'source-a' })),
 			'the localized searching caption'
 		);
 
@@ -187,6 +188,13 @@ describe('play route — native progress through Paraglide', () => {
 		await until(
 			() => (target.textContent ?? '').includes(m.play_progress_matched({ title: TITLE })),
 			'the localized matched caption'
+		);
+
+		// The video sources' watchdog line names no site.
+		es.dispatch('progress', wire<PlayProgress>({ kind: 'still_working' }));
+		await until(
+			() => (target.textContent ?? '').includes(m.play_progress_still_working()),
+			'the localized still-working caption'
 		);
 
 		es.dispatch(

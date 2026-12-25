@@ -1,8 +1,10 @@
 // The busy notice of a held tracker write, on the toast stack: its words,
 // naming the tracker by its display name, its live countdown and what a
-// screen reader hears of it; and the report of a progress write that
-// could not be saved. Split from `busy-save.ts`, which re-exports it, so
-// each file stays inside the CRAP gate's per-file bar.
+// screen reader hears of it; the notice of a progress write whose
+// connection dropped, while it is tried again and once it could not be
+// saved; and the report of a progress write that could not be saved.
+// Split from `busy-save.ts`, which re-exports it, so each file stays
+// inside the CRAP gate's per-file bar.
 
 import type { Provider } from './types';
 import { startCountdown } from './busy-countdown';
@@ -70,6 +72,25 @@ export function noticeBusy(
 		show: (left) => toastStore.update(id, busyText(provider, left, refusedBy), { silent: left > 0 })
 	});
 	return id;
+}
+
+/** The notice shown, pinned, while a write whose connection dropped is
+ *  tried again, saying `text`, and announcing `spoken`. Returns its id. */
+export function noticeRetrying(text: string, spoken: string = text): string {
+	return toastStore.push({ kind: 'warning', message: text, announcement: spoken, duration: null });
+}
+
+/** Say `text`, that a write could not be saved, in notice `id` where it
+ *  stands — the notice that said it was being tried again — or, when
+ *  that notice is no longer up, in a new one. It stays until the user
+ *  closes it, or a newer save that covers it lands
+ *  (`unsaved-notices.ts`). Returns the id of the notice that says it. */
+export function noticeUnsaved(id: string | null, text: string, spoken: string = text): string {
+	if (id !== null && toastStore.has(id)) {
+		toastStore.update(id, text, { kind: 'error', announcement: spoken });
+		return id;
+	}
+	return toastStore.push({ kind: 'error', message: text, announcement: spoken, duration: null });
 }
 
 /** The error toast for a progress write that could not be saved. */

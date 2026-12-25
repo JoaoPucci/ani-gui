@@ -318,10 +318,10 @@ describe('describePlayFailure — a host whose name did not resolve', () => {
 		// did not resolve: the user's DNS or VPN refusing it. The copy
 		// names the host — the one failure whose advice needs it — on
 		// every play surface alike.
-		const e = { kind: 'dns_failed', key: 'error.network.dns_failed', host: 'hianime.invalid' };
+		const e = { kind: 'dns_failed', key: 'error.network.dns_failed', host: 'listing.invalid' };
 		const msg = describePlayFailure(e, { otherAudio: null });
 		expect(msg).toBe(describeError(e));
-		expect(msg).toContain('hianime.invalid');
+		expect(msg).toContain('listing.invalid');
 		expect(msg).toMatch(/DNS/);
 		expect(msg).toMatch(/VPN/);
 		expect(msg).not.toBe(m.play_play_failure_network());
@@ -331,8 +331,8 @@ describe('describePlayFailure — a host whose name did not resolve', () => {
 
 	it('has the message in every locale, naming the host, without a semicolon', () => {
 		for (const locale of ['en', 'pt-BR', 'es-419', 'ru'] as const) {
-			const text = m.backend_error_network_dns_failed({ host: 'hianime.invalid' }, { locale });
-			expect(text).toContain('hianime.invalid');
+			const text = m.backend_error_network_dns_failed({ host: 'listing.invalid' }, { locale });
+			expect(text).toContain('listing.invalid');
 			expect(text).not.toContain(';');
 			expect(text).not.toContain('—');
 		}
@@ -351,7 +351,7 @@ describe('describePlayFailure — a stream server that did not serve', () => {
 			kind: 'stream_server_failed',
 			key: 'error.play.stream_server_failed',
 			stage: 'embed',
-			host: 'zokoanime.video'
+			host: 'video-host.example'
 		};
 		const msg = describePlayFailure(e, { otherAudio: null });
 		expect(msg).toBe(describeError(e));
@@ -361,7 +361,7 @@ describe('describePlayFailure — a stream server that did not serve', () => {
 		expect(msg).not.toBe(m.play_play_failure_generic());
 		expect(msg).not.toBe(describeError({ kind: 'network' }));
 		expect(msg).not.toBe(describeError({ kind: 'parse_failed' }));
-		expect(msg).not.toContain('zokoanime.video');
+		expect(msg).not.toContain('video-host.example');
 		expect(msg).not.toContain('embed');
 		// Every play surface, and the override point, read it the same.
 		expect(describeExternalLaunchFailure(e, null)).toBe(msg);
@@ -565,6 +565,38 @@ describe('describePlayFailure — an episode missing from this audio', () => {
 				expect(plain, `${locale} is translated`).not.toBe(
 					m.play_play_failure_episode_unavailable({}, { locale: 'en' })
 				);
+			}
+		}
+	});
+});
+
+describe('describePlayFailure — an episode that cannot be played right now', () => {
+	it('says the episode cannot be played now, not that it is missing', () => {
+		// Nothing served it, and a source that might have did not
+		// answer or could not be asked: the episode may well be there.
+		const e = { kind: 'not_playable_now', key: 'error.play.not_playable_now' };
+		const msg = describePlayFailure(e, { otherAudio: true });
+		expect(msg).toBe(describeError(e));
+		expect(msg).toBe(m.backend_error_play_not_playable_now());
+		expect(msg).not.toBe(m.play_play_failure_episode_unavailable());
+		expect(msg).not.toBe(m.play_play_failure_episode_unavailable_try_other_audio());
+		expect(msg).not.toBe(m.play_play_failure_generic());
+	});
+});
+
+describe('describePlayFailure — an episode with no dub', () => {
+	it("says the key's own sentence, whatever the other audio", () => {
+		// Every file served as the dub was the original audio: the
+		// episode is there, in subtitles, and has no dub. Neither the
+		// missing-episode copy nor a retry fits.
+		for (const sub_served of [true, false]) {
+			const e = { kind: 'no_dub', key: 'error.play.no_dub', sub_served };
+			for (const otherAudio of [true, false, null]) {
+				const msg = describePlayFailure(e, { otherAudio });
+				expect(msg).toBe(describeError(e));
+				expect(msg).not.toBe(m.play_play_failure_generic());
+				expect(msg).not.toBe(m.play_play_failure_episode_unavailable());
+				expect(msg).not.toBe(m.play_play_failure_episode_unavailable_try_other_audio());
 			}
 		}
 	});

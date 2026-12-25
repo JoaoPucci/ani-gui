@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry } from '$lib/api';
-import { STRIP_WARM_MAX, createWarmWatch, stripWarmIds, warmContinueStrip } from './strip-warm';
+import fc from 'fast-check';
+import {
+	STRIP_WARM_MAX,
+	createWarmWatch,
+	stripWarmIds,
+	seedTitleMatched,
+	titleMatchedIds,
+	warmContinueStrip
+} from './strip-warm';
 import type { WarmInFlight, WarmOutcome } from './strip-warm';
 
 function row(id: string, kitsu?: string): HistoryEntry {
@@ -18,6 +26,116 @@ describe('stripWarmIds', () => {
 		const ids = stripWarmIds(history);
 		expect(ids).toHaveLength(STRIP_WARM_MAX);
 		expect(ids[0]).toBe('1');
+	});
+});
+
+describe('titleMatchedIds', () => {
+	const none = new Set<string>();
+
+	it('takes the show each row matched by title, in the strip order, once each', () => {
+		const history = [row('a'), row('b', '12'), row('c'), row('d'), row('e', '')];
+		const matches = {
+			a: { id: '31' },
+			b: { id: '12' },
+			c: { id: '33' },
+			d: { id: '31' },
+			e: { id: '35' }
+		};
+		expect(titleMatchedIds(history, matches, none)).toEqual(['31', '33', '35']);
+	});
+
+	it('leaves out a row that matched nothing, or whose match has not landed', () => {
+		const history = [row('a'), row('b'), row('c')];
+		expect(titleMatchedIds(history, { a: null, c: { id: '33' } }, none)).toEqual(['33']);
+	});
+
+	it('leaves out a show a warm already carried', () => {
+		const history = [row('a', '12'), row('b'), row('c')];
+		const matches = { a: { id: '12' }, b: { id: '12' }, c: { id: '33' } };
+		expect(titleMatchedIds(history, matches, new Set(['12']))).toEqual(['33']);
+	});
+
+	it('takes no more than a page of ids', () => {
+		const history = Array.from({ length: STRIP_WARM_MAX + 5 }, (_, i) => row(`r${i}`));
+		const matches = Object.fromEntries(history.map((h, i) => [h.id, { id: `${i + 1}` }]));
+		const ids = titleMatchedIds(history, matches, none);
+		expect(ids).toHaveLength(STRIP_WARM_MAX);
+		expect(ids[0]).toBe('1');
+	});
+
+	it('takes, for any strip, exactly the uncarried shows its title-matched rows matched', () => {
+		const id = fc.integer({ min: 1, max: 200 }).map(String);
+		const rowArb = fc.record({
+			// No id, an empty one, or one recorded.
+			recorded: fc.oneof(fc.constant(undefined), fc.constant(''), id),
+			// Matched, matched to nothing, or not landed yet.
+			matched: fc.oneof(
+				{ weight: 6, arbitrary: id },
+				{ weight: 1, arbitrary: fc.constant(null) },
+				{ weight: 1, arbitrary: fc.constant(undefined) }
+			)
+		});
+		fc.assert(
+			fc.property(
+				fc.array(rowArb, { maxLength: 160, size: 'max' }),
+				fc.uniqueArray(id, { maxLength: 30 }),
+				(rows, carriedIds) => {
+					const history = rows.map((r, i) => row(`r${i}`, r.recorded));
+					const matches = Object.fromEntries(
+						rows.flatMap((r, i) =>
+							r.matched === undefined
+								? []
+								: [[`r${i}`, r.matched === null ? null : { id: r.matched }]]
+						)
+					);
+					const carried = new Set(carriedIds);
+					const ids = titleMatchedIds(history, matches, carried);
+					const expected = [
+						...new Set(
+							rows
+								.filter((r) => !r.recorded && typeof r.matched === 'string')
+								.map((r) => r.matched as string)
+								.filter((m) => !carried.has(m))
+						)
+					].slice(0, STRIP_WARM_MAX);
+					expect(ids).toEqual(expected);
+				}
+			)
+		);
+	});
+});
+
+describe('seedTitleMatched', () => {
+	it('hands the backend the shows matched by title once, with the page signal', () => {
+		const seed = vi.fn(() => Promise.resolve());
+		const signal = new AbortController().signal;
+		const sent = seedTitleMatched(
+			[row('a', '12'), row('b'), row('c')],
+			{ a: { id: '12' }, b: { id: '32' }, c: { id: '33' } },
+			new Set(['12']),
+			{ seed, signal }
+		);
+		expect(seed).toHaveBeenCalledTimes(1);
+		expect(seed).toHaveBeenCalledWith(['32', '33'], { signal });
+		expect(sent).toEqual(['32', '33']);
+	});
+
+	it('hands nothing on when no row was matched by title, or every show was carried', () => {
+		const seed = vi.fn(() => Promise.resolve());
+		expect(seedTitleMatched([row('a', '12')], { a: { id: '12' } }, new Set(), { seed })).toBeNull();
+		expect(seedTitleMatched([row('b')], { b: { id: '32' } }, new Set(['32']), { seed })).toBeNull();
+		expect(seed).not.toHaveBeenCalled();
+	});
+
+	it('swallows a failed seed: the cards check on their own', async () => {
+		const unhandled = vi.fn();
+		process.on('unhandledRejection', unhandled);
+		seedTitleMatched([row('b')], { b: { id: '32' } }, new Set(), {
+			seed: () => Promise.reject(new Error('down'))
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		process.off('unhandledRejection', unhandled);
+		expect(unhandled).not.toHaveBeenCalled();
 	});
 });
 

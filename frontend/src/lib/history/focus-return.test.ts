@@ -48,18 +48,18 @@ describe('cardOf: the card focus goes back to on Home', () => {
 
 	it('is the card standing for the line', () => {
 		const root = document.createElement('div');
-		const jojo = cell('hianime:jojo-2000-5182', 'hianime:jojo-2012-708');
+		const jojo = cell('listing:jojo-2000-5182', 'listing:jojo-2012-708');
 		root.appendChild(jojo.el);
-		expect(cardOf(root, 'hianime:jojo-2000-5182')).toBe(jojo.card);
+		expect(cardOf(root, 'listing:jojo-2000-5182')).toBe(jojo.card);
 	});
 
 	it('is the card showing the row, when the cards still draw another line for it', () => {
 		// The cards' last answer named the 2000 line; the answer for the
 		// rows as they are failed, so the click acted on the row itself.
 		const root = document.createElement('div');
-		const jojo = cell('hianime:jojo-2000-5182', 'hianime:jojo-2012-708');
+		const jojo = cell('listing:jojo-2000-5182', 'listing:jojo-2012-708');
 		root.appendChild(jojo.el);
-		expect(cardOf(root, 'hianime:jojo-2012-708')).toBe(jojo.card);
-		expect(cardOf(root, 'hianime:other-1')).toBeNull();
+		expect(cardOf(root, 'listing:jojo-2012-708')).toBe(jojo.card);
+		expect(cardOf(root, 'listing:other-1')).toBeNull();
 	});
 });

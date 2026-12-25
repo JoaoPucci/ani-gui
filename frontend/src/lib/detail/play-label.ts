@@ -6,6 +6,7 @@
  */
 
 import { parseHistoryEpisode } from '$lib/play/episode-number';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 
 /**
  * Single-video detection. True for shows whose detail page should
@@ -44,9 +45,23 @@ export function isSingleVideo(
 	return false;
 }
 
+/** {@link isSingleVideo} of a show as Kitsu describes it; `false` for
+ *  no show. */
+export function singleOf(
+	show:
+		| {
+				subtype?: string | null;
+				episode_count?: number | null;
+				status?: string | null;
+		  }
+		| null
+		| undefined
+): boolean {
+	return isSingleVideo(show?.subtype, show?.episode_count, show?.status);
+}
+
 /**
- * State returned by {@link computePlayLabel}. The five kinds map
- * to:
+ * State returned by {@link computePlayLabel}. The kinds map to:
  *
  *   - `watch` — single-video show, never started → "Watch"
  *   - `watch_again` — single-video show, history exists → "Watch again"
@@ -54,25 +69,34 @@ export function isSingleVideo(
  *   - `resume` — multi-ep show, continuing past last watched → "Continue · Episode N"
  *   - `replay` — multi-ep show, last episode reached → "Replay · Episode N"
  *   - `continue` — single-video show left part-way → "Continue"
+ *   - `play` — multi-ep show whose history row is not read yet, or
+ *     with history where Play goes is not yet answered for what the
+ *     page holds now → "Play"
+ *   - `unchecked` — multi-ep show with history, the backend could not
+ *     be asked where Play goes → "Play", the page saying it could not
+ *     check
  */
 export type PlayLabelState =
 	| { kind: 'watch' }
 	| { kind: 'watch_again' }
 	| { kind: 'episode_one' }
-	| { kind: 'resume'; episode: number }
-	| { kind: 'replay'; episode: number }
-	| { kind: 'continue' };
+	| { kind: 'resume'; episode: number; range?: string | null }
+	| { kind: 'replay'; episode: number; range?: string | null }
+	| { kind: 'continue' }
+	| { kind: 'play' }
+	| { kind: 'unchecked' };
 
 /**
- * Resolve the CTA state from the three inputs the detail page has
- * in scope when the user is about to click play.
+ * Resolve the CTA state from what the detail page has in scope when
+ * the user is about to click play.
  *
  *   - `isSingleVideo` is the boolean from {@link isSingleVideo}.
  *   - `resumeEntry` is the history row for this show, or
  *     null when the user has never played it.
  *   - `defaultEpisode` is the episode the play button would
- *     dispatch to — already capped at the show's known
- *     `episode_count` by the page's `defaultEpisode()` derivation.
+ *     dispatch to, as the backend answers it for the page
+ *     (`POST /api/availability/steps`) — `null` while that is out,
+ *     when a multi-episode show with history has no label yet.
  *
  *   - `leftPartWay` says the last watched episode was left part-way,
  *     its position kept: going back to it continues it, so it is
@@ -86,18 +110,51 @@ export type PlayLabelState =
 export function computePlayLabel(args: {
 	isSingleVideo: boolean;
 	resumeEntry: { ep_no: string } | null | undefined;
-	defaultEpisode: number;
+	defaultEpisode: number | null;
 	leftPartWay?: boolean;
-}): PlayLabelState {
+	/** Whether the backend could not be asked where Play goes. */
+	unanswered?: boolean;
+	/** Whether the show's history row is still being read: no row yet
+	 *  is not yet no history. */
+	historyUnread?: boolean;
+	/** The last episode of the video `episode` starts, when it holds the
+	 *  episodes after it too ($lib/availability/episode-joins); null
+	 *  when it holds `episode` alone. */
+	unitLast?: (episode: number) => number | null;
+}): PlayLabelState | null {
 	const { isSingleVideo, resumeEntry, defaultEpisode, leftPartWay = false } = args;
 	if (isSingleVideo) {
 		if (!resumeEntry) return { kind: 'watch' };
 		return leftPartWay ? { kind: 'continue' } : { kind: 'watch_again' };
 	}
-	if (!resumeEntry) return { kind: 'episode_one' };
+	// No row yet is not yet no history: the label waits for the read.
+	if (!resumeEntry) return args.historyUnread ? null : { kind: 'episode_one' };
+	// Where Play goes is the backend's answer; until it is in, the label
+	// that names it is not known, and once it could not be asked, the
+	// page says it could not check.
+	if (defaultEpisode === null) return args.unanswered ? { kind: 'unchecked' } : null;
 	const last = parseHistoryEpisode(resumeEntry.ep_no);
-	if (!leftPartWay && last !== null && defaultEpisode === last) {
-		return { kind: 'replay', episode: defaultEpisode };
-	}
-	return { kind: 'resume', episode: defaultEpisode };
+	const kind = !leftPartWay && last !== null && defaultEpisode === last ? 'replay' : 'resume';
+	// The video Play opens, named as one where it holds several.
+	const range = unitRange(playingUnit(defaultEpisode, args.unitLast?.(defaultEpisode) ?? null));
+	return range ? { kind, episode: defaultEpisode, range } : { kind, episode: defaultEpisode };
+}
+
+/**
+ * What the button reads when {@link computePlayLabel} has no label: a
+ * plain "Play", naming no episode, busy. It never shows a label worked
+ * out from an answer to another question while the page's own is out:
+ * a show with history may go anywhere, and the episode is the
+ * backend's to say for what the page holds now.
+ */
+export const PLAIN_PLAY: PlayLabelState = { kind: 'play' };
+
+/**
+ * The episode a label names: its number, or the first for the labels
+ * that name none (a film, a show never started), which is the one
+ * their play asks for; none while where Play goes is not known.
+ */
+export function labelEpisode(state: PlayLabelState): number | null {
+	if (state.kind === 'play' || state.kind === 'unchecked') return null;
+	return state.kind === 'resume' || state.kind === 'replay' ? state.episode : 1;
 }

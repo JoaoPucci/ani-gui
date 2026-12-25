@@ -4,27 +4,26 @@
   contributes its own segments after data loads. The leading chevron
   preserves the back-affordance affordance the standalone BackButton
   used to provide; clicking it takes the user one hop up the trail
-  (the second-to-last segment, if any).
+  (the second-to-last segment, or the last when the trail ends on a
+  link; $lib/breadcrumb-up).
 
   Visual: pill-shaped container, chevron + segments separated by a
-  middot (·) for compact spacing. Last segment is plain text in
-  bone-100 weight 600 — it's the "you are here" cue.
+  middot (·) for compact spacing. A segment with no link is plain text
+  in bone-100 weight 600 — it's the "you are here" cue. A trail that
+  ends on a link (the player's for a film) names no current page.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { goesBack, yieldingSegment, type BreadcrumbSegment } from '$lib/breadcrumb';
+	import { upFrom } from '$lib/breadcrumb-up';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { m } from '$lib/paraglide/messages';
 
 	let { segments, back = null }: { segments: BreadcrumbSegment[]; back?: string | null } = $props();
 
-	// The chevron walks "up" one level — to the second-to-last
-	// segment. When there's only one segment (the current page), it
-	// links home as a safe default.
-	const upHref = $derived<string>(
-		segments.length >= 2 ? (segments[segments.length - 2].href ?? '/') : '/'
-	);
+	// The chevron walks "up" one level ($lib/breadcrumb-up).
+	const upHref = $derived<string>(upFrom(segments));
 
 	// The label that ellipsises first when the topbar runs short. A
 	// label carries its whole text as a tooltip while it is cut, so a

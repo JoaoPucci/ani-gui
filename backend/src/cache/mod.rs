@@ -14,6 +14,7 @@
 //! Image bytes never live in SQLite; only the index does. Files live at
 //! `$XDG_CACHE_HOME/ani-gui/images/<hash[0..2]>/<hash>.<ext>`.
 
+pub mod as_of;
 pub mod db;
 pub mod families;
 mod play_rekey;

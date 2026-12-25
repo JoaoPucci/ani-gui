@@ -32,6 +32,10 @@ export interface StartChoice {
 	maxEpisode: number | null;
 	/** Whether the dialog says the range in the inputs is wrong. */
 	refused: boolean;
+	/** Whether the dialog says the show is not there in the audio, in
+	 *  place of All and Range: nothing of theirs starts, and the dialog
+	 *  has said why. */
+	none?: boolean;
 }
 
 export interface StartPressDialog {
@@ -59,6 +63,7 @@ export interface StartPress {
  *  the dialog says what is wrong. */
 function episodesOf(pressed: StartChoice, now: StartChoice): string | 'unchecked' | null {
 	if (pressed.mode === 'this') return pressed.episode;
+	if (now.none) return null;
 	if (pressed.mode === 'all') {
 		return now.mode === 'all' && now.maxEpisode ? now.episode : 'unchecked';
 	}

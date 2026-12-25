@@ -1,16 +1,16 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
-import { createProbeLimiter } from '$lib/availability/probe-limiter';
-import { settleOnThrow } from '$lib/settle-on-throw';
+import {
+	inStripOrder,
+	matchesSettled,
+	probeRow,
+	rowMode,
+	rowWaiting,
+	settledProbe
+} from './row-probe';
 import { releaseRow } from './continue-watching-release';
-
-/** How many rows' matches a load asks at once. Each is a read of the
- *  backend's API, on the lane Home's other reads share — the hero's
- *  trending and top-rated among them — which holds six at once: asked
- *  all together, a long strip queued those, and the cards on screen,
- *  behind rows below the fold. Six is about the cards a strip shows. */
-export const MATCH_TURNS = 6;
+import { matchInTurns } from './match-turns';
 
 export interface ContinueWatchingState {
 	matches: Record<string, KitsuAnimeRef | null>;
@@ -44,7 +44,9 @@ export interface ContinueWatchingLoaderDeps {
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub',
 		/** The page the load belongs to: aborted once it is left. */
-		signal: AbortSignal
+		signal: AbortSignal,
+		/** Told when the check's request is sent. */
+		onSent?: () => void
 	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
 	/**
 	 * Resolves to the configured availability mode, the default for a
@@ -82,6 +84,33 @@ export interface ContinueWatchingLoaderDeps {
 		approximate?: boolean
 	) => void;
 	/**
+	 * Fired once a row's probe has landed, whatever it answered — a
+	 * count, none, or a failure — after the `onRowReady` its count
+	 * fired, if any. A Continue card waits for its check — this, or a
+	 * count its click read, or a link — before it asks where it goes
+	 * ($lib/history/checked-rows.svelte). Not fired for a row
+	 * that was not probed: unmatched, turned away by `shouldProbe`, or
+	 * left queued when the load's signal aborted.
+	 */
+	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
+	/** Fired when a row's card begins to wait for its check: its match
+	 *  is known and its probe queued, before the probe is sent, which
+	 *  may be a while behind the probes ahead of it. */
+	onRowWaiting?: (entryId: string) => void;
+	/** Fired once every row's match has landed, matched or not, with
+	 *  the matches by row id: before the rows' checks have all landed.
+	 *  Not fired for an empty history, nor once the load's signal has
+	 *  aborted. A handler that throws is logged, and the load goes on. */
+	onMatchesSettled?: (matches: Readonly<Record<string, KitsuAnimeRef | null>>) => void;
+	/** Fired when a row's check is sent: from then on it is out. */
+	onRowSent?: (entryId: string) => void;
+	/** Fired for a row whose probe threw before its check was said to
+	 *  land, and for one whose `onRowWaiting` threw: its card waits for
+	 *  that check no longer. Not fired for a probe that threw once the
+	 *  load's signal aborted, nor for a row `shouldProbe` turns away by
+	 *  then. */
+	onRowFailed?: (entryId: string) => void;
+	/**
 	 * Max concurrent live probes. The provider is rate-limited, and the
 	 * backend's `warm` path spaces equivalent probes by 500ms while
 	 * `filterAvailableProgressive` caps inline probes at 4. Default 4
@@ -100,10 +129,13 @@ export interface ContinueWatchingLoaderDeps {
 
 /**
  * Loads the home page's Continue Watching state with render-then-
- * refine semantics: the video site is never on the rendering path.
- * A card needs only its Kitsu match to draw and be clickable, so
+ * refine semantics: the video site never holds a card's drawing or
+ * its click. A card needs only its Kitsu match to draw and be clickable, so
  * each row releases the moment resolveMatch lands; the provider
- * probe runs behind it and only refines the playable cap. Click
+ * probe runs behind it, refines the playable cap, and says when it
+ * has landed (`onRowChecked`): the card names its episode once
+ * that, or another check of its row, lands
+ * ($lib/history/checked-rows.svelte). Click
  * safety doesn't depend on the probe — pressing play runs its own
  * live resolution with real error feedback, which is the only
  * answer that's current at the moment it matters.
@@ -111,19 +143,23 @@ export interface ContinueWatchingLoaderDeps {
  * Pipeline per row:
  *   1. resolveMatch — kitsuSearch + pickKitsuMatch (cache-first at
  *      30d TTL; usually instant on warm runs). Asked in strip order,
- *      {@link MATCH_TURNS} rows at once: the next row is asked as an
- *      earlier one's match lands or fails.
+ *      six rows at once ($lib/history/match-turns): the next row
+ *      is asked as an earlier one's match lands or fails.
  *   2. Null match → onRowReady(null, null); the page renders the
  *      /search fallback link. Otherwise → onRowReady(match, null)
  *      IMMEDIATELY: the card renders now, cap falls back to
  *      match.episode_count.
- *   3. Await `getMode` (shared promise, awaited once for the whole
- *      load), then enqueue a checkAvailability probe.
+ *   3. Enqueue a checkAvailability probe, in strip order: a row
+ *      higher in `history` goes ahead of the rows queued below it.
+ *      The card begins to wait for its check now (onRowWaiting).
+ *      Each probe awaits `getMode` (shared promise, read once for
+ *      the whole load) as it is taken.
  *   4. Probes drain through a bounded worker pool (default 4
  *      concurrent). A probe that lands WITH a count fires a second
  *      onRowReady(match, count) so the cap tightens; a countless or
- *      failed probe adds nothing the card doesn't already have and
- *      stays silent — the card keeps its fallback cap either way.
+ *      failed probe fires no second onRowReady — the card keeps its
+ *      fallback cap. Either way onRowChecked(match) then says the
+ *      row's check has landed.
  *
  * The returned `{matches, playableCounts}` is the cumulative view,
  * useful for callers that don't want to track callbacks (tests, the
@@ -135,8 +171,12 @@ export interface ContinueWatchingLoaderDeps {
  *     fires with (null, null).
  *   - getMode rejects → defaults to `sub`, same fallback the page
  *     uses today.
+ *   - one of the page's callbacks throws while a row is probed → the
+ *     throw is logged, the row is given up (onRowFailed), and the
+ *     other rows go on.
  *   - probe rejects or returns null/null-count → no second
- *     callback; per-card cap keeps the match.episode_count fallback
+ *     onRowReady, only onRowChecked; per-card cap keeps the
+ *     match.episode_count fallback
  *     through the page's `resumeCap(playableCount,
  *     match.episode_count, airing)`, which still stops an airing show
  *     at its aired count.
@@ -156,7 +196,10 @@ export async function loadContinueWatchingState(
 	// probes in flight, and the rows still queued are not probed.
 	const signal = deps.signal ?? probeScope.signal();
 
-	const queue: { entry: HistoryEntry; match: KitsuAnimeRef }[] = [];
+	// Kept in strip order (`at`, the row's place in `history`), so the
+	// strip's first cards, the ones on screen, are checked first,
+	// whatever order their matches landed in.
+	const queue: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }[] = [];
 	let drainResolve!: () => void;
 	const drainSignal = new Promise<void>((resolve) => {
 		drainResolve = resolve;
@@ -196,31 +239,32 @@ export async function loadContinueWatchingState(
 			}
 			const job = queue.shift();
 			if (!job) break;
-			// Home holds no promise of the load: a callback that throws for
-			// this row costs the row its probe and nothing else, logged, and
-			// the row is counted done so the load still settles.
-			await settleOnThrow('continue watching: a row could not be probed', () => probeRow(job));
+			// A probe that throws costs the row its probe, and gives it up
+			// ($lib/history/row-probe): the row is counted done all the
+			// same, so the load still settles.
+			await settledProbe(job.entry.id, () => checkRow(job), deps, signal);
 			pendingProbes--;
 			maybeFinishLoad();
 		}
 	};
 
-	const probeRow = async (job: { entry: HistoryEntry; match: KitsuAnimeRef }) => {
+	const checkRow = async (job: { entry: HistoryEntry; match: KitsuAnimeRef }) => {
 		const configured = await modePromise;
 		// Turned away while it waited: its card keeps what it has.
 		if (deps.shouldProbe && !deps.shouldProbe(job.entry.id)) return;
-		const mode = deps.modeFor ? deps.modeFor(job.match.id, configured) : configured;
-		let count: number | null;
-		// Whether that count came from the search hit rather than the
-		// detail fetch. Forwarded explicitly — see finalizeRow.
-		let approximate = false;
-		try {
-			const r = await deps.fetchAvailability(job.match, mode, signal);
-			count = r?.episode_count ?? null;
-			approximate = r?.episode_count_approximate === true;
-		} catch {
-			count = null;
-		}
+		const mode = rowMode(deps, job.match, configured);
+		// `approximate`: whether the count came from the search hit
+		// rather than the detail fetch, forwarded explicitly (see
+		// finalizeRow). The page is told when the check is sent, for
+		// a page that measures it.
+		const { count, approximate } = await probeRow(
+			deps.fetchAvailability,
+			job.match,
+			mode,
+			signal,
+			job.entry.id,
+			deps.onRowSent
+		);
 		// Refine only when the probe actually knows something: the
 		// card already released at match time with the episode_count
 		// fallback, so a countless probe would just re-trigger the
@@ -229,6 +273,8 @@ export async function loadContinueWatchingState(
 			finalizeRow(job.entry.id, job.match, count, approximate);
 			unconfirmed.record(job.entry.id, job.match, approximate);
 		}
+		// The page is gone: nobody waits on the row's check.
+		if (!signal.aborted) deps.onRowChecked?.(job.entry.id, job.match);
 	};
 
 	let workersActive = 0;
@@ -247,14 +293,13 @@ export async function loadContinueWatchingState(
 		}
 	};
 
-	// The rows' matches take turns, in strip order: the queue is first
-	// in, first out, and the rows join it in the history's order. A row
-	// still waiting for its turn when the load's signal aborts is not
-	// asked, and is released unmatched, as a match the abort cancelled is.
-	const matchTurns = createProbeLimiter({ max: MATCH_TURNS, backgroundMax: MATCH_TURNS });
-	history.forEach((entry) => {
-		const match = matchTurns.run(() => deps.resolveMatch(entry), { background: false, signal });
-		releaseRow(match, {
+	// The rows' matches take turns, in strip order: the rows join the
+	// queue in the history's order. A row still waiting for its turn when
+	// the load's signal aborts is not asked, and is released unmatched,
+	// as a match the abort cancelled is.
+	const matchInTurn = matchInTurns(deps.resolveMatch, signal);
+	history.forEach((entry, at) => {
+		releaseRow(matchInTurn(entry), {
 			matched: (match) => {
 				// Release the card now — the Kitsu match is everything
 				// a card needs to render and take a click.
@@ -262,12 +307,16 @@ export async function loadContinueWatchingState(
 				// count and therefore nothing approximate about it.
 				finalizeRow(entry.id, match, null, false);
 				pendingProbes++;
-				queue.push({ entry, match });
+				inStripOrder(queue, { entry, match, at });
 				ensureWorkers();
+				// After the pool is pumped, so the probe is sent later
+				// than this returns whatever the page does.
+				rowWaiting(deps, entry.id);
 			},
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {
 				matchesPending--;
+				if (matchesPending === 0 && !signal.aborted) matchesSettled(deps, matches);
 				maybeFinishLoad();
 			}
 		});

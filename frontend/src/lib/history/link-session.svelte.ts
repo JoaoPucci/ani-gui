@@ -19,9 +19,10 @@
  */
 
 import type { LinkOutcome, ReadOptions } from '$lib/api';
-import { settleOnThrow } from '$lib/settle-on-throw';
-import { linkAnswered, linkFailed } from './link-answer';
+import { settledAnswer, settledFailure } from './link-answer';
 import { LinkPicker } from './link-picker.svelte';
+import { Openings } from './link-openings';
+import { shownFrom } from './link-episode';
 import { guessedGroup, type LinkDeps } from './link-offer';
 import { surfaceOfferRead, type OfferSurface, type SurfaceFind } from './picked-offer';
 
@@ -66,6 +67,10 @@ export class LinkSession extends LinkPicker {
 	#deps: LinkSessionDeps;
 	#arrival = 0;
 	#groupAsk = 0;
+	// The openings of the picker, counting arrivals too: one that waited
+	// opens nothing once another opening or an arrival was made, or its
+	// offer was taken away ($lib/history/link-openings).
+	#openings = new Openings();
 	#pageId = '';
 
 	/** How many arrivals the page has had: a link answered after a
@@ -83,6 +88,7 @@ export class LinkSession extends LinkPicker {
 	 *  this, as a later arrival does. */
 	protected supersede(): void {
 		++this.#arrival;
+		this.#openings.next();
 	}
 
 	/** The page `pageId` was opened, from the guessed card's row `row`
@@ -90,6 +96,7 @@ export class LinkSession extends LinkPicker {
 	 *  session's: no when a later arrival overtook it. */
 	async arrive(row: string | null, pageId: string): Promise<boolean> {
 		const arrival = ++this.#arrival;
+		this.#openings.next();
 		const reads = this.beginReads();
 		this.#pageId = pageId;
 		this.offer = null;
@@ -98,6 +105,11 @@ export class LinkSession extends LinkPicker {
 		this.group = null;
 		this.unread = false;
 		const found = await this.findOffer(row, pageId, { signal: reads.signal });
+		if (arrival !== this.#arrival) return false;
+		// The episode the offer's card plays on, answered before the offer
+		// shows, so it is drawn with one unless the backend could not
+		// answer.
+		await this.episodes.ask(found.offer);
 		if (arrival !== this.#arrival) return false;
 		this.offer = found.offer;
 		this.unread = found.unread;
@@ -130,12 +142,33 @@ export class LinkSession extends LinkPicker {
 
 	/** Open the picker on the offer's candidates, naming `episode` —
 	 *  the one the surface it opened from names for the card's line
-	 *  ($lib/history/link-picker.svelte.ts) — when given. */
-	async start(episode?: number): Promise<void> {
+	 *  ($lib/history/link-picker.svelte.ts) — when given; `null` when the
+	 *  surface could not name it, and the picker names none.
+	 *  `opened` is called as the picker opens, or as the opening is given
+	 *  up: a press that waits for the picker waits no longer, though the
+	 *  candidates are still to come. */
+	async start(episode?: number | null, opened?: () => void): Promise<void> {
 		const offer = this.offer;
-		if (!offer) return;
-		this.shownEpisode = episode ?? null;
-		this.open = true;
+		if (!offer) return opened?.();
+		// Handed no episode (`undefined`), where the row's Continue goes is
+		// asked again in the audio and copy the surface plays as the
+		// picker opens (OfferEpisode.reasked): with its answer in hand the
+		// picker opens in this turn, as it always did, else once the ask
+		// settles, and only if no later opening or arrival came meanwhile
+		// and the offer is still the session's (a link landing takes it
+		// away).
+		const opening = this.#openings.next();
+		try {
+			if (episode === undefined) {
+				const settling = this.episodes.reasked(offer);
+				if (settling) await settling;
+				if (!this.#openings.stands(opening, offer, this.offer)) return;
+			}
+			this.shownEpisode = shownFrom(episode);
+			this.open = true;
+		} finally {
+			opened?.();
+		}
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be
 		// read leaves the card's row alone, as a row whose match cannot
@@ -154,6 +187,16 @@ export class LinkSession extends LinkPicker {
 	/** Close the picker, unless a link is in flight. */
 	cancel(): void {
 		if (!this.busy) this.open = false;
+	}
+
+	/** Save the pick, as `confirm` does; whether it was saved for the
+	 *  arrival still on the surface, so what follows a pick there — the
+	 *  player's switch — follows only one made on it. A save that lands
+	 *  after the surface moved to another arrival, or was left, answers
+	 *  no. */
+	async confirmHere(): Promise<boolean> {
+		const arrival = this.arrivals;
+		return (await this.confirm()) && arrival === this.arrivals;
 	}
 
 	/** Link the card's guessed rows to the chosen show; whether it did.
@@ -189,19 +232,11 @@ export class LinkSession extends LinkPicker {
 			outcome = await this.#deps.link(offer.entry.id, rows, chosen.ref.id);
 		} catch (e) {
 			this.busy = false;
-			// The page holds no promise of the link: a failure path that
-			// throws is logged, and the link still answers failed.
-			await settleOnThrow('link: a failed link could not be said', () => linkFailed(e, asked));
-			return false;
+			return settledFailure(e, asked);
 		}
 		this.busy = false;
-		// $lib/history/link-answer.ts: an overtaken link saved nothing. A
-		// step after the save that throws is logged, and the link still
-		// answers as it saved: it is not a failed link.
-		let saved = outcome.overtaken !== true;
-		await settleOnThrow('link: a saved link could not be answered', () => {
-			saved = linkAnswered(outcome, asked);
-		});
-		return saved;
+		// $lib/history/link-answer.ts: an overtaken link saved nothing; a
+		// step of either answer that throws is logged there.
+		return settledAnswer(outcome, asked);
 	}
 }

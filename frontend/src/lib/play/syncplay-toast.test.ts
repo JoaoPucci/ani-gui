@@ -10,6 +10,7 @@ import {
 	isSyncplaySpawnFailure,
 	syncplayLaunchSuccessToast
 } from './syncplay-toast';
+import { m } from '$lib/paraglide/messages';
 
 describe('syncplayLaunchSuccessToast', () => {
 	it('returns a success-kind toast naming the episode', () => {
@@ -26,6 +27,15 @@ describe('syncplayLaunchSuccessToast', () => {
 	it('carries different episode numbers verbatim', () => {
 		const toast = syncplayLaunchSuccessToast({ episode: 12 });
 		expect(toast.message).toContain('12');
+	});
+
+	it('names the episodes of a video that holds several as a range', () => {
+		expect(syncplayLaunchSuccessToast({ episode: 1, range: '1–2' }).message).toBe(
+			m.play_syncplay_sent_toast_range({ range: '1–2' })
+		);
+		expect(syncplayLaunchSuccessToast({ episode: 1, range: null }).message).toBe(
+			m.play_syncplay_sent_toast({ episode: 1 })
+		);
 	});
 
 	it('omits the episode number when isSingleVideo is true', () => {

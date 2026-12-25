@@ -225,14 +225,30 @@ pub(crate) async fn kitsu_episode_page(
     anime_id: &str,
     page: u32,
 ) -> Result<Vec<KitsuEpisode>> {
+    Ok(kitsu_episode_page_served(state, anime_id, page).await?.0)
+}
+
+/// [`kitsu_episode_page`], with how many rows Kitsu served on the
+/// page when this read is the one that asked Kitsu for it. `None`
+/// when the kept page answered: it holds the rows the parser kept,
+/// and nothing of how many there were.
+///
+/// # Errors
+/// As [`kitsu_episodes`].
+pub(crate) async fn kitsu_episode_page_served(
+    state: &AppState,
+    anime_id: &str,
+    page: u32,
+) -> Result<(Vec<KitsuEpisode>, Option<usize>)> {
     let p = page.max(1);
     let key = format!("{}{anime_id}:p{p}", crate::cache::families::KITSU_EPISODES);
     if let Some(body) = meta_cache_get(&state.cache_pool, &key)? {
         if let Ok(eps) = serde_json::from_str::<Vec<KitsuEpisode>>(&body) {
-            return Ok(eps);
+            return Ok((eps, None));
         }
     }
-    kitsu_episodes_fresh(state, anime_id, p, &key).await
+    let fetched = episodes_page_fresh(state, anime_id, p, &key).await?;
+    Ok((fetched.episodes, Some(fetched.served)))
 }
 
 /// The entries Kitsu relates an anime to
@@ -275,17 +291,58 @@ async fn kitsu_episodes_fresh(
     page: u32,
     key: &str,
 ) -> Result<Vec<KitsuEpisode>> {
-    let eps = state
+    Ok(episodes_page_fresh(state, anime_id, page, key)
+        .await?
+        .episodes)
+}
+
+/// Whether a page of Kitsu's episodes kept moves the count of what the
+/// steps route reads ([`crate::sources::kept_revision`]): only with the
+/// video sources on, the one mode whose steps read Kitsu's lengths.
+pub(crate) async fn page_moves_facts(state: &AppState) -> bool {
+    matches!(
+        crate::offer::mode::of(state).await,
+        crate::offer::Mode::Sources(_)
+    )
+}
+
+/// [`page_moves_facts`], without waiting for the launch's flags: a page
+/// kept while they are still being decided moves the count whatever the
+/// mode turns out to be. Waiting would hold the page up to three seconds
+/// ([`crate::flags::store::SETTLE_LIMIT`]) past its fetch; a count moved
+/// for nothing costs the renderer a re-read of its steps answers. The
+/// window opens once the flags are decided (electron/lib/launch-flags.cjs),
+/// so a renderer's read meets undecided flags only when the window opened
+/// without them.
+async fn page_moves_facts_now(state: &AppState) -> bool {
+    !state.flags.is_settled() || page_moves_facts(state).await
+}
+
+/// Ask Kitsu for a page of episodes and keep its episodes under
+/// `key`. What is kept is the episodes alone, as it always was.
+async fn episodes_page_fresh(
+    state: &AppState,
+    anime_id: &str,
+    page: u32,
+    key: &str,
+) -> Result<crate::meta::kitsu::EpisodesPage> {
+    let fetched = state
         .kitsu
-        .episodes(anime_id, page, EPISODES_PAGE_LIMIT)
+        .episodes_page(anime_id, page, EPISODES_PAGE_LIMIT)
         .await?;
-    if let Ok(body) = serde_json::to_string(&eps) {
+    if let Ok(body) = serde_json::to_string(&fetched.episodes) {
         let settled = super::show_settled::held_settled(&state.cache_pool, anime_id);
         let ttl = crate::cache::ttl::show_row_ttl(settled).as_secs();
-        let _ = meta_cache_put(&state.cache_pool, key, &body, ttl);
+        // The steps route reads Kitsu's lengths from the pages kept:
+        // counted once written ([`page_moves_facts_now`]).
+        if meta_cache_put(&state.cache_pool, key, &body, ttl).is_ok()
+            && page_moves_facts_now(state).await
+        {
+            crate::sources::kept_revision::moved();
+        }
         warm_signed_image_urls(state, &body);
     }
-    Ok(eps)
+    Ok(fetched)
 }
 
 /// Look up an anime by its slug — Kitsu's URL-stable identifier.
@@ -1053,12 +1110,14 @@ pub(crate) fn warm_anime_detail_cache(state: &AppState, detail: &KitsuAnimeRef) 
         .flatten();
     let cache = || {
         if let Some(body) = &body {
-            let _ = meta_cache_put(
-                &state.cache_pool,
-                &anime_detail_key(&detail.id),
-                body,
-                anime_detail_ttl(detail.status.as_deref()),
-            );
+            crate::sources::notes::writing_hold(&state.cache_pool, &detail.id, || {
+                let _ = meta_cache_put(
+                    &state.cache_pool,
+                    &anime_detail_key(&detail.id),
+                    body,
+                    anime_detail_ttl(detail.status.as_deref()),
+                );
+            });
         }
     };
     let _ = super::kitsu_gone::served_now_then(state, &detail.id, cache, |_| {});
@@ -1073,9 +1132,12 @@ pub(crate) fn warm_anime_detail_cache(state: &AppState, detail: &KitsuAnimeRef) 
 
 /// The detail page's read: [`kitsu_anime_detail`] plus the AniList
 /// banner the trending row remembered for the show, if it listed it.
-/// Internal callers skip reading that remembered banner; the detail
-/// read itself still asks AniList for one when Kitsu has no cover and
-/// the row is not cached.
+/// Internal callers skip reading that remembered banner. Those that
+/// read through [`kitsu_anime_detail`] still ask AniList for one when
+/// Kitsu has no cover, the row is not cached and no answer for the
+/// show is at hand; a caller that draws
+/// no banner reads through `kitsu_anime_entry`, which asks AniList
+/// nothing.
 ///
 /// # Errors
 /// Those of [`kitsu_anime_detail`].
@@ -1114,7 +1176,46 @@ pub(crate) async fn kitsu_anime_detail_with_anilist_base(
     id: &str,
     anilist_base: Option<&str>,
 ) -> Result<KitsuAnimeRef> {
-    anime_detail_read(state, id, anilist_base, |_| {}).await
+    anime_detail_read(state, id, anilist_base, |_| {}, Banner::Asked).await
+}
+
+/// Kitsu's entry for an anime, for a reader that draws no banner:
+/// [`kitsu_anime_detail`] without its question to AniList.
+///
+/// The kept detail row when there is one. Otherwise Kitsu's answer,
+/// with a banner where one is already at hand and AniList asked
+/// nothing. Where that leaves nothing a page would still ask AniList
+/// for (Kitsu has a cover, or AniList's answer was at hand, a banner
+/// or that it has none), the answer is kept as the detail row, as the
+/// page would keep it. Where a banner would have to be asked for, the
+/// answer is served and not kept: the row is the page's, kept with
+/// what AniList says, and one kept here would show the page a show
+/// with no banner until it expired.
+///
+/// `anilist_base` is the address the caller's other reads of AniList
+/// take, a test's stub or `None` for the real one. This read asks
+/// nothing there. It takes the address so that a read which came to
+/// ask would ask where the caller's tests count it.
+///
+/// # Errors
+/// As [`kitsu_anime_detail`].
+pub(crate) async fn kitsu_anime_entry(
+    state: &AppState,
+    id: &str,
+    anilist_base: Option<&str>,
+) -> Result<KitsuAnimeRef> {
+    anime_detail_read(state, id, anilist_base, |_| {}, Banner::AtHand).await
+}
+
+/// What a detail read does about a cover Kitsu lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Banner {
+    /// AniList is asked for its banner where none is at hand.
+    Asked,
+    /// Only a banner already at hand is taken. AniList is asked
+    /// nothing, and a detail whose banner would have had to be asked
+    /// for is not kept.
+    AtHand,
 }
 
 /// [`kitsu_anime_detail`], running `past_cache` once the cache has
@@ -1126,17 +1227,19 @@ pub(crate) async fn anime_detail_past_cache(
     id: &str,
     past_cache: impl FnOnce(&AppState),
 ) -> Result<KitsuAnimeRef> {
-    anime_detail_read(state, id, None, past_cache).await
+    anime_detail_read(state, id, None, past_cache, Banner::Asked).await
 }
 
-/// The detail read behind [`kitsu_anime_detail`] and its two test
-/// seams: the AniList endpoint, and work run between the cache miss
-/// and the Kitsu request.
+/// The detail read behind [`kitsu_anime_detail`],
+/// [`kitsu_anime_entry`] and the two test seams: the AniList
+/// endpoint, and work run between the cache miss and the Kitsu
+/// request. `fill` is what the read does about a cover Kitsu lacks.
 async fn anime_detail_read(
     state: &AppState,
     id: &str,
     anilist_base: Option<&str>,
     past_cache: impl FnOnce(&AppState),
+    fill: Banner,
 ) -> Result<KitsuAnimeRef> {
     // The routes refuse a non-id before it gets here; the stored
     // mappings the reverse resolver and the cour guard read can
@@ -1162,10 +1265,13 @@ async fn anime_detail_read(
     // the walk share a read, while two states (two tests, or a held-fill
     // retry's clone of the state) never do. The AniList endpoint is a
     // test seam; reads aimed at different ones are not the same read.
-    let running = detail_flight_key(state, id, anilist_base);
+    // Nor are a read that asks AniList for a banner and one that does
+    // not: the page must not be handed the answer of a read that left
+    // the banner unasked.
+    let running = detail_flight_key(state, id, anilist_base, fill);
     let (detail, held) = DETAILS_IN_FLIGHT
         .run(running, || {
-            anime_detail_fetch(state, id, &key, begun, anilist_base)
+            anime_detail_fetch(state, id, &key, begun, anilist_base, fill)
         })
         .await?;
     if let Some(e) = &held {
@@ -1179,23 +1285,29 @@ async fn anime_detail_read(
 }
 
 /// What a detail read in flight is shared under.
-fn detail_flight_key(state: &AppState, id: &str, anilist_base: Option<&str>) -> String {
+fn detail_flight_key(
+    state: &AppState,
+    id: &str,
+    anilist_base: Option<&str>,
+    fill: Banner,
+) -> String {
     format!(
-        "{:p}:{id}:{}",
+        "{:p}:{id}:{}:{fill:?}",
         std::ptr::from_ref(state),
         anilist_base.unwrap_or_default()
     )
 }
 
-/// Whether a read of `id`'s detail is out now, and how many reads wait
-/// on it beside the one running it.
+/// Whether a read of `id`'s detail that asks AniList for its banner
+/// (the show page's and the franchise page's) is out now, and how
+/// many reads wait on it beside the one running it.
 #[cfg(test)]
 pub(crate) fn detail_read_out(
     state: &AppState,
     id: &str,
     anilist_base: Option<&str>,
 ) -> Option<usize> {
-    let key = detail_flight_key(state, id, anilist_base);
+    let key = detail_flight_key(state, id, anilist_base, Banner::Asked);
     DETAILS_IN_FLIGHT
         .is_running(&key)
         .then(|| DETAILS_IN_FLIGHT.sharing(&key))
@@ -1214,7 +1326,9 @@ type Fetched = Result<(KitsuAnimeRef, Option<AniError>)>;
 /// The part of [`anime_detail_read`] past a cache miss: Kitsu's answer,
 /// its banner backfill, and the row cached from them, with the failure
 /// that left the banner unanswered, if one did (the row is then not
-/// cached). A read sharing another's
+/// cached). Under [`Banner::AtHand`] AniList is not asked, and a
+/// detail whose banner would have had to be asked for is not cached
+/// either. A read sharing another's
 /// takes this one's answer, gone verdict included: the one request is
 /// judged from the moment the read that ran it began, so a read begun
 /// later, after a history removal, takes the verdict of a request that
@@ -1225,6 +1339,7 @@ async fn anime_detail_fetch(
     key: &str,
     begun: crate::history::guard::Epoch,
     anilist_base: Option<&str>,
+    fill: Banner,
 ) -> Fetched {
     let mut detail = state
         .kitsu
@@ -1249,6 +1364,9 @@ async fn anime_detail_fetch(
     // rate limit, a failed request) is not "no banner": the detail is
     // served without one but not kept, so the next read asks again.
     let mut held = None;
+    // A banner nobody asked for: not "no banner" either, so the row
+    // is not kept.
+    let mut unasked = false;
     if detail.cover_image.is_none() {
         // A show the trending row listed already brought its banner
         // with that one request; only an unlisted show asks AniList.
@@ -1261,6 +1379,10 @@ async fn anime_detail_fetch(
             .or_else(|| super::anilist_banner_memo::take_warmed(&state.cache_pool, id));
         let banner = match remembered {
             Some(found) => found,
+            None if fill == Banner::AtHand => {
+                unasked = true;
+                None
+            }
             None => anilist_banner_for(state, id, anilist_base)
                 .await
                 .unwrap_or_else(|e| {
@@ -1284,9 +1406,11 @@ async fn anime_detail_fetch(
 
     let body = serde_json::to_string(&detail).ok();
     super::kitsu_gone::publish_served(state, id, fetched, || {
-        if let Some(body) = body.as_ref().filter(|_| held.is_none()) {
+        if let Some(body) = body.as_ref().filter(|_| held.is_none() && !unasked) {
             let ttl = anime_detail_ttl(detail.status.as_deref());
-            let _ = meta_cache_put(&state.cache_pool, key, body, ttl);
+            crate::sources::notes::writing_hold(&state.cache_pool, id, || {
+                let _ = meta_cache_put(&state.cache_pool, key, body, ttl);
+            });
         }
     })?;
     if let Some(body) = &body {
@@ -1335,6 +1459,14 @@ mod banner_tests;
 #[cfg(test)]
 #[path = "kitsu_detail_shared_test.rs"]
 mod detail_shared_tests;
+
+#[cfg(test)]
+#[path = "kitsu_entry_test.rs"]
+mod entry_tests;
+
+#[cfg(test)]
+#[path = "kitsu_episode_page_test.rs"]
+mod episode_page_tests;
 
 #[cfg(test)]
 #[path = "kitsu_detail_guard_test.rs"]

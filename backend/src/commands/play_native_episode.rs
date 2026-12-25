@@ -173,6 +173,7 @@ pub async fn resolve_episode<P: Provider + ?Sized>(
         subtitles: super::play_native_resolve::tracks_within_cap(stream.subtitles, wanted),
         slot: ep.number,
         tag: ep.number2.clone(),
+        read_from: stream.read_from,
     })
 }
 
@@ -192,6 +193,8 @@ pub struct ResolvedEpisode {
     pub slot: u32,
     /// The row's display tag, when it carries one.
     pub tag: Option<String>,
+    /// The player page it was read from.
+    pub read_from: crate::scraper::provider::ReadFrom,
 }
 
 /// Whether two episode tags name the same episode. The provider can
@@ -200,7 +203,7 @@ pub struct ResolvedEpisode {
 /// match the same identity. Two parses of numerically identical
 /// decimal strings round to the same f64, so equality is exact
 /// here; genuinely nonnumeric tags keep byte equality.
-pub(super) fn tag_matches(tag: &str, target: &str) -> bool {
+pub(crate) fn tag_matches(tag: &str, target: &str) -> bool {
     if tag == target {
         return true;
     }

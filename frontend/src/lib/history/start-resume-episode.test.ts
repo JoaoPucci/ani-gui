@@ -12,10 +12,12 @@ import { makeFetchAvailability } from './availability-from-match';
 import { resolveResumeSettings } from './resume-settings';
 import type { AvailabilityResponse, KitsuAnimeRef } from '$lib/api';
 import { availabilityAnswer, configAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { askFakeSteps } from '../../test/steps-fake';
 
 // The episode a Continue click plays, by the cap the click settles on
-// (resolveResumeCount) and decides against (`resumeCap`). These cases
-// state each cap path through the episode it makes the click play.
+// (resolveResumeCount) and asks the backend's steps with (`resumeCap`).
+// These cases state each cap path through the episode it makes the
+// click play.
 
 type Cap = { count: number | null; approximate: boolean };
 
@@ -69,6 +71,9 @@ async function clickPlays(o: {
 		syncTrackers: async () => {},
 		navigateToSession: async () => {},
 		landed: () => true,
+		// Where Continue goes from the row at the cap the click asks with
+		// is the backend's: answered by its fake (offer/steps.rs).
+		steps: askFakeSteps,
 		...o.deps
 	};
 	await makeStartResume(deps)(

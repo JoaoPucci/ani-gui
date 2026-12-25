@@ -93,7 +93,7 @@ describe('namesTheEntry', () => {
 	});
 
 	it('names an entry whose titles split a word the slug runs together', () => {
-		// hianime's key for Re:ZERO Season 4 runs "re" and "zero" together.
+		// A source's key for Re:ZERO Season 4 runs "re" and "zero" together.
 		const season4 = [
 			'Re:Zero kara Hajimeru Isekai Seikatsu 4th Season',
 			'Re:ZERO -Starting Life in Another World- Season 4'

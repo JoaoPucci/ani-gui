@@ -171,8 +171,9 @@ impl AniListProvider {
 
     /// Shared POST helper for the GraphQL endpoint. Handles the
     /// Bearer header + user-agent + the AniList-specific status
-    /// mapping: 401 → [`AniError::InvalidToken`] (revoked / expired
-    /// token; route layer surfaces "Sign in again"), 429 →
+    /// mapping: 401, or a 400 whose GraphQL error is `Invalid token`
+    /// ([`super::anilist_refusal`]) → [`AniError::InvalidToken`] (a
+    /// bearer AniList does not take), 429 →
     /// [`AniError::RateLimited`] with the advertised wait
     /// ([`super::rate_limit`]), any other non-2xx →
     /// [`AniError::from_tracker_status`] (a 4xx the tracker's rejection;
@@ -239,6 +240,15 @@ impl AniListProvider {
         }
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             return Err(super::rate_limit::rate_limited("anilist", &resp));
+        }
+        if status == reqwest::StatusCode::BAD_REQUEST {
+            // AniList refuses a dead bearer with a 400, not a 401
+            // (`anilist_refusal`).
+            let body = resp.bytes().await.unwrap_or_default();
+            if super::anilist_refusal::refuses_bearer(&body) {
+                return Err(AniError::InvalidToken);
+            }
+            return Err(AniError::from_tracker_status(status.as_u16()));
         }
         if !status.is_success() {
             return Err(AniError::from_tracker_status(status.as_u16()));

@@ -510,6 +510,22 @@ starting it, and delete it when you find it done.
   trending row and the Watch Later rail are built on that lookup and
   leave such entries out, so they show only what search and browse can.
 
+- **A show page's list opened straight behind a wide gap can lack
+  episodes past the count.** Kitsu's list comes in pages of twenty rows,
+  cut by row and not by episode number, so a gap wider than that puts an
+  episode in an earlier page of the list than its number says. The show
+  page looks for such episodes earlier in the list, except on the page of
+  its own list the count ends on when Kitsu answered nothing for it: with
+  1 to 20 and 55 to 60 listed and 50 counted, page 5 opened from its
+  address has no tile for 55 to 60 until the earlier pages are visited.
+  It waited because that page looks the same as the last page of a long
+  show whose source is ahead of Kitsu's list (1106 listed, 1161 counted),
+  and checking would cost up to eight reads each time that page is
+  opened, for nothing on such a show. The surprising part is that a page
+  the count draws whole has the gap too and does not look it: every tile
+  is there, but without Kitsu's title and picture until the earlier pages
+  are visited.
+
 ## Interface
 
 - **Small text over a thumbnail can fall below WCAG AA on a bright
@@ -562,36 +578,18 @@ starting it, and delete it when you find it done.
   `startDate` and `averageRating` in either direction. Name any further
   filters wanted before starting, rather than reading this as filters
   being missing.
-- **A search result the provider turns out not to carry vanishes
-  from under the user.** The search page renders each page of
-  results first and checks it against the provider afterwards
-  (`frontend/src/lib/availability/progressive.ts`). Cached verdicts
-  and those that settle within two seconds shape the first render. A
-  later "not carried" for a finished show removes its card from a
-  grid the user is already reading, on any page loaded so far, with
-  no motion and no explanation. The other surfaces that hide such
-  cards never remove one in view: Home's rows, a show page's
-  similar-titles strip, the search page's own discovery rows and the
-  topbar's live results filter against verdicts before rendering, so
-  a card known to be unplayable never appears there in the first
-  place. Continue Watching never hides a card on an availability
-  verdict. What search should do instead is undecided. One option is
-  the exit motion Continue Watching plays when the user deletes a
-  card. The other, which the maintainer leans towards, is to keep the
-  card and mark it, so a show the user searched for by name doesn't
-  silently disappear and the reason is visible. That raises questions
-  a design pass has to settle: what the mark says and where it sits,
-  whether a marked card still opens its page, whether the grid's
-  order or count changes, and whether the surfaces that hide such
-  cards before rendering should show them marked too. Once that is
-  decided, search's exclusion of music videos is to be revisited
-  (maintainer, 2026-11-16): music videos are kept out because Kitsu
-  lists far more of them than the provider serves, so showing them
-  would put many results in search that then get filtered out as not
-  carried; they would belong in search only if that ratio were good.
-  The revisit covers the detail page too, which holds every music
-  video unavailable, the ones the provider does play included, and
-  the search page's type filters, which offer none for music.
+- **Search leaves music videos out.** The exclusion is still to be
+  revisited (maintainer, 2026-11-16): they are kept out because Kitsu
+  lists far more of them than the provider serves, so they would
+  belong in search only if that ratio were good, and how many the
+  video sources serve is not measured. The revisit covers the detail
+  page too, which holds every music video unavailable, the ones the
+  provider does play included, and the search page's type filters,
+  which offer none for music. (A search result the provider turns out
+  not to carry no longer vanishes with the video sources' switch on:
+  it stays where it is, marked "No video",
+  [`sources.md`](./sources.md#a-cards-check). With the switch off the
+  released page still removes it, which ends when the switch does.)
 - **Search has no title order.** Kitsu cannot sort a text search by
   title: `sort=canonicalTitle` and `sort=slug` answer 500, and
   `titles.en` is refused as a sort criterion. Sorting only the pages
@@ -718,7 +716,8 @@ starting it, and delete it when you find it done.
   the only trace. A sign-in still valid whose renewal was refused
   leaves none. A tracker list
   pull for the Watch Later rail that fails for any other reason is
-  quieter still: the rail keeps its saved copy and nothing says so.
+  quieter still: the rail keeps its saved copy and nothing tells the
+  viewer so; only the app's log does.
 - **No way from a Continue Watching card to the show's page.** A
   card on the home page's Continue Watching row, once its history
   entry has been matched to a Kitsu show, is a button that tries to
@@ -822,7 +821,11 @@ starting it, and delete it when you find it done.
 - **Per-episode audio-mode caps.** Availability answers whether a
   show carries the requested mode, not which of its episodes do, so
   a partly dubbed show advertises its whole listing under the dub
-  key and an undubbed episode fails when clicked.
+  key and an undubbed episode fails when clicked. With the video
+  sources' switch on the failure is softened, not removed: the click
+  is told the episode has no dub and offered the subtitles, and
+  auto-play plays them at once ([A play](sources.md#a-play)). The
+  tile still draws the episode as one the dub plays.
 
   This is a regression the move away from allanime introduced, not
   longstanding behaviour. allanime returned `availableEpisodesDetail`
@@ -880,23 +883,30 @@ starting it, and delete it when you find it done.
   iframe in its static HTML, so the player is most likely loaded by
   script. Supporting it would be a new scraper, not a domain switch.
 
-  Two things waited on a second provider and still do. The catalogue
-  union: asking the next provider when the first answers a miss, so a
-  show one catalogue lacks plays from the other instead of being
-  hidden. An answered miss ends the walk today, and the measurement
-  that gates the union was never made: a miss costs a full walk —
-  every alias searched, up to five candidates the entry's titles
-  admit probed per alias, and with a count up to five refused ones
-  besides — so the union makes every genuinely absent show cost one walk per
-  provider, and what a provider tolerates at that rate is unknown; in
-  September 2026 hianime carried every request as the only working
-  provider without visible pushback, and a breaker learns after the
-  block, not before. And a provider order and switch in settings:
-  with one provider there is nothing to order, and the union should
-  come first, so that putting a provider first is a preference rather
-  than a way of shrinking the catalogue to one site. The cache's read
-  rule already copes with a provider the app no longer walks — a row
-  naming it is not served, and re-probes.
+  Two things waited on a second provider: the catalogue union, and a
+  provider order and switch in settings. Behind the `video_sources`
+  switch, which every build ships off, the sources list has the union
+  and the switch but not an order a viewer sets
+  ([`sources.md`](./sources.md#the-sources)). It asks megaplay,
+  zokoanime and hianime and unites their answers, so a show one of
+  them lacks plays from another. Settings switches each source on or
+  off. Their order is fixed in code. On the released path both still
+  wait. The union there: asking the next provider when the first
+  answers a miss, so a show one catalogue lacks plays from the other
+  instead of being hidden. An answered miss ends the walk, and the
+  measurement that gates the union was never made: a miss costs a full
+  walk — every alias searched, up to five candidates the entry's
+  titles admit probed per alias, and with a count up to five refused
+  ones besides — so the union makes every genuinely absent show cost
+  one walk per provider, and what a provider tolerates at that rate is
+  unknown; in September 2026 hianime carried every request as the only
+  working provider without visible pushback, and a breaker learns
+  after the block, not before. And the order and switch: with one
+  provider there is nothing to order, and the union should come first,
+  so that putting a provider first is a preference rather than a way
+  of shrinking the catalogue to one site. The cache's read rule
+  already copes with a provider the app no longer walks — a row naming
+  it is not served, and re-probes.
 
   Two things a grep will not surface: only the zokoanime embed pages
   carry the MyAnimeList id in their path, so a cross-check against
@@ -920,6 +930,20 @@ starting it, and delete it when you find it done.
   there is nothing to detect yet. Subtitles carried as tracks inside
   the stream's own playlist are a different case: they can be turned
   off.
+
+- **The show-matching code is shaped by hianime's catalogue and sits
+  flat in the commands folder.** Picking which of a provider's
+  listings is the Kitsu show (titles, years, counts, cours, parts)
+  lives in `backend/src/commands/play_native*.rs`, dozens of files
+  beside the commands they serve. None of them is named after
+  hianime, but the recorded pools the picker is tested on are all
+  hianime's. A second provider that finds shows by title will need
+  the same kind of matching, and only building one shows which rules
+  are shared and which are hianime's habits. When that provider is
+  built, sort the two and give the shared part its own module. It
+  waited because moving it earlier would be a guess at that split,
+  and because the move is wider than the folder: these files are
+  named outside the code too.
 
 ## Following a provider's legitimate domain move
 
@@ -963,38 +987,38 @@ starting it, and delete it when you find it done.
   today), and nothing on disk — show keys, availability rows,
   history — names the host, so a new address invalidates no cache.
 
-## Decoding hianime's other embed hosts
+## Video hosts and delivery networks the app does not read yet
 
-- **Read the embed pages of hianime's remaining servers**, so an
-  episode plays from whichever server the site lists. An episode's
-  server list names several servers by slot and the site moves the
-  slots between hosts; the client reads a page by its shape, not the
-  host's name. Two shapes are read today: zokoanime's page, which
-  carries the stream in a payload, and megaplay's, which names a
-  media id the site's sources endpoint answers for. vidtube.site is
-  the host seen in listings whose page the client does not read; a
+- **Read the pages of the video hosts the app does not read yet**, so
+  an episode plays from whichever server hianime lists for it. An
+  episode's server list names several servers by slot and hianime
+  moves the slots between hosts; the client reads a page by its shape,
+  not the host's name. Two shapes are read: zokoanime's page,
+  which carries the stream in a payload, and megaplay's, which names a
+  media id megaplay's own sources endpoint answers for. vidtube.site
+  is the host seen in listings whose page the client does not read; a
   server on it is stepped over, and a mode listed only there has no
   stream.
 
   What its page looks like: a player page with no payload in its
   markup and a script that fetches the sources. Reverse-engineering
   that is the work, and each host read is a maintenance cost of its
-  own, since the site changes what its players fetch. Not urgent
+  own, since a host changes what its player fetches. Not urgent
   while every listing seen so far carries a zokoanime or a megaplay
   server.
 
-- **Read hianime's other delivery networks too**, so an episode is
-  not lost when the one the client asks for goes bad. The site can
+- **Read megaplay's other delivery networks too**, so an episode is
+  not lost when the one the client asks for goes bad. megaplay can
   stream an episode from several content delivery networks and the
   sources request names which one it is answered for; the client asks
   every megaplay page for `bcdn`, and only for `bcdn`. The other two
   are not readable as they stand. The default network — the one a
   request names by carrying no selector at all — answers a master on a
-  host that refuses a playlist fetch which did not come from the
-  site's own player. `tcdn` answers renditions whose segments are real
-  PNG files with the transport stream behind a fixed 252-byte prefix
-  that the site's player strips before decoding and the proxy does
-  not.
+  host that refuses a playlist fetch which did not come from
+  megaplay's own player. `tcdn` answers renditions whose segments are
+  real PNG files with the transport stream behind a fixed 252-byte
+  prefix that megaplay's player strips before decoding and the proxy
+  does not.
 
   What makes `tcdn` worth a note rather than obvious: everything ahead
   of the segment works. The page reads, the sources answer opens, the
@@ -1004,12 +1028,12 @@ starting it, and delete it when you find it done.
   under an image content type, while the bytes are a transport stream
   from the first byte.
 
-  Beside it, and the reason this is worth having at all: the site
+  Beside it, and the reason this is worth having at all: megaplay
   publishes a health list at `lib/check_domain.json`, naming the
   delivery hosts it currently considers failed and a host to fall back
   to, and its own player consults it before it streams. Nothing in
   this client does. `bcdn` has been healthy, so neither the list nor a
-  second network has been missed; when that host goes bad, the site's
+  second network has been missed; when that host goes bad, megaplay's
   player will move and this client will have no way to know it should.
 
 ## Reading hianime.ms and vidnest.fun as providers

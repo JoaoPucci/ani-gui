@@ -10,7 +10,8 @@ const choice = fc.record<StartChoice>({
 	episode: fc.constantFrom('3', '1-12', '2-4'),
 	typed: fc.boolean(),
 	maxEpisode: fc.constantFrom(null, 0, 5, 12),
-	refused: fc.boolean()
+	refused: fc.boolean(),
+	none: fc.boolean()
 });
 
 /** A dialog that chose `first`, and `then` once `wait` is over. */
@@ -58,6 +59,8 @@ function world(first: StartChoice, wait: SettingsWait | null, then: StartChoice 
  *  nothing, where the dialog itself says what is wrong. */
 function outcome(first: StartChoice, then: StartChoice): string | 'unchecked' | null {
 	if (first.mode === 'this') return first.episode;
+	// The dialog says the show is not there in the audio.
+	if (then.none) return null;
 	if (first.mode === 'all')
 		return then.mode === 'all' && then.maxEpisode ? then.episode : 'unchecked';
 	if (first.typed) return then.refused ? null : first.episode;

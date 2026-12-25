@@ -296,8 +296,19 @@ fn rewrite_master_with(
 /// agrees with what the proxy serves the built-in player.
 #[must_use]
 pub fn as_the_player_reads(body: &[u8], url: &Url) -> Vec<u8> {
-    let substituted =
-        super::m3u8_define::substitute(body, url, &super::m3u8_define::Variables::new());
+    as_the_player_reads_importing(body, url, &super::m3u8_define::Variables::new())
+}
+
+/// [`as_the_player_reads`] for a media playlist that may import its
+/// master's variables, `imported` ([`master_variables`]): what
+/// [`rewrite_media_importing`] reads it as.
+#[must_use]
+pub fn as_the_player_reads_importing(
+    body: &[u8],
+    url: &Url,
+    imported: &super::m3u8_define::Variables,
+) -> Vec<u8> {
+    let substituted = super::m3u8_define::substitute(body, url, imported);
     player_lines(&substituted).into_owned()
 }
 
@@ -420,8 +431,7 @@ pub fn rewrite_media_importing(
     stream: Stream,
     imported: &super::m3u8_define::Variables,
 ) -> Result<String> {
-    let body = super::m3u8_define::substitute(body, media_url, imported);
-    let body = &*player_lines(&body);
+    let body = &*as_the_player_reads_importing(body, media_url, imported);
     let parsed = m3u8_rs::parse_media_playlist_res(body).map_err(|e| AniError::ParseFailed {
         detail: format!("media parse: {e}"),
     })?;

@@ -56,15 +56,20 @@
 		kitsuEpisodes,
 		kitsuSearch,
 		markWatched,
+		playFinished,
 		playStream,
+		dubCheckNow,
+		refillLanded,
+		guessSettleNow,
 		playExternal,
 		playSyncplay,
 		settingsGet,
-		settingsPut,
+		playSource,
 		type AiringStatus,
 		type Config,
 		type DownloadArgs,
 		type KitsuAnimeRef,
+		type SwitchEpisode,
 		type KitsuEpisode,
 		type MediaKind,
 		type SkipInterval,
@@ -73,13 +78,25 @@
 	} from '$lib/api';
 	import { airingPending, asksAiring, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
-	import { airedCap, beyondPlayable, displayCap } from '$lib/detail/episode-caps';
+	import { airedCap, displayCap, heldCap } from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
+	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import { beyondOffered, playableTop } from '$lib/availability/episode-offer';
+	import {
+		joinedMinutes,
+		joinedRange,
+		joinsInCopy,
+		joinStartingAt,
+		tileOf,
+		withoutJoinedTails
+	} from '$lib/availability/episode-joins';
+	import { followAim, jumpAimOf, type JumpAim } from '$lib/availability/jump-aim';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
 		type CapGateRefresh
 	} from '$lib/detail/cap-gate-probe';
+	import { recheckEpisode } from '$lib/detail/recheck-episode';
 	import { recheckFailed, recheckStillGated } from '$lib/detail/recheck-outcome';
 	import {
 		createAvailabilityWriteback,
@@ -94,6 +111,11 @@
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
+	import { CheckWait } from '$lib/download/check-wait.svelte';
+	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
+	import { downloadTop } from '$lib/download/download-top';
+	import { asksForOther, noneHere } from '$lib/download/none-here';
+	import { watchOtherAudio } from '$lib/detail/unavailable-copy';
 	import { startWait } from '$lib/download/start-wait';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { buildMediaUrl } from '$lib/play/media-url';
@@ -106,18 +128,51 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
+	import { followSession, noteRecorded } from '$lib/play/guess-session';
+	import { knownNow } from '$lib/play/guess-known';
+	import { createSettledRecord } from '$lib/play/settled-record';
 	import { handoffOpen } from '$lib/play/handoff-open';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery, startedAudioOf } from '$lib/play/play-url';
+	import {
+		buildPlayQuery,
+		choiceAskedOf,
+		dubCheckOf,
+		servedCopyOf,
+		startedAudioOf,
+		subbedOf,
+		unverifiedOf
+	} from '$lib/play/play-url';
 	import { knownShowAudio } from '$lib/play/show-audio';
 	import { playerOpened, showPlayer } from '$lib/play/player-shown';
+	import { coversOf, splitOf } from '$lib/play/play-url-covers';
+	import {
+		dismissed as dubSlipDismissed,
+		lookForDub,
+		type DubSlip as DubSlipState
+	} from '$lib/play/dub-caught';
+	import { CaughtWatch, dubSlipDrawn, dubSlipSaid } from '$lib/play/dub-slip';
+	import {
+		PLAYED,
+		SKIPPED,
+		dubNoneCopy,
+		failedSwitchShows,
+		type SwitchAsk,
+		type SwitchAsked,
+		type SwitchEnd
+	} from '$lib/play/no-dub';
+	import { switchFallingBack } from '$lib/play/no-dub-fallback';
+	import { lookPlay } from '$lib/play/dub-look-play';
+	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
+	import { flagOn } from '$lib/flags';
+	import type { PlayingFile } from '$lib/play/finished-file';
+	import { fileEndOf, noteFileEnd, whenFileEndAnswered } from '$lib/play/settled-finish';
+	import { fileFinished as fileFinishedFlow, recordSettled } from '$lib/play/file-end';
 	import { followPlayed } from '$lib/play/played-episode';
-	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
-	import { stepsEnabled, switchRefuses } from '$lib/play/step-enabled';
+	import { stepsEnabled, switchGate, switchRefuses } from '$lib/play/step-enabled';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -127,18 +182,28 @@
 		FULLSCREEN_IDLE_HIDE_MS
 	} from '$lib/play/fullscreen-idle';
 	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
+	import { fireWarm } from '$lib/play/play-cache-warm';
+	import { createVisits } from '$lib/play/warm-stand';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
-	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
+	import { actWhenHeld, pageActions } from '$lib/navigation/held';
+	import { playerStepsAsk, stepsAudio, warmPlayerSteps } from '$lib/play/player-steps';
+	import { beginVisit, readUntil, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
-	import { keptEpisodes, markStarted } from '$lib/play/watch-position';
+	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
-	import { switchEpisodeAsk } from '$lib/play/switch-plan';
+	import { SourceLabel } from '$lib/play/source-label.svelte';
+	import { switchStep } from '$lib/play/switch-opening';
+	import { switchAudioOf, switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
+	import { openedInside } from '$lib/play/opened-inside';
+	import { holdsOf, placeAt, type Place, type ServedFile } from '$lib/play/file-place';
+	import { pickSwitches, playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
+	import { JoinsHold } from '$lib/play/joins-hold';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { fetchStripPage } from '$lib/play/strip-page-fetch';
-	import { playPageWarmTargets } from '$lib/play/warm-plan';
+	import { playPageWarmTargets, stepOnWarmed, stepShut } from '$lib/play/warm-plan';
 	import {
 		exhaustedStallOverlayMessage,
 		fragmentLoopOverlayMessage,
@@ -168,6 +233,7 @@
 	import { focusedIndex, onMenuTabOrType, refocusMenu, stepMenuFocus } from '$lib/menu/menu-dom';
 	import { playerSession } from '$lib/play/quality-session';
 	import { recoveryResume } from '$lib/play/resume-after-recovery';
+	import { recoveryPoint } from '$lib/play/recovery-place';
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
@@ -177,27 +243,44 @@
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
 	import { shouldThrottleSeek } from '$lib/play/seek-throttle';
 	import { isStaleDragCallback } from '$lib/play/drag-generation';
-	import {
-		extraOnPage,
-		nextEpisode,
-		extraNumbers,
-		stepAllowed,
-		parseEpisodeNumber,
-		previousEpisode,
-		stripColumns,
-		wholeEpisodeCount
-	} from '$lib/play/episode-number';
+	import { parseEpisodeNumber, stripColumns, wholeEpisodeCount } from '$lib/play/episode-number';
+	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import { askSteps } from '$lib/availability/steps-ask';
+	import type { Steps } from '$lib/availability/steps';
+	import { ClickWait } from '$lib/availability/click-wait.svelte';
+	import { pressStep, stepsWaiting, type StepWay } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
+	import {
+		episodePages,
+		followPage,
+		jumpPage,
+		lastKnown,
+		pageAfter,
+		pageBefore,
+		type PagerList
+	} from '$lib/detail/episode-pager';
+	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
+	import { stripRows } from '$lib/detail/strip-rows';
+	import { pageBeyond } from '$lib/detail/beyond-page';
+	import { BeyondReads } from '$lib/detail/beyond-reads';
+	import {
+		JumpLook,
+		jumpMax as jumpMaxOf,
+		namedTotal as namedTotalOf
+	} from '$lib/detail/jump-look';
+	import { pressJump } from '$lib/detail/jump-press';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError, describePlayFailure } from '$lib/play/error-copy';
 	import { describedOr } from '$lib/described-or';
-	import { runEpisodeSwitch, type EpisodeSwitch } from '$lib/play/episode-switch';
+	import type { EpisodeSwitch } from '$lib/play/episode-switch';
+	import { endOfSwitch } from '$lib/play/switch-end';
 	import { runRecovery, type Recovery } from '$lib/play/recovery-settle';
 	import { launchHandoff } from '$lib/play/handoff-launch';
 	import { wordedOrPlain } from '$lib/play/play-settle';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
 	import {
 		deadEnd,
+		standingIn,
 		deadEndMessage,
 		watchDeadEndOtherAudio,
 		type EpisodeStanding
@@ -231,7 +314,14 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { pageTrail } from '$lib/page-trail';
-	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
+	import { playTrail } from '$lib/play/play-trail';
+	import {
+		audioKey,
+		mergeRow,
+		rowFor,
+		UNKNOWN_ROW,
+		type AvailabilityRow
+	} from '$lib/availability/row';
 	import { m } from '$lib/paraglide/messages';
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import ErrorOverlay from '$lib/components/ErrorOverlay.svelte';
@@ -241,7 +331,7 @@
 	import LoadTipHost from '$lib/onboarding/LoadTipHost.svelte';
 	import StartVeil from '$lib/play/StartVeil.svelte';
 	import StartAnnounce from '$lib/play/StartAnnounce.svelte';
-	import { episodeInPages, loadVeil, veilMode } from '$lib/play/start-veil';
+	import { episodeInPages, loadVeil, veilMode, veilResumeAt } from '$lib/play/start-veil';
 	import { loadStartLook } from '$lib/play/start-look';
 	import { browserStorage } from '$lib/hero/prefs';
 	import { HandoffGate } from '$lib/play/handoff-gate';
@@ -264,12 +354,15 @@
 	import { switchToPick as runPickSwitch } from '$lib/play/pick-switch';
 	import { createSettingsPress } from '$lib/play/settings-press';
 	import { createAutoPlayWait } from '$lib/play/auto-play-wait';
-	import { createAutoPlaySave } from '$lib/play/auto-play-save';
+	import { decideAtEnd as decideAtEndOf } from '$lib/play/auto-play-end';
 	import { sessionShow } from '$lib/play/session-show';
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
+	import { saveField } from '$lib/settings/field-writes';
+	import { createAutoPlayToggle } from '$lib/play/auto-play-toggle';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
+	import DubSlip from '$lib/components/DubSlip.svelte';
 	import GuessMark from '$lib/components/GuessMark.svelte';
 	import LinkShowDialog from '$lib/components/LinkShowDialog.svelte';
 
@@ -287,24 +380,47 @@
 	const fromRow = $derived(openedFromRow(page.url.searchParams));
 	/** Where "Switch to it now" opens `to` from the card's row, as the
 	 *  backend decides it from the history and the pick's kept positions
-	 *  ($lib/play/switch-show). */
-	const switchEpisodeOf = (to: KitsuAnimeRef, episode: number): Promise<number | null> =>
+	 *  ($lib/play/switch-show), in the audio and copy the pick plays: the
+	 *  switch's own, or, for the step's preview, the ones the switch takes
+	 *  ($lib/play/pick-switch). */
+	const switchEpisodeOf = (
+		to: KitsuAnimeRef,
+		episode: number,
+		as?: SwitchAudio
+	): Promise<SwitchEpisode> =>
 		switchEpisodeAsk(
 			{ ask: historySwitchEpisode, airing: (id) => airingGet(id), kept: keptEpisodes },
 			to,
 			episode,
-			fromRow
+			fromRow,
+			switchAudioOf(to.id, as, {
+				audio,
+				storedAudio,
+				storedChoice,
+				copyOf: (showId, mode, chosen) => askedCopy(showId, mode, chosen)
+			})
 		);
-	// What the switch step says of the pick chosen, for the episode
-	// playing ($lib/play/switch-preview).
-	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${episodeNum}`;
+	// What the switch step says of the pick chosen, for the episode it
+	// picks up ($lib/play/switch-preview).
+	// Asked in the audio the switch plays the pick in: its own, else this
+	// show's, once that is known. Before then nothing is asked, and an
+	// answer for one audio is not drawn for another.
+	const previewAudio = (to: KitsuAnimeRef) =>
+		storedAudio(to.id) ?? (ownAudio() || configRead ? audio : null);
+	const switchKey = (to: KitsuAnimeRef) =>
+		`${to.id}@${switchFrom.episode}@${previewAudio(to) ?? ''}`;
 	const switchPreview = new SwitchPreview((key) => {
 		const to = playLink.chosen?.ref;
-		return to && switchKey(to) === key ? switchEpisodeOf(to, episodeNum) : Promise.resolve(null);
+		return to && switchKey(to) === key
+			? switchEpisodeOf(to, switchFrom.episode)
+			: Promise.resolve({ episode: null });
 	});
 	$effect(() => {
 		const chosen = playLink.chosen;
-		if (chosen && !chosen.current) switchPreview.ask(switchKey(chosen.ref));
+		// Asked only while the picker shows its step, from the place it
+		// opened at.
+		if (playLink.open && chosen && !chosen.current && previewAudio(chosen.ref) !== null)
+			switchPreview.ask(switchKey(chosen.ref));
 	});
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
@@ -354,12 +470,96 @@
 	const playingAs = $derived(
 		sessionShow({ id, guess: fromGuess, row: fromRow, linked: playLink.linked?.id ?? null })
 	);
+	// A guessed play's quiet settle ($lib/play/guess-hold): the slip's
+	// room held while it reads, its question withdrawn once the guess
+	// settled. A settle that lands after the play answered records the
+	// episode as the show and writes the trackers, as a settled play's
+	// own answer would have, once the show's detail has loaded
+	// ($lib/play/settled-record). Once the session's file was watched to
+	// its end and that recorded its last episode, the file is finished
+	// again instead, now as the settled session's: the trackers get its
+	// last episode, never the first it started on
+	// ($lib/play/settled-finish).
+	// The order is $lib/play/file-end's `recordSettled`; the page hands
+	// it what it has playing as the record is made.
+	const settledRecord = createSettledRecord((unverified) =>
+		recordSettled(
+			unverified,
+			{
+				play: {
+					id,
+					show: detail,
+					episode: episodeNum,
+					mode: playingAudio,
+					version: storedChoice(id),
+					caption: storedCaption(id, playingAudio),
+					as: playingAs,
+					guess: fromGuess
+				},
+				end: fileEndOf(sessionId),
+				file: playingFile(episodeNum, coversTo, true, unverifiedOf(page.url.searchParams))
+			},
+			{
+				record: (play) =>
+					void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers }),
+				finished: playFinished,
+				syncTrackers: syncWatchedToTrackers
+			}
+		)
+	);
 	$effect(() => {
-		if (playLink.open) return holdPlayback(untrack(() => videoEl));
+		const visitOfSession = new AbortController();
+		const session = sessionId;
+		const as = untrack(() => playingAs);
+		playLink.quiet = untrack(() =>
+			followSession(
+				session,
+				{
+					landed: refillLanded,
+					known: () => knownNow(as, guessSettleNow),
+					change: (quiet) => (playLink.quiet = quiet),
+					settled: (unverified) =>
+						settledRecord.landed(unverified, visitOfSession.signal, () => noteRecorded(session))
+				},
+				visitOfSession.signal
+			)
+		);
+		return () => visitOfSession.abort();
+	});
+	$effect(() => {
+		if (detail) untrack(() => settledRecord.retry());
+	});
+	// A record waiting on the session's file end is tried again once it
+	// answers, whichever player saw the file end ($lib/play/settled-finish).
+	onDestroy(whenFileEndAnswered(() => settledRecord.retry()));
+	$effect(() => {
+		if (playLink.open) return holdPlayback(ownVideo);
 	});
 	// A fractional extra (a 7.5 recap) stays itself: see
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
+	// How far the file playing goes when its play said it holds the
+	// episodes after this one too ($lib/play/play-url-covers): the player
+	// plays it as one, named for all it holds ($lib/play/playing-unit),
+	// Next steps past them, and finishing the file marks the last
+	// watched.
+	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// The video playing, as one unit: its episodes, and their range as
+	// every place the player names what plays says it ("1–2"), or null
+	// for a video of one episode.
+	const unit = $derived(playingUnit(episodeNum, coversTo));
+	const unitLabel = $derived(unitRange(unit));
+	// The copy the session was served in, none or `standard` for the
+	// numbered copy ($lib/play/play-url): the copy the kept files and
+	// holes are read for, whatever was chosen. With the switch off the
+	// backend reads none, and the question names the choice, as the
+	// pages' warms do.
+	const servedCopy = $derived(
+		flagOn('video_sources') ? servedCopyOf(page.url.searchParams) : (storedChoice(id) ?? null)
+	);
+	// Where in the file the later episode it holds begins, as its play
+	// said: a place kept in a joined file opens there ($lib/play/file-place).
+	const coversSplit = $derived(splitOf(page.url.searchParams, episodeNum));
 	// kind defaults to hls — the legacy URL shape didn't carry one. The
 	// detail page now always appends &kind=<hls|mp4>, so this default
 	// only kicks in when a refresh on a stale URL drops the param.
@@ -409,6 +609,9 @@
 	let theaterMode = $state(false);
 	let similar = $state<KitsuAnimeRef[] | null>(null);
 	let config = $state<Config | null>(null);
+	// Whether the settings were read, or could not be: until then the
+	// Settings audio is not known.
+	let configRead = $state(false);
 	// The show's own Sub or Dub, read whenever the page turns to a show
 	// ($lib/play/audio-choice); a show never chosen on plays the audio
 	// the session was switched or started in, else the Settings value,
@@ -433,6 +636,12 @@
 		})
 	);
 	const audio = $derived(showAudio ?? 'sub');
+	// The audio the episode on screen plays in: the subtitles a play fell
+	// back to for an episode with no dub ($lib/play/no-dub), which its
+	// address says (`audio=sub`, written by whichever page or switch
+	// opened it), else the show's. A request about the episode on screen
+	// asks in it; the next episode asks in the show's.
+	const playingAudio = $derived(subbedOf(page.url.searchParams) ? 'sub' : audio);
 	let detailError = $state<string | null>(null);
 	let playerError = $state<string | null>(null);
 	let switchBusy = $state(false);
@@ -440,7 +649,11 @@
 	 *  before the settings are in, on a show with no Sub or Dub of its
 	 *  own and a session not switched or started in a known one: it
 	 *  plays in the Settings default, so it waits for it
-	 *  ($lib/play/settings-press). */
+	 *  ($lib/play/settings-press). An episode playing the subtitles a
+	 *  missing dub fell back to is fetched again without waiting.
+	 *  Previous and Next, whose question names that audio, wait the same
+	 *  way, and Watch together too, but for such an episode; the external
+	 *  player waits for the settings on every show. */
 	const settingsPress = createSettingsPress({
 		busy: () => switchBusy,
 		hold: (busy) => {
@@ -519,7 +732,11 @@
 	// The episode a switch is on its way to, which the veil shows in
 	// fullscreen; and where the attached stream resumes, which it names.
 	let switchTarget = $state<number | null>(null);
-	let startResumeAt = $state<number | null>(null);
+	// Read live: a point the stream's length forgets resumes nowhere.
+	let startResumeAt = $state.raw<() => number | null>(() => null);
+	// Where the attached stream is on its way to, until its resume seek
+	// lands ($lib/play/arm-source-listeners).
+	let startHeading = $state.raw<() => number | null>(() => null);
 	// Watches the page's own video for as long as the page has it, not
 	// the slot the video sits in: a stream can attach while the error
 	// panel stands in for the slot.
@@ -605,6 +822,51 @@
 	const isPaused = $derived(!chromeReadsPlaying(startPhase));
 	const streamLoading = $derived(startPhase === 'starting' || startPhase === 'stalled');
 	let currentTime = $state(0);
+	// What the file on screen holds, as its play said: only a play with
+	// the switch on says where a later episode begins.
+	const servedFile = $derived<ServedFile>({ covers: coversTo, split: coversSplit });
+	// The place the picker opened at, read from where playback stood
+	// then, and the episodes the video playing held, which the picker,
+	// its step and its switch keep while it is open: a moment moving on
+	// while it opens changes none of them, nor does a move of the player
+	// under it (auto-play's step, or a new play of the same episode),
+	// and the picker holds back a stream that starts under it.
+	let pickerPlace = $state<Place | null>(null);
+	let pickerRange = $state<string | null>(null);
+	let pickerLast = $state<number | null>(null);
+	/** Where playback stands in the file on screen, at `playhead`: a
+	 *  stream on its way to its resume point stands at that point until
+	 *  its seek lands, and one a handoff let go of where it was let go
+	 *  of, as a Reload reads it. */
+	const pointAt = (playhead: number) => startHeading() ?? handoff.reloadPoint(playhead);
+	/** Where playback stands now, read from the element itself. */
+	const standsAt = () => pointAt(videoEl?.currentTime ?? currentTime);
+	/** The place a point `seconds` into the file on screen is at: in a
+	 *  file that holds a later episode too, past where that begins, the
+	 *  time into it, which a switch picks up from
+	 *  ($lib/play/file-place). */
+	const placeIn = (seconds: number): Place =>
+		placeAt(episodeNum, seconds, holdsOf(episodeNum, servedFile));
+	// Where the picker's step says the switch picks up, and where it
+	// does: while the picker is open, the place it opened at, whatever
+	// moved under it.
+	const switchFrom = $derived(
+		playLink.open && pickerPlace ? pickerPlace : placeIn(pointAt(currentTime))
+	);
+	// What the step says of the pick chosen: the video the switch opens,
+	// read as the switch reads it ($lib/play/switch-opening).
+	const switchStepNow = $derived(
+		playLink.chosen
+			? switchStep(switchPreview.answerFor(switchKey(playLink.chosen.ref)), switchFrom)
+			: { own: null, range: null, seconds: switchFrom.seconds }
+	);
+	/** Open the picker on the place playback stands at now. */
+	function openLinkPicker() {
+		pickerPlace = placeIn(standsAt());
+		pickerRange = unitLabel;
+		pickerLast = unitLabel === null ? null : unit.last;
+		void playLink.start(pickerPlace.episode);
+	}
 	let duration = $state(0);
 	// The element is in its ended state, as its `ended` event, every
 	// `timeupdate` and the start of every seek report it: the Up next
@@ -860,7 +1122,7 @@
 	}
 
 	function toggleCcMenu() {
-		if (!ccMenuOpen) ccRemembered = storedCaption(id, audio);
+		if (!ccMenuOpen) ccRemembered = storedCaption(id, playingAudio);
 		ccMenuOpen = !ccMenuOpen;
 	}
 
@@ -956,20 +1218,21 @@
 	 *  when it moved the choice, drop the show's running warms and warm
 	 *  again ($lib/play/caption-repick). */
 	function rememberPick(choice: string) {
-		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', audio, choice)) return;
+		if (!rememberPickMoved(recordableId(id, fromGuess) ?? '', playingAudio, choice)) return;
 		clearBackgroundForShow(id);
 		captionPicks += 1;
 	}
 
 	/** The captions choice a session of `show` starts by: the one
 	 *  remembered for the audio it plays in ($lib/play/caption-choice),
-	 *  once that is known — the show's own, or the one the session was
-	 *  switched or started in, at once; the Settings default once they
-	 *  are in. A dub session's choice is Off until the viewer
-	 *  turns captions on in a dub play of the show. */
+	 *  once that is known — the subtitles at once for an episode that
+	 *  fell back to them, else the show's own, or the one the session was
+	 *  switched or started in, at once, else the Settings default once
+	 *  they are in. A dub session's choice is Off until the
+	 *  viewer turns captions on in a dub play of the show. */
 	async function startingCaption(show: string): Promise<string | undefined> {
-		if (!ownAudio()) await settingsPress.wait();
-		return storedCaption(show, audio);
+		if (!subbedOf(page.url.searchParams) && !ownAudio()) await settingsPress.wait();
+		return storedCaption(show, playingAudio);
 	}
 
 	/** The UI locale, which the subtitle track a session starts on
@@ -1471,6 +1734,16 @@
 	const rowKey = $derived(audioKey(detail?.id, audio));
 	const knownRow = $derived(rowFor(availabilityRow, rowKey));
 	const playableEpisodeCount = $derived(knownRow.count);
+	// What the video sources' answer says past the count: runs that play
+	// past a gap, runs held back, files that hold several episodes
+	// ($lib/availability/episode-offer, the files drawn by
+	// $lib/availability/episode-joins). `null` with the switch off.
+	// The joins are the numbered copy's: another copy draws none
+	// ($lib/availability/episode-joins).
+	const offered = $derived(joinsInCopy(knownRow.offered, servedCopy));
+	// The video sources' wording for an episode past what plays.
+	const sourcesOn = flagOn('video_sources');
+	const cardNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
 	/**
 	 * Clicking a cap-gated tile re-asks the provider rather than staying
 	 * inert. The count is a snapshot from when the strip loaded and
@@ -1489,7 +1762,9 @@
 	 * rather than a detail of it: the probe sends it, and the context
 	 * the answer is checked against is keyed on it: the audio can change
 	 * while the answer is out. A click made before the settings are in
-	 * waits for them rather than ask with the fallback.
+	 * waits for them rather than ask with the fallback, unless the audio
+	 * is known without them: the one the press names, the show's own, or
+	 * the one the session was switched or started in.
 	 */
 	const capGateMode = (): 'sub' | 'dub' => audio;
 	/**
@@ -1553,6 +1828,19 @@
 	 */
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
+	/** The player's steps that wait, and the viewer's actions that pass
+	 *  them over (a switch to another episode or show, a recheck, a
+	 *  hand-off): a step holds the page while the visit and the episode
+	 *  are the same, the page is still here, no navigation away started
+	 *  and no other step or action started since ($lib/navigation/held).
+	 *  A recovery the player starts by itself is not the viewer's, and
+	 *  passes over nothing. */
+	const actions = pageActions({
+		visit: () => visit,
+		gone: () => gone,
+		claim: () => navigationClaims.claim(),
+		place: () => episodeNum
+	});
 	/**
 	 * Write back what the re-ask learned about the show.
 	 *
@@ -1587,15 +1875,23 @@
 		if (patch.available !== undefined) warmListed = patch.available;
 	}
 	function applyCapGateRefresh(refresh: CapGateRefresh) {
+		// A check again is not the answer a jump waited on: it moves no
+		// jump.
+		jumpAim = null;
 		applyAvailabilityPatch(writeback.refresh(refresh));
 	}
-	const recheckPage = {
+	/** What the player owns for a recheck of `episode` that did not
+	 *  clear it ($lib/detail/recheck-outcome). */
+	const recheckPage = (episode: number) => ({
 		letGo: () => (switchBusy = false),
 		tellFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
 		tellStillGated: () =>
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() }),
+			toastStore.push({
+				kind: 'info',
+				message: stillHeldNotice(sourcesOn, episode, null, singleVideo)
+			}),
 		writeBack: applyCapGateRefresh
-	};
+	});
 	const capGate = createCapGateProbe({
 		probe: async (signal) => {
 			const d = detail;
@@ -1629,11 +1925,11 @@
 			applyCapGateRefresh(refresh);
 			switchBusy = false;
 			comeBackWith();
-			void switchToEpisode(episode);
+			void switchToEpisode(episode, undefined, recheckAsk);
 		},
 		// In the order $lib/detail/recheck-outcome sets.
-		onStillGated: (_episode, refresh) => recheckStillGated(refresh, recheckPage),
-		onFailed: (_episode, refresh) => recheckFailed(refresh, recheckPage),
+		onStillGated: (episode, refresh) => recheckStillGated(refresh, recheckPage(episode)),
+		onFailed: (episode, refresh) => recheckFailed(refresh, recheckPage(episode)),
 		// The player is on another show now. Release it and say
 		// nothing — a message here would be about a title they left.
 		onSuperseded: () => {
@@ -1670,6 +1966,7 @@
 			isBusy: () => switchBusy,
 			hold: (caption) => {
 				switchBusy = true;
+				actions.started();
 				switchProgress = caption;
 			},
 			heldCaption: () => switchProgress,
@@ -1686,7 +1983,7 @@
 				kitsuPageCache.set(page, eps);
 			},
 			isAired: () => !epAirState(n, airing).unaired,
-			beyondPlayable: () => beyondPlayable(n, playableEpisodeCount),
+			beyondPlayable: () => beyondOffered(n, playableEpisodeCount, offered),
 			currentContext: () => (gone ? GONE : `${visit}:${navigationClaims.epoch}:${id ?? ''}`),
 			play: () => {
 				comeBackWith();
@@ -1699,25 +1996,59 @@
 		});
 	}
 
-	/** Tile click for an episode the cap is currently hiding. */
-	function onRecheckEpisode(n: number) {
-		return inKnownAudio(() => recheckPressed(n));
+	/** Who asked the check again of the episode the cap is hiding, and
+	 *  in which audio: the play it clears is asked the same way, so
+	 *  auto-play keeps its subtitle fallback ($lib/play/no-dub). */
+	let recheckAsk: SwitchAsk = {};
+
+	/** Tile click, or a step, for an episode the cap is currently hiding,
+	 *  once the audio it asks in is known: the one the step names, else
+	 *  the page's ({@link settingsPress}). */
+	function onRecheckEpisode(n: number, ask: SwitchAsk = {}) {
+		return settingsPress.run(ask.mode !== undefined || ownAudio(), () => recheckPressed(n, ask));
 	}
-	function recheckPressed(n: number) {
-		if (switchBusy) return;
-		switchBusy = true;
-		// Set, not cleared. `switchToEpisode` leaves its last caption
-		// behind — letting go resets only the lock and its target — so without
-		// this the block raised for a provider lookup would read as a
-		// provider tick from whatever ran before it.
-		switchProgress = m.detail_ep_recheck_busy();
-		capGate.request(n);
+	function recheckPressed(n: number, ask: SwitchAsk) {
+		// Started from a click, or a step nothing catches: a throw lets
+		// the player go and says so ($lib/detail/recheck-episode).
+		recheckEpisode(n, {
+			isBusy: () => switchBusy,
+			hold: () => {
+				recheckAsk = ask;
+				switchBusy = true;
+				actions.started();
+				// Set, not cleared. `switchToEpisode` leaves its last caption
+				// behind — letting go resets only the lock and its target —
+				// so without this the block raised for a provider lookup would read as a
+				// provider tick from whatever ran before it.
+				switchProgress = m.detail_ep_recheck_busy();
+			},
+			request: (episode) => capGate.request(episode),
+			release: () => {
+				switchBusy = false;
+			},
+			failed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		});
 	}
 	// True once the availability probe settled (result or error). The
 	// strip warm waits on it — until then the playable cap is null and
 	// beyondPlayable reads it as unbounded, so the warm would resolve
 	// aired-but-uncatalogued padded tiles.
 	let availabilityResolved = $state(false);
+	// Whether the show's answer is all in: answered, and any reading
+	// behind the answer read once more or given up
+	// ($lib/detail/availability-lookup). A jump's aim waits for it.
+	let availabilitySettled = $state(false);
+	// How long the download dialog waits on that answer
+	// ($lib/download/check-wait).
+	const downloadCheckWait = new CheckWait();
+	onDestroy(() => downloadCheckWait.end());
+	// How long it waits on a read of Kitsu's list, as long.
+	const downloadListWait = new CheckWait();
+	onDestroy(() => downloadListWait.end());
+	$effect(() => {
+		const over = !episodesLoading;
+		untrack(() => downloadListWait.settled(over));
+	});
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from an
 	// earlier lookup — `showListed` keeps an earlier answer in the same
@@ -1735,7 +2066,6 @@
 	const showRefused = $derived(knownRow.refused);
 	// Non-integer episode tags the provider has streamable (recaps).
 	const extraEpisodes = $derived(knownRow.extraEpisodes);
-	const episodeCap = $derived(playableEpisodeCount ?? detail?.episode_count ?? null);
 
 	// Probe the provider for the playable episode count IN THE PLAYBACK
 	// MODE — dub catalogues lag sub, so a sub-mode probe would cap a
@@ -1776,7 +2106,18 @@
 					check: checkAvailability,
 					begin: () => writeback.begin(),
 					apply: applyAvailabilityPatch,
-					setResolved: (r) => (availabilityResolved = r),
+					setResolved: (r) => {
+						// A lookup given way to another (the other audio) after
+						// it answered ends the jump that waited on it.
+						if (!r && availabilityResolved) jumpAim = null;
+						availabilityResolved = r;
+					},
+					setSettled: (s) => {
+						availabilitySettled = s;
+						downloadCheckWait.settled(s);
+					},
+					// Bounded from its sending, as the show page's check is.
+					onSent: () => downloadCheckWait.sent(),
 					setListed: (l) => (warmListed = l)
 				}
 			)
@@ -1823,23 +2164,22 @@
 		return reads.end;
 	});
 	const airingIsPending = $derived(airingPending(airingResolved, detail?.status));
-	/** What the page knows about episode `n`, for the plays it refuses
-	 *  ($lib/play/reload-offer). */
-	function standingOf(n: number): EpisodeStanding {
-		// The verdict and the count are read through the row, which
-		// holds them only for the show and audio on screen
-		// ($lib/availability/row).
-		return {
-			listed: showListed,
-			unaired: epAirState(n, airing).unaired,
-			beyondPlayable: beyondPlayable(n, playableEpisodeCount)
-		};
+	/** What the page knows about episode `n` for a play asked in `mode`,
+	 *  for the plays it refuses ($lib/play/reload-offer): the verdict and
+	 *  the count are read through the row only when its answers were
+	 *  about that audio ($lib/availability/row). */
+	function standingOf(n: number, mode: 'sub' | 'dub'): EpisodeStanding {
+		return standingIn(availabilityRow, detail?.id, mode, n, epAirState(n, airing).unaired, (o) =>
+			joinsInCopy(o, servedCopy)
+		);
 	}
-	/** Whether the episode on screen is one a play cannot reach. The
-	 *  player-error overlay's Reload, and the automatic recovery, would
-	 *  re-resolve it through the switch that refuses it, so neither is
-	 *  offered then: the overlay says why instead ($lib/play/reload-offer). */
-	const reloadEnd = $derived(deadEnd(standingOf(episodeNum)));
+	/** Whether the episode on screen is one a play cannot reach, in the
+	 *  audio it plays in: the subtitles a play fell back to, when it did.
+	 *  The player-error overlay's Reload, and the automatic recovery,
+	 *  would re-resolve it through the switch that refuses it, so neither
+	 *  is offered then: the overlay says why instead
+	 *  ($lib/play/reload-offer). */
+	const reloadEnd = $derived(deadEnd(standingOf(episodeNum, playingAudio)));
 	// What the cache says about the other audio while the overlay names
 	// a dead end; a late answer to an old question is dropped.
 	let deadEndOtherAudio = $state<OtherAudio>(null);
@@ -1847,7 +2187,7 @@
 		const end = reloadEnd;
 		const q = {
 			kitsuId: id,
-			mode: availabilityMode,
+			mode: playingAudio,
 			episode: episodeNum,
 			music: isMusicSubtype(detail?.subtype ?? null),
 			refused: showRefused
@@ -1860,9 +2200,14 @@
 	// How far the strip renders tiles: with airing data present it
 	// extends past the provider's count to the announced total, so the
 	// unaired tail shows as greyed dated tiles (same treatment as the
-	// detail page) instead of being absent.
+	// detail page) instead of being absent, and reaches the episodes the
+	// answer holds back, drawn dimmed past the playable count, and the
+	// runs that play past a gap, which the catalogue may not list yet.
 	const stripCap = $derived(
-		displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing)
+		heldCap(
+			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
+			knownRow.heldUpto
+		)
 	);
 
 	/** Tile label for an unaired episode: air date when the schedule
@@ -1877,59 +2222,157 @@
 	 *  whenever the raw fetch lands OR the cap/extras change so a
 	 *  fetch that completed before detail/availability still gets
 	 *  padded once those land. */
-	const episodes: KitsuEpisode[] | null = $derived.by(() => {
-		if (rawWindowed === null) return null;
-		const out = rawWindowed.slice();
-		const cap = stripCap;
-		if (cap !== null) {
-			const start = (episodesPage - 1) * UI_PAGE_SIZE + 1;
-			const end = episodesPage * UI_PAGE_SIZE;
-			const have = new Set(out.map((ep) => ep.number ?? ep.relative_number ?? -1));
-			const padTo = Math.min(end, cap);
-			for (let n = start; n <= padTo; n++) {
-				if (have.has(n)) continue;
-				out.push({
-					id: `__placeholder__${n}`,
-					number: n,
-					relative_number: null,
-					season_number: null,
-					canonical_title: null,
-					synopsis: null,
-					airdate: null,
-					length: null,
-					thumbnail: null
-				});
-			}
-			for (const tag of extraEpisodes) {
-				const n = parseFloat(tag);
-				if (!Number.isFinite(n) || !extraOnPage(n, episodesPage, UI_PAGE_SIZE)) continue;
-				out.push({
-					id: `__placeholder__${n}`,
-					number: n,
-					relative_number: null,
-					season_number: null,
-					canonical_title: null,
-					synopsis: null,
-					airdate: null,
-					length: null,
-					thumbnail: null
-				});
-			}
-			out.sort(
-				(a, b) => (a.number ?? a.relative_number ?? 0) - (b.number ?? b.relative_number ?? 0)
-			);
-		}
-		return out;
-	});
+	const episodes: KitsuEpisode[] | null = $derived.by(() =>
+		rawWindowed === null
+			? null
+			: stripRows(rawWindowed, {
+					read: kitsuPageCache,
+					page: episodesPage,
+					pageSize: UI_PAGE_SIZE,
+					cap: stripCap,
+					extras: () => extraEpisodes
+				})
+	);
+
 	// Navigation ceiling: the playable cap clamped to the aired count,
 	// so the next arrow and auto-play-next can't walk into a greyed
-	// tile. Unknown airing passes the cap through untouched.
-	const totalEpisodes = $derived(airedCap(episodeCap, airing));
-	const extraNums = $derived(extraNumbers(extraEpisodes));
-	const prevEpisodeNum = $derived(previousEpisode(episodeNum, extraNums));
-	const nextEpisodeNum = $derived(nextEpisode(episodeNum, extraNums));
-	const hasPrev = $derived(prevEpisodeNum >= 1);
-	const hasNext = $derived(stepAllowed(nextEpisodeNum, totalEpisodes, extraNums));
+	// tile. Unknown airing passes the cap through untouched. The cap is
+	// as far as episodes play, a run the video sources say plays past a
+	// gap included ($lib/availability/episode-offer), so a step from
+	// past a hole is not closed for lying past the count. With no offer
+	// it is the playable count, as released.
+	const stepsCap = $derived(
+		airedCap(playableTop(playableEpisodeCount, offered) ?? detail?.episode_count ?? null, airing)
+	);
+	// Where the viewer goes from the episode playing, as the backend
+	// answers it for what the page holds ($lib/availability/steps-book):
+	// the episodes either side, among the listed extras and up to the
+	// ceiling, and whether each step is open. The buttons draw the
+	// answer to the question held now; a step taken waits for it.
+	const playerSteps = new StepsBook(askSteps);
+	onDestroy(() => playerSteps.end());
+	// The audio the question names: asked before the settings are read,
+	// it would name the sub for a viewer whose Settings say dub.
+	const stepsMode = $derived(
+		stepsAudio(chosenAudio, switchedAudio ?? startedAudio, config, configRead)
+	);
+	// The player's question as it holds now; none before the audio is
+	// known.
+	const stepsAsk = $derived(
+		stepsMode === null
+			? null
+			: playerStepsAsk(stepsCap, extraEpisodes, episodeNum, {
+					kitsuId: id,
+					mode: stepsMode,
+					covers: coversTo,
+					// A copy other than the numbered one is stepped as without
+					// the files the sources keep.
+					version: servedCopy
+				})
+	);
+	$effect(() => {
+		if (stepsAsk === null) return;
+		playerSteps.update({ player: stepsAsk });
+	});
+	// With the video sources on, kept as the copy this show was last
+	// served in, in its audio, for Continue and the show page's Play
+	// ($lib/versions/served-copy); with them off nothing is kept.
+	$effect(() => {
+		const session = page.url.searchParams.get('session');
+		if (stepsMode === null || !session) return;
+		// Stamped with the copy chosen when the play was asked, which the
+		// page opening the player carries, not the one chosen since.
+		const chosen = choiceAskedOf(page.url.searchParams);
+		// Kept for the audio the session plays in.
+		const mode = subbedOf(page.url.searchParams) ? 'sub' : stepsMode;
+		rememberServedOnce(session, id, mode, servedCopy, undefined, undefined, chosen);
+	});
+	// Past its short waits, where the viewer goes from the episode
+	// playing could not be asked: the buttons draw no answer for another
+	// episode, name none, and say they could not check; a press asks
+	// again.
+	const stepsUnanswered = $derived(playerSteps.failed());
+	// Only the answer to the question held now: while another is out
+	// (the source's count landed, another episode, another audio), or
+	// the same one is asked again once its answer lapsed, the buttons
+	// name no episode, rather than offer a step that question may not
+	// give ($lib/availability/steps-book `drawAnswered`).
+	const around = $derived(
+		stepsUnanswered || stepsAsk === null
+			? undefined
+			: playerSteps.drawAnswered('player', stepsAsk)?.around
+	);
+	// Meanwhile they read dimmed, as a shut step does, and a press is
+	// still taken, and waits for that answer ($lib/play/step-press).
+	// Before the audio it is asked in is known nothing is asked: the
+	// steps read dimmed the same, and a press waits for the settings
+	// first ({@link inKnownAudio}).
+	const stepsOut = $derived(
+		stepsMode === null || stepsWaiting(stepsAsk !== null, stepsUnanswered, around !== undefined)
+	);
+	// The step whose press waits for where it goes, shown busy meanwhile.
+	const stepWait = new ClickWait<'previous' | 'next'>();
+	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
+	const nextEpisodeNum = $derived(around?.next.episode ?? null);
+	const hasPrev = $derived(around?.previous.open === true);
+	const hasNext = $derived(around?.next.open === true);
+
+	/** What finishing the file of `episode` does when its play said it
+	 *  holds the episodes after it up to `covers` ($lib/play/finished-file):
+	 *  the backend records the last of them, and the trackers are told it
+	 *  as a start's episode is. Nothing for a file of one episode. */
+	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
+		// The order is $lib/play/file-end's; the page hands it what it has
+		// playing as the video ends.
+		return fileFinishedFlow(
+			episode,
+			covers,
+			() => ({
+				sessionId,
+				file: playingFile(
+					episode,
+					covers,
+					// A guess that settled for the session's play writes the
+					// trackers as its plays do ($lib/play/guess-hold).
+					playLink.quiet === 'settled',
+					// An episode the session could not verify writes none, as
+					// its play wrote none ($lib/play/play-url).
+					unverifiedOf(page.url.searchParams)
+				)
+			}),
+			{
+				finished: playFinished,
+				syncTrackers: syncWatchedToTrackers,
+				forget: (showId, ep) => clearPosition(showId, ep),
+				// Kept by the session, for a settle that lands after
+				// ($lib/play/settled-finish).
+				note: noteFileEnd
+			}
+		);
+	}
+
+	/** The file of `episode` to `covers` playing in the session, as
+	 *  finishing it reads it ($lib/play/finished-file). */
+	function playingFile(
+		episode: number,
+		covers: number | null,
+		guessSettled: boolean,
+		unverified: boolean
+	): PlayingFile {
+		return {
+			show: detail,
+			showId: id,
+			episode,
+			covers,
+			mode: playingAudio,
+			version: storedChoice(id),
+			caption: storedCaption(id, playingAudio),
+			as: playingAs,
+			fromGuess,
+			guessSettled,
+			unverified
+		};
+	}
 
 	// The "Up next" card at a finale: on the last episode of an entry
 	// that has finished airing, with no further episode of the entry to
@@ -1949,6 +2392,16 @@
 	// this guard predates that and still holds for any page that does.
 	const countsStale = $derived(detail !== null && detail.id !== id);
 	const nextOpen = $derived(stepOpen(hasNext, countsStale, upNextCard !== null));
+	/** Whether the episode switch refuses the step onto `episode`, in the
+	 *  audio a step asks in; with no episode drawn yet, only what refuses
+	 *  every switch. */
+	function stepRefused(episode: number | null): boolean {
+		return switchRefuses(
+			airingIsPending,
+			episode === null ? null : standingOf(episode, audio),
+			sourcesOn
+		);
+	}
 	// Whether Previous and Next take a press: what their buttons show,
 	// what their keys go by, and, for Next, whether auto-play moves on
 	// ($lib/play/step-enabled).
@@ -1957,9 +2410,12 @@
 			episodic: detail !== null && !singleVideo,
 			previousOpen: hasPrev,
 			nextOpen,
+			// Where the steps go is not in: a press asks again, or waits
+			// for the answer out.
+			unanswered: stepsUnanswered || stepsOut,
 			switching: switchBusy,
-			previousRefused: switchRefuses(airingIsPending, standingOf(prevEpisodeNum)),
-			nextRefused: switchRefuses(airingIsPending, standingOf(nextEpisodeNum))
+			previousRefused: stepRefused(prevEpisodeNum),
+			nextRefused: stepRefused(nextEpisodeNum)
 		})
 	);
 	let upNextDismissed = $state(false);
@@ -1979,6 +2435,9 @@
 			// Before the details are in, no count is known and the step
 			// reads as open, so the card waits for them.
 			hasNext: nextOpen && !singleVideo,
+			// Its end is known once its details say it is one, with or
+			// without an answer about the steps it never takes.
+			stepsAnswered: singleVideo || playerSteps.now('player') !== undefined,
 			resumeHolding,
 			dismissed: upNextDismissed,
 			videoFullscreen,
@@ -2028,20 +2487,44 @@
 	// The episode the start veil shows: a switch's target while it is on
 	// its way, else the one playing.
 	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : episodeNum);
+	// The last episode the video it shows holds, named with it as one.
+	const veilLast = $derived(switchBusy && switchTarget !== null ? null : unit.last);
 	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
 	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), episodeNum));
+	// The episode's own title, where the video is that episode's alone:
+	// one that holds several is named for all of them.
+	const currentEpisodeTitle = $derived(
+		unitLabel === null ? (currentEpisodeMeta?.canonical_title ?? null) : null
+	);
+	// What the player names as playing, where it names it in short (the
+	// episode buttons, the window's title, the breadcrumb).
+	const playingShort = $derived(unitLabel ?? String(episodeNum));
 
-	const totalEpisodePages = $derived.by(() => {
-		// Display bound (stripCap), not the action cap — the pager must
-		// be able to reach the greyed unaired pages the strip renders.
-		const total = stripCap;
-		if (!total) return null;
-		return Math.max(1, Math.ceil(total / UI_PAGE_SIZE));
+	// What the pager reads, by the show page's rules at the strip's size
+	// ($lib/detail/episode-pager). Its count is the display bound
+	// (stripCap), not the action cap: the pager must be able to reach the
+	// greyed unaired pages the strip renders.
+	const pagerList = $derived<PagerList>({
+		read: kitsuPageCache,
+		cap: stripCap,
+		out: asksAiring(detail?.status)
+			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			: null,
+		pageSize: UI_PAGE_SIZE,
+		kitsuPageSize: KITSU_PAGE_SIZE,
+		tileOf: (n) => tileOf(n, stripOffered)
 	});
+	const totalEpisodePages = $derived(episodePages(pagerList));
 	const epStart = $derived((episodesPage - 1) * UI_PAGE_SIZE + 1);
 	// Whole episodes only: the recaps beside them are not in the run.
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
-	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
+	const epEnd = $derived(wholeNumbers(episodes ?? []).at(-1) ?? epStart);
+	// The announced total is not named once the count or the list goes
+	// past it.
+	const lastSeen = $derived(lastKnown(pagerList));
+	const namedTotal = $derived(namedTotalOf(detail?.episode_count, lastSeen));
+	const jumpMax = $derived(jumpMaxOf(detail?.episode_count, lastSeen));
+	const nextPage = $derived(pageAfter(pagerList, episodesPage, pageWhole === UI_PAGE_SIZE));
 
 	// Bounded for any page, a jump far past the end included
 	// ($lib/detail/episode-page-fetch).
@@ -2057,24 +2540,73 @@
 	// is not fetched either ($lib/refill/refill).
 	const pageReads = beginVisit();
 	onDestroy(pageReads.end);
+
+	// In a debug build, where the video on screen plays from: its site,
+	// server row, the host of another site's page, and its audio
+	// ($lib/play/source-label.svelte). Nothing while another play is on
+	// its way, and nothing at all in a release, whose backend has no
+	// route for it.
+	const playedFrom = new SourceLabel((session) =>
+		playSource(session, { signal: pageReads.signal })
+	);
+	$effect(() => playedFrom.follow(sessionId));
+	const playedFromText = $derived(
+		playedFrom.textFor(sessionId, {
+			busy: switchBusy,
+			subbed: subbedOf(page.url.searchParams)
+		})
+	);
 	let showReads: Visit = beginVisit();
 	onDestroy(() => showReads.end());
 
-	async function getKitsuPage(p: number): Promise<KitsuEpisode[]> {
+	// `until`: what cancels the read as well, while it is out.
+	async function getKitsuPage(p: number, until?: AbortSignal): Promise<KitsuEpisode[]> {
 		if (!id) return [];
 		const cached = kitsuPageCache.get(p);
 		if (cached) return cached;
-		const eps = await kitsuEpisodes(id, p, {
-			signal: showReads.signal,
-			// Thumbnails AniList's pacing held back, filled in once
-			// they land.
-			onRefill: (filled) => {
-				refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
-			}
-		});
+		const ask = (signal: AbortSignal) =>
+			kitsuEpisodes(id, p, {
+				signal,
+				// Thumbnails AniList's pacing held back, filled in once
+				// they land.
+				onRefill: (filled) => {
+					refillEpisodes(kitsuPageCache, p, filled, rawWindowed);
+				}
+			});
+		// Reactive, as the strip draws rows straight from the cache too, and
+		// a refill sets their thumbnails in place.
+		const eps: KitsuEpisode[] = $state(
+			await (until ? readUntil(showReads, until, ask) : ask(showReads.signal))
+		);
 		kitsuPageCache.set(p, eps);
 		return eps;
 	}
+
+	// The reads of Kitsu's list past the page's own, as on the show page
+	// ($lib/detail/beyond-page).
+	const countAwaited = $derived(
+		!availabilityResolved && !availabilitySettled && !downloadCheckWait.givenUp
+	);
+	const beyondPage = $derived(countAwaited ? null : pageBeyond(pagerList, episodesPage));
+	const beyondReads = new BeyondReads(() => beyondPage, getKitsuPage);
+	// A jump looks for an episode past the ones known first
+	// ($lib/detail/jump-look).
+	const jumpLook = new JumpLook(() => pagerList, getKitsuPage);
+	let jumpBox = $state<HTMLInputElement | null>(null);
+	let jumpLooking = $state(false);
+	/** The viewer's own doing ends a look. A strip that turns for playback
+	 *  or an earlier jump leaves it be. */
+	function dropLook() {
+		jumpLook.end();
+		jumpLooking = false;
+	}
+	onDestroy(() => {
+		beyondReads.end();
+		jumpLook.end();
+	});
+	$effect(() => {
+		if (beyondPage !== null) untrack(() => beyondReads.again());
+	});
 
 	// The strip's pagination state machine: tracking-vs-browsing,
 	// the requested-vs-rendered page, and the fetch generation that
@@ -2088,6 +2620,7 @@
 		if (!id) return;
 		// A show left meanwhile answers nothing here, not even a failure.
 		const reads = showReads;
+		beyondReads.end();
 		const start = (page - 1) * UI_PAGE_SIZE + 1;
 		const end = page * UI_PAGE_SIZE;
 		await fetchStripPage<KitsuEpisode>({
@@ -2095,7 +2628,9 @@
 			initial: opts.initial ?? false,
 			pager: stripPager,
 			read: async () =>
-				(await reads.keep(Promise.all(kitsuPagesForUiPage(page).map(getKitsuPage)))).flat(),
+				(
+					await reads.keep(Promise.all(kitsuPagesForUiPage(page).map((p) => getKitsuPage(p))))
+				).flat(),
 			land: (merged) => {
 				rawWindowed = merged.filter((ep) => {
 					const n = ep.number ?? ep.relative_number ?? -1;
@@ -2103,36 +2638,33 @@
 				});
 				episodesPage = page;
 				episodesError = null;
-				void prefetchAdjacent(page);
+				void beyondReads.open(prefetchAdjacent(page));
 			},
 			retry: (p, g) => void fetchEpisodesPage(p, g),
 			fail: (words, initial) => {
 				if (initial) rawWindowed = [];
 				episodesError = words;
+				// The cards that were there stay, and so does what they read on for.
+				void beyondReads.open(Promise.resolve());
 			},
 			describe: describeError,
 			setLoading: (loading) => (episodesLoading = loading)
 		});
 	}
 
-	function prefetchAdjacent(uiPage: number) {
+	function prefetchAdjacent(uiPage: number): Promise<unknown> {
 		const cap = totalEpisodePages;
 		const targets: number[] = [];
 		if (cap === null || uiPage + 1 <= cap) targets.push(uiPage + 1);
 		if (uiPage - 1 >= 1) targets.push(uiPage - 1);
-		for (const t of targets) {
-			for (const k of kitsuPagesForUiPage(t)) {
-				if (!kitsuPageCache.has(k)) {
-					void getKitsuPage(k).catch(() => {});
-				}
-			}
-		}
+		const pages = new Set(targets.flatMap(kitsuPagesForUiPage));
+		return Promise.allSettled(
+			[...pages].filter((k) => !kitsuPageCache.has(k)).map((k) => getKitsuPage(k))
+		);
 	}
 
 	function gotoPage(p: number) {
-		const cap = totalEpisodePages ?? p;
-		const next = Math.min(Math.max(1, p), cap);
-		const req = stripPager.userGoto(next, episodeNum);
+		const req = stripPager.userGoto(Math.max(1, p), stripTile);
 		if (req.fetch) void fetchEpisodesPage(req.page, req.gen);
 	}
 
@@ -2143,9 +2675,31 @@
 	// paginated away to browse stays where they put it. The first run
 	// only records the mount episode — the mount path already opens
 	// the strip on the right page.
+	//
+	// The strip follows the card that stands for the episode: a joined
+	// file's first ($lib/availability/episode-joins). The show's answer
+	// lands after the mount, so a joined file's later episode moves the
+	// strip to the file's card once it has.
+	// While the show's answer is asked again (another audio once the
+	// settings land), the strip keeps the joins last answered for the
+	// show, so it does not turn to the episode's own page and back.
+	// Only while that question is out: an answer that fails leaves the
+	// row to the episode's own card. Only the joins are held: a hole the
+	// last answer drew shows as playable meanwhile, as before the joins
+	// were held, and the steps read the answer on screen
+	// ($lib/play/joins-hold).
+	const joinsHold = new JoinsHold<NonNullable<typeof offered>>();
+	const stripOffered = $derived(
+		joinsHold.offeredFor(
+			detail?.id ?? null,
+			offered,
+			() => knownRow === UNKNOWN_ROW && !availabilityResolved
+		)
+	);
+	const stripTile = $derived(tileOf(episodeNum, stripOffered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
-		const ep = episodeNum;
+		const ep = stripTile;
 		const prev = stripEpisode;
 		stripEpisode = ep;
 		if (prev === null || prev === ep) return;
@@ -2158,17 +2712,77 @@
 	// pulses an accent ring; sibling cards dim to 0.35 then fade back as
 	// the highlight ends. Cleared on a 3.2s timeout once on screen.
 	let highlightEp = $state<number | null>(null);
+	// The card the jump's episode stands on: a joined file's first, once
+	// the show's answer says so (held, as the strip's page is, while the
+	// answer is asked again).
+	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, stripOffered));
+	// The page the last jump turned to, for its episode: an answer that
+	// lands later and puts the episode's card on another page turns the
+	// strip there, while the strip is still on the jump's page
+	// ($lib/availability/jump-aim). Paging drops it.
+	// It waits for the show's answer while none is in; once one is in, a
+	// later one (the other audio, a check again) moves nothing. The aim
+	// belongs to the audio it was made in: picking the other one with an
+	// answer in drops it (the lookup's reset, which runs ahead of this
+	// effect), and with none in yet it waits on the new one, the strip
+	// holding the show's last joins meanwhile.
+	let jumpAim = $state<JumpAim | null>(null);
+	$effect(() => {
+		const aim = jumpAim;
+		if (aim === null) return;
+		const tilePage = followPage(pagerList, aim.episode, aim.page);
+		const settled = availabilitySettled;
+		untrack(() => {
+			// The row holds the show's last joins while it is asked again,
+			// so it reads as known; the lookup's reset ends an aim whose
+			// answer was in when the audio changed.
+			const next = followAim({
+				aim,
+				aimKey: null,
+				key: null,
+				answered: false,
+				tilePage,
+				onPage: stripPager.current(),
+				known: true,
+				settled
+			});
+			if (next.turnTo !== null) gotoPage(next.turnTo);
+			if (next.aim !== aim) jumpAim = next.aim;
+		});
+	});
+	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
+	function browseTo(to: number | null) {
+		jumpAim = null;
+		dropLook();
+		if (to !== null) gotoPage(to);
+	}
 
 	function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
-		const n = parseInt(jumpInput, 10);
-		if (Number.isNaN(n) || n < 1) return;
-		const target = Math.ceil(n / UI_PAGE_SIZE);
+		if (!jumpBox) return;
+		void pressJump({
+			box: jumpBox,
+			text: jumpInput,
+			lastSeen,
+			look: jumpLook,
+			setLooking: (looking) => (jumpLooking = looking),
+			drawn: tick,
+			turnTo: turnToJump
+		});
+	}
+	/** Turn to the jump's episode `n`, which the box took. */
+	function turnToJump(n: number) {
+		// The page of the card that stands for the episode, a joined file's
+		// first, or the last one there is before it.
+		const target = jumpPage(pagerList, pageOf(pagerList, n));
 		// Set highlight first so the effect that watches it sees the
 		// target. If gotoPage triggers a fetch (different page), the
 		// effect re-runs once `episodes` updates; if same page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
+		// Only an answer still out can move the episode's card
+		// ($lib/availability/jump-aim `jumpAimOf`).
+		jumpAim = jumpAimOf(n, target, availabilitySettled);
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -2181,14 +2795,16 @@
 	// silently for the next run).
 	$effect(() => {
 		const target = highlightEp;
-		if (target === null) return;
+		const tile = highlightTile;
+		if (target === null || tile === null) return;
 		// Track `episodes` reactively so we re-run after the right page
 		// loads. Without this, jumping to an episode on a different
 		// page would scroll once before the data lands.
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 		episodes;
 
-		return spotlightEpisode(target, () => {
+		// An episode a joined file holds is spotlighted on the file's card.
+		return spotlightEpisode(tile, () => {
 			if (highlightEp === target) highlightEp = null;
 		});
 	});
@@ -2370,7 +2986,7 @@
 		// It also says where the stream starts: an hls engine begins
 		// loading at a resume point's fragment, below, so nothing
 		// before that fragment is fetched or shown.
-		const { startAt, endHold } = armSourceScopedListeners({
+		const { startAt, endHold, heading, resumesAt } = armSourceScopedListeners({
 			video: videoEl,
 			showId: id,
 			episode: episodeNum,
@@ -2380,10 +2996,19 @@
 				resumeHolding = holding;
 			},
 			// Only hls.js is handed the start, below.
-			startedAtPoint: mediaKind !== 'mp4' && Hls.isSupported()
+			startedAtPoint: mediaKind !== 'mp4' && Hls.isSupported(),
+			// A file that holds the episodes after this one too, watched to
+			// its end, marks the last of them watched.
+			onFinished: fileFinished(
+				episodeNum,
+				untrack(() => coversTo)
+			),
+			// The file the play serves, which a kept place is opened in.
+			served: untrack(() => ({ covers: coversTo, split: coversSplit }))
 		});
 		endResumeHold = endHold;
-		startResumeAt = startAt;
+		startResumeAt = resumesAt;
+		startHeading = heading;
 		// Handed off: a resume hold would start the stream itself once
 		// its seek lands. The seek still goes to the point.
 		if (handoff.handedOff) endHold();
@@ -2679,7 +3304,53 @@
 	 *  *during* playback). This one fires when the play *call* itself
 	 *  fails (switchToEpisode catch); the overlay must follow the user
 	 *  even if they've scrolled to the episode strip. */
-	let playFailure = $state<{ episode: number; message: string } | null>(null);
+	let playFailure = $state<{ episode: number; range: string | null; message: string } | null>(null);
+	// A step the viewer took onto an episode with no dub, with the
+	// video sources on: told so, with one click to the subtitles
+	// ($lib/play/no-dub).
+	let noDubOffer = $state<{ episode: number; place: number | undefined } | null>(null);
+	// The note under the player about the episode's audio
+	// ($lib/play/dub-caught, drawn by $lib/play/dub-slip): a dub caught as the original audio and the
+	// look for a real one, or auto-play's subtitles for an episode with
+	// no dub. It waits for the guess slip, and out fullscreen.
+	let dubSlip = $state<DubSlipState>('hidden');
+	const dubSlipUp = $derived(dubSlipDrawn(dubSlip, playLink.slip !== 'none', isFullscreen));
+	// A dub play the self-check may check: what it found opens the slip.
+	const dubChecked = $derived(dubCheckOf(page.url.searchParams));
+	// The session a caught dub was said for is not said twice
+	// ($lib/play/dub-slip `CaughtWatch`). The watch waits out a switch,
+	// which may take the viewer elsewhere or leave them where they are,
+	// and asks again once it is over.
+	const caughtWatch = new CaughtWatch();
+	$effect(() => {
+		const session = sessionId;
+		return caughtWatch.follow(session, () => sourcesOn && dubChecked && !switchBusy, dubCheckNow, {
+			now: () => ({ slip: dubSlip, session: sessionId, switching: switchBusy }),
+			set: (next) => (dubSlip = next)
+		});
+	});
+	/** "Look for the dub": the episode again in the dub at the moment on
+	 *  screen, else with subtitles there ($lib/play/dub-caught). Its
+	 *  plays say nothing of their own: the slip says how it went. */
+	async function onLookForDub() {
+		// A switch holds the page: the slip draws its look as waiting and
+		// turns a press away (`waiting`), before it drops anything.
+		if (dubSlip !== 'caught') return;
+		dubSlip = 'looking';
+		const ep = episodeNum;
+		dubSlip = await lookForDub({
+			at: () => videoEl?.currentTime ?? currentTime,
+			forget: () => clearForShow(id),
+			// What the file on screen holds, as Reload reads it
+			// ($lib/play/dub-look-play).
+			play: lookPlay({
+				episode: ep,
+				served: { covers: coversTo, split: coversSplit },
+				capture: (seconds, holds) => recoveryResume.capture(id, ep, seconds, holds),
+				switchTo: (place, ask) => switchToEpisode(ep, place, ask)
+			})
+		});
+	}
 
 	// Drop the per-show page-cache when the show id changes. The route
 	// mounts the page afresh for another show (./+layout.svelte), which
@@ -2697,13 +3368,17 @@
 		const current = id;
 		resetEpisodePageCache(kitsuPageCache);
 		showReads.end();
+		beyondReads.end();
+		dropLook();
 		showReads = beginVisit();
 		if (current === stripShow) return;
 		stripShow = current;
 		untrack(() => {
+			jumpAim = null;
+			highlightEp = null;
 			rawWindowed = null;
 			episodesError = null;
-			const req = stripPager.open(stripPager.pageOf(episodeNum));
+			const req = stripPager.open(stripPager.pageOf(tileOf(episodeNum, offered)));
 			if (req.fetch) void fetchEpisodesPage(req.page, req.gen, { initial: true });
 		});
 	});
@@ -2740,7 +3415,7 @@
 		// Open the ep grid at the page containing the current episode
 		// so the user lands on their session, not page 1 of a long
 		// show. Pagination is local — URL drives session/ep, not page.
-		const startReq = stripPager.open(stripPager.pageOf(episodeNum));
+		const startReq = stripPager.open(stripPager.pageOf(tileOf(episodeNum, offered)));
 		if (startReq.fetch) void fetchEpisodesPage(startReq.page, startReq.gen, { initial: true });
 
 		settingsPress.follow(
@@ -2752,21 +3427,28 @@
 				.catch(() => {
 					config = null;
 				})
+				.finally(() => {
+					configRead = true;
+				})
 		);
 	});
 
-	// Breadcrumb: Home › <title> › EP <n>. Re-runs when the episode
+	// Breadcrumb: Home › <title> › EP <n>, ending at the title for a
+	// show of one video ($lib/play/play-trail). Re-runs when the episode
 	// number flips (next/prev buttons replaceState the URL) or when
 	// the title finally lands. The leaf is plain text — current page
 	// gets no href in the trail. Named through the keeper, so the
 	// layout's reset for the navigation keeps it whichever runs first.
 	$effect(() => {
-		const title = detail?.canonical_title ?? null;
-		pageTrail.name(page.url.pathname, [
-			{ label: m.breadcrumb_home(), href: '/' },
-			{ label: title ?? m.breadcrumb_anime(), href: showHref, show: true },
-			{ label: m.play_head_title_episode_prefix({ episode: String(episodeNum) }) }
-		]);
+		pageTrail.name(
+			page.url.pathname,
+			playTrail({
+				title: detail?.canonical_title ?? null,
+				showHref,
+				episode: playingShort,
+				single: singleVideo
+			})
+		);
 	});
 
 	// Background prefetch: warm every episode visible in the strip
@@ -2785,9 +3467,15 @@
 	// admits and refuses them outright while its breaker is open.
 	// Widening the radius here changes how many are queued, not how
 	// many are in flight.
+	// Each visit to an episode, counted anew: the place the warms are
+	// asked from, so a warm that failed is asked again once the viewer
+	// moves, coming back included.
+	const episodeVisit = createVisits<number>();
 	$effect(() => {
 		// A captions pick names another choice: warm again for it.
 		void captionPicks;
+		// Read before anything returns, so every move is counted.
+		const stand = `episode-visit-${episodeVisit(episodeNum)}`;
 		if (!detail || !config || !episodes) return;
 		// Wait for the airing answer — warming on mount with airing
 		// still in flight would resolve greyed-out future episodes.
@@ -2798,6 +3486,12 @@
 		if (!availabilityResolved) return;
 		const title = detail.canonical_title;
 		if (!title) return;
+		// ...and for where the viewer goes from here, as the backend
+		// answers it: a step it shuts is not warmed, on the strip either
+		// ($lib/play/warm-plan `stepShut`). Once asking it failed, nothing
+		// is known to leave out, and the warms go out without it.
+		const around = playerSteps.now('player')?.around;
+		if (around === undefined && !playerSteps.failed()) return;
 		const mode = audio;
 		// The version remembered for the show on its detail page — the
 		// one the session playing here was resolved for.
@@ -2808,7 +3502,8 @@
 		const targets = playPageWarmTargets({
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes.map((ep) => ep.number ?? ep.relative_number ?? null),
-			currentEpisode: episodeNum,
+			next: stepOnWarmed(around?.next),
+			shut: stepShut(around?.next),
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed,
@@ -2831,12 +3526,18 @@
 				kitsuId: playingAs.kitsuId,
 				guessRow: playingAs.guessRow,
 				cardRow: playingAs.cardRow,
-				guessId: playingAs.guessId
+				guessId: playingAs.guessId,
+				shownId: playingAs.shownId
 			});
-			void getOrFire(
+			// Asked from this visit to the episode on screen: a warm that
+			// failed is not walked again for a redraw of what this effect
+			// reads, only once the viewer moves or what the sources keep
+			// changes ($lib/play/play-cache-warm).
+			void fireWarm(
 				makeKey(id, targetEp, mode, version, args.guess_row, args.caption, args.card_row),
-				(emit, signal) => playStream(args, emit, signal)
-			).catch(() => {
+				(emit, signal) => playStream(args, emit, signal),
+				stand
+			)?.catch(() => {
 				/* click surfaces errors when it fires; abort on unmount
 				 *  rejects with "aborted" which we swallow */
 			});
@@ -2854,49 +3555,99 @@
 	 *  back. Forgotten when a stream attaches. */
 	let failedStreamError: string | null = null;
 
-	/** Switch to `targetEp`, once the audio it plays in is known. Nobody
-	 *  holds the switch's promise, so $lib/play/episode-switch settles a
-	 *  throw in it: the lock goes, the throw is logged, and the viewer
-	 *  sees the play's failure while the switch is still theirs. Never
-	 *  rejects. */
-	async function switchToEpisode(targetEp: number): Promise<void> {
-		// What the page refuses now is not waited for.
-		if (!detail || switchBusy || switchRefuses(airingIsPending, standingOf(targetEp))) return;
-		await inKnownAudio(() => runSwitch(targetEp));
-	}
-	function runSwitch(targetEp: number): Promise<void> {
-		return runEpisodeSwitch(targetEp, (sw) => switchEpisode(targetEp, sw), {
-			hold: (episode) => {
-				switchBusy = true;
-				switchTarget = episode;
-				switchProgress = null;
-			},
-			letGo: () => {
-				switchBusy = false;
-				switchTarget = null;
-			},
-			// Cleared for the stream the switch brings; kept to put back if
-			// the switch fails, or its navigation does, and the failed
-			// stream stays on screen.
-			takeError: () => {
-				const taken = playerError ?? failedStreamError;
-				playerError = null;
-				return taken;
-			},
-			putBackError: (error) => (playerError ??= error),
-			showFailure: (episode, message) => (playFailure = { episode, message }),
-			word: wordFailure
+	/** Switch to `targetEp`; `place`, a later episode the file of
+	 *  `targetEp` is expected to hold the viewer's place in, which the
+	 *  backend plays instead when the file it serves holds `targetEp`
+	 *  alone. `ask` says who asked and in which audio
+	 *  ($lib/play/no-dub): auto-play onto an episode with no dub plays
+	 *  it with subtitles at once, and the slip under the player says so.
+	 *  It plays once the audio it asks in is known: the one `ask` names,
+	 *  else the page's ({@link settingsPress}); what the page refuses now
+	 *  is not waited for. Never rejects. */
+	async function switchToEpisode(
+		targetEp: number,
+		place?: number,
+		ask: SwitchAsk = {}
+	): Promise<SwitchEnd> {
+		const refused = switchRefuses(
+			airingIsPending,
+			standingOf(targetEp, ask.mode ?? audio),
+			sourcesOn
+		);
+		if (!detail || switchBusy || refused) return SKIPPED;
+		let end: SwitchEnd = SKIPPED;
+		await settingsPress.run(ask.mode !== undefined || ownAudio(), async () => {
+			// Played again with subtitles when auto-play met an episode with
+			// no dub ($lib/play/no-dub-fallback).
+			end = await switchFallingBack(ask, {
+				switchOnce: (asked) => switchOnce(targetEp, place, asked),
+				subbed: () => (dubSlip = 'not_found')
+			});
 		});
+		return end;
+	}
+
+	/** One switch, as `switchToEpisode` asks it. Most switches are started
+	 *  with nobody holding their promise, so $lib/play/episode-switch
+	 *  settles a throw in it: the lock goes, the throw is logged, and the
+	 *  viewer sees the play's failure while the switch is still theirs.
+	 *  Never rejects. */
+	function switchOnce(
+		targetEp: number,
+		place: number | undefined,
+		ask: SwitchAsk
+	): Promise<SwitchEnd> {
+		// The audio asked: the page's, unless the switch names one (the
+		// subtitles for an episode with no dub, $lib/play/no-dub).
+		const asked: SwitchAsked = { ...ask, mode: ask.mode ?? audio, sourcesOn };
+		return endOfSwitch(
+			targetEp,
+			asked,
+			(sw) => switchEpisode(targetEp, { place, ask, asked }, sw),
+			{
+				hold: (episode) => {
+					switchBusy = true;
+					switchTarget = episode;
+					switchProgress = null;
+				},
+				letGo: () => {
+					switchBusy = false;
+					switchTarget = null;
+				},
+				// Cleared for the stream the switch brings; kept to put back if
+				// the switch fails, or its navigation does, and the failed
+				// stream stays on screen.
+				takeError: () => {
+					const taken = playerError ?? failedStreamError;
+					playerError = null;
+					return taken;
+				},
+				putBackError: (error) => (playerError ??= error),
+				// A play of the video playing again (a Reload, or the player's
+				// own recovery) names it as the player does, all its episodes.
+				showFailure: (episode, message) =>
+					(playFailure = {
+						episode,
+						range: episode === episodeNum ? unitLabel : null,
+						message
+					}),
+				word: wordFailure
+			}
+		);
 	}
 
 	/** A play's failure worded without the other audio's answer, for a
 	 *  switch that threw, or whose lookup for that answer did. */
 	function wordFailure(e: unknown): string {
-		return describePlayFailure(e, { otherAudio: null });
+		return describePlayFailure(e, { otherAudio: null, single: singleVideo });
 	}
 
-	async function switchEpisode(targetEp: number, sw: EpisodeSwitch) {
-		if (!detail || switchBusy) return;
+	async function switchEpisode(
+		targetEp: number,
+		{ place, ask, asked }: { place: number | undefined; ask: SwitchAsk; asked: SwitchAsked },
+		sw: EpisodeSwitch
+	): Promise<SwitchEnd> {
+		if (!detail || switchBusy) return SKIPPED;
 		// Single choke point for every navigation path — tile clicks,
 		// prev/next, auto-play-next: an unaired target is a doomed
 		// resolution, no matter who asked. While the airing lookup is
@@ -2906,10 +3657,31 @@
 		// equally doomed (catalog lag), and so is any episode of a
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
-		if (switchRefuses(airingIsPending, standingOf(targetEp))) return;
+		// Judged in the audio the switch asks in: a recovery of a
+		// subtitled episode asks in the subtitles, whatever the dub's
+		// answer says.
+		// A step onto an episode that cannot be played right now does what
+		// its card does: it checks again, and plays it if it is back
+		// ($lib/play/step-enabled `switchGate`).
+		const gate = switchGate(airingIsPending, standingOf(targetEp, asked.mode), sourcesOn);
+		if (gate === 'recheck') void onRecheckEpisode(targetEp, ask);
+		if (gate !== 'switch') return SKIPPED;
 		const title = detail.canonical_title;
-		if (!title) return;
-		const mode = audio;
+		if (!title) return SKIPPED;
+		// Where the viewer goes from the episode switched to, asked now,
+		// so the buttons name it as the switch lands ($lib/play/player-steps).
+		void warmPlayerSteps(
+			playerStepsAsk(stepsCap, extraEpisodes, targetEp, {
+				kitsuId: id,
+				mode: audio,
+				version: askedCopy(id, audio, storedChoice(id))
+			})
+		);
+		const mode = asked.mode;
+		// A note about the episode on screen's audio leaves with it: once
+		// the switch has taken the viewer to another episode, not before,
+		// as a switch that fails leaves them where the note is about.
+		const leaving = targetEp !== episodeNum;
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is
 		// judged against them, as the visit it was for may be over. (The
@@ -2940,7 +3712,8 @@
 			cardRow: as.cardRow,
 			// The guess, apart from the page's id: the watch's record carries it
 			// onto the card's row when the switch lands on that row's listing.
-			guessId: as.guessId
+			guessId: as.guessId,
+			shownId: as.shownId
 		});
 		// The episode is marked started as it is chosen; its watch is
 		// recorded only once the player opened on it.
@@ -2962,11 +3735,21 @@
 						version,
 						playArgs.guess_row,
 						playArgs.caption,
-						playArgs.card_row
+						playArgs.card_row,
+						// A play asked with a place may be answered with that
+						// later episode, and is kept apart from the episode's own.
+						place
 					),
 					// The backend writes no history as it resolves: the
 					// watch is recorded below, once the player opened.
-					(emit, signal) => playStream({ ...playArgs, record_later: true }, emit, signal),
+					(emit, signal) =>
+						playStream(
+							place === undefined
+								? { ...playArgs, record_later: true }
+								: { ...playArgs, place, record_later: true },
+							emit,
+							signal
+						),
 					(p) => {
 						switchProgress = progressLabel(p);
 					}
@@ -2975,7 +3758,12 @@
 			// the other audio to its copy throws.
 			(e) =>
 				wordedOrPlain(
-					() => describePlayFailureFromCache(e, { kitsuId: owner.showId, mode, episode: targetEp }),
+					() =>
+						describePlayFailureFromCache(
+							e,
+							{ kitsuId: owner.showId, mode, episode: targetEp },
+							{ single: singleVideo }
+						),
 					() => wordFailure(e)
 				)
 		);
@@ -2988,14 +3776,16 @@
 			// Nothing replaced the stream on screen: its error still
 			// stands, with its Reload, or with the dead end it is at
 			// ($lib/play/reload-offer).
-			sw.failed(outcome.message);
-			return;
+			const shows = failedSwitchShows(outcome.error, asked);
+			if (shows === 'no-dub') noDubOffer = { episode: targetEp, place };
+			sw.failed(shows === 'failure' ? outcome.message : null);
+			return { kind: 'failed', error: outcome.error, asked };
 		}
-		if (outcome.kind === 'abandoned') return;
+		if (outcome.kind === 'abandoned') return SKIPPED;
 		// The viewer left while the session was on its way: nothing
 		// below is theirs any more, least of all a navigation back
 		// into the player.
-		if (gone) return;
+		if (gone) return SKIPPED;
 		// Reset the one-shot auto-retry budget only on a real episode
 		// switch on the visit still on screen — Next/Prev/pick are
 		// distinct session-classes, so each gets its own shot.
@@ -3011,7 +3801,7 @@
 		}
 		// The player on screen belongs to another visit: leave it. Its
 		// player never opens on this play, so nothing is recorded.
-		if (!outcome.current) return;
+		if (!outcome.current) return SKIPPED;
 		// The episode the session plays: the request may have named it
 		// by a number it no longer carries.
 		const played = followPlayed(owner.showId, outcome.session, targetEp);
@@ -3027,12 +3817,23 @@
 		// resume hold if it has a point, before the lock is let go. A
 		// navigation that fails is not a failed play.
 		const opened = await openThenRecord(
-			() =>
-				goto(
+			async () => {
+				await goto(
 					resolve('/play/[id]', { id: owner.showId }) +
-						withRow(withGuess(buildPlayQuery(outcome.session, played, { showAudio }), guess), row),
+						withRow(
+							withGuess(
+								buildPlayQuery(outcome.session, played, version ?? null, {
+									subbed: mode === 'sub' && audio !== 'sub',
+									showAudio
+								}),
+								guess
+							),
+							row
+						),
 					{ replaceState: true }
-				),
+				);
+				if (leaving) dubSlip = 'hidden';
+			},
 			() =>
 				sw.landed(
 					playerOpened(
@@ -3076,10 +3877,12 @@
 		// unless the navigation failed, or settled elsewhere, because the
 		// viewer went away.
 		if (!opened) sw.unreplaced();
+		return opened ? PLAYED : SKIPPED;
 	}
 
-	/** "Switch to it now": the same episode, from the point playback
-	 *  stands at — or the pick's own episode, when the viewer is further
+	/** "Switch to it now": the same episode, from `at`, the place the
+	 *  picker opened at, or else where playback stands — or the pick's
+	 *  own episode, when the viewer is further
 	 *  along in it, as Continue would play it — on the stream of the show
 	 *  picked for the card
 	 *  ($lib/play/switch-show.ts). The between-episodes loading band
@@ -3087,62 +3890,90 @@
 	 *  the other show (./+layout.svelte); a stream that cannot be had
 	 *  leaves the episode on screen and says so, while the viewer is
 	 *  still on the player. */
-	async function switchToPick() {
+	async function switchToPick(at?: Place) {
 		const pick = playLink.linked;
 		// A pick with its own Sub or Dub plays in it, and else in the
 		// session's.
-		if (pick && storedAudio(pick.id) !== undefined) return runSwitchToPick();
-		await inKnownAudio(runSwitchToPick);
+		if (pick && storedAudio(pick.id) !== undefined) return runSwitchToPick(at);
+		await inKnownAudio(() => runSwitchToPick(at));
 	}
-	async function runSwitchToPick() {
-		await runPickSwitch(playLink.linked, {
-			busy: () => switchBusy,
-			setBusy: (busy) => {
-				switchBusy = busy;
-				if (busy) switchProgress = null;
+	async function runSwitchToPick(at?: Place) {
+		await runPickSwitch(
+			playLink.linked,
+			{
+				busy: () => switchBusy,
+				setBusy: (busy) => {
+					switchBusy = busy;
+					if (busy) {
+						switchProgress = null;
+						actions.started();
+					}
+				},
+				playback: () => ({
+					at: standsAt(),
+					rate: videoEl?.playbackRate ?? playbackRate
+				}),
+				hold: () => holdPlayback(ownVideo),
+				storedAudio,
+				knownAudio: () => showAudio ?? null,
+				carryAudio: carrySwitchAudio,
+				takeAudio: (showId) => void takeSwitchAudio(showId),
+				choices: (showId, mode) => ({
+					version: storedChoice(showId),
+					caption: storedCaption(showId, mode)
+				}),
+				episode: () => episodeNum,
+				served: () => ({ covers: coversTo, split: coversSplit }),
+				row: () => fromRow,
+				claim: () => {
+					const claimed = navigationClaims.claim();
+					return () => !gone && claimed();
+				},
+				run: (req, here) => switchShow(pickSwitchEffects(req, here), req),
+				failed: (pick) =>
+					toastStore.push({
+						kind: 'error',
+						message: m.play_link_switch_failed({ title: pick.title })
+					})
 			},
-			playback: () => ({
-				at: videoEl?.currentTime ?? currentTime,
-				playing: videoEl ? !videoEl.paused : false,
-				rate: videoEl?.playbackRate ?? playbackRate
-			}),
-			pause: () => videoEl?.pause(),
-			resume: () => void videoEl?.play().catch(() => {}),
-			storedAudio,
-			knownAudio: () => showAudio ?? null,
-			carryAudio: carrySwitchAudio,
-			takeAudio: (showId) => void takeSwitchAudio(showId),
-			choices: (showId, mode) => ({
-				version: storedChoice(showId),
-				caption: storedCaption(showId, mode)
-			}),
-			episode: () => episodeNum,
-			row: () => fromRow,
-			claim: () => {
-				const claimed = navigationClaims.claim();
-				return () => !gone && claimed();
-			},
-			run: (req, here) => switchShow(pickSwitchEffects(req, here), req),
-			failed: (pick) =>
-				toastStore.push({
-					kind: 'error',
-					message: m.play_link_switch_failed({ title: pick.title })
-				})
-		});
+			at
+		);
 	}
 
 	/** The app's effects for a switch to `req.to` ($lib/play/switch-show). */
 	function pickSwitchEffects(req: SwitchRequest, here: () => boolean): SwitchShowDeps {
 		const pickId = req.to.id;
 		return {
-			resolve: (args) =>
-				getOrFire(
-					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
+			resolve: (args) => {
+				// Where the player the switch opens goes from its episode,
+				// asked now, so it names its steps as it opens
+				// ($lib/play/player-steps).
+				void warmPlayerSteps(
+					playerStepsAsk(null, [], Number(args.episode), {
+						kitsuId: pickId,
+						mode: req.mode,
+						version: askedCopy(pickId, req.mode, req.version)
+					})
+				);
+				return getOrFire(
+					makeKey(
+						pickId,
+						Number(args.episode),
+						req.mode,
+						req.version,
+						undefined,
+						args.caption,
+						// A play naming the card's row is kept apart from one
+						// fired without it ($lib/play/play-cache).
+						args.card_row,
+						args.place
+					),
 					(emit, signal) => playStream(args, emit, signal),
 					(p) => {
 						switchProgress = progressLabel(p);
 					}
-				),
+				);
+			},
 			record: (args, session, episode) =>
 				void recordPlayed(
 					{
@@ -3155,7 +3986,11 @@
 					},
 					{ markWatched, syncTrackers: syncWatchedToTrackers }
 				),
-			carry: (showId, episode, seconds) => recoveryResume.carry(showId, episode, seconds),
+			carry: (showId, episode, seconds, holds) =>
+				recoveryResume.carry(showId, episode, seconds, holds),
+			// The pick's own place inside a file that holds it after an
+			// earlier episode, kept as Continue keeps it.
+			openInside: (showId, own, steps) => openedInside(showId, own, steps),
 			noteSwitch,
 			played: (showId, session, requested) => followPlayed(showId, session, requested),
 			carryRate,
@@ -3169,7 +4004,7 @@
 				goto(
 					resolve('/play/[id]', { id: showId }) +
 						withRow(
-							buildPlayQuery(session, episode, {
+							buildPlayQuery(session, episode, req.version ?? null, {
 								// The audio the switch played the pick in, when it knew
 								// one: the pick's player keeps it for the session.
 								showAudio: storedAudio(showId) ?? showAudio
@@ -3208,7 +4043,10 @@
 	 *  rejects. */
 	async function recoverFromStaleStream(reason: string): Promise<void> {
 		if (!detail) return;
-		await inKnownAudio(
+		// An episode playing with subtitles in place of the show's audio is
+		// fetched again with them: nothing to wait for.
+		await settingsPress.run(
+			ownAudio() || subbedOf(page.url.searchParams),
 			() =>
 				runRecovery(
 					(r) => recover(reason, r),
@@ -3257,7 +4095,14 @@
 		// made recoveries read as the app breaking).
 		// A stream a handoff let go of reads zero: its playhead is the
 		// one it was let go of at.
-		recoveryResume.capture(id, episodeNum, handoff.reloadPoint(videoEl?.currentTime ?? 0));
+		// In a file that holds a later episode too, the point carries what
+		// the file holds, and the replacement is asked with the later
+		// episode the point is in ($lib/play/recovery-place).
+		const from = recoveryPoint(episodeNum, handoff.reloadPoint(videoEl?.currentTime ?? 0), {
+			covers: coversTo,
+			split: coversSplit
+		});
+		recoveryResume.capture(id, episodeNum, from.point.seconds, from.point.holds);
 		// The fresh session gets its own same-stream retry budget.
 		stallMachine.reset();
 		const toast = stallRecoveryToast(reason);
@@ -3267,8 +4112,9 @@
 		// of its own (recoverFromStaleStream). One that failed leaves the
 		// config null, and the audio Sub unless the session was switched or
 		// started in a known one, as switchToEpisode plays it: it must not
-		// leave Reload doing nothing.
-		const mode = audio;
+		// leave Reload doing nothing. The audio the episode on
+		// screen plays in: the subtitles it fell back to, when it did.
+		const mode = playingAudio;
 		console.info('[play] stale-stream recovery:', reason);
 		try {
 			// The resolution cache keys on the version, so the eviction
@@ -3328,7 +4174,7 @@
 		// already turned away above.)
 		const switchesBefore = switchesStarted;
 		r.handedOver();
-		await switchToEpisode(episodeNum);
+		await switchToEpisode(episodeNum, from.place, { mode });
 		if (switchesStarted === switchesBefore) playerError ??= restore;
 	}
 
@@ -3343,26 +4189,69 @@
 		void recoverFromStaleStream('manual reload');
 	}
 
+	/** Act on the steps from the episode playing: at once when the
+	 *  answer for it is in, else once it is, while the step still holds
+	 *  the page (`actions`): a viewer's click, unless the page acts on
+	 *  its own (`hold`), `waiting` begun meanwhile. Without an answer,
+	 *  `steps` is absent. */
+	function withSteps(
+		act: (steps: Steps | undefined) => void,
+		hold: () => () => boolean = () => actions.click(),
+		waiting?: () => () => void
+	) {
+		actWhenHeld(playerSteps.now('player'), () => playerSteps.when('player'), hold, act, waiting);
+	}
+	/** A step that needed where the viewer goes, which could not be
+	 *  asked: it says so, and the next press asks again. */
+	function notifyUnchecked() {
+		toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
+	}
 	// The buttons and the `p` / `n` keys alike: a press the button would
-	// turn away is not a pick.
-	function onPrev() {
-		if (!enabledSteps.previous) return;
-		comeBackWith();
-		void switchToEpisode(prevEpisodeNum);
+	// turn away is not a pick ($lib/play/step-enabled). A step the viewer
+	// took is their word on what comes next, even when the answer it
+	// waited for leaves it nowhere to go: it counts as started either
+	// way, so auto-play waiting beside it does not go on.
+	// ($lib/play/step-press `pressStep`).
+	function onStep(way: StepWay) {
+		pressStep<Steps>(way, {
+			enabled: () => enabledSteps[way],
+			audioKnown: () => stepsMode !== null,
+			inKnownAudio: (again) => void inKnownAudio(again),
+			withSteps: (act, waiting) => withSteps(act, undefined, waiting),
+			waiting: () => stepWait.begin(way),
+			started: () => actions.started(),
+			unchecked: notifyUnchecked,
+			comeBack: comeBackWith,
+			go: (episode) => void switchToEpisode(episode)
+		});
 	}
-	function onNext() {
-		if (!enabledSteps.next) return;
-		comeBackWith();
-		void switchToEpisode(nextEpisodeNum);
-	}
+	const onPrev = () => onStep('previous');
+	const onNext = () => onStep('next');
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
-		if (n === episodeNum) return; // already playing
+		// The video playing holds it: its card is the one playing, and a
+		// press does nothing ($lib/play/playing-unit).
+		if (!pickSwitches(n, episodeNum, stripTile, unit)) return;
 		comeBackWith();
+		actions.started();
 		void switchToEpisode(n);
 	}
 
+	// The "Auto-play on/off" button next to the episode-nav cluster
+	// shows the new value at once and saves it, in turn with every
+	// settings write, so the choice carries across sessions and shows on
+	// the Settings page. When its save fails it goes back, with a toast
+	// ($lib/play/auto-play-toggle).
+	const pressAutoPlay = createAutoPlayToggle({
+		show: (value) => {
+			autoPlayNext = value;
+			if (config) config = { ...config, auto_play_next: value };
+		},
+		save: (value) => saveField('auto_play_next', value),
+		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() }),
+		stored: async () => (await settingsGet()).auto_play_next
+	});
 	// The switch waiting for the settings: its own busy look.
 	let autoPlayWaiting = $state(false);
 	/** The switch and an episode's end before the settings are in: both
@@ -3372,58 +4261,52 @@
 		wait: () => settingsPress.wait(),
 		busy: (waiting) => (autoPlayWaiting = waiting)
 	});
-	/** Inline toggle handler for the "Auto-play on/off" button next to
-	 *  the episode-nav cluster. It turns the value the settings hold, so
-	 *  pressed before they are read it waits for them. */
+	/** The switch turns the value the settings hold: pressed before they
+	 *  are read, it waits for them, for at most five seconds, then turns
+	 *  what they hold or gives up and says so; once their read has failed
+	 *  it turns the value shown ($lib/play/settings-press). The wait
+	 *  holds nothing else of the page: it looks busy on the switch alone.
+	 *  The press shows its value at once; its save is not waited for, so
+	 *  an end that waited on it goes by the value it shows. */
 	function toggleAutoPlayNext() {
-		autoPlayWait.press(turnAutoPlayNext, () =>
-			toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
-		);
+		autoPlayWait.press(() => void pressAutoPlay(autoPlayNext), notifyUnchecked);
 	}
-	/** Updates local state immediately, then persists to settings so the
-	 *  choice carries across sessions and is reflected on the Settings
-	 *  page. */
-	function turnAutoPlayNext() {
-		const next = !autoPlayNext;
-		autoPlayNext = next;
-		if (config) config = { ...config, auto_play_next: next };
-		void saveAutoPlay(next);
-	}
-	/** The switch's saves, in turn, over the settings the page holds or,
-	 *  when it could not read them, over them read again
-	 *  ($lib/play/auto-play-save). */
-	const saveAutoPlay = createAutoPlaySave({
-		base: () => config,
-		read: () => settingsGet(),
-		write: (c) => settingsPut(c)
-	});
 
-	/** Wired to <video onended>. Whether auto-play steps is a setting:
-	 *  before they are in, the end waits for them, and for a press of
-	 *  the switch made meanwhile ($lib/play/auto-play-wait). */
+	/** Wired to <video onended>. The episode ending is no choice of the
+	 *  viewer's: while it waits for the answer, a step the viewer took
+	 *  that still waits stays theirs, and one they take since passes it
+	 *  over. */
 	function onVideoEnded() {
+		// Auto-play takes only the step the Next button and `n` take
+		// ($lib/play/step-enabled): none from a single video, nor while a
+		// switch is on its way or would refuse where it goes.
+		if (!enabledSteps.next) return;
+		// Whether it steps is a setting, and where to is asked in the
+		// audio they name: before they are in, the end waits for them, for
+		// at most five seconds, and for a press of the switch made
+		// meanwhile ($lib/play/auto-play-wait). It is no press of the
+		// viewer's, so it shows nothing busy and says nothing. Past the
+		// wait it goes by the value the page holds, off before any
+		// settings were read.
 		autoPlayWait.end(decideAtEnd);
 	}
-	/** Consults the pure decision function with the current toggle +
-	 *  episode position; if the answer is "advance," reuses the
-	 *  prev/next switchToEpisode pipeline. */
-	function decideAtEnd() {
-		const decision = decideAutoPlayNext({
-			enabled: autoPlayNext,
-			handedOff: handoff.handedOff,
-			episodeNum,
-			totalEpisodes,
-			extras: extraNums,
-			// The step the Next button and `n` take, or none.
-			stepOpen: enabledSteps.next,
-			// The end can be decided once the settings are in: a viewer
-			// who went back into the episode meanwhile is watching it.
-			atEnd: videoEnded
+	/** The end decides with what the page holds once its wait is over
+	 *  ($lib/play/auto-play-end); going on reuses the prev/next
+	 *  switchToEpisode pipeline. */
+	const decideAtEnd = () =>
+		decideAtEndOf({
+			audioKnown: () => stepsMode !== null,
+			stepOpen: () => enabledSteps.next,
+			withSteps: (act) => withSteps(act, actions.automatic),
+			enabled: () => autoPlayNext,
+			handedOff: () => handoff.handedOff,
+			atEnd: () => videoEnded,
+			advance: (target) => {
+				actions.started();
+				void switchToEpisode(target, undefined, { automatic: true });
+			},
+			unchecked: notifyUnchecked
 		});
-		if (decision.advance) {
-			void switchToEpisode(decision.target);
-		}
-	}
 
 	// Hand the currently-playing episode off to the user's mpv (or
 	// whichever player they configured). The backend resolves the same
@@ -3435,7 +4318,9 @@
 	// the `externalBusy` flag (existing m.play_external_launching()
 	// label) so the user has feedback even before the toast lands.
 	let externalBusy = $state(false);
-	let externalError = $state<{ episode: number; message: string } | null>(null);
+	let externalError = $state<{ episode: number; range: string | null; message: string } | null>(
+		null
+	);
 
 	// Syncplay launch — mirrors the external-player flow: pause the
 	// embedded video, hand the URL to Syncplay's binary (Syncplay
@@ -3451,6 +4336,7 @@
 	// syncplay.pl wouldn't recover those.
 	let syncplayError = $state<{
 		episode: number;
+		range: string | null;
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
@@ -3639,14 +4525,18 @@
 		if (!externalOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
 		if (!title) return Promise.resolve();
+		// A step still waiting for where the episode goes yields to it.
+		actions.started();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
+		// The episodes the video holds, as the player names them.
+		const range = unitLabel;
 		// The player the backend opens is its settings'; one the page could
 		// not read is named as no player in particular.
 		const kind = config?.external_player_kind ?? 'custom';
-		const mode = audio;
+		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
@@ -3676,6 +4566,7 @@
 						guessRow: as.guessRow,
 						cardRow: as.cardRow,
 						guessId: as.guessId,
+						shownId: as.shownId,
 						config: { mode },
 						detail,
 						version: storedChoice(id),
@@ -3685,8 +4576,9 @@
 			// Body text is shaped by describeExternalLaunchFailure so the
 			// spawn case names the binary and the resolve-step branches
 			// reuse describePlayFailure copy.
-			word: async (e) => describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch)),
-			plain: (e) => describeExternalLaunchFailure(e, null),
+			word: async (e) =>
+				describeExternalLaunchFailure(e, await otherAudioForFailure(e, launch), singleVideo),
+			plain: (e) => describeExternalLaunchFailure(e, null, singleVideo),
 			// Success surfaces as a bottom-right toast (4s auto-dismiss
 			// owned by the toast store), naming the player from
 			// the settings, as `kind` reads them. The window really opened, so the
@@ -3696,13 +4588,14 @@
 					externalLaunchSuccessToast({
 						episode: ep,
 						kind,
-						isSingleVideo: singleVideo
+						isSingleVideo: singleVideo,
+						range
 					})
 				),
 			// The ErrorOverlay modal, so the user can't miss it — the
 			// player_spawn_failed case (the configured binary isn't on
 			// PATH) was easy to scroll past as an inline notice.
-			failed: (message) => (externalError = { episode: ep, message })
+			failed: (message) => (externalError = { episode: ep, range, message })
 		});
 	}
 
@@ -3714,19 +4607,24 @@
 	function onSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
 		// It hands the audio the video plays in, and nothing else of the
-		// settings: known at once from the show's own choice, else waited
-		// for.
-		return inKnownAudio(handToSyncplay);
+		// settings: known at once from the show's own choice, the audio the
+		// session was switched or started in, or the address's fallback to
+		// subtitles, else waited for.
+		return settingsPress.run(ownAudio() || subbedOf(page.url.searchParams), handToSyncplay);
 	}
 	function handToSyncplay(): Promise<void> {
 		if (!syncplayOpen) return Promise.resolve();
 		const title = detail?.canonical_title;
 		if (!title) return Promise.resolve();
+		// A step still waiting for where the episode goes yields to it.
+		actions.started();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
-		const mode = audio;
+		// The episodes the video holds, as the player names them.
+		const range = unitLabel;
+		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
@@ -3752,22 +4650,27 @@
 						guessRow: as.guessRow,
 						cardRow: as.cardRow,
 						guessId: as.guessId,
+						shownId: as.shownId,
 						config: { mode },
 						detail,
 						version: storedChoice(id),
 						caption: storedCaption(id, mode)
 					})
 				),
-			word: async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch)),
-			plain: (e) => describeSyncplayLaunchFailure(e, null),
+			word: async (e) =>
+				describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch), singleVideo),
+			plain: (e) => describeSyncplayLaunchFailure(e, null, singleVideo),
 			played: () =>
-				toastStore.push(syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo })),
+				toastStore.push(
+					syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo, range })
+				),
 			// Same routing as onOpenExternal. `isSpawnFailure` drives
 			// whether the modal renders the "Get Syncplay" install link —
 			// only when the binary itself was the problem.
 			failed: (message, error) =>
 				(syncplayError = {
 					episode: ep,
+					range,
 					message,
 					isSpawnFailure: isSyncplaySpawnFailure(error)
 				})
@@ -3790,10 +4693,79 @@
 		builtDownloadArgs &&
 			withPageChoice(builtDownloadArgs, audio, downloadQuality(config), storedCaption(id, audio))
 	);
-	/** What Start download waits for ($lib/download/start-wait). */
+	// The video playing as the dialog opened, which is what "This episode"
+	// downloads: its episodes, named as one when it holds several
+	// ($lib/play/playing-unit), and whether it fell back to the subtitles.
+	// One that did not plays in the show's audio, which the page may learn
+	// from its Settings after the dialog opened.
+	let downloadPlaying = $state({ range: null as string | null, subbed: false });
+	/** How the check of the show's episodes stands for the dialog, which
+	 *  waits on it for a bound ($lib/download/count-wait). */
+	const downloadCheck = $derived(
+		checkStanding({
+			answered: availabilityResolved,
+			settled: availabilitySettled,
+			givenUp: downloadCheckWait.givenUp,
+			listed: warmListed
+		})
+	);
+	/** The video on screen plays in the other audio than the show's, which
+	 *  says that one is there. */
+	const otherOnScreen = $derived(playingAudio !== audio);
+	/** The last episode the download dialog offers, by the show page's rule
+	 *  ($lib/download/download-top). Kitsu's list is what the strip has
+	 *  read of it, whichever page the strip is on. */
+	const downloadLast = $derived(
+		downloadTop({
+			playable: playableTop(playableEpisodeCount, offered),
+			rows: kitsuPageCache.get(1) ?? null,
+			announced: detail?.episode_count ?? null,
+			cap: stripCap,
+			airing,
+			playing: episodeNum,
+			inOther: otherOnScreen
+		})
+	);
+	/** Whether the count the download dialog goes by can still move
+	 *  ($lib/download/count-wait). */
+	const downloadCountAwaited = $derived(
+		countStillOut({
+			settled: !downloadCheck.moving,
+			none: downloadCheck.none,
+			count: downloadLast,
+			list: {
+				landed: rawWindowed !== null,
+				failed: episodesError !== null,
+				loading: episodesLoading,
+				givenUp: downloadListWait.givenUp
+			}
+		})
+	);
+	// What is kept of the other audio, asked for the open dialog once the
+	// show's audio is known to be missing ($lib/download/none-here): the
+	// show page's question for its notice. An answer about another audio or
+	// show, or for a dialog closed since, is dropped.
+	let downloadOtherAudio = $state<OtherAudio>(null);
+	const asksDownloadOther = $derived(
+		asksForOther({
+			none: downloadCheck.none,
+			open: downloadModalOpen,
+			onScreen: otherOnScreen,
+			music: isMusicSubtype(detail?.subtype ?? null),
+			refused: showRefused
+		})
+	);
+	$effect(() => {
+		const q = { kitsuId: id, mode: audio };
+		downloadOtherAudio = null;
+		if (!asksDownloadOther) return;
+		return watchOtherAudio(q, (answer) => (downloadOtherAudio = answer));
+	});
+	/** What Start download waits for ($lib/download/start-wait): the
+	 *  listing is the check of the show's episodes the dialog waits on. */
 	const downloadWait = (counted: boolean) =>
 		startWait(
-			{ settings: settingsPress, listingOut: () => !availabilityResolved, claim: claimVisit },
+			{ settings: settingsPress, listingOut: () => downloadCheck.out, claim: claimVisit },
 			counted
 		);
 	let downloadDefaultDir = $state('');
@@ -3813,6 +4785,10 @@
 		// in flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || !downloadOpen) return;
+		downloadPlaying = {
+			range: unitLabel,
+			subbed: subbedOf(page.url.searchParams)
+		};
 		builtDownloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
@@ -3886,6 +4862,8 @@
 						if (isFullscreen) resetIdleTimer();
 					}
 					break;
+				// A single video draws no steps, and its keys take none: the
+				// step rule holds them for it ($lib/play/step-enabled).
 				case 'next':
 					onNext();
 					break;
@@ -3916,7 +4894,7 @@
 		{detail
 			? singleVideo
 				? `${currentEpisodeMeta?.canonical_title ? `${currentEpisodeMeta.canonical_title} · ` : ''}${detail.canonical_title} · ani-gui`
-				: `${m.play_head_title_episode_prefix({ episode: String(episodeNum) })}${currentEpisodeMeta?.canonical_title ? ` · ${currentEpisodeMeta.canonical_title}` : ''} · ${detail.canonical_title} · ani-gui`
+				: `${m.play_head_title_episode_prefix({ episode: playingShort })}${currentEpisodeTitle ? ` · ${currentEpisodeTitle}` : ''} · ${detail.canonical_title} · ani-gui`
 			: m.play_head_title_loading()}
 	</title>
 </svelte:head>
@@ -3958,7 +4936,7 @@
 					     refused, so the overlay says why and sends the viewer
 					     to the show's page, where the audio switch is. -->
 					<p class="player-error-body">
-						{deadEndMessage(reloadEnd, availabilityMode, deadEndOtherAudio)}
+						{deadEndMessage(reloadEnd, playingAudio, deadEndOtherAudio, singleVideo)}
 					</p>
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query -->
 					<a
@@ -4021,9 +4999,10 @@
 				still={imageProxyUrl(veilEpisodeMeta?.thumbnail?.original ?? null)}
 				poster={npPoster}
 				episode={veilEpisode}
+				last={veilLast}
 				episodeTitle={veilEpisodeMeta?.canonical_title ?? null}
 				showTitle={detail?.canonical_title ?? null}
-				resumeAt={switchBusy ? null : startResumeAt}
+				resumeAt={switchBusy ? null : veilResumeAt(startResumeAt())}
 				fullscreen={isFullscreen}
 			/>
 
@@ -4095,6 +5074,11 @@
 							{formatTime(currentTime)} <span class="pc-time-sep">/</span>
 							{formatTime(duration)}
 						</span>
+
+						{#if playedFromText}
+							<!-- A debug build's own label, in English (no translation). -->
+							<span class="pc-source" data-testid="player-source">{playedFromText}</span>
+						{/if}
 
 						<span class="pc-spacer"></span>
 
@@ -4636,6 +5620,9 @@
 	<!-- The load tip's announcement, outside the frame, which is busy for
 	     the very start the tip appears in. -->
 	<p class="load-tip-said" role="status">{loadTipSaid}</p>
+	<!-- The audio note's words, said from a region there before the note
+	     is: a note created with its words in it is not reliably read. -->
+	<p class="dub-slip-said" role="status">{dubSlipUp ? dubSlipSaid(dubSlip, singleVideo) : ''}</p>
 
 	<div class="watch-column">
 		{#if playLink.slip !== 'none'}
@@ -4646,10 +5633,21 @@
 				switchedTitle={playLink.switchedTitle}
 				busy={playLink.busy}
 				switching={switchBusy}
-				onchange={() => void playLink.start(episodeNum)}
+				onchange={openLinkPicker}
 				onright={() => void playLink.answerYes()}
 				onswitch={() => void switchToPick()}
 				onhide={() => playLink.hide()}
+			/>
+		{/if}
+		<!-- The note about the episode's audio, in the same place, after
+		     the guess slip is answered or hidden; never both. -->
+		{#if dubSlipUp && dubSlip !== 'hidden'}
+			<DubSlip
+				slip={dubSlip}
+				waiting={switchBusy}
+				single={singleVideo}
+				onlook={() => void onLookForDub()}
+				onhide={() => (dubSlip = dubSlipDismissed(dubSlip))}
 			/>
 		{/if}
 		<!-- Now-playing row: compact breadcrumb under the player so the
@@ -4709,11 +5707,15 @@
 							{/if}
 						{:else}
 							<span class="np-ep"
-								>{m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
+								>{unitLabel
+									? m.play_now_playing_episodes_label({ range: unitLabel })
+									: m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
 							>
-							{#if currentEpisodeMeta?.canonical_title}
+							<!-- The episode's own title, none for a video named for
+							     several. -->
+							{#if currentEpisodeTitle}
 								<span class="np-em-dash" aria-hidden="true">—</span>
-								{@render episodeTitle(currentEpisodeMeta.canonical_title)}
+								{@render episodeTitle(currentEpisodeTitle)}
 							{/if}
 						{/if}
 						<!-- Struts, as tall as the dash and the episode's title and
@@ -4738,10 +5740,14 @@
 						<button
 							type="button"
 							class="ep-btn"
+							class:ep-btn-pending={stepsOut}
 							onclick={onPrev}
 							disabled={!enabledSteps.previous}
 							aria-label={m.play_episode_nav_previous_aria_label()}
-							title={m.play_episode_nav_previous_aria_label()}
+							title={stepsUnanswered
+								? m.detail_ep_recheck_failed()
+								: m.play_episode_nav_previous_aria_label()}
+							aria-busy={stepWait.is('previous') ? 'true' : undefined}
 						>
 							<svg
 								class="ep-btn-icon"
@@ -4759,12 +5765,15 @@
 									stroke-linejoin="round"
 								/>
 							</svg>
-							<span class="ep-btn-label"
-								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span
-							>
+							<!-- No number known: the arrow alone, never a bare "Ep". -->
+							{#if prevEpisodeNum !== null}
+								<span class="ep-btn-label"
+									>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span
+								>
+							{/if}
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
-							<span>{m.play_episode_nav_current_label({ episode: String(episodeNum) })}</span>
+							<span>{m.play_episode_nav_current_label({ episode: playingShort })}</span>
 							<span class="bars" aria-hidden="true">
 								<span></span><span></span><span></span>
 							</span>
@@ -4772,14 +5781,20 @@
 						<button
 							type="button"
 							class="ep-btn"
+							class:ep-btn-pending={stepsOut}
 							onclick={onNext}
 							disabled={!enabledSteps.next}
 							aria-label={m.play_episode_nav_next_aria_label()}
-							title={m.play_episode_nav_next_aria_label()}
+							title={stepsUnanswered
+								? m.detail_ep_recheck_failed()
+								: m.play_episode_nav_next_aria_label()}
+							aria-busy={stepWait.is('next') ? 'true' : undefined}
 						>
-							<span class="ep-btn-label"
-								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span
-							>
+							{#if nextEpisodeNum !== null}
+								<span class="ep-btn-label"
+									>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span
+								>
+							{/if}
 							<svg
 								class="ep-btn-icon"
 								viewBox="0 0 24 24"
@@ -4807,6 +5822,7 @@
 					<button
 						type="button"
 						class="ep-btn ep-toggle"
+						class:ep-btn-pending={autoPlayWaiting}
 						onclick={toggleAutoPlayNext}
 						aria-pressed={autoPlayNext}
 						aria-busy={autoPlayWaiting ? 'true' : undefined}
@@ -4924,7 +5940,7 @@
 											role="menuitem"
 											onclick={() => {
 												closeMore();
-												void playLink.start(episodeNum);
+												openLinkPicker();
 											}}
 										>
 											<GuessMark class="more-icon" />
@@ -5149,15 +6165,15 @@
 					<div class="ep-toolbar-left">
 						<h2 class="ep-section-heading">{m.play_episodes_section_heading()}</h2>
 						<span class="ep-range">
-							{#if episodes && episodes.length > 0 && detail?.episode_count}
-								{#if totalEpisodePages !== null && totalEpisodePages > 1}
+							{#if episodes && episodes.length > 0 && namedTotal}
+								{#if totalEpisodePages !== 1}
 									{m.play_episodes_range_pagination({
 										epStart: String(epStart),
 										epEnd: String(epEnd),
-										total: String(detail.episode_count)
+										total: String(namedTotal)
 									})}
 								{:else}
-									{m.play_episodes_range_all({ count: String(detail.episode_count) })}
+									{m.play_episodes_range_all({ count: String(namedTotal) })}
 								{/if}
 							{:else if episodes && episodes.length > 0}
 								{m.play_episodes_range_page({ page: String(episodesPage) })}
@@ -5169,25 +6185,27 @@
 						</span>
 					</div>
 
-					{#if totalEpisodePages !== null ? totalEpisodePages > 1 : (episodes?.length ?? 0) >= UI_PAGE_SIZE}
+					{#if nextPage !== null || episodesPage > 1}
 						<div class="ep-toolbar-right">
-							<form class="ep-jump" onsubmit={jumpToEpisode}>
+							<form class="ep-jump" novalidate onsubmit={jumpToEpisode}>
 								<span class="ep-jump-key" aria-hidden="true">{m.play_episodes_jump_label()}</span>
 								<span class="ep-jump-pill">
 									<input
 										class="jump-input"
+										bind:this={jumpBox}
 										type="number"
 										min="1"
-										max={detail?.episode_count ?? 9999}
+										max={jumpMax}
 										step="1"
 										placeholder={m.play_episodes_jump_placeholder()}
 										aria-label={m.play_episodes_jump_placeholder()}
 										bind:value={jumpInput}
+										oninput={dropLook}
 									/>
 									<button
 										type="submit"
 										class="ep-jump-go"
-										disabled={!jumpInput || episodesLoading}
+										disabled={!jumpInput || episodesLoading || jumpLooking}
 										aria-label={m.play_episodes_jump_submit_aria_label()}
 									>
 										<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -5211,7 +6229,7 @@
 								<button
 									type="button"
 									class="ep-pager-mini-btn"
-									onclick={() => gotoPage(episodesPage - 1)}
+									onclick={() => browseTo(pageBefore(pagerList, episodesPage))}
 									disabled={episodesPage <= 1 || episodesLoading}
 									aria-label={m.play_episodes_pager_previous_aria_label()}
 								>
@@ -5229,10 +6247,8 @@
 								<button
 									type="button"
 									class="ep-pager-mini-btn"
-									onclick={() => gotoPage(episodesPage + 1)}
-									disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
-										episodesLoading ||
-										(episodes !== null && pageWhole < UI_PAGE_SIZE)}
+									onclick={() => browseTo(nextPage)}
+									disabled={nextPage === null || episodesLoading}
 									aria-label={m.play_episodes_pager_next_aria_label()}
 								>
 									<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -5257,20 +6273,30 @@
 					<ol
 						class="ep-row"
 						aria-label={m.play_episodes_section_aria_label()}
-						style:--ep-columns={stripColumns(episodes.length, UI_PAGE_SIZE)}
+						style:--ep-columns={stripColumns(
+							withoutJoinedTails(episodes, cardNumber, stripOffered).length,
+							UI_PAGE_SIZE
+						)}
 					>
-						{#each episodes as ep, i (ep.id)}
+						<!-- A file that holds several episodes is one card, at its
+						     first: the others draw none of their own, and it is the
+						     card playing while any episode it holds plays. -->
+						{#each withoutJoinedTails(episodes, cardNumber, stripOffered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
-							{@const isCurrent = n === episodeNum}
+							<!-- Every card of an episode the video playing holds is the
+							     one playing, where the strip draws them apart. -->
+							{@const isCurrent = n === stripTile || unitHolds(unit, n)}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
-							{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
+							{@const capGated = !air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
+							{@const join = joinStartingAt(n, stripOffered)}
 							{@const meta = tileMeta({
 								unaired: air.unaired,
 								hasThumb: Boolean(epThumb),
 								notListed: capGated && showListed !== false,
-								length: ep.length ?? null
+								held: sourcesOn,
+								length: join ? joinedMinutes(join) : (ep.length ?? null)
 							})}
 							<!-- in: only, no out:. With a 5-col grid, simultaneously
 						     mounting outgoing + incoming cards wraps to two
@@ -5280,7 +6306,7 @@
 						     staggered in: still gives the new cards a settle
 						     feel as they land. -->
 							<li
-								class:ep-highlight={n === highlightEp}
+								class:ep-highlight={n === highlightTile}
 								data-ep-num={n}
 								in:settle={{ duration: 620, delay: i * 45 }}
 							>
@@ -5291,13 +6317,16 @@
 									class:ep-card-unaired={air.unaired || showListed === false}
 									class:ep-card-recheck={capGated && showListed !== false}
 									disabled={(switchBusy && !isCurrent) || airingIsPending || showListed === false}
+									data-joined={join ? joinedRange(join) : undefined}
 									title={air.unaired
 										? m.detail_ep_unaired_recheck_tooltip()
 										: showListed === false
 											? m.detail_ep_disabled_tooltip()
 											: capGated
-												? m.detail_ep_recheck_idle()
-												: undefined}
+												? heldTooltip(sourcesOn)
+												: join
+													? m.detail_ep_joined_tooltip({ range: joinedRange(join) })
+													: undefined}
 									onclick={() => {
 										// Unaired is the schedule's word, and cached: ask again.
 										if (air.unaired) return void onUnairedEpisode(n);
@@ -5349,7 +6378,9 @@
 									<span class="ep-card-foot">
 										<span class="ep-card-foot-row">
 											<span class="ep-card-foot-num"
-												>{m.play_episode_card_num({ episode: String(n) })}</span
+												>{m.play_episode_card_num({
+													episode: join ? joinedRange(join) : String(n)
+												})}</span
 											>
 											<!-- The dot travels with the words, so when they move
 											     under the number it does not stay behind on its line. -->
@@ -5357,6 +6388,12 @@
 												<span class="ep-card-foot-len">{unairedLabel(air.airsAt)}</span>
 											{:else if meta?.kind === 'not-listed'}
 												<span class="ep-card-foot-len">{m.detail_ep_not_listed()}</span>
+											{:else if meta?.kind === 'held'}
+												<span class="ep-card-foot-len ep-card-held"
+													><span>{m.detail_ep_held()}</span><span class="ep-card-held-again"
+														>{m.detail_ep_held_again()}</span
+													></span
+												>
 											{:else if meta?.kind === 'length'}
 												<span class="ep-card-foot-len"
 													>{m.play_episode_card_length_minutes({
@@ -5417,13 +6454,21 @@
 			onChoose={(c) => playLink.choose(c)}
 			onConfirm={() => void playLink.confirm()}
 			onCancel={() => playLink.cancel()}
-			switchAt={formatTime(currentTime)}
-			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
+			switchAt={formatTime(switchStepNow.seconds)}
+			switchEpisode={String(switchFrom.episode)}
+			switchRange={switchStepNow.range}
+			unitRange={pickerRange}
+			unitLast={pickerLast}
+			switchOwn={switchStepNow.own}
 			shown={detail}
 			onSwitch={async () => {
-				// Only a pick that was saved: a failed one leaves its error in
-				// the picker, and an earlier pick's switch is not this one.
-				if (await playLink.confirm()) void switchToPick();
+				// Only a pick that was saved, on the session still on screen: a
+				// failed one leaves its error in the picker, an earlier pick's
+				// switch is not this one, and a session the player moved to
+				// meanwhile is not the one the pick was made on. From the place
+				// the step names: the one the picker opened at.
+				const from = switchFrom;
+				if (await playLink.confirmHere()) void switchToPick(from);
 			}}
 		/>
 	{/if}
@@ -5435,9 +6480,27 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_play_headline_single()
-			: m.play_error_play_headline({ episode: String(playFailure.episode) })}
+			: playFailure.range
+				? m.play_error_play_headline_range({ range: playFailure.range })
+				: m.play_error_play_headline({ episode: String(playFailure.episode) })}
 		body={playFailure.message}
 		onDismiss={() => (playFailure = null)}
+	/>
+{/if}
+
+{#if noDubOffer}
+	<!-- Not a failure: what is so, and the one way on. The dub stays the
+	     choice for the next episode ($lib/play/no-dub). -->
+	<ErrorOverlay
+		headline={dubNoneCopy(singleVideo).headline}
+		body={dubNoneCopy(singleVideo).body}
+		onDismiss={() => (noDubOffer = null)}
+		pickLabel={m.play_dub_none_watch_subbed()}
+		onPick={() => {
+			const offer = noDubOffer;
+			noDubOffer = null;
+			if (offer) void switchToEpisode(offer.episode, offer.place, { mode: 'sub' });
+		}}
 	/>
 {/if}
 
@@ -5445,7 +6508,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_external_headline_single()
-			: m.play_error_external_headline({ episode: String(externalError.episode) })}
+			: externalError.range
+				? m.play_error_external_headline_range({ range: externalError.range })
+				: m.play_error_external_headline({ episode: String(externalError.episode) })}
 		body={externalError.message}
 		onDismiss={() => (externalError = null)}
 	/>
@@ -5464,7 +6529,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_syncplay_headline_single()
-			: m.play_error_syncplay_headline({ episode: String(syncplayError.episode) })}
+			: syncplayError.range
+				? m.play_error_syncplay_headline_range({ range: syncplayError.range })
+				: m.play_error_syncplay_headline({ episode: String(syncplayError.episode) })}
 		body={syncplayError.message}
 		actionLabel={syncplayError.isSpawnFailure
 			? m.play_error_syncplay_get_action_label()
@@ -5477,8 +6544,28 @@
 <DownloadConfirm
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
+	single={singleVideo}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(playableEpisodeCount, airing)}
+	availableEpisodes={downloadLast}
+	thisRange={downloadPlaying.range}
+	thisAudio={downloadPlaying.subbed ? 'sub' : audio}
+	captionIn={(mode) => storedCaption(id, mode)}
+	countPending={downloadCheck.out}
+	countAwaited={downloadCountAwaited}
+	countUnchecked={countUnread({
+		unchecked: downloadCheck.unchecked,
+		list: {
+			read: kitsuPageCache.has(1),
+			failed: episodesError !== null,
+			givenUp: downloadListWait.givenUp
+		}
+	})}
+	noneHere={noneHere({
+		none: downloadCheck.none,
+		mode: audio,
+		otherAudio: otherOnScreen || downloadOtherAudio,
+		showThisEpisode: true
+	})}
 	waitToStart={downloadWait}
 	onClose={() => (downloadModalOpen = false)}
 />
@@ -5691,13 +6778,24 @@
 			color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft);
 	}
-	.ep-btn:hover:not(:disabled) {
+	.ep-btn:hover:not(:disabled, .ep-btn-pending) {
 		border-color: var(--accent);
 		color: var(--bone-100);
 	}
 	.ep-btn:disabled {
 		opacity: 0.4;
 		cursor: not-allowed;
+	}
+	/* A step waiting for where it goes: its contents and edge dimmed as
+	   a shut one is, so it does not read open and then shut, while still
+	   taking a press. The button itself stays whole, so its focus ring
+	   does too. */
+	.ep-btn-pending {
+		cursor: progress;
+		border-color: color-mix(in oklab, var(--ink-300) 40%, transparent);
+	}
+	.ep-btn-pending > * {
+		opacity: 0.4;
 	}
 
 	/* Filled-accent current-episode pill — communicates "playing
@@ -5740,14 +6838,6 @@
 	}
 	.ep-toggle[aria-pressed='true']:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--accent) 42%, var(--ink-050));
-	}
-	/* Waiting for the settings before it turns: dimmed, as a step whose
-	   answer is out reads. */
-	.ep-toggle[aria-busy='true'] {
-		cursor: progress;
-	}
-	.ep-toggle[aria-busy='true'] > * {
-		opacity: 0.4;
 	}
 
 	/* A narrow column. A short window narrows it as much as a narrow
@@ -6149,6 +7239,22 @@
 	}
 	.pc-spacer {
 		flex: 1;
+	}
+	/* A debug build's source label: small and muted beside the time, so
+	   it reads as a note on the chrome rather than part of it. It
+	   shortens before anything else in the row gives way. */
+	.pc-source {
+		/* Shrinks far ahead of the buttons, whose fixed size shrinks too
+		   by default. */
+		flex: 0 1000 auto;
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		padding-inline-start: 0.75rem;
+		font-family: var(--font-body);
+		font-size: var(--type-micro);
+		color: rgba(255, 255, 255, 0.6);
 	}
 	.pc-btn {
 		display: inline-flex;
@@ -7192,6 +8298,17 @@
 		letter-spacing: 0;
 		text-transform: none;
 	}
+	/* An episode that cannot be played right now says so and says what
+	   a click does, both always written, the second in the number's
+	   tier. */
+	.ep-card-held {
+		display: inline-flex;
+		flex-wrap: wrap;
+		column-gap: var(--space-2);
+	}
+	.ep-card-held-again {
+		color: var(--bone-100);
+	}
 	.ep-card-foot-title {
 		font-family: var(--font-body);
 		font-size: 0.875rem; /* 14px */
@@ -7377,8 +8494,9 @@
 			background: Highlight;
 		}
 	}
-	/* Heard, not seen: the load tip's announcement. */
-	.load-tip-said {
+	/* Heard, not seen: the load tip's and the audio note's announcements. */
+	.load-tip-said,
+	.dub-slip-said {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;

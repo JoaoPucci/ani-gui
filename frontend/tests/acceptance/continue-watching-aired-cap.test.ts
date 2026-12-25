@@ -13,6 +13,11 @@
 // found nothing, so the card falls back to the anime database's
 // announced total, which for an airing show counts episodes still to
 // come.
+//
+// Both states of the video sources' switch hold the rule. With it on,
+// the card asks where it goes with a count raised through the episodes
+// a source's check holds back; the aired count stops that raised count
+// too, so a held episode that has not aired is never named.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -47,6 +52,9 @@ import type {
 	KitsuAnimeRef,
 	KitsuEpisode
 } from '../../src/lib/api';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+import type { StepsAsks } from '../../src/lib/availability/steps';
 import { availabilityAnswer, episodeAnswer } from '../answers';
 
 class FakeEventSource {
@@ -193,13 +201,16 @@ async function mountRow(opts: {
 	/** Whether to wait for Home to finish reading; a case that clicks
 	 *  while a read is out does not. */
 	settle?: boolean;
+	/** Episodes the source's check holds back, past `probed`: what a
+	 *  check says with the video sources on. */
+	held?: { from: number; to: number };
 }) {
 	let probeAnswered = false;
 	const show: KitsuAnimeRef = {
 		...kitsuRef(KITSU_ID, SHOW, opts.announced ?? ANNOUNCED),
 		status: opts.status ?? 'current'
 	};
-	const history = [{ ep_no: String(opts.watched), id: 'hianime:frieren-1', title: SHOW }];
+	const history = [{ ep_no: String(opts.watched), id: 'listing:frieren-1', title: SHOW }];
 	let historyReads = 0;
 	server.use(
 		...homeHandlers({ history }, [
@@ -231,7 +242,19 @@ async function mountRow(opts: {
 				if (body.background === false && opts.lookupMs)
 					await new Promise((r) => setTimeout(r, opts.lookupMs));
 				probeAnswered = true;
-				return HttpResponse.json<AvailabilityResponse>(
+				if (opts.held)
+					return HttpResponse.json<ShowOffer | AvailabilityResponse>({
+						available: true,
+						episode_count: opts.probed,
+						extra_episodes: [],
+						known_upto: opts.held.to,
+						also_playable: [],
+						withheld: [{ ...opts.held, reason: 'not_hosted_yet' }],
+						joined: [],
+						pending: false,
+						revision: `held-${opts.held.to}`
+					});
+				return HttpResponse.json<ShowOffer | AvailabilityResponse>(
 					availabilityAnswer({ available: true, episode_count: opts.probed })
 				);
 			})
@@ -262,132 +285,199 @@ async function playedEpisode(): Promise<string | null> {
 	return new URL(FakeEventSource.instances[0].url).searchParams.get('episode');
 }
 
-describe('a Continue card for a show still airing', () => {
-	it('offers the last aired episode again once every aired one is watched', async () => {
-		await mountRow({ watched: 5, aired: 5, probed: null });
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+/** The video sources' rollout switch in the state `on` names, and a
+ *  backend launched in it: no steps answer kept from another case is
+ *  taken again. */
+function switchState(on: boolean) {
+	factsSeen(`aired-cap-${KITSU_ID}-${on}-before`);
+	factsSeen(`aired-cap-${KITSU_ID}-${on}`);
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
+
+afterEach(() => {
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
+});
+
+for (const on of [false, true])
+	describe(`a Continue card for a show still airing, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		it('offers the last aired episode again once every aired one is watched', async () => {
+			await mountRow({ watched: 5, aired: 5, probed: null });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			expect(offers(6)).toBe(false);
+			expect(await playedEpisode()).toBe('5');
+		});
+
+		it('stops a source count past the aired count too', async () => {
+			await mountRow({ watched: 5, aired: 5, probed: 7 });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			expect(offers(6)).toBe(false);
+			expect(await playedEpisode()).toBe('5');
+		});
+
+		it('goes on to the next episode while aired ones are left', async () => {
+			await mountRow({ watched: 3, aired: 5, probed: null });
+			await until(() => offers(4), 'the card to offer episode 4');
+			expect(await playedEpisode()).toBe('4');
+		});
+
+		it('never offers the unaired episode while the schedule is on its way', async () => {
+			// The schedule answers after the card is matched: the card waits
+			// for it rather than offer 6 and then 5.
+			await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 300 });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			await until(() => card()?.textContent?.includes('The fifth episode') ?? false, 'its title');
+			expect(offeredSoFar()).toEqual([5]);
+			expect(await playedEpisode()).toBe('5');
+		});
+
+		it('asks nothing about where the card goes while it waits for the schedule', async () => {
+			// Every question about the card is asked with the aired count:
+			// none goes out with the show's 12 while the schedule is out.
+			await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 300 });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			const caps = fetches.sent
+				.filter((f) => f.method === 'POST' && f.path === '/api/availability/steps')
+				.flatMap((f) => (f.body as unknown as StepsAsks).asks.map((a) => a.cap));
+			expect(caps.length).toBeGreaterThan(0);
+			expect(caps.every((cap) => cap === 5)).toBe(true);
+		});
+
+		it('offers the aired episode from its first draw on a later visit, however slow the schedule', async () => {
+			await mountRow({ watched: 5, aired: 5, probed: null });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			stopWatching();
+			unmount(app!);
+			app = null;
+			// Back to Home: the schedule now takes longer than a card waits.
+			offered = new Set();
+			await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 1500 });
+			await until(() => offers(5), 'the card to offer episode 5 again');
+			await new Promise((r) => setTimeout(r, 1700));
+			expect(offeredSoFar()).toEqual([5]);
+		});
+
+		it('goes on past a stale schedule to an episode the anime database dates as out', async () => {
+			// The schedule maps to an entry that stopped at 5; the anime
+			// database dates 7 as aired. The show page goes on to 6, and so
+			// does the card.
+			await mountRow({ watched: 5, aired: 5, probed: null, dated: 7 });
+			await until(() => offers(6), 'the card to offer episode 6');
+			// The card's details follow it to the episode it moved to.
+			await until(() => card()?.textContent?.includes('The sixth episode') ?? false, 'its title');
+			expect(await playedEpisode()).toBe('6');
+		});
+
+		it('plays the episode the card moved to while the click was still settling', async () => {
+			// Clicked at Replay of 20, the schedule's count. The page after
+			// it, read for the card the count stopped, lands while the click's
+			// own count lookup is out, dates 22 as aired, and moves the card
+			// to 21. The click plays what the card offers by then.
+			await mountRow({
+				watched: 20,
+				aired: 20,
+				probed: null,
+				announced: 24,
+				dated: 22,
+				secondPageMs: 400,
+				lookupMs: 1200,
+				settle: false
+			});
+			await until(() => offers(20), 'the card to offer episode 20 again');
+			const played = playedEpisode();
+			await until(() => offers(21), 'the card to move on to episode 21');
+			expect(await played).toBe('21');
+		});
+
+		it("names, in the card's picker, the episode the card moved to while the picker checked it", async () => {
+			// The card is a guess, so its pill opens the picker after checking
+			// the card again. The page after 20 lands during that check, dates
+			// 22 as aired, and moves the card to 21. The picker names 21.
+			await mountRow({
+				watched: 20,
+				aired: 20,
+				probed: null,
+				announced: 24,
+				dated: 22,
+				secondPageMs: 400,
+				checkMs: 1200,
+				settle: false
+			});
+			await until(() => offers(20), 'the card to offer episode 20 again');
+			const pill = () => target.querySelector<HTMLButtonElement>('.resume-link');
+			await until(() => pill() !== null, "the card's pill");
+			// Still at 20 as the pill is clicked: a page that landed first
+			// would leave nothing for the check to race.
+			expect(offers(20)).toBe(true);
+			pill()!.click();
+			await until(() => offers(21), 'the card to move on to episode 21');
+			await until(() => target.querySelector('dialog')?.open === true, 'the picker');
+			expect(target.querySelector('dialog')!.textContent).toContain(
+				m.detail_link_dialog_body({ episode: '21', title: SHOW })
+			);
+		});
+
+		it('offers the episode the anime database dated from its first draw on a later visit', async () => {
+			await mountRow({ watched: 5, aired: 5, probed: null, dated: 7 });
+			await until(() => offers(6), 'the card to offer episode 6');
+			stopWatching();
+			unmount(app!);
+			app = null;
+			// Back to Home: what the last visit's pages dated still stands,
+			// before this visit's pages answer: the card draws as it was left,
+			// and never falls back to a skeleton on its way.
+			offered = new Set();
+			blankDraws = 0;
+			await mountRow({ watched: 5, aired: 5, probed: null, dated: 7, episodesMs: 300 });
+			await until(() => offers(6), 'the card to offer episode 6');
+			await new Promise((r) => setTimeout(r, 300));
+			expect(offeredSoFar()).toEqual([6]);
+			expect(blankDraws).toBe(0);
+		});
+
+		it('asks nothing about airing for a finished show', async () => {
+			await mountRow({ watched: 5, aired: 5, probed: null, status: 'finished' });
+			await until(() => offers(6), 'the card to offer episode 6');
+			expect(fetches.sent.some((f) => f.path.startsWith('/api/kitsu/airing/'))).toBe(false);
+		});
+	});
+
+describe('a Continue card for a show still airing, its check holding episodes back, with the switch on', () => {
+	beforeEach(() => switchState(true));
+
+	it('stops at the aired count, past which the held episodes reach', async () => {
+		// The source plays 5; its check holds 6–8 back, which the card's
+		// count reaches through. Only 5 have aired: the card replays 5,
+		// and never names 6, held back and not yet aired.
+		await mountRow({ watched: 5, aired: 5, probed: 5, held: { from: 6, to: 8 } });
 		await until(() => offers(5), 'the card to offer episode 5 again');
 		expect(offers(6)).toBe(false);
+		expect(offeredSoFar()).not.toContain(6);
 		expect(await playedEpisode()).toBe('5');
 	});
 
-	it('stops a source count past the aired count too', async () => {
-		await mountRow({ watched: 5, aired: 5, probed: 7 });
-		await until(() => offers(5), 'the card to offer episode 5 again');
-		expect(offers(6)).toBe(false);
-		expect(await playedEpisode()).toBe('5');
+	it('names a held episode that has aired, as the show page does', async () => {
+		// 7 have aired: the card goes on to 6, held back, and says so.
+		await mountRow({ watched: 5, aired: 7, probed: 5, held: { from: 6, to: 8 } });
+		await until(() => offers(6), 'the card to name episode 6');
+		expect(card()?.classList.contains('resume-card-held')).toBe(true);
 	});
 
-	it('goes on to the next episode while aired ones are left', async () => {
-		await mountRow({ watched: 3, aired: 5, probed: null });
-		await until(() => offers(4), 'the card to offer episode 4');
-		expect(await playedEpisode()).toBe('4');
-	});
-
-	it('never offers the unaired episode while the schedule is on its way', async () => {
-		// The schedule answers after the card is matched: the card waits
-		// for it rather than offer 6 and then 5.
-		await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 300 });
-		await until(() => offers(5), 'the card to offer episode 5 again');
-		await until(() => card()?.textContent?.includes('The fifth episode') ?? false, 'its title');
-		expect(offeredSoFar()).toEqual([5]);
-		expect(await playedEpisode()).toBe('5');
-	});
-
-	it('offers the aired episode from its first draw on a later visit, however slow the schedule', async () => {
-		await mountRow({ watched: 5, aired: 5, probed: null });
-		await until(() => offers(5), 'the card to offer episode 5 again');
-		stopWatching();
-		unmount(app!);
-		app = null;
-		// Back to Home: the schedule now takes longer than a card waits.
-		offered = new Set();
-		await mountRow({ watched: 5, aired: 5, probed: null, airingMs: 1500 });
-		await until(() => offers(5), 'the card to offer episode 5 again');
-		await new Promise((r) => setTimeout(r, 1700));
-		expect(offeredSoFar()).toEqual([5]);
-	});
-
-	it('goes on past a stale schedule to an episode the anime database dates as out', async () => {
-		// The schedule maps to an entry that stopped at 5; the anime
-		// database dates 7 as aired. The show page goes on to 6, and so
-		// does the card.
-		await mountRow({ watched: 5, aired: 5, probed: null, dated: 7 });
-		await until(() => offers(6), 'the card to offer episode 6');
-		// The card's details follow it to the episode it moved to.
-		await until(() => card()?.textContent?.includes('The sixth episode') ?? false, 'its title');
-		expect(await playedEpisode()).toBe('6');
-	});
-
-	it('plays the episode the card moved to while the click was still settling', async () => {
-		// Clicked at Replay of 20, the schedule's count. The page after
-		// it, read for the card the count stopped, lands while the click's
-		// own count lookup is out, dates 22 as aired, and moves the card
-		// to 21. The click plays what the card offers by then.
-		await mountRow({
-			watched: 20,
-			aired: 20,
-			probed: null,
-			announced: 24,
-			dated: 22,
-			secondPageMs: 400,
-			lookupMs: 1200,
-			settle: false
-		});
-		await until(() => offers(20), 'the card to offer episode 20 again');
-		const played = playedEpisode();
-		await until(() => offers(21), 'the card to move on to episode 21');
-		expect(await played).toBe('21');
-	});
-
-	it("names, in the card's picker, the episode the card moved to while the picker checked it", async () => {
-		// The card is a guess, so its pill opens the picker after checking
-		// the card again. The page after 20 lands during that check, dates
-		// 22 as aired, and moves the card to 21. The picker names 21.
-		await mountRow({
-			watched: 20,
-			aired: 20,
-			probed: null,
-			announced: 24,
-			dated: 22,
-			secondPageMs: 400,
-			checkMs: 1200,
-			settle: false
-		});
-		await until(() => offers(20), 'the card to offer episode 20 again');
-		const pill = () => target.querySelector<HTMLButtonElement>('.resume-link');
-		await until(() => pill() !== null, "the card's pill");
-		// Still at 20 as the pill is clicked: a page that landed first
-		// would leave nothing for the check to race.
-		expect(offers(20)).toBe(true);
-		pill()!.click();
-		await until(() => offers(21), 'the card to move on to episode 21');
-		await until(() => target.querySelector('dialog')?.open === true, 'the picker');
-		expect(target.querySelector('dialog')!.textContent).toContain(
-			m.detail_link_dialog_body({ episode: '21', title: SHOW })
-		);
-	});
-
-	it('offers the episode the anime database dated from its first draw on a later visit', async () => {
-		await mountRow({ watched: 5, aired: 5, probed: null, dated: 7 });
-		await until(() => offers(6), 'the card to offer episode 6');
-		stopWatching();
-		unmount(app!);
-		app = null;
-		// Back to Home: what the last visit's pages dated still stands,
-		// before this visit's pages answer: the card draws as it was left,
-		// and never falls back to a skeleton on its way.
-		offered = new Set();
-		blankDraws = 0;
-		await mountRow({ watched: 5, aired: 5, probed: null, dated: 7, episodesMs: 300 });
-		await until(() => offers(6), 'the card to offer episode 6');
-		await new Promise((r) => setTimeout(r, 300));
-		expect(offeredSoFar()).toEqual([6]);
-		expect(blankDraws).toBe(0);
-	});
-
-	it('asks nothing about airing for a finished show', async () => {
-		await mountRow({ watched: 5, aired: 5, probed: null, status: 'finished' });
-		await until(() => offers(6), 'the card to offer episode 6');
-		expect(fetches.sent.some((f) => f.path.startsWith('/api/kitsu/airing/'))).toBe(false);
+	it("names the held episode its click plays when the check counted nothing, on from the show's count", async () => {
+		// The check counts nothing, but holds 6–8 back past the anime
+		// database's 5; 7 have aired. The card asks on from 5 through the
+		// held run, as its click does, and both name 6.
+		await mountRow({ watched: 5, aired: 7, probed: null, announced: 5, held: { from: 6, to: 8 } });
+		await until(() => offers(6), 'the card to name episode 6');
+		expect(offeredSoFar()).not.toContain(5);
+		expect(card()?.classList.contains('resume-card-held')).toBe(true);
 	});
 });

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { makeContinueRowReadyHandler, type ContinueRowReadyDeps } from './row-ready';
 import { episodeAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { askFakeSteps } from '../../test/steps-fake';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -19,6 +20,7 @@ function ready(over: Partial<ContinueRowReadyDeps>) {
 	const deps: ContinueRowReadyDeps = {
 		historyById: new Map([[entry.id, entry]]),
 		fetchKitsuEpisodes: async () => [ep],
+		steps: askFakeSteps,
 		setMatch: () => {},
 		setPlayableCount: () => {},
 		setEpisode: () => {},

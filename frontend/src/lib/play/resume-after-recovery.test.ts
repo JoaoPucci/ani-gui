@@ -63,6 +63,22 @@ describe('RecoveryResume — a switch to the picked show', () => {
 		expect(r.consume('4013', 2)).toBe(74);
 	});
 
+	it("carries the card's point into the pick's file that holds its episode after an earlier one", () => {
+		// 74 s into episode 2, which the pick's file of 1 and 2 begins
+		// 1440 s in: the point is that far into the file, whichever file
+		// serves the place.
+		const holds = { last: 2, split: 1440 };
+		const r = new RecoveryResume();
+		r.carry('4013', 1, 1514, holds);
+		expect(r.consume('4013', 1, { covers: 2, split: 1440 })).toBe(1514);
+		// The play answered with episode 2 in a file of its own.
+		r.carry('4013', 1, 1514, holds);
+		expect(r.consume('4013', 2, { covers: 2, split: null })).toBe(74);
+		// At 0:00 in episode 2: where it begins, kept exactly.
+		r.carry('4013', 1, 1440, holds);
+		expect(r.consume('4013', 2, { covers: 2, split: null })).toBe(0);
+	});
+
 	it('carries nothing for a point that is no number of seconds', () => {
 		const r = new RecoveryResume();
 		r.carry('4013', 2, Number.NaN);
@@ -88,5 +104,37 @@ describe('RecoveryResume — forgetting with the history', () => {
 		r.capture('show-a', 6, 432.5);
 		r.forgetAll();
 		expect(r.consume('show-a', 6)).toBeNull();
+	});
+});
+
+describe('RecoveryResume — a recovery inside a file that holds two episodes', () => {
+	// Thirty minutes into a file of episodes 1 and 2, the second
+	// beginning at 24:00: the place is six minutes into episode 2.
+	const holds = { last: 2, split: 1440 };
+
+	it('opens the same place in a replacement file that holds both', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 1, { covers: 2, split: 1440 })).toBe(1800);
+	});
+
+	it('opens episode 2 played in its own file at six minutes', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 2, { covers: 2, split: null })).toBe(360);
+	});
+
+	it('seeks nowhere in a replacement of episode 1 alone, which does not hold the place', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 1, { covers: 1, split: null })).toBeNull();
+	});
+
+	it('carries nothing to another episode than the one the place is in', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 3, { covers: 3, split: null })).toBeNull();
+		r.capture('show-a', 1, 600, holds);
+		expect(r.consume('show-a', 2, { covers: 2, split: null })).toBeNull();
 	});
 });

@@ -1,0 +1,74 @@
+/**
+ * How far Kitsu's list takes the show page's grid, by what was read of it,
+ * the count beside it and what is out ($lib/detail/episode-pager).
+ */
+
+import { listedEpisodes, type ListedRow } from './listed-episodes';
+import { wholeNumbers, type ReadList } from './listed-rows';
+
+/** What the pager knows of a show. */
+export interface PagerList extends ReadList {
+	/** How far the grid draws episodes the list may lack: the source's
+	 *  count, or the announced one. Null when neither is known. */
+	cap: number | null;
+	/** The last episode known to be out, null for a show that is over. */
+	out: number | null;
+}
+
+/** Whether the list ends on the grid's first page as far as that page
+ *  says, with nothing counting it. */
+export const short = ({ read, cap }: PagerList) =>
+	!cap && listedEpisodes({ rows: read.get(1) ?? null, cap }) !== null;
+
+/** The last episode that may take the grid on: past a count, or past a
+ *  first page with a gap in it, only one that is out. */
+export function lastOut(list: PagerList): number {
+	const { cap, out } = list;
+	return out !== null && (cap || short(list)) ? Math.max(cap ?? 0, out) : Infinity;
+}
+
+/** The last episode listed that takes the grid on, 0 for none. A list
+ *  that starts past the count is numbered on from an earlier season: its
+ *  episodes are the ones the count draws from 1. */
+export function lastListedOut(list: PagerList): number {
+	const starts = wholeNumbers(list.read.get(1) ?? [])[0] ?? 1;
+	if (list.cap && starts > list.cap) return 0;
+	const all = wholeNumbers([...list.read.values()].flat());
+	return Math.max(0, ...all.filter((n) => n <= lastOut(list)));
+}
+
+/** Whether the list was read past its end: a page of it holds nothing,
+ *  and none read after it does. A short page is not the end, as the rows
+ *  Kitsu gives neither title nor date are left out of it. */
+export function readToEnd({ read }: ReadList): boolean {
+	const last = Math.max(0, ...[...read].filter(([, rows]) => rows.length > 0).map(([at]) => at));
+	return [...read.keys()].some((at) => at > last);
+}
+
+/** Whether `rows`, the page of the list that goes to episode `end`, is
+ *  every episode of it up to the count and no other, with room left on it.
+ *  Any other short page may only lack the rows Kitsu gives neither title nor
+ *  date. */
+export function endsAtCount(
+	{ cap, kitsuPageSize }: PagerList,
+	rows: readonly ListedRow[],
+	end: number
+): boolean {
+	const before = end - kitsuPageSize;
+	const there = wholeNumbers(rows);
+	const all = there.every((n, i) => n === before + 1 + i);
+	return !!cap && cap < end && all && there.length === cap - before;
+}
+
+/** The last episode the page knows of, by the count or by the list. How
+ *  far the list goes is known only as it is read. */
+export const lastKnown = (list: PagerList): number => Math.max(list.cap ?? 0, lastListedOut(list));
+
+/** Whether what was read of the list goes over episode `n`, from one no
+ *  later to one after it, with nothing unread between. */
+export function readPast({ read }: ReadList, n: number): boolean {
+	return [...read].some(([at, rows]) => {
+		const run = wholeNumbers([...rows, ...(read.get(at + 1) ?? [])]);
+		return run.length > 0 && run[0] <= n && run[run.length - 1] > n;
+	});
+}

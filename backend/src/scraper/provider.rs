@@ -31,9 +31,8 @@ pub fn encode_query(query: &str) -> String {
 /// reaches — progress lines, breaker outcomes, cache rows — so a
 /// failover between providers can attribute each attempt.
 ///
-/// Serialized as the identifier the renderer's `StreamProvider`
-/// names — `hianime` — not as the label a show key carries, so a
-/// response field typed on one side matches the other.
+/// Serialized as its identifier, `hianime`, which is the label its show
+/// keys carry too (`provider_set_test.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProviderId {
@@ -220,6 +219,22 @@ pub struct ResolvedStream {
     pub referer: Option<String>,
     /// Sidecar subtitle tracks, outside the playlist.
     pub subtitles: Vec<SubtitleTrack>,
+    /// The player page it was read from. Nothing a play decides by:
+    /// what a debug build's player names its stream by
+    /// ([`crate::scraper::play_origin`]).
+    pub read_from: ReadFrom,
+}
+
+/// The player page a stream was read from: the server a listing named
+/// it under, and the host that served the page. Empty for a stream
+/// read from no page the walk of the embed hosts read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadFrom {
+    /// The listing's name for the server whose page it was (`HD-1`),
+    /// when a listing named one.
+    pub server: Option<String>,
+    /// The host that served the page, after redirects.
+    pub host: Option<String>,
 }
 
 /// A stream provider: search, episode listing, per-episode audio
@@ -326,6 +341,7 @@ pub trait Provider: Send + Sync {
             url,
             referer: source.referer,
             subtitles: source.subtitles,
+            read_from: ReadFrom::default(),
         })
     }
 
@@ -373,6 +389,17 @@ pub trait Provider: Send + Sync {
     /// nothing to share it among ignores it, which is the default.
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         let _ = deadline;
+    }
+
+    /// The server rows this client read since it was last asked, each
+    /// under the provider's id of the episode it read them for, handed
+    /// over once: what a walk read on its way, for a sink to keep
+    /// without asking again. A provider whose episodes list no servers
+    /// reads none, which is the default.
+    fn take_heard_servers(
+        &self,
+    ) -> Vec<(u64, Vec<crate::scraper::embed_hosts::servers::ServerEmbed>)> {
+        Vec::new()
     }
 }
 

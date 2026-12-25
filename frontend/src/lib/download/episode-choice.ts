@@ -13,14 +13,18 @@ export type EpisodeMode = 'this' | 'range' | 'all';
 
 /** What the dialog opens on. The player offers the episode playing. The
  *  show page has none to offer: All when a count is known, the season
- *  being what is asked for most, else Range. */
+ *  being what is asked for most, else Range. A show of one video opens
+ *  on the video, on either page, and is offered no other choice. */
 export function opensOn(dialog: {
 	/** Whether the dialog offers "This episode". */
 	showThisEpisode: boolean;
 	/** The last episode it may offer, null while no count is known. */
 	maxEpisode: number | null;
+	/** The show is one video. */
+	single?: boolean;
 }): EpisodeMode {
-	if (dialog.showThisEpisode) return 'this';
+	// A show of one video has nothing to choose: the video is all of it.
+	if (dialog.showThisEpisode || dialog.single === true) return 'this';
 	return dialog.maxEpisode ? 'all' : 'range';
 }
 

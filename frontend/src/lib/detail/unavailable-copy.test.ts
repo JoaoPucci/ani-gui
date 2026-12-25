@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AvailabilityBatchResponse } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { otherAudioThrough } from '../../test/steps-fake';
 import { asksOtherAudio, unavailableMessage, watchOtherAudio } from './unavailable-copy';
 
 function batchAnswering(res: AvailabilityBatchResponse) {
@@ -77,7 +78,7 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 			playable_episode_counts: { '40684': 4 }
 		});
 		const onAnswer = vi.fn();
-		watchOtherAudio({ kitsuId: '40684', mode: 'dub' }, onAnswer, batch);
+		watchOtherAudio({ kitsuId: '40684', mode: 'dub' }, onAnswer, otherAudioThrough(batch));
 		await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(true));
 		expect(batch).toHaveBeenCalledWith(['40684'], 'sub', { signal: expect.any(AbortSignal) });
 	});
@@ -89,7 +90,7 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 		watchOtherAudio(
 			{ kitsuId: '7', mode: 'sub' },
 			onAnswer,
-			batchAnswering({ cached: { '7': true }, playable_episode_counts: {} })
+			otherAudioThrough(batchAnswering({ cached: { '7': true }, playable_episode_counts: {} }))
 		);
 		await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(true));
 	});
@@ -99,7 +100,9 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 		watchOtherAudio(
 			{ kitsuId: '7', mode: 'sub' },
 			onAnswer,
-			batchAnswering({ cached: { '7': true }, playable_episode_counts: { '7': 0 } })
+			otherAudioThrough(
+				batchAnswering({ cached: { '7': true }, playable_episode_counts: { '7': 0 } })
+			)
 		);
 		await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(null));
 	});
@@ -112,19 +115,38 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 		await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(null));
 	});
 
+	it('ends the request of a lookup given up past its bound', async () => {
+		vi.useFakeTimers();
+		try {
+			const asked: (AbortSignal | undefined)[] = [];
+			const onAnswer = vi.fn();
+			watchOtherAudio({ kitsuId: '7', mode: 'sub' }, onAnswer, (_, opts) => {
+				asked.push(opts?.signal);
+				return new Promise(() => {});
+			});
+			await vi.advanceTimersByTimeAsync(4999);
+			expect(asked.map((s) => s?.aborted)).toEqual([false]);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(asked.map((s) => s?.aborted)).toEqual([true]);
+			expect(onAnswer).toHaveBeenCalledWith(null);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('hands over false and unknown as they come', async () => {
 		const no = vi.fn();
 		watchOtherAudio(
 			{ kitsuId: '7', mode: 'sub' },
 			no,
-			batchAnswering({ cached: { '7': false }, playable_episode_counts: {} })
+			otherAudioThrough(batchAnswering({ cached: { '7': false }, playable_episode_counts: {} }))
 		);
 		await vi.waitFor(() => expect(no).toHaveBeenCalledWith(false));
 		const unknown = vi.fn();
 		watchOtherAudio(
 			{ kitsuId: '7', mode: 'sub' },
 			unknown,
-			batchAnswering({ cached: {}, playable_episode_counts: {} })
+			otherAudioThrough(batchAnswering({ cached: {}, playable_episode_counts: {} }))
 		);
 		await vi.waitFor(() => expect(unknown).toHaveBeenCalledWith(null));
 	});
@@ -135,7 +157,11 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 		let release!: (r: AvailabilityBatchResponse) => void;
 		const batch = vi.fn(() => new Promise<AvailabilityBatchResponse>((r) => (release = r)));
 		const onAnswer = vi.fn();
-		const cancel = watchOtherAudio({ kitsuId: '7', mode: 'dub' }, onAnswer, batch);
+		const cancel = watchOtherAudio(
+			{ kitsuId: '7', mode: 'dub' },
+			onAnswer,
+			otherAudioThrough(batch)
+		);
 		await vi.waitFor(() => expect(batch).toHaveBeenCalled());
 		cancel();
 		release({ cached: { '7': true }, playable_episode_counts: {} });
@@ -151,7 +177,11 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 				opts?: { signal?: AbortSignal }
 			) => Promise<AvailabilityBatchResponse>
 		>(() => new Promise<AvailabilityBatchResponse>(() => {}));
-		const cancel = watchOtherAudio({ kitsuId: '7', mode: 'dub' }, vi.fn(), batch);
+		const cancel = watchOtherAudio(
+			{ kitsuId: '7', mode: 'dub' },
+			vi.fn(),
+			otherAudioThrough(batch)
+		);
 		await vi.waitFor(() => expect(batch).toHaveBeenCalled());
 		const signal = batch.mock.calls[0][2]?.signal;
 		expect(signal?.aborted).toBe(false);
@@ -169,7 +199,11 @@ describe('watchOtherAudio — the notice asks the cache, never the provider', ()
 				)
 		);
 		const onAnswer = vi.fn();
-		const cancel = watchOtherAudio({ kitsuId: '7', mode: 'dub' }, onAnswer, batch);
+		const cancel = watchOtherAudio(
+			{ kitsuId: '7', mode: 'dub' },
+			onAnswer,
+			otherAudioThrough(batch)
+		);
 		await vi.waitFor(() => expect(batch).toHaveBeenCalled());
 		cancel();
 		await new Promise((r) => setTimeout(r, 0));

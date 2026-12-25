@@ -49,10 +49,13 @@ export function describeSourceDown(e: unknown): string | null {
  *  title absent from the catalogue), and any other status, or an
  *  upstream with no status, is the source answering with an error.
  *  Null for every other kind. Called after describeRateLimit and
- *  describeSourceDown, which take the 429 and 5xx shapes first. */
-export function describeSourceAnswer(e: unknown): string | null {
+ *  describeSourceDown, which take the 429 and 5xx shapes first. For a
+ *  show of one video (`single`) the catalogue-miss copy names no
+ *  episode. */
+export function describeSourceAnswer(e: unknown, single = false): string | null {
 	const obj = typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : null;
 	if (obj?.kind !== 'upstream') return null;
-	if (obj.status === 404 || obj.status === 410) return m.play_play_failure_no_results();
+	if (obj.status === 404 || obj.status === 410)
+		return single ? m.play_play_failure_no_results_single() : m.play_play_failure_no_results();
 	return m.play_play_failure_source_error();
 }

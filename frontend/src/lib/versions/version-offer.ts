@@ -5,6 +5,7 @@
  */
 
 import type { VersionInfo, VersionKind } from '$lib/api';
+import { flagOn } from '$lib/flags';
 
 /** The versions a page holds, as they read in the mode it shows: as
  *  given when the answer was asked in that mode; without what they say
@@ -35,14 +36,28 @@ export function versionsToOffer(versions: VersionInfo[] | null | undefined): Ver
 }
 
 /** The version shown as selected: the remembered one when the show
- *  carries it, else the uncensored one — the one a request naming
- *  none plays — else the first. Nothing when nothing is offered. */
+ *  carries it, else `unnamed`, the one a request naming none plays
+ *  ({@link unnamedCopy}), else the first. Nothing when nothing is
+ *  offered. */
 export function selectedVersion(
 	offered: VersionInfo[],
-	stored: VersionKind | undefined
+	stored: VersionKind | undefined,
+	unnamed: VersionKind = unnamedCopy()
 ): VersionKind | undefined {
 	const kinds = offered.map((v) => v.kind);
 	if (stored && kinds.includes(stored)) return stored;
-	if (kinds.includes('uncensored')) return 'uncensored';
+	if (kinds.includes(unnamed)) return unnamed;
 	return kinds[0];
+}
+
+/** The copy a play from a show's page naming no version plays, and
+ *  so the one the page shows selected with nothing chosen: the
+ *  uncensored one, as released; with the video sources switched on,
+ *  the copy the episode's number plays, which is the standard one
+ *  where a show has both (docs/sources.md, "A play"). The switch is
+ *  read from the window's launch flags, the ones the backend decided
+ *  for the launch, except in a window that opened before the backend
+ *  answered for them, which reads every flag as off. */
+export function unnamedCopy(win: Parameters<typeof flagOn>[1] = globalThis.window): VersionKind {
+	return flagOn('video_sources', win) ? 'standard' : 'uncensored';
 }

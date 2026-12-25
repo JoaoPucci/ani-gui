@@ -11,13 +11,15 @@ import { notePick, __resetHiddenRowsForTests } from './guess-slip';
 import { surfaceOfferRead } from './picked-offer';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { verdict } from '../../test/link-rules-fake';
+import { askFakeSteps } from '../../test/steps-fake';
 
 const ref = (id: string) => ({ id, canonical_title: `Show ${id}` }) as KitsuAnimeRef;
-const CARD: HistoryEntry = { id: 'hianime:black-clover-949', title: 'Black Clover', ep_no: '1' };
+const CARD: HistoryEntry = { id: 'listing:black-clover-949', title: 'Black Clover', ep_no: '1' };
 const picked = { ...CARD, kitsu_id: '4013' };
 
 function d(over: Partial<LinkDeps> = {}): LinkDeps {
 	return {
+		steps: askFakeSteps,
 		history: async () => [picked],
 		resolve: async (e) => ({ match: e.kitsu_id ? ref(e.kitsu_id) : null, trusted: !!e.kitsu_id }),
 		candidates: async () => [],
@@ -102,7 +104,7 @@ describe('what a surface tells the backend about the line', () => {
 		const none = { offer: null, unread: false, kept: null };
 		expect(await surfaceOfferRead(d({ verdict: verdictOf }), null, '4013', HOME)).toEqual(none);
 		expect(
-			await surfaceOfferRead(d({ verdict: verdictOf }), 'hianime:gone-1', '4013', HOME)
+			await surfaceOfferRead(d({ verdict: verdictOf }), 'listing:gone-1', '4013', HOME)
 		).toEqual(none);
 		const unmatched = d({ verdict: verdictOf, history: async () => [CARD] });
 		expect(await surfaceOfferRead(unmatched, CARD.id, '4013', HOME)).toEqual(none);

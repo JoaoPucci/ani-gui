@@ -104,13 +104,18 @@ async fn a_test_run_makes_no_request_for_the_flags_file() {
 }
 
 /// The declared flags at their defaults: the home hero's airing
-/// preference, off, in every build; beside it the probe a test-run
-/// build declares, off, in one with the `test-run-key` feature.
+/// preference and the video sources' rollout switch, off, in every
+/// build; beside them the probe a test-run build declares, off, in one
+/// with the `test-run-key` feature.
 fn defaults() -> serde_json::Value {
     if cfg!(feature = "test-run-key") {
-        serde_json::json!({ "hero_airing_first": false, "test_run_probe": false })
+        serde_json::json!({
+            "hero_airing_first": false,
+            "test_run_probe": false,
+            "video_sources": false
+        })
     } else {
-        serde_json::json!({ "hero_airing_first": false })
+        serde_json::json!({ "hero_airing_first": false, "video_sources": false })
     }
 }
 

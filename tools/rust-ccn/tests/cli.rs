@@ -163,6 +163,26 @@ fn files_that_hold_no_rust_are_listed_as_not_measured() {
 }
 
 #[test]
+fn a_tab_separated_listing_holds_no_rust() {
+    // The backend commits a listing beside the code that renders it
+    // (`backend/src/sources/trusts.tsv`), and a test holds the two
+    // together. It is data: listed as not measured, not a kind nobody
+    // decided on.
+    let dir = scratch(
+        "listing",
+        &[("a.rs", "fn a() {}\n"), ("trusts.tsv", "a\tb\tc\n")],
+    );
+    let out = run(&dir);
+    assert!(out.status.success(), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(
+        stderr.contains("not measured — 1 files that hold no Rust"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("trusts.tsv"), "{stderr}");
+}
+
+#[test]
 fn a_file_of_a_kind_nobody_decided_on_fails_the_run_and_names_it() {
     // A file that is neither measured nor declared would pass through
     // unmeasured and unreported.

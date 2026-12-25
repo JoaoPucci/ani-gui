@@ -60,6 +60,7 @@ fn native() -> NativeResolved {
         listing: Vec::new(),
         unread_past: None,
         heard: None,
+        read_from: Default::default(),
     }
 }
 
@@ -92,6 +93,7 @@ fn args() -> PlayArgs {
         guess_row: None,
         card_row: None,
         guess_id: None,
+        shown_id: None,
         caption: None,
     }
 }

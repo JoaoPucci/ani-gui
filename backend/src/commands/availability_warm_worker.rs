@@ -31,11 +31,7 @@ impl Worker {
     async fn run(mut self, state: Arc<AppState>) {
         while let Some((seed, args)) = self.queue.next() {
             self.walking = row_of(&args);
-            // One AniList request per id space for everything handed in
-            // since the last seed, so each probe's per-show seed below
-            // is a cache hit (see `schedule_seed_ids`).
-            let seed_ids = schedule_seed_ids(&state, &seed);
-            crate::commands::airing::seed_airing_rows_batch(&state, &seed_ids, None).await;
+            seed_reads(&state, &seed, None).await;
             warm_one(&state, args).await;
             if let Some(row) = self.walking.take() {
                 self.queue.walked(&row);
@@ -61,13 +57,46 @@ impl Drop for Worker {
     }
 }
 
+/// Ask AniList, in as few requests as it allows, for what the checks of
+/// `items` — everything handed in since the last seed — will read one
+/// show at a time: one request per id space for their airing rows, so
+/// each probe's per-show seed is a cache hit (see `schedule_seed_ids`),
+/// and in the video sources' mode one page per fifty for which media
+/// record their MyAnimeList ids, which each card's check reads for its
+/// show's filing. The airing rows are awaited; the grouping read takes
+/// AniList's spare turns and is handed on to a task of its own, so the
+/// worker goes on to its checks, which share it while it is out.
+/// `anilist_base` is AniList's endpoint, `None` outside tests.
+pub(super) async fn seed_reads(
+    state: &Arc<AppState>,
+    items: &[AvailabilityArgs],
+    anilist_base: Option<&str>,
+) {
+    let seed_ids = schedule_seed_ids(state, items);
+    crate::commands::airing::seed_airing_rows_batch(state, &seed_ids, anilist_base).await;
+    let shows: Vec<String> = items
+        .iter()
+        .filter_map(|args| args.kitsu_id.clone())
+        .collect();
+    crate::commands::anilist_ids::hand_on_checks_recordings(state, shows, anilist_base);
+}
+
 /// Probe one item, unless its row is already one the readers serve,
-/// then pace.
+/// then pace. In the video sources' mode, check it as a card.
 async fn warm_one(state: &Arc<AppState>, mut args: AvailabilityArgs) {
     let mode = if args.mode == "dub" { "dub" } else { "sub" };
     let Some(id) = args.kitsu_id.clone().filter(|id| !id.is_empty()) else {
         return;
     };
+    // In the video sources' mode the row is checked as a card is: the
+    // sources in turn, each answering from what it kept where that
+    // settles it, and each site asked at its pace for cards, so the
+    // worker adds no pause of its own.
+    if let crate::offer::Mode::Sources(on) = crate::offer::mode::of(state).await {
+        args.background = true;
+        crate::offer::card::check(state, on, &args).await;
+        return;
+    }
     // Skip entries whose fresh row the readers would serve — the same
     // rule the probe and the batch read apply, so a negative row
     // nobody stands behind is a miss here as it is there.
@@ -92,3 +121,7 @@ async fn warm_one(state: &Arc<AppState>, mut args: AvailabilityArgs) {
     }
     tokio::time::sleep(backoff).await;
 }
+
+#[cfg(test)]
+#[path = "availability_warm_seed_test.rs"]
+mod seed_tests;

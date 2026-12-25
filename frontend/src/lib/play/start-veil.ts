@@ -56,6 +56,14 @@ export function clock(seconds: number): string {
 	return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+/** The time the start veil says it resumes at, for a stream on its way
+ *  to `point` (null: nowhere). The clock reads whole seconds, so a point
+ *  less than a second in would read "Resuming at 0:00": the veil says
+ *  it is loading from the start instead. */
+export function veilResumeAt(point: number | null): number | null {
+	return point !== null && point >= 1 ? point : null;
+}
+
 /** The title card's numeral: a whole episode under ten pads to two
  *  digits ("03"); anything else, a special such as 7.5 included, reads
  *  as it is. */
@@ -63,6 +71,14 @@ export function episodeNumeral(episode: number): string {
 	return Number.isInteger(episode) && episode >= 0 && episode < 10
 		? `0${episode}`
 		: String(episode);
+}
+
+/** The numeral of a video that holds the episodes `first` to `last`
+ *  ($lib/play/playing-unit): each end as `episodeNumeral` writes it,
+ *  joined as the pages write a joined file's; one episode's alone. */
+export function unitNumeral(first: number, last: number | null): string {
+	if (last === null || last <= first) return episodeNumeral(first);
+	return `${episodeNumeral(first)}–${episodeNumeral(last)}`;
 }
 
 /** The episode numbered `episode` on any of the cached episode `pages`

@@ -730,6 +730,31 @@ FLAP
     [ "$status" -eq 0 ]
 }
 
+@test "the bats job runs when any script a suite runs from tools/ changes" {
+    # The cases above name one script each, and that left a gap:
+    # package_shape.bats runs tools/package-shape.sh, and a change to
+    # it alone selected no bats run. This holds the whole class. Every
+    # `$REPO_ROOT/tools/<name>` a suite writes is a script it runs, and
+    # each must select the job.
+    #
+    # It reads the suites for that fixed text. A suite that reaches a
+    # script under tools/ another way (a path built from parts, a
+    # variable holding the directory) is not seen.
+    pattern=$(relevance_pattern "$BASH_WORKFLOW")
+    [ -n "$pattern" ]
+    scripts=$(grep -ohE '\$REPO_ROOT/tools/[A-Za-z0-9._-]+' "$REPO_ROOT"/tests/bash/arch/*.bats | sort -u)
+    [ -n "$scripts" ]
+    unselected=''
+    for script in $scripts; do
+        path=${script#\$REPO_ROOT/}
+        grep -qE "^($pattern)" <<<"$path" || unselected="$unselected $path"
+    done
+    [ -z "$unselected" ] || {
+        echo "bash.yml does not select on:$unselected"
+        return 1
+    }
+}
+
 @test "the bats job runs when the hostile temporary-directory tool changes" {
     # hostile_tmpdir.bats executes tools/hostile-tmpdir.sh, which makes
     # the script a subject under test: a change touching only it must

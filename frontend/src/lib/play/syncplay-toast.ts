@@ -20,12 +20,17 @@ import { describePlayFailure, type OtherAudio } from './error-copy';
 export function syncplayLaunchSuccessToast(args: {
 	episode: number;
 	isSingleVideo?: boolean;
+	/** The episodes the video holds, when it holds more than one
+	 *  ($lib/play/playing-unit): named as a range. */
+	range?: string | null;
 }): PushArgs {
 	return {
 		kind: 'success',
 		message: args.isSingleVideo
 			? m.play_syncplay_sent_toast_single()
-			: m.play_syncplay_sent_toast({ episode: args.episode }),
+			: args.range
+				? m.play_syncplay_sent_toast_range({ range: args.range })
+				: m.play_syncplay_sent_toast({ episode: args.episode }),
 		duration: 4000
 	};
 }
@@ -41,7 +46,11 @@ export function syncplayLaunchSuccessToast(args: {
  *  link live on the play page (i18n keys + the syncplay.pl href).
  *  `otherAudio` is what the availability cache says about the other
  *  audio, for the episode verdict (see `describePlayFailure`). */
-export function describeSyncplayLaunchFailure(e: unknown, otherAudio: OtherAudio): string {
+export function describeSyncplayLaunchFailure(
+	e: unknown,
+	otherAudio: OtherAudio,
+	single = false
+): string {
 	const obj = typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : null;
 	if (obj && obj.kind === 'syncplay_spawn_failed' && typeof obj.binary === 'string') {
 		// Empty-string is the "user cleared the path in Settings"
@@ -55,7 +64,7 @@ export function describeSyncplayLaunchFailure(e: unknown, otherAudio: OtherAudio
 	// Resolve-step failures (scraper / timeout / network) — reuse
 	// the embedded play path's copy so the user sees a polished
 	// message instead of a debug-y "Syncplay failed: <kind>".
-	return describePlayFailure(e, { otherAudio });
+	return describePlayFailure(e, { otherAudio, single });
 }
 
 /** Predicate that gates the play page's "Get Syncplay" affordance.

@@ -17,14 +17,27 @@
 //! comes before the warm's — the warm waits for every show's mappings —
 //! goes alone, and the warm's lookup for that show shares it.
 //!
-//! Every lookup counts as a background fill, as the cards' do, and the
+//! With the video sources switch on, the warm also asks which AniList
+//! media record each show's MyAnimeList id: each card's check reads it,
+//! and the strip's answers then cost one page rather than one request
+//! per card (`meta::anilist_recording`). That read takes AniList's spare
+//! turns, which may be a minute away, and Home holds its cards while the
+//! warm is out, so the warm hands it to a task of its own and answers
+//! without it; a card's check shares it while it is out. With the switch
+//! off nothing reads it, and the warm does not ask it.
+//!
+//! Every lookup counts as a background fill, as the cards' do — the
+//! grouping read takes the spare turns of one — and the
 //! warm caches only what they would: the thumbnail listing under its
 //! row, and AniList's answer for a show's banner — the banner, or that
 //! it has none — where the detail read looks for it when Kitsu has no
 //! cover (`anilist_banner_memo::take_warmed`), once. A show the
 //! mappings read says Kitsu has a cover for is asked no banner: its
 //! detail never looks for one. A
-//! warm whose caller has gone is dropped with it.
+//! warm whose caller has gone is dropped with it, but for a grouping
+//! read already handed on.
+
+use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::cache::meta_cache_get;
@@ -41,9 +54,14 @@ pub(crate) fn fill_lane(state: &AppState, anilist_base: Option<&str>) -> String 
     )
 }
 
-/// Warm the stills and banners of the strip's shows `kitsu_ids`: at
-/// most [`MAX_SHOWS`], each once, ids that are not Kitsu ids left out.
-pub(crate) async fn warm_strip(state: &AppState, kitsu_ids: &[String], anilist_base: Option<&str>) {
+/// Warm the stills and banners of the strip's shows `kitsu_ids`, and
+/// with the video sources on hand their grouping reads on: at most
+/// [`MAX_SHOWS`], each once, ids that are not Kitsu ids left out.
+pub(crate) async fn warm_strip(
+    state: &Arc<AppState>,
+    kitsu_ids: &[String],
+    anilist_base: Option<&str>,
+) {
     let mut ids: Vec<&str> = Vec::new();
     for raw in kitsu_ids {
         if let Ok(id) = crate::kitsu_id::require(raw) {
@@ -74,6 +92,14 @@ pub(crate) async fn warm_strip(state: &AppState, kitsu_ids: &[String], anilist_b
     }));
     let banners =
         futures_util::future::join_all(ids.iter().map(|id| warm_banner(state, id, anilist_base)));
+    // With the video sources on, each card's check reads which AniList
+    // media record its show's MyAnimeList id: asked for the strip in a
+    // task of its own, which the warm does not wait for.
+    crate::commands::anilist_ids::hand_on_checks_recordings(
+        state,
+        ids.iter().map(|id| (*id).to_owned()).collect(),
+        anilist_base,
+    );
     crate::meta::anilist_batch::gathered(futures_util::future::join(stills, banners)).await;
 }
 
@@ -104,4 +130,4 @@ async fn warm_banner(state: &AppState, kitsu_id: &str, anilist_base: Option<&str
 
 #[cfg(test)]
 #[path = "strip_warm_test.rs"]
-mod tests;
+pub(crate) mod tests;

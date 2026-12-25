@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { m } from '$lib/paraglide/messages';
 import type { LinkNotice } from './link-session.svelte';
 import {
@@ -35,7 +36,7 @@ function ref(id: string, title: string): KitsuAnimeRef {
 }
 
 const CARD: HistoryEntry = {
-	id: 'hianime:jojos-bizarre-adventure-2000-5182',
+	id: 'listing:jojos-bizarre-adventure-2000-5182',
 	title: "JoJo's Bizarre Adventure",
 	ep_no: '1'
 };
@@ -76,6 +77,28 @@ function fake(inPlayer = false): Fake {
 
 beforeEach(() => __resetHiddenRowsForTests());
 
+describe('an opening of the picker that waits', () => {
+	it('opens nothing once the surface is left', async () => {
+		const f = fake();
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		let mode = 'sub';
+		f.deps.steps = async (asks: StepsAsk[]): Promise<Steps[]> => {
+			if (asks.some((a) => a.mode === 'dub')) await held;
+			return asks.map(() => ({ resume: { episode: 2 }, download: { from: 1, to: 12 } }));
+		};
+		f.deps.stepsAs = () => ({ mode });
+		const s = new InPlaceLinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS.id);
+		mode = 'dub';
+		const opening = s.start();
+		s.leave();
+		release();
+		await opening;
+		expect(s.open).toBe(false);
+	});
+});
+
 describe('the slip', () => {
 	it('holds its room while the offer is decided, then shows the guess', async () => {
 		const s = new InPlaceLinkSession(fake().deps);
@@ -83,6 +106,19 @@ describe('the slip', () => {
 		expect(s.slip).toBe('holding');
 		await arriving;
 		expect(s.slip).toBe('guess');
+	});
+
+	it("holds while a guessed play's quiet settle reads, and asks nothing once it settled", async () => {
+		const s = new InPlaceLinkSession(fake(true).deps);
+		await s.arrive(CARD.id, GUESS.id);
+		s.quiet = 'holding';
+		expect(s.slip).toBe('holding');
+		s.quiet = 'asks';
+		expect(s.slip).toBe('guess');
+		s.quiet = 'settled';
+		expect(s.slip).toBe('none');
+		// The way to change the show stays on the ⋯ entry.
+		expect(s.offer).not.toBeNull();
 	});
 
 	it('shows nothing for a session no guess opened, or a row that is no guess', async () => {
@@ -115,7 +151,7 @@ describe('Hide', () => {
 
 	it('is per row', async () => {
 		const f = fake();
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		f.rows = [CARD, other];
 		const s = new InPlaceLinkSession(f.deps);
 		await s.arrive(CARD.id, GUESS.id);
@@ -330,7 +366,7 @@ describe('a pick of another show on the player', () => {
 		await s.arrive(CARD.id, GUESS.id);
 		await s.start(2);
 		s.choose({ ref: RIGHT, current: false, warnings: [] });
-		expect(await s.confirm()).toBe(true);
+		expect(await s.confirmHere()).toBe(true);
 		// A second pick that fails: the first one's switch stays as it was.
 		down = true;
 		await s.start(2);
@@ -434,10 +470,10 @@ describe('a surface that reads nothing from the history', () => {
 });
 
 describe('a pick that lands after the player moved to another card', () => {
-	it('is saved for its own card, and leaves the new session as it is', async () => {
+	it('is saved for its own card, leaves the new session as it is, and has no switch follow it', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake(true);
 		f.rows = [CARD, other];
 		f.deps.group = async (r) => [r.card];
@@ -450,10 +486,11 @@ describe('a pick that lands after the player moved to another card', () => {
 		await s.arrive(CARD.id, GUESS.id);
 		await s.start(2);
 		s.choose({ ref: RIGHT, current: false, warnings: [] });
-		const confirming = s.confirm();
+		const confirming = s.confirmHere();
 		await s.arrive(other.id, GUESS.id);
 		release();
-		await confirming;
+		// Saved, but not for the card on screen: no switch follows it.
+		expect(await confirming).toBe(false);
 		expect(f.rows.find((r) => r.id === CARD.id)?.kitsu_id).toBe(RIGHT.id);
 		// The new card's session plays as its own guess, not the old pick.
 		expect(s.linked).toBeNull();
@@ -465,7 +502,7 @@ describe('a pick that lands after the player moved to another card', () => {
 	it('on Home, still reads the cards again', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		f.deps.group = async (r) => [r.card];
@@ -505,7 +542,7 @@ describe('a "Yes" that fails', () => {
 describe('a later arrival', () => {
 	it("forgets the earlier offer's rows, so a link links the new card's", async () => {
 		const f = fake();
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		f.rows = [CARD, other];
 		f.deps.group = async (r) => [r.card];
 		const linked: string[][] = [];
@@ -610,7 +647,7 @@ describe('a link that lands after the user left the surface', () => {
 describe('an arrival a later one overtook', () => {
 	it('says its answer did not stand, and the later one does', async () => {
 		const f = fake();
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		f.rows = [CARD, other];
 		const s = new InPlaceLinkSession(f.deps);
 		const first = s.arrive(CARD.id, GUESS.id);

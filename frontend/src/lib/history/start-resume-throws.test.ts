@@ -7,6 +7,7 @@ import fc from 'fast-check';
 import { makeStartResume, type StartResumeDeps } from './start-resume';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { askFakeSteps } from '../../test/steps-fake';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -42,6 +43,7 @@ function harness(overrides: Partial<StartResumeDeps> = {}) {
 		failed: (title, e) => seen.failed.push([title, e]),
 		getSettings: async () => ({ mode: 'sub' }),
 		getPlayableCount: () => 12,
+		steps: askFakeSteps,
 		setPlayableCount: () => {},
 		fetchInteractiveCount: async () => ({ count: 12, approximate: false }),
 		resolvePlay: async () => ({ session_id: 's1' }),

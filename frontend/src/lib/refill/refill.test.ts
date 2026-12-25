@@ -332,6 +332,7 @@ describe('refetchOnRefill', () => {
 				)
 			).resolves.toBeUndefined();
 			expect(apply).toHaveBeenCalledTimes(1);
+			expect(apply).toHaveBeenCalledWith('filled');
 			expect(logged).toHaveBeenCalledTimes(1);
 		} finally {
 			logged.mockRestore();

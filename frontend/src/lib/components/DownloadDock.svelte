@@ -20,6 +20,7 @@
 	import { progressTitle, terminalReportText } from '$lib/download/report-copy';
 	import { rowState } from '$lib/download/row-state';
 	import { formatSpeed, totalSpeed } from '$lib/download/speed';
+	import { audioLabel } from '$lib/download/audio-label';
 	import { dockLabel } from '$lib/download/dock-label';
 	import {
 		focusAfter,
@@ -200,8 +201,9 @@
 					     their actions. -->
 					<ul class="dl-dock-list" role="none">
 						{#each itemsView as item (item.id)}
-							{@const epLabel =
-								item.rangeTotal && item.currentEp != null
+							{@const epLabel = item.single
+								? null
+								: item.rangeTotal && item.currentEp != null
 									? m.download_dock_ep_label_range_progress({
 											current: item.currentEp,
 											total: item.rangeTotal
@@ -234,8 +236,15 @@
 							<li class="dl-row" data-status={item.status} title={item.title} role="none">
 								<span class="dl-row-text" id="{item.id}-text">
 									<span class="dl-row-title">{item.title}</span>
-									<span class="dl-row-sep" aria-hidden="true">·</span>
-									<span class="dl-row-ep">{epLabel}</span>
+									<!-- A show of one video is named by its title alone. -->
+									{#if epLabel !== null}
+										<span class="dl-row-sep" aria-hidden="true">·</span>
+										<span class="dl-row-ep">{epLabel}</span>
+									{/if}
+									{#if item.otherAudio}
+										<span class="dl-row-sep" aria-hidden="true">·</span>
+										<span class="dl-row-audio">{audioLabel(item.mode)}</span>
+									{/if}
 								</span>
 								<span class="dl-sr" id="{item.id}-state">{standing.state}</span>
 								{#if standing.note !== null}
@@ -536,6 +545,13 @@
 	}
 	.dl-row-sep {
 		color: var(--bone-400);
+		flex-shrink: 0;
+	}
+	.dl-row-audio {
+		font-family: var(--font-body);
+		font-size: var(--type-meta);
+		color: var(--bone-200);
+		white-space: nowrap;
 		flex-shrink: 0;
 	}
 	.dl-row-ep {

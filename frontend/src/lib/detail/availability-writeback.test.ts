@@ -48,6 +48,54 @@ describe('createAvailabilityWriteback', () => {
 		expect(settle(answer(false, 12))).not.toHaveProperty('available');
 	});
 
+	it('writes how far the held-back episodes go with the count, whoever owns it', () => {
+		// The same answer says both: the episodes that play and those
+		// that exist and cannot be played now.
+		const wb = createAvailabilityWriteback(() => 'show-1:sub');
+		expect(wb.begin()({ ...answer(true, 8), heldUpto: 12 })).toMatchObject({
+			count: 8,
+			heldUpto: 12
+		});
+		expect(
+			wb.refresh({
+				available: true,
+				count: 8,
+				extraEpisodes: [],
+				versions: [],
+				heldUpto: 12
+			})
+		).toMatchObject({ count: 8, heldUpto: 12 });
+
+		// A lookup out while a re-ask confirmed the count leaves both to
+		// the re-ask.
+		const settle = wb.begin();
+		wb.refresh({ available: true, count: 8, extraEpisodes: [], versions: [], heldUpto: 12 });
+		expect(settle({ ...answer(true, 6), heldUpto: null })).toEqual({});
+
+		// The released answer says nothing of it, and nothing is written.
+		expect(wb.begin()(answer(true, 6))).not.toHaveProperty('heldUpto');
+	});
+
+	it('writes what an offer says past the count with the count, whoever owns it', () => {
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		const wb = createAvailabilityWriteback(() => 'show-1:sub');
+		expect(wb.begin()({ ...answer(true, 4), offered })).toMatchObject({ count: 4, offered });
+		expect(
+			wb.refresh({ available: true, count: 4, extraEpisodes: [], versions: [], offered })
+		).toMatchObject({ count: 4, offered });
+		// A lookup out while a re-ask confirmed the count leaves it to the
+		// re-ask.
+		const settle = wb.begin();
+		wb.refresh({ available: true, count: 4, extraEpisodes: [], versions: [], offered });
+		expect(settle({ ...answer(true, 2), offered })).toEqual({});
+		// The released answer says nothing of it.
+		expect(wb.begin()(answer(true, 6))).not.toHaveProperty('offered');
+	});
+
 	it('does not let a lookup overwrite a count a re-ask confirmed', () => {
 		const wb = createAvailabilityWriteback(() => 'show-1:sub');
 		const settle = wb.begin();
@@ -188,8 +236,8 @@ describe('createAvailabilityWriteback', () => {
 
 	it('carries the versions with the count it writes, and withholds them with it', () => {
 		const two = [
-			{ kind: 'uncensored' as const, show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard' as const, show_key: 'hianime:show-2' }
+			{ kind: 'uncensored' as const, show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard' as const, show_key: 'listing:show-2' }
 		];
 		// A confirmed re-ask: the versions come from the same per-show
 		// fetch as the count, and travel with it.

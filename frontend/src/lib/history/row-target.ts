@@ -1,18 +1,13 @@
 /**
- * The episode a Continue card offers, and the Kitsu pages it reads for
- * it ($lib/history/row-ready).
+ * The Kitsu pages a Continue card reads for the episode it offers
+ * ($lib/history/row-ready).
  *
- * The episode is a Continue click's: the row's raw `ep_no` — not
- * resolveHistoryEntry.kitsuEpisode, which normalizes a malformed one
- * (`'abc'`, `'0'`, empty) to 1 and would advance the row to 2 — read
- * through `continueEpisode` (a recap's "7.5" stays 7.5, a missing one
- * collapses to episode 1), against the show page's cap (`resumeCap`):
- * an airing show's card stops at the aired count.
+ * The episode is the backend's answer for the row at the card's cap
+ * (`POST /api/availability/steps`), the show page's (`resumeCap`): an
+ * airing show's card stops at the aired count.
  */
 
-import type { AiringStatus, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
-import { resumeCap } from '$lib/detail/episode-caps';
-import { continueEpisode } from '$lib/play/next-episode';
+import type { KitsuEpisode } from '$lib/api';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
 
 /** The Kitsu episode page holding episode `n`. */
@@ -33,24 +28,21 @@ export interface RowTarget {
 	target: string;
 }
 
+/** The pages for `nextEpisode`, the episode a card of `kitsuId` offers
+ *  at `cap`: the count it would ask with (`counted`, raised past a gap
+ *  and through the episodes held back) stopped at the aired count. */
 export function rowTarget(
-	epNo: string,
-	match: KitsuAnimeRef,
-	playableCount: number | null,
-	opts: {
-		airing: AiringStatus | null;
-		leftPartWay?: (kitsuId: string, episode: number) => boolean;
-	}
+	kitsuId: string,
+	nextEpisode: number,
+	caps: { counted: number | null; cap: number | null }
 ): RowTarget {
-	const count = playableCount ?? match.episode_count ?? null;
-	const cap = resumeCap(playableCount, match.episode_count ?? null, opts.airing);
-	const nextEpisode = continueEpisode(match.id, epNo, cap, opts.leftPartWay);
+	const { counted, cap } = caps;
 	const kitsuPage = pageOf(nextEpisode);
 	// Stopped by the aired count — at it, or replaying past it.
-	const stopped = cap !== null && cap !== count && nextEpisode >= cap;
+	const stopped = cap !== null && cap !== counted && nextEpisode >= cap;
 	const after = pageOf(nextEpisode + 1);
 	const floorPage = stopped && after !== kitsuPage ? after : null;
-	return { nextEpisode, kitsuPage, floorPage, target: `${match.id}|${kitsuPage}|${nextEpisode}` };
+	return { nextEpisode, kitsuPage, floorPage, target: `${kitsuId}|${kitsuPage}|${nextEpisode}` };
 }
 
 /**

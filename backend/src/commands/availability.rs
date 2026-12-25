@@ -756,10 +756,10 @@ pub struct AvailabilityBatchResponse {
     pub cached: HashMap<String, bool>,
     /// Map of kitsu_id → the provider's playable episode count, for cached
     /// rows where the probe found the show. Lets the home Continue
-    /// Watching card cap pickNextEpisode against the provider's true count
+    /// Watching card ask Continue's episode at the provider's true count
     /// instead of Kitsu's (sometimes stale) announced total — the
     /// detail page reads the same value via an inline probe, so home
-    /// and detail end up computing the same defaultEpisode without an
+    /// and detail end up asking at the same cap without an
     /// extra round trip from the home strip.
     ///
     /// Absent for rows cached as unavailable, and for legacy rows
@@ -1001,7 +1001,8 @@ pub async fn check_availability(
     // (the clean miss included) are health, weather is distress, a
     // gate refusal records nothing.
     let tail = super::kitsu_tail::KitsuTail::for_entry(state, args.kitsu_id.as_deref());
-    let recorder = crate::commands::listing_tags::Recorder::new(state);
+    let recorder =
+        crate::commands::listing_tags::Recorder::new(state).learning_for(args.kitsu_id.as_deref());
     let mut attempt = ProbeAttempt {
         args,
         mode,
@@ -1316,6 +1317,13 @@ async fn probe_show<P: crate::scraper::provider::Provider + ?Sized>(
     .map_err(fail)?;
     let (picked, present) =
         crate::commands::play_native_version_modes::version_for_mode(picked, &modes, present);
+    // What the probe read is handed on whole, the rows its mode
+    // questions read included: a sink keeps it without asking again.
+    heard.picked(&crate::commands::listing_picked::Picked::of(
+        client.id(),
+        &picked,
+        client.take_heard_servers(),
+    ));
     Ok((picked, present, modes))
 }
 
@@ -1768,6 +1776,10 @@ pub struct AvailabilityWarmArgs {
     /// Per-title args — same shape as the single-item check.
     pub items: Vec<AvailabilityArgs>,
 }
+
+#[path = "availability_kept.rs"]
+mod kept;
+pub(crate) use kept::{kept_row, seen_row};
 
 #[cfg(test)]
 #[path = "availability_backed_test.rs"]

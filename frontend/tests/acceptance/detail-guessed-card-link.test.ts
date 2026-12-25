@@ -39,6 +39,13 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
 }));
+// The steps reader is the app's own, asked again after waits shortened
+// for the cases where the steps route fails (the same three waits).
+vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
+	const { availabilitySteps } = await import('$lib/api');
+	return { ...real, askSteps: real.askedAgain(availabilitySteps, [5, 5, 5]) };
+});
 
 import HomePage from '../../src/routes/+page.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
@@ -56,6 +63,7 @@ import type {
 	Config,
 	CreateSessionResponse,
 	HistoryEntry,
+	LinkCandidate,
 	HistoryNumber,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
@@ -63,6 +71,10 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import { availabilityAnswer, sessionAnswer } from '../answers';
+import { forgetNavigationListeners, startNavigation } from './navigation';
+import { fakeSteps } from '../../src/test/steps-fake';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+import type { StepsAnswers, StepsAsks } from '../../src/lib/availability/steps';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -93,7 +105,7 @@ const GUESS_TITLE = 'Black Clover Special';
 const RIGHT = '13209';
 /** The card's row, and a row of the same title it hides: both have
  *  no watch moment, so the card is the one further along. */
-const CARD = 'hianime:black-clover-949';
+const CARD = 'listing:black-clover-949';
 const HIDDEN = 'black-clover-77';
 
 interface Row {
@@ -153,8 +165,16 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 const settle = (except?: (f: PageFetch) => boolean) =>
 	fetches.settled('the page to settle', { except });
 
+/** The page's busy look while a press waits, and the notice of a press
+ *  that gave up waiting for the settings ($lib/play/settings-press). */
+const overlay = () => target.querySelector('[role="status"].backdrop');
+const gaveUp = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+/** How long a press waits for the settings ($lib/history/resume-waits). */
+const SETTINGS_WAIT_MS = 5000;
+
 /** Press Change once it is offered: it waits, disabled, for what the
- *  page's Play reads (the source's answer, what has aired). */
+ *  page's Play waits for before it is offered (the source's answer,
+ *  what has aired). */
 async function pressChange() {
 	await until(() => button(m.detail_link_change())?.disabled === false, 'Change offered');
 	button(m.detail_link_change())!.click();
@@ -481,103 +501,219 @@ describe('the episode the picker names', () => {
 		expect(text).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
 		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
 	});
+});
 
-	it('stops at the aired count for a show still airing, as Continue does', async () => {
-		// The row saved episode 5, and only 5 have aired: Continue offers
-		// 5 again, on the card and on the page, and the picker names it.
-		server.use(
-			http.get(`${API_BASE}/api/kitsu/anime/${GUESS}`, () =>
-				HttpResponse.json<KitsuAnimeRef>({ ...show(GUESS), status: 'current' })
-			),
-			http.get(`${API_BASE}/api/kitsu/airing/${GUESS}`, () =>
-				HttpResponse.json<AiringStatus>({
-					aired: 5,
-					next_episode: 6,
-					next_airing_at: 4_000_000_000,
-					upcoming: []
-				})
-			)
-		);
-		await openShowPage(GUESS, { guessed: CARD });
-		await until(hasNote, 'the matched-from line');
-		await settle();
-		button(m.detail_link_change())!.click();
-		await until(() => target.querySelector('dialog') !== null, 'the picker');
-		const text = target.querySelector('dialog')!.textContent ?? '';
-		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
-		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+describe('the episode the picker names, for a show still airing', () => {
+	// The row saved episode 5, and only 5 have aired: Continue offers 5
+	// again, on the card and on the page, in both switch states, and the
+	// picker names it.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`aired-cap-${on}-before`);
+		factsSeen(`aired-cap-${on}`);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
 	});
 
-	it('is the row’s own episode again when it was left part-way, as the card’s Continue reopens it', async () => {
-		// Episode 5 of the show the row is guessed as was left part-way:
-		// the card's Continue opens 5 again, so the picker names 5.
-		savePosition(GUESS, 5, 600, 1400);
-		await openShowPage(GUESS, { guessed: CARD });
-		await until(hasNote, 'the matched-from line');
-		await pressChange();
-		await until(() => target.querySelector('dialog') !== null, 'the picker');
-		const text = target.querySelector('dialog')!.textContent ?? '';
-		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
-		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
-	});
-
-	it('is the one the page’s Play opens when the page resumes a newer row than the card’s line', async () => {
-		// The card's line is at 5 and records no show. A later play of
-		// the guess, on another listing, finished episode 6 and recorded
-		// the guessed show: the page resumes that row, as Continue
-		// Watching shows it, and its Play continues at 7. The picker
-		// names what Play opens.
-		rows = [
-			{ ep_no: '5', id: CARD, title: TITLE },
-			{ ep_no: '6', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
-		];
-		await openShowPage(GUESS, { guessed: CARD });
-		await until(hasNote, 'the matched-from line');
-		await until(
-			() => button(m.detail_play_button_resume({ episode: '7' })) !== null,
-			'Play continuing at 7'
-		);
-		await pressChange();
-		await until(() => target.querySelector('dialog') !== null, 'the picker');
-		const text = target.querySelector('dialog')!.textContent ?? '';
-		expect(text).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
-		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
-	});
-
-	it('is counted as the page counts the show, not by Kitsu’s count alone', async () => {
-		// Kitsu lists 26 episodes, but the source has 5: the page counts
-		// 5, as the card does, so the line, finished at 5, goes no further
-		// than 5, as the page's Play would take it.
-		server.use(
-			http.post(`${API_BASE}/api/availability`, () =>
-				HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({
-						available: true,
-						episode_count: 5,
-						extra_episodes: [],
-						episode_count_approximate: false
+	for (const on of [true, false]) {
+		it(`stops at the aired count for a show still airing, as Continue does, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on);
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/${GUESS}`, () =>
+					HttpResponse.json<KitsuAnimeRef>({ ...show(GUESS), status: 'current' })
+				),
+				http.get(`${API_BASE}/api/kitsu/airing/${GUESS}`, () =>
+					HttpResponse.json<AiringStatus>({
+						aired: 5,
+						next_episode: 6,
+						next_airing_at: 4_000_000_000,
+						upcoming: []
 					})
 				)
-			)
-		);
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await settle();
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const text = target.querySelector('dialog')!.textContent ?? '';
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
+describe('the episode the picker names, for a row left part-way', () => {
+	// Episode 5 of the show the row is guessed as was left part-way: the
+	// card's Continue opens 5 again, in both switch states, so the
+	// picker names 5.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`part-way-${on}-before`);
+		factsSeen(`part-way-${on}`);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`is the row’s own episode again, as the card’s Continue reopens it, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on);
+			savePosition(GUESS, 5, 600, 1400);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const text = target.querySelector('dialog')!.textContent ?? '';
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
+describe('the episode the picker names, as the page’s Play opens it', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean, name: string) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`${name}-${on}-before`);
+		factsSeen(`${name}-${on}`);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function pickerText(waitMs?: number): Promise<string> {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
-		// The source's count is in.
+		// The page's count and the row it resumes are in.
 		await settle();
 		await pressChange();
-		await until(() => target.querySelector('dialog') !== null, 'the picker');
-		const text = target.querySelector('dialog')!.textContent ?? '';
-		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
-		expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
-	});
+		await until(() => target.querySelector('dialog') !== null, 'the picker', waitMs);
+		return target.querySelector('dialog')!.textContent ?? '';
+	}
+
+	for (const on of [true, false]) {
+		it(`is the one Play opens when the page resumes a newer row than the card’s line, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// The card's line is at 5 and records no show. A later play of
+			// the guess, on another listing, finished episode 6 and
+			// recorded the guessed show: the page resumes that row, as
+			// Continue Watching shows it, and its Play continues at 7.
+			switchState(on, 'newer-row');
+			rows = [
+				{ ep_no: '5', id: CARD, title: TITLE },
+				{ ep_no: '6', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			const text = await pickerText();
+			expect(button(m.detail_play_button_resume({ episode: '7' }))).not.toBeNull();
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
+		});
+
+		it(`is none when the page resumes a row and Play’s question fails, not the card’s line’s, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// The page resumes the newer row, at 6, and the backend cannot
+			// say where Play goes from it: Play opens nothing, and the
+			// picker names nothing rather than where the card's line, at
+			// 5, would go.
+			switchState(on, 'newer-row-failed');
+			rows = [
+				{ ep_no: '5', id: CARD, title: TITLE },
+				{ ep_no: '6', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (body.asks.some((a) => a.last_watched === 6))
+						return new HttpResponse(null, { status: 503 });
+					return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			// Play's question is asked again before it is given up on, as
+			// a press of Play waits for it.
+			const text = await pickerText(20_000);
+			expect(text).toContain(m.detail_link_dialog_body_no_episode({ title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		}, 30_000);
+
+		it(`is counted as the page counts the show, not by Kitsu’s count alone, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// Kitsu lists 26 episodes, but the source has 5: the page counts
+			// 5, as the card does, so the line, finished at 5, goes no
+			// further than 5, as the page's Play would take it.
+			switchState(on, 'page-count');
+			server.use(
+				http.post(`${API_BASE}/api/availability`, () =>
+					HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({
+							available: true,
+							episode_count: 5,
+							extra_episodes: [],
+							episode_count_approximate: false
+						})
+					)
+				)
+			);
+			const text = await pickerText();
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
 });
 
 describe('Change, before the page has what Play reads', () => {
 	// Play is not offered until the source's answer is in, nor enabled
-	// while what has aired is read: Change waits for the same, so the
-	// picker names the episode Play's rule gives (here from the card's
-	// line, as the page resumes no row), not one from Kitsu's count
-	// alone.
+	// while what has aired of a show still airing is read: Change waits
+	// for the same, so the picker names the episode Play's rule gives
+	// (here from the card's line, as the page resumes no row), not one
+	// from Kitsu's count alone.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	function switchState(on: boolean, name: string) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		factsSeen(`${name}-${on}-before`);
+		factsSeen(`${name}-${on}`);
+	}
+
 	async function pressedEarly(held: Promise<void>, release: () => void): Promise<string> {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
@@ -587,6 +723,8 @@ describe('Change, before the page has what Play reads', () => {
 		await held;
 		await pressChange();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		// Read as the picker opens: it opens on Play's episode, not on one
+		// it later corrects.
 		return target.querySelector('dialog')!.textContent ?? '';
 	}
 
@@ -631,12 +769,13 @@ describe('Change, before the page has what Play reads', () => {
 		await openShowPage(GUESS, { guessed: CARD });
 		await until(hasNote, 'the matched-from line');
 		await settle((f) => f.path === '/api/settings');
+		// Change opens on the episode Play names, which waits for the audio
+		// it is asked in: offered as Play is, a press waits, busy, for the
+		// settings, and opens nothing before them.
 		await pressChange();
+		await until(() => overlay() !== null, 'the busy look');
 		await settle((f) => f.path === '/api/settings');
 		expect(target.querySelector('dialog')).toBeNull();
-		// Busy all that time: the page is under its loading overlay.
-		expect(target.querySelector('[role="status"].backdrop')).not.toBeNull();
-		expect(button(m.detail_link_change())!.disabled).toBe(true);
 		answer();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		expect(target.querySelector('dialog')!.textContent).toContain(
@@ -644,45 +783,551 @@ describe('Change, before the page has what Play reads', () => {
 		);
 	});
 
-	it('waits for the source’s answer', async () => {
-		let release!: () => void;
-		const held = new Promise<void>((r) => (release = r));
+	it('opens once settings that turn the audio to Dub are in, and the source has answered in it', async () => {
+		// The settings name Dub: the source is asked again in it once they
+		// land, and the press waits for that answer too, as Play's does.
+		let answer!: () => void;
+		const held = new Promise<void>((r) => (answer = r));
 		server.use(
-			http.post(`${API_BASE}/api/availability`, async () => {
+			http.get(`${API_BASE}/api/settings`, async () => {
 				await held;
-				return HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({
-						available: true,
-						episode_count: 5,
-						extra_episodes: [],
-						episode_count_approximate: false
-					})
-				);
+				return HttpResponse.json<Config>(appConfig('dub'));
 			})
 		);
-		const text = await pressedEarly(held, release);
-		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await settle((f) => f.path === '/api/settings');
+		await pressChange();
+		await until(() => overlay() !== null, 'the busy look');
+		answer();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		expect(gaveUp()).toBe(false);
 	});
 
-	it('waits for what has aired of a show still airing', async () => {
+	it('gives up after five seconds of settings that never answer, as Play does', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			let answer!: () => void;
+			const held = new Promise<void>((r) => (answer = r));
+			server.use(
+				http.get(`${API_BASE}/api/settings`, async () => {
+					await held;
+					return HttpResponse.json<Config>(appConfig('sub'));
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await settle((f) => f.path === '/api/settings');
+			await pressChange();
+			await until(() => overlay() !== null, 'the busy look');
+			await vi.advanceTimersByTimeAsync(SETTINGS_WAIT_MS + 100);
+			expect(overlay()).toBeNull();
+			expect(gaveUp()).toBe(true);
+			// Not left grey: offered again, and settings that come later do
+			// not open the picker the press gave up on.
+			expect(button(m.detail_link_change())!.disabled).toBe(false);
+			answer();
+			await settle();
+			expect(target.querySelector('dialog')).toBeNull();
+			// Pressed again, with the settings in, it opens.
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	for (const on of [true, false]) {
+		it(`waits for the source’s answer, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'early-count');
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability`, async () => {
+					await held;
+					return HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({
+							available: true,
+							episode_count: 5,
+							extra_episodes: [],
+							episode_count_approximate: false
+						})
+					);
+				})
+			);
+			const text = await pressedEarly(held, release);
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+
+		it(`waits for what has aired of a show still airing, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'early-airing');
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
+					HttpResponse.json<KitsuAnimeRef>({ ...show(String(params.id)), status: 'current' })
+				),
+				http.get(`${API_BASE}/api/kitsu/airing/:id`, async () => {
+					await held;
+					return HttpResponse.json<AiringStatus>({
+						aired: 5,
+						next_episode: 6,
+						next_airing_at: null,
+						upcoming: []
+					});
+				})
+			);
+			const text = await pressedEarly(held, release);
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
+describe('the picker with no episode to name', () => {
+	// The backend cannot say where the card's line goes: the picker
+	// names no episode, in words that need none.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`says where the history saved the row, with no empty episode, with the switch ${on ? 'on' : 'off'}`, async () => {
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			factsSeen(`no-episode-${on}-before`);
+			factsSeen(`no-episode-${on}`);
+			server.use(
+				http.post(
+					`${API_BASE}/api/availability/steps`,
+					() => new HttpResponse(null, { status: 503 })
+				)
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+			await until(
+				() => dialog().includes(m.detail_link_dialog_body_no_episode({ title: TITLE })),
+				`the words without an episode: ${dialog()}`
+			);
+			expect(dialog()).not.toContain(m.detail_link_dialog_body({ episode: '', title: TITLE }));
+		});
+	}
+});
+
+describe('the line held open for the offer', () => {
+	it('is marked busy until the offer is decided', async () => {
+		// The card's history is held: the offer cannot be decided yet.
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
 		server.use(
-			http.get(`${API_BASE}/api/kitsu/anime/:id`, ({ params }) =>
-				HttpResponse.json<KitsuAnimeRef>({ ...show(String(params.id)), status: 'current' })
-			),
-			http.get(`${API_BASE}/api/kitsu/airing/:id`, async () => {
+			http.get(`${API_BASE}/api/history`, async () => {
 				await held;
-				return HttpResponse.json<AiringStatus>({
-					aired: 5,
-					next_episode: 6,
-					next_airing_at: null,
-					upcoming: []
-				});
+				return HttpResponse.json<HistoryEntry[]>(rows);
 			})
 		);
-		const text = await pressedEarly(held, release);
-		expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+		const busy = () => target.querySelector('.guess-note')?.getAttribute('aria-busy');
+		await openShowPage(GUESS, { guessed: CARD });
+		expect(busy()).toBe('true');
+		release();
+		await until(hasNote, 'the matched-from line');
+		expect(busy()).toBeNull();
+	});
+});
+
+describe('Change, while the episode the picker names is asked for', () => {
+	// The press waits for the backend's answer before the picker opens:
+	// Change says it is busy meanwhile, and stops once the picker opens.
+	const changeBusy = () => button(m.detail_link_change())?.getAttribute('aria-busy') === 'true';
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean, name: string) {
+		factsSeen(`${name}-${on}-before`);
+		factsSeen(`${name}-${on}`);
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [false, true]) {
+		it(`shows it waits for where Play goes, on a page that resumes a row, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'change-busy-resumes');
+			// The page resumes the newer row, at 8; where Play goes from it is
+			// held until the case releases it.
+			rows = [
+				{ ep_no: '5', id: CARD, title: TITLE },
+				{ ep_no: '8', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (body.asks.some((a) => a.last_watched === 8)) await held;
+					return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			expect(changeBusy()).toBe(true);
+			release();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			expect(target.querySelector('dialog')!.textContent).toContain(
+				m.detail_link_dialog_body({ episode: '9', title: TITLE })
+			);
+			expect(changeBusy()).toBe(false);
+		});
+
+		it(`shows it waits for where the card’s line goes, on a page that resumes none, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'change-busy-line');
+			let failing = true;
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					if (failing) return new HttpResponse(null, { status: 503 });
+					await held;
+					return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			failing = false;
+			await pressChange();
+			expect(changeBusy()).toBe(true);
+			release();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			expect(target.querySelector('dialog')!.textContent).toContain(
+				m.detail_link_dialog_body({ episode: '6', title: TITLE })
+			);
+			expect(changeBusy()).toBe(false);
+		});
+	}
+
+	it('is not busy once the picker was closed, though its candidates are still on their way', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		server.use(
+			http.post(`${API_BASE}/api/history/link-candidates`, async () => {
+				await held;
+				return HttpResponse.json<LinkCandidate[]>([]);
+			})
+		);
+		try {
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			(document.activeElement ?? document.body).dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+			);
+			await until(() => target.querySelector('dialog') === null, 'the picker to close');
+			expect(changeBusy()).toBe(false);
+		} finally {
+			release();
+		}
+	});
+});
+
+describe('the picker while its episode is asked again', () => {
+	// With the video sources on, an answer can say when to ask again (one
+	// that read a hole). The picker open when it lapses names no episode
+	// while the question is out, as no page names one from a lapsed
+	// answer, which that question may not give again, and names it once
+	// answered. With the switch off no answer lapses.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	// The question asked again, held until the case ends.
+	let release: () => void = () => {};
+
+	afterEach(() => {
+		release();
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`names no episode until it is answered again, with the switch ${on ? 'on' : 'off'}`, async () => {
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			factsSeen(`asked-again-${on}-before`);
+			factsSeen(`asked-again-${on}`);
+			let lineAsked = 0;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					const steps = fakeSteps(body.asks);
+					// The card's line, at 5: answered once, saying when to ask
+					// again with the switch on; asked again, held.
+					if (body.asks.some((a) => a.last_watched === 5)) {
+						lineAsked += 1;
+						if (lineAsked > 1) await held;
+						if (on)
+							return HttpResponse.json<StepsAnswers>({
+								steps: steps.map((x) => ({ ...x, recheck_in: 1 }))
+							});
+					}
+					return HttpResponse.json<StepsAnswers>({ steps });
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await pressChange();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+			if (!on) {
+				// Past the second an answer with the switch on holds for.
+				await new Promise((r) => setTimeout(r, 1500));
+				expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+				return;
+			}
+			// The answer lapses after its second and is asked again, held.
+			await until(
+				() =>
+					lineAsked === 2 &&
+					dialog().includes(m.detail_link_dialog_body_no_episode({ title: TITLE })),
+				'the lapsed answer asked again'
+			);
+			expect(dialog()).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+			release();
+			await until(
+				() => dialog().includes(m.detail_link_dialog_body({ episode: '6', title: TITLE })),
+				'the picker to name episode 6 again'
+			);
+		});
+	}
+});
+
+describe('the picker of a page whose Continue starts a video of several', () => {
+	// The row saved 5, and the card's Continue offers 6 (the page
+	// resumes no row, and the picker asks for the line as Play would).
+	// With the video sources on, the show's sources keep 6 and 7 as one
+	// video, which the page draws as one tile: the picker names that
+	// video, and measures a pick's count against its last episode. A show listing
+	// six episodes has 6, which the backend measured against, but not 7.
+	const SHORT = '13300';
+	const SHORT_TITLE = 'Black Clover Shorts';
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveJoined(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		const short = { ...kitsuRef(SHORT, SHORT_TITLE, 6), start_date: '2018-01-01' };
+		server.use(
+			http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
+				const { query } = (await request.json()) as { query: string };
+				if (query === TITLE)
+					return HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), show(RIGHT), short]);
+				return HttpResponse.json<KitsuAnimeRef[]>([]);
+			}),
+			http.get(`${API_BASE}/api/kitsu/anime/${SHORT}`, () =>
+				HttpResponse.json<KitsuAnimeRef>(short)
+			),
+			http.post(`${API_BASE}/api/availability`, () => {
+				const plain = availabilityAnswer({
+					available: true,
+					episode_count: 26,
+					extra_episodes: [],
+					episode_count_approximate: false
+				});
+				if (!on) return HttpResponse.json<AvailabilityResponse>(plain);
+				return HttpResponse.json<AvailabilityResponse>({
+					...plain,
+					known_upto: 26,
+					also_playable: [],
+					withheld: [],
+					joined: [{ first: 6, last: 7, secs: 2880 }],
+					pending: false,
+					revision: 'r1'
+				} as AvailabilityResponse);
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function openPicker() {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await pressChange();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+	}
+
+	async function pickTheShorts() {
+		const row = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('dialog li button')).find((b) =>
+				(b.textContent ?? '').includes(SHORT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the shorts among the candidates');
+		row()!.click();
+		await until(() => button(m.detail_link_confirm_button()) !== null, 'the answer');
+	}
+
+	it('with the switch on, names the video as one and warns of a pick short of its last episode', async () => {
+		serveJoined(true);
+		await openPicker();
+		const dialog = () => target.querySelector('dialog')!;
+		await until(
+			() =>
+				(dialog().textContent ?? '').includes(
+					m.detail_link_dialog_body_range({ range: '6–7', title: TITLE })
+				),
+			`the picker naming the video as one: ${dialog().textContent}`
+		);
+		await pickTheShorts();
+		expect(dialog().textContent).toContain(
+			m.detail_link_warning_episodes({ range: '6–7', count: '6' })
+		);
+	});
+
+	// The special's own listing, played to episode 5 and recorded as
+	// the page's show: the page's Play continues it, at 6.
+	const PLAYED_SPECIAL: HistoryEntry = {
+		ep_no: '5',
+		id: 'listing:black-clover-special-1',
+		title: GUESS_TITLE,
+		kitsu_id: GUESS
+	};
+
+	it('with the switch on, its Play names the video as one, as its tile does', async () => {
+		serveJoined(true);
+		rows = [...rows, PLAYED_SPECIAL];
+		await openShowPage(GUESS);
+		await until(
+			() => button(m.detail_play_button_resume_range({ range: '6–7' })) !== null,
+			'Play naming episodes 6–7'
+		);
+	});
+
+	it('with the switch off, its Play names episode 6', async () => {
+		serveJoined(false);
+		rows = [...rows, PLAYED_SPECIAL];
+		await openShowPage(GUESS);
+		await until(
+			() => button(m.detail_play_button_resume({ episode: '6' })) !== null,
+			'Play naming episode 6'
+		);
+	});
+
+	it('with the switch off, names episode 6 and gives no warning of a show that lists it', async () => {
+		serveJoined(false);
+		await openPicker();
+		const dialog = () => target.querySelector('dialog')!;
+		expect(dialog().textContent).toContain(
+			m.detail_link_dialog_body({ episode: '6', title: TITLE })
+		);
+		await pickTheShorts();
+		expect(dialog().querySelector('.ls-warnings')).toBeNull();
+	});
+});
+
+describe('the episode the picker names for a row the page does not resume', () => {
+	// No row records the show, so the page resumes none, and the picker
+	// asks where the card's line goes itself, as the page's Play would.
+	// The card's row finished the extra 6.5, which a source lists beside
+	// a file it keeps, in the sub, as holding 6 and 7: on from 6.5 is 7,
+	// inside that file. The steps route reads the file only for an ask
+	// naming the show, in the audio it names (the sub when it names
+	// none), for the numbered copy, and the card's own Continue names
+	// it: with the switch on it goes past the file, to 8, and the picker
+	// names 8 too. With the switch off, or in the dub, 7.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveRows(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`unresumed-${on}-before`);
+		factsSeen(`unresumed-${on}`);
+		rows = [{ ep_no: '6.5', id: CARD, title: TITLE }];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				const steps = fakeSteps(body.asks).map((answer, i) => {
+					const ask = body.asks[i];
+					const past =
+						on &&
+						ask.kitsu_id === GUESS &&
+						ask.mode !== 'dub' &&
+						(ask.version == null || ask.version === 'standard') &&
+						ask.last_watched === 6.5;
+					return past ? { ...answer, resume: { ...answer.resume, episode: 8 } } : answer;
+				});
+				return HttpResponse.json<StepsAnswers>({ steps });
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function pickerBody(): Promise<string> {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await pressChange();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+		await until(() => /\d/.test(dialog()), 'the episode named');
+		return dialog();
+	}
+
+	it('with the switch on, names the episode past the file, as the card’s Continue does', async () => {
+		serveRows(true);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '8', title: TITLE }));
+	});
+
+	it('with the switch on and the page in the dub, names the episode after the extra, the file kept in the sub alone', async () => {
+		// The page's own audio is the dub: the picker asks where the row's
+		// Continue goes in it, and the file kept in the sub is not read.
+		rememberAudio(GUESS, 'dub');
+		serveRows(true);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
+	});
+
+	it('with the switch off, names the episode after the extra', async () => {
+		serveRows(false);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
 	});
 });
 
@@ -917,5 +1562,43 @@ describe('the audio a correction from the show page carries', () => {
 		await until(() => linkCalls.length === 1, 'the link');
 		await until(() => storedAudio(RIGHT) !== undefined, 'the audio carried');
 		expect(storedAudio(RIGHT)).toBe('dub');
+	});
+});
+
+describe('the change-show picker, opened while the page goes', () => {
+	it('opens nothing once a navigation away started while its episode was asked', async () => {
+		// The page resumes a row of its own, newer than the card's line:
+		// the picker opens where the page's Play goes, and the question
+		// for that is held. Episode 7, which no other case here stands
+		// at: answers are kept for the session, and a kept one is not
+		// asked again.
+		rows = [
+			...rows,
+			{ ep_no: '7', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		let asked = 0;
+		forgetNavigationListeners();
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				// Where the page's Play goes, from the row it resumes: only
+				// that is held. The picker's own question is the line's, at 5.
+				if (body.asks.some((a) => a.kitsu_id === GUESS && a.last_watched === 7)) {
+					asked += 1;
+					await held;
+				}
+				return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+			})
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await until(() => asked > 0, 'the question where Continue goes');
+		await pressChange();
+		startNavigation();
+		release();
+		await settle();
+		expect(target.querySelector('dialog')).toBeNull();
 	});
 });

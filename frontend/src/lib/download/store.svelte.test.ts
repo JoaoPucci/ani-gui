@@ -11,7 +11,10 @@ import {
 	downloadStore,
 	parseProgressStatus,
 	terminalReport,
-	parseRateReport
+	parseRateReport,
+	includedIn,
+	missingFrom,
+	unavailableEpisode
 } from './store.svelte';
 
 describe('downloadStore', () => {
@@ -240,6 +243,10 @@ describe('parseProgressStatus', () => {
 			key: 'repackage_retry',
 			path: null
 		});
+		expect(parseProgressStatus('status.download.still_looking')).toEqual({
+			key: 'still_looking',
+			path: null
+		});
 		expect(parseProgressStatus('status.download.retry_ffmpeg')).toEqual({
 			key: 'retry_ffmpeg',
 			path: null
@@ -253,6 +260,58 @@ describe('parseProgressStatus', () => {
 		expect(parseProgressStatus('status.download.claim_pending C:\\dl\\Show Episode 2.mp4')).toEqual(
 			{ key: 'claim_pending', path: 'C:\\dl\\Show Episode 2.mp4' }
 		);
+	});
+
+	it('reads the episode an earlier file includes, and that file', () => {
+		const s = parseProgressStatus('status.download.included 2 1');
+		expect(s).toEqual({ key: 'included', path: '2 1' });
+		expect(s && includedIn(s)).toEqual({ episode: '2', first: '1' });
+		for (const rest of ['', ' 2', ' 2 1 0', ' two']) {
+			const odd = parseProgressStatus(`status.download.included${rest}`);
+			expect(odd && includedIn(odd)).toBeNull();
+		}
+		expect(includedIn({ key: 'already_here', path: '2 1' })).toBeNull();
+	});
+
+	it('reads the episode missing, and the file before it that may hold it', () => {
+		const s = parseProgressStatus('status.download.missing 2 1');
+		expect(s).toEqual({ key: 'missing', path: '2 1' });
+		expect(s && includedIn(s)).toBeNull();
+		expect(s && missingFrom(s)).toEqual({ episode: '2', first: '1' });
+		for (const rest of ['', ' 2', ' 2 1 0']) {
+			const odd = parseProgressStatus(`status.download.missing${rest}`);
+			expect(odd && missingFrom(odd)).toBeNull();
+		}
+		expect(missingFrom({ key: 'included', path: '2 1' })).toBeNull();
+	});
+
+	it('reads the episode a range skipped as unavailable, and keeps every one it skipped', () => {
+		const s = parseProgressStatus('status.download.unavailable 5');
+		expect(s).toEqual({ key: 'unavailable', path: '5' });
+		expect(s && unavailableEpisode(s)).toBe('5');
+		// The list of every episode skipped says it at the end, not the
+		// last report.
+		expect(terminalReport(s)).toBeNull();
+		for (const rest of ['', ' 5 1']) {
+			const odd = parseProgressStatus(`status.download.unavailable${rest}`);
+			expect(odd && unavailableEpisode(odd)).toBeNull();
+		}
+		expect(unavailableEpisode({ key: 'missing', path: '5' })).toBeNull();
+
+		const id = downloadStore.add({
+			title: 'Frieren',
+			episode: '4-8',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		downloadStore.setProgress(id, 'Playing episode 5');
+		downloadStore.setProgress(id, 'status.download.unavailable 5');
+		downloadStore.setProgress(id, 'Playing episode 6');
+		downloadStore.setProgress(id, 'status.download.unavailable 7');
+		downloadStore.setProgress(id, 'Playing episode 8');
+		expect(downloadStore.items.find((i) => i.id === id)?.skipped).toEqual(['5', '7']);
+		downloadStore.dismiss(id);
 	});
 
 	it('leaves tool output and unknown report names to the raw line', () => {
@@ -297,6 +356,8 @@ describe('terminalReport', () => {
 		// "retrying" as a finished row's explanation would be false.
 		expect(terminalReport({ key: 'repackage_retry', path: null })).toBeNull();
 		expect(terminalReport({ key: 'retry_ffmpeg', path: null })).toBeNull();
+		// The video sources' watchdog line says nothing of how a download ended.
+		expect(terminalReport({ key: 'still_looking', path: null })).toBeNull();
 		expect(terminalReport(null)).toBeNull();
 	});
 });
@@ -326,6 +387,27 @@ describe('speed reports', () => {
 		expect(item?.progress).toBe('Matched Frieren');
 		downloadStore.setProgress(id, 'Playing episode 2');
 		expect(downloadStore.items.find((i) => i.id === id)?.speed).toBe(2048);
+		downloadStore.dismiss(id);
+	});
+
+	it('the first speed report ends the still-looking line', () => {
+		// The video sources say they are still looking while no source
+		// has served the episode. A speed report means the transfer has
+		// begun, and nothing else would replace the line before it ends.
+		const id = downloadStore.add({
+			title: 'Frieren',
+			episode: '7',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		downloadStore.markActive(id, new AbortController());
+		downloadStore.setProgress(id, 'status.download.still_looking');
+		downloadStore.setProgress(id, 'status.download.rate 2048');
+		const item = downloadStore.items.find((i) => i.id === id);
+		expect(item?.speed).toBe(2048);
+		expect(item?.progressStatus).toBeNull();
+		expect(item?.progress).toBeNull();
 		downloadStore.dismiss(id);
 	});
 });

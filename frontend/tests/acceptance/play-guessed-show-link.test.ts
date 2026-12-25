@@ -216,7 +216,7 @@ function serve(show: Show) {
 	);
 }
 
-const ROW = 'hianime:finished-show-7';
+const ROW = 'listing:finished-show-7';
 
 /** The now-playing link up to the show page, once it renders. */
 async function showLink(query: Record<string, string>): Promise<string> {

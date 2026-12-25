@@ -10,13 +10,22 @@
  */
 
 import { m } from '$lib/paraglide/messages';
-import { terminalReport, type DownloadItem, type ProgressStatus } from './store.svelte';
+import {
+	includedIn,
+	missingFrom,
+	terminalReport,
+	unavailableEpisode,
+	type DownloadItem,
+	type ProgressStatus
+} from './store.svelte';
 
-/** The translated sentence for one parsed report. */
-export function reportText(s: ProgressStatus): string {
+/** The translated sentence for one parsed report; `single` when the
+ *  download is of a show of one video, whose sentence names no
+ *  episode. */
+export function reportText(s: ProgressStatus, single = false): string {
 	switch (s.key) {
 		case 'already_here':
-			return m.download_status_already_here();
+			return single ? m.download_status_already_here_single() : m.download_status_already_here();
 		case 'abandoned_claim':
 			return m.download_status_abandoned_claim({ path: s.path ?? '' });
 		case 'claim_pending':
@@ -25,6 +34,21 @@ export function reportText(s: ProgressStatus): string {
 			return m.download_status_repackage_retry();
 		case 'retry_ffmpeg':
 			return m.download_status_retry_ffmpeg();
+		case 'still_looking':
+			return single ? m.download_status_still_looking_single() : m.download_status_still_looking();
+		case 'included': {
+			const named = includedIn(s);
+			return named ? m.download_status_included(named) : (s.path ?? '');
+		}
+		case 'missing': {
+			const named = missingFrom(s);
+			return named ? m.download_status_missing_from(named) : (s.path ?? '');
+		}
+		case 'unavailable': {
+			if (single) return m.download_status_unavailable_single();
+			const episode = unavailableEpisode(s);
+			return episode ? m.download_status_unavailable({ episode }) : (s.path ?? '');
+		}
 	}
 }
 
@@ -32,7 +56,7 @@ export function reportText(s: ProgressStatus): string {
  *  when the latest line is one, the raw tool line otherwise. */
 export function progressTitle(item: DownloadItem): string {
 	const s = item.progressStatus;
-	return s ? reportText(s) : (item.progress ?? '');
+	return s ? reportText(s, item.single === true) : (item.progress ?? '');
 }
 
 /** What a finished or failed row still has to say, rendered visibly
@@ -42,5 +66,15 @@ export function progressTitle(item: DownloadItem): string {
  *  retry. */
 export function terminalReportText(item: DownloadItem): string | null {
 	const s = terminalReport(item.progressStatus);
-	return s ? reportText(s) : null;
+	// Every episode a range skipped, once the range has ended, whether
+	// it finished or failed.
+	const ended = item.status === 'done' || item.status === 'error';
+	const skipped = ended ? (item.skipped ?? []) : [];
+	const said = [
+		s ? reportText(s, item.single === true) : null,
+		skipped.length > 0
+			? m.download_status_skipped({ count: skipped.length, episodes: skipped.join(', ') })
+			: null
+	].filter((line): line is string => line !== null);
+	return said.length > 0 ? said.join(' ') : null;
 }

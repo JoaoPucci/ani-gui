@@ -15,7 +15,8 @@
  */
 
 import { probeScope } from '$lib/availability/probe-scope';
-import type { AvailabilityArgs, AvailabilityResponse } from '$lib/api';
+import type { AvailabilityArgs } from '$lib/api';
+import type { PageAvailability } from '$lib/availability/offer';
 import type { AvailabilityAnswer, AvailabilityPatch } from './availability-writeback';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
 
@@ -31,7 +32,18 @@ export interface AvailabilitySubject {
 }
 
 export interface AvailabilityLookupDeps {
-	check: (args: AvailabilityArgs, opts?: { signal?: AbortSignal }) => Promise<AvailabilityResponse>;
+	check: (
+		args: AvailabilityArgs,
+		opts?: {
+			signal?: AbortSignal;
+			onRefill?: (answer: PageAvailability) => void;
+			onRefillEnd?: () => void;
+			onSent?: () => void;
+		}
+	) => Promise<PageAvailability>;
+	/** Told each time the question is sent, until the lookup is
+	 *  cancelled. */
+	onSent?: () => void;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
 	begin: () => (answer: AvailabilityAnswer) => AvailabilityPatch;
@@ -40,6 +52,10 @@ export interface AvailabilityLookupDeps {
 	 *  including when it failed, since "we asked and could not tell" is
 	 *  an answer the page acts on. */
 	setResolved: (resolved: boolean) => void;
+	/** Says whether the show's answer is all in: false as the question
+	 *  goes out, true once it is answered and any reading behind the
+	 *  answer has been read once more or given up. */
+	setSettled?: (settled: boolean) => void;
 	/** The verdict on whether the provider carries the show, as a gate
 	 *  that must not act on a stale one — the warm — reads it: reset to
 	 *  null when the question opens, and left there when the lookup
@@ -68,8 +84,46 @@ export function startAvailabilityLookup(
 	// mode or show on the same page — stops its probe too.
 	const run = probeScope.begin();
 	deps.setResolved(false);
+	deps.setSettled?.(false);
+	// Settled once the question is answered and the read once more
+	// behind the answer is over, which may come first.
+	let answered = false;
+	let readAgainOver = false;
+	const sayIfSettled = () => {
+		if (!cancelled && answered && readAgainOver) deps.setSettled?.(true);
+	};
 	deps.setListed(null);
 	const settle = deps.begin();
+	/** Write what `r` establishes, for the page this lookup is for. */
+	const write = (r: PageAvailability) => {
+		if (cancelled) return;
+		// An unsettled answer reached the provider and established
+		// nothing: its `available: false` is not a verdict, so the
+		// page keeps what it had for this audio
+		// ($lib/availability/row), as it does when the lookup fails
+		// — unless it is a refusal by name, which is the verdict
+		// that the catalogue does not carry the show.
+		const available = availabilityVerdict(r);
+		if (available === null) return;
+		// Whatever a re-ask has since established is the re-ask's —
+		// it is newer and it bypassed the cache. Anything it left
+		// unanswered is still this lookup's to fill.
+		// The show's versions travel in the patch, owned with the
+		// count: a refused pool has no pick, so a refusal names none.
+		const patch = settle({
+			available,
+			count: r.episode_count,
+			extraEpisodes: r.extra_episodes,
+			versions: r.versions ?? [],
+			...(refusedByName(r) ? { refused: true } : {}),
+			// An offer says how far the episodes it holds back go; the
+			// released answer says nothing of it, and writes nothing.
+			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {}),
+			...(r.offered !== undefined ? { offered: r.offered } : {})
+		});
+		if (patch.available !== undefined) deps.setListed(patch.available);
+		deps.apply(patch);
+	};
 	void deps
 		.check(
 			{
@@ -82,40 +136,47 @@ export function startAvailabilityLookup(
 				status: subject.status,
 				subtype: subject.subtype
 			},
-			{ signal: run.signal }
+			// An answer that went out ahead of a source still being read
+			// is read once more when the reading lands, and written the
+			// same way: the question was answered by the first.
+			{
+				signal: run.signal,
+				onRefill: write,
+				onRefillEnd: () => {
+					readAgainOver = true;
+					sayIfSettled();
+				},
+				...(deps.onSent
+					? {
+							onSent: () => {
+								if (!cancelled) deps.onSent?.();
+							}
+						}
+					: {})
+			}
 		)
-		.then((r) => {
-			if (cancelled) return;
-			// An unsettled answer reached the provider and established
-			// nothing: its `available: false` is not a verdict, so the
-			// page keeps what it had for this audio
-			// ($lib/availability/row), as it does when the lookup fails
-			// — unless it is a refusal by name, which is the verdict
-			// that the catalogue does not carry the show.
-			const available = availabilityVerdict(r);
-			if (available === null) return;
-			// Whatever a re-ask has since established is the re-ask's —
-			// it is newer and it bypassed the cache. Anything it left
-			// unanswered is still this lookup's to fill.
-			// The show's versions travel in the patch, owned with the
-			// count: a refused pool has no pick, so a refusal names none.
-			const patch = settle({
-				available,
-				count: r.episode_count,
-				extraEpisodes: r.extra_episodes,
-				versions: r.versions ?? [],
-				...(refusedByName(r) ? { refused: true } : {})
-			});
-			if (patch.available !== undefined) deps.setListed(patch.available);
-			deps.apply(patch);
-		})
-		.catch(() => {
-			// Nothing established. The page keeps what it had for this
-			// audio, and the lazy failure path in the click handler still
-			// surfaces it.
-		})
+		.then(
+			(r) => {
+				// Answered: a page that cannot take the answer keeps what it
+				// had, and the read once more behind it goes on.
+				try {
+					write(r);
+				} catch {
+					/* nothing established */
+				}
+			},
+			() => {
+				// No answer, so nothing is read once more either.
+				readAgainOver = true;
+				// Nothing established. The page keeps what it had for this
+				// audio, and the lazy failure path in the click handler still
+				// surfaces it.
+			}
+		)
 		.finally(() => {
 			if (!cancelled) deps.setResolved(true);
+			answered = true;
+			sayIfSettled();
 		});
 	return () => {
 		cancelled = true;

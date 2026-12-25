@@ -44,6 +44,19 @@ fn an_unknown_prefix_is_part_of_a_bare_id() {
 }
 
 #[test]
+fn a_video_hosts_name_labels_no_show_key() {
+    // megaplay and zokoanime are asked for an episode by number: they
+    // list no shows, so neither is a provider and no key is theirs.
+    for host in ["megaplay", "zokoanime"] {
+        assert_eq!(ProviderId::from_label(host), None, "{host}");
+        let id = format!("{host}:1");
+        let key = ShowKey::parse(&id);
+        assert_eq!(key.provider, None, "{host}");
+        assert_eq!(key.slug, id);
+    }
+}
+
+#[test]
 fn the_search_term_is_the_slugs_words_for_either_provider() {
     assert_eq!(
         ShowKey::parse("cowboy-bebop-1281").search_term().as_deref(),
@@ -94,9 +107,9 @@ proptest::proptest! {
 }
 
 #[test]
-fn a_provider_id_serializes_as_the_renderers_identifier() {
-    // The identifier the frontend's `StreamProvider` names, so a
-    // response field typed on one side matches the other without a map.
+fn a_provider_id_serializes_as_its_identifier() {
+    // The identifier a response field carries, the label its show keys
+    // carry too, so neither needs a map to the other.
     assert_eq!(
         serde_json::to_string(&ProviderId::Hianime).expect("json"),
         r#""hianime""#

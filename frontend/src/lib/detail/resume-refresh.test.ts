@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { joinResumeRefresh, refreshedResume } from './resume-refresh';
 
-const entry = { id: 'hianime:show-4', ep_no: '24.5', title: 'Show' };
+const entry = { id: 'listing:show-4', ep_no: '24.5', title: 'Show' };
 
 describe('refreshedResume', () => {
 	it('gives the row the episode it reads as now and moves its position', async () => {

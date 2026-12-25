@@ -1,0 +1,21 @@
+app pid 790890: exited with code 0
+[stderr] Debugger listening on ws://127.0.0.1:38365/8acb7abf-7d6f-4381-b308-eaabb72fe78f
+[stderr] For help, see: https://nodejs.org/en/docs/inspector
+[stderr] Debugger attached.
+[stderr] 
+[stderr] DevTools listening on ws://127.0.0.1:37161/devtools/browser/ebb19b86-7711-4b5d-b98a-a3b3ac1685be
+[stdout] [main] splash asked for (+0 ms)
+[stderr] [791236:1225/042536.643397:ERROR:viz_main_impl.cc(181)] Exiting GPU process due to errors during initialization
+[stdout] [backend] [2m2026-12-24T19:25:36.615327Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m ani-gui-backend ready [3mlanes[0m[2m=[0m[(Api, "http://127.0.0.1:40437"), (Stream, "http://127.0.0.1:33529"), (Image, "http://127.0.0.1:36623"), (Probe, "http://127.0.0.1:35241"), (Resolve, "http://127.0.0.1:34977"), (Download, "http://127.0.0.1:44489"), (Franchise, "http://127.0.0.1:38535")]
+[stdout] [main] splash step 1, backend (+61 ms)
+[stdout] [main] splash step 2, flags (+85 ms)
+[stderr] [ipc] refused ani-gui:internal-secret from 
+[stderr] [791310:1225/042536.732718:ERROR:viz_main_impl.cc(181)] Exiting GPU process due to errors during initialization
+[stdout] [backend] [2m2026-12-24T19:25:36.933573Z[0m [32m INFO[0m [2mani_gui::meta::anilist_gate::turn[0m[2m:[0m anilist request sent [3mprovider[0m[2m=[0m"anilist" [3mpurpose[0m[2m=[0mtrending [3mclass[0m[2m=[0mInteractive [3min_window[0m[2m=[0m1 [3mretries_in_window[0m[2m=[0m0 [3mwaited_ms[0m[2m=[0m0 [3mbehind_retry[0m[2m=[0mfalse [3mcapacity[0m[2m=[0m25 [3mbackground_capacity[0m[2m=[0m20
+[stdout] [backend] [2m2026-12-24T19:25:36.933949Z[0m [33m WARN[0m [2mani_gui::commands::kitsu::trending_anilist[0m[2m:[0m anilist trending failed; serving the last list AniList gave, else Kitsu's [3merror[0m[2m=[0mNetwork
+[stdout] [main] splash lost: its page closed with its window (+365 ms)
+[stdout] [main] splash closed before the boot was done (by the user or a quit): the launch is cancelled (+365 ms)
+[stdout] [backend] [2m2026-12-24T19:25:36.952968Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m stopping [3mreason[0m[2m=[0mTerminated
+[stdout] [backend] exited (code=0, signal=null)
+[stdout] [main] app's window went before its first page rendered
+[stderr] Waiting for the debugger to disconnect...

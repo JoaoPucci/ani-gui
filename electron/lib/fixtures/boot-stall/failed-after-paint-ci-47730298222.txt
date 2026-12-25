@@ -1,0 +1,28 @@
+app pid 18884 (its output from the moment the launch resolved): exited with code 1
+[stdout] [main] splash step 2, flags (+221 ms)
+[stdout] [main] splash shown (+248 ms)
+[stderr] TypeError: Cannot read properties of undefined (reading 'markResourceTiming')
+[stderr]     at lib/web/fetch/index.js (node:internal/deps/undici/undici:10393:42)
+[stderr] [90m    at __require (node:internal/deps/undici/undici:6:50)[39m
+[stderr] [90m    at node:internal/deps/undici/undici:13498:17[39m
+[stderr] [90m    at BuiltinModule.compileForInternalLoader (node:internal/bootstrap/realm:398:7)[39m
+[stderr] [90m    at requireBuiltin (node:internal/bootstrap/realm:429:14)[39m
+[stderr] [90m    at get Headers (node:internal/util:628:15)[39m
+[stderr] [90m    at AsyncFunction.<anonymous> (node:electron/js2c/browser_init:2:52832)[39m
+[stdout] [main] splash painted (+273 ms)
+[stderr] [renderer] did-fail-load app://localhost/: -9 ERR_UNEXPECTED
+[stderr] (node:18884) electron: Failed to load URL: app://localhost/ with error: ERR_UNEXPECTED
+[stderr] (Use `ani-gui.bin --trace-warnings ...` to show where the warning was created)
+[stderr] [main] startup failed: Error: ERR_UNEXPECTED (-9) loading 'app://localhost/'
+[stderr] [90m    at rejectAndCleanup (node:electron/js2c/browser_init:2:80969)[39m
+[stderr] [90m    at WebContents.finishListener (node:electron/js2c/browser_init:2:81131)[39m
+[stderr] [90m    at WebContents.emit (node:events:518:28)[39m {
+[stderr]   errno: [33m-9[39m,
+[stderr]   code: [32m'ERR_UNEXPECTED'[39m,
+[stderr]   url: [32m'app://localhost/'[39m
+[stderr] }
+[stdout] [main] splash put away: the boot failed (+311 ms)
+[stdout] [main] app's window went before its first page rendered
+[stdout] [backend] [2m2026-12-07T01:54:31.983199Z[0m [32m INFO[0m [2mani_gui_backend[0m[2m:[0m stopping [3mreason[0m[2m=[0mTerminated
+[stdout] [backend] exited (code=0, signal=null)
+[stderr] Waiting for the debugger to disconnect...

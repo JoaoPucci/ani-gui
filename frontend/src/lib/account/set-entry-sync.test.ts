@@ -18,28 +18,31 @@ function written(progress: number): ListEntry {
 	};
 }
 
-const { getEntry, setEntry, removeEntry, invalidateWatchLater, byProvider } = vi.hoisted(() => ({
-	// Default getEntry → an existing entry, so the remove path (which only
-	// counts trackers that had the row) and the set path both have a row to
-	// act on. Individual tests override the resolved value as needed.
-	getEntry: vi.fn<typeof EntryApi.getEntry>(async () => ({
-		status: 'watching',
-		progress: 3
-	})),
-	setEntry: vi.fn<typeof EntryApi.setEntry>(async () => written(3)),
-	removeEntry: vi.fn<typeof EntryApi.removeEntry>(async () => undefined),
-	invalidateWatchLater: vi.fn(),
-	byProvider: {} as Record<
-		string,
-		{ kind: string; account?: { access_token: string; user_id?: string } }
-	>
-}));
+const { getEntry, setEntry, removeEntry, invalidateWatchLater, byProvider, trackerCallFailed } =
+	vi.hoisted(() => ({
+		trackerCallFailed: vi.fn(async () => {}),
+		// Default getEntry → an existing entry, so the remove path (which only
+		// counts trackers that had the row) and the set path both have a row to
+		// act on. Individual tests override the resolved value as needed.
+		getEntry: vi.fn<typeof EntryApi.getEntry>(async () => ({
+			status: 'watching',
+			progress: 3
+		})),
+		setEntry: vi.fn<typeof EntryApi.setEntry>(async () => written(3)),
+		removeEntry: vi.fn<typeof EntryApi.removeEntry>(async () => undefined),
+		invalidateWatchLater: vi.fn(),
+		byProvider: {} as Record<
+			string,
+			{ kind: string; account?: { access_token: string; user_id?: string } }
+		>
+	}));
 vi.mock('./entry-api', () => ({ getEntry, setEntry, removeEntry }));
 vi.mock('./api', () => ({
 	refreshTokens: vi.fn<typeof AccountApi.refreshTokens>(),
 	persistAccount: vi.fn<typeof AccountApi.persistAccount>(async () => ({ ok: true }))
 }));
 vi.mock('./watch-later-refresh', () => ({ invalidateWatchLater }));
+vi.mock('./tracker-failure', () => ({ trackerCallFailed }));
 vi.mock('./store.svelte', () => ({
 	accountStore: {
 		get connected() {
@@ -90,6 +93,7 @@ async function noticesDuring<T>(run: () => Promise<T>): Promise<{ out: T; pushed
 }
 
 beforeEach(() => {
+	trackerCallFailed.mockClear();
 	getEntry.mockClear();
 	getEntry.mockResolvedValue({ status: 'watching', progress: 3 });
 	setEntry.mockReset();
@@ -127,9 +131,25 @@ describe('syncSetEntry', () => {
 		).toEqual({ written: 0, failed: 0 });
 		expect(setEntry).not.toHaveBeenCalled();
 	});
+
+	it('says a save a tracker did not take, with the bearer it was sent with', async () => {
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		const error = new Error('offline');
+		setEntry.mockRejectedValue(error);
+		await syncSetEntry('kitsu-12', { status: 'watching', statusChanged: false, progress: 4 });
+		expect(trackerCallFailed).toHaveBeenCalledWith('anilist', 'list save', error, 'tok-a');
+	});
 });
 
 describe('syncRemoveEntry', () => {
+	it('says a removal a tracker did not take, with the bearer it was sent with', async () => {
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		const error = new Error('offline');
+		removeEntry.mockRejectedValue(error);
+		await syncRemoveEntry('kitsu-12');
+		expect(trackerCallFailed).toHaveBeenCalledWith('anilist', 'list removal', error, 'tok-a');
+	});
+
 	it('removes from every connected tracker and invalidates Watch Later', async () => {
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
 		const out = await syncRemoveEntry('kitsu-12');

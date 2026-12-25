@@ -20,6 +20,7 @@
 // the next visit to Home draws the card in its final look at once.
 
 import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 
 /**
  * How long a matched card waits for its episode details before it
@@ -74,6 +75,10 @@ export interface CardText {
 	title: string | null;
 	/** The "Episode N" line shown when there is no title; null when none. */
 	episodeLabel: number | null;
+	/** The episodes the video the card plays holds, when it holds more
+	 *  than one ("1–2"): named on the artwork and in the line, in place
+	 *  of the first episode's number and title. */
+	range: string | null;
 }
 
 export interface LookInputs {
@@ -90,6 +95,10 @@ export interface LookInputs {
 	capReached: boolean;
 	/** The card's text from live data; null while the row is unmatched. */
 	text: CardText | null;
+	/** The id of the show the row is matched to, whether or not `match`
+	 *  draws it yet (a show still airing waits for its schedule): null
+	 *  matched to nothing; absent while not known. */
+	known?: string | null;
 }
 
 /** Turns a remote image URL into the one the card loads, or null. */
@@ -126,14 +135,22 @@ export function cardText(
 	episode: KitsuEpisode | null | undefined,
 	singleVideo: boolean,
 	episodeNumber: number,
-	show: string
+	show: string,
+	/** The last episode the video the card plays holds, when its file
+	 *  holds the ones after `episodeNumber` too. */
+	last: number | null = null
 ): CardText {
+	const range = singleVideo ? null : unitRange(playingUnit(episodeNumber, last));
+	if (range !== null) {
+		return { show, tag: episodeNumber, title: null, episodeLabel: null, range };
+	}
 	const title = episode?.canonical_title ?? null;
 	return {
 		show,
 		tag: singleVideo ? null : episodeNumber,
 		title,
-		episodeLabel: title === null && !singleVideo ? episodeNumber : null
+		episodeLabel: title === null && !singleVideo ? episodeNumber : null,
+		range: null
 	};
 }
 

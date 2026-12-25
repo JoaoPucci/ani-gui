@@ -117,6 +117,13 @@ pub mod keys {
     /// The show was found and the episode was not, or has no stream
     /// in the requested mode.
     pub const PLAY_EPISODE_UNAVAILABLE: &str = "error.play.episode_unavailable";
+    /// Nothing served the episode, and a source that might have could
+    /// not be asked, did not answer, or answered nothing that settles
+    /// it (`AniError::NotPlayableNow`).
+    pub const PLAY_NOT_PLAYABLE_NOW: &str = "error.play.not_playable_now";
+    /// Every file served for a dub of the episode held the original
+    /// audio, and no source served a dub (`AniError::NoDub`).
+    pub const PLAY_NO_DUB: &str = "error.play.no_dub";
     /// The show was found and its stream server did not serve the
     /// episode — did not answer, timed out, or served nothing the
     /// client could play (`AniError::StreamServerFailed`). The copy
@@ -124,6 +131,11 @@ pub mod keys {
     /// provider's own listing of the episode's servers, is reported
     /// under the same sentence, the stage in the log saying which.
     pub const PLAY_STREAM_SERVER_FAILED: &str = "error.play.stream_server_failed";
+
+    // --- error.settings.* ---
+    /// A settings save would switch off every video source this build
+    /// can use (`AniError::SourcesAllOff`).
+    pub const SETTINGS_SOURCES_ALL_OFF: &str = "error.settings.sources_all_off";
 
     // --- error.search.* ---
     /// The streaming source has no match for the title
@@ -160,6 +172,8 @@ mod tests {
             NETWORK_UNREACHABLE,
             NETWORK_UPSTREAM,
             PLAY_EPISODE_UNAVAILABLE,
+            PLAY_NOT_PLAYABLE_NOW,
+            PLAY_NO_DUB,
             PLAY_STREAM_SERVER_FAILED,
             REQUEST_INVALID_KITSU_ID,
             REQUEST_INVALID_SEARCH_OFFSET,
@@ -167,6 +181,7 @@ mod tests {
             SCRAPER_PARSE_FAILED,
             SCRAPER_TIMEOUT,
             SEARCH_NO_RESULTS,
+            SETTINGS_SOURCES_ALL_OFF,
             STREAM_INVALID_TOKEN,
         ];
         for k in all {

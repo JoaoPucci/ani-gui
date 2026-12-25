@@ -11,19 +11,26 @@
 
 import { recoveryResume } from '$lib/play/resume-after-recovery';
 import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play/resume-hold';
+import { resumeHeading } from '$lib/play/resume-heading.svelte';
 import { stallMachine } from '$lib/play/stall-machine';
+import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
+import { holdsOf, startIn, type ServedFile } from '$lib/play/file-place';
+import { placesAfterEnd } from '$lib/play/joined-end-place';
 import {
 	clearPosition,
 	isFinishedAt,
 	markStarted,
-	readPosition,
+	readKept,
 	savePosition,
 	type PositionStorage
 } from './watch-position';
 
 /** How far playback moves between two writes of its position. */
 const SAVE_EVERY_S = 5;
+
+/** A play whose session says nothing of the file it serves. */
+const NOTHING_SAID: ServedFile = { covers: null, split: null };
 
 /** Where the attaching stream is to start: an hls engine begins
  *  loading there. Null starts it where it starts on its own. */
@@ -33,6 +40,17 @@ export interface SourceStart {
 	 *  anything: the viewer took the episode to another player, and
 	 *  the hold must not start this one once its seek lands. */
 	endHold(): void;
+	/** Where the stream is on its way to: the point its resume seek
+	 *  goes to — the start, when a point is forgotten on a stream started
+	 *  at it — from the attach until that seek lands; null once it has,
+	 *  or with nowhere to seek ($lib/play/resume-heading.svelte). Before the
+	 *  seek is issued the element reads zero, or its start, wherever the
+	 *  hold stands: a handoff ends the hold with the seek still to come. */
+	heading(): number | null;
+	/** The point the stream resumes at, as the start veil says it: null
+	 *  once the length forgets it, where the stream plays from its start
+	 *  ($lib/play/resume-heading.svelte). */
+	resumesAt(): number | null;
 }
 
 export function armSourceScopedListeners(input: {
@@ -52,6 +70,12 @@ export function armSourceScopedListeners(input: {
 	 *  hls engine is; an element given a `src` opens at zero whatever
 	 *  the point. */
 	startedAtPoint?: boolean;
+	/** Told once when the episode is watched to its end: its last
+	 *  minutes reached, or the stream ended. */
+	onFinished?: () => void;
+	/** The file the play serves, as its session said
+	 *  (`$lib/play/file-place`). */
+	served?: ServedFile;
 }): SourceStart {
 	const { video, showId, episode, scope, positions, onResumeHold } = input;
 	const row = input.row ?? null;
@@ -59,8 +83,15 @@ export function armSourceScopedListeners(input: {
 	// moment ago, wherever it falls. A kept point was saved on an
 	// earlier visit, perhaps before the stream's length was known, so
 	// it is checked against the length once the metadata brings it.
-	const recovered = recoveryResume.consume(showId, episode);
-	const kept = recovered === null ? readPosition(showId, episode, positions) : null;
+	// A point kept in a file that held the next episode too is the place
+	// the viewer was at, opened in the file served now
+	// ($lib/play/file-place): none when that file does not hold it. A
+	// recovery's point is read the same way.
+	const served = input.served ?? NOTHING_SAID;
+	const recovered = recoveryResume.consume(showId, episode, served);
+	const keptPoint = recovered === null ? readKept(showId, episode, positions) : null;
+	const kept = keptPoint ? startIn(episode, keptPoint, served) : null;
+	const holds = holdsOf(episode, served);
 	// The episode is started from here: a play that never gets past
 	// opening still leaves Continue on it.
 	markStarted(showId, episode, positions, row);
@@ -93,10 +124,18 @@ export function armSourceScopedListeners(input: {
 	// the end no longer judges. Playing again keeps it once more.
 	let ended = false;
 	let savedAt = Number.NEGATIVE_INFINITY;
+	// Once the end was told, a file that holds a later episode recorded
+	// that one watched, and a place saved in it after is kept under it
+	// too ($lib/play/joined-end-place).
+	const afterEnd = placesAfterEnd(showId, episode, holds, positions, row);
+	const end = episodeEnd(afterEnd.endWith(input.onFinished));
 	const save = () => {
 		if (!opened || ended) return;
-		savedAt = video.currentTime;
-		savePosition(showId, episode, video.currentTime, video.duration, positions, row);
+		const at = video.currentTime;
+		savedAt = at;
+		savePosition(showId, episode, at, video.duration, positions, row, holds);
+		end.saved(at, video.duration);
+		afterEnd.saved(at, video.duration);
 	};
 	const onMetadata = () => {
 		if (recovered !== null) seekTo(recovered);
@@ -121,7 +160,13 @@ export function armSourceScopedListeners(input: {
 	const stopWaiting = () => {
 		video.removeEventListener('durationchange', onDuration);
 	};
-	const seekTo = (seconds: number) => hold.seekTo(seconds);
+	// Where the stream is on its way to, until its seek lands
+	// ($lib/play/resume-heading.svelte).
+	const heading = resumeHeading(video, startAt);
+	const seekTo = (seconds: number) => {
+		heading.seeking(seconds);
+		hold.seekTo(seconds);
+	};
 	const onDuration = () => {
 		if (Number.isFinite(video.duration)) resumeKept();
 	};
@@ -134,8 +179,12 @@ export function armSourceScopedListeners(input: {
 	// The reveal waits for that seek like any other. Any other stream
 	// is already at its start, and is revealed there at once.
 	const startFromTheTop = () => {
+		heading.forgotten();
 		if (input.startedAtPoint) seekTo(0);
-		else hold.release();
+		else {
+			heading.none();
+			hold.release();
+		}
 	};
 	// Seeks to the kept point unless the known length puts it in the
 	// last 90 seconds, where it is forgotten instead. Decided once.
@@ -157,6 +206,7 @@ export function armSourceScopedListeners(input: {
 	const onEnded = () => {
 		ended = true;
 		clearPosition(showId, episode, positions);
+		end.ended();
 	};
 	scope.add(() => {
 		save();
@@ -168,11 +218,17 @@ export function armSourceScopedListeners(input: {
 		video.removeEventListener('timeupdate', onTime);
 		video.removeEventListener('pause', save);
 		video.removeEventListener('ended', onEnded);
+		heading.stop();
 	});
 	video.addEventListener('playing', markProgress);
 	video.addEventListener('loadedmetadata', onMetadata, { once: true });
 	video.addEventListener('timeupdate', onTime);
 	video.addEventListener('pause', save);
 	video.addEventListener('ended', onEnded);
-	return { startAt, endHold: () => hold.end() };
+	return {
+		startAt,
+		endHold: () => hold.end(),
+		heading: heading.read,
+		resumesAt: heading.resumesAt
+	};
 }

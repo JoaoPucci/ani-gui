@@ -1,7 +1,7 @@
 import { epAirState } from '$lib/detail/episode-airing';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 import { airedTargets, beyondPlayable } from '$lib/detail/episode-caps';
-import { nextEpisode } from '$lib/play/episode-number';
+import type { Step } from '$lib/availability/steps';
 
 /**
  * Which episodes a page-mount warm should resolve.
@@ -49,29 +49,55 @@ interface WarmDerivationInput {
 	listed: boolean | null;
 }
 
+/** The episode the play page's narrow warm goes on to, from the step on
+ *  as the backend answered it (`around.next`): its episode when it is
+ *  open, or nothing. A shut step (an episode no source has, with the
+ *  video sources on) is where Next and auto-play stop, so no play goes
+ *  on to it; nor does one without an answer. */
+export function stepOnWarmed(next: Step | undefined): number | null {
+	return next?.open ? next.episode : null;
+}
+
+/** The episode the step on is shut at, as the backend answered it,
+ *  where Next and auto-play stop: past the count, or, with the video
+ *  sources on, an episode no source has; nothing when it is open or not
+ *  answered. */
+export function stepShut(next: Step | undefined): number | null {
+	return next && !next.open ? next.episode : null;
+}
+
 /** The play page's warm targets: candidates are the strip's visible
- *  tile numbers; the narrow target is current+1, whether or not its
- *  tile is on the visible strip page — warming it is what keeps
- *  auto-play seamless across the boundary. A single video warms
- *  nothing: the player takes no step from it ($lib/play/step-enabled),
- *  so no other episode is ever reached from its page. */
+ *  tile numbers; the narrow target is the episode auto-play goes on
+ *  to, whether or not its tile is on the visible strip page — warming
+ *  it is what keeps auto-play seamless across the boundary. A single
+ *  video warms nothing: the player takes no step from it
+ *  ($lib/play/step-enabled), so no other episode is ever reached from
+ *  its page. */
 export function playPageWarmTargets(
 	input: WarmDerivationInput & {
 		visible: readonly (number | null)[];
-		currentEpisode: number;
+		/** The episode auto-play goes on to, as the backend answered the
+		 *  step on from the episode playing; null without an answer. */
+		next: number | null;
 		/** The player treats the entry as a single video (`isSingleVideo`). */
 		singleVideo: boolean;
+		/** The episode the step on is shut at ({@link stepShut}), if any. */
+		shut?: number | null;
 	}
 ): number[] {
 	if (input.listed !== true || input.singleVideo) return [];
+	// The episode Next is shut at is not warmed either way: no play goes
+	// on to it, and no source has it.
 	const warmable = (n: number) =>
-		!epAirState(n, input.airing).unaired && !beyondPlayable(n, input.playableCount);
+		n !== input.shut &&
+		!epAirState(n, input.airing).unaired &&
+		!beyondPlayable(n, input.playableCount);
 	const candidates = input.visible.filter((n): n is number => n !== null && warmable(n));
-	const next = nextEpisode(input.currentEpisode);
+	const next = input.next;
 	return planWarm({
 		cacheResolutions: input.cacheResolutions,
 		candidates,
-		next: warmable(next) ? next : null
+		next: next !== null && warmable(next) ? next : null
 	});
 }
 

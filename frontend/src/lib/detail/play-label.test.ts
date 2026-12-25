@@ -12,7 +12,11 @@
  * Svelte derived value maps to one of five i18n message keys.
  */
 import { describe, it, expect } from 'vitest';
-import { isSingleVideo, computePlayLabel } from './play-label';
+import fc from 'fast-check';
+import { isSingleVideo, computePlayLabel, labelEpisode, type PlayLabelState } from './play-label';
+
+/** What the button reads with no label: a plain Play. */
+const PLAIN: PlayLabelState = { kind: 'play' };
 
 describe('isSingleVideo', () => {
 	it('returns true for movies regardless of episode_count or status', () => {
@@ -211,5 +215,220 @@ describe('computePlayLabel — a range-shaped row', () => {
 		expect(
 			computePlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '1-12' }, defaultEpisode: 1 })
 		).toEqual({ kind: 'replay', episode: 1 });
+	});
+});
+
+describe('computePlayLabel — before the backend answers where Play goes', () => {
+	// The episode is the backend's answer (`POST /api/availability/steps`):
+	// until it is in, only the labels that name no episode are known.
+	it('names no label for a multi-episode show with history', () => {
+		expect(
+			computePlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '5' }, defaultEpisode: null })
+		).toBeNull();
+	});
+
+	it('still knows the labels that name no episode', () => {
+		const at = (
+			isSingleVideo: boolean,
+			resumeEntry: { ep_no: string } | null,
+			leftPartWay = false
+		) => computePlayLabel({ isSingleVideo, resumeEntry, defaultEpisode: null, leftPartWay });
+		expect(at(false, null)).toEqual({ kind: 'episode_one' });
+		expect(at(true, null)).toEqual({ kind: 'watch' });
+		expect(at(true, { ep_no: '1' })).toEqual({ kind: 'watch_again' });
+		expect(at(true, { ep_no: '1' }, true)).toEqual({ kind: 'continue' });
+	});
+});
+
+describe('labelEpisode', () => {
+	it('is the episode a resume or a replay names', () => {
+		expect(labelEpisode({ kind: 'resume', episode: 11 })).toBe(11);
+		expect(labelEpisode({ kind: 'replay', episode: 4 })).toBe(4);
+	});
+
+	it('is the first for the labels that name none', () => {
+		for (const kind of ['watch', 'watch_again', 'episode_one', 'continue'] as const) {
+			expect(labelEpisode({ kind }), kind).toBe(1);
+		}
+	});
+
+	it('is none while where Play goes is not known', () => {
+		expect(labelEpisode({ kind: 'play' })).toBeNull();
+		expect(labelEpisode({ kind: 'unchecked' })).toBeNull();
+	});
+
+	it('names what the computed label names, whatever the history', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.option(fc.integer({ min: 1, max: 500 }), { nil: undefined }),
+				fc.integer({ min: 1, max: 500 }),
+				fc.boolean(),
+				(single, last, next, partWay) => {
+					const state = computePlayLabel({
+						isSingleVideo: single,
+						resumeEntry: last === undefined ? null : { ep_no: String(last) },
+						defaultEpisode: next,
+						leftPartWay: partWay
+					});
+					expect(state).not.toBeNull();
+					const named = labelEpisode(state!);
+					if (single || last === undefined) expect(named).toBe(1);
+					else expect(named).toBe(next);
+				}
+			)
+		);
+	});
+});
+
+describe('computePlayLabel — a video that holds several episodes', () => {
+	// The page's tiles keep 1 and 2 as one video: Play names it as one,
+	// as the tile does.
+	const unitLast = (episode: number) => (episode === 1 ? 2 : null);
+
+	it('names the range where the episode Play opens starts the video', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '2' },
+				defaultEpisode: 1,
+				leftPartWay: true,
+				unitLast
+			})
+		).toEqual({ kind: 'resume', episode: 1, range: '1–2' });
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '1' },
+				defaultEpisode: 1,
+				unitLast
+			})
+		).toEqual({ kind: 'replay', episode: 1, range: '1–2' });
+	});
+
+	it('names the episode alone where the video holds it alone, or nothing is read', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '2' },
+				defaultEpisode: 3,
+				unitLast
+			})
+		).toEqual({ kind: 'resume', episode: 3 });
+		expect(
+			computePlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '2' }, defaultEpisode: 1 })
+		).toEqual({ kind: 'resume', episode: 1 });
+	});
+
+	it('names a range exactly when the video goes past its episode', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 50 }), fc.integer({ min: 0, max: 3 }), (ep, more) => {
+				const state = computePlayLabel({
+					isSingleVideo: false,
+					resumeEntry: { ep_no: String(ep + 10) },
+					defaultEpisode: ep,
+					unitLast: (e) => (e === ep && more > 0 ? ep + more : null)
+				});
+				const range = state && 'range' in state ? state.range : undefined;
+				expect(range).toBe(more > 0 ? `${ep}–${ep + more}` : undefined);
+			})
+		);
+	});
+});
+
+describe('computePlayLabel — when the backend could not be asked', () => {
+	it('says it could not check, for a multi-episode show with history', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '5' },
+				defaultEpisode: null,
+				unanswered: true
+			})
+		).toEqual({ kind: 'unchecked' });
+	});
+
+	it('names what is known without asking, and what an answer landed since says', () => {
+		const at = (
+			isSingleVideo: boolean,
+			resumeEntry: { ep_no: string } | null,
+			defaultEpisode: number | null
+		) => computePlayLabel({ isSingleVideo, resumeEntry, defaultEpisode, unanswered: true });
+		expect(at(false, null, null)).toEqual({ kind: 'episode_one' });
+		expect(at(true, null, null)).toEqual({ kind: 'watch' });
+		expect(at(true, { ep_no: '1' }, null)).toEqual({ kind: 'watch_again' });
+		expect(at(false, { ep_no: '5' }, 6)).toEqual({ kind: 'resume', episode: 6 });
+	});
+});
+
+describe('computePlayLabel — while where Play goes is not known', () => {
+	it('reads nothing for a multi-episode show whose history row is still being read', () => {
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: null,
+				defaultEpisode: null,
+				historyUnread: true
+			})
+		).toBeNull();
+		// Read, and none: a show never started.
+		expect(
+			computePlayLabel({
+				isSingleVideo: false,
+				resumeEntry: null,
+				defaultEpisode: null,
+				historyUnread: false
+			})
+		).toEqual({ kind: 'episode_one' });
+	});
+
+	it('never names episode 1 before the history row is read, nor after for a show with history', () => {
+		// The row may land at any point of the sequence, and every
+		// question may fail or be out.
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 500 }),
+				fc.array(fc.boolean(), { maxLength: 6 }),
+				fc.nat({ max: 6 }),
+				(last, failures, readAt) => {
+					failures.forEach((unanswered, i) => {
+						const read = i >= readAt;
+						// No label: the button reads a plain Play.
+						const state =
+							computePlayLabel({
+								isSingleVideo: false,
+								resumeEntry: read ? { ep_no: String(last) } : null,
+								historyUnread: !read,
+								defaultEpisode: null,
+								unanswered
+							}) ?? PLAIN;
+						expect(['play', 'unchecked']).toContain(state.kind);
+						expect(labelEpisode(state)).toBeNull();
+					});
+				}
+			)
+		);
+	});
+
+	it('never names episode 1 for a show with history before its answer, whatever was asked', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 500 }),
+				fc.array(fc.boolean(), { maxLength: 6 }),
+				(last, failures) => {
+					for (const unanswered of failures) {
+						const state =
+							computePlayLabel({
+								isSingleVideo: false,
+								resumeEntry: { ep_no: String(last) },
+								defaultEpisode: null,
+								unanswered
+							}) ?? PLAIN;
+						expect(['play', 'unchecked']).toContain(state.kind);
+						expect(labelEpisode(state)).toBeNull();
+					}
+				}
+			)
+		);
 	});
 });

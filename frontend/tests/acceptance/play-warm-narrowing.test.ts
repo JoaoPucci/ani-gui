@@ -43,6 +43,10 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
+import { fakeSteps } from '../../src/test/steps-fake';
+import { m } from '../../src/lib/paraglide/messages';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 const KITSU_ID = '42';
 const TITLE = 'Ongoing Show';
 
@@ -82,7 +86,12 @@ beforeEach(() => {
 	document.body.appendChild(target);
 });
 
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
 afterEach(() => {
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
 	if (app) unmount(app);
 	app = null;
 	delete g.EventSource;
@@ -166,6 +175,41 @@ describe('play route — background warm width follows the caching setting', () 
 		expect(FakeEventSource.instances.length).toBe(1);
 		expect(FakeEventSource.instances[0].url).toContain('episode=2');
 		expect(FakeEventSource.instances[0].url).toContain('prefetch=1');
+	});
+
+	it('warms nothing narrow when Next is stopped at an episode nobody has', async () => {
+		// With the video sources on, the backend shuts the step on at an
+		// episode no source has: Next and auto-play stop there, so no play
+		// goes on to it, and warming it walks the sources for nothing.
+		// A backend launched afresh, with the switch on: no steps answer
+		// an earlier case kept is taken again.
+		factsSeen('narrow-hole-before');
+		factsSeen('narrow-hole');
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		useShowHandlers(appConfig());
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				return HttpResponse.json<{ steps: Steps[] }>({
+					steps: fakeSteps(body.asks).map((x) =>
+						x.around
+							? { ...x, around: { ...x.around, next: { ...x.around.next, open: false } } }
+							: x
+					)
+				});
+			})
+		);
+		await mountWithSession();
+
+		const next = () =>
+			target.querySelector<HTMLButtonElement>(
+				`button.ep-btn[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+			);
+		await until(() => next()?.disabled === true, 'Next to shut');
+		await new Promise((r) => setTimeout(r, 250));
+		expect(FakeEventSource.instances.map((i) => i.url)).toEqual([]);
 	});
 
 	it('keeps the wide strip fan-out when the user opted into caching', async () => {

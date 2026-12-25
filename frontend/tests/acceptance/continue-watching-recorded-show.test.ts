@@ -31,7 +31,7 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { KitsuAnimeRef } from '../../src/lib/api';
 const ROW = {
 	ep_no: '1',
-	id: 'hianime:there-is-also-a-hole-in-the-student-organization-10497',
+	id: 'listing:there-is-also-a-hole-in-the-student-organization-10497',
 	title: 'There Is Also a Hole in the Student Organization!',
 	kitsu_id: '49877'
 };

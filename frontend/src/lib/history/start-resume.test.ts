@@ -3,9 +3,15 @@ import { makeStartResume, type ResumePlayArgs, type StartResumeDeps } from './st
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { askFakeSteps } from '../../test/steps-fake';
 function makeEntry(id: string, ep: string, title: string): HistoryEntry {
 	return { id, ep_no: ep, title };
 }
+
+/** How the tracker write's notice names makeMatch('k1'): its title, a
+ *  series. */
+const TITLE_K1 = { title: 'Title k1', single: false };
 
 function makeMatch(id: string, episodeCount: number | null): KitsuAnimeRef {
 	return kitsuRefAnswer({
@@ -74,6 +80,9 @@ function makeHarness(overrides: Partial<StartResumeDeps> = {}): Harness {
 				log.push('nav-session');
 			}),
 		landed: vi.fn<NonNullable<StartResumeDeps['landed']>>().mockReturnValue(true),
+		// Where Continue goes is the backend's (offer/steps.rs),
+		// answered by its fake.
+		steps: askFakeSteps,
 		...overrides
 	};
 	return { deps, log, busyLog, counts, failures };
@@ -137,7 +146,7 @@ describe('makeStartResume (click orchestration)', () => {
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
 		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
 	it('writes nothing to the trackers for an episode the session could not verify', async () => {
@@ -293,6 +302,7 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			6,
 			true,
 			'h1',
+			false,
 			'sub'
 		);
 	});
@@ -335,7 +345,7 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		expect(h.deps.markWatched).toHaveBeenCalledWith(
 			expect.objectContaining({ guess: false, episode: 6 })
 		);
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
 	it('records the guess but writes no tracker for an episode the session could not verify', async () => {
@@ -369,6 +379,7 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			6,
 			true,
 			'h-card',
+			false,
 			'sub'
 		);
 		// The cap is the shown row's, as its progress is.
@@ -386,15 +397,336 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		);
 		// Only a guess names its card's row on the play.
 		expect(vi.mocked(h.deps.resolvePlay).mock.calls[0][0].row).toBeUndefined();
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 		expect(h.deps.navigateToSession).toHaveBeenCalledWith(
 			'k1',
 			{ session_id: 's1' },
 			6,
 			false,
 			'h1',
+			false,
 			'sub'
 		);
+	});
+});
+
+describe("makeStartResume — the episode is the backend's", () => {
+	/** A steps route answering `episode` for Continue, whatever it is asked. */
+	function answering(episode: number) {
+		return vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({ resume: { episode }, download: { from: 1, to: 10 } }))
+		);
+	}
+
+	it('plays the episode the backend answers for the row as it reads now', async () => {
+		const steps = answering(9);
+		const h = makeHarness({ getPlayableCount: () => 12, steps });
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: 5, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 9 }),
+			expect.any(Function)
+		);
+	});
+
+	it('asks with the cap the card draws with, past a gap and through the episodes held back', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 4,
+			stepsCap: (kitsuId, cap) => (kitsuId === 'k1' && cap === 4 ? 12 : cap),
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '6', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: 6, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
+		// The count settled is still the one recorded.
+		expect(h.counts).toEqual([['h1', 4]]);
+	});
+
+	it('plays in the audio the click asked for, as the subtitles for an episode with no dub', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			getSettings: async () => ({ mode: 'dub' as const }),
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
+		expect(steps).toHaveBeenCalledWith([expect.objectContaining({ mode: 'sub' })]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: 'sub', episode: 6 }),
+			expect.any(Function)
+		);
+		// The player is told the episode plays with subtitles in place of
+		// the show's audio.
+		expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(true);
+	});
+
+	it("tells the player the show's audio the click played in, the subtitles taken for an episode with no dub aside", async () => {
+		// The player keeps that audio for the session, whatever its own
+		// read of the Settings says, or when it fails.
+		for (const [settings, own, subbed, expected] of [
+			['dub', undefined, undefined, 'dub'],
+			['sub', undefined, undefined, 'sub'],
+			['sub', 'dub', undefined, 'dub'],
+			['dub', undefined, 'sub', 'dub'],
+			['dub', 'sub', 'sub', 'sub']
+		] as const) {
+			const h = makeHarness({
+				getPlayableCount: () => 12,
+				getSettings: async () => ({ mode: settings }),
+				modeFor: (_id, fallback) => own ?? fallback
+			});
+			const start = makeStartResume(h.deps);
+			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, subbed);
+			const call = vi.mocked(h.deps.navigateToSession).mock.calls[0];
+			expect(call?.[5]).toBe(subbed === 'sub');
+			expect(call?.[6]).toBe(expected);
+		}
+	});
+
+	it("names no show audio when the settings could not be read, but the show's own", async () => {
+		// The Sub a click plays then is nobody's choice: the player reads
+		// the settings for itself.
+		for (const [own, expected] of [
+			[undefined, undefined],
+			['dub', 'dub'],
+			['sub', 'sub']
+		] as const) {
+			const h = makeHarness({
+				getPlayableCount: () => 12,
+				getSettings: async () => ({ mode: 'sub' as const, read: false }),
+				modeFor: (_id, fallback) => own ?? fallback
+			});
+			const start = makeStartResume(h.deps);
+			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+			expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+				expect.objectContaining({ mode: own ?? 'sub' }),
+				expect.any(Function)
+			);
+			expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[6]).toBe(expected);
+		}
+	});
+
+	it("keeps nothing for the card from a click asked in another audio than the card's", async () => {
+		// The subtitles taken for an episode with no dub: what they answer
+		// says nothing of the dub the card asks in.
+		const h = makeHarness({
+			getSettings: async () => ({ mode: 'dub' as const })
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(
+			expect.anything(),
+			'sub',
+			false,
+			expect.any(AbortSignal)
+		);
+		expect(h.counts).toEqual([]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: 'sub' }),
+			expect.any(Function)
+		);
+
+		// The subtitles asked for a show whose audio is the subtitles are
+		// its own: kept as any click's.
+		const own = makeHarness();
+		await makeStartResume(own.deps)(
+			makeEntry('h1', '5', 'Show'),
+			makeMatch('k1', 24),
+			24,
+			false,
+			null,
+			'sub'
+		);
+		expect(own.deps.fetchInteractiveCount).toHaveBeenCalledWith(
+			expect.anything(),
+			'sub',
+			true,
+			expect.any(AbortSignal)
+		);
+		expect(own.counts).toEqual([['h1', 12]]);
+	});
+
+	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			fetchInteractiveCount: async () => ({ count: null, approximate: false }),
+			leftPartWay: (_k, ep) => ep === 5,
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 24, last_watched: 5, left_part_way: true, kitsu_id: 'k1', mode: 'sub' }
+		]);
+	});
+
+	it("names the show's copy, as its play names it", async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			steps,
+			versionOf: (id) => (id === 'k1' ? 'uncensored' : undefined)
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{
+				cap: 12,
+				last_watched: 5,
+				left_part_way: false,
+				kitsu_id: 'k1',
+				mode: 'sub',
+				version: 'uncensored'
+			}
+		]);
+	});
+
+	it('asks about a row with no episode as one with no history', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({ getPlayableCount: () => 12, steps });
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', 'abc', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: null, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 1 }),
+			expect.any(Function)
+		);
+	});
+
+	it('opens a place kept inside a file of two episodes where the later one begins', async () => {
+		// Gintama's first file holds episodes 1 and 2; the row says 2,
+		// left part-way.
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({
+					resume: { episode: 1 },
+					resume_at: 1440,
+					download: { from: 1, to: 10 }
+				}))
+		);
+		const openInside = vi.fn();
+		const order: string[] = [];
+		openInside.mockImplementation(() => order.push('opened'));
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			leftPartWay: (_k, ep) => ep === 2,
+			steps,
+			openInside,
+			markStarted: () => void order.push('started')
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '2', 'Gintama'), makeMatch('k1', 12), 12, false);
+		expect(openInside).toHaveBeenCalledWith('k1', 2, {
+			resume: { episode: 1 },
+			resume_at: 1440,
+			download: { from: 1, to: 10 }
+		});
+		expect(order).toEqual(['opened', 'started']);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 1 }),
+			expect.any(Function)
+		);
+	});
+
+	it("asks the file's play with the later episode whose place it opens", async () => {
+		// The place is in 2, inside the file of 1 Continue expects: the
+		// backend plays 2 instead when the file served holds 1 alone.
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({
+					resume: { episode: 1 },
+					resume_at: 1440,
+					download: { from: 1, to: 10 }
+				}))
+		);
+		const placed = makeHarness({
+			getPlayableCount: () => 12,
+			leftPartWay: (_k, ep) => ep === 2,
+			steps,
+			openInside: () => 2
+		});
+		await makeStartResume(placed.deps)(
+			makeEntry('h1', '2', 'Gintama'),
+			makeMatch('k1', 12),
+			12,
+			false
+		);
+		expect(placed.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 1, place: 2 }),
+			expect.any(Function)
+		);
+		for (const opened of [null, 1, true]) {
+			const plain = makeHarness({
+				getPlayableCount: () => 12,
+				leftPartWay: (_k, ep) => ep === 2,
+				steps,
+				openInside: () => opened
+			});
+			await makeStartResume(plain.deps)(
+				makeEntry('h1', '2', 'Gintama'),
+				makeMatch('k1', 12),
+				12,
+				false
+			);
+			expect(vi.mocked(plain.deps.resolvePlay).mock.calls[0][0]).not.toHaveProperty('place');
+		}
+	});
+
+	it('plays nothing, and frees the card, when the backend cannot be asked', async () => {
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			steps: async () => {
+				throw new Error('sidecar gone');
+			}
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(h.deps.resolvePlay).not.toHaveBeenCalled();
+		expect(h.busyLog.at(-1)).toBeNull();
+	});
+
+	it('says it could not check once the card is free again, when the backend cannot be asked', async () => {
+		const said: (string | null | undefined)[] = [];
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			steps: async () => {
+				throw new Error('sidecar gone');
+			}
+		});
+		h.deps.onUnanswered = () => said.push(h.busyLog.at(-1));
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		// Said once, with the card already free to be clicked again.
+		expect(said).toEqual([null]);
+		expect(h.deps.resolvePlay).not.toHaveBeenCalled();
+	});
+
+	it('says nothing when the viewer moved on while the backend was asked', async () => {
+		const onUnanswered = vi.fn();
+		let here = true;
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			claimNavigation: () => () => here,
+			onUnanswered,
+			steps: async () => {
+				here = false;
+				throw new Error('sidecar gone');
+			}
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(onUnanswered).not.toHaveBeenCalled();
+		expect(h.busyLog.at(-1)).toBeNull();
 	});
 });
 
@@ -416,6 +748,7 @@ describe('makeStartResume — an episode left part-way', () => {
 			5,
 			false,
 			'h1',
+			false,
 			'sub'
 		);
 	});
@@ -475,6 +808,7 @@ describe('makeStartResume — the episode is marked started before its watch is 
 			6,
 			true,
 			'h1',
+			false,
 			'sub'
 		);
 	});
@@ -611,9 +945,10 @@ describe('makeStartResume (the row as it reads now)', () => {
 			12.5,
 			false,
 			'h1',
+			false,
 			'sub'
 		);
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false, TITLE_K1);
 	});
 });
 
@@ -993,7 +1328,12 @@ describe('makeStartResume (moved on while a failure is worded)', () => {
 			expect.objectContaining({ mode: 'dub' }),
 			expect.any(Function)
 		);
-		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'dub');
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(
+			expect.anything(),
+			'dub',
+			true,
+			expect.any(AbortSignal)
+		);
 
 		const other = makeHarness({
 			modeFor: (kitsuId, fallback) => (kitsuId === 'k1' ? 'dub' : fallback)
@@ -1203,7 +1543,7 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 		land();
 		await started;
 		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
-		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true);
+		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
 	it('records nothing when the navigation to the player fails, and lets the card go', async () => {
@@ -1257,47 +1597,121 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 	});
 });
 
-describe("makeStartResume — the show's audio the player is told", () => {
-	it("tells the player the show's audio the click played in: its own, else the Settings default", async () => {
-		// The player keeps that audio for the session, whatever its own
-		// read of the Settings says, or when it fails.
-		for (const [settings, own, expected] of [
-			['dub', undefined, 'dub'],
-			['sub', undefined, 'sub'],
-			['sub', 'dub', 'dub'],
-			['dub', 'sub', 'sub']
-		] as const) {
-			const h = makeHarness({
-				getPlayableCount: () => 12,
-				getSettings: async () => ({ mode: settings }),
-				modeFor: (_id, fallback) => own ?? fallback
-			});
-			const start = makeStartResume(h.deps);
-			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
-			expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(expected);
+describe('makeStartResume — a callback that throws', () => {
+	// Home starts a Continue click with nothing to catch for it (the card's
+	// click, a held card's play, the no-dub fallback): a throw must not
+	// escape, nor leave the card busy, which would block every Continue
+	// card until Home is left. A run that set the busy look ends it, tells
+	// the viewer the click failed while they are still there, and the
+	// throw is logged once ($lib/history/start-resume-settle).
+	const boom = () => {
+		throw new Error('the page could not take it');
+	};
+	async function run(
+		overrides: Partial<StartResumeDeps>
+	): Promise<{ h: Harness; failed: number; logged: unknown[][] }> {
+		let failed = 0;
+		const h = makeHarness({ failed: () => (failed += 1), ...overrides });
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await expect(
+				makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false)
+			).resolves.toBeUndefined();
+			return { h, failed, logged: logged.mock.calls };
+		} finally {
+			logged.mockRestore();
+		}
+	}
+
+	it('frees the card and says so when a callback asked before the play throws', async () => {
+		for (const overrides of [
+			{ stepsCap: boom },
+			{ versionOf: boom },
+			{ leftPartWay: boom },
+			{ modeFor: boom },
+			{ openInside: boom },
+			{ getSettings: async () => boom() }
+		] satisfies Partial<StartResumeDeps>[]) {
+			const { h, failed, logged } = await run(overrides);
+			expect(h.busyLog.at(-1)).toBeNull();
+			expect(failed).toBe(1);
+			expect(logged).toHaveLength(1);
+			expect(h.deps.resolvePlay).not.toHaveBeenCalled();
 		}
 	});
 
-	it("names no show audio when the settings could not be read, but the show's own", async () => {
-		// The Sub a click plays then is nobody's choice: the player reads
-		// the settings for itself.
-		for (const [own, expected] of [
-			[undefined, undefined],
-			['dub', 'dub'],
-			['sub', 'sub']
-		] as const) {
-			const h = makeHarness({
-				getPlayableCount: () => 12,
-				getSettings: async () => ({ mode: 'sub' as const, read: false }),
-				modeFor: (_id, fallback) => own ?? fallback
-			});
-			const start = makeStartResume(h.deps);
-			await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
-			expect(h.deps.resolvePlay).toHaveBeenCalledWith(
-				expect.objectContaining({ mode: own ?? 'sub' }),
-				expect.any(Function)
-			);
-			expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(expected);
-		}
+	it('says nothing to a viewer who moved on, and still frees the card', async () => {
+		let here = true;
+		const { h, failed, logged } = await run({
+			claimNavigation: () => () => here,
+			stepsCap: () => {
+				here = false;
+				return boom();
+			}
+		});
+		expect(h.busyLog.at(-1)).toBeNull();
+		expect(failed).toBe(0);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('touches no busy look it never set, and still says the click failed', async () => {
+		const { h, failed, logged } = await run({ isBusy: boom });
+		expect(h.busyLog).toEqual([]);
+		expect(failed).toBe(1);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('says the click failed, once, when wording a failed play throws', async () => {
+		const { h, failed, logged } = await run({
+			resolvePlay: async () => {
+				throw new Error('down');
+			},
+			onFailure: boom
+		});
+		expect(h.busyLog.at(-1)).toBeNull();
+		// The failure was never put on screen: the viewer is told something.
+		expect(failed).toBe(1);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('says nothing to a viewer who moved on while a failed play was worded', async () => {
+		let here = true;
+		const { failed, logged } = await run({
+			claimNavigation: () => () => here,
+			resolvePlay: async () => {
+				throw new Error('down');
+			},
+			onFailure: async () => {
+				here = false;
+				throw new Error('the page could not take it');
+			}
+		});
+		expect(failed).toBe(0);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('says the click failed when saying it could not be answered throws', async () => {
+		// Where Continue goes could not be asked: the click says so itself,
+		// once. A notice that throws was not seen, so the failure is shown.
+		const onUnanswered = vi.fn(boom);
+		const { h, failed, logged } = await run({
+			steps: async () => {
+				throw new Error('down');
+			},
+			onUnanswered
+		});
+		expect(h.busyLog.at(-1)).toBeNull();
+		expect(onUnanswered).toHaveBeenCalledTimes(1);
+		expect(failed).toBe(1);
+		expect(logged).toHaveLength(1);
+	});
+
+	it('logs every throw on one line when freeing the card throws too', async () => {
+		const { logged } = await run({
+			stepsCap: boom,
+			failed: boom
+		});
+		expect(logged).toHaveLength(1);
+		expect(logged[0]).toHaveLength(3);
 	});
 });

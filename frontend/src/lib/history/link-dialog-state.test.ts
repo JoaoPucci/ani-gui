@@ -14,6 +14,7 @@ import {
 	listStatus,
 	switchHint
 } from './link-dialog-state';
+import { episodeWarning } from './link-warning';
 import { m } from '$lib/paraglide/messages';
 import { subtypeLabel } from '$lib/search/subtype-label';
 
@@ -175,8 +176,61 @@ describe("the picker's words for a single-video work", () => {
 	});
 });
 
+describe("the picker's words for a video that holds several episodes", () => {
+	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
+	const movie = candidate({ subtype: 'movie', episode_count: 1 }).ref;
+
+	it('name the episodes the video playing holds, on the player', () => {
+		for (const current of [series, null]) {
+			expect(
+				listBody({ playing: true, episode: '2', savedTitle: 'X', current, range: '1–2' })
+			).toBe(m.play_link_dialog_body_range({ range: '1–2', title: 'X' }));
+		}
+		expect(episodeWarning({ playing: true, episode: '2', count: '1', range: '1–2' })).toBe(
+			m.play_link_warning_episodes({ range: '1–2', count: '1' })
+		);
+	});
+
+	it('name the episode of a video of one, and nothing more of a single-video work', () => {
+		expect(
+			listBody({ playing: true, episode: '2', savedTitle: 'X', current: series, range: null })
+		).toBe(m.play_link_dialog_body({ episode: '2', title: 'X' }));
+		expect(
+			listBody({ playing: true, episode: '1', savedTitle: 'X', current: movie, range: '1–2' })
+		).toBe(m.play_link_dialog_body_single({ title: 'X' }));
+		expect(episodeWarning({ playing: true, episode: '2', count: '1', range: null })).toBe(
+			m.play_link_warning_episode({ episode: '2', count: '1' })
+		);
+	});
+
+	it("name the video the card's episode starts off the player, as the player names the video playing", () => {
+		expect(
+			listBody({ playing: false, episode: '1', savedTitle: 'X', current: series, range: '1–2' })
+		).toBe(m.detail_link_dialog_body_range({ range: '1–2', title: 'X' }));
+		expect(episodeWarning({ playing: false, episode: '1', count: '1', range: '1–2' })).toBe(
+			m.detail_link_warning_episodes({ range: '1–2', count: '1' })
+		);
+		// A card's episode alone is named as before.
+		expect(
+			listBody({ playing: false, episode: '2', savedTitle: 'X', current: series, range: null })
+		).toBe(m.detail_link_dialog_body({ episode: '2', title: 'X' }));
+		expect(episodeWarning({ playing: false, episode: '2', count: '1', range: null })).toBe(
+			m.detail_link_warning_episode({ episode: '2', count: '1' })
+		);
+	});
+});
+
 describe("the switch step's line", () => {
 	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
+
+	it('names the video of several the switch opens, at the time in it', () => {
+		expect(switchHint({ episode: '2', time: '25:14', to: series, own: null, range: '1–2' })).toBe(
+			m.play_link_switch_hint_range({ range: '1–2', time: '25:14' })
+		);
+		expect(
+			switchHint({ episode: '2', time: '1:14', to: series, own: { episode: '2' }, range: '1–2' })
+		).toBe(m.play_link_switch_hint_own_range({ range: '1–2' }));
+	});
 
 	it('says the pick picks up where the viewer left it, on the episode the backend opens', () => {
 		expect(switchHint({ episode: '2', time: '1:14', to: series, own: { episode: '7' } })).toBe(
@@ -192,5 +246,26 @@ describe("the switch step's line", () => {
 
 	it('says nothing while where the pick stands is being read', () => {
 		expect(switchHint({ episode: '2', time: '1:14', to: series, own: 'pending' })).toBe('');
+	});
+});
+
+describe("the picker's words off the player with no episode to name", () => {
+	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
+
+	it('say where the history saved the row, without an episode', () => {
+		// The backend could not say where the card's Continue goes: the
+		// words name no episode rather than "at episode ." with none.
+		expect(listBody({ playing: false, episode: '', savedTitle: 'X', current: series })).toBe(
+			m.detail_link_dialog_body_no_episode({ title: 'X' })
+		);
+		expect(listBody({ playing: false, episode: '', savedTitle: 'X', current: null })).toBe(
+			m.detail_link_dialog_body_no_episode({ title: 'X' })
+		);
+	});
+
+	it('warn of a pick short of the history without naming an episode', () => {
+		expect(episodeWarning({ playing: false, episode: '', count: '13', range: null })).toBe(
+			m.detail_link_warning_episode_no_episode({ count: '13' })
+		);
 	});
 });

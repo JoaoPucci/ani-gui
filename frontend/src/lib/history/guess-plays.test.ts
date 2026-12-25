@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 
-const CARD = 'hianime:gintama-season-5-1385';
+const CARD = 'listing:gintama-season-5-1385';
 
 beforeEach(() => __resetGuessPlaysForTests());
 
@@ -15,7 +15,7 @@ describe('guess plays', () => {
 		notePlayed({ guess_row: CARD, guess_id: '12553' });
 		expect(guessPlayed(CARD, '12553')).toBe(true);
 		expect(guessPlayed(CARD, '818')).toBe(false);
-		expect(guessPlayed('hianime:other-1', '12553')).toBe(false);
+		expect(guessPlayed('listing:other-1', '12553')).toBe(false);
 	});
 
 	it('holds one that landed on the card’s own listing, which names the show as its page', () => {

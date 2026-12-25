@@ -18,7 +18,9 @@
 //!   joins that retry and its ticket.
 //! - **Behind the user.** Retries run one at a time, in a class of
 //!   their own ([`crate::meta::anilist_gate::Class::Retry`]): none takes
-//!   a turn while any other request waits for one, and only while the
+//!   a turn while any other request but a spare one waits for one — a
+//!   spare request leaves a retry that ranks to go its room, from then
+//!   until its run ends — and only while the
 //!   window holds fewer than
 //!   [`crate::meta::anilist_gate::Pace::retry_capacity`] requests — half
 //!   the background share — so they never touch the reserve held for
@@ -36,8 +38,9 @@
 //! - **Bounded.** At most [`registry::MAX_PENDING`] fills wait at once;
 //!   one held back past that gets no retry, as before this existed. Only
 //!   a read whose route collects tickets for its page ([`collect`]: a
-//!   show's detail and its episodes) is retried: any other is asked
-//!   again by its next caller, as before.
+//!   show's detail, its episodes, and its check in the video sources'
+//!   mode) is retried: any other is asked again by its next caller, as
+//!   before.
 //!
 //! The page that was served without the fill learns of the retry
 //! through a ticket: the routes attach the tickets a request was held
@@ -58,6 +61,8 @@ mod job;
 mod registry;
 #[path = "held_fill_ticket.rs"]
 mod ticket;
+#[path = "held_fill_work.rs"]
+pub(crate) mod work;
 use registry::{Registry, Standing};
 pub(crate) use ticket::release;
 use ticket::{turn, Ending, Watching};

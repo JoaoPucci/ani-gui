@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d7da368a33b537b6180227f60939d8643a4b60d176e4dc222e1db705f1181e33 # shrinks to asked = Asked { place: Place { last_watched: None, left_part_way: false, playing: None }, kitsu_count: None, ceiling: Unknown, other_audio: None }, views = [SourceView { standing: Unusable, facts: Carried(Holdings { reach: Some(6), absent: [1], extras: [], versions: [] }), pending: true }]

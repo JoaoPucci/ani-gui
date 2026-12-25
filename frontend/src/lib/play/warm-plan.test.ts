@@ -1,6 +1,12 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { detailWarmTargets, planWarm, playPageWarmTargets } from './warm-plan';
+import {
+	detailWarmTargets,
+	planWarm,
+	playPageWarmTargets,
+	stepOnWarmed,
+	stepShut
+} from './warm-plan';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 
 describe('planWarm', () => {
@@ -48,13 +54,27 @@ const aired = (n: number): AiringStatus => ({
 });
 
 describe('playPageWarmTargets', () => {
+	it('warms nothing narrow without an answer for the step on', () => {
+		expect(
+			playPageWarmTargets({
+				cacheResolutions: false,
+				visible: [1, 2, 3],
+				next: null,
+				airing: aired(12),
+				playableCount: 12,
+				listed: true,
+				singleVideo: false
+			})
+		).toEqual([]);
+	});
+
 	it('a show the probe found absent, or could not ask about, warms nothing', () => {
 		for (const listed of [false, null] as const) {
 			expect(
 				playPageWarmTargets({
 					cacheResolutions: true,
 					visible: [1, 2, 3, 4, 5],
-					currentEpisode: 2,
+					next: 3,
 					airing: aired(12),
 					playableCount: null,
 					listed,
@@ -65,7 +85,7 @@ describe('playPageWarmTargets', () => {
 				playPageWarmTargets({
 					cacheResolutions: false,
 					visible: [1, 2, 3, 4, 5],
-					currentEpisode: 2,
+					next: 3,
 					airing: aired(12),
 					playableCount: null,
 					listed,
@@ -82,7 +102,7 @@ describe('playPageWarmTargets', () => {
 				playPageWarmTargets({
 					cacheResolutions,
 					visible: [1, 2, 3],
-					currentEpisode: 1,
+					next: 2,
 					airing: aired(3),
 					playableCount: 3,
 					listed: true,
@@ -97,16 +117,16 @@ describe('playPageWarmTargets', () => {
 			fc.property(
 				fc.boolean(),
 				fc.array(fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }), { maxLength: 8 }),
-				fc.integer({ min: 1, max: 30 }),
+				fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),
 				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
 				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
 				fc.constantFrom(true, false, null),
-				(cacheResolutions, visible, currentEpisode, airedCount, playableCount, listed) => {
+				(cacheResolutions, visible, next, airedCount, playableCount, listed) => {
 					expect(
 						playPageWarmTargets({
 							cacheResolutions,
 							visible,
-							currentEpisode,
+							next,
 							airing: airedCount === null ? null : aired(airedCount),
 							playableCount,
 							listed,
@@ -123,7 +143,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3, 4, 5],
-				currentEpisode: 1,
+				next: 2,
 				airing: aired(12),
 				playableCount: 12,
 				listed: true,
@@ -139,7 +159,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3, 4, 5],
-				currentEpisode: 5,
+				next: 6,
 				airing: aired(12),
 				playableCount: 12,
 				listed: true,
@@ -153,7 +173,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3],
-				currentEpisode: 3,
+				next: 4,
 				airing: aired(3),
 				playableCount: 12,
 				listed: true,
@@ -164,7 +184,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3],
-				currentEpisode: 3,
+				next: 4,
 				airing: aired(12),
 				playableCount: 3,
 				listed: true,
@@ -180,7 +200,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: true,
 				visible: [1, 2, null, 4, 5],
-				currentEpisode: 1,
+				next: 2,
 				airing: aired(4),
 				playableCount: 3,
 				listed: true,
@@ -194,7 +214,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2],
-				currentEpisode: 2,
+				next: 3,
 				airing: null,
 				playableCount: 12,
 				listed: true,
@@ -314,12 +334,76 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [6, 7, 7.5, 8, 9],
-				currentEpisode: 7.5,
+				next: 8,
 				airing: aired(12),
 				playableCount: 12,
 				listed: true,
 				singleVideo: false
 			})
 		).toEqual([8]);
+	});
+
+	it('warms the extra auto-play goes on to when another is listed beside it', () => {
+		// Auto-play steps from 12.1 to the 12.2 listed beside it
+		// ($lib/play/auto-play-next): the warm is for that one, not 13.
+		// The step is the backend's answer (offer/steps.rs).
+		expect(
+			playPageWarmTargets({
+				cacheResolutions: false,
+				visible: [11, 12, 12.1, 12.2, 13],
+				next: 12.2,
+				airing: aired(13),
+				playableCount: 13,
+				listed: true,
+				singleVideo: false
+			})
+		).toEqual([12.2]);
+	});
+});
+
+describe('stepOnWarmed', () => {
+	it('goes on to the step on when it is open', () => {
+		expect(stepOnWarmed({ episode: 6, open: true })).toBe(6);
+	});
+
+	it('goes on to nothing when the step on is shut', () => {
+		// Next and auto-play stop there (an episode nobody has, with the
+		// video sources on): no play goes on to it, and a warm of it is a
+		// walk of the sources for nothing.
+		expect(stepOnWarmed({ episode: 6, open: false })).toBeNull();
+	});
+
+	it('goes on to nothing without an answer', () => {
+		expect(stepOnWarmed(undefined)).toBeNull();
+	});
+});
+
+describe('stepShut', () => {
+	it('names the episode the step on is shut at', () => {
+		expect(stepShut({ episode: 6, open: false })).toBe(6);
+	});
+
+	it('names nothing for a step that is open, or not answered', () => {
+		expect(stepShut({ episode: 6, open: true })).toBeNull();
+		expect(stepShut(undefined)).toBeNull();
+	});
+});
+
+describe('playPageWarmTargets, with the step on shut', () => {
+	it("leaves the shut episode's tile out of the wide fan-out", () => {
+		// Next and auto-play stop there, and no source has it: warming
+		// its tile walks the sources for nothing.
+		expect(
+			playPageWarmTargets({
+				cacheResolutions: true,
+				visible: [4, 5, 6, 7],
+				next: null,
+				shut: 6,
+				airing: aired(12),
+				playableCount: 12,
+				listed: true,
+				singleVideo: false
+			})
+		).toEqual([4, 5, 7]);
 	});
 });

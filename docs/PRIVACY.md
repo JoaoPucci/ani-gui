@@ -31,7 +31,15 @@ ani-gui keeps the following on your computer only:
   Linux, equivalent paths on macOS and Windows).
 - **Metadata cache** — anime details, episode lists and similar
   information fetched from public APIs. Stored in a local SQLite
-  database under your OS's cache directory.
+  database under your OS's cache directory. With the `video_sources`
+  rollout switch on, which ships off, it also holds what Diagnostics
+  shows of each video site: whether it answers, and counts of what the
+  app's checks found of its files and of what card checks heard from
+  it. And, for each show a play could not ask the sites asked by
+  number about, the show's Kitsu id and title, why, the episode when
+  that is the reason, and when. A show's row is kept for thirty days,
+  or until a later play finds a MyAnimeList number for the episode it
+  plays. Diagnostics shows the newest twenty.
 - **Image cache** — posters, covers, banners, episode thumbnails and,
   with an account connected, your tracker avatar, as files under your
   OS's cache directory (`$XDG_CACHE_HOME/ani-gui/images/` on Linux).
@@ -163,7 +171,8 @@ ani-gui keeps the following on your computer only:
   directory), keyed by the show's Kitsu id, at most 500 shows for each
   kind of choice, the least recently chosen dropped first. Choosing
   the uncensored version, which is what plays when nothing is chosen,
-  forgets the version choice for that show. These are preferences for
+  forgets the version choice for that show; with the `video_sources`
+  rollout switch on, which ships off, every version choice is kept. These are preferences for
   the show rather than history, so clearing your watch history or
   removing the show from Continue Watching leaves them; otherwise they
   stay until newer choices push them out.
@@ -195,6 +204,22 @@ ani-gui keeps the following on your computer only:
   `onboarding.json` in the app's state directory, beside the watch
   history. It records only that a tip was closed, not whether you read
   it.
+- **Dub self-check record** (only with the `video_sources` rollout
+  switch on, which ships off) — for each video site whose dubs the app
+  plays without comparing them with the sub, how many of its dub plays
+  were counted, how many were checked and what the checks found,
+  a random number from 0 to 19 that decides which plays are checked,
+  and, for each dub caught as a copy of the sub, the date, the show's
+  Kitsu id and title, and the episode. Kept in
+  `dub-self-check.json` in the app's state directory, beside the watch
+  history, so that "Clear cache" leaves it: a site caught once stays
+  checked on your install. Deleting the file forgets all of it. Which
+  dub files were counted is marked in the metadata cache beside the
+  dub check's other notes, for thirty days, so a file is counted once;
+  "Clear cache" removes those marks. The latest record the app could
+  not parse is kept beside it as `dub-self-check.json.bad`, and the
+  record that replaces it checks each dub play it counts from such a
+  site until twenty checks come back clean, keeping how many have.
 - **Remote flags cache** — the last copy of the project's remote flags
   file the app fetched (see below), when it was fetched, and whether
   it holds a switch only a verified signature could have turned on,
@@ -267,20 +292,22 @@ kind of request:
   name can be reached through one it did, ahead of hosts listed after it —
   and on megaplay's pages the sources endpoint of the host that served the
   page as well, since that is where its player gets the stream, and the
-  host that served a page is not always the one the site's listing named,
-  because the site moves those pages between hosts and the request follows
-  the move. The site chooses those hosts, and they can change without an
-  app update; at the time of writing the listings name zokoanime.video,
-  megaplay.buzz — and the numbered mirrors the site serves megaplay's
-  player from, `megaplay-1.buzz` and the like, which the client reads as
-  it reads the host — and vidtube.site, and the client fetches from
-  whichever the site lists for the episode. The site can stream an episode
-  from more than one content delivery network, and the sources request
-  says which one it is answered for; the app fetches a megaplay page by
-  its origin and path, without the network the site's listing named it
-  for, and asks every megaplay server for the one network whose streams
-  it can play, whichever network the listing named. So the hosts a megaplay page leads
-  to are that network's, and no other's.
+  host that served a page is not always the one hianime's listing named,
+  because a host can redirect a page to another host and the request
+  follows the redirect, as megaplay does between its own host and its
+  numbered mirrors. hianime chooses the hosts its listings name, and they
+  can change without an app update; at the time of writing the listings
+  name zokoanime.video, megaplay.buzz — and megaplay's numbered mirrors,
+  `megaplay-1.buzz` and the like, which megaplay serves its player from
+  and the client reads as it reads megaplay.buzz — and vidtube.site, and
+  the client fetches from whichever hianime lists for the episode.
+  megaplay can stream an episode from more than one content delivery
+  network, and the sources request says which one it is answered for; the
+  app fetches a megaplay page by its origin and path, without the network
+  hianime's listing named it for, and asks every megaplay server for the
+  one network whose streams it can play, whichever network the listing
+  named. So the hosts a megaplay page leads to are that network's, and no
+  other's.
 - **Images** — posters, covers, banners, episode thumbnails and, with
   an account connected, your tracker avatar are fetched from the host
   the catalogue or tracker names for them (Kitsu's and AniList's image
@@ -299,15 +326,15 @@ kind of request:
   pages, and behind the megaplay pages the hosts the sources endpoint
   names for the network the app asks for — ncdn.imgnex.top for
   playlists, bb.akirax.buzz for segments, xdw5v.qeltrix.top for
-  subtitle files. The site's other networks stream from hosts of their
+  subtitle files. megaplay's other networks stream from hosts of their
   own, megap.norami.top and fetch.nexabloom.top among them, and none of
   those is contacted, because the app never asks for a network other
   than the one it plays. The app does not restrict these fetches to a
   list of hosts, so the provider's choice is what it reaches. For hianime the CDN sees a normal `Referer` naming the origin
   of the embed page the stream was read from — the host that actually
   served that page, which is not always the host the catalogue's listing
-  named, because the catalogue moves those pages between hosts and the
-  request follows the move. Nothing identifying you is sent with it. The CDN is also reached
+  named, because a host can redirect a page to another host and the
+  request follows the redirect. Nothing identifying you is sent with it. The CDN is also reached
   before any playback, whenever an episode is resolved or a cached
   resolution is reused: a resolve — a page warm, a play or hand-off
   that finds nothing cached, or a download, which always resolves
@@ -388,9 +415,11 @@ kind of request:
   Beside it, the same launch downloads the file's signature
   (`flags.json.minisig`), a second small request to the same server.
   The app switches a feature on only when that signature proves the
-  maintainer wrote the file. This version declares one such feature,
-  which puts airing shows first in the home banner, and a file the
-  maintainer signed can switch it on.
+  maintainer wrote the file. This version declares two such
+  features, and a file the maintainer signed can switch either on.
+  One puts airing shows first in the home banner. The other is the
+  switch for a new way of finding video that later versions build
+  on; what switching it on sends is the next item.
   Like the update check, each request tells GitHub your IP address,
   when it was made, and that it comes from ani-gui.
   Nothing else is sent: no account
@@ -398,6 +427,49 @@ kind of request:
   install. The file holds only the switches; GitHub's own privacy
   statement governs the request:
   <https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement>.
+- **Video sites asked by number (only when the maintainer's signed
+  flags file switches the new way of finding video on; off in every
+  build as shipped)** — the check a show's page or a search result
+  makes of what can be played also asks megaplay.buzz and
+  zokoanime.video directly, one page per episode asked about. The
+  address names the show's MyAnimeList id, the episode number and sub
+  or dub, so each site learns which show and episode the app is
+  looking at, as the streaming catalogue does for what you browse.
+  Finding how far a site goes for one show in one audio asks it for at
+  most 32 such pages, and what the sites answered is kept in the
+  metadata cache. Where several Kitsu entries share a MyAnimeList id,
+  the same two sites are asked whether they hold episodes past those
+  entries, to tell which are the show's. A site listed in
+  `sources_off` in the settings file is not asked, except by its own
+  "Check" in Settings (below), unless every source the app can build
+  is listed: the first of those is then kept on and asked, so there is
+  always one to ask. Settings lists the sites with this switch on, and
+  a switch there writes `sources_off`; Settings will not save a change
+  to that list that leaves no site the app can use switched on.
+  Switching megaplay or zokoanime off stops the app asking that site
+  by number, but not hianime playing video kept on that site's
+  servers: hianime's listings name megaplay's and zokoanime's pages as
+  their players (see the streaming catalogue above), so hianime's row
+  in Settings lists those servers among the sites it contacts, and,
+  while hianime is on and answering, a switched-off megaplay or
+  zokoanime row says that hianime can still play video there. "Check
+  now" in Settings asks each video site that is switched on once, and
+  never one switched off. A switched-off site is asked nothing as a
+  source except by the "Check" on its own row in Settings, which asks
+  that one site once when you press it. Either check asks megaplay or
+  zokoanime for the first episode of one fixed show (Cowboy Bebop, by
+  its MyAnimeList id), and hianime for a search of that title. It
+  carries nothing about what you watch. hianime can still play video
+  kept on a switched-off megaplay's or zokoanime's servers, as above.
+  Each request tells the site your IP address, and carries no account
+  information and no identifier of your install. About one dub play in
+  twenty from a site whose dubs the app trusts, the first time a file
+  is watched, is checked once it starts playing in the app's own
+  player: the app asks the same site for the episode's sub, as it
+  would for a play, and reads the two files' playlists and, when those
+  match, a few of their segments, to tell whether the dub is a copy of
+  the sub. The site learns the show and episode as it does for any
+  play.
 - **Aniskip OP/ED timing (automatic, when an episode plays in the
   app)** — once an episode playing in the app's own player has a
   known length, ani-gui asks the Aniskip community service

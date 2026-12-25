@@ -17,6 +17,7 @@
  * ($lib/history/guess-slip.ts).
  */
 
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 import type {
 	CandidatesRequest,
 	HistoryEntry,
@@ -51,10 +52,26 @@ export interface LinkDeps {
 	link: (card: string, rows: string[], kitsuId: string) => Promise<LinkOutcome>;
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
+	/** Where a card's Continue goes, as the backend answers it
+	 *  ($lib/availability/steps-ask `askSteps`). */
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept ($lib/play/watch-position), as Continue Watching asks it. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** The last episode of the file that begins at `episode` of the show
+	 *  `kitsuId`, when the surface reads one holding more than it (Home's
+	 *  card, the show page's tiles); null otherwise. Omitted, a surface
+	 *  that names its own (the player) or none. */
+	unitLast?: (kitsuId: string, episode: number) => number | null;
+	/** What the surface asks the show `kitsuId`'s steps with, as its own
+	 *  Play does: its audio and copy, and the count it draws with.
+	 *  Omitted, a surface that names the episode itself (Home's card, the
+	 *  player). */
+	stepsAs?: (kitsuId: string) => SurfaceAsk;
 }
+
+/** What a surface asks a show's steps with ({@link LinkDeps.stepsAs}). */
+export type SurfaceAsk = Pick<StepsAsk, 'cap' | 'mode' | 'version'>;
 
 /** The offer: the card's row, and the show it is guessed as. For a
  *  row the user named a show for, the offer stays as the way to change

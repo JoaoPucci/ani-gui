@@ -99,6 +99,9 @@ pub struct NativeResolved {
     /// show's numbering stamps from it is ordered by it against another
     /// walk's. `None` for a resolve that knows no hearing.
     pub heard: Option<crate::commands::listing_tags::Hearing>,
+    /// The player page the stream was read from: what a debug build's
+    /// player names it by ([`crate::scraper::play_origin`]).
+    pub read_from: crate::scraper::provider::ReadFrom,
 }
 
 /// A failed resolution, carrying the typed error plus whether the
@@ -312,6 +315,15 @@ where
                             req.wanted,
                         )
                         .await;
+                        // What the walk read is handed on whole, the
+                        // rows of the episode it resolved included.
+                        if let Some(sink) = req.heard {
+                            sink.picked(&crate::commands::listing_picked::Picked::of(
+                                client.id(),
+                                &picked,
+                                client.take_heard_servers(),
+                            ));
+                        }
                         let (versions, version) =
                             crate::commands::play_native_versions::named_versions(
                                 client.id(),
@@ -382,6 +394,7 @@ where
                             listing: picked.episodes.clone(),
                             unread_past: picked.unread_past,
                             heard: Some(heard),
+                            read_from: resolved.read_from,
                         });
                     }
                     // A rejected pool is a clean verdict about THIS

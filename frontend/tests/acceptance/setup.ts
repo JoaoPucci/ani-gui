@@ -20,8 +20,15 @@ import { isSession } from './session-contract';
 import { forgetAnswers } from '../../src/lib/watch-order/session-memo';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
+import { sessionLooks } from '../../src/lib/history/look-book';
+import { sessionAnswers, sessionFloors } from '../../src/lib/history/airing-answers';
+import { __resetSettingsWritesForTests } from '../../src/lib/settings/write-chain';
+import { __resetPendingWritesForTests } from '../../src/lib/settings/pending-writes';
 import { candidates, cardLines, verdict } from '../../src/test/link-rules-fake';
 import { heroPick } from '../../src/test/hero-pick-fake';
+import { fakeOtherAudio, fakeSteps, otherAudioBatch } from '../../src/test/steps-fake';
+import type { OtherAudio, OtherAudioAsk, Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { AvailabilityBatchResponse } from '../../src/lib/api';
 import type {
 	CandidatesRequest,
 	CardLineRow,
@@ -66,8 +73,10 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the title search a page runs to name a show's provider entry;
  * - the backend's answer to which of a guessed Continue row's hits the
  *   row rules out, which a failed call answers with none;
- * - the availability reads and warms the home and list rows send, and
- *   the warm of the Continue strip's stills and banners Home sends;
+ * - the availability reads and warms the home and list rows send, the
+ *   seed the search page sends before it checks its cards and Home
+ *   sends for its Continue rows matched by title, and the warm of the
+ *   Continue strip's stills and banners Home sends;
  * - a signed-in tracker list a list row reads;
  * - where Settings finds the External player type's standard program,
  *   which the hint then names without a location;
@@ -77,6 +86,8 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the Debug page's flag overrides, answered as a release's backend
  *   answers them, which has no such route (404): the page then shows no
  *   overrides section;
+ * - the player's source label, answered as a release's backend answers
+ *   it, which has no such route (404): the player then draws no label;
  * - the background warm of an episode the user has not asked for:
  *   with no EventSource installed it is a plain `/api/play` POST
  *   marked `prefetch`. A play the user asked for carries no
@@ -105,12 +116,14 @@ const incidental = [
 	http.post(`${API_BASE}/api/history/guess/ruled-out`, absentBackend),
 	http.post(`${API_BASE}/api/availability/batch`, absentBackend),
 	http.post(`${API_BASE}/api/availability/warm`, absentBackend),
+	http.post(`${API_BASE}/api/availability/seed`, absentBackend),
 	http.post(`${API_BASE}/api/continue/warm`, absentBackend),
 	http.post(`${API_BASE}/api/account/list/:provider`, absentBackend),
 	http.get(`${API_BASE}/api/external-player/standard`, absentBackend),
 	http.get(`${API_BASE}/api/onboarding`, absentBackend),
 	http.get(`${API_BASE}/api/onboarding/debug`, absentBackend),
 	http.get(`${API_BASE}/api/flags/overrides`, () => new HttpResponse(null, { status: 404 })),
+	http.get(`${API_BASE}/api/play/source`, () => new HttpResponse(null, { status: 404 })),
 	http.post(`${API_BASE}/api/play`, async ({ request, requestId }) => {
 		const body = (await request
 			.clone()
@@ -161,6 +174,36 @@ const linkRules = [
 ];
 
 /**
+ * Where a viewer goes from where they stand, and what is known of the
+ * other audio, which the backend answers from what a page sends
+ * (`offer/steps.rs`), answered as it does
+ * (`frontend/src/test/steps-fake.ts`). The other audio is read from
+ * the scenario's own batch route, as the backend reads it from what
+ * the check kept: a scenario with no batch answer knows nothing of
+ * it. A scenario that cares about either installs its own handler,
+ * which takes precedence.
+ */
+const stepsRules = [
+	http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+		const body = (await request.json()) as StepsAsks;
+		return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+	}),
+	http.post(`${API_BASE}/api/availability/other-audio`, async ({ request }) => {
+		const ask = (await request.json()) as OtherAudioAsk;
+		const res = await fetch(`${API_BASE}/api/availability/batch`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(otherAudioBatch(ask)),
+			signal: request.signal
+		}).catch(() => null);
+		const kept = res?.ok ? ((await res.json()) as AvailabilityBatchResponse) : null;
+		return HttpResponse.json<OtherAudio>(
+			kept ? fakeOtherAudio(ask, kept) : { show: null, episode: null }
+		);
+	})
+];
+
+/**
  * The home hero's pick, which the backend makes from what Home sends
  * (backend/src/hero), answered as it does with no flags file: the
  * airing preference off (`frontend/src/test/hero-pick-fake.ts`). The
@@ -199,6 +242,7 @@ export const server = setupServer(
 	http.get(`${API_BASE}/s/:session/subtitles`, () => HttpResponse.json<SessionSubtitle[]>([])),
 	...incidental,
 	...linkRules,
+	...stepsRules,
 	...heroRules,
 	undescribedAnswer
 );
@@ -583,6 +627,24 @@ beforeEach(() => {
 // are a scenario's own: one left by an earlier scenario would make a
 // guessed surface ask where this one expects nothing.
 beforeEach(() => __resetGuessPlaysForTests());
+
+// What Home keeps between its visits for the run ($lib/history/look-book
+// `sessionLooks`, $lib/history/airing-answers) is a scenario's own: a
+// card remembered, or a schedule read, by an earlier scenario would draw
+// this one's card at once where it expects it to wait.
+beforeEach(() => {
+	sessionLooks.clear();
+	sessionAnswers.clear();
+	sessionFloors.clear();
+});
+
+// The Settings pages' writes are one chain for the run
+// ($lib/settings/write-chain): a write an earlier scenario left out
+// would hold this one's first read of the settings.
+beforeEach(() => __resetSettingsWritesForTests());
+// What the window was told of them, and what pages held back, too: a
+// wait an earlier scenario left told would keep this one's untold.
+beforeEach(() => __resetPendingWritesForTests());
 
 aroundEach(async (runScenario, context) => {
 	await owner.run({ name: context.task.name, ended: false, reported: false }, runScenario);

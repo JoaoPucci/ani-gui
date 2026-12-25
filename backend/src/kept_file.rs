@@ -3,7 +3,10 @@
 //!
 //! The history, the numbering beside it, the onboarding record and the
 //! flag overrides are each read, changed and written back whole
-//! ([`crate::whole_file`]). A read that answers "nothing there" for a
+//! ([`crate::whole_file`]). The video sources' dub self-check record
+//! ([`crate::sources::dub::install`]) is read here too, and written by
+//! its own writer at the file [`replace`] would write: the one the
+//! links at its name end at. A read that answers "nothing there" for a
 //! file that is only out of reach would have the next write put a new,
 //! nearly empty file in its place. So only a file known to be missing
 //! reads as none; every other failure is an error, and the caller

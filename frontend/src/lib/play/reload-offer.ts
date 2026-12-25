@@ -47,14 +47,16 @@
  * the Reload is what recovers.
  */
 
-import { availabilityBatch } from '$lib/api';
+import { unairedNotice } from '$lib/detail/held-copy';
+import { availabilityOtherAudio } from '$lib/api';
 import { asksOtherAudio } from '$lib/detail/unavailable-copy';
 import { m } from '$lib/paraglide/messages';
-import type { OtherAudio } from './error-copy';
-import { lookupOtherAudio, lookupOtherAudioShow } from './other-audio';
+import { episodeUnavailableCopy, type OtherAudio } from './error-copy';
+import { lookupOtherAudio, lookupOtherAudioShow, type OtherAudioRead } from './other-audio';
+import { endedByAny } from '$lib/within';
 import { beginVisit } from '$lib/navigation/visit';
-
-type Batch = typeof availabilityBatch;
+import { beyondOffered, type OfferedEpisodes } from '$lib/availability/episode-offer';
+import { audioKey, rowFor, type AvailabilityRow } from '$lib/availability/row';
 
 /** Why a play cannot reach the episode. */
 export type DeadEnd = 'delisted' | 'unaired' | 'beyond-playable';
@@ -70,6 +72,30 @@ export interface EpisodeStanding {
 	beyondPlayable: boolean;
 }
 
+/**
+ * What the page knows about episode `n` for a play asked in `mode`:
+ * read through the row only when its answers were about this show in
+ * that audio ($lib/availability/row). A subtitled session of a show
+ * whose audio is the dub asks in the subtitles, and an answer about
+ * the dub says nothing of them. `unaired` is the schedule's, whatever
+ * the audio; `inCopy` reads an offer as the copy on screen has it.
+ */
+export function standingIn(
+	row: AvailabilityRow | null,
+	show: string | null | undefined,
+	mode: 'sub' | 'dub',
+	n: number,
+	unaired: boolean,
+	inCopy: (offered: OfferedEpisodes | null) => OfferedEpisodes | null = (o) => o
+): EpisodeStanding {
+	const known = rowFor(row, audioKey(show, mode));
+	return {
+		listed: known.listed,
+		unaired,
+		beyondPlayable: beyondOffered(n, known.count, inCopy(known.offered))
+	};
+}
+
 /** The state that keeps a play from the episode, or `null` when
  *  nothing known does. An unknown listing claims nothing. */
 export function deadEnd(s: EpisodeStanding): DeadEnd | null {
@@ -83,8 +109,14 @@ export function deadEnd(s: EpisodeStanding): DeadEnd | null {
  *  the other audio. The other audio is named only on evidence (`true`):
  *  for a delisted show, the detail page's notice with the audio switch
  *  placed on the show's page rather than below; for an episode past
- *  the count, the play-failure copy for an episode with no stream. */
-export function deadEndMessage(end: DeadEnd, mode: string, otherAudio: OtherAudio): string {
+ *  the count, the play-failure copy for an episode with no stream,
+ *  naming no episode for a show of one video (`single`). */
+export function deadEndMessage(
+	end: DeadEnd,
+	mode: string,
+	otherAudio: OtherAudio,
+	single = false
+): string {
 	switch (end) {
 		case 'delisted':
 			if (otherAudio !== true) return m.detail_unavailable_message();
@@ -92,11 +124,9 @@ export function deadEndMessage(end: DeadEnd, mode: string, otherAudio: OtherAudi
 				? m.play_error_stream_unavailable_in_dub()
 				: m.play_error_stream_unavailable_in_sub();
 		case 'unaired':
-			return m.detail_ep_unaired_tooltip();
+			return unairedNotice(single);
 		case 'beyond-playable':
-			return otherAudio === true
-				? m.play_play_failure_episode_unavailable_try_other_audio()
-				: m.play_play_failure_episode_unavailable();
+			return episodeUnavailableCopy(otherAudio, single);
 	}
 }
 
@@ -124,17 +154,18 @@ export function watchDeadEndOtherAudio(
 	end: DeadEnd,
 	q: DeadEndQuery,
 	onAnswer: (answer: OtherAudio) => void,
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): () => void {
 	// Cancelling ends the lookup's visit: its request is cancelled too,
-	// and an answer it still gives is dropped.
+	// as its own bound cancels it, and an answer it still gives is dropped.
 	const reads = beginVisit();
-	const ownBatch: Batch = (ids, mode) => batch(ids, mode, { signal: reads.signal });
+	const own: OtherAudioRead = (ask, opts) =>
+		read(ask, { signal: endedByAny(reads.signal, opts?.signal) });
 	let ask: Promise<OtherAudio> | null = null;
 	if (end === 'delisted' && asksOtherAudio({ unavailable: true, ...q })) {
-		ask = lookupOtherAudioShow(q, ownBatch);
+		ask = lookupOtherAudioShow(q, own);
 	} else if (end === 'beyond-playable') {
-		ask = lookupOtherAudio(q, ownBatch);
+		ask = lookupOtherAudio(q, own);
 	}
 	if (ask) void reads.keep(ask).then(onAnswer);
 	return reads.end;

@@ -35,11 +35,31 @@ const broken = vi.hoisted(() => ({
 	begin: null as Error | null,
 	wording: null as Error | null,
 	followed: null as Error | null,
-	resumeEpisode: null as Error | null,
+	playAsks: null as Error | null,
 	downloadArgs: null as Error | null,
 	refresh: null as Error | null,
+	click: null as Error | null,
 	gridSettle: null as Error | null
 }));
+// The page's click count: a press's own step, taken before what the
+// press acts on is worked out, so a throw there reaches the press's own
+// guard rather than the steps click's.
+vi.mock('$lib/navigation/held', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/navigation/held')>();
+	return {
+		...real,
+		pageActions: (hold: Parameters<typeof real.pageActions>[0]) => {
+			const actions = real.pageActions(hold);
+			return {
+				...actions,
+				click: () => {
+					if (broken.click) throw broken.click;
+					return actions.click();
+				}
+			};
+		}
+	};
+});
 vi.mock('$lib/history/url-deeplink', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/history/url-deeplink')>();
 	return {
@@ -95,15 +115,17 @@ vi.mock('$lib/play/played-episode', async (importOriginal) => {
 		}
 	};
 });
-vi.mock('$lib/play/next-episode', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/play/next-episode')>();
+// What Play asks where it goes with: the press works it out before it
+// acts ($lib/detail/play-asks).
+vi.mock('$lib/detail/play-asks', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/detail/play-asks')>();
 	return {
 		...real,
-		pickResumeEpisode: (...args: Parameters<typeof real.pickResumeEpisode>) => {
-			const thrown = broken.resumeEpisode;
-			broken.resumeEpisode = null;
+		playAsks: (...args: Parameters<typeof real.playAsks>) => {
+			const thrown = broken.playAsks;
+			broken.playAsks = null;
 			if (thrown) throw thrown;
-			return real.pickResumeEpisode(...args);
+			return real.playAsks(...args);
 		}
 	};
 });
@@ -177,9 +199,10 @@ beforeEach(() => {
 	broken.begin = null;
 	broken.wording = null;
 	broken.followed = null;
-	broken.resumeEpisode = null;
+	broken.playAsks = null;
 	broken.downloadArgs = null;
 	broken.refresh = null;
+	broken.click = null;
 	broken.gridSettle = null;
 	probes = 0;
 	forgetNavigationListeners();
@@ -359,7 +382,7 @@ describe('detail route — a throw in an action nobody holds', () => {
 	});
 
 	for (const [what, button, arm] of [
-		['Play', 'btn-glass', () => (broken.resumeEpisode = new Error('the episode cannot be named'))],
+		['Play', 'btn-glass', () => (broken.playAsks = new Error('the episode cannot be asked for'))],
 		[
 			'Download',
 			'btn-outline',
@@ -386,6 +409,36 @@ describe('detail route — a throw in an action nobody holds', () => {
 				expect(escaped).toEqual([]);
 				expect(logsOf(logged, thrown)).toHaveLength(1);
 				expect(overlay()).toBeNull();
+			} finally {
+				process.off('unhandledRejection', note);
+			}
+		});
+
+		it(`logs a ${what} press that throws before it asks anything once, as the press's own, and does nothing`, async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const escaped: unknown[] = [];
+			const note = (e: unknown) => escaped.push(e);
+			process.on('unhandledRejection', note);
+			try {
+				serve();
+				app = mount(DetailPage, { target });
+				const press = () =>
+					target.querySelector<HTMLButtonElement>(`.btn.${button}:not([disabled])`);
+				await until(() => press() !== null, `the ${what} button`);
+
+				const thrown = new Error('the click cannot be counted');
+				broken.click = thrown;
+				press()!.click();
+
+				await until(() => logsOf(logged, thrown).length > 0, 'the throw logged');
+				await new Promise((r) => setTimeout(r, 50));
+				expect(escaped).toEqual([]);
+				const logs = logsOf(logged, thrown);
+				expect(logs).toHaveLength(1);
+				expect(String(logs[0][0])).toContain(`show page: ${what} could not start`);
+				expect(overlay()).toBeNull();
+				expect(failure()).toBeNull();
+				expect(target.querySelector('[role="dialog"][aria-modal="true"]')).toBeNull();
 			} finally {
 				process.off('unhandledRejection', note);
 			}

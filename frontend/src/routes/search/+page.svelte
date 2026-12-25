@@ -28,7 +28,10 @@
 	import Strip from '$lib/components/Strip.svelte';
 	import SkeletonRow from '$lib/components/SkeletonRow.svelte';
 	import { filterAvailable } from '$lib/availability/filter';
-	import { filterAvailableProgressive } from '$lib/availability/progressive';
+	import { restoredVerdicts, searchPageFilter } from '$lib/availability/surface-filters';
+	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
+	import { cardLine, noVideo } from '$lib/search/no-video';
+	import { flagOn } from '$lib/flags';
 	import { pickAvailabilityMode } from '$lib/availability/mode';
 	import { createSearchRunner } from '$lib/search/run-search';
 	import {
@@ -320,6 +323,10 @@
 	// (A → B → A), which a text comparison could not distinguish.
 	// The closures below are the page-side adapter, one Svelte
 	// reassignment each.
+	// Each card's verdict, in the video sources' mode: a card stays
+	// where it is whatever its verdict, and carries it as
+	// `data-verdict`.
+	const cardVerdicts = createCardVerdicts();
 	const searchRunner = createSearchRunner({
 		searchPage: (q, offset, order, signal) => kitsuSearchPage(q, offset, order, { signal }),
 		getConfig: async () => {
@@ -331,8 +338,8 @@
 			return config;
 		},
 		pickMode: pickAvailabilityMode,
-		filter: (items, mode, emit, signal) =>
-			filterAvailableProgressive(items, mode, emit, undefined, undefined, signal),
+		filter: searchPageFilter(flagOn('video_sources'), cardVerdicts),
+		onRestored: restoredVerdicts(flagOn('video_sources'), cardVerdicts),
 		onResults: (visible) => {
 			results = visible;
 		},
@@ -612,12 +619,19 @@
 				{@const artHover = posterHoverFor(hit)}
 				{@const posterHover = imageProxyUrl(artHover)}
 				{@const accent = accentFor(hit.id)}
-				{@const year = yearOf(hit)}
-				{@const rating = ratingLabel(hit.average_rating)}
+				{@const marked = noVideo($cardVerdicts, hit.id)}
+				{@const line = cardLine(marked, {
+					type: subtypeLabel(hit.subtype),
+					year: yearOf(hit),
+					episodes: hit.episode_count ?? null,
+					rating: ratingLabel(hit.average_rating)
+				})}
 				<li
 					class="card"
 					class:card-restored={restoredIds.has(hit.id)}
+					class:card-no-video={marked}
 					data-card-id={hit.id}
+					data-verdict={verdictAttr($cardVerdicts, hit.id)}
 					style="--i: {slotOf.get(hit.id) ?? i}; --accent: {accent};"
 				>
 					<a href={resolve('/anime/[id]', { id: hit.id })} class="card-link">
@@ -649,21 +663,27 @@
 						<span class="card-body">
 							<span class="card-title">{hit.canonical_title}</span>
 							<span class="card-meta">
-								<span>{subtypeLabel(hit.subtype)}</span>
-								{#if year}
+								{#if line.mark}
+									<!-- No source has it: the words lead, and the type and
+									     year follow. The count and the rating give way. -->
+									<span class="card-meta-no-video">{m.search_card_no_video()}</span>
 									<span class="card-meta-sep" aria-hidden="true">·</span>
-									<span>{year}</span>
 								{/if}
-								{#if hit.episode_count}
+								<span class="card-meta-type">{line.type}</span>
+								{#if line.year}
+									<span class="card-meta-sep" aria-hidden="true">·</span>
+									<span>{line.year}</span>
+								{/if}
+								{#if line.episodes}
 									<span class="card-meta-sep" aria-hidden="true">·</span>
 									<span
-										>{hit.episode_count}
-										{m.search_card_eps_suffix({ count: hit.episode_count })}</span
+										>{line.episodes}
+										{m.search_card_eps_suffix({ count: line.episodes })}</span
 									>
 								{/if}
-								{#if rating}
+								{#if line.rating}
 									<span class="card-meta-sep" aria-hidden="true">·</span>
-									<span class="card-meta-rating">{rating}</span>
+									<span class="card-meta-rating">{line.rating}</span>
 								{/if}
 							</span>
 						</span>
@@ -979,6 +999,49 @@
 	}
 	.card-meta-sep {
 		color: var(--bone-400);
+	}
+	/* A card no source has stays where it is and steps back: the poster
+	   at a little over a third, most of its colour gone and still
+	   recognisable, the title a tier down. It still opens its page, so
+	   the pointer and the keyboard lift it a little. The hover poster
+	   would undo the dim and stays away in every state: dimmed with the
+	   other, the two would stack to more than either. */
+	.card-no-video .poster img:not(.poster-hover),
+	.card-no-video .poster-placeholder {
+		opacity: 0.38;
+		filter: saturate(0.25);
+		transition:
+			opacity var(--dur-slow) var(--ease-out-soft),
+			filter var(--dur-slow) var(--ease-out-soft);
+	}
+	.card-no-video .card-link:is(:hover, :focus-visible) .poster img:not(.poster-hover) {
+		opacity: 0.58;
+	}
+	.card-no-video .poster .poster-hover,
+	.card-no-video .card-link:is(:hover, :focus-visible) .poster .poster-hover {
+		opacity: 0;
+	}
+	.card-no-video .card-title {
+		color: var(--bone-300);
+	}
+	/* The words in the line's own mono face, as capitals the text is set
+	   in (every script the app ships has them), on one line with the
+	   type and year. In a narrow card the type gives way, never the
+	   words or the year. */
+	.card-no-video .card-meta {
+		flex-wrap: nowrap;
+		min-inline-size: 0;
+	}
+	.card-meta-no-video {
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: var(--tracking-meta);
+		color: var(--bone-100);
+	}
+	.card-no-video .card-meta-type {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.card-meta-rating::before {
 		content: '★ ';

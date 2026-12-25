@@ -27,6 +27,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 mod account;
 mod airing;
+mod availability;
 #[cfg(feature = "flag-overrides")]
 mod flag_overrides;
 mod flags;
@@ -35,11 +36,30 @@ pub mod gate;
 pub(crate) mod hero;
 mod link_rules;
 mod onboarding;
+mod play_finished;
+pub(crate) mod play_routes;
+#[cfg(feature = "flag-overrides")]
+mod play_source;
 mod refill;
+pub(crate) mod sources;
 mod sse_abort;
 mod syncplay;
 mod update;
 pub mod watch_order;
+
+/// The header every API response the gate lets through says the count
+/// of changes to what the steps route reads of the sources' keeping in
+/// ([`crate::sources::kept_revision`]): the responses the pages read.
+pub const FACTS_HEADER: &str = "x-ani-gui-facts";
+
+/// `response`, saying the count ([`FACTS_HEADER`]).
+async fn says_facts(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        FACTS_HEADER,
+        axum::http::HeaderValue::from(crate::sources::kept_revision::now()),
+    );
+    response
+}
 
 use sse_abort::abort_on_drop;
 
@@ -96,11 +116,12 @@ fn ani_error_payload(e: &AniError) -> serde_json::Value {
     payload
 }
 
-/// The Debug page's flag override routes, in a build that has them
-/// (`flag_overrides`); none in a release.
+/// The routes only a build with the `flag-overrides` feature serves:
+/// the Debug page's flag overrides (`flag_overrides`) and the player's
+/// source label (`play_source`); none in a release.
 fn flag_overrides_router() -> Router<Arc<AppState>> {
     #[cfg(feature = "flag-overrides")]
-    let router = flag_overrides::router();
+    let router = flag_overrides::router().merge(play_source::router());
     #[cfg(not(feature = "flag-overrides"))]
     let router = Router::new();
     router
@@ -165,20 +186,32 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
             get(get_title_match).put(put_title_match),
         )
         .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/sources", get(sources::list))
+        .route("/api/sources/check", post(sources::check))
+        .route("/api/sources/diagnostics", get(sources::diagnostics))
         .route("/api/cache", delete(delete_cache))
         .route("/api/cache/images", delete(delete_image_cache))
         .route("/api/image", get(get_image))
-        .route("/api/availability", post(post_availability))
-        .route("/api/availability/batch", post(post_availability_batch))
+        .route("/api/availability", post(availability::check))
+        .route("/api/availability/batch", post(availability::batch))
+        .route("/api/availability/steps", post(availability::steps))
+        .route("/api/availability/seed", post(availability::seed))
+        .route(
+            "/api/availability/other-audio",
+            post(availability::other_audio),
+        )
         .route("/api/availability/warm", post(post_availability_warm))
-        .route("/api/play", post(post_play))
-        .route("/api/play/stream", get(get_play_stream))
-        .route("/api/download/stream", get(get_download_stream))
+        .route("/api/play", post(play_routes::play))
+        .route("/api/play/stream", get(play_routes::play_stream))
+        .route("/api/play/dub-check", get(play_routes::dub_check))
+        .route("/api/play/guess-settle", post(play_routes::guess_settle))
+        .route("/api/download/stream", get(play_routes::download_stream))
         .route("/api/download/default-dir", get(get_download_default_dir))
-        .route("/api/play/external", post(post_play_external))
-        .route("/api/play/syncplay", post(syncplay::post_play_syncplay))
+        .route("/api/play/external", post(play_routes::external))
+        .route("/api/play/syncplay", post(play_routes::syncplay))
         .route("/api/play/cache/evict", post(post_play_cache_evict))
         .route("/api/play/mark-watched", post(post_play_mark_watched))
+        .route("/api/play/finished", post(play_finished::finished))
         .route(
             "/api/allmanga-kitsu-map/:show_id",
             get(get_allmanga_kitsu_map).delete(delete_allmanga_kitsu_map),
@@ -201,6 +234,9 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(watch_order::router())
         .merge(flag_overrides_router())
         .with_state(state.clone())
+        // Every answer the gate lets through says what the steps route
+        // read of the sources was last changed at, the moment it is sent.
+        .layer(axum::middleware::map_response(says_facts))
         // Every route answers only the app's own callers: a request
         // without the launch's secret is refused before any handler
         // runs (`gate`).
@@ -514,10 +550,10 @@ async fn get_kitsu_top_rated(
 struct TitleMatchQuery {
     title: String,
     cour: u32,
-    /// The provider whose title this is; none when absent — a history
-    /// row whose key names no provider.
+    /// The history row the title is from, by its key
+    /// ([`title_provider`]).
     #[serde(default)]
-    provider: Option<String>,
+    show_id: Option<String>,
     /// The year the row names, which keeps its guess apart from a
     /// row's titled alike ([`crate::commands::title_match_year`]).
     #[serde(default)]
@@ -537,11 +573,18 @@ async fn get_title_match(
     State(state): State<Arc<AppState>>,
     Query(q): Query<TitleMatchQuery>,
 ) -> Result<Json<Option<String>>, AniError> {
-    let provider =
-        crate::scraper::provider::ProviderId::from_label(q.provider.as_deref().unwrap_or(""));
+    let provider = title_provider(q.show_id.as_deref());
     let title = crate::commands::title_match_year::keyed_title(&q.title, q.year);
     let stored = kitsu_inner::title_match_get(&state, provider, &title, q.cour)?;
     Ok(Json(stored_kitsu_id(stored)))
+}
+
+/// Whose title a title match is for: the provider the key of the row
+/// `show_id` names, none for a row whose key names none, or when the
+/// renderer names no row. The renderer names the row and never the
+/// provider, so it knows no provider's name.
+fn title_provider(show_id: Option<&str>) -> Option<crate::scraper::provider::ProviderId> {
+    show_id.and_then(|id| crate::scraper::provider::ShowKey::parse(id).provider)
 }
 
 /// A stored mapping's value as the renderer receives it: the Kitsu id
@@ -559,10 +602,9 @@ struct TitleMatchBody {
     title: String,
     cour: u32,
     kitsu_id: String,
-    /// The provider whose title this is; none when absent — a history
-    /// row whose key names no provider.
+    /// The history row the title is from ([`TitleMatchQuery::show_id`]).
     #[serde(default)]
-    provider: Option<String>,
+    show_id: Option<String>,
     /// The year the row names ([`TitleMatchQuery::year`]).
     #[serde(default)]
     year: Option<u32>,
@@ -572,8 +614,7 @@ async fn put_title_match(
     State(state): State<Arc<AppState>>,
     Json(body): Json<TitleMatchBody>,
 ) -> Result<StatusCode, AniError> {
-    let provider =
-        crate::scraper::provider::ProviderId::from_label(body.provider.as_deref().unwrap_or(""));
+    let provider = title_provider(body.show_id.as_deref());
     let kitsu_id = crate::kitsu_id::require(&body.kitsu_id)?;
     crate::commands::title_match_store::store_title_match_for_year(
         &state,
@@ -594,12 +635,38 @@ async fn put_settings(
     State(state): State<Arc<AppState>>,
     Json(cfg): Json<Config>,
 ) -> Result<StatusCode, AniError> {
+    let sources = matches!(
+        crate::offer::mode::of(&state).await,
+        crate::offer::Mode::Sources(_)
+    );
+    // One save at a time, so a save read before another's write does
+    // not compare against what that write replaced.
+    let _turn = SAVING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let was_off = crate::config::read_config(&state.config_path).map(|was| was.sources_off);
+    // Some video source stays on, whatever the page sent
+    // ([`crate::sources::listed`]).
+    if sources {
+        let was = was_off.as_ref().map_or(&[][..], Vec::as_slice);
+        let can_build = crate::sources::listed::usable_here(&state);
+        if crate::sources::listed::refused(was, &cfg.sources_off, can_build) {
+            return Err(AniError::SourcesAllOff);
+        }
+    }
     settings_inner::settings_put(&state, &cfg)?;
+    // The steps route reads the joins of the sources switched on.
+    crate::sources::kept_revision::moved_if(was_off.ok().as_ref() != Some(&cfg.sources_off));
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// One settings save at a time in this process.
+static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
     crate::cache::meta_cache_clear(&state.cache_pool)?;
+    // The sources' holes and joins went with it.
+    crate::sources::kept_revision::moved();
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -670,8 +737,9 @@ async fn post_play(
 
 /// SSE variant of `/api/play`. Same resolution chain, but the body is
 /// a `text/event-stream` that emits a `progress` event for every
-/// [`ProgressLine`] the resolve reports — `Searching`, `Matched` and
-/// `LinksFetched`, each serialized as it arrives — then a
+/// [`ProgressLine`] the resolve reports — `Searching`, `Matched`,
+/// `LinksFetched` and the video sources' `StillWorking`, each
+/// serialized as it arrives — then a
 /// final `done` event with the resolved CreateSessionResponse. Errors
 /// are sent as a single `error` event before the stream closes.
 ///
@@ -840,11 +908,26 @@ async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
 ) -> StatusCode {
+    let _recorded = record_marked(&state, &args, None).await;
+    StatusCode::NO_CONTENT
+}
+
+/// Mark-watched's recording of the play `args`, read back from its
+/// resolution row: the watch at the episode the click played, or at
+/// `last` once a file that holds several episodes has been watched to
+/// its end, the last of them ([`play_finished`]).
+/// Whether the play `args` names had a resolution row to record from:
+/// `false` recorded nothing.
+async fn record_marked(
+    state: &Arc<AppState>,
+    args: &play_inner::PlayArgs,
+    last: Option<&str>,
+) -> bool {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
     let begun = crate::history::guard::epoch(&state.history_path);
-    let key = args.resolution_key();
+    let key = crate::commands::play_sources::marked_key(state, args).await;
     if let Ok(Some(cached)) = crate::commands::play_resolution_cache::get(&state.cache_pool, &key) {
         if !cached.show_id.is_empty() {
             // The row, the watched-at stamp and, when the frontend
@@ -870,18 +953,21 @@ async fn post_play_mark_watched(
             // The watch is the cached row's, built the way the handoffs
             // build theirs: the episode the click played, as the app
             // numbers it.
-            let watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+            let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+            if let Some(last) = last {
+                watch.ep_no = last.to_string();
+            }
             // A guessed card's watch carries the guessed id only onto
             // that card's own listing: a resolve since the session's may
             // have landed elsewhere.
             // A card's session, guessed or not, never replaces a show the
             // row records: a link made since the session began stands.
             crate::commands::play_native_record::record_watch_requested_at(
-                &state,
+                state,
                 &watch,
                 crate::commands::guess_guard::guarded(
-                    &state,
-                    &args,
+                    state,
+                    args,
                     &cached.show_id,
                     args.recordable_kitsu_id(&cached.show_id),
                 ),
@@ -891,9 +977,10 @@ async fn post_play_mark_watched(
                 args.card(),
             )
             .await;
+            return true;
         }
     }
-    StatusCode::NO_CONTENT
+    false
 }
 
 async fn get_allmanga_kitsu_map(
@@ -1038,6 +1125,18 @@ mod flags_tests;
 #[path = "settings_write_test.rs"]
 mod settings_write_tests;
 
+#[cfg(test)]
+#[path = "settings_sources_test.rs"]
+mod settings_sources_tests;
+
+#[cfg(test)]
+#[path = "sources_test.rs"]
+mod sources_tests;
+
+#[cfg(test)]
+#[path = "sources_diagnostics_test.rs"]
+mod sources_diagnostics_tests;
+
 #[cfg(all(test, feature = "flag-overrides"))]
 #[path = "flag_overrides_test.rs"]
 mod flag_overrides_tests;
@@ -1045,6 +1144,10 @@ mod flag_overrides_tests;
 #[cfg(all(test, not(feature = "flag-overrides")))]
 #[path = "flag_overrides_absent_test.rs"]
 mod flag_overrides_absent_tests;
+
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "play_source_test.rs"]
+mod play_source_tests;
 
 #[cfg(test)]
 #[path = "hero_test.rs"]
@@ -1065,6 +1168,10 @@ mod wire_probe;
 #[cfg(test)]
 #[path = "wire_contract_test.rs"]
 mod wire_contract_tests;
+
+#[cfg(test)]
+#[path = "facts_header_test.rs"]
+mod facts_header_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1383,7 +1490,7 @@ mod tests {
         .expect("seed row");
     }
 
-    async fn put_title_match(router: &Router, body: &'static str) -> StatusCode {
+    async fn put_title_match(router: &Router, body: &str) -> StatusCode {
         router
             .clone()
             .oneshot(
@@ -1391,7 +1498,7 @@ mod tests {
                     .method("PUT")
                     .uri("/api/title-match")
                     .header("content-type", "application/json")
-                    .body(Body::from(body))
+                    .body(Body::from(body.to_owned()))
                     .expect("req"),
             )
             .await
@@ -1420,12 +1527,14 @@ mod tests {
     /// the user can remove the row before it does: with no row
     /// searching that title, the request is answered and nothing is
     /// stored — a row stored then would bring back what the removal
-    /// took. The row's provider is part of what it searches.
+    /// took. The row's source is part of what it searches, and the
+    /// renderer names the row the title is from, whose key says it.
     #[tokio::test]
     async fn a_title_match_for_a_title_no_history_row_carries_is_not_stored() {
+        const ROW: &str = "hianime:naruto-20";
         let td = TempDir::new().expect("tempdir");
         let state = test_app_state(&td);
-        list_row(&state, "hianime:naruto-20", "Naruto");
+        list_row(&state, ROW, "Naruto");
         let router = test_router(Arc::new(state));
 
         let unlisted = r#"{"title":"Stone Ocean Part 2","cour":2,"kitsu_id":"46010"}"#;
@@ -1438,7 +1547,7 @@ mod tests {
             "null"
         );
 
-        // The row is hianime's; a request without a provider names none.
+        // The row names its source; a request naming no row names none.
         let other_provider = r#"{"title":"Naruto","cour":1,"kitsu_id":"11"}"#;
         assert_eq!(
             put_title_match(&router, other_provider).await,
@@ -1449,13 +1558,17 @@ mod tests {
             "null"
         );
 
-        let listed = r#"{"title":"Naruto","cour":1,"kitsu_id":"11","provider":"hianime"}"#;
+        let listed = serde_json::json!({
+            "title": "Naruto", "cour": 1, "kitsu_id": "11", "show_id": ROW,
+        })
+        .to_string();
         assert_eq!(
-            put_title_match(&router, listed).await,
+            put_title_match(&router, &listed).await,
             StatusCode::NO_CONTENT
         );
+        let row = url::form_urlencoded::byte_serialize(ROW.as_bytes()).collect::<String>();
         assert_eq!(
-            get_title_match(&router, "title=Naruto&cour=1&provider=hianime").await,
+            get_title_match(&router, &format!("title=Naruto&cour=1&show_id={row}")).await,
             "\"11\""
         );
     }
@@ -1842,6 +1955,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let router = test_router(Arc::new(state));
@@ -1893,6 +2007,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let router = test_router(Arc::new(state));
@@ -1964,6 +2079,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // A stamp for another row, which no longer matters to a new row.
@@ -2025,6 +2141,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // The stamp names display 4 as slot 5.
@@ -2089,6 +2206,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2149,6 +2267,7 @@ mod tests {
                     played: None,
                     former_episode: None,
                     episode_unverified: false,
+                    origin: None,
                 },
             );
         }
@@ -2229,6 +2348,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Pre-cache the kitsu detail for Part 1 so the guard reads
@@ -2328,6 +2448,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Kitsu slug carries -part-2 → cour_from_slug=Some(2).
@@ -2419,6 +2540,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         // Kitsu detail has no slug → cour_from_slug=None.
@@ -2521,6 +2643,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
 
@@ -2634,6 +2757,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2695,6 +2819,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();
@@ -2829,6 +2954,7 @@ mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                origin: None,
             },
         );
         let pool = state.cache_pool.clone();

@@ -278,5 +278,9 @@ describe('settings — the external player hint', () => {
 			await settle();
 		}
 		expect(asked).toBe(1);
+		// The last keystroke's write goes, 300 ms after it, before the
+		// page closes: one sent as it closes would outlive it.
+		await new Promise((r) => setTimeout(r, 400));
+		expect(asked).toBe(1);
 	});
 });

@@ -447,7 +447,9 @@ for (const [where, open, episodes] of surfaces) {
 				if (ends.length > 0) {
 					expect(dialog()).toBeNull();
 				} else {
-					expect(waiting()).toBe(false);
+					// The press is over. Start stays busy, as the dialog goes on
+					// checking the Dub listing it waits on ($lib/download/count-wait).
+					expect(start()!.getAttribute('aria-disabled')).toBeNull();
 					expect(words(start())).toBe(m.download_button_confirm());
 					expect(told()).toBe(m.detail_ep_recheck_failed());
 				}
@@ -457,7 +459,8 @@ for (const [where, open, episodes] of surfaces) {
 		it('a range left as the dialog filled it goes by the Dub listing', async () => {
 			await open({ listed: { sub: 12, dub: 5 } });
 			press(m.download_mode_range());
-			expect(to().value).toBe('12');
+			// Range asks the backend for the range it opens on.
+			await until(() => to().value === '12', 'the opening range');
 			answer();
 			await until(() => to().value === '5', "the Dub listing's range");
 			start()!.click();
@@ -470,25 +473,54 @@ for (const [where, open, episodes] of surfaces) {
 describe('the dialog the show page opened before the settings arrive', () => {
 	const NO_DUB = { listed: { sub: 12, dub: 'none' } } as const;
 
-	it('goes, and downloads nothing, when the source has no such show in Dub', async () => {
+	// The dialog stays, and says so in place of All and Range, as it does
+	// for any audio the show lacks ($lib/download/none-here); the notice
+	// on the page replaces Download.
+	const saysNoDub = () => words(dialog()).includes(m.detail_unavailable_message());
+
+	// The check said so: the press is over, and nothing says it could not
+	// check, then or once the wait for the listing would have run out.
+	const saysUnchecked = () => words(dialog()).includes(m.detail_ep_recheck_failed());
+	const starting = () => words(start()).includes(m.download_button_confirming());
+
+	for (const [what, choose] of [
+		['All', async () => {}],
+		[
+			'a range left as the dialog filled it',
+			async () => {
+				press(m.download_mode_range());
+				await until(() => to().value === '12', 'the opening range');
+			}
+		]
+	] as const) {
+		it(`downloads nothing, and says only that, for ${what}, when the source has no such show in Dub`, async () => {
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			await openOnShowPage(NO_DUB);
+			await choose();
+			await until(() => start()?.disabled === false, 'Start download');
+			start()!.click();
+			await until(starting, 'the press to wait');
+			answer();
+			await until(saysNoDub, 'the dialog to say so');
+			await until(() => !starting(), 'the press to end', 1000);
+			await vi.advanceTimersByTimeAsync(LISTING_WAIT_MS + 1000);
+			await fetches.settled('the settings to land');
+			expect(downloads()).toEqual([]);
+			expect(start()!.disabled).toBe(true);
+			expect(download()).toBeUndefined();
+			expect(saysUnchecked()).toBe(false);
+		});
+	}
+
+	it('says so when that is learned with no press waiting', async () => {
 		await openOnShowPage(NO_DUB);
-		start()!.click();
-		await until(() => waiting(), 'the busy look');
 		answer();
-		await until(() => dialog() === null, 'the dialog to go');
-		await fetches.settled('the settings to land');
-		expect(downloads()).toEqual([]);
+		await until(saysNoDub, 'the dialog to say so');
+		expect(start()!.disabled).toBe(true);
 		expect(download()).toBeUndefined();
 	});
 
-	it('goes with Download when that is learned with no press waiting', async () => {
-		await openOnShowPage(NO_DUB);
-		answer();
-		await until(() => dialog() === null, 'the dialog to go');
-		expect(download()).toBeUndefined();
-	});
-
-	it('does not open when that is learned while Download itself waited', async () => {
+	it('opens at once while the row is read again, and says so once that is learned', async () => {
 		let read!: () => void;
 		const rowAgain = new Promise<void>((resolve) => (read = resolve));
 		serve({ ...NO_DUB, watched: '3', rowAgain });
@@ -497,12 +529,13 @@ describe('the dialog the show page opened before the settings arrive', () => {
 		await until(() => download()?.disabled === false, 'Download');
 		await until(() => fetches.sent.some((f) => f.path.endsWith('/number')), 'the row read again');
 		download()!.click();
+		await until(() => dialog() !== null, 'the dialog', 1000);
 		answer();
 		await until(() => download() === undefined, 'the notice in place of Download');
 		read();
 		await fetches.settled('the row');
-		await new Promise((r) => setTimeout(r, 300));
-		expect(dialog()).toBeNull();
+		await until(saysNoDub, 'the dialog to say so');
+		expect(downloads()).toEqual([]);
 	});
 
 	it('opens at once for a row the page has yet to put right', async () => {

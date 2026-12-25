@@ -31,7 +31,7 @@ describe('appLinkDeps', () => {
 
 	it("matches a row as Continue Watching does, with Continue Watching's trust", async () => {
 		const entry: HistoryEntry = {
-			id: 'hianime:black-clover-949',
+			id: 'listing:black-clover-949',
 			title: 'Black Clover',
 			ep_no: '1'
 		};
@@ -41,7 +41,7 @@ describe('appLinkDeps', () => {
 
 	it('hands the match the signal of the arrival that asks for it', async () => {
 		const entry: HistoryEntry = {
-			id: 'hianime:black-clover-949',
+			id: 'listing:black-clover-949',
 			title: 'Black Clover',
 			ep_no: '1'
 		};
@@ -56,7 +56,7 @@ describe('appLinkDeps', () => {
 describe("appLinkDeps' match", () => {
 	it('rejects when the match could not be read, apart from a row matched to nothing', async () => {
 		const entry: HistoryEntry = {
-			id: 'hianime:black-clover-949',
+			id: 'listing:black-clover-949',
 			title: 'Black Clover',
 			ep_no: '1'
 		};
@@ -72,7 +72,7 @@ describe("appLinkDeps' match", () => {
 
 	it("rejects when the row's trust could not be read, though a guess found a match", async () => {
 		const entry: HistoryEntry = {
-			id: 'hianime:black-clover-949',
+			id: 'listing:black-clover-949',
 			title: 'Black Clover',
 			ep_no: '1'
 		};
@@ -87,7 +87,7 @@ describe("appLinkDeps' match", () => {
 
 	it('answers the match a guess found, though a guess step read failed on the way', async () => {
 		const entry: HistoryEntry = {
-			id: 'hianime:black-clover-949',
+			id: 'listing:black-clover-949',
 			title: 'Black Clover',
 			ep_no: '1'
 		};

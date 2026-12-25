@@ -1,5 +1,6 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 import {
 	capGateAnswerFrom,
 	createCapGateProbe,
@@ -397,8 +398,8 @@ describe('createCapGateProbe', () => {
 		const d = deferredProbe();
 		const { gate, refreshes } = harness(d.probe);
 		const two = [
-			{ kind: 'uncensored' as const, show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard' as const, show_key: 'hianime:show-2' }
+			{ kind: 'uncensored' as const, show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard' as const, show_key: 'listing:show-2' }
 		];
 
 		gate.request(9);
@@ -410,6 +411,70 @@ describe('createCapGateProbe', () => {
 		await flush();
 
 		expect(refreshes).toEqual([{ available: true, count: 12, extraEpisodes: [], versions: two }]);
+	});
+
+	it('hands back how far the held-back episodes go, with the count', async () => {
+		const d = deferredProbe();
+		const { gate, refreshes } = harness(d.probe);
+
+		gate.request(10);
+		// One source answered eight, and another that held twelve did
+		// not answer: nine to twelve exist and cannot be played now,
+		// and the strip keeps them drawn.
+		d.release(8, false, { heldUpto: 12 });
+		await flush();
+
+		expect(refreshes).toEqual([
+			{ available: true, count: 8, extraEpisodes: [], versions: [], heldUpto: 12 }
+		]);
+	});
+
+	it('plays a hole a fresh offer now has past the gap, and hands back what it says', async () => {
+		const d = deferredProbe();
+		const { gate, cleared, stillGated, refreshes } = harness(d.probe);
+
+		gate.request(5);
+		gate.request(7);
+		// One to four play, five is still a hole, and six to ten play
+		// past it: seven is there now, five is not.
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		d.release(4, false, { heldUpto: 5, offered });
+		await flush();
+
+		expect(cleared).toEqual([{ episode: 7, count: 4 }]);
+		expect(stillGated).toEqual([5]);
+		expect(refreshes[0]).toEqual({
+			available: true,
+			count: 4,
+			extraEpisodes: [],
+			versions: [],
+			heldUpto: 5,
+			offered
+		});
+	});
+
+	it('says it could not check an episode a source that did not answer may hold', async () => {
+		const d = deferredProbe();
+		const { gate, failed, failedRefreshes, stillGated } = harness(d.probe);
+
+		gate.request(10);
+		gate.request(13);
+		// Eight play; nine to twelve are held back because the source
+		// that had them did not answer. Whether ten is there was not
+		// established, and saying "still not in the catalogue" would
+		// claim it was. Thirteen is past anything known: still gated.
+		d.release(8, false, { heldUpto: 12, unreachable: [{ from: 9, to: 12 }] });
+		await flush();
+
+		expect(failed).toEqual([10]);
+		expect(failedRefreshes).toEqual([
+			{ available: true, count: 8, extraEpisodes: [], versions: [], heldUpto: 12 }
+		]);
+		expect(stillGated).toEqual([13]);
 	});
 
 	it('withholds count and extras from an unconfirmed answer, but keeps the verdict', async () => {
@@ -541,6 +606,210 @@ describe('createCapGateProbe', () => {
 	});
 });
 
+describe('createCapGateProbe — a callback that throws', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	/** The harness's gate, its callbacks swapped for `over`. */
+	function gateWith(
+		probe: (signal?: AbortSignal) => Promise<CapGateAnswer | null>,
+		over: Partial<Parameters<typeof createCapGateProbe>[0]>
+	) {
+		const superseded: number[] = [];
+		const failed: number[] = [];
+		const gate = createCapGateProbe({
+			probe,
+			currentContext: () => 'show-a:sub',
+			onCleared: () => {},
+			onStillGated: () => {},
+			onFailed: (episode) => failed.push(episode),
+			onSuperseded: (episode) => superseded.push(episode),
+			...over
+		});
+		return { gate, superseded, failed };
+	}
+
+	it('says so, logged once, and leaves no marker behind a click whose context cannot be read, so the next click asks', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		let unreadable = true;
+		const { gate, failed, superseded } = gateWith(d.probe, {
+			currentContext: () => {
+				if (unreadable) throw new Error('context unreadable');
+				return 'show-a:sub';
+			}
+		});
+
+		// Settled here, for every page that asks: the click was just
+		// made, so the viewer is there to be told.
+		expect(() => gate.request(5)).not.toThrow();
+		expect(failed).toEqual([5]);
+		expect(superseded).toEqual([]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+
+		unreadable = false;
+		gate.request(5);
+		expect(d.calls).toHaveLength(1);
+		expect(gate.isProbing(5)).toBe(true);
+	});
+
+	it('ends the run of a lookup that cannot start, and says so', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let signal: AbortSignal | undefined;
+		const { gate, failed } = gateWith((s?: AbortSignal) => {
+			signal = s;
+			throw new Error('probe threw');
+		}, {});
+
+		expect(() => gate.request(5)).not.toThrow();
+
+		expect(signal?.aborted).toBe(true);
+		expect(failed).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('does not join a stopped lookup when the one replacing it could not start', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let context = 'show-a:sub';
+		let throws = false;
+		const signals: (AbortSignal | undefined)[] = [];
+		const { gate } = gateWith(
+			(signal?: AbortSignal) => {
+				signals.push(signal);
+				if (throws) throw new Error('probe threw');
+				return new Promise<never>(() => {});
+			},
+			{ currentContext: () => context }
+		);
+
+		gate.request(5);
+		// Another audio: the first lookup is stopped, and its
+		// replacement cannot start.
+		context = 'show-a:dub';
+		throws = true;
+		gate.request(6);
+		expect(signals[0]?.aborted).toBe(true);
+
+		// Back on the first audio, a click asks afresh rather than
+		// joining the lookup that was stopped, which would only say
+		// it failed.
+		context = 'show-a:sub';
+		throws = false;
+		gate.request(7);
+		expect(signals).toHaveLength(3);
+	});
+
+	it('tells the viewer once when the failure callback throws on an unconfirmed answer', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const failed: (CapGateRefresh | null)[] = [];
+		const { gate, superseded } = gateWith(d.probe, {
+			onFailed: (_episode, refresh) => {
+				failed.push(refresh);
+				throw new Error('onFailed threw');
+			}
+		});
+
+		gate.request(5);
+		// Unconfirmed: the failure callback is handed what the search
+		// established.
+		d.release(9, true);
+		await flush();
+
+		// Not asked again with nothing: it was already asked, and the
+		// viewer may already have been told.
+		expect(failed).toHaveLength(1);
+		expect(failed[0]).not.toBeNull();
+		expect(superseded).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('tells the viewer when the still-gated callback throws, logged once', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const { gate, failed, superseded } = gateWith(d.probe, {
+			onStillGated: () => {
+				throw new Error('onStillGated threw');
+			}
+		});
+
+		gate.request(5);
+		d.release(4);
+		await flush();
+
+		expect(failed).toEqual([5]);
+		expect(superseded).toEqual([]);
+		expect(error).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets the page go, logged once, when the failure callback throws', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const { gate, superseded } = gateWith(d.probe, {
+			onFailed: () => {
+				throw new Error('onFailed threw');
+			}
+		});
+
+		gate.request(5);
+		d.fail();
+		await flush();
+
+		expect(superseded).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('lets the page go when the context cannot be read as the answer lands', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		let reads = 0;
+		const { gate, superseded, failed } = gateWith(d.probe, {
+			currentContext: () => {
+				reads += 1;
+				if (reads > 1) throw new Error('context unreadable');
+				return 'show-a:sub';
+			}
+		});
+
+		gate.request(5);
+		d.release(9);
+		await flush();
+
+		// Nothing can be said about a page whose context is unknown: the
+		// viewer may have left it.
+		expect(failed).toEqual([]);
+		expect(superseded).toEqual([5]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+
+	it('logs a release that throws too, on the same line', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const d = deferredProbe();
+		const { gate } = gateWith(d.probe, {
+			onFailed: () => {
+				throw new Error('onFailed threw');
+			},
+			onSuperseded: () => {
+				throw new Error('onSuperseded threw');
+			}
+		});
+
+		gate.request(5);
+		d.fail();
+		await flush();
+
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(error.mock.calls[0]).toHaveLength(3);
+		expect(gate.isProbing(5)).toBe(false);
+	});
+});
+
 describe('capGateAnswerFrom', () => {
 	it('reads a settled answer whole, the extras defaulting to none', () => {
 		expect(
@@ -549,7 +818,7 @@ describe('capGateAnswerFrom', () => {
 				episode_count: 7,
 				extra_episodes: ['7.5'],
 				episode_count_approximate: false,
-				provider: 'hianime'
+				provider: 'source-a'
 			})
 		).toEqual({
 			count: 7,
@@ -564,15 +833,15 @@ describe('capGateAnswerFrom', () => {
 				episode_count: 4,
 				extra_episodes: [],
 				episode_count_approximate: true,
-				provider: 'hianime'
+				provider: 'source-a'
 			})
 		).toEqual({ count: 4, approximate: true, available: true, extraEpisodes: [], versions: [] });
 	});
 
 	it("reads the show's versions, none when the answer names none", () => {
 		const two = [
-			{ kind: 'uncensored' as const, show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard' as const, show_key: 'hianime:show-2' }
+			{ kind: 'uncensored' as const, show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard' as const, show_key: 'listing:show-2' }
 		];
 		expect(
 			capGateAnswerFrom({
@@ -580,10 +849,27 @@ describe('capGateAnswerFrom', () => {
 				episode_count: 7,
 				extra_episodes: [],
 				episode_count_approximate: false,
-				provider: 'hianime',
+				provider: 'source-a',
 				versions: two
 			})?.versions
 		).toEqual(two);
+	});
+
+	it('reads how far the held-back episodes go, when the answer says', () => {
+		const read = {
+			available: true,
+			episode_count: 8,
+			extra_episodes: [],
+			episode_count_approximate: false,
+			provider: null
+		};
+		expect(capGateAnswerFrom({ ...read, heldUpto: 12 })?.heldUpto).toBe(12);
+		expect(capGateAnswerFrom({ ...read, unreachable: [{ from: 9, to: 12 }] })?.unreachable).toEqual(
+			[{ from: 9, to: 12 }]
+		);
+		expect(capGateAnswerFrom(read)).not.toHaveProperty('unreachable');
+		expect(capGateAnswerFrom({ ...read, heldUpto: null })?.heldUpto).toBeNull();
+		expect(capGateAnswerFrom(read)).not.toHaveProperty('heldUpto');
 	});
 
 	it('reads an unsettled answer as no answer at all', () => {
@@ -626,6 +912,40 @@ describe('capGateAnswerFrom', () => {
 			versions: [],
 			refused: true
 		});
+	});
+});
+
+describe('createCapGateProbe — a recheck that never answers', () => {
+	it('stops its probe past the bound and says it failed, and the next click asks afresh', async () => {
+		vi.useFakeTimers();
+		try {
+			const calls: (AbortSignal | undefined)[] = [];
+			const probe = (s?: AbortSignal) => {
+				calls.push(s);
+				return new Promise<CapGateAnswer | null>((_res, rej) =>
+					s?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')))
+				);
+			};
+			const { gate, failed, failedRefreshes } = harness(probe);
+			gate.request(5);
+			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1000);
+			// Joins the one out: it is given up with it.
+			gate.request(6);
+			await vi.advanceTimersByTimeAsync(999);
+			expect(failed).toEqual([]);
+			expect(calls[0]?.aborted).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(failed).toEqual([5, 6]);
+			expect(failedRefreshes).toEqual([null, null]);
+			expect(calls).toHaveLength(1);
+			expect(calls[0]?.aborted).toBe(true);
+			expect(gate.isProbing(5)).toBe(false);
+			gate.request(5);
+			expect(calls).toHaveLength(2);
+			expect(calls[1]?.aborted).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

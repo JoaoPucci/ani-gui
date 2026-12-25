@@ -285,6 +285,11 @@ pub struct CachedResolution {
     /// `false` on rows from before the field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub episode_unverified: bool,
+    /// Where the stream came from, which a replay's session names as
+    /// the fresh resolve's did ([`crate::scraper::play_origin`]).
+    /// `None` on rows from before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<crate::scraper::play_origin::PlayOrigin>,
 }
 
 /// Build the SQLite key for a play resolution. Keyed on what the

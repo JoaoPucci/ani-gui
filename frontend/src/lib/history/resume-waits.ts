@@ -1,12 +1,9 @@
 /**
- * What a Continue click ($lib/history/start-resume) asks for and reads
- * later on, and how long it waits. Split from the click for the
- * per-file complexity bar.
+ * How long a Continue click ($lib/history/start-resume) waits for what
+ * it asks for. Split from the click for the per-file complexity bar.
  */
 
-import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
 import { within } from '$lib/within';
-import type { StartResumeDeps } from './start-resume';
 
 /** How long a click on a Continue card waits for each answer that has no
  *  limit fit for a click: the settings and the card's history row, which
@@ -26,14 +23,4 @@ export function settingsInTime<T>(deps: {
 }): () => Promise<T | null> {
 	const clicked = performance.now();
 	return () => within(CLICK_WAIT_MS - (performance.now() - clicked), deps.getSettings(), null);
-}
-
-/** The show's airing, asked now and read once the click's cap and row
- *  have settled ({@link StartResumeDeps.airingFor}). One that cannot be
- *  read is unknown, which gates nothing. */
-export function airingAsked(
-	deps: Pick<StartResumeDeps, 'airingFor'>,
-	match: KitsuAnimeRef
-): Promise<(() => AiringStatus | null) | null> {
-	return Promise.resolve(deps.airingFor?.(match) ?? null).catch(() => null);
 }

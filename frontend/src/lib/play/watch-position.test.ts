@@ -11,6 +11,7 @@ import {
 	leftPartWay,
 	markStarted,
 	movePosition,
+	readKept,
 	readPosition,
 	savePosition,
 	snapshotPositions,
@@ -354,6 +355,49 @@ describe("a removal's cleanup and a pick or write since", () => {
 	});
 });
 
+describe('a point kept in a file that holds the next episode too', () => {
+	const HOLDS = { last: 2, split: 1440 };
+
+	it('is read back with what the file held, and keeps a row beside it', () => {
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, 'row-1', HOLDS);
+		expect(readKept('7', 1, s)).toEqual({ seconds: 1740, holds: HOLDS });
+		expect(readPosition('7', 1, s)).toBe(1740);
+		clearRowPositions(['row-1'], s);
+		expect(readKept('7', 1, s)).toBeNull();
+	});
+
+	it('loses what the file held once a file of the episode alone keeps a point', () => {
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, null, HOLDS);
+		savePosition('7', 1, 600, 1440, s);
+		expect(readKept('7', 1, s)).toEqual({ seconds: 600 });
+	});
+
+	it('moves with its point to another number', () => {
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, null, HOLDS);
+		movePosition('7', 1, 3, s);
+		expect(readKept('7', 3, s)).toEqual({ seconds: 1740, holds: HOLDS });
+	});
+
+	it('moves as it is, what its file held included', () => {
+		// A move is the same episode under another number, or the play
+		// answering another episode: a place in the later episode is
+		// kept under it beside the file's point ($lib/play/opened-inside).
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, null, HOLDS);
+		movePosition('7', 1, 2, s);
+		expect(readKept('7', 2, s)).toEqual({ seconds: 1740, holds: HOLDS });
+	});
+
+	it('reads a stored point whose file note is not one as the point alone', () => {
+		const s = memory();
+		s.setItem('ani-gui.watch-positions', JSON.stringify([['7:1', 900, null, { last: 'x' }]]));
+		expect(readKept('7', 1, s)).toEqual({ seconds: 900 });
+	});
+});
+
 describe('movePosition', () => {
 	it('keeps what was kept for one number under another', () => {
 		const s = memory();
@@ -392,6 +436,24 @@ describe('movePosition (what it answers)', () => {
 		savePosition('42', 24.5, 300, 1420, s);
 		expect(movePosition('42', 24.5, 12.5, s)).toBe(false);
 		expect(readPosition('42', 12.5, s)).toBe(612);
+	});
+
+	it('answers no when the storage refuses the move, and the point stays where it was', () => {
+		const s = memory();
+		let refuse = false;
+		const flaky: PositionStorage = {
+			getItem: (k) => s.getItem(k),
+			setItem: (k, v) => {
+				if (refuse) throw new Error('quota');
+				s.setItem(k, v);
+			}
+		};
+		savePosition('42', 24.5, 612, 1420, flaky);
+		refuse = true;
+		expect(movePosition('42', 24.5, 12.5, flaky)).toBe(false);
+		refuse = false;
+		expect(readPosition('42', 24.5, flaky)).toBe(612);
+		expect(readPosition('42', 12.5, flaky)).toBeNull();
 	});
 });
 

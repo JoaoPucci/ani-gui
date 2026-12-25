@@ -21,6 +21,7 @@
 	"strip_continue_loaded": "История просмотров загружена",
 	"resume_ep_key": "ЭП",
 	"resume_episode_label": "Эпизод {episode}",
+	"resume_episodes_label": "Эпизоды {range}",
 	"error_resume_headline": "Не удалось продолжить «{title}»",
 	"strip_trending_eyebrow": "В тренде",
 	"strip_trending_caption_loading": "загрузка",
@@ -55,5 +56,11 @@
 	"link_not_watched": "Не то, что вы смотрели?",
 	"link_pick_button": "Выбрать правильный тайтл",
 	"link_on_card": "На карточке",
-	"link_check_failed": "Не удалось проверить тайтл. Попробуйте снова."
+	"link_check_failed": "Не удалось проверить тайтл. Попробуйте снова.",
+	"card_held": "Сейчас недоступен",
+	"card_held_checking": "Проверка…",
+	"card_held_still": "«{title}» всё ещё недоступно. Попробуйте позже.",
+	"card_held_aria": "{title}. Сейчас недоступно. Нажмите, чтобы проверить снова.",
+	"card_held_episode_aria": "{title}, эпизод {episode}. Сейчас недоступен. Нажмите, чтобы проверить снова.",
+	"card_held_episodes_aria": "{title}, эпизоды {range}. Сейчас недоступны. Нажмите, чтобы проверить снова."
 }

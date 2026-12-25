@@ -11,10 +11,11 @@
  * cancels, and nothing a cancelled one answers is shown.
  */
 
-import { continueEpisode } from '$lib/play/next-episode';
 import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
+import { OfferEpisode, type Shown } from './link-episode';
+import type { PickerUnit } from './link-unit';
 
 export class LinkPicker {
 	offer = $state<LinkOffer | null>(null);
@@ -23,12 +24,25 @@ export class LinkPicker {
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
 	/** The episode the surface the picker opened from names for the
-	 *  card's line — Home's card's Continue, or the episode a failed
+	 *  card's line — Home's card's Continue's, or the episode a failed
 	 *  resume asked for when its overlay opened the picker; on the show
-	 *  page, the one Play opens from the row the page resumes, else
-	 *  Play's rule from the card's line; the player's episode — or null
-	 *  when it named none. */
-	protected shownEpisode = $state<number | null>(null);
+	 *  page the one Play opens from the row the page resumes; on the
+	 *  player the
+	 *  episode the moment was in as the picker opened (the later one of a
+	 *  file that holds two, past where it begins), kept while it is open
+	 *  — or null when it handed none: the show page resuming no row,
+	 *  where the picker asks where the card's line goes as Play would
+	 *  — or `UNANSWERED` ($lib/history/link-episode) when the surface
+	 *  could not say (the show page, whose Play's question failed): the
+	 *  picker names none and asks nothing, so its list says it could
+	 *  not load and a typed search fails too, until it is opened
+	 *  again. */
+	protected shownEpisode = $state<Shown>(null);
+	/** The episode the offer's card plays on, as the backend answers
+	 *  it: asked before the offer shows, and again as the picker opens
+	 *  naming none, so it is drawn with one unless the backend could not
+	 *  answer. */
+	protected readonly episodes: OfferEpisode;
 
 	#pickerDeps: LinkDeps;
 	#query = 0;
@@ -37,6 +51,7 @@ export class LinkPicker {
 
 	constructor(deps: LinkDeps) {
 		this.#pickerDeps = deps;
+		this.episodes = new OfferEpisode(deps.steps, deps.stepsAs, deps.leftPartWay);
 	}
 
 	/** What the chosen show would be worth a second look for, as the
@@ -45,24 +60,22 @@ export class LinkPicker {
 		return this.offer && this.chosen ? this.chosen.warnings : [];
 	}
 
-	/** The episode the picker names: the one the surface named, else
-	 *  the one a Continue click on the card plays for the row's guessed
-	 *  show — the row's own episode again when it was left part-way, as
-	 *  the card's Continue reopens it. */
+	/** The episode the picker names: the one the surface named (on the
+	 *  player the one the moment was in as the picker opened), else the
+	 *  one a Continue click on the card plays for the row's guessed
+	 *  show, asked as the surface asks it ({@link LinkDeps.stepsAs}) and
+	 *  as the backend answered it. None while no answer is in, while
+	 *  it is asked again (its answer lapsed, or the backend said what
+	 *  the sources keep changed), or when the surface could not say. */
 	get episode(): string {
-		return this.offer ? String(this.#episodeNumber(this.offer)) : '';
+		return this.offer ? this.episodes.label(this.shownEpisode) : '';
 	}
 
-	#episodeNumber(offer: LinkOffer): number {
-		return (
-			this.shownEpisode ??
-			continueEpisode(
-				offer.current.id,
-				offer.entry.ep_no,
-				offer.current.episode_count,
-				this.#pickerDeps.leftPartWay
-			)
-		);
+	/** The video the card's episode starts, as the surface reads it
+	 *  ($lib/history/link-unit): its range and last episode when it holds
+	 *  several, none otherwise or while the episode is not known. */
+	get unit(): PickerUnit {
+		return this.episodes.unit(this.offer, this.shownEpisode, this.#pickerDeps.unitLast);
 	}
 
 	/** Begin the reads of an arrival, cancelling those of the one before. */
@@ -85,7 +98,17 @@ export class LinkPicker {
 		this.failed = false;
 		this.candidates = null;
 		const query = ++this.#query;
-		const episode = this.#episodeNumber(offer);
+		const known = this.episodes.number(this.shownEpisode);
+		const episode = known instanceof Promise ? await known : known;
+		if (query !== this.#query || this.offer !== offer) return;
+		// Without the episode the picker names, the candidates cannot be
+		// measured against it: the backend is not answering, and the
+		// picker says so, as it does when the candidates fail.
+		if (episode === null) {
+			this.candidates = [];
+			this.failed = true;
+			return;
+		}
 		const found = await this.kept((opts) => loadCandidates(this.#pickerDeps, offer, episode, opts));
 		if (query !== this.#query || this.offer !== offer) return;
 		this.candidates = found.candidates;
@@ -101,7 +124,9 @@ export class LinkPicker {
 		const asked = ++this.#query;
 		const current = () => asked === this.#query && this.offer === offer;
 		try {
-			const episode = this.#episodeNumber(offer);
+			const known = this.episodes.number(this.shownEpisode);
+			const episode = known instanceof Promise ? await known : known;
+			if (episode === null) throw new Error('the episode the picker names is not answered');
 			const found = await this.kept((opts) =>
 				searchCandidates(this.#pickerDeps, offer, query, episode, opts)
 			);
@@ -117,6 +142,7 @@ export class LinkPicker {
 	/** The page went: the reads of the arrival still out are cancelled. */
 	endReads(): void {
 		this.#reads.end();
+		this.episodes.end();
 	}
 
 	/** Pick a show, or go back to the list (null). */

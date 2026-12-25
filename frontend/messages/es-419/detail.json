@@ -18,6 +18,7 @@
 	"ep_unaired_recheck_tooltip": "Aún no se ha emitido. Haz clic para volver a revisar el calendario.",
 	"ep_unaired_still": "Aún no se ha emitido. El calendario está al día.",
 	"ep_unaired_tooltip": "Este episodio aún no se ha emitido.",
+	"ep_unaired_tooltip_single": "Este anime aún no se ha estrenado.",
 	"episode_frame_num_key": "ep",
 	"episode_length_suffix": "{minutes} min",
 	"episode_placeholder_meta": "—",
@@ -92,6 +93,7 @@
 	"episodes_source_credit": "Miniaturas y títulos vía Kitsu.",
 	"error_load_headline": "No se pudo cargar este anime.",
 	"error_play_headline": "No se pudo reproducir el episodio {episode}",
+	"error_play_headline_range": "No se pudieron reproducir los episodios {range}",
 	"error_play_headline_single": "No se pudo reproducir",
 	"error_play_no_results": "Este anime no está en el catálogo de streaming.",
 	"list_add": "Agregar a la lista",
@@ -128,11 +130,14 @@
 	"play_button_external_resolving": "Iniciando…",
 	"play_button_play": "Reproducir",
 	"play_button_replay": "Volver a ver · Episodio {episode}",
+	"play_button_replay_range": "Volver a ver · Episodios {range}",
 	"play_button_resolving": "Preparando…",
 	"play_button_resume": "Continuar · Episodio {episode}",
+	"play_button_resume_range": "Continuar · Episodios {range}",
 	"play_button_watch": "Ver",
 	"play_button_watch_again": "Volver a ver",
 	"play_button_continue": "Continuar",
+	"play_unchecked": "No se pudo revisar ahora",
 	"settings_error_prefix": "Ajustes: {reason}",
 	"similar_strip_caption": "vía búsqueda en Kitsu",
 	"similar_strip_eyebrow": "Animes similares",
@@ -159,6 +164,8 @@
 	"link_dialog_eyebrow": "Anime equivocado",
 	"link_dialog_title": "¿Qué anime es?",
 	"link_dialog_body": "En tu historial está como «{title}», en el episodio {episode}.",
+	"link_dialog_body_no_episode": "En tu historial está como «{title}».",
+	"link_dialog_body_range": "En tu historial está como «{title}», en los episodios {range}.",
 	"link_search_label": "Buscar un anime",
 	"link_search_placeholder": "Título, temporada o año",
 	"link_search_submit": "Buscar",
@@ -170,7 +177,36 @@
 	"link_confirm_heading": "¿Es {title}?",
 	"link_confirm_body": "A partir de ahora se abre como este anime, desde donde lo dejaste.",
 	"link_warning_season": "El título guardado y este anime indican temporadas distintas.",
-	"link_warning_episode": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodios.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Tu historial va en el episodio {episode}, pero este anime tiene {count} episodios."
+			}
+		}
+	],
+	"link_warning_episode_no_episode": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Tu historial va más adelante, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Tu historial va más adelante, pero este anime tiene {count} episodios."
+			}
+		}
+	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Tu historial va en los episodios {range}, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Tu historial va en los episodios {range}, pero este anime tiene {count} episodios."
+			}
+		}
+	],
 	"link_confirm_button": "Sí, es ese",
 	"link_back_button": "Volver",
 	"link_cancel_button": "Cancelar",
@@ -178,5 +214,12 @@
 	"link_failed_gone": "Ese anime ya no está en Kitsu.",
 	"link_failed": "No se pudo guardar el anime. Inténtalo de nuevo.",
 	"link_linking": "Guardando…",
-	"link_confirm_rows": "Sus otras entradas del historial también cambian."
+	"link_confirm_rows": "Sus otras entradas del historial también cambian.",
+	"ep_held": "No disponible por ahora",
+	"ep_held_again": "Volver a revisar",
+	"ep_held_tooltip": "No disponible por ahora. Haz clic para volver a revisar.",
+	"ep_held_still": "El episodio {episode} sigue sin estar disponible. Intenta más tarde.",
+	"ep_held_still_range": "Los episodios {range} siguen sin estar disponibles. Intenta más tarde.",
+	"ep_held_still_single": "Este anime todavía no se puede reproducir. Inténtalo más tarde.",
+	"ep_joined_tooltip": "Episodios {range} en un solo video"
 }

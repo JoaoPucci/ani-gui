@@ -59,6 +59,8 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import type { Provider } from '../../src/lib/account/types';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+import { m } from '../../src/lib/paraglide/messages';
 
 import type {
 	AiringStatus,
@@ -109,6 +111,9 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 let writes: TrackerWrite[];
 let marked: string[];
+/** The trackers whose next write has its connection cut before any
+ *  answer, once each. */
+let dropping: Set<string>;
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
@@ -119,6 +124,8 @@ beforeEach(() => {
 	window.localStorage.clear();
 	writes = [];
 	marked = [];
+	dropping = new Set();
+	for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
 	setParams({ id: KITSU_ID });
 	// The write-back fans out to every connected tracker. `hydrate()`
 	// reads the Electron keychain from the layout, which a page-level
@@ -226,6 +233,7 @@ function serve(show: Show) {
 				provider: String(params.provider),
 				body: (await request.json()) as Record<string, unknown>
 			});
+			if (dropping.delete(String(params.provider))) return HttpResponse.error();
 			return HttpResponse.json<ListEntry | null>(null);
 		})
 	);
@@ -388,5 +396,25 @@ describe('play route — what the trackers receive for a watched episode', () =>
 		await watch({ kitsuCount: 12, status: 'finished', providerCount: 12 }, 10, 9, 7);
 		expect(nth(0)).toEqual(both({ kitsu_id: KITSU_ID, progress: 9 }));
 		expect(nth(1)).toEqual(both({ kitsu_id: KITSU_ID, progress: 7 }));
+	});
+});
+
+describe('play route — a watched episode whose save dropped', () => {
+	it('names the show and the episode in the notice, and the notice goes once a try gets through', async () => {
+		// The connection to the backend is cut as each tracker's save of
+		// episode 5 leaves: the notice the page's write puts up names what
+		// the page played, and the save is sent again by itself.
+		dropping = new Set(TRACKERS);
+		await watch({ kitsuCount: 12, status: 'finished', providerCount: 12 }, 4, 5);
+		const notices = () => toastStore.items.map((t) => t.message).sort();
+		await until(() => notices().length === TRACKERS.length, 'a notice for each tracker');
+		expect(notices()).toEqual(
+			[m.account_provider_anilist(), m.account_provider_mal()]
+				.map((provider) => m.account_unreached_retrying({ provider, episode: 5, title: TITLE }))
+				.sort()
+		);
+		await until(() => writes.length === 2 * TRACKERS.length, 'each save sent again');
+		expect(nth(1)).toEqual(both({ kitsu_id: KITSU_ID, progress: 5 }));
+		await until(() => toastStore.items.length === 0, 'the notices gone');
 	});
 });

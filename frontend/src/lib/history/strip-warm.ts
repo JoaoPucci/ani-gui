@@ -9,20 +9,51 @@
 // whole strip together; a card that asks later finds its answer kept,
 // or shares the lookup still out. A card whose show's warm is still out
 // waits for it ($lib/history/cap-timers).
+//
+// A row that recorded no Kitsu id is matched by title, a few seconds
+// into the visit, and is in no warm. Once every row's match has landed,
+// Home hands the shows those rows matched to the backend's seed
+// ({@link seedTitleMatched}), which asks AniList, with the video
+// sources on, the read each of their card checks would otherwise make
+// alone, late, behind a full window. Their stills and banners are left
+// to the cards.
 
-import type { HistoryEntry } from '$lib/api';
+import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 
 /** The most ids one warm carries: one page of AniList's batch. */
 export const STRIP_WARM_MAX = 50;
 
 /** The Kitsu ids the strip's rows recorded, in strip order, each once,
  *  at most {@link STRIP_WARM_MAX}. Rows without one are matched by
- *  title and fill on their own. */
+ *  title, and fill their stills and banners on their own. */
 export function stripWarmIds(history: HistoryEntry[]): string[] {
 	const ids: string[] = [];
 	for (const entry of history) {
 		const id = entry.kitsu_id;
 		if (!id || ids.includes(id)) continue;
+		ids.push(id);
+		if (ids.length === STRIP_WARM_MAX) break;
+	}
+	return ids;
+}
+
+/** The rows' matches, by row id, as Home's load has them: a match, or
+ *  null for a row that matched nothing. */
+export type RowMatches = Readonly<Record<string, Pick<KitsuAnimeRef, 'id'> | null | undefined>>;
+
+/** The Kitsu ids the rows matched by title (`matches`), the rows that
+ *  recorded none, in strip order, each once, leaving out the ids a warm
+ *  already carried (`carried`), at most {@link STRIP_WARM_MAX}. */
+export function titleMatchedIds(
+	history: HistoryEntry[],
+	matches: RowMatches,
+	carried: ReadonlySet<string>
+): string[] {
+	const ids: string[] = [];
+	for (const entry of history) {
+		if (entry.kitsu_id) continue;
+		const id = matches[entry.id]?.id;
+		if (!id || carried.has(id) || ids.includes(id)) continue;
 		ids.push(id);
 		if (ids.length === STRIP_WARM_MAX) break;
 	}
@@ -63,6 +94,32 @@ export function warmContinueStrip(
 		(): WarmOutcome => 'failed'
 	);
 	return { ids: new Set(ids), settled };
+}
+
+/** What {@link seedTitleMatched} hands the shows to. */
+export interface TitleSeedDeps {
+	/** The backend's seed of the card checks' grouping read
+	 *  (`availabilitySeed` in `$lib/api`). */
+	seed: (ids: string[], opts: { signal?: AbortSignal }) => Promise<void>;
+	/** Home's reads: leaving the page drops the seed. */
+	signal?: AbortSignal;
+}
+
+/** Hand the backend the shows the rows matched by title
+ *  ({@link titleMatchedIds}), without waiting for it; the shows handed
+ *  on, or null when there were none. */
+export function seedTitleMatched(
+	history: HistoryEntry[],
+	matches: RowMatches,
+	carried: ReadonlySet<string>,
+	deps: TitleSeedDeps
+): string[] | null {
+	const ids = titleMatchedIds(history, matches, carried);
+	if (ids.length === 0) return null;
+	// Nobody waits on it: a seed that fails leaves each card's check to
+	// ask on its own, as before.
+	deps.seed(ids, { signal: deps.signal }).catch(() => {});
+	return ids;
 }
 
 /** The warms Home has sent this visit, for a card to ask whether one

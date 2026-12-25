@@ -346,6 +346,64 @@ async fn a_held_back_banner_lands_with_its_detail_row() {
     assert!(body.contains("https://al/b.jpg"), "{body}");
 }
 
+/// A retry counts as waiting from when it ranks to go until its run ends
+/// — through the run's own reads before its request, such as the show's
+/// Kitsu detail — so no spare request takes the room it needs in
+/// between.
+#[tokio::test]
+async fn a_retry_counts_as_waiting_through_its_run() {
+    let kitsu = MockServer::start().await;
+    let mut detail: serde_json::Value = serde_json::from_slice(DETAIL_FIXTURE).expect("fixture");
+    detail["data"]["id"] = serde_json::json!("21");
+    detail["data"]["attributes"]["coverImage"] = serde_json::Value::Null;
+    let answer = ResponseTemplate::new(200)
+        .insert_header("content-type", "application/vnd.api+json")
+        .set_body_json(detail);
+    Mock::given(method("GET"))
+        .and(path("/anime/21"))
+        .and(query_param("include", "mappings"))
+        .respond_with(mappings("21", 39))
+        .with_priority(1)
+        .mount(&kitsu)
+        .await;
+    // The page's own read of the detail answers; the retry's is held.
+    Mock::given(method("GET"))
+        .and(path("/anime/21"))
+        .respond_with(answer.clone())
+        .up_to_n_times(1)
+        .with_priority(2)
+        .mount(&kitsu)
+        .await;
+    let (hold, held) = crate::held::gate();
+    Mock::given(method("GET"))
+        .and(path("/anime/21"))
+        .respond_with(crate::held::Held::new(hold, answer))
+        .with_priority(3)
+        .mount(&kitsu)
+        .await;
+    let anilist = anilist(Some(1), 1, BANNER).await;
+    let gate = share_for_tests(&anilist.uri(), ANILIST);
+    let state = state(&kitsu.uri());
+    let uri = anilist.uri();
+
+    let (_, tickets) = collect(
+        crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(&state, "21", Some(&uri)),
+    )
+    .await;
+    assert_eq!(tickets.len(), 1);
+    tokio::time::timeout(WAIT, held.asked())
+        .await
+        .expect("the retry's run read the detail");
+    assert_eq!(
+        gate.retries_waiting(),
+        1,
+        "the retry's run reads its detail"
+    );
+    held.release();
+    assert_eq!(wait_any(&tickets, WAIT).await, vec![(tickets[0], true)]);
+    assert_eq!(gate.retries_waiting(), 0);
+}
+
 /// A page reading a detail another read is already fetching shares
 /// that read's request, and a banner held back on it is the page's to
 /// wait on as well: the read that ran the request may be one no page

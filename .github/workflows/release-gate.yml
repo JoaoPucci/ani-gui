@@ -1,0 +1,48 @@
+name: 'release gate'
+# Refuses a release whose trust evidence is stale.
+#
+# A `trusted` line of backend/src/sources/trusts.tsv is a check the app
+# skips on a source's files because a measurement said it could. Once
+# that measurement is more than three calendar months old, a release
+# fails here until it is taken again and the date updated
+# (docs/sources.md, "Stale evidence blocks a release").
+#
+# A release, and a hotfix, is a pull request that bumps the version
+# (AGENTS.md §13). The filter step (tools/release-filter.sh, which
+# tests/bash/arch/release_filter.bats runs) says whether this one does;
+# the gate (tools/trust-evidence-gate.sh, which
+# tests/bash/arch/trust_evidence_gate.bats runs) runs only then, over
+# the listing as it would land, on today's date in Japan Standard Time,
+# the zone the listing's dates are written in. Any other pull request
+# passes without reading the listing.
+#
+# The job always reports, so its name can be required: a path filter
+# would leave a required name waiting forever on every pull request it
+# skipped. Release files built by the Packages workflow pass the same
+# gate in its filter job. tests/arch/release_gate.sh holds both steps.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    name: release gate (trust evidence)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The filter reads the version where the head branched off
+          # the base, which needs the history.
+          fetch-depth: 0
+      - name: Is this pull request a release
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: sh tools/release-filter.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+      - name: Trust evidence is fresh
+        if: steps.filter.outputs.release == 'true'
+        run: sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv "$(date -u -d '+9 hours' +%F)"

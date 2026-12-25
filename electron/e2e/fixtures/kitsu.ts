@@ -105,7 +105,7 @@ export const continueHistory = [
 	}
 ];
 
-/** Single-row history at the show's announced cap — pickNextEpisode
+/** Single-row history at the show's announced cap — Continue
  *  must clamp to last (replay) rather than overshoot. */
 export const atCapHistory = [
 	{

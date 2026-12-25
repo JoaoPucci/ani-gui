@@ -9,6 +9,7 @@ import fc from 'fast-check';
 import { makeStartResume, type StartResumeDeps } from './start-resume';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { fakeSteps } from '../../test/steps-fake';
 
 /** How long a click waits for the settings. */
 const WAIT_MS = 5000;
@@ -59,6 +60,10 @@ function harness(getSettings: () => Promise<Settings>) {
 		getPlayableCount: () => null,
 		setPlayableCount: () => void did.push('cap kept'),
 		fetchInteractiveCount: note('cap', { count: null, approximate: false }),
+		steps: async (asks) => {
+			did.push('steps');
+			return fakeSteps(asks);
+		},
 		currentNumber: note('row', { ep_no: '4.5' }),
 		warm: note('warm', undefined),
 		markStarted: () => void did.push('started'),

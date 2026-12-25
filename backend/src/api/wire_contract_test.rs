@@ -93,7 +93,7 @@ use crate::commands::play::PlayArgs;
 use crate::commands::play_native_versions::{VersionInfo, VersionKind};
 use crate::commands::progress::ProgressLine;
 use crate::commands::session::{media_url, CreateSessionResponse};
-use crate::commands::switch_episode::{SwitchArgs, SwitchEpisode};
+use crate::commands::switch_episode::{Opens as SwitchOpens, SwitchArgs, SwitchEpisode};
 use crate::config::Config;
 use crate::error::AniError;
 use crate::history::HistoryEntry;
@@ -154,6 +154,12 @@ mod hero;
 #[path = "wire_contract_onboarding_test.rs"]
 mod onboarding;
 
+#[path = "wire_contract_offer_test.rs"]
+mod offer;
+
+#[path = "wire_contract_sources_test.rs"]
+mod sources_wire;
+
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/wire-contract.json");
 
 #[test]
@@ -175,8 +181,12 @@ fn contract() -> Value {
         "requests": requests(),
         "enums": enums(),
         "errors": errors(),
-        "constants": { "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS },
+        "constants": {
+            "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS,
+            "DOWNLOAD_FALLBACK_END": crate::offer::resume::DOWNLOAD_FALLBACK_END,
+        },
         "names": {
+            "FACTS_HEADER": super::FACTS_HEADER,
             "INTERNAL_SECRET_HEADER": INTERNAL_SECRET_HEADER.as_str(),
             "REFILL_HEADER": REFILL_HEADER,
         },
@@ -222,7 +232,14 @@ fn responses() -> Value {
     );
     put(
         "CreateSessionResponse",
-        response(&session(true), &session(false)),
+        response(&covered(true), &covered(false)),
+    );
+    put(
+        "PlayFinished",
+        response(
+            &crate::api::play_finished::Finished { marked: Some(2) },
+            &crate::api::play_finished::Finished { marked: None },
+        ),
     );
     put("SessionSubtitle", response(&subtitle(), &subtitle()));
     put("VersionInfo", response(&version(true), &version(false)));
@@ -251,9 +268,19 @@ fn responses() -> Value {
         "FranchiseEntry",
         response(&franchise_entry(true), &franchise_entry(false)),
     );
-    // No field of the config can be left out, so its one sample is both.
+    // Its one field that can be left out is the list of sources
+    // switched off, which an empty list leaves out.
     // Not `Config::default()`: its Syncplay path differs per platform.
-    put("Config", response(&config(), &config()));
+    put(
+        "Config",
+        response(
+            &config(),
+            &Config {
+                sources_off: Vec::new(),
+                ..config()
+            },
+        ),
+    );
     for line in every_progress_line() {
         let kind = serde_json::to_value(&line).expect("serializes")["kind"]
             .as_str()
@@ -296,16 +323,31 @@ fn responses() -> Value {
     );
     put("CardLine", response(&card_line(), &card_line()));
     put("Verdict", response(&verdict(true), &verdict(false)));
+    let opens = SwitchOpens {
+        episode: 1.0,
+        at: 1_440,
+    };
     put(
         "SwitchEpisode",
         response(
-            &SwitchEpisode { episode: Some(7.0) },
-            &SwitchEpisode { episode: None },
+            &SwitchEpisode {
+                episode: Some(7.0),
+                opens: Some(opens),
+                holds_to: Some(2.0),
+            },
+            &SwitchEpisode {
+                episode: None,
+                opens: None,
+                holds_to: None,
+            },
         ),
     );
+    put("SwitchOpens", response(&opens, &opens));
     watch_order::responses(&mut out);
     hero::responses(&mut out);
     onboarding::responses(&mut out);
+    offer::responses(&mut out);
+    sources_wire::responses(&mut out);
     Value::Object(out)
 }
 
@@ -393,6 +435,18 @@ fn session(full: bool) -> CreateSessionResponse {
         episode_unverified: full,
         own_listing: full,
         line_kept: full,
+        dub_check: full,
+        guess_settle: some(full, offer::guess_settle(true)),
+    }
+}
+
+/// A play's answer: the session, and in the video sources' mode the
+/// last episode its file covers, and where in it that one begins.
+fn covered(full: bool) -> crate::commands::play_sources::Covered {
+    crate::commands::play_sources::Covered {
+        session: session(full),
+        covers_to: some(full, 13),
+        covers_split: some(full, 1_440),
     }
 }
 
@@ -591,6 +645,7 @@ fn config() -> Config {
         cache_resolutions: true,
         primary_account: "anilist".into(),
         watch_order: "released".into(),
+        sources_off: vec!["a-source".into()],
     }
 }
 
@@ -605,6 +660,7 @@ fn every_progress_line() -> Vec<ProgressLine> {
         ProgressLine::LinksFetched { .. } => ProgressLine::LinksFetched {
             provider: "hianime".into(),
         },
+        ProgressLine::StillWorking => ProgressLine::StillWorking,
     })
 }
 
@@ -842,6 +898,8 @@ fn requests() -> Value {
     watch_order::requests(all.as_object_mut().expect("an object"));
     hero::requests(all.as_object_mut().expect("an object"));
     onboarding::requests(all.as_object_mut().expect("an object"));
+    offer::requests(all.as_object_mut().expect("an object"));
+    sources_wire::requests(all.as_object_mut().expect("an object"));
     all
 }
 
@@ -860,7 +918,6 @@ fn enums() -> Value {
         "MediaKind": names(&media_kinds()),
         "VersionKind": names(&version_kinds()),
         "UnsettledReason": names(&unsettled_reasons()),
-        "ProviderId": names(&provider_ids()),
         "ExternalPlayerKind": names(&player_kinds()),
         "SearchOrder": names(&search_orders()),
         "ListStatus": names(&list_statuses()),
@@ -874,6 +931,8 @@ fn enums() -> Value {
     watch_order::enums(all.as_object_mut().expect("an object"));
     hero::enums(all.as_object_mut().expect("an object"));
     onboarding::enums(all.as_object_mut().expect("an object"));
+    offer::enums(all.as_object_mut().expect("an object"));
+    sources_wire::enums(all.as_object_mut().expect("an object"));
     all
 }
 
@@ -893,11 +952,6 @@ fn version_kinds() -> Vec<VersionKind> {
 
 fn unsettled_reasons() -> Vec<UnsettledReason> {
     units!(UnsettledReason: Refused, Unanswered, PastAffinity, Superseded)
-}
-
-/// The providers a release walks: the test builds' stand-ins are not.
-fn provider_ids() -> Vec<ProviderId> {
-    units!(ProviderId: Hianime; except ProviderId::TestA | ProviderId::TestB)
 }
 
 fn player_kinds() -> Vec<ExternalPlayerKind> {

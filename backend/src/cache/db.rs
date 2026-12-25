@@ -233,9 +233,11 @@ fn migration_lock(db: &Path) -> Result<std::fs::File> {
     Ok(file)
 }
 
-/// Open a pool against an in-memory database. Tests only — `:memory:` is
-/// per-connection in SQLite, so the pool is forced to `max_size(1)` so
-/// the migration writes are visible to subsequent reads.
+/// Open a pool against an in-memory database: tests, and the scratch
+/// database of the trusts' re-measure (`backend/examples/measure_trusts`)
+/// that ends with its run. `:memory:` is per-connection in SQLite, so
+/// the pool is forced to `max_size(1)` so the migration writes are
+/// visible to subsequent reads.
 ///
 /// # Errors
 /// - [`AniError::Cache`] when the pool can't be built or migrations fail.
@@ -449,6 +451,8 @@ pub fn meta_cache_clear(pool: &SqlitePool) -> Result<()> {
 /// # Errors
 /// [`AniError::Cache`] on write failure.
 pub fn meta_cache_delete(pool: &SqlitePool, key: &str) -> Result<()> {
+    #[cfg(test)]
+    super::put_observer::saw_drop(key);
     let conn = pool.get().map_err(|_| AniError::Cache)?;
     conn.execute("DELETE FROM meta_cache WHERE key = ?1", params![key])
         .map_err(|_| AniError::Cache)?;
@@ -482,6 +486,40 @@ pub fn meta_cache_entries_prefix(pool: &SqlitePool, prefix: &str) -> Result<Vec<
         .collect::<std::result::Result<Vec<_>, _>>()
         .map_err(|_| AniError::Cache)?;
     Ok(entries)
+}
+
+/// Every row under `prefix` with its timestamps, expired or not: what
+/// a reader asking how the rows will read later starts from
+/// ([`super::as_of`]).
+///
+/// # Errors
+/// [`AniError::Cache`] on connection or query failure.
+pub fn meta_cache_rows_prefix(
+    pool: &SqlitePool,
+    prefix: &str,
+) -> Result<Vec<(String, MetaCacheRow)>> {
+    let conn = pool.get().map_err(|_| AniError::Cache)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT key, body, fetched_at, ttl_seconds FROM meta_cache \
+             WHERE key LIKE ?1 ESCAPE '\\'",
+        )
+        .map_err(|_| AniError::Cache)?;
+    let rows = stmt
+        .query_map(params![like_prefix(prefix)], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                MetaCacheRow {
+                    body: r.get(1)?,
+                    fetched_at: u64::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                    ttl_seconds: u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                },
+            ))
+        })
+        .map_err(|_| AniError::Cache)?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| AniError::Cache)?;
+    Ok(rows)
 }
 
 /// Delete every meta_cache entry under `prefix`, expired or not.

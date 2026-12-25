@@ -36,7 +36,7 @@ import { m } from '../../src/lib/paraglide/messages';
 import type { HistoryEntry, KitsuAnimeRef } from '../../src/lib/api';
 const ROW: HistoryEntry = {
 	ep_no: '1',
-	id: 'hianime:seitokai-10497',
+	id: 'listing:seitokai-10497',
 	title: 'Seitokai ni mo Ana wa Aru!',
 	kitsu_id: '49877'
 } as HistoryEntry;

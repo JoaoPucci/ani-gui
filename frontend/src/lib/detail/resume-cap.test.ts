@@ -38,7 +38,31 @@ describe('resumeCap', () => {
 		expect(resumeCap(null, null, null)).toBe(null);
 	});
 
+	it('raises the count before the aired count stops it', () => {
+		// On past a gap, or through held episodes, to 20; 12 have aired.
+		const raise = (cap: number | null) => (cap === null ? null : cap + 10);
+		expect(resumeCap(10, 24, null, raise)).toBe(20);
+		expect(resumeCap(10, 24, out(12), raise)).toBe(12);
+		// The announced count is raised too when no source count is known.
+		expect(resumeCap(null, 4, null, raise)).toBe(14);
+	});
+
 	const count = fc.option(fc.integer({ min: 0, max: 2000 }), { nil: null });
+
+	it('never lets a raised count reach past a known aired count', () => {
+		fc.assert(
+			fc.property(
+				count,
+				count,
+				fc.integer({ min: 0, max: 2000 }),
+				count,
+				(playable, announced, aired, raised) => {
+					const cap = resumeCap(playable, announced, out(aired), () => raised);
+					expect(cap).toBe(raised === null ? aired : Math.min(raised, aired));
+				}
+			)
+		);
+	});
 
 	it('never reaches past a known aired count', () => {
 		fc.assert(

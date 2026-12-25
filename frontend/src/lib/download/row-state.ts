@@ -12,9 +12,9 @@
  */
 
 import { m } from '$lib/paraglide/messages';
-import { reportText, terminalReportText } from './report-copy';
+import { reportText } from './report-copy';
 import { formatSpeed } from './speed';
-import type { DownloadItem } from './store.svelte';
+import { terminalReport, type DownloadItem } from './store.svelte';
 
 export interface RowState {
 	/** The download's state. */
@@ -37,17 +37,18 @@ export function rowState(item: DownloadItem): RowState {
 					item.speed === null
 						? m.download_dock_state_downloading()
 						: m.download_dock_state_downloading_speed({ speed: formatSpeed(item.speed) }),
-				note: item.progressStatus ? reportText(item.progressStatus) : null
+				note: item.progressStatus ? reportText(item.progressStatus, item.single === true) : null
 			};
 		case 'done':
 			return { state: m.download_dock_state_done(), note: null };
 		case 'error':
 			// A failure over an abandoned or half-published file carries
 			// a report naming it, which the row shows; the generic write
-			// error would come first and point away from it.
+			// error would come first and point away from it. The episodes
+			// a range skipped are no such report: the reason stays.
 			return {
 				state: m.download_dock_state_failed(),
-				note: terminalReportText(item) === null ? item.error : null
+				note: terminalReport(item.progressStatus) === null ? item.error : null
 			};
 	}
 }

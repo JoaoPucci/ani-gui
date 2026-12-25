@@ -209,8 +209,13 @@ release by hand. They can come from either of two places.
   on any commit a tag points at, builds with the release scripts; a run
   on a commit no tag points at builds test packages with the branch
   scripts above, whose backend has the flag overrides, and checks that
-  it does.
-- **A matching host**, with the commands below.
+  it does. A release run refuses to build when the trust evidence is
+  stale.
+- **A matching host**, with the commands below, after running the
+  trust evidence gate by hand from the repository root of the release
+  commit on Linux:
+  `sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv "$(date -u -d '+9 hours' +%F)"`
+  ([Stale evidence blocks a release](./sources.md#stale-evidence-blocks-a-release)).
 
 (The e2e workflow also runs `pnpm run dist` on Linux, in its
 release-shaped job, and checks the backend it packages. The package
@@ -375,9 +380,11 @@ Create the branch before the first release that carries this.
 OFF: a flag the file does not mention, or one it gives any other value,
 is off. `true` turns a flag's feature on, and counts only in a signed
 file (see [Signing the flags file](#signing-the-flags-file)); `false`
-counts in any file. A release declares one flag, `hero_airing_first`
+counts in any file. A release declares two flags: `hero_airing_first`
 (the home hero's airing preference, in
-[`architecture.md`](./architecture.md#the-hero-banner)); a test-run
+[`architecture.md`](./architecture.md#the-hero-banner)) and
+`video_sources` (the rollout switch for the video sources, in
+[`sources.md`](./sources.md#the-rollout-switch)); a test-run
 build also declares the probe the end-to-end suite drives. The shipped
 build trusts the maintainer's key
 ([Signing the flags file](#signing-the-flags-file), step 2), so a file
@@ -580,6 +587,14 @@ Packages workflow searches each backend it builds for the overrides
 route, and `tests/arch/flag_overrides.sh` runs the release and branch
 scripts with recording stand-ins for cargo and the other tools and
 holds what they build to that; its header says what it does not see
+([`architecture.md`](./architecture.md#remote-flags)).
+
+**Which site a video plays from.** The same builds name it in the
+player's controls, beside the time: for example `source: hianime HD-1
+· via zokoanime.video · sub`, for a hianime server row whose embed is
+zokoanime's page. Hover the player to see it; it hides with the
+controls, and changes when another episode or a recovery replaces the
+stream. A release shows nothing there
 ([`architecture.md`](./architecture.md#remote-flags)).
 
 **Declaring a flag** (for the change that adds one). Declare it as a

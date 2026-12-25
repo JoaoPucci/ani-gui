@@ -2,11 +2,33 @@
 //! on the provider's origin is held to it, a request elsewhere is
 //! not, and a landing URL that cannot be read is never the origin.
 
-use super::answered_elsewhere;
+use super::{answered_elsewhere, refuse_foreign};
+use crate::error::AniError;
+use crate::scraper::fetch::{FetchRequest, FetchResponse};
 
 const BASE: &str = "https://hianime.at";
 
+fn answer(status: u16, url: &str) -> FetchResponse {
+    FetchResponse {
+        status,
+        body: String::new(),
+        url: url.to_string(),
+    }
+}
+
 proptest::proptest! {
+    #[test]
+    fn a_request_not_held_to_the_origin_is_never_refused(
+        on_origin in proptest::bool::ANY,
+        path in "/[a-z0-9/?=&+-]{0,24}",
+        status in 100u16..600,
+        landed in ".{0,40}",
+    ) {
+        let host = if on_origin { BASE } else { "https://megaplay.example" };
+        let req = FetchRequest::get(format!("{host}{path}"));
+        proptest::prop_assert!(refuse_foreign(BASE, &req, &answer(status, &landed)).is_ok());
+    }
+
     #[test]
     fn a_landing_on_the_origin_is_the_origin_answering(
         asked in "/[a-z0-9/?=&+-]{0,24}",
@@ -71,4 +93,21 @@ fn a_scheme_change_leaves_the_origin() {
         "https://hianime.at/search?keyword=x",
         "http://hianime.at/search?keyword=x"
     ));
+}
+
+#[test]
+fn a_held_request_is_refused_where_the_same_request_not_held_is_not() {
+    let asked = "https://hianime.at/search?keyword=x";
+    let elsewhere = answer(200, "https://unrelated.example/");
+    let redirect = answer(302, asked);
+    let held = FetchRequest::get(asked).held_to_origin();
+    let free = FetchRequest::get(asked);
+    for resp in [&elsewhere, &redirect] {
+        assert!(matches!(
+            refuse_foreign(BASE, &held, resp),
+            Err(AniError::ParseFailed { .. })
+        ));
+        assert!(refuse_foreign(BASE, &free, resp).is_ok());
+    }
+    assert!(refuse_foreign(BASE, &held, &answer(200, asked)).is_ok());
 }

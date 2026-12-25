@@ -13,6 +13,32 @@ export const ALL_FIELDS: readonly WriteField[] = ['status', 'progress'];
  *  to send. */
 export interface HeldWrite {
 	left: () => readonly WriteField[];
+	/** Told what the attempt sends, just before it goes. */
+	sending?: (body: SentFields) => void;
+}
+
+/** What a write sends, as far as the fields it may set go. */
+export type SentFields = { status?: unknown; progress?: unknown };
+
+/** A write that could not be saved: what its last try sent, if it got
+ *  as far as saying, and the fields it declared. */
+export interface UnsavedWrite {
+	sent: SentFields | null;
+	declared: readonly WriteField[];
+}
+
+/** Whether a newer write that landed, having sent `landed`, leaves
+ *  nothing of `failed` missing from the tracker: `keepWrite` would have
+ *  left `failed` nothing to send beside it, and its episode, if it had
+ *  one, is not lower — the backend never lowers a tracker's count on a
+ *  progress write. Never, when either did not say what it sent. */
+export function coversUnsaved(failed: UnsavedWrite, landed: SentFields | null): boolean {
+	if (failed.sent === null || landed === null) return false;
+	const left = failed.declared.filter((field) => landed[field] === undefined);
+	if (keepWrite(failed.sent, failed.declared, left) !== null) return false;
+	const episode = failed.sent.progress;
+	if (typeof episode !== 'number') return true;
+	return typeof landed.progress === 'number' && landed.progress >= episode;
 }
 
 /**

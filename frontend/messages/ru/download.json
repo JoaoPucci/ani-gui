@@ -1,6 +1,7 @@
 {
 	"eyebrow_key": "Загрузка",
 	"eyebrow_value_this": "эпизод {episode}",
+	"eyebrow_value_this_range": "эпизоды {range}",
 	"eyebrow_value_all": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -36,7 +37,11 @@
 	],
 	"range_max_prefix": "макс. {max}",
 	"range_unknown_suffix": " · число эпизодов неизвестно",
+	"range_checking": "Проверка…",
+	"range_unchecked": "Не удалось проверить",
 	"hint_this": "Скачает только эпизод {episode}.",
+	"hint_single": "Скачает видео.",
+	"hint_this_range": "Скачает только эпизоды {range}.",
 	"hint_all_total": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -197,10 +202,27 @@
 	"error_ffmpeg_missing_body_darwin": "ani-gui использует ffmpeg для сохранения загрузок в MP4, но он не установлен в системе. Установите его через Homebrew командой `brew install ffmpeg` или скачайте сборку вручную.",
 	"error_ffmpeg_missing_action_label": "Скачать ffmpeg",
 	"status_already_here": "Этот эпизод уже есть в этой папке. Существующий файл сохранён.",
+	"status_already_here_single": "Это видео уже есть в этой папке. Существующий файл сохранён.",
 	"status_abandoned_claim": "Прерванная загрузка оставила пустой файл: {path}. Удалите его и попробуйте снова.",
 	"status_claim_pending": "Другая загрузка ещё записывает {path}. Попробуйте снова чуть позже.",
 	"status_repackage_retry": "yt-dlp не смог переупаковать поток. Повторная попытка через ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp завершился с ошибкой. Повторная попытка через ffmpeg.",
+	"status_still_looking": "Всё ещё ищем эпизод…",
+	"status_still_looking_single": "Всё ещё ищем…",
+	"status_included": "Эпизод {episode} входит в эпизод {first}, он уже скачан.",
+	"status_missing_from": "Эпизод {episode} недоступен отдельно. Он может быть внутри файла эпизода {first}, который уже был в папке.",
+	"status_unavailable": "Эпизод {episode} недоступен для этой загрузки, поэтому пропущен.",
+	"status_unavailable_single": "Это видео недоступно для скачивания.",
+	"status_skipped": [
+		{
+			"declarations": ["input count", "input episodes"],
+			"selectors": ["count"],
+			"match": {
+				"count=1": "Эпизод {episodes} недоступен для этой загрузки и пропущен.",
+				"count=*": "Эпизоды {episodes} недоступны для этой загрузки и пропущены."
+			}
+		}
+	],
 	"range_error_not_a_number": "Укажите оба номера эпизодов.",
 	"range_error_below_one": "Нумерация эпизодов начинается с 1.",
 	"range_error_start_over_max": "Первый эпизод не может быть позже {max}, последнего доступного.",

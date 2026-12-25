@@ -28,7 +28,7 @@ import { appWindow, launchPackagedApp, packagedBinary, stopApp } from '../launch
 const FLAG = 'test_run_probe';
 /** The release's own flags, which a file naming only the probe leaves
  *  at their default. */
-const OTHERS = { hero_airing_first: false } as const;
+const OTHERS = { hero_airing_first: false, video_sources: false } as const;
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {

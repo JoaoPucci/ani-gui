@@ -1,5 +1,6 @@
 //! Whose turn a request takes ([`super`]): the class it counts as, the
-//! rule that a retry stands back while any other request waits, and the
+//! rule that a retry or a spare request stands back while any other
+//! request waits, and the
 //! line each request sent logs, labelled by its [`Ask`]. Split from
 //! [`super`] so each file stays inside the CRAP gate's per-file bar.
 
@@ -18,11 +19,23 @@ tokio::task_local! {
 
 /// Run `f` with every AniList request it sends counted as
 /// [`Class::Background`] — or as [`Class::Retry`] inside [`as_retry`],
-/// which a fill's own background scope does not lift.
+/// or [`Class::Spare`] inside [`as_spare`], which a fill's own
+/// background scope does not lift.
 pub(crate) async fn in_background<F: Future>(f: F) -> F::Output {
     let class = match current_class() {
-        Class::Retry => Class::Retry,
+        held @ (Class::Retry | Class::Spare) => held,
         _ => Class::Background,
+    };
+    CLASS.scope(class, f).await
+}
+
+/// Run `f` with every AniList request it sends counted as
+/// [`Class::Spare`], unless it runs for the viewer
+/// ([`Class::Interactive`]) or as a retry, which keep their own class.
+pub(crate) async fn as_spare<F: Future>(f: F) -> F::Output {
+    let class = match current_class() {
+        Class::Background => Class::Spare,
+        other => other,
     };
     CLASS.scope(class, f).await
 }
@@ -46,8 +59,8 @@ pub(crate) fn current_class() -> Class {
 }
 
 /// The earliest a `class` request may leave: the ledger's answer, and
-/// for a retry no sooner than a moment from now while a request of
-/// another class waits (`fresh_waiting`).
+/// for a retry or a spare request no sooner than a moment from now
+/// while a request of another class waits (`fresh_waiting`).
 pub(super) fn ready_at(
     pace: &Pace,
     ledger: &Ledger,
@@ -56,10 +69,41 @@ pub(super) fn ready_at(
     now: Instant,
 ) -> Instant {
     let at = ledger.ready_at(pace, class, now);
-    if class == Class::Retry && fresh_waiting.load(Ordering::SeqCst) > 0 {
+    if stands_back(class) && fresh_waiting.load(Ordering::SeqCst) > 0 {
         return at.max(now + pace.min_gap.max(RETRY_YIELD));
     }
     at
+}
+
+/// `at`, the earliest a `class` request may leave by [`ready_at`], held
+/// for a spare request while a held-back fill ranks to go for its retry
+/// (`retries_waiting`), until its run ends, unless the window leaves that
+/// retry room after it: a moment, after which it looks again.
+pub(super) fn beside_retries(
+    pace: &Pace,
+    ledger: &Ledger,
+    retries_waiting: &AtomicUsize,
+    class: Class,
+    at: Instant,
+    now: Instant,
+) -> Instant {
+    if class != Class::Spare || retries_waiting.load(Ordering::SeqCst) == 0 {
+        return at;
+    }
+    // Held back, it looks again a moment later, as one standing back
+    // does: the retry may be done by then.
+    let moment = now + pace.min_gap.max(RETRY_YIELD);
+    match pace.retry_capacity().checked_sub(1) {
+        Some(room) if room > 0 => at.max(ledger.ready_at_within(pace, room, now).min(moment)),
+        // A retry allowed one request a window: none is left beside it.
+        _ => at.max(moment),
+    }
+}
+
+/// Whether a `class` request stands back while another waits — and so
+/// is not counted among those waiting, which nothing stands back for.
+pub(crate) fn stands_back(class: Class) -> bool {
+    matches!(class, Class::Retry | Class::Spare)
 }
 
 /// Counts a request among [`Gate::fresh_waiting`] while it waits.
@@ -135,5 +179,6 @@ pub(super) fn sent(
     );
 }
 
-/// How long a retry stands back, at least, while another request waits.
+/// How long a retry or a spare request stands back, at least, while
+/// another request waits.
 const RETRY_YIELD: Duration = Duration::from_millis(50);

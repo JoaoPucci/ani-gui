@@ -60,6 +60,9 @@ export interface ResumeRead<T> {
 	showing: () => string;
 	/** Show the row found, or none. */
 	apply: (row: T | null) => void;
+	/** The read is over, found, none or failed, for the show the page
+	 *  shows now and the latest lookup. Omitted, nothing is told. */
+	settled?: () => void;
 }
 
 /** Read the show's resume row under its visit and show it while the
@@ -67,13 +70,17 @@ export interface ResumeRead<T> {
  *  is dropped: resume is a hint, not load-bearing. */
 export function readResume<T>(r: ResumeRead<T>): void {
 	const opts = { signal: r.reads.signal };
+	const mine = () => !opts.signal.aborted && r.showing() === r.kitsuId && r.latest();
 	// A row found at once never waits on the detail, whose fetch the
 	// visit's end may cancel: its failure is the lookup's to ignore.
 	r.detailServed.catch(() => {});
 	void r.reads
 		.keep(lookupResume(r.kitsuId, (k) => r.lookup(k, opts), r.detailServed))
 		.then((row) => {
-			if (r.showing() === r.kitsuId && r.latest()) r.apply(row);
+			if (mine()) r.apply(row);
 		})
-		.catch(() => {});
+		.catch(() => {})
+		.then(() => {
+			if (mine()) r.settled?.();
+		});
 }

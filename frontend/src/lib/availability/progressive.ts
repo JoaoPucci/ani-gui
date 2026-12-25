@@ -20,14 +20,16 @@ import { availabilityVerdict } from './verdict';
 
 /** Inline probe pool: drains `uncached` with capped concurrency,
  *  writing each verdict into `cached`. `onVerdict` fires after
- *  every settled probe, success or failure. */
-async function probeInline<T extends KitsuAnimeRef>(
+ *  every settled probe, success or failure. `asCard` asks each as a
+ *  card's check rather than one a viewer waits on. */
+export async function probeInline<T extends KitsuAnimeRef>(
 	uncached: T[],
 	mode: 'sub' | 'dub',
 	cached: Record<string, boolean>,
 	concurrency: number,
 	signal: AbortSignal,
-	onVerdict?: () => void
+	onVerdict?: () => void,
+	asCard = false
 ): Promise<void> {
 	const queue = uncached.slice();
 	const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
@@ -46,11 +48,15 @@ async function probeInline<T extends KitsuAnimeRef>(
 						year: yearFromKitsuRef(item) ?? undefined,
 						kitsu_id: item.id,
 						subtype: item.subtype ?? undefined,
-						status: item.status ?? undefined
+						status: item.status ?? undefined,
 						// Interactive, unlike the rail fills: the user is
 						// actively waiting on these results, and the gate's
 						// paced background slots would turn a cold ~20-hit
-						// search into a ~20-second wait.
+						// search into a ~20-second wait. In the video
+						// sources' mode the page waits on nothing, and the
+						// check is a card's: the backend asks each source at
+						// its pace for cards.
+						...(asCard ? { background: true } : {})
 					},
 					{ signal }
 				);

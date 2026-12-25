@@ -48,7 +48,7 @@ const nameOf = (key: string) => key.replaceAll('.', '_');
  *  so the key's message is what shows. */
 const FIELDS: Readonly<Record<string, Record<string, string | number>>> = {
 	'error.account.tracker_rejected': { status: 403 },
-	'error.network.dns_failed': { host: 'hianime.invalid' },
+	'error.network.dns_failed': { host: 'listing.invalid' },
 	'error.network.upstream': { status: 400 },
 	'error.player.spawn_failed': { binary: 'mpv' },
 	'error.syncplay.spawn_failed': { binary: 'syncplay' }
@@ -107,10 +107,10 @@ describe('describeError resolves the key before the kind', () => {
 				kind: 'stream_server_failed',
 				key: 'error.play.stream_server_failed',
 				stage: 'embed',
-				host: 'zokoanime.video'
+				host: 'video-host.example'
 			});
 			expect(shown, locale).toBe(catalogue(locale).error_play_stream_server_failed);
-			expect(shown, locale).not.toContain('zokoanime.video');
+			expect(shown, locale).not.toContain('video-host.example');
 			expect(shown, locale).not.toContain('embed');
 		}
 	});
@@ -125,12 +125,12 @@ describe('describeError resolves the key before the kind', () => {
 			const shown = describeError({
 				kind: 'dns_failed',
 				key: 'error.network.dns_failed',
-				host: 'hianime.invalid'
+				host: 'listing.invalid'
 			});
 			expect(shown, locale).toBe(
-				rendered(catalogue(locale).error_network_dns_failed, { host: 'hianime.invalid' })
+				rendered(catalogue(locale).error_network_dns_failed, { host: 'listing.invalid' })
 			);
-			expect(shown, locale).toContain('hianime.invalid');
+			expect(shown, locale).toContain('listing.invalid');
 			expect(shown, locale).toContain('DNS');
 			expect(shown, locale).toContain('VPN');
 			expect(shown, locale).not.toContain(';');

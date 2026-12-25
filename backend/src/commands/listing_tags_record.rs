@@ -143,6 +143,19 @@ impl Hearing {
         }
     }
 
+    /// The hearing a store keeps when what was heard as this replaces
+    /// what it kept as heard `stored`: `None` when this was heard wholly
+    /// before it ([`Order::Earlier`]), and replaces nothing; otherwise
+    /// this hearing, overlapping or after. What the store keeps is then
+    /// what was heard as this alone, so it is this a later read is
+    /// ordered against: a span reaching back to `stored` would let a
+    /// read heard wholly before this one, but not before `stored`,
+    /// replace it.
+    #[must_use]
+    pub(crate) fn kept_over(self, stored: Option<Self>) -> Option<Self> {
+        (self.against(stored) != Order::Earlier).then_some(self)
+    }
+
     /// The span of this hearing and `other`, of the same run.
     #[must_use]
     pub(crate) fn spanning(self, other: Self) -> Self {
@@ -151,5 +164,21 @@ impl Hearing {
             start: self.start.min(other.start),
             at: self.at.max(other.at),
         }
+    }
+}
+
+impl super::Recorder<'_> {
+    /// When the listings of `copies`, one pick's, were heard: every copy
+    /// of a pick is handed on with the one hearing, before the pick, so
+    /// this is that hearing; spanned over each copy's last, should they
+    /// differ. `None` when none of them was heard.
+    pub(crate) fn heard_of(
+        &self,
+        copies: &[&super::super::listing_picked::CopyRead<'_>],
+    ) -> Option<Hearing> {
+        copies
+            .iter()
+            .filter_map(|copy| self.hearing(&copy.key))
+            .reduce(Hearing::spanning)
     }
 }

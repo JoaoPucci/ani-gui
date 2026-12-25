@@ -226,10 +226,13 @@ describe('Russian headings end without a full stop', () => {
 		'home.clear_confirm_title',
 		'play.error_stream_headline',
 		'play.error_play_headline',
+		'play.error_play_headline_range',
 		'play.error_play_headline_single',
 		'play.error_external_headline',
+		'play.error_external_headline_range',
 		'play.error_external_headline_single',
 		'play.error_syncplay_headline',
+		'play.error_syncplay_headline_range',
 		'play.error_syncplay_headline_single',
 		'rows.style_group_label',
 		// The empty-search headline is "prefix «query» suffix".
@@ -366,6 +369,10 @@ describe("Russian sets a show's name in guillemets", () => {
 	// A window title, a developer's log line and a file name template
 	// stay bare, so the rule lists the keys.
 	const TITLE_KEYS = [
+		'account.unreached_retrying',
+		'account.unreached_retrying_single',
+		'account.unreached_failed',
+		'account.unreached_failed_single',
 		'home.hero_pager_dot_label',
 		'home.error_resume_headline',
 		'home.delete_card_aria_label',

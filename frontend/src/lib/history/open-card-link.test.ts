@@ -9,10 +9,15 @@ import {
 	type OpenCardLinkDeps
 } from './open-card-link';
 
-function world(check: CardCheck | (() => Promise<CardCheck>), busy = () => false) {
+function world(
+	check: CardCheck | (() => Promise<CardCheck>),
+	busy = () => false,
+	present = () => true
+) {
 	const log: string[] = [];
 	const deps: OpenCardLinkDeps = {
 		busy,
+		present,
 		dismissFailure: () => log.push('dismiss'),
 		stillGuessed: async (row, matchId) => {
 			log.push(`check:${row}:${matchId}`);
@@ -41,6 +46,58 @@ describe('openCardLink', () => {
 		});
 		expect(await openCardLink('row-1', '42', () => episode, deps)).toBe('opened');
 		expect(log).toContain('start:21');
+	});
+
+	it('names the episode a question still out about the card answers, once it does', async () => {
+		// The card is asked about again while its check is out (its show's
+		// airing landed): the picker names that answer, not the one before.
+		let answer!: (episode: number) => void;
+		const asked = new Promise<number>((r) => (answer = r));
+		const { deps, log } = world(true);
+		// The reader as Home's pill hands it: one that waits for the answer.
+		const opening = openCardLink('row-1', '42', () => asked, deps);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(log.some((l) => l.startsWith('start:'))).toBe(false);
+		answer(5);
+		expect(await opening).toBe('opened');
+		expect(log).toEqual(['dismiss', 'check:row-1:42', 'start:5']);
+	});
+
+	it('opens nothing for a viewer who left while the answer was out', async () => {
+		// Home's pill waits for the card's check, up to its bound: a viewer
+		// who left Home, or followed a link, meanwhile is shown no picker.
+		let answer!: (episode: number) => void;
+		const asked = new Promise<number>((r) => (answer = r));
+		let here = true;
+		const { deps, log } = world(true);
+		const opening = openCardLink('row-1', '42', () => asked, { ...deps, stillHere: () => here });
+		await Promise.resolve();
+		await Promise.resolve();
+		here = false;
+		answer(5);
+		expect(await opening).toBe('overtaken');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
+
+	it('opens nothing when a remove or clear began while the answer was out', async () => {
+		let answer!: (episode: number) => void;
+		const asked = new Promise<number>((r) => (answer = r));
+		let busy = false;
+		const { deps, log } = world(true, () => busy);
+		const opening = openCardLink('row-1', '42', () => asked, deps);
+		await Promise.resolve();
+		await Promise.resolve();
+		busy = true;
+		answer(5);
+		expect(await opening).toBe('overtaken');
+		expect(log.some((l) => l.startsWith('start:'))).toBe(false);
+	});
+
+	it('opens the picker naming none when where the card goes could not be asked', async () => {
+		const { deps, log } = world(true);
+		expect(await openCardLink('row-1', '42', () => null, deps)).toBe('opened');
+		expect(log).toEqual(['dismiss', 'check:row-1:42', 'start:null']);
 	});
 
 	it('does nothing while a remove or Clear history is out', async () => {
@@ -85,6 +142,55 @@ describe('openCardLink', () => {
 		);
 		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
 		expect(log).not.toContain('start:3');
+	});
+
+	it('says nothing of a check that could not be read when a remove or clear began meanwhile', async () => {
+		let busy = false;
+		const { deps, log } = world(
+			async () => {
+				busy = true;
+				return 'unread';
+			},
+			() => busy
+		);
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('overtaken');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
+	});
+
+	// A remove or Clear history that began and landed while the opening
+	// waited leaves nothing busy: the card is gone, and nothing opens or
+	// is said for it.
+	it('opens nothing, and says nothing, for a card already gone', async () => {
+		const { deps, log } = world(true, undefined, () => false);
+		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('gone');
+		expect(log).toEqual([]);
+	});
+
+	for (const check of [true, 'unread'] as const) {
+		it(`opens nothing, and says nothing, for a card removed while its check was out (${check})`, async () => {
+			let present = true;
+			const { deps, log } = world(
+				async () => {
+					present = false;
+					return check;
+				},
+				undefined,
+				() => present
+			);
+			expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('gone');
+			expect(log).toEqual(['dismiss', 'check:row-1:42']);
+		});
+	}
+
+	it('opens nothing for a card removed while the episode it names was read', async () => {
+		let present = true;
+		const { deps, log } = world(true, undefined, () => present);
+		const episode = async () => {
+			present = false;
+			return 3;
+		};
+		expect(await openCardLink('row-1', '42', episode, deps)).toBe('gone');
+		expect(log).toEqual(['dismiss', 'check:row-1:42']);
 	});
 });
 
@@ -226,7 +332,7 @@ describe('openCardLink — a viewer who left Home while the card was checked', (
 });
 
 describe('failedResumeGuess', () => {
-	const LINE = { id: 'hianime:black-clover-949', title: 'Black Clover' };
+	const LINE = { id: 'listing:black-clover-949', title: 'Black Clover' };
 	const args = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };
 	const deps = (check: CardCheck, current = () => true) => ({
 		line: (row: string) => (row === LINE.id ? LINE : undefined),
@@ -272,7 +378,7 @@ describe('failedResumeGuess — a check that does not answer', () => {
 	// The resume's loading overlay is up, over its play's own failure,
 	// until the check is in.
 	const WAIT_MS = 5000;
-	const LINE = { id: 'hianime:black-clover-949', title: 'Black Clover' };
+	const LINE = { id: 'listing:black-clover-949', title: 'Black Clover' };
 	const ARGS = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };
 	const OFFER = { row: LINE.id, matchId: '12625', title: LINE.title, episode: 1 };
 

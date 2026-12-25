@@ -2,6 +2,7 @@
 // where the backend opens it, read once per pick, latest pick wins.
 
 import { describe, expect, it, vi } from 'vitest';
+import type { SwitchEpisode } from '$lib/api';
 import { SwitchPreview } from './switch-preview.svelte';
 
 function deferred<T>() {
@@ -16,20 +17,20 @@ function deferred<T>() {
 
 describe('SwitchPreview', () => {
 	it('is pending while the pick is read, then names the episode the backend opens', async () => {
-		const answer = deferred<number | null>();
+		const answer = deferred<SwitchEpisode>();
 		const p = new SwitchPreview(() => answer.promise);
 		p.ask('4013');
-		expect(p.ownFor('4013')).toBe('pending');
-		answer.resolve(7);
+		expect(p.answerFor('4013')).toBe('pending');
+		answer.resolve({ episode: 7 });
 		await answer.promise;
 		await Promise.resolve();
-		expect(p.ownFor('4013')).toEqual({ episode: '7' });
+		expect(p.answerFor('4013')).toEqual({ episode: 7 });
 	});
 
 	it("says the card's episode stands when the pick is not further along", async () => {
-		const p = new SwitchPreview(async () => null);
+		const p = new SwitchPreview(async () => ({ episode: null }));
 		p.ask('4013');
-		await vi.waitFor(() => expect(p.ownFor('4013')).toBeNull());
+		await vi.waitFor(() => expect(p.answerFor('4013')).toEqual({ episode: null }));
 	});
 
 	it('claims nothing when the read fails: the switch itself asks again', async () => {
@@ -41,25 +42,36 @@ describe('SwitchPreview', () => {
 		await vi.waitFor(() => expect(fail).toHaveBeenCalled());
 		await Promise.resolve();
 		await Promise.resolve();
-		expect(p.ownFor('4013')).toBe('pending');
+		expect(p.answerFor('4013')).toBe('pending');
 	});
 
 	it('answers only for the pick it was asked about, the latest one', async () => {
-		const first = deferred<number | null>();
-		const ask = vi.fn((id: string) => (id === 'a' ? first.promise : Promise.resolve(9)));
+		const first = deferred<SwitchEpisode>();
+		const ask = vi.fn((id: string) =>
+			id === 'a' ? first.promise : Promise.resolve({ episode: 9 })
+		);
 		const p = new SwitchPreview(ask);
 		p.ask('a');
 		p.ask('b');
-		await vi.waitFor(() => expect(p.ownFor('b')).toEqual({ episode: '9' }));
-		first.resolve(7);
+		await vi.waitFor(() => expect(p.answerFor('b')).toEqual({ episode: 9 }));
+		first.resolve({ episode: 7 });
 		await first.promise;
 		await Promise.resolve();
-		expect(p.ownFor('a')).toBe('pending');
-		expect(p.ownFor('b')).toEqual({ episode: '9' });
+		expect(p.answerFor('a')).toBe('pending');
+		expect(p.answerFor('b')).toEqual({ episode: 9 });
+	});
+
+	it("keeps the backend's whole answer, the video it opens included", async () => {
+		const answer = { episode: null, opens: { episode: 1, at: 1440 }, holds_to: 2 };
+		const p = new SwitchPreview(async () => answer);
+		expect(p.answerFor('4013')).toBe('pending');
+		p.ask('4013');
+		await vi.waitFor(() => expect(p.answerFor('4013')).toEqual(answer));
+		expect(p.answerFor('other')).toBe('pending');
 	});
 
 	it('asks once for the same pick', () => {
-		const ask = vi.fn(async () => null);
+		const ask = vi.fn(async (): Promise<SwitchEpisode> => ({ episode: null }));
 		const p = new SwitchPreview(ask);
 		p.ask('a');
 		p.ask('a');

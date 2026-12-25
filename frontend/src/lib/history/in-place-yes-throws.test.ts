@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const GUESS = { id: '7158', canonical_title: 'JoJo 2012', episode_count: 26 } as KitsuAnimeRef;
-const CARD: HistoryEntry = { id: 'hianime:jojo-5182', title: 'JoJo', ep_no: '1' };
+const CARD: HistoryEntry = { id: 'listing:jojo-5182', title: 'JoJo', ep_no: '1' };
 
 describe('"Yes" whose failure notice throws', () => {
 	it('resolves, is not left busy, and logs the throw once', async () => {
