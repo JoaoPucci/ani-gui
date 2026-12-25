@@ -73,6 +73,25 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...longer, playable: 13, playing: 13, inOther: true })).toBe(12);
 	});
 
+	it("raises the sources' count to the episode playing, no further than that count", () => {
+		const checked = { ...nothing, playable: 13, airing: aired(12), sourcesOn: true };
+		expect(downloadTop({ ...checked, playing: 13 })).toBe(13);
+		expect(downloadTop({ ...checked, playing: 15 })).toBe(13);
+		expect(downloadTop({ ...checked, playing: 13, inOther: true })).toBe(12);
+		expect(downloadTop({ ...checked, playing: 3 })).toBe(12);
+	});
+
+	it("offers nothing on what has aired alone while Kitsu's list is still being read", () => {
+		const reading = { ...nothing, airing: aired(10), listOut: true };
+		expect(downloadTop(reading)).toBeNull();
+		expect(downloadTop({ ...reading, playing: 3 })).toBeNull();
+		expect(downloadTop({ ...reading, listOut: false })).toBe(10);
+		// A count that does not rest on what has aired alone stands.
+		expect(downloadTop({ ...reading, announced: 5, cap: 5 })).toBe(5);
+		expect(downloadTop({ ...reading, playable: 7 })).toBe(7);
+		expect(downloadTop({ ...reading, playable: 7, sourcesOn: true })).toBe(7);
+	});
+
 	it('counts nothing for a list that holds no episodes', () => {
 		expect(downloadTop({ ...nothing, rows: [] })).toBeNull();
 		expect(downloadTop(nothing)).toBeNull();
@@ -172,9 +191,8 @@ describe('downloadTop', () => {
 				const out = Math.max(n, k.playing ?? 0);
 				expect(downloadTop({ ...uncounted, playable: null })).toBe(out);
 				if (k.playable === null) return;
-				expect(downloadTop({ ...k, airing: aired(n), sourcesOn: true })).toBe(
-					Math.min(n, k.playable)
-				);
+				const checked = { ...k, airing: aired(n), sourcesOn: true, playing: null };
+				expect(downloadTop(checked)).toBe(Math.min(n, k.playable));
 			})
 		);
 	});
@@ -277,6 +295,18 @@ describe('downloadTop', () => {
 				const top = downloadTop({ ...k, airing: n === null ? null : aired(n) });
 				expect(top).not.toBeNull();
 				expect(top!).toBeLessThanOrEqual(k.playable);
+			})
+		);
+	});
+
+	it('withholds, while the list is read, only a count that rests on what has aired alone', () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				const show = { ...k, airing: n === null ? null : aired(n) };
+				const reading = downloadTop({ ...show, listOut: true });
+				const read = downloadTop(show);
+				if (reading !== null) expect(reading).toBe(read);
+				else if (read !== null) expect(downloadTop({ ...show, airing: null })).toBeNull();
 			})
 		);
 	});

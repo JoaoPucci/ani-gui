@@ -49,11 +49,11 @@ import type {
 	Config,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
+	AvailabilityResponse,
 	KitsuEpisode,
 	SkipInterval
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
-import type { AvailabilityResponse } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { availabilityAnswer, errorAnswer } from '../answers';
 
@@ -376,6 +376,20 @@ for (const on of [false, true]) {
 				await until(() => allCount() === '8', 'All 8');
 			});
 
+			it('is checking while the list is read, for a show nothing but what has aired counts', async () => {
+				let land!: () => void;
+				const landed = new Promise<void>((r) => (land = r));
+				serve({ announced: null, listed: 8, aired: 10, list: () => landed });
+				await open();
+				await pause(100);
+				expect(allTip()).toBe(m.download_range_checking());
+				expect(allCount()).toBe('');
+				land();
+				await until(() => allCount() === '8', 'All 8');
+				await pause(50);
+				expect(allCount()).toBe('8');
+			});
+
 			it('says it could not check once the list failed too', async () => {
 				let fail!: () => void;
 				const failed = new Promise<void>((r) => (fail = r));
@@ -492,5 +506,16 @@ for (const on of [false, true]) {
 				expect(dialog()!.querySelector('[role="alert"]') !== null).toBe(!on);
 			});
 		});
+
+		it.each([13, 12])(
+			'offers the episode playing in the player that the check counts, with %d aired',
+			async (aired) => {
+				serve({ announced: 12, listed: 12, aired, checked: { on, count: 13 } });
+				await openOnPlayer('13');
+				await until(() => allCount() !== '', 'a count under All');
+				await pause(100);
+				expect(allCount()).toBe('13');
+			}
+		);
 	});
 }
