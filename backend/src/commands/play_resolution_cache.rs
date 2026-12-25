@@ -51,8 +51,10 @@ use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put, SqlitePool
 use crate::proxy::MediaKind;
 
 /// Schema version for cached play resolutions. Bump when the struct
-/// gains a field consumers depend on; old keys become misses on first
-/// access and re-fetch with the new schema.
+/// gains a field consumers depend on, or when the picker's recorded
+/// answers change (`tests/arch/picker_cache_stamp.sh` holds the
+/// latter); old keys become misses on first access and re-fetch with
+/// the new schema.
 ///
 /// Bump history:
 /// - v1: original (upstream_url, referer, subtitle_url, media_kind).

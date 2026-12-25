@@ -1,0 +1,21 @@
+# The picker's recorded answers, stamped with the versions of the caches
+# its output fills. Read by tests/arch/picker_cache_stamp.sh, which says
+# what each line means and what it does not check.
+#
+# A change to any input re-keys every declared store: move each version
+# (and write its reason in the history above it), run the check, and
+# append the stamp line it prints. Never edit a stamp in place.
+#
+# Fields are tab-separated.
+inputs	tests/picker-oracle/fixtures-golden.json
+inputs	tests/picker-oracle/allowlist.json
+inputs	tests/picker-oracle/cases
+inputs	tests/fixtures/hianime/picker
+declares	backend/src/commands/availability.rs	pub(crate) const CACHE_VERSION:
+declares	backend/src/commands/play_resolution_cache.rs	pub(crate) const SCHEMA:
+declares	backend/src/commands/kitsu.rs	pub(crate) const ALLMANGA_KITSU_VERSION:
+# 0.19.0, as released.
+stamp	9d1800a13cbe350a14875ab6e50e225693006096	pub(crate) const CACHE_VERSION: u32 = 25;	pub(crate) const SCHEMA: &str = "v29";	pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 10;
+# Three-digit counters and marker numbers glued to Japanese read as
+# ordinals; a kanji number glued to a digit is no number.
+stamp	2960e443ab73caf2fba103e1c3097052dd01eee8	pub(crate) const CACHE_VERSION: u32 = 26;	pub(crate) const SCHEMA: &str = "v30";	pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;

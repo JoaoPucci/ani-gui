@@ -586,6 +586,10 @@ pub fn title_match_put(
 ///   — "Show 28号"'s to "Show 2八号", which the picker now refuses —
 ///   where the title carries no cour marker the guard could refuse it
 ///   on; re-keying lets the next resolve re-derive it.
+///
+/// A change to the picker's recorded answers moves this, with the
+/// availability verdicts' version and the play schema
+/// (`tests/arch/picker_cache_stamp.sh`).
 pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;
 
 pub(crate) fn allmanga_kitsu_key(show_id: &str) -> String {
