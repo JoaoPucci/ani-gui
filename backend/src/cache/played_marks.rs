@@ -25,9 +25,9 @@
 //! v10 when words a show key runs together came to name the entry,
 //! v11 when a number of up to three digits before a Japanese counter
 //! came to be read as an ordinal and a kanji number glued to a digit
-//! stopped being one — retires the mappings before it: their marks then name rows
-//! nothing reads, until they expire, and the next play of a show stores
-//! a fresh mapping and mark.
+//! stopped being one — retires the mappings before it: their marks
+//! then name rows nothing reads, until they expire, and the next play
+//! of a show stores a fresh mapping and mark.
 //!
 //! The same one-time pass drops the detail rows earlier builds kept
 //! with no cover and no banner (see `DROP_BANNERLESS_DETAILS`), moving

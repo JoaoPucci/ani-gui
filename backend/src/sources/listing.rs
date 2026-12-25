@@ -10,9 +10,11 @@
 //! - **How far it goes** is the released check
 //!   ([`crate::commands::availability`]), with its picker, its gate on
 //!   adult content, its shared walk and the row it keeps. The row is
-//!   the source's kept fact, under the key the released app wrote it
+//!   the source's kept fact, under the key the released app writes it
 //!   under, so what a viewer's app learned before the video sources
-//!   existed is what this source knows on its first launch with them.
+//!   came on is what this source knows on its first launch with them,
+//!   as far as a release keyed under the same version learned it: the
+//!   version moves with every change to the picker's choice.
 //! - **One episode** is the released resolve
 //!   ([`crate::commands::play_native_resolve`]) asked of this
 //!   source's provider alone, which keeps the order it tries the

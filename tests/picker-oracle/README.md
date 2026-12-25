@@ -169,12 +169,15 @@ unless the version it is keyed under moves.
 So a change to the golden, a case, the allowlist or a recording moves
 all three, each with its reason in the history above it, and appends a
 stamp to `cache-stamp.tsv`. `tests/arch/picker_cache_stamp.sh` holds
-that: it fails while any of the three still reads as last stamped, and
-once every one has moved it prints the stamp line to append. A change
+that: it fails while any of the three still reads as last stamped, or
+returns to a version an earlier stamp left (an install updating from
+that release would be served its rows), and once every one has moved
+it prints the stamp line to append. A change
 to them that moves no pick re-keys all the same. The check reads the
-answers, not the picker's source, so a picker change carries the case
-or recording the rules above ask for, which is also what makes the
-check see it.
+answers, not the picker's source: a picker change carries the case or
+recording the rules above ask for, which is also what makes the check
+see it, and a change pinned only by a Rust test beside the picker (a
+shape the driver cannot express) moves the three versions by hand.
 
 ## The rule for a reported mispick
 
