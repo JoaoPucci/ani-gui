@@ -907,7 +907,8 @@ async fn post_play_external(
 ///
 /// 204 once the watch is on the history, or once a newer watch, or a
 /// removal of the show that came after the resolution row was read,
-/// stands over it; 204 too for a row that names no show ([`Marked`]).
+/// stands over it; 204 too for a guessed card's play whose card the
+/// viewer removed ([`Marked`]).
 /// A play with no resolution row to record from is 404
 /// `error.play.not_on_record`: asking again cannot help. A removal of
 /// the show since the play began takes its row, so it reads that way
@@ -955,61 +956,62 @@ async fn record_marked(
     let key = crate::commands::play_sources::marked_key(state, args).await;
     let cached = crate::commands::play_resolution_cache::get(&state.cache_pool, &key)
         .inspect_err(|e| tracing::warn!(error = ?e, "mark-watched: the play's resolution could not be read; the watch is not recorded"))?;
-    if let Some(cached) = cached {
-        if !cached.show_id.is_empty() {
-            // The row, the watched-at stamp and, when the frontend
-            // supplied the Kitsu id, the reverse mapping — the same
-            // recording a handoff makes once its player has started,
-            // through the same helper, so the two paths cannot drift.
-            // The row leads and the rest follow: a history write that
-            // fails ends the recording, since a stamp advanced for a
-            // watch that never reached the file would make this
-            // provider's stale row the show's latest.
-            //
-            // The mapping and the row's Kitsu id carry the cross-cour
-            // integrity guard: the play picker can land on a sibling
-            // cour's provider show_id when episode count and year tie,
-            // while the frontend supplies the Kitsu id from the URL it
-            // came from; the guard compares the cour suffixes and, when
-            // they disagree, skips the mapping write; the row carries
-            // the id only once the guard accepts it. It reads Kitsu
-            // detail through its cache, once, after the row and the
-            // stamp are written, so a slow Kitsu never delays the watch
-            // or home ordering.
-            //
-            // The watch is the cached row's, built the way the handoffs
-            // build theirs: the episode the click played, as the app
-            // numbers it.
-            let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
-            if let Some(last) = last {
-                watch.ep_no = last.to_string();
-            }
-            // A guessed card's watch carries the guessed id only onto
-            // that card's own listing: a resolve since the session's may
-            // have landed elsewhere.
-            // A card's session, guessed or not, never replaces a show the
-            // row records: a link made since the session began stands.
-            crate::commands::play_native_record::try_record_watch_requested_at(
-                state,
-                &watch,
-                crate::commands::guess_guard::guarded(
-                    state,
-                    args,
-                    &cached.show_id,
-                    args.recordable_kitsu_id(&cached.show_id),
-                ),
-                begun,
-                first_asked,
-                // Which card the row's play came from, when a card's play
-                // landed on another listing; none otherwise.
-                args.card(),
-            )
-            .await?;
-            return Ok(Marked::Recorded);
-        }
-        return Ok(Marked::NothingToRecord);
+    let Some(cached) = cached else {
+        return Ok(Marked::NotOnRecord);
+    };
+    let cached = match showing(state, args, cached)? {
+        Ok(cached) => cached,
+        Err(marked) => return Ok(marked),
+    };
+    // The row, the watched-at stamp and, when the frontend
+    // supplied the Kitsu id, the reverse mapping — the same
+    // recording a handoff makes once its player has started,
+    // through the same helper, so the two paths cannot drift.
+    // The row leads and the rest follow: a history write that
+    // fails ends the recording, since a stamp advanced for a
+    // watch that never reached the file would make this
+    // provider's stale row the show's latest.
+    //
+    // The mapping and the row's Kitsu id carry the cross-cour
+    // integrity guard: the play picker can land on a sibling
+    // cour's provider show_id when episode count and year tie,
+    // while the frontend supplies the Kitsu id from the URL it
+    // came from; the guard compares the cour suffixes and, when
+    // they disagree, skips the mapping write; the row carries
+    // the id only once the guard accepts it. It reads Kitsu
+    // detail through its cache, once, after the row and the
+    // stamp are written, so a slow Kitsu never delays the watch
+    // or home ordering.
+    //
+    // The watch is the cached row's, built the way the handoffs
+    // build theirs: the episode the click played, as the app
+    // numbers it.
+    let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+    if let Some(last) = last {
+        watch.ep_no = last.to_string();
     }
-    Ok(Marked::NotOnRecord)
+    // A guessed card's watch carries the guessed id only onto
+    // that card's own listing: a resolve since the session's may
+    // have landed elsewhere.
+    // A card's session, guessed or not, never replaces a show the
+    // row records: a link made since the session began stands.
+    crate::commands::play_native_record::try_record_watch_requested_at(
+        state,
+        &watch,
+        crate::commands::guess_guard::guarded(
+            state,
+            args,
+            &cached.show_id,
+            args.recordable_kitsu_id(&cached.show_id),
+        ),
+        begun,
+        first_asked,
+        // Which card the row's play came from, when a card's play
+        // landed on another listing; none otherwise.
+        args.card(),
+    )
+    .await?;
+    Ok(Marked::Recorded)
 }
 
 /// What the renderer marks watched with: the play, and, for a watch it
@@ -1028,20 +1030,50 @@ struct MarkAsk {
     asked_at: Option<i64>,
 }
 
+/// The play's resolution row with the show the watch goes onto: its
+/// own, or — a guessed card's play whose card row was not in the
+/// history as it resolved ([`crate::commands::play_sources_guess::Guess::watch`])
+/// — the card's row as the history holds it now. A card row still
+/// missing was removed: nothing to record. A row naming no show for a
+/// play no card asked is from before the field: no record of the show.
+///
+/// # Errors
+/// The history cannot be read, for a guessed card's play to find its
+/// row in.
+fn showing(
+    state: &AppState,
+    args: &play_inner::PlayArgs,
+    mut cached: crate::commands::play_resolution_cache::CachedResolution,
+) -> Result<Result<crate::commands::play_resolution_cache::CachedResolution, Marked>, AniError> {
+    if !cached.show_id.is_empty() {
+        return Ok(Ok(cached));
+    }
+    let Some(card) = args.guess_row.as_deref() else {
+        return Ok(Err(Marked::NotOnRecord));
+    };
+    let rows = crate::history::read_all(&state.history_path).inspect_err(|e| {
+        tracing::warn!(error = ?e, "mark-watched: the card's row could not be read; the watch is not recorded");
+    })?;
+    let Some(row) = rows.into_iter().find(|r| r.id == card) else {
+        return Ok(Err(Marked::NothingToRecord));
+    };
+    cached.show_id = row.id;
+    cached.show_title = row.title;
+    Ok(Ok(cached))
+}
+
 /// What a mark-watched's recording came to, short of an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Marked {
     /// The watch is on the history, or a removal of the show or a newer
     /// watch since the play began stands over it.
     Recorded,
-    /// The play's row names no show, and records nothing: a guessed
-    /// card's play whose row was not in the history as it resolved —
-    /// removed meanwhile, or the history unreadable then — or a row
-    /// from before the show was captured. Not an error: no row is known
-    /// to record the watch on.
+    /// A guessed card's play whose card row is not in the history: the
+    /// viewer removed the card, and nothing records the watch.
     NothingToRecord,
-    /// No row under the play's key: the backend has no record of the
-    /// play, and the watch is lost.
+    /// No row under the play's key, or one that names no show for a
+    /// play no card asked: the backend has no record of the play, and
+    /// the watch is lost.
     NotOnRecord,
 }
 
