@@ -217,11 +217,18 @@ use crate::proxy::MediaKind;
 // seen comes near the cap.
 // v29: the quality left the key. Every play — the built-in player, a
 // hand-off, Syncplay — resolves the master, so a row is the same answer
-// whatever quality a request names. The v28 rows kept for `best` are
-// carried to their v29 key when the cache opens
-// (`crate::cache::play_rekey`); the rest held one rendition each and
-// are left to the launch's reclaim.
-pub(crate) const SCHEMA: &str = "v29";
+// whatever quality a request names. The v28 rows kept for `best` were
+// carried to their v29 key when the cache opened, until v30; the rest
+// held one rendition each and were left to the launch's reclaim.
+// v30: a number of up to three digits before a Japanese counter ("Show
+// 100期") and a marker's number glued to the Japanese after it are read
+// as ordinals, and a kanji number glued to a digit is no number ("Show
+// 2八号" is no 28, so "Show 28号" is no pick for it). A v29 row for such
+// an entry can hold another show's stream under the entry's key, and a
+// HEAD-passing hit would keep serving it; bumping re-resolves. No row
+// is carried across the bump: the v28 carry would bring an older
+// picker's rows into v30, so it retired with it.
+pub(crate) const SCHEMA: &str = "v30";
 
 /// What the native resolve produced, frozen for replay. The session
 /// layer rebuilds a fresh `StreamSession` from this on cache hit.

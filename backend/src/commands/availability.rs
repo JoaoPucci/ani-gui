@@ -771,9 +771,18 @@ pub struct AvailabilityBatchResponse {
 
 /// The version of the verdicts this build reads; see the history
 /// above [`cache_key`].
-pub(crate) const CACHE_VERSION: u32 = 25;
+pub(crate) const CACHE_VERSION: u32 = 26;
 
 pub(crate) fn cache_key(kitsu_id: &str, mode: &str) -> String {
+    // v26: a number of up to three digits before a Japanese counter
+    //      ("Show 100期") and a marker's number glued to the Japanese
+    //      after it ("Part 100第1220部") are read as ordinals, and a
+    //      kanji number glued to a digit is no number ("Show 2八号" is
+    //      no 28). A v25 absence can be a clean miss for a show the
+    //      picker now finds, kept up to the 7-day negative TTL — out of
+    //      search and Home, its page refusing Play — and a v25 positive
+    //      can be a listing it now refuses; nothing in a row says which
+    //      reading stamped it, so re-keying re-probes.
     // v25: an undated entry's pick reads the entry page of each listing
     //      it would serve and never takes one filed under Hentai or
     //      rated Rx, nor one whose page lists no genre and no ordinary
