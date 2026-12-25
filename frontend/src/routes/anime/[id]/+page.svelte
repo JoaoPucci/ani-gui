@@ -2378,7 +2378,8 @@
 			cap: stripCap,
 			airing,
 			playing: null,
-			inOther: false
+			inOther: false,
+			sourcesOn
 		})
 	);
 	/** How the check of the show's episodes stands for the dialog, which

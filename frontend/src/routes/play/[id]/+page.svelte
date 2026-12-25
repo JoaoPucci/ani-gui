@@ -4723,7 +4723,8 @@
 			cap: stripCap,
 			airing,
 			playing: episodeNum,
-			inOther: otherOnScreen
+			inOther: otherOnScreen,
+			sourcesOn
 		})
 	);
 	/** Whether the count the download dialog goes by can still move

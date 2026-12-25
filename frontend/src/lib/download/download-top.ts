@@ -24,6 +24,8 @@ export interface KnownEpisodes {
 	/** It plays in the other audio than the one downloaded: the show has
 	 *  the episode, and the audio downloaded may not. */
 	inOther: boolean;
+	/** The video sources' rollout switch is on. */
+	sourcesOn: boolean;
 }
 
 /** The whole episodes among the rows. A number past the page of the list

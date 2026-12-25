@@ -15,7 +15,8 @@ const nothing = {
 	cap: null,
 	airing: null,
 	playing: null,
-	inOther: false
+	inOther: false,
+	sourcesOn: false
 };
 
 describe('downloadTop', () => {
@@ -126,7 +127,8 @@ describe('downloadTop', () => {
 		announced: count,
 		cap: count,
 		playing: count,
-		inOther: fc.constant(false)
+		inOther: fc.constant(false),
+		sourcesOn: fc.constant(false)
 	});
 
 	it('goes by what has aired, or by what a source plays of it', () => {
