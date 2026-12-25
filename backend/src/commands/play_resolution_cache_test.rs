@@ -138,16 +138,14 @@ fn cache_key_includes_schema_version_so_v0_entries_are_unreachable() {
     // shape so a typo in SCHEMA doesn't silently produce keys
     // that collide with the prior version.
     let k = cache_key("X", "sub", "1", None, None, None);
-    assert!(k.starts_with("play:v29:"), "got {k}");
+    assert!(k.starts_with("play:v30:"), "got {k}");
 }
 
 #[test]
 fn the_key_names_no_quality() {
     // Every play — the built-in player, a hand-off, Syncplay — resolves
     // the master, so a row keyed by the quality it was asked at would
-    // split one answer across keys. v28 keys named it; the rows kept
-    // for `best` are carried to this key at launch
-    // (`crate::cache::play_rekey`).
+    // split one answer across keys. v28 keys named it.
     assert_eq!(
         cache_key("One Piece", "sub", "1", None, Some(12), Some("TV")),
         format!("{}One Piece:sub:1:-:12:TV", crate::cache::families::play())
@@ -165,6 +163,23 @@ fn a_row_resolved_before_an_undated_pick_read_its_genre_is_not_served() {
     let current = cache_key("Tsubu Doll", "sub", "1", None, Some(5), None);
     let previous = current.replacen(&format!("play:{SCHEMA}:"), "play:v25:", 1);
     assert_ne!(previous, current, "the schema must have moved past v25");
+    let body = serde_json::to_string(&sample_resolution()).expect("serialize");
+    meta_cache_put(&pool, &previous, &body, 60).unwrap();
+    assert!(get(&pool, &current).expect("ok").is_none());
+}
+
+#[test]
+fn a_row_resolved_before_the_picker_read_numbers_glued_to_japanese_is_not_served() {
+    // 0.19.0 read "Show 2八号" as naming 28 — the 2 glued to the
+    // kanji's 8 — and could take "Show 28号" for it; the picker now
+    // reads no number there and refuses that listing. A v29 row for
+    // such an entry can hold the other show's stream under the entry's
+    // key, and a HEAD-passing hit would keep serving it for the row's
+    // seven days; nothing in the row says which picker resolved it.
+    let pool = pool();
+    let current = cache_key("Show 2八号", "sub", "1", Some(2020), Some(12), Some("TV"));
+    let previous = current.replacen(&format!("play:{SCHEMA}:"), "play:v29:", 1);
+    assert_ne!(previous, current, "the schema must have moved past v29");
     let body = serde_json::to_string(&sample_resolution()).expect("serialize");
     meta_cache_put(&pool, &previous, &body, 60).unwrap();
     assert!(get(&pool, &current).expect("ok").is_none());

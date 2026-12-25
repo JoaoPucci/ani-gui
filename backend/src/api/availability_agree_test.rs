@@ -38,7 +38,11 @@ const BATCH: &str = r#"{"kitsu_ids":["7083"],"mode":"sub"}"#;
 /// is the time `N`, moved with the rest. The sources are named by
 /// their place ([`named`]): `{first}` and `{second}` asked by number,
 /// `{listing}` the one with a list of its own, and `{page}` the second
-/// one's own host.
+/// one's own host. `{availability}` is the verdicts' family at the
+/// version this build reads: the viewer's build kept the listing
+/// source's row at v25, a version the picker has since moved past, and
+/// the case is about what the two surfaces make of the rows, not about
+/// which picker wrote them.
 const ROWS: &[(&str, &str, u64, u64)] = &[
     (
         "kitsu:external-ids:v3:k7083",
@@ -83,7 +87,7 @@ const ROWS: &[(&str, &str, u64, u64)] = &[
         2_592_000,
     ),
     (
-        "availability:v25:7083:sub",
+        "{availability}7083:sub",
         r#"{"available":true,"episode_count":1,"extra_episodes":[],"episode_count_approximate":false,"provider":"{listing}"}"#,
         1_797_947_343,
         2_592_000,
@@ -137,7 +141,8 @@ fn moved(body: &str, shift: u64) -> String {
     out
 }
 
-/// `text` with the sources' places named ([`ROWS`]).
+/// `text` with the sources' places and the verdicts' family named
+/// ([`ROWS`]).
 fn named(text: &str) -> String {
     use crate::sources::registry::ORDER;
     use crate::sources::Addressing;
@@ -155,6 +160,7 @@ fn named(text: &str) -> String {
         .replace("{second}", numbered[1])
         .replace("{listing}", listing)
         .replace("{page}", &page_on(1, ""))
+        .replace("{availability}", &crate::cache::families::availability())
 }
 
 /// The viewer's rows in `state`'s cache, each as old as it was when

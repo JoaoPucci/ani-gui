@@ -1820,3 +1820,7 @@ mod former_tests;
 #[cfg(test)]
 #[path = "availability_unread_test.rs"]
 mod unread_tests;
+
+#[cfg(test)]
+#[path = "availability_rekey_test.rs"]
+mod rekey_tests;
