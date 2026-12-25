@@ -40,7 +40,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
-import { BootStall, isClosedTargetError, retryBootStall, watchLaunch } from '../lib/cold-launch.cjs';
+import { BootStall, isClosedTargetError, relaunchRefusal, retryBootStall, watchLaunch } from '../lib/cold-launch.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
 import { groupEmpty, statFields, stopOwnGroup } from '../lib/own-group.cjs';
 import {
@@ -394,8 +394,8 @@ export async function launchPackagedApp(
 			{
 				onRetry: async (stall: BootStall) => {
 					const unlaunched = (why: string) => new Error(`${stall.message}; not launched again: ${why}`, { cause: stall });
-					if (!profile) throw unlaunched('the launch named no profile to start afresh');
-					if (info?.status === 'timedOut') throw unlaunched('its test had timed out');
+					const refusal = relaunchRefusal({ profile: Boolean(profile), status: info?.status });
+					if (refusal || !profile) throw unlaunched(refusal ?? 'no profile');
 					try {
 						startAfresh(profile, seed);
 					} catch (err) {
@@ -513,15 +513,22 @@ async function launchWatched(
 /** Stops the app of a launch abandoned on the boot stall, through its
  *  own process group as stopApp does (lib/own-group.cjs), and waits for
  *  every group that can write to its profile to empty (profileWriters),
- *  so a relaunch starts on a profile nothing else touches. An app found
- *  gone however the stop ended will do — Playwright kills the group
- *  itself when its launch fails as the app goes, and the stop then
- *  reports a signal it did not send. An app still running, or a writer
- *  still running past BACKEND_STOP_MS, fails the launch. */
+ *  so a relaunch starts on a profile nothing else touches. Those groups
+ *  can be read only while the app's main process is unreaped: an app
+ *  that had already exited and been reaped (its first-show deadline
+ *  failed the boot before the stall was seen) leaves its backend's group
+ *  unknown, and fails the launch rather than relaunch beside a backend
+ *  that may still be writing. An app found gone however the stop ended
+ *  will do — Playwright kills the group itself when its launch fails as
+ *  the app goes, and the stop then reports a signal it did not send. An
+ *  app still running, or a writer still running past BACKEND_STOP_MS,
+ *  fails the launch. */
 async function abandonStalled(child: ChildProcess | null, exe: string): Promise<void> {
 	if (!child?.pid) return;
-	// Read while the main process is unreaped, and so still the app's.
-	const writers = child.exitCode === null && child.signalCode === null ? profileWriters(child.pid) : [];
+	if (child.exitCode !== null || child.signalCode !== null) {
+		throw new Error('the app had already exited, so what writes to its profile could not be found');
+	}
+	const writers = profileWriters(child.pid);
 	try {
 		await stopOwnGroup(child, { exe, termMs: 1500, killMs: 2000 });
 	} catch (err) {
@@ -566,7 +573,9 @@ function startAfresh(dir: string, seed: string | null | Error): void {
  *  it is attached to the test. */
 const STALL_PRINTED_LINES = 150;
 
-/** The test running now, or null outside one (a beforeAll). */
+/** The test Playwright has current, or null where it has none (a
+ *  worker fixture, global setup). A beforeAll runs with its first
+ *  test's. */
 function runningTest(): ReturnType<typeof test.info> | null {
 	try {
 		return test.info();
@@ -575,18 +584,20 @@ function runningTest(): ReturnType<typeof test.info> | null {
 	}
 }
 
-/** The longest the abandon of a stalled launch can take: its stop
- *  (stopDeadApp's two waits), the wait for its profile's writers, and
- *  the wait for Playwright's launch to settle (lib/cold-launch.cjs). */
-const ABANDON_MS = 1_500 + 2_000 + BACKEND_STOP_MS + 5_000;
+/** About the longest the abandon of a stalled launch and the relaunch's
+ *  preparation can take: the stop's two waits (abandonStalled's
+ *  stopOwnGroup), the wait for its profile's writers, the wait for
+ *  Playwright's launch to settle (lib/cold-launch.cjs), and a margin for
+ *  the polls between them and putting the profile back. */
+const ABANDON_MS = 1_500 + 2_000 + BACKEND_STOP_MS + 5_000 + 2_000;
 
 /** Gives the test `info` the time a stalled launch has taken so far
  *  (`elapsedMs`) and the most its abandon can take on top of its
  *  timeout, as soon as the stall is seen: the relaunch gets the budget
- *  the test was written for. A test whose timeout came before the stall
- *  was seen has ended, and is not given more. */
+ *  the test was written for. A test that timed out or was interrupted
+ *  before the stall was seen has ended, and is not given more. */
 function allowForStall(info: ReturnType<typeof test.info> | null, elapsedMs: number): void {
-	if (!info || info.timeout === 0 || info.status === 'timedOut') return;
+	if (!info || info.timeout === 0 || relaunchRefusal({ profile: true, status: info.status })) return;
 	info.setTimeout(info.timeout + elapsedMs + ABANDON_MS);
 }
 
