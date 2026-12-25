@@ -78,13 +78,16 @@ function smaller(a: number | null, b: number | null): number | null {
  *  the smaller of the source's count and Kitsu's, and what has aired
  *  only lowers that: an airing schedule can be a longer entry's than the
  *  season on the page. With neither count, what has aired, where that
- *  is known. Those give way to the episode playing in the audio
- *  downloaded, which is out whatever they say, though never past what a
- *  source counts in that audio. Null when nothing counts the show. */
+ *  is known, once Kitsu's list is read: the list may lower it. Once
+ *  anything counts the show, the episode playing in the audio downloaded
+ *  raises the count, which it is out whatever they say, though never
+ *  past what a source counts in that audio. Null when nothing counts the
+ *  show, or only what has aired while the list is still being read. */
 export function downloadTop(known: KnownEpisodes): number | null {
-	const { playable, airing, playing, inOther, sourcesOn } = known;
-	if (sourcesOn && playable !== null) return airedCap(playable, airing);
-	const top = airedCap(smaller(playable, kitsuCount(known)), airing);
+	const { playable, airing, playing, inOther, sourcesOn, listOut } = known;
+	const counted = sourcesOn && playable !== null ? playable : smaller(playable, kitsuCount(known));
+	if (counted === null && listOut) return null;
+	const top = airedCap(counted, airing);
 	if (top === null || inOther) return top;
 	return smaller(playable, Math.max(top, Math.floor(playing ?? 0)));
 }
