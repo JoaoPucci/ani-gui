@@ -1,11 +1,16 @@
 // Acceptance: the count the download dialog goes by when the check of the
-// show's episodes brings none.
+// show's episodes brings none, and what has aired does to a count.
 //
 // Kitsu's list counts a show then, when the list is known to be whole: it
 // ends within a page of the show page's grid. The player's dialog went by
 // the announced total alone, and said it could not check a show that has
 // none, for a list its own episode strip had read. Both pages now go by
 // one rule, and offer the same.
+//
+// What has aired lowers that count and never raises it: an airing
+// schedule can belong to a longer entry of the show than the season on
+// the page. With the switch on, a count the sources' check gives stands,
+// since it shows they have the episodes: a season that ran long.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -48,7 +53,9 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
-import { errorAnswer } from '../answers';
+import type { AvailabilityResponse } from '../../src/lib/api';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '7394';
 const TITLE = 'Listed Show';
@@ -100,10 +107,31 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The backend of a show whose check fails: Kitsu announces `announced`
- *  episodes and lists `listed`, but the one `missing`, in a read that
- *  waits for `list`. With `aired` the show is still airing, and that many
- *  are out. The settings play it in `mode`. */
+/** What the check answers with the switch `on`: the source carries the
+ *  show and plays `count` episodes of it. */
+function counted(on: boolean, count: number): AvailabilityResponse | ShowOffer {
+	const released = availabilityAnswer({
+		available: true,
+		episode_count: count,
+		extra_episodes: [],
+		episode_count_approximate: false
+	});
+	if (!on) return released;
+	return {
+		...released,
+		known_upto: count,
+		also_playable: [],
+		withheld: [],
+		pending: false,
+		revision: `r${count}`
+	};
+}
+
+/** The backend of a show whose check fails, unless `checked` names the
+ *  count it gives and the switch state it answers in: Kitsu announces
+ *  `announced` episodes and lists `listed`, but the one `missing`, in a
+ *  read that waits for `list`. With `aired` the show is still airing, and
+ *  that many are out. The settings play it in `mode`. */
 function serve(show: {
 	announced: number | null;
 	listed: number;
@@ -111,8 +139,17 @@ function serve(show: {
 	aired?: number;
 	mode?: 'sub' | 'dub';
 	list?: () => Promise<ReturnType<typeof errorAnswer> | void>;
+	checked?: { on: boolean; count: number };
 }) {
-	const { announced, listed, missing, aired = null, mode = 'sub', list = async () => {} } = show;
+	const {
+		announced,
+		listed,
+		missing,
+		aired = null,
+		mode = 'sub',
+		list = async () => {},
+		checked
+	} = show;
 	const seen = { listReads: 0 };
 	const row = (n: number): KitsuEpisode => ({
 		id: `ep-${n}`,
@@ -156,7 +193,11 @@ function serve(show: {
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>(null)
 		),
-		http.post(`${API_BASE}/api/availability`, () => errorAnswer(503)),
+		http.post(`${API_BASE}/api/availability`, () =>
+			checked
+				? HttpResponse.json<AvailabilityResponse | ShowOffer>(counted(checked.on, checked.count))
+				: errorAnswer(503)
+		),
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
 			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
@@ -305,6 +346,18 @@ for (const on of [false, true]) {
 				}
 			);
 
+			it('offers a short season no further than Kitsu counts it, whose schedule says more aired', async () => {
+				serve({ announced: 12, listed: 12, aired: 24 });
+				await open();
+				await until(() => allCount() !== '', 'a count under All');
+				await pause(100);
+				expect(allCount()).toBe('12');
+				dialogButton(m.download_mode_all()).click();
+				flushSync();
+				dialogButton(m.download_button_confirm()).click();
+				expect(downloadStore.items.at(-1)).toMatchObject({ episode: '1-12' });
+			});
+
 			it('offers no more than a whole list where more has aired', async () => {
 				serve({ announced: null, listed: 8, aired: 10 });
 				await open();
@@ -399,6 +452,45 @@ for (const on of [false, true]) {
 			await openOnPlayer('7');
 			await until(() => allCount() === '8', 'All 8');
 			expect(seen.listReads).toBe(1);
+		});
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`the download dialog after a check that counted, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		describe.each(pages)('on %s', (_page, open) => {
+			it(`offers a season the check counts longer than Kitsu ${on ? "as far as the sources' count" : "as far as Kitsu's"}`, async () => {
+				serve({ announced: 12, listed: 12, aired: 24, checked: { on, count: 24 } });
+				await open();
+				await until(() => allCount() !== '', 'a count under All');
+				await pause(100);
+				expect(allCount()).toBe(on ? '24' : '12');
+			});
+
+			it(`offers a season that ran long ${on ? "as far as the sources' count" : "as far as Kitsu's"}`, async () => {
+				serve({ announced: 12, listed: 12, aired: 13, checked: { on, count: 13 } });
+				await open();
+				await until(() => allCount() !== '', 'a count under All');
+				await pause(100);
+				expect(allCount()).toBe(on ? '13' : '12');
+				dialogButton(m.download_mode_range()).click();
+				const inputs = () => [
+					...dialog()!.querySelectorAll<HTMLInputElement>('input.dl-input-num')
+				];
+				await until(() => inputs()[1]?.value !== '', 'the opening range');
+				for (const el of inputs()) {
+					el.value = '13';
+					el.dispatchEvent(new Event('input', { bubbles: true }));
+				}
+				flushSync();
+				const confirm = () => dialogButton(m.download_button_confirm());
+				await until(() => confirm().disabled === !on, 'the range to be judged');
+				await pause(50);
+				expect(confirm().disabled).toBe(!on);
+				expect(dialog()!.querySelector('[role="alert"]') !== null).toBe(!on);
+			});
 		});
 	});
 }

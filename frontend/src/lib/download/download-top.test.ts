@@ -43,6 +43,35 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...longer, airing: aired(8) })).toBe(8);
 	});
 
+	it.each([false, true])(
+		'offers a short season no further than Kitsu counts it, whose schedule says more aired (switch on: %s)',
+		(sourcesOn) => {
+			// A 12-episode season on a longer entry's airing schedule.
+			const short = { ...nothing, rows: first(12), announced: 12, cap: 12, sourcesOn };
+			expect(downloadTop({ ...short, airing: aired(24) })).toBe(12);
+			expect(downloadTop({ ...short, airing: aired(24), playing: 3 })).toBe(12);
+			expect(downloadTop({ ...short, rows: null, airing: aired(24) })).toBe(12);
+		}
+	);
+
+	it("goes by the sources' count for a season that ran long, and by Kitsu's with none", () => {
+		const longer = { ...nothing, rows: first(12), announced: 12, cap: 13, airing: aired(13) };
+		expect(downloadTop({ ...longer, playable: 13, sourcesOn: true })).toBe(13);
+		expect(downloadTop({ ...longer, sourcesOn: true })).toBe(12);
+		expect(downloadTop(longer)).toBe(12);
+	});
+
+	it("holds the source's count to Kitsu's with the switch off", () => {
+		const longer = { ...nothing, rows: first(12), announced: 12, cap: 13, airing: aired(13) };
+		expect(downloadTop({ ...longer, playable: 13 })).toBe(12);
+		expect(downloadTop({ ...longer, playable: 10 })).toBe(10);
+		expect(downloadTop({ ...nothing, rows: first(8), cap: 8, playable: 24 })).toBe(8);
+		// But for the episode playing in the audio downloaded, which the
+		// source has.
+		expect(downloadTop({ ...longer, playable: 13, playing: 13 })).toBe(13);
+		expect(downloadTop({ ...longer, playable: 13, playing: 13, inOther: true })).toBe(12);
+	});
+
 	it('counts nothing for a list that holds no episodes', () => {
 		expect(downloadTop({ ...nothing, rows: [] })).toBeNull();
 		expect(downloadTop(nothing)).toBeNull();
@@ -217,6 +246,35 @@ describe('downloadTop', () => {
 				const unlisted = downloadTop({ ...k, rows: null, announced: null, airing, playing: null });
 				const top = downloadTop({ ...k, airing, playing, inOther: true });
 				expect([null, none, unlisted]).toContain(top);
+			})
+		);
+	});
+
+	it('offers no more than the counts and what has aired allow', () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				const show = { ...k, playing: null, airing: n === null ? null : aired(n) };
+				const top = downloadTop(show);
+				if (top === null) return;
+				// What Kitsu's total and list count, by themselves.
+				const kitsu = downloadTop({ ...show, playable: null, airing: null });
+				if (n !== null) expect(top).toBeLessThanOrEqual(n);
+				if (show.playable !== null) expect(top).toBeLessThanOrEqual(show.playable);
+				// With the switch on, the sources' count is evidence of
+				// episodes past Kitsu's.
+				const sourcesCount = show.sourcesOn && show.playable !== null;
+				if (kitsu !== null && !sourcesCount) expect(top).toBeLessThanOrEqual(kitsu);
+			})
+		);
+	});
+
+	it("goes no further for the episode playing than a source's count", () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				if (k.playable === null) return;
+				const top = downloadTop({ ...k, airing: n === null ? null : aired(n) });
+				expect(top).not.toBeNull();
+				expect(top!).toBeLessThanOrEqual(k.playable);
 			})
 		);
 	});
