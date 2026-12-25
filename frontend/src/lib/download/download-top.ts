@@ -80,8 +80,8 @@ function smaller(a: number | null, b: number | null): number | null {
  *  season on the page. With neither count, what has aired, where that
  *  is known, once Kitsu's list is read: the list may lower it. Once
  *  anything counts the show, the episode playing in the audio downloaded
- *  raises the count, which it is out whatever they say, though never
- *  past what a source counts in that audio. Null when nothing counts the
+ *  raises the count: it is out whatever they say. It goes no further
+ *  than what a source counts in that audio. Null when nothing counts the
  *  show, or only what has aired while the list is still being read. */
 export function downloadTop(known: KnownEpisodes): number | null {
 	const { playable, airing, playing, inOther, sourcesOn, listOut } = known;
