@@ -35,7 +35,7 @@ fn a_show_removed_since_the_watch_began_gets_no_row_from_it() {
     .expect("row");
     crate::commands::history_remove::history_delete(&state, "kitsu:1").expect("removed");
 
-    record_watch(&state, &watch(), begun, None);
+    record_watch(&state, &watch(), begun, None).expect("recorded");
     write_resolved(
         &state,
         &watch(),
@@ -57,7 +57,7 @@ fn a_key_that_is_no_kitsu_entrys_is_never_written_here() {
         show_id: "show-1-7".into(),
         ..watch()
     };
-    record_watch(&state, &other, begun, None);
+    record_watch(&state, &other, begun, None).expect("recorded");
     assert_eq!(crate::history::read_all(&state.history_path).unwrap(), []);
 }
 
@@ -76,7 +76,8 @@ fn a_watch_recorded_since_the_play_began_keeps_its_row() {
         &newer,
         crate::history::guard::epoch(&state.history_path),
         None,
-    );
+    )
+    .expect("recorded");
 
     write_resolved(
         &state,
@@ -87,7 +88,7 @@ fn a_watch_recorded_since_the_play_began_keeps_its_row() {
         },
         None,
     );
-    record_watch(&state, &watch(), older, None);
+    record_watch(&state, &watch(), older, None).expect("recorded");
 
     let rows = crate::history::read_all(&state.history_path).unwrap();
     assert_eq!(rows.len(), 1, "{rows:?}");

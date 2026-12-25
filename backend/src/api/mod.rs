@@ -904,12 +904,19 @@ async fn post_play_external(
 /// home-page strip can resolve the right Kitsu match without a
 /// fuzzy text search. No-op when the cache row is missing or has
 /// no captured metadata (legacy / pre-resolve states).
+///
+/// 204 once the watch is on the history, or once a removal of the show
+/// or a newer watch since the play began stands over it. A watch the
+/// history could not take, or whose resolution the cache could not
+/// read, answers that error, the history left as it was: the renderer
+/// tries again and tells the viewer, rather than a lost watch passing
+/// in silence.
 async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
-) -> StatusCode {
-    let _recorded = record_marked(&state, &args, None).await;
-    StatusCode::NO_CONTENT
+) -> Result<StatusCode, AniError> {
+    let _recorded = record_marked(&state, &args, None).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Mark-watched's recording of the play `args`, read back from its
@@ -918,17 +925,23 @@ async fn post_play_mark_watched(
 /// its end, the last of them ([`play_finished`]).
 /// Whether the play `args` names had a resolution row to record from:
 /// `false` recorded nothing.
+///
+/// # Errors
+/// The resolution row could not be read, or the history could not take
+/// the watch ([`crate::commands::play_native_record::try_record_watch_requested_at`]).
 async fn record_marked(
     state: &Arc<AppState>,
     args: &play_inner::PlayArgs,
     last: Option<&str>,
-) -> bool {
+) -> Result<bool, AniError> {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
     let begun = crate::history::guard::epoch(&state.history_path);
     let key = crate::commands::play_sources::marked_key(state, args).await;
-    if let Ok(Some(cached)) = crate::commands::play_resolution_cache::get(&state.cache_pool, &key) {
+    let cached = crate::commands::play_resolution_cache::get(&state.cache_pool, &key)
+        .inspect_err(|e| tracing::warn!(error = ?e, "mark-watched: the play's resolution could not be read; the watch is not recorded"))?;
+    if let Some(cached) = cached {
         if !cached.show_id.is_empty() {
             // The row, the watched-at stamp and, when the frontend
             // supplied the Kitsu id, the reverse mapping — the same
@@ -962,7 +975,7 @@ async fn record_marked(
             // have landed elsewhere.
             // A card's session, guessed or not, never replaces a show the
             // row records: a link made since the session began stands.
-            crate::commands::play_native_record::record_watch_requested_at(
+            crate::commands::play_native_record::try_record_watch_requested_at(
                 state,
                 &watch,
                 crate::commands::guess_guard::guarded(
@@ -976,11 +989,11 @@ async fn record_marked(
                 // landed on another listing; none otherwise.
                 args.card(),
             )
-            .await;
-            return true;
+            .await?;
+            return Ok(true);
         }
     }
-    false
+    Ok(false)
 }
 
 async fn get_allmanga_kitsu_map(

@@ -44,20 +44,25 @@ pub(super) struct FinishedAsk {
 }
 
 /// `POST /api/play/finished`. See the module docs.
+///
+/// # Errors
+/// The watch at the file's last episode not reaching the history: its
+/// resolution unreadable, or the history unable to take it. Nothing is
+/// named then, so the trackers are told nothing the history lacks.
 pub(super) async fn finished(
     State(state): State<Arc<AppState>>,
     Json(ask): Json<FinishedAsk>,
-) -> Json<Finished> {
+) -> Result<Json<Finished>, crate::error::AniError> {
     let FinishedAsk { args, covers } = ask;
     let mut marked = marked(&state, &args, covers).await;
     if let Some(last) = marked {
         // Named only when recorded: the renderer tells the trackers
         // what it is named.
-        if !super::record_marked(&state, &args, Some(&last.to_string())).await {
+        if !super::record_marked(&state, &args, Some(&last.to_string())).await? {
             marked = None;
         }
     }
-    Json(Finished { marked })
+    Ok(Json(Finished { marked }))
 }
 
 /// The last episode the file `args` played holds, `covers` as the

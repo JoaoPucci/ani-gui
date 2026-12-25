@@ -46,10 +46,19 @@ pub(crate) fn write_resolved(
 
 /// Record a watch of a neutral row: the row with the moment, then the
 /// watched-at stamp beside it, unless the show was removed or watched
-/// since `requested`. A failed write is logged and swallowed.
-pub(crate) fn record_watch(state: &AppState, watch: &Watch, requested: Epoch, card: Option<&str>) {
+/// since `requested`, which is no failure. A failed write is logged and
+/// answered.
+///
+/// # Errors
+/// The history's read or write failing.
+pub(crate) fn record_watch(
+    state: &AppState,
+    watch: &Watch,
+    requested: Epoch,
+    card: Option<&str>,
+) -> crate::error::Result<()> {
     let Some(kitsu) = crate::history::neutral::kitsu_of(&watch.show_id) else {
-        return;
+        return Ok(());
     };
     let now = crate::history::now_ms();
     let entry = row(watch, kitsu, Some(now));
@@ -69,9 +78,10 @@ pub(crate) fn record_watch(state: &AppState, watch: &Watch, requested: Epoch, ca
         crate::commands::guessed_from::record(state, card, &watch.show_id);
         Ok::<_, crate::error::AniError>(())
     });
-    if let Err(e) = recorded {
+    if let Err(e) = &recorded {
         tracing::warn!(show_id = %watch.show_id, error = ?e, "history write failed; the watch is not stamped");
     }
+    recorded
 }
 
 fn row(watch: &Watch, kitsu: &str, watched_at: Option<i64>) -> HistoryEntry {

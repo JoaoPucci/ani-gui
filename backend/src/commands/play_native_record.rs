@@ -183,14 +183,36 @@ pub(crate) async fn record_watch_requested_at(
     requested: Epoch,
     card: Option<&str>,
 ) {
+    // A handoff's player has started: the failure is in the log, and
+    // nobody is waiting on an answer.
+    let _logged = try_record_watch_requested_at(state, watch, kitsu_id, requested, card).await;
+}
+
+/// [`record_watch_requested_at`], saying whether the watch reached the
+/// history: `Ok` once its row is written — or once nothing needs to be,
+/// the show removed or watched since `requested`, which stands over it —
+/// and the history's error, logged, when the row could not be written.
+/// Mark-watched answers with it, so the renderer can tell a lost watch
+/// from a recorded one. What follows the row (the mapping, the row's
+/// Kitsu id) is no part of the answer: the watch is on the history.
+///
+/// # Errors
+/// The history's read or write failing: the file, or the drive it is
+/// on, out of reach, or a write refused.
+pub(crate) async fn try_record_watch_requested_at(
+    state: &AppState,
+    watch: &Watch,
+    kitsu_id: Option<&str>,
+    requested: Epoch,
+    card: Option<&str>,
+) -> crate::error::Result<()> {
     if watch.show_id.is_empty() {
-        return;
+        return Ok(());
     }
     // A row keyed by its Kitsu entry is that entry's: nothing to guard
     // or map ([`super::play_sources_record`]).
     if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
-        super::play_sources_record::record_watch(state, watch, requested, card);
-        return;
+        return super::play_sources_record::record_watch(state, watch, requested, card);
     }
     // Only a Kitsu id is one: anything else the page sent is no id, and
     // reaches neither the row nor the mapping and its played mark.
@@ -238,18 +260,18 @@ pub(crate) async fn record_watch_requested_at(
     });
     let (begun, previous) = match recorded {
         Ok(Some(recorded)) => recorded,
-        Ok(None) => return,
+        Ok(None) => return Ok(()),
         Err(e) => {
             tracing::warn!(
                 show_id = %watch.show_id,
                 error = ?e,
-                "history write failed after handoff; the watch is not stamped",
+                "history write failed; the watch is not recorded",
             );
-            return;
+            return Err(e);
         }
     };
     let Some(kid) = given else {
-        return;
+        return Ok(());
     };
     let accepted = crate::commands::kitsu::try_put_allmanga_kitsu_mapping(
         state,
@@ -264,6 +286,7 @@ pub(crate) async fn record_watch_requested_at(
     } else if judged.is_none() {
         add_accepted_id(state, watch, kid, begun);
     }
+    Ok(())
 }
 
 /// Record the watch.
