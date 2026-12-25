@@ -194,3 +194,34 @@ describe('pushWatchedToTrackers — a fractional extra', () => {
 		expect(calls).toEqual([]);
 	});
 });
+
+describe('pushWatchedToTrackers telling its held write what it sends', () => {
+	it('says what each write sends just before it goes, so a later failure notice can be weighed against it', async () => {
+		const order: string[] = [];
+		const told: unknown[] = [];
+		const d = {
+			connected: ['anilist'] as Provider[],
+			bearerFor: () => 'bearer',
+			updateProgress: vi.fn(async () => {
+				order.push('sent');
+				return null;
+			}),
+			runWrite: async <T>(
+				_provider: Provider,
+				_kitsuId: string,
+				attempt: (held: HeldWrite) => Promise<T>,
+				fields: readonly WriteField[] = ['progress']
+			) =>
+				attempt({
+					left: () => fields,
+					sending: (body) => {
+						order.push('told');
+						told.push(body);
+					}
+				})
+		};
+		await pushWatchedToTrackers(d, 'kitsu-12', 12, 12, true);
+		expect(told).toEqual([{ kitsu_id: 'kitsu-12', progress: 12, status: 'completed' }]);
+		expect(order).toEqual(['told', 'sent']);
+	});
+});

@@ -62,7 +62,10 @@ describe('fileFinished', () => {
 		const [session, recorded] = deps.note.mock.calls[0];
 		expect(session).toBe('s1');
 		await expect(recorded).resolves.toBe(3);
-		expect(deps.syncTrackers).toHaveBeenCalledWith('7', 3, 201, true);
+		expect(deps.syncTrackers).toHaveBeenCalledWith('7', 3, 201, true, {
+			title: 'Gintama',
+			single: false
+		});
 		expect(deps.forget.mock.calls).toEqual([
 			['7', 2],
 			['7', 3]
@@ -237,7 +240,10 @@ describe('recordSettled', () => {
 		);
 		await answered();
 		// Settled, it writes the trackers its last episode.
-		expect(deps.syncTrackers).toHaveBeenCalledWith('7', 2, 201, true);
+		expect(deps.syncTrackers).toHaveBeenCalledWith('7', 2, 201, true, {
+			title: 'Gintama',
+			single: false
+		});
 	});
 
 	it('finishes nothing again for a file that holds one episode', () => {

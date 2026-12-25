@@ -160,6 +160,7 @@ describe('settledFile', () => {
 		mirror: true,
 		seriesTotal: 201,
 		seriesFinished: true,
+		show: { title: 'Gintama', single: false },
 		...over
 	});
 

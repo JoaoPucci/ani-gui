@@ -105,3 +105,38 @@ describe('reconciling an absent tracker entry', () => {
 		expect(forgetCached).not.toHaveBeenCalled();
 	});
 });
+
+describe('an editor save telling its held write what it sends', () => {
+	it('says what it sends just before it goes', async () => {
+		const order: string[] = [];
+		const told: unknown[] = [];
+		const setEntry = vi.fn(async () => {
+			order.push('sent');
+			return null;
+		});
+		await sendSave(
+			{ getEntry: async () => null, setEntry },
+			{
+				provider: 'anilist',
+				bearer: 'tok',
+				kitsuId: '12',
+				held: {
+					left: () => ['status', 'progress'] as const,
+					sending: (body) => {
+						order.push('told');
+						told.push(body);
+					}
+				}
+			},
+			{ status: 'watching', statusChanged: true, progress: 7 },
+			['status', 'progress']
+		);
+		const { kitsu_id: _id, ...sent } = (setEntry.mock.calls[0] as unknown[])[2] as Record<
+			string,
+			unknown
+		>;
+		void _id;
+		expect(told).toEqual([sent]);
+		expect(order).toEqual(['told', 'sent']);
+	});
+});
