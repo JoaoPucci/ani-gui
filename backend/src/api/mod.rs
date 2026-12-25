@@ -1997,7 +1997,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mark_watched_with_legacy_row_skips_write() {
+    async fn mark_watched_with_legacy_row_writes_nothing_and_is_not_on_record() {
         use crate::commands::play_resolution_cache::{cache_key, put, CachedResolution};
         use crate::proxy::MediaKind;
 
@@ -2043,10 +2043,12 @@ mod tests {
             .await
             .expect("oneshot");
 
-        // A row naming no show is a play that is to record nothing — a
-        // guessed card's whose row was removed while it resolved — and
-        // nothing is lost: the answer is the plain one.
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        // A row naming no show, for a play no guessed card asked, names
+        // nothing to record the watch on: the backend has no record of
+        // which show was played, and says so.
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body = body_string(response).await;
+        assert!(body.contains("error.play.not_on_record"), "{body}");
         assert!(
             !history_path.exists(),
             "legacy row (empty show_id) must not write history"
