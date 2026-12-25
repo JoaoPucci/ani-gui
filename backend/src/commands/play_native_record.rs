@@ -137,8 +137,10 @@ impl Watch {
 /// nothing behind; the embedded player records on mark-watched, which
 /// the renderer sends once its player opened on the play. The mapping is what lets the row be
 /// found by the Kitsu id, and what puts its stamp in the running when
-/// two providers have each left a row. A watch without a show id (a
-/// cached row from before the field) records nothing.
+/// two providers have each left a row. A watch without a show id goes
+/// onto the row of the card that asked for it, as the history holds it
+/// then ([`on_card_row`]); with no card, or the card's row gone, it
+/// records nothing.
 ///
 /// The row leads and the rest follow: a history write that fails —
 /// the state directory unwritable or full while the cache is not —
@@ -229,9 +231,16 @@ pub(crate) async fn try_record_watch_requested_at(
     first_asked: Option<i64>,
     card: Option<&str>,
 ) -> crate::error::Result<()> {
-    if watch.show_id.is_empty() {
-        return Ok(());
-    }
+    let found;
+    let watch = if watch.show_id.is_empty() {
+        let Some(on_row) = on_card_row(state, watch, card)? else {
+            return Ok(());
+        };
+        found = on_row;
+        &found
+    } else {
+        watch
+    };
     // A row keyed by its Kitsu entry is that entry's: nothing to guard
     // or map ([`super::play_sources_record`]).
     if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
@@ -318,6 +327,33 @@ pub(crate) async fn try_record_watch_requested_at(
         add_accepted_id(state, watch, kid, begun);
     }
     Ok(())
+}
+
+/// A watch naming no show — a guessed card's play whose card row was
+/// not in the history as it resolved, removed or unreadable then
+/// ([`super::play_sources_guess::Guess::watch`]) — put on the card's
+/// row as the history holds it now. `None` for a play no card asked, or
+/// a card row that is gone: the viewer removed it, and nothing is
+/// recorded.
+///
+/// # Errors
+/// The history cannot be read.
+fn on_card_row(
+    state: &AppState,
+    watch: &Watch,
+    card: Option<&str>,
+) -> crate::error::Result<Option<Watch>> {
+    let Some(card) = card else {
+        return Ok(None);
+    };
+    let rows = crate::history::read_all(&state.history_path).inspect_err(|e| {
+        tracing::warn!(error = ?e, "history read failed; the card's watch is not recorded");
+    })?;
+    Ok(rows.into_iter().find(|r| r.id == card).map(|row| Watch {
+        show_id: row.id,
+        title: row.title,
+        ep_no: watch.ep_no.clone(),
+    }))
 }
 
 /// Record the watch.
