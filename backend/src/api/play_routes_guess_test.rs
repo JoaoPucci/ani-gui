@@ -949,3 +949,51 @@ async fn a_card_whose_row_cannot_be_read_at_its_mark_is_an_error() {
     let rows = history(&seated.state);
     assert_eq!(rows[0].watched_at, Some(1_792_400_000_000), "{rows:?}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_guessed_cards_handoff_whose_row_could_not_be_read_hands_its_watch_back() {
+    // The history could not be read while the handoff resolved and
+    // recorded, so its watch names no show: the card's row is looked
+    // for again when the watch is tried, and the watch goes onto it.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let dir = tempfile::tempdir().expect("dir");
+    let (binary, argv) = stub_binary(dir.path(), "syncplay");
+    let config = crate::config::Config {
+        syncplay_binary: binary.display().to_string(),
+        ..crate::config::Config::default()
+    };
+    crate::config::write_config(&seated.state.config_path, &config).expect("settings");
+    card_row(&seated.state, &card(), "The Row's Own Title", None);
+    let app = test_router(Arc::clone(&seated.state));
+    let path = seated.state.history_path.clone();
+
+    let body = guessed(&card(), &json!({ "episode": "2" }));
+    let opened = unreadable_while(&path, async {
+        let opened = told(send(&app, "POST", "/api/play/syncplay", Some(&body)).await).await;
+        super::tests::handed(&argv).await;
+        opened
+    })
+    .await;
+    assert_eq!(opened.status, StatusCode::ACCEPTED, "{}", opened.body);
+    let answer: Value = serde_json::from_str(&opened.body).expect("an answer");
+    let token = answer["unsaved_watch"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the watch handed back: {answer}"))
+        .to_owned();
+    let saved = send(
+        &app,
+        "POST",
+        &format!("/api/play/unsaved-watch/{token}"),
+        None,
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+    let rows_now = history(&seated.state);
+    assert_eq!(rows_now.len(), 1, "{rows_now:?}");
+    assert_eq!(rows_now[0].id, card());
+    assert_eq!(rows_now[0].title, "The Row's Own Title");
+    assert_eq!(rows_now[0].ep_no, "2");
+    assert_ne!(rows_now[0].watched_at, Some(1_792_400_000_000));
+}
