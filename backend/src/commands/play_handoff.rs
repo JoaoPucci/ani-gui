@@ -170,12 +170,15 @@ pub(crate) fn launch_args_for(native: NativeResolved, args: &PlayArgs, cfg: &Con
 /// A play no guessed card asked for records the page's id and clears
 /// the note, as before, unless a card no guess opened asked for it and
 /// its line records another show, which stays.
+///
+/// The token of a watch the history refused, kept for the renderer to
+/// try again ([`crate::commands::unsaved_watch`]), or `None`.
 pub(crate) async fn record_handoff_watch(
     state: &AppState,
     args: &PlayArgs,
     watch: &crate::commands::play_native_record::Watch,
     begun: crate::history::guard::Epoch,
-) {
+) -> Option<String> {
     let kitsu_id = crate::commands::guess_guard::guarded(
         state,
         args,
@@ -189,7 +192,7 @@ pub(crate) async fn record_handoff_watch(
         begun,
         args.card(),
     )
-    .await;
+    .await
 }
 
 /// The external player's window title: the show and the episode

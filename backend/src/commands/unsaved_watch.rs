@@ -1,0 +1,97 @@
+//! A handoff's watch the history did not take, kept for the renderer to
+//! try again.
+//!
+//! An external player or Syncplay handoff records its watch once the
+//! program it handed the stream to has started, so the route cannot
+//! answer the handoff failed: the program is open. A watch the history
+//! refused is kept here instead, under a token the route answers with
+//! (`unsaved_watch`), and the renderer sends it back
+//! (`POST /api/play/unsaved-watch/:token`) on the same retries, and
+//! with the same notice, as a watch of its own player's.
+//!
+//! The watches live in this process, by history file: a backend that
+//! restarted has none, and a token from before answers that the play
+//! is no longer on record. A token names its process, so one from
+//! before a restart never finds another watch. A try never records
+//! over a row watched after the handoff's first try
+//! ([`crate::history::guard::watched_after`]).
+
+use std::collections::{BTreeMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+use crate::app::AppState;
+use crate::error::{AniError, Result};
+
+use super::play_native_record::Watch;
+
+/// How many unsaved watches a history keeps; past that the oldest goes.
+/// A renderer gives up on a watch within a minute, so more would be
+/// tokens nobody sends back.
+const KEPT: usize = 32;
+
+/// A handoff's watch as it is recorded: the row, the Kitsu id and the
+/// card it records with, and the moment its first try was made.
+#[derive(Debug, Clone)]
+pub(crate) struct Unsaved {
+    pub(crate) watch: Watch,
+    pub(crate) kitsu_id: Option<String>,
+    pub(crate) card: Option<String>,
+    pub(crate) first_asked: i64,
+}
+
+/// One history's unsaved watches, oldest first, and the next number.
+#[derive(Default)]
+struct Kept {
+    next: u64,
+    watches: VecDeque<(String, Unsaved)>,
+}
+
+static UNSAVED: Mutex<BTreeMap<PathBuf, Kept>> = Mutex::new(BTreeMap::new());
+
+/// This process's part of every token.
+fn process() -> &'static str {
+    static PROCESS: OnceLock<String> = OnceLock::new();
+    PROCESS.get_or_init(|| format!("{:x}", crate::history::now_ms()))
+}
+
+fn with_kept<T>(path: &Path, work: impl FnOnce(&mut Kept) -> T) -> T {
+    let mut all = UNSAVED.lock().unwrap_or_else(PoisonError::into_inner);
+    work(all.entry(path.to_path_buf()).or_default())
+}
+
+/// Keep `unsaved` for the history at `path`; the token it is sent back
+/// under. Signature only: the keeping comes with its tests.
+pub(crate) fn keep(path: &Path, unsaved: Unsaved) -> String {
+    let _ = unsaved;
+    with_kept(path, |kept| {
+        kept.next += 1;
+        format!("{}-{}", process(), kept.next)
+    })
+}
+
+fn find(path: &Path, token: &str) -> Option<Unsaved> {
+    let _ = (path, token);
+    None
+}
+
+fn forget(path: &Path, token: &str) {
+    let _ = (path, token);
+}
+
+/// Try the unsaved watch `token` again. Recorded — or overtaken by a
+/// newer watch of its row, which stands over it — it is forgotten.
+///
+/// # Errors
+/// [`AniError::PlayNotOnRecord`] for a token this process does not
+/// keep; the history's error for a write it refused again, the watch
+/// kept for another try.
+pub(crate) async fn retry(state: &AppState, token: &str) -> Result<()> {
+    // Signature only: the try comes with its tests.
+    let _ = (state, token);
+    Err(AniError::PlayNotOnRecord)
+}
+
+#[cfg(test)]
+#[path = "unsaved_watch_test.rs"]
+mod tests;

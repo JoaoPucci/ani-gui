@@ -1,0 +1,42 @@
+//! What a handoff answers once its program started, and the route a
+//! watch it could not record is sent back to
+//! ([`crate::commands::unsaved_watch`]).
+
+use std::sync::Arc;
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::Json;
+
+use crate::app::AppState;
+use crate::error::AniError;
+
+/// A handoff's answer: 202, and the token of its watch when the
+/// history refused it (`unsaved_watch`), for the renderer to send back
+/// on its retries and to tell the viewer of. A watch on the history
+/// leaves the body empty.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct HandedOff {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unsaved_watch: Option<String>,
+}
+
+/// The answer of a handoff whose program started, `unsaved_watch` the
+/// token of its watch when the history refused it.
+pub(crate) fn handed_off(unsaved_watch: Option<String>) -> (StatusCode, Json<HandedOff>) {
+    (StatusCode::ACCEPTED, Json(HandedOff { unsaved_watch }))
+}
+
+/// `POST /api/play/unsaved-watch/:token`: try a handoff's watch the
+/// history refused again. 204 once it is on the history, or a newer
+/// watch of its row stands over it; 404 `error.play.not_on_record` for
+/// a token this backend does not keep (it restarted, or the watch was
+/// recorded already); the history's error, the watch kept, for a write
+/// it refused again.
+pub(super) async fn post_unsaved_watch(
+    State(state): State<Arc<AppState>>,
+    Path(token): Path<String>,
+) -> Result<StatusCode, AniError> {
+    crate::commands::unsaved_watch::retry(&state, &token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

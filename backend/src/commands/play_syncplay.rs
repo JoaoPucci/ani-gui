@@ -27,7 +27,7 @@ use crate::error::Result;
 /// Inherits from the native walk and
 /// [`super::syncplay::open_syncplay`] (missing binary, spawn
 /// failure).
-pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<()> {
+pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<Option<String>> {
     // The handoff as it was asked for: a show removed from history
     // while its stream is checked or resolved is not stamped by the
     // resolve, nor recorded by the launch that follows.
@@ -45,16 +45,20 @@ pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<()> {
     // under play_external.
     if let Some((launch, watch)) = try_launch_args_from_cache(state, args, &cfg).await {
         open_for(launch, &cfg).await?;
-        crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
-        return Ok(());
+        return Ok(crate::commands::play_handoff::record_handoff_watch(
+            state,
+            args,
+            &watch,
+            asked.begun,
+        )
+        .await);
     }
 
     let (launch, watch) =
         crate::commands::play_handoff::resolve_launch_args(state, args, asked).await?;
     open_for(launch, &cfg).await?;
     // The spawn is the watch: recorded once Syncplay has started.
-    crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
-    Ok(())
+    Ok(crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await)
 }
 
 /// Open Syncplay on `launch`, wrapping the player `cfg` names.

@@ -33,6 +33,7 @@ mod flag_overrides;
 mod flags;
 mod franchise;
 pub mod gate;
+mod handoff;
 pub(crate) mod hero;
 mod link_rules;
 mod onboarding;
@@ -211,6 +212,10 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/play/syncplay", post(play_routes::syncplay))
         .route("/api/play/cache/evict", post(post_play_cache_evict))
         .route("/api/play/mark-watched", post(post_play_mark_watched))
+        .route(
+            "/api/play/unsaved-watch/:token",
+            post(handoff::post_unsaved_watch),
+        )
         .route("/api/play/finished", post(play_finished::finished))
         .route(
             "/api/allmanga-kitsu-map/:show_id",
@@ -883,13 +888,14 @@ async fn get_download_default_dir() -> Json<Option<String>> {
 /// Same resolution chain as `post_play`, but hands the upstream URL
 /// straight to the user's external media player (default `mpv`)
 /// instead of registering a session. Returns 202 Accepted because
-/// the player launches in a detached process.
+/// the player launches in a detached process, with the token of its
+/// watch when the history refused it ([`handoff`]).
 async fn post_play_external(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
-) -> Result<StatusCode, AniError> {
-    crate::commands::play_external_command::play_external(&state, &args).await?;
-    Ok(StatusCode::ACCEPTED)
+) -> Result<(StatusCode, Json<handoff::HandedOff>), AniError> {
+    let unsaved = crate::commands::play_external_command::play_external(&state, &args).await?;
+    Ok(handoff::handed_off(unsaved))
 }
 
 /// Record the watch of a play the renderer's player opened on. The

@@ -9,7 +9,6 @@ use std::future::Future;
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -145,7 +144,7 @@ pub(super) async fn external(
     match takes_play(&state, &args).await {
         Some(on) => crate::commands::play_sources_handoff::external(&state, on, &args)
             .await
-            .map(|()| StatusCode::ACCEPTED)
+            .map(super::handoff::handed_off)
             .into_response(),
         None => super::post_play_external(State(state), Json(args))
             .await
@@ -161,7 +160,7 @@ pub(super) async fn syncplay(
     match takes_play(&state, &args).await {
         Some(on) => crate::commands::play_sources_handoff::syncplay(&state, on, &args)
             .await
-            .map(|()| StatusCode::ACCEPTED)
+            .map(super::handoff::handed_off)
             .into_response(),
         None => super::syncplay::post_play_syncplay(State(state), Json(args))
             .await

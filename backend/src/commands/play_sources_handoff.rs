@@ -7,7 +7,8 @@
 //! only once the guess settled ([`super::play_sources_guess`]): a
 //! hand-off starts no read of its own, as nobody holds a slip for it.
 //! As in the released hand-offs, a player that did not start records
-//! nothing.
+//! nothing, and a watch the history refused is handed to the renderer
+//! to try again ([`super::unsaved_watch`]).
 
 use std::sync::Arc;
 
@@ -28,21 +29,24 @@ use crate::sources::registry::guess::Settle;
 ///
 /// # Errors
 /// What the resolve or the player's start failed with.
-pub async fn external(state: &Arc<AppState>, on: SourcesOn, args: &PlayArgs) -> Result<()> {
+pub async fn external(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+) -> Result<Option<String>> {
     let begun = crate::history::guard::epoch(&state.history_path);
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let (launch, watch, id) = launch(state, on, args, &cfg).await?;
     crate::commands::external_player::open_external_player_off_workers(launch).await?;
     // The spawn is the watch: recorded once the player has started.
-    super::play_native_record::record_watch_requested_at(
+    Ok(super::play_native_record::record_watch_requested_at(
         state,
         &watch,
         id.as_deref(),
         begun,
         args.card(),
     )
-    .await;
-    Ok(())
+    .await)
 }
 
 /// Open Syncplay on the episode `args` asks for, wrapping the
@@ -50,21 +54,24 @@ pub async fn external(state: &Arc<AppState>, on: SourcesOn, args: &PlayArgs) -> 
 ///
 /// # Errors
 /// What the resolve or Syncplay's start failed with.
-pub async fn syncplay(state: &Arc<AppState>, on: SourcesOn, args: &PlayArgs) -> Result<()> {
+pub async fn syncplay(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+) -> Result<Option<String>> {
     let begun = crate::history::guard::epoch(&state.history_path);
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let (launch, watch, id) = launch(state, on, args, &cfg).await?;
     super::play_syncplay::open_for(launch, &cfg).await?;
     // The spawn is the watch: recorded once Syncplay has started.
-    super::play_native_record::record_watch_requested_at(
+    Ok(super::play_native_record::record_watch_requested_at(
         state,
         &watch,
         id.as_deref(),
         begun,
         args.card(),
     )
-    .await;
-    Ok(())
+    .await)
 }
 
 /// What the player is handed for `args`, the watch it records, and the

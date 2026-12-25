@@ -176,17 +176,21 @@ impl Watch {
 /// ([`crate::commands::play::PlayArgs::card`]), or none: the note of
 /// which card the row came from ([`crate::commands::guessed_from`]) is
 /// settled with the watch.
+///
+/// A watch the history refused is kept for the renderer to try again
+/// ([`super::unsaved_watch`]): the token it is sent back under, `None`
+/// once the watch is on the history or nothing needs to be.
 pub(crate) async fn record_watch_requested_at(
     state: &AppState,
     watch: &Watch,
     kitsu_id: Option<&str>,
     requested: Epoch,
     card: Option<&str>,
-) {
-    // A handoff's player has started: the failure is in the log, and
-    // nobody is waiting on an answer.
+) -> Option<String> {
+    // Signature only: the watch handed back comes with its tests.
     let _logged =
         try_record_watch_requested_at(state, watch, kitsu_id, requested, None, card).await;
+    None
 }
 
 /// [`record_watch_requested_at`], saying whether the watch reached the

@@ -23,10 +23,12 @@ use crate::error::AniError;
 /// process and we don't wait for it. A failed spawn surfaces as
 /// `AniError::SyncplaySpawnFailed { binary }`; the frontend's
 /// ErrorOverlay names the binary and links to syncplay.pl.
+/// A watch the history refused once Syncplay started is answered for
+/// the renderer to try again ([`super::handoff`]).
 pub(super) async fn post_play_syncplay(
     State(state): State<Arc<AppState>>,
     Json(args): Json<PlayArgs>,
-) -> Result<StatusCode, AniError> {
-    play_syncplay::play_syncplay(&state, &args).await?;
-    Ok(StatusCode::ACCEPTED)
+) -> Result<(StatusCode, Json<super::handoff::HandedOff>), AniError> {
+    let unsaved = play_syncplay::play_syncplay(&state, &args).await?;
+    Ok(super::handoff::handed_off(unsaved))
 }
