@@ -80,6 +80,20 @@ pub enum AniError {
     #[error("episode unavailable")]
     EpisodeUnavailable,
 
+    /// A play's watch was asked to be recorded and the backend has no
+    /// record of the play to take it from: no resolution row under the
+    /// play's key — the cache cleared or the row evicted since the
+    /// resolve, a resolve whose row could not be kept, a removal of the
+    /// show from history since the play began (which takes its rows),
+    /// or a mark naming another key than the play was kept under.
+    /// Nothing was recorded. Asking again finds no row either: only a
+    /// new resolve of the episode keeps one. Distinct from a history
+    /// write that failed ([`Self::Io`]), which may land when asked
+    /// again, and from a row that names no show, which records nothing
+    /// on purpose and is no error.
+    #[error("play not on record")]
+    PlayNotOnRecord,
+
     /// Nothing served the episode, and a source that might have did
     /// not answer, answered nothing that settles it, or could not be
     /// asked: the episode cannot be played right now, which says
@@ -393,6 +407,7 @@ impl AniError {
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
             Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
+            Self::PlayNotOnRecord => crate::i18n::keys::PLAY_NOT_ON_RECORD,
             Self::SourcesAllOff => crate::i18n::keys::SETTINGS_SOURCES_ALL_OFF,
             Self::NoDub { .. } => crate::i18n::keys::PLAY_NO_DUB,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
@@ -498,7 +513,9 @@ impl AniError {
             Self::NoResults
             | Self::RefusedByName
             | Self::EpisodeUnavailable
-            | Self::NoDub { .. } => 404,
+            | Self::NoDub { .. }
+            // The play the watch is for is not known.
+            | Self::PlayNotOnRecord => 404,
             // A state that passes: asked again later, it may serve.
             Self::NotPlayableNow => 503,
             // The save conflicts with the rule that some source stays

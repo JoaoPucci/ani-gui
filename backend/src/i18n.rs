@@ -121,6 +121,9 @@ pub mod keys {
     /// not be asked, did not answer, or answered nothing that settles
     /// it (`AniError::NotPlayableNow`).
     pub const PLAY_NOT_PLAYABLE_NOW: &str = "error.play.not_playable_now";
+    /// A watch asked for a play the backend has no record of
+    /// (`AniError::PlayNotOnRecord`).
+    pub const PLAY_NOT_ON_RECORD: &str = "error.play.not_on_record";
     /// Every file served for a dub of the episode held the original
     /// audio, and no source served a dub (`AniError::NoDub`).
     pub const PLAY_NO_DUB: &str = "error.play.no_dub";
@@ -173,6 +176,7 @@ mod tests {
             NETWORK_UPSTREAM,
             PLAY_EPISODE_UNAVAILABLE,
             PLAY_NOT_PLAYABLE_NOW,
+            PLAY_NOT_ON_RECORD,
             PLAY_NO_DUB,
             PLAY_STREAM_SERVER_FAILED,
             REQUEST_INVALID_KITSU_ID,

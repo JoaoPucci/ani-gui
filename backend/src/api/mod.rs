@@ -902,29 +902,41 @@ async fn post_play_external(
 /// on the cached `show_id`, and (when `args.kitsu_id` is supplied)
 /// records the (provider show_id → kitsu_id) reverse mapping so the
 /// home-page strip can resolve the right Kitsu match without a
-/// fuzzy text search. No-op when the cache row is missing or has
-/// no captured metadata (legacy / pre-resolve states).
+/// fuzzy text search. Records nothing when the cache row is missing
+/// or has no captured metadata (legacy / pre-resolve states).
 ///
-/// 204 once the watch is on the history, or once a removal of the show
-/// or a newer watch since the play began stands over it. A watch the
-/// history could not take, or whose resolution the cache could not
-/// read, answers that error, the history left as it was: the renderer
-/// tries again and tells the viewer, rather than a lost watch passing
-/// in silence.
+/// 204 once the watch is on the history, or once a newer watch, or a
+/// removal of the show that came after the resolution row was read,
+/// stands over it; 204 too for a row that names no show ([`Marked`]).
+/// A play with no resolution row to record from is 404
+/// `error.play.not_on_record`: asking again cannot help. A removal of
+/// the show since the play began takes its row, so it reads that way
+/// too, and the renderer lets go of a show's watches when the viewer
+/// removes it. A watch the history could not take, or whose resolution
+/// the cache could not read, answers that error, the history left as it
+/// was: the renderer tries again and tells the viewer, rather than a
+/// lost watch passing in silence.
 async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
 ) -> Result<StatusCode, AniError> {
-    let _recorded = record_marked(&state, &args, None).await?;
-    Ok(StatusCode::NO_CONTENT)
+    if record_marked(&state, &args, None).await? != Marked::NotOnRecord {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    // No title: what the viewer watches stays out of the log.
+    tracing::warn!(
+        episode = %args.episode,
+        mode = %args.mode,
+        "mark-watched: no record of the play to take the watch from; nothing recorded",
+    );
+    Err(AniError::PlayNotOnRecord)
 }
 
 /// Mark-watched's recording of the play `args`, read back from its
 /// resolution row: the watch at the episode the click played, or at
 /// `last` once a file that holds several episodes has been watched to
 /// its end, the last of them ([`play_finished`]).
-/// Whether the play `args` names had a resolution row to record from:
-/// `false` recorded nothing.
+/// What the play `args` names had to record from.
 ///
 /// # Errors
 /// The resolution row could not be read, or the history could not take
@@ -933,7 +945,7 @@ async fn record_marked(
     state: &Arc<AppState>,
     args: &play_inner::PlayArgs,
     last: Option<&str>,
-) -> Result<bool, AniError> {
+) -> Result<Marked, AniError> {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
@@ -990,10 +1002,28 @@ async fn record_marked(
                 args.card(),
             )
             .await?;
-            return Ok(true);
+            return Ok(Marked::Recorded);
         }
+        return Ok(Marked::NothingToRecord);
     }
-    Ok(false)
+    Ok(Marked::NotOnRecord)
+}
+
+/// What a mark-watched's recording came to, short of an error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Marked {
+    /// The watch is on the history, or a removal of the show or a newer
+    /// watch since the play began stands over it.
+    Recorded,
+    /// The play's row names no show, and records nothing: a guessed
+    /// card's play whose row was not in the history as it resolved —
+    /// removed meanwhile, or the history unreadable then — or a row
+    /// from before the show was captured. Not an error: no row is known
+    /// to record the watch on.
+    NothingToRecord,
+    /// No row under the play's key: the backend has no record of the
+    /// play, and the watch is lost.
+    NotOnRecord,
 }
 
 async fn get_allmanga_kitsu_map(
