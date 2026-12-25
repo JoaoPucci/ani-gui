@@ -14,15 +14,17 @@ use super::*;
 #[test]
 fn a_mapping_the_picker_before_stored_is_not_read() {
     let s = super::title_match_tests::state();
+    let show = crate::scraper::provider::ShowKey::new(
+        crate::provider_set::ProviderSet::TEST_DEFAULT,
+        "show-28-gou-1",
+    )
+    .to_string();
     crate::cache::meta_cache_put(
         &s.cache_pool,
-        "allmanga2kitsu:v10:hianime:show-28-gou-1",
+        &format!("allmanga2kitsu:v10:{show}"),
         "777",
         86_400,
     )
     .expect("put");
-    assert_eq!(
-        allmanga_kitsu_get(&s, "hianime:show-28-gou-1").expect("get"),
-        None
-    );
+    assert_eq!(allmanga_kitsu_get(&s, &show).expect("get"), None);
 }
