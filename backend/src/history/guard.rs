@@ -138,6 +138,15 @@ struct Removals {
 /// few cache rows.
 static HISTORIES: Mutex<BTreeMap<PathBuf, Removals>> = Mutex::new(BTreeMap::new());
 
+/// Whether the row of the show `id` among `entries` carries a watch
+/// moment later than `at_ms`, in the history's milliseconds since the
+/// epoch. Not yet asked by anything: the rule comes with its tests.
+#[must_use]
+pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64) -> bool {
+    let _ = (entries, id, at_ms);
+    false
+}
+
 /// A history file, held: no other writer of it, no read that holds
 /// it, and no removal runs until the work it was handed to returns.
 pub struct Held<'a> {

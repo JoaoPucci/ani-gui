@@ -60,13 +60,17 @@ fn refuse_writes(state: &AppState) {
 }
 
 async fn mark(state: AppState) -> (StatusCode, String) {
+    mark_with(state, PLAY.to_owned()).await
+}
+
+async fn mark_with(state: AppState, body: String) -> (StatusCode, String) {
     let response = test_router(Arc::new(state))
         .oneshot(
             Request::builder()
                 .method("POST")
                 .uri("/api/play/mark-watched")
                 .header("content-type", "application/json")
-                .body(Body::from(PLAY))
+                .body(Body::from(body))
                 .expect("req"),
         )
         .await
@@ -122,4 +126,62 @@ async fn a_watch_whose_resolution_could_not_be_read_is_an_error() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
     assert!(body.contains("error.cache.generic"), "{body}");
     assert_eq!(std::fs::read_to_string(&path).expect("the history"), KEPT);
+}
+
+/// [`PLAY`] tried again: the moment its first try was asked, in the
+/// history's milliseconds, sent with every try.
+fn retried(first_asked: i64) -> String {
+    format!(r#"{{"title":"The Show","episode":"4","mode":"sub","asked_at":{first_asked}}}"#)
+}
+
+/// The history holding The Show's row under `show_id` at episode 6,
+/// watched at `at` from the Kitsu entry `kitsu` — under a provider's
+/// key, a sibling entry sharing the row, as a season's other cour does.
+fn watched_row(show_id: &str, at: i64, kitsu: &str) -> String {
+    format!("6\t{show_id}\tThe Show\t{at}\tkitsu:{kitsu}\n")
+}
+
+#[tokio::test]
+async fn a_retry_asked_before_a_newer_watch_of_its_row_leaves_that_watch() {
+    // Each try is a request of its own, so the moment the history's
+    // guard compares is the try's: a watch recorded between the first
+    // try and this one — a handoff, a sibling entry's play, a backend
+    // that restarted meanwhile — is behind it. The first try's moment
+    // is not.
+    let first_asked = crate::history::now_ms() - 60_000;
+    for (show_id, kitsu) in show_ids().into_iter().zip(["78", "77"]) {
+        let td = TempDir::new().expect("tempdir");
+        let state = resolved(&td, &show_id);
+        let path = state.history_path.clone();
+        let newer = watched_row(&show_id, first_asked + 30_000, kitsu);
+        std::fs::write(&path, &newer).expect("the rows");
+        let (status, body) = mark_with(state, retried(first_asked)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{show_id}: {body}");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("the history"),
+            newer,
+            "{show_id}: the newer watch stands"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_retry_asked_after_its_row_was_last_watched_records_the_watch() {
+    let first_asked = crate::history::now_ms() - 60_000;
+    for (show_id, kitsu) in show_ids().into_iter().zip(["78", "77"]) {
+        let td = TempDir::new().expect("tempdir");
+        let state = resolved(&td, &show_id);
+        let path = state.history_path.clone();
+        std::fs::write(&path, watched_row(&show_id, first_asked - 30_000, kitsu))
+            .expect("the rows");
+        let (status, body) = mark_with(state, retried(first_asked)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{show_id}: {body}");
+        let rows = crate::history::read_all(&path).expect("the history");
+        assert_eq!(rows.len(), 1, "{show_id}: {rows:?}");
+        assert_eq!(rows[0].ep_no, "4", "{show_id}: {rows:?}");
+        assert!(
+            rows[0].watched_at > Some(first_asked),
+            "{show_id}: {rows:?}"
+        );
+    }
 }

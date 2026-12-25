@@ -223,3 +223,32 @@ async fn with_the_switch_on_a_mark_of_a_play_with_no_record_is_not_on_record() {
         .unwrap_or_default()
         .is_empty());
 }
+
+#[tokio::test]
+async fn a_finish_tried_again_leaves_a_watch_recorded_since_its_first_try() {
+    // The play's own watch went down at episode 1; the finish's first
+    // try failed, and a watch of the row recorded since — a handoff, a
+    // sibling entry's play — moved it on. The retry, naming its first
+    // try's moment, does not put the row back.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joined(&seated.state, Audio::Sub);
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, played) = post(&app, "/api/play", PLAY).await;
+    assert_eq!(status, StatusCode::OK, "{played}");
+    let first_asked = crate::history::now_ms() - 60_000;
+    let mut rows = history(&seated.state);
+    rows[0].ep_no = "5".into();
+    rows[0].watched_at = Some(first_asked + 30_000);
+    crate::history::write_atomic(&seated.state.history_path, &rows).expect("the newer watch");
+    let retried = FINISHED.replace(
+        r#""covers":2"#,
+        &format!(r#""covers":2,"asked_at":{first_asked}"#),
+    );
+    let (status, _) = post(&app, "/api/play/finished", &retried).await;
+    assert_eq!(status, StatusCode::OK);
+    let after = history(&seated.state);
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0].ep_no, "5", "{after:?}");
+    assert_eq!(after[0].watched_at, Some(first_asked + 30_000));
+}
