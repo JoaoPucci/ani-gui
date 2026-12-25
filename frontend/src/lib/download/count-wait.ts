@@ -27,7 +27,19 @@ export function countStillOut(page: {
 }): boolean {
 	const { settled, none, count, list } = page;
 	if (!settled) return true;
-	if (none || count !== null || list.givenUp) return false;
+	if (none || count !== null) return false;
+	return listStillOut(list);
+}
+
+/** Whether a read of Kitsu's list is still out and waited on: the first
+ *  one, or one again after the last failed. */
+export function listStillOut(list: {
+	landed: boolean;
+	failed: boolean;
+	loading: boolean;
+	givenUp: boolean;
+}): boolean {
+	if (list.givenUp) return false;
 	return list.failed ? list.loading : !list.landed;
 }
 

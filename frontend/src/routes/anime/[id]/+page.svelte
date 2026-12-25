@@ -223,7 +223,12 @@
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
-	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
+	import {
+		checkStanding,
+		countStillOut,
+		listStillOut,
+		countUnread
+	} from '$lib/download/count-wait';
 	import { downloadTop } from '$lib/download/download-top';
 	import { noneHere } from '$lib/download/none-here';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
@@ -2367,6 +2372,14 @@
 	// resolver) before kicking off the downloader. Active downloads then
 	// surface in the global topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
+	/** How the reads of Kitsu's list stand for the download dialog, which
+	 *  waits on them for a bound ($lib/download/count-wait). */
+	const downloadList = $derived({
+		landed: rawWindowed !== null,
+		failed: episodesError !== null,
+		loading: episodesLoading,
+		givenUp: downloadListWait.givenUp
+	});
 	/** The last episode the download dialog offers. With the sources on
 	 *  it reaches the runs that play past a gap: a range across a hole
 	 *  no source holds yet skips it and goes on. */
@@ -2379,7 +2392,8 @@
 			airing,
 			playing: null,
 			inOther: false,
-			sourcesOn
+			sourcesOn,
+			listOut: listStillOut(downloadList)
 		})
 	);
 	/** How the check of the show's episodes stands for the dialog, which
@@ -2399,12 +2413,7 @@
 			settled: !downloadCheck.moving,
 			none: downloadCheck.none,
 			count: downloadLast,
-			list: {
-				landed: rawWindowed !== null,
-				failed: episodesError !== null,
-				loading: episodesLoading,
-				givenUp: downloadListWait.givenUp
-			}
+			list: downloadList
 		})
 	);
 	// The args Download built at its click. The dialog is handed them with
@@ -2452,8 +2461,8 @@
 		actions.click();
 		// `episode_count` must stay Kitsu's announced total — that's
 		// what the backend picker compares against the provider's planned
-		// `episodeCount`. The modal's range cap (the provider's released-
-		// so-far count) is a separate concern, passed via DownloadConfirm's
+		// `episodeCount`. The modal's range cap ($lib/download/download-top)
+		// is a separate concern, passed via DownloadConfirm's
 		// `availableEpisodes` prop.
 		builtDownloadArgs = buildDownloadArgs({
 			detail,

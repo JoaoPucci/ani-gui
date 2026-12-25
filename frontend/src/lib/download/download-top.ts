@@ -26,6 +26,9 @@ export interface KnownEpisodes {
 	inOther: boolean;
 	/** The video sources' rollout switch is on. */
 	sourcesOn: boolean;
+	/** A read of Kitsu's list is still out and waited on
+	 *  ($lib/download/count-wait `listStillOut`). */
+	listOut: boolean;
 }
 
 /** The whole episodes among the rows. A number past the page of the list
