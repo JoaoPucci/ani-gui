@@ -135,17 +135,18 @@ async fn an_extra_or_a_play_naming_no_entry_records_nothing() {
 }
 
 #[tokio::test]
-async fn a_finish_with_nothing_to_record_from_names_nothing() {
+async fn a_finish_with_nothing_to_record_from_is_not_on_record() {
     // A source keeps the file as joined, but no play of it left the
-    // row a watch is recorded from: nothing is recorded, and the
-    // trackers are told nothing.
+    // row a watch is recorded from: nothing is recorded, the trackers
+    // are told nothing, and the renderer is told the watch is lost, as
+    // mark-watched tells it.
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
     joined(&seated.state, Audio::Sub);
     let app = test_router(Arc::clone(&seated.state));
-    let (status, finished) = post(&app, "/api/play/finished", PLAY).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(finished, json!({ "marked": null }));
+    let (status, finished) = post(&app, "/api/play/finished", FINISHED).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{finished}");
+    assert_eq!(finished["key"], "error.play.not_on_record", "{finished}");
     assert!(std::fs::read_to_string(&seated.state.history_path)
         .unwrap_or_default()
         .is_empty());
@@ -206,4 +207,19 @@ async fn a_finish_the_history_could_not_take_is_an_error_and_names_nothing() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{finished}");
     assert_eq!(finished["key"], "error.io.generic", "{finished}");
     assert_eq!(history(&seated.state), before);
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_mark_of_a_play_with_no_record_is_not_on_record() {
+    // The video sources' key for the play holds no row: no play of it
+    // was resolved, or its row is gone.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, marked) = post(&app, "/api/play/mark-watched", PLAY).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{marked}");
+    assert_eq!(marked["key"], "error.play.not_on_record", "{marked}");
+    assert!(std::fs::read_to_string(&seated.state.history_path)
+        .unwrap_or_default()
+        .is_empty());
 }

@@ -1909,15 +1909,16 @@ mod tests {
     /// resolution's metadata.
     ///
     /// Three branches matter:
-    ///   1. Cache miss — 204, history untouched.
-    ///   2. Cache hit but pre-v2 row (empty show_id) — 204, history
-    ///      untouched. The bump to v2 should make this unreachable in
-    ///      practice; the branch exists so legacy rows degrade
-    ///      gracefully if they ever survive a schema bump.
+    ///   1. Cache miss — 404 `error.play.not_on_record`, history
+    ///      untouched: nothing was recorded, and the renderer is told.
+    ///   2. Cache hit but a row naming no show (empty show_id) — 204,
+    ///      history untouched. A guessed card's play whose row is gone
+    ///      keeps such a row on purpose, to record nothing; so would a
+    ///      pre-v2 row that survived a schema bump.
     ///   3. Cache hit with full v2 metadata — 204, history file
     ///      contains the upserted row.
     #[tokio::test]
-    async fn mark_watched_with_cache_miss_returns_204_and_writes_no_history() {
+    async fn mark_watched_with_cache_miss_returns_404_and_writes_no_history() {
         let td = TempDir::new().expect("tempdir");
         let state = test_app_state(&td);
         let history_path = state.history_path.clone();
@@ -1937,7 +1938,9 @@ mod tests {
             .await
             .expect("oneshot");
 
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body = body_string(response).await;
+        assert!(body.contains("error.play.not_on_record"), "{body}");
         assert!(
             !history_path.exists(),
             "history file should not be created on cache miss"
@@ -1991,6 +1994,9 @@ mod tests {
             .await
             .expect("oneshot");
 
+        // A row naming no show is a play that is to record nothing — a
+        // guessed card's whose row was removed while it resolved — and
+        // nothing is lost: the answer is the plain one.
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert!(
             !history_path.exists(),
