@@ -40,10 +40,11 @@
 #   - every declaration is exactly one line starting at column zero
 #     with its `declares` text, and every input exists.
 #
-# The digest runs git over the inputs it tracks: the paths, then each
-# file's content hashed as git would store it, then git's id of the
-# two — so it is the same on every checkout of a commit, line endings
-# included. A file git does not track is no input.
+# The digest runs git over the inputs it tracks: the paths, written
+# raw whatever the local core.quotePath, then each file's content
+# hashed as git would store it, then git's id of the two — so it is
+# the same on every checkout of a commit, line endings included. A
+# file git does not track is no input.
 # Reading a declaration is a syntactic constraint: a line either starts
 # at column zero with the declared text or it does not.
 #
@@ -112,7 +113,8 @@ for input in $inputs; do
 done
 # One argument per input: split on purpose, with globbing off.
 # shellcheck disable=SC2086
-tracked=$(git ls-files -- $inputs) || die 'git cannot list the inputs'
+tracked=$(git -c core.quotePath=false ls-files -- $inputs) ||
+    die 'git cannot list the inputs'
 set +f
 listing=$(printf '%s\n' "$tracked" | LC_ALL=C sort)
 [ -n "$tracked" ] || die 'git tracks no file under the inputs'
