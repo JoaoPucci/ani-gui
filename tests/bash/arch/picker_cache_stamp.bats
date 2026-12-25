@@ -168,8 +168,10 @@ move_all_versions() {
     printf '{"kitsu": 3}\n' >"$root/tests/fixtures/hianime/picker/ショー.json"
     in_repo "$root" add "tests/fixtures/hianime/picker/ショー.json"
     move_all_versions "$root"
-    append_printed_stamp "$root"
-    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=true \
+        append_printed_stamp "$root"
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=true \
+        ARCH_REPO_ROOT="$root" run sh "$CHECK"
     [ "$status" -eq 0 ]
     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false \
         ARCH_REPO_ROOT="$root" run sh "$CHECK"
