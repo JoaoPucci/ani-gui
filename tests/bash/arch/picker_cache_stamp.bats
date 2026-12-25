@@ -194,6 +194,36 @@ move_all_versions() {
     [[ "$output" == *'leaves pub(crate) const SCHEMA: &str = "v29"; as it was'* ]]
 }
 
+@test "a version an earlier stamp left is never returned to" {
+    # A 0.19.x install updating straight to a build keyed under its own
+    # versions again would be served the rows 0.19.x's picker wrote.
+    root=$(stamped_repo)
+    printf '{"show": "b"}\n' >"$root/tests/picker-oracle/fixtures-golden.json"
+    move_all_versions "$root"
+    append_printed_stamp "$root"
+    printf '{"show": "c"}\n' >"$root/tests/picker-oracle/fixtures-golden.json"
+    declare_version "$root" backend/src/commands/availability.rs \
+        'pub(crate) const CACHE_VERSION:' 'u32 = 25'
+    declare_version "$root" backend/src/commands/play_resolution_cache.rs \
+        'pub(crate) const SCHEMA:' '&str = "v29"'
+    declare_version "$root" backend/src/commands/kitsu.rs \
+        'pub(crate) const ALLMANGA_KITSU_VERSION:' 'u32 = 10'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'CACHE_VERSION: u32 = 25; returns to'* ]]
+    [[ "$output" != *"stamp$TAB"* ]]
+    # Written by hand, the stamp is refused by the ledger's history.
+    digest=$(printf '%s\n' "$output" | grep -o 'the stamp of [0-9a-f]*' | head -n 1 | cut -d ' ' -f 4)
+    [ -n "$digest" ]
+    printf 'stamp\t%s\t%s\t%s\t%s\n' "$digest" \
+        'pub(crate) const CACHE_VERSION: u32 = 25;' \
+        'pub(crate) const SCHEMA: &str = "v29";' \
+        'pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 10;' >>"$root/$LEDGER"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'SCHEMA: &str = "v29"; returns to'* ]]
+}
+
 @test "a stamp short of a declaration is refused" {
     root=$(stamped_repo)
     printf 'stamp\tabc\tpub(crate) const CACHE_VERSION: u32 = 25;\n' >>"$root/$LEDGER"
