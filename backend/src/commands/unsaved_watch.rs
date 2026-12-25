@@ -61,22 +61,30 @@ fn with_kept<T>(path: &Path, work: impl FnOnce(&mut Kept) -> T) -> T {
 }
 
 /// Keep `unsaved` for the history at `path`; the token it is sent back
-/// under. Signature only: the keeping comes with its tests.
+/// under.
 pub(crate) fn keep(path: &Path, unsaved: Unsaved) -> String {
-    let _ = unsaved;
     with_kept(path, |kept| {
         kept.next += 1;
-        format!("{}-{}", process(), kept.next)
+        let token = format!("{}-{}", process(), kept.next);
+        kept.watches.push_back((token.clone(), unsaved));
+        while kept.watches.len() > KEPT {
+            kept.watches.pop_front();
+        }
+        token
     })
 }
 
 fn find(path: &Path, token: &str) -> Option<Unsaved> {
-    let _ = (path, token);
-    None
+    with_kept(path, |kept| {
+        kept.watches
+            .iter()
+            .find(|(t, _)| t == token)
+            .map(|(_, unsaved)| unsaved.clone())
+    })
 }
 
 fn forget(path: &Path, token: &str) {
-    let _ = (path, token);
+    with_kept(path, |kept| kept.watches.retain(|(t, _)| t != token));
 }
 
 /// Try the unsaved watch `token` again. Recorded — or overtaken by a
@@ -87,9 +95,20 @@ fn forget(path: &Path, token: &str) {
 /// keep; the history's error for a write it refused again, the watch
 /// kept for another try.
 pub(crate) async fn retry(state: &AppState, token: &str) -> Result<()> {
-    // Signature only: the try comes with its tests.
-    let _ = (state, token);
-    Err(AniError::PlayNotOnRecord)
+    let Some(unsaved) = find(&state.history_path, token) else {
+        return Err(AniError::PlayNotOnRecord);
+    };
+    super::play_native_record::try_record_watch_requested_at(
+        state,
+        &unsaved.watch,
+        unsaved.kitsu_id.as_deref(),
+        crate::history::guard::epoch(&state.history_path),
+        Some(unsaved.first_asked),
+        unsaved.card.as_deref(),
+    )
+    .await?;
+    forget(&state.history_path, token);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -187,10 +187,22 @@ pub(crate) async fn record_watch_requested_at(
     requested: Epoch,
     card: Option<&str>,
 ) -> Option<String> {
-    // Signature only: the watch handed back comes with its tests.
-    let _logged =
-        try_record_watch_requested_at(state, watch, kitsu_id, requested, None, card).await;
-    None
+    // A handoff's player has started: the route cannot answer that the
+    // handoff failed, so it hands the renderer the watch to try again.
+    try_record_watch_requested_at(state, watch, kitsu_id, requested, None, card)
+        .await
+        .err()
+        .map(|_logged| {
+            super::unsaved_watch::keep(
+                &state.history_path,
+                super::unsaved_watch::Unsaved {
+                    watch: watch.clone(),
+                    kitsu_id: kitsu_id.map(str::to_owned),
+                    card: card.map(str::to_owned),
+                    first_asked: crate::history::now_ms(),
+                },
+            )
+        })
 }
 
 /// [`record_watch_requested_at`], saying whether the watch reached the
