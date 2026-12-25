@@ -285,31 +285,31 @@ for (const on of [false, true]) {
 				expect(allCount()).toBe('6');
 			});
 
-			it('offers what has aired where more has than was announced and the list failed', async () => {
+			it('offers no more than announced where more has aired and the list failed', async () => {
 				serve({ announced: 5, listed: 5, aired: 9, list: async () => errorAnswer(502) });
 				await open();
 				await pause(100);
-				expect(allCount()).toBe('9');
+				expect(allCount()).toBe('5');
 			});
 
 			it.each([
-				[12, 12, 13],
-				[5, 8, 10]
+				[12, 12, 13, 12],
+				[5, 8, 10, 8]
 			])(
-				'with %d announced and %d listed, offers the %d aired',
-				async (announced, listed, aired) => {
+				'with %d announced and %d listed, offers no more of the %d aired than %d',
+				async (announced, listed, aired, offered) => {
 					serve({ announced, listed, aired });
 					await open();
 					await pause(100);
-					expect(allCount()).toBe(String(aired));
+					expect(allCount()).toBe(String(offered));
 				}
 			);
 
-			it('offers what has aired where the list stops short of it', async () => {
+			it('offers no more than a whole list where more has aired', async () => {
 				serve({ announced: null, listed: 8, aired: 10 });
 				await open();
 				await pause(100);
-				expect(allCount()).toBe('10');
+				expect(allCount()).toBe('8');
 			});
 
 			it('is checking while the list is read, then goes by it', async () => {
