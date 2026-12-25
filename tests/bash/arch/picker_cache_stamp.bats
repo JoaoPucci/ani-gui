@@ -160,6 +160,22 @@ move_all_versions() {
     [ "$status" -eq 0 ]
 }
 
+@test "a local quotePath setting does not change the digest" {
+    # git quotes a path with bytes past ASCII unless core.quotePath is
+    # off, and the listing is part of what is digested: the stamp has to
+    # come out the same on every machine.
+    root=$(stamped_repo)
+    printf '{"kitsu": 3}\n' >"$root/tests/fixtures/hianime/picker/ショー.json"
+    in_repo "$root" add "tests/fixtures/hianime/picker/ショー.json"
+    move_all_versions "$root"
+    append_printed_stamp "$root"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false \
+        ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
 @test "a version moved with the answers unchanged asks for a stamp" {
     root=$(stamped_repo)
     declare_version "$root" backend/src/commands/play_resolution_cache.rs \
