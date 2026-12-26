@@ -579,7 +579,18 @@ pub fn title_match_put(
 ///   2 Part 2, taken on its slug's cour after the resolve passed over
 ///   Season 2 — or to nothing it could name at all; re-keying lets the
 ///   next resolve re-derive it.
-pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 10;
+/// - v11: a number of up to three digits before a Japanese counter
+///   ("Show 100期") and a marker's number glued to the Japanese after
+///   it are read as ordinals, and a kanji number glued to a digit is
+///   no number. A v10 row can bind another show's key to such an entry
+///   — "Show 28号"'s to "Show 2八号", which the picker now refuses —
+///   where the title carries no cour marker the guard could refuse it
+///   on; re-keying lets the next resolve re-derive it.
+///
+/// A change to the picker's recorded answers moves this, with the
+/// availability verdicts' version and the play schema
+/// (`tests/arch/picker_cache_stamp.sh`).
+pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;
 
 pub(crate) fn allmanga_kitsu_key(show_id: &str) -> String {
     format!("{}{show_id}", crate::cache::families::mapping())
@@ -1443,6 +1454,10 @@ mod title_match_tests;
 #[cfg(test)]
 #[path = "kitsu_title_match_version_test.rs"]
 mod title_match_version_tests;
+
+#[cfg(test)]
+#[path = "kitsu_mapping_version_test.rs"]
+mod mapping_version_tests;
 
 #[cfg(test)]
 #[path = "kitsu_show_key_test.rs"]

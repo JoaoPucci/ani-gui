@@ -1,8 +1,8 @@
 //! Every key family the app keeps in `meta_cache`, declared once.
 //!
 //! A family is the prefix every key of one kind starts with, its
-//! version included: `availability:v25:` names this build's
-//! availability verdicts, and a row under `availability:v24:` is one
+//! version included: `availability:v26:` names this build's
+//! availability verdicts, and a row under `availability:v25:` is one
 //! no build of this version reads. Each key builder in the app takes
 //! its prefix from here, so a version bump moves the builder and the
 //! registry together, and the version before it stops being declared

@@ -910,3 +910,43 @@ fn a_cache_left_in_the_log_opens_where_the_index_cannot_be_kept() {
         Some("kept")
     );
 }
+
+/// Opening the cache carries no play row forward into this build's
+/// family. The rows earlier builds keyed — v28, which named the quality,
+/// and v29 — were resolved by a picker that matched some titles to
+/// another listing than this one does ("Show 2八号" to "Show 28号"),
+/// and nothing in a row says which picker resolved it: carried, a row
+/// would keep serving the other show's stream under the entry's key.
+/// They are left to the launch's reclaim, and each episode's next play
+/// resolves afresh.
+#[test]
+fn opening_the_cache_carries_no_play_row_an_earlier_picker_resolved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.db");
+    {
+        let mut conn = rusqlite::Connection::open(&path).unwrap();
+        crate::cache::schema::run_migrations(&mut conn).unwrap();
+        for key in [
+            "play:v28:Show 2八号:sub:best:1:2020:12:TV",
+            "play:v29:Show 2八号:sub:2:2020:12:TV",
+        ] {
+            conn.execute(
+                "INSERT INTO meta_cache(key, body, fetched_at, ttl_seconds) \
+                 VALUES (?1, 'row', 1000, 604800)",
+                [key],
+            )
+            .unwrap();
+        }
+    }
+    let pool = open_pool(&path).unwrap();
+    let conn = pool.get().unwrap();
+    let current = crate::cache::families::play();
+    let carried: Vec<String> = conn
+        .prepare("SELECT key FROM meta_cache WHERE substr(key, 1, length(?1)) = ?1")
+        .unwrap()
+        .query_map([&current], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(std::result::Result::unwrap)
+        .collect();
+    assert_eq!(carried, Vec::<String>::new(), "under {current}");
+}
