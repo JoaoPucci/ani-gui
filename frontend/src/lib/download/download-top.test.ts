@@ -15,7 +15,9 @@ const nothing = {
 	cap: null,
 	airing: null,
 	playing: null,
-	inOther: false
+	inOther: false,
+	sourcesOn: false,
+	listOut: false
 };
 
 describe('downloadTop', () => {
@@ -30,14 +32,64 @@ describe('downloadTop', () => {
 		expect(downloadTop({ ...nothing, announced: 5, cap: 5 })).toBe(5);
 	});
 
-	it('goes by what has aired, where that is known, over the total and the list', () => {
-		// A season that ran an episode longer than announced.
+	it('lets what has aired lower the total and the list, never raise them', () => {
+		// An airing schedule can be a longer entry's: no count says the
+		// show has the episodes past Kitsu's.
 		const longer = { ...nothing, rows: first(12), announced: 12, cap: 12, airing: aired(13) };
-		expect(downloadTop(longer)).toBe(13);
+		expect(downloadTop(longer)).toBe(12);
 		const outrun = { ...nothing, announced: 5, cap: 5 };
-		expect(downloadTop({ ...outrun, rows: first(8), airing: aired(10) })).toBe(10);
-		expect(downloadTop({ ...outrun, airing: aired(10) })).toBe(10);
-		expect(downloadTop({ ...outrun, airing: aired(9) })).toBe(9);
+		expect(downloadTop({ ...outrun, rows: first(8), airing: aired(10) })).toBe(8);
+		expect(downloadTop({ ...outrun, airing: aired(10) })).toBe(5);
+		expect(downloadTop({ ...outrun, airing: aired(4) })).toBe(4);
+		expect(downloadTop({ ...longer, airing: aired(8) })).toBe(8);
+	});
+
+	it.each([false, true])(
+		'offers a short season no further than Kitsu counts it, whose schedule says more aired (switch on: %s)',
+		(sourcesOn) => {
+			// A 12-episode season on a longer entry's airing schedule.
+			const short = { ...nothing, rows: first(12), announced: 12, cap: 12, sourcesOn };
+			expect(downloadTop({ ...short, airing: aired(24) })).toBe(12);
+			expect(downloadTop({ ...short, airing: aired(24), playing: 3 })).toBe(12);
+			expect(downloadTop({ ...short, rows: null, airing: aired(24) })).toBe(12);
+		}
+	);
+
+	it("goes by the sources' count for a season that ran long, and by Kitsu's with none", () => {
+		const longer = { ...nothing, rows: first(12), announced: 12, cap: 13, airing: aired(13) };
+		expect(downloadTop({ ...longer, playable: 13, sourcesOn: true })).toBe(13);
+		expect(downloadTop({ ...longer, sourcesOn: true })).toBe(12);
+		expect(downloadTop(longer)).toBe(12);
+	});
+
+	it("holds the source's count to Kitsu's with the switch off", () => {
+		const longer = { ...nothing, rows: first(12), announced: 12, cap: 13, airing: aired(13) };
+		expect(downloadTop({ ...longer, playable: 13 })).toBe(12);
+		expect(downloadTop({ ...longer, playable: 10 })).toBe(10);
+		expect(downloadTop({ ...nothing, rows: first(8), cap: 8, playable: 24 })).toBe(8);
+		// But for the episode playing in the audio downloaded, which the
+		// source has.
+		expect(downloadTop({ ...longer, playable: 13, playing: 13 })).toBe(13);
+		expect(downloadTop({ ...longer, playable: 13, playing: 13, inOther: true })).toBe(12);
+	});
+
+	it("raises the sources' count to the episode playing, no further than that count", () => {
+		const checked = { ...nothing, playable: 13, airing: aired(12), sourcesOn: true };
+		expect(downloadTop({ ...checked, playing: 13 })).toBe(13);
+		expect(downloadTop({ ...checked, playing: 15 })).toBe(13);
+		expect(downloadTop({ ...checked, playing: 13, inOther: true })).toBe(12);
+		expect(downloadTop({ ...checked, playing: 3 })).toBe(12);
+	});
+
+	it("offers nothing on what has aired alone while Kitsu's list is still being read", () => {
+		const reading = { ...nothing, airing: aired(10), listOut: true };
+		expect(downloadTop(reading)).toBeNull();
+		expect(downloadTop({ ...reading, playing: 3 })).toBeNull();
+		expect(downloadTop({ ...reading, listOut: false })).toBe(10);
+		// A count that does not rest on what has aired alone stands.
+		expect(downloadTop({ ...reading, announced: 5, cap: 5 })).toBe(5);
+		expect(downloadTop({ ...reading, playable: 7 })).toBe(7);
+		expect(downloadTop({ ...reading, playable: 7, sourcesOn: true })).toBe(7);
 	});
 
 	it('counts nothing for a list that holds no episodes', () => {
@@ -45,8 +97,8 @@ describe('downloadTop', () => {
 		expect(downloadTop(nothing)).toBeNull();
 	});
 
-	it('takes no list for whole that stops short of what has aired', () => {
-		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(10) })).toBe(10);
+	it('goes by a whole list that stops short of what has aired', () => {
+		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(10) })).toBe(8);
 		expect(downloadTop({ ...nothing, rows: first(8), airing: aired(6) })).toBe(6);
 	});
 
@@ -126,27 +178,31 @@ describe('downloadTop', () => {
 		announced: count,
 		cap: count,
 		playing: count,
-		inOther: fc.constant(false)
+		inOther: fc.constant(false),
+		sourcesOn: fc.boolean(),
+		listOut: fc.constant(false)
 	});
 
-	it('goes by what has aired, or by what a source plays of it', () => {
+	it('goes by what has aired where nothing else counts the show, or by what the sources play of it', () => {
 		fc.assert(
 			fc.property(known, fc.integer({ min: 0, max: 40 }), (k, n) => {
+				const uncounted = { ...k, rows: null, announced: null, airing: aired(n) };
 				// The episode playing is out, whatever the schedule says.
 				const out = Math.max(n, k.playing ?? 0);
-				expect(downloadTop({ ...k, airing: aired(n) })).toBe(
-					k.playable === null ? out : Math.min(n, k.playable)
-				);
+				expect(downloadTop({ ...uncounted, playable: null })).toBe(out);
+				if (k.playable === null) return;
+				const checked = { ...k, airing: aired(n), sourcesOn: true, playing: null };
+				expect(downloadTop(checked)).toBe(Math.min(n, k.playable));
 			})
 		);
 	});
 
-	it('goes by a list alone only where that reaches every episode known to exist', () => {
+	it('goes by a list alone only where that reaches the episode playing', () => {
 		fc.assert(
 			fc.property(known, count, (k, n) => {
 				const airing = n === null ? null : aired(n);
 				const top = downloadTop({ ...k, playable: null, announced: null, airing });
-				expect(top === null || top >= Math.max(n ?? 0, k.playing ?? 0)).toBe(true);
+				expect(top === null || top >= (k.playing ?? 0)).toBe(true);
 			})
 		);
 	});
@@ -205,8 +261,52 @@ describe('downloadTop', () => {
 			fc.property(known, count, fc.integer({ min: 1, max: 40 }), (k, n, playing) => {
 				const airing = n === null ? null : aired(n);
 				const none = downloadTop({ ...k, airing, playing: null });
+				// A list that stops short of it says nothing of the show's
+				// count: the show has the episode, in some audio.
+				const unlisted = downloadTop({ ...k, rows: null, announced: null, airing, playing: null });
 				const top = downloadTop({ ...k, airing, playing, inOther: true });
-				expect(top === null || top === none).toBe(true);
+				expect([null, none, unlisted]).toContain(top);
+			})
+		);
+	});
+
+	it('offers no more than the counts and what has aired allow', () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				const show = { ...k, playing: null, airing: n === null ? null : aired(n) };
+				const top = downloadTop(show);
+				if (top === null) return;
+				// What Kitsu's total and list count, by themselves.
+				const kitsu = downloadTop({ ...show, playable: null, airing: null });
+				if (n !== null) expect(top).toBeLessThanOrEqual(n);
+				if (show.playable !== null) expect(top).toBeLessThanOrEqual(show.playable);
+				// With the switch on, the sources' count is evidence of
+				// episodes past Kitsu's.
+				const sourcesCount = show.sourcesOn && show.playable !== null;
+				if (kitsu !== null && !sourcesCount) expect(top).toBeLessThanOrEqual(kitsu);
+			})
+		);
+	});
+
+	it("goes no further for the episode playing than a source's count", () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				if (k.playable === null) return;
+				const top = downloadTop({ ...k, airing: n === null ? null : aired(n) });
+				expect(top).not.toBeNull();
+				expect(top!).toBeLessThanOrEqual(k.playable);
+			})
+		);
+	});
+
+	it('withholds, while the list is read, only a count that rests on what has aired alone', () => {
+		fc.assert(
+			fc.property(known, count, (k, n) => {
+				const show = { ...k, airing: n === null ? null : aired(n) };
+				const reading = downloadTop({ ...show, listOut: true });
+				const read = downloadTop(show);
+				if (reading !== null) expect(reading).toBe(read);
+				else if (read !== null) expect(downloadTop({ ...show, airing: null })).toBeNull();
 			})
 		);
 	});
@@ -221,10 +321,10 @@ describe('downloadTop', () => {
 		);
 	});
 
-	it("goes by the source's count alone where a check gave one", () => {
+	it("goes by the sources' count alone where their check gave one", () => {
 		fc.assert(
 			fc.property(known, fc.integer({ min: 0, max: 40 }), (k, playable) => {
-				expect(downloadTop({ ...k, playable, airing: null })).toBe(playable);
+				expect(downloadTop({ ...k, playable, airing: null, sourcesOn: true })).toBe(playable);
 			})
 		);
 	});

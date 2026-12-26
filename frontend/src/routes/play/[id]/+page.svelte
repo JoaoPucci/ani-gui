@@ -112,7 +112,12 @@
 	import { accentFor } from '$lib/design/accent';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
-	import { checkStanding, countStillOut, countUnread } from '$lib/download/count-wait';
+	import {
+		checkStanding,
+		countStillOut,
+		listStillOut,
+		countUnread
+	} from '$lib/download/count-wait';
 	import { downloadTop } from '$lib/download/download-top';
 	import { asksForOther, noneHere } from '$lib/download/none-here';
 	import { watchOtherAudio } from '$lib/detail/unavailable-copy';
@@ -4712,6 +4717,14 @@
 	/** The video on screen plays in the other audio than the show's, which
 	 *  says that one is there. */
 	const otherOnScreen = $derived(playingAudio !== audio);
+	/** How the reads of Kitsu's list stand for the download dialog, which
+	 *  waits on them for a bound ($lib/download/count-wait). */
+	const downloadList = $derived({
+		landed: rawWindowed !== null,
+		failed: episodesError !== null,
+		loading: episodesLoading,
+		givenUp: downloadListWait.givenUp
+	});
 	/** The last episode the download dialog offers, by the show page's rule
 	 *  ($lib/download/download-top). Kitsu's list is what the strip has
 	 *  read of it, whichever page the strip is on. */
@@ -4723,7 +4736,9 @@
 			cap: stripCap,
 			airing,
 			playing: episodeNum,
-			inOther: otherOnScreen
+			inOther: otherOnScreen,
+			sourcesOn,
+			listOut: listStillOut(downloadList)
 		})
 	);
 	/** Whether the count the download dialog goes by can still move
@@ -4733,12 +4748,7 @@
 			settled: !downloadCheck.moving,
 			none: downloadCheck.none,
 			count: downloadLast,
-			list: {
-				landed: rawWindowed !== null,
-				failed: episodesError !== null,
-				loading: episodesLoading,
-				givenUp: downloadListWait.givenUp
-			}
+			list: downloadList
 		})
 	);
 	// What is kept of the other audio, asked for the open dialog once the

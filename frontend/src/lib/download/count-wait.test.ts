@@ -6,8 +6,37 @@ import {
 	checkStanding,
 	countStillOut,
 	countUnread,
+	listStillOut,
 	namesNothingYet
 } from './count-wait';
+
+describe('listStillOut', () => {
+	const list = fc.record({
+		landed: fc.boolean(),
+		failed: fc.boolean(),
+		loading: fc.boolean(),
+		givenUp: fc.boolean()
+	});
+
+	it('is out while the first read is, or one again after a failed one, until it is given up', () => {
+		const first = { landed: false, failed: false, loading: true, givenUp: false };
+		expect(listStillOut(first)).toBe(true);
+		expect(listStillOut({ ...first, givenUp: true })).toBe(false);
+		expect(listStillOut({ ...first, landed: true })).toBe(false);
+		expect(listStillOut({ ...first, landed: true, failed: true })).toBe(true);
+		expect(listStillOut({ ...first, failed: true, loading: false })).toBe(false);
+	});
+
+	it('is what the count waits on while nothing counts the show', () => {
+		fc.assert(
+			fc.property(list, (l) => {
+				expect(countStillOut({ settled: true, none: false, count: null, list: l })).toBe(
+					listStillOut(l)
+				);
+			})
+		);
+	});
+});
 
 describe('countStillOut', () => {
 	const landed = { landed: true, failed: false, loading: false, givenUp: false };
