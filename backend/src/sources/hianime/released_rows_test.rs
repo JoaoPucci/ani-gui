@@ -1,12 +1,15 @@
 //! What a viewer's app kept before the video sources existed is what
 //! hianime knows of a show on its first launch with them.
 //!
-//! The released app (0.19.0) keeps one row per show and audio under
-//! `availability:v25:<kitsu id>:<audio>`: the answer of its playable
+//! The released app keeps one row per show and audio under
+//! `availability:v<N>:<kitsu id>:<audio>`: the answer of its playable
 //! check, written as JSON. The rows below are written out by hand as
-//! that version writes them, which the first test holds to the row
-//! this build writes: the row's type and the types inside it are
-//! unchanged since the tag.
+//! that check writes them, which the first test holds to the row this
+//! build writes: the row's type and the types inside it are unchanged
+//! since 0.19.0. The version is not: 0.19.0 wrote v25, and 0.20.0
+//! re-keyed to v26 because its picker matches some titles to another
+//! listing, so the rows a viewer's app holds when the sources first
+//! come on are the ones a 0.20.0 or later release wrote.
 
 use std::sync::Arc;
 
@@ -108,7 +111,7 @@ fn the_rows_written_out_here_are_the_rows_the_check_writes() {
         ..by_a_play
     };
     assert_eq!(serde_json::to_string(&not_found).expect("a row"), NOT_FOUND);
-    assert_eq!(cache_key("7", "sub"), "availability:v25:7:sub");
+    assert_eq!(cache_key("7", "sub"), "availability:v26:7:sub");
 }
 
 #[tokio::test]
