@@ -209,5 +209,9 @@
 	"dub_none_body": "A dublagem continua ligada para os próximos episódios.",
 	"dub_none_watch_subbed": "Assistir legendado",
 	"dub_slip_aria": "Sobre o áudio deste episódio",
-	"dub_slip_aria_single": "Sobre o áudio"
+	"dub_slip_aria_single": "Sobre o áudio",
+	"watch_retrying": "Não foi possível atualizar seu histórico. Tentando salvar de novo o episódio {episode} de {title}…",
+	"watch_retrying_single": "Não foi possível atualizar seu histórico. Tentando salvar de novo {title}…",
+	"watch_failed": "Não foi possível salvar o episódio {episode} de {title} no seu histórico.",
+	"watch_failed_single": "Não foi possível salvar {title} no seu histórico."
 }

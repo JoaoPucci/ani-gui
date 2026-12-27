@@ -405,7 +405,12 @@ describe('recordPlayed', () => {
 			{ args, showId: '42', episode: 5, show, mirror: true },
 			{ markWatched, syncTrackers }
 		);
-		expect(markWatched).toHaveBeenCalledWith(args);
+		// Named for the notice of a watch the history did not take.
+		expect(markWatched).toHaveBeenCalledWith(args, {
+			key: '42',
+			show: { title: 'Title', single: false },
+			episode: 5
+		});
 		expect(syncTrackers).toHaveBeenCalledWith('42', 5, 12, true, { title: 'Title', single: false });
 	});
 
@@ -416,7 +421,7 @@ describe('recordPlayed', () => {
 			{ args, showId: '42', episode: 5, show, mirror: false },
 			{ markWatched, syncTrackers }
 		);
-		expect(markWatched).toHaveBeenCalledWith(args);
+		expect(markWatched).toHaveBeenCalledWith(args, expect.objectContaining({ episode: 5 }));
 		expect(syncTrackers).not.toHaveBeenCalled();
 	});
 
@@ -430,7 +435,7 @@ describe('recordPlayed', () => {
 			{ args, showId: '42', episode: 13, show, mirror: true, unverified: true },
 			{ markWatched, syncTrackers }
 		);
-		expect(markWatched).toHaveBeenCalledWith(args);
+		expect(markWatched).toHaveBeenCalledWith(args, expect.objectContaining({ episode: 13 }));
 		expect(syncTrackers).not.toHaveBeenCalled();
 	});
 

@@ -30,7 +30,12 @@ describe('finishFile', () => {
 		const finished = vi.fn(async () => ({ marked: 2 }));
 		const syncTrackers = vi.fn(async () => {});
 		expect(await finishFile(file(), { finished, syncTrackers })).toBe(2);
-		expect(finished).toHaveBeenCalledWith({ ...ARGS, covers: 2 });
+		// Named for the notice of a watch the history did not take: the
+		// file's last episode.
+		expect(finished).toHaveBeenCalledWith(
+			{ ...ARGS, covers: 2 },
+			{ key: '7', show: GINTAMA, episode: 2 }
+		);
 		expect(syncTrackers).toHaveBeenCalledWith('7', 2, 12, true, GINTAMA);
 	});
 

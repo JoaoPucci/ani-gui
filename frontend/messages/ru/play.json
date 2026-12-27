@@ -189,5 +189,9 @@
 	"dub_none_body": "Для следующих эпизодов дубляж остаётся включённым.",
 	"dub_none_watch_subbed": "Смотреть с субтитрами",
 	"dub_slip_aria": "О звуке этого эпизода",
-	"dub_slip_aria_single": "О звуке"
+	"dub_slip_aria_single": "О звуке",
+	"watch_retrying": "Не удалось обновить историю. Снова пробуем сохранить «{title}», эпизод {episode}…",
+	"watch_retrying_single": "Не удалось обновить историю. Снова пробуем сохранить «{title}»…",
+	"watch_failed": "Не удалось сохранить «{title}», эпизод {episode}, в истории.",
+	"watch_failed_single": "Не удалось сохранить «{title}» в истории."
 }

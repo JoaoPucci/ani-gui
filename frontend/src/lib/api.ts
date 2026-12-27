@@ -1035,7 +1035,9 @@ export function historyList(opts: ReadOptions = {}): Promise<HistoryEntry[]> {
 
 /** Clears the history, and with it where each episode was left. */
 export function historyClear(): Promise<void> {
-	return deleteJson<void>('/api/history').then(() => clearAllPositions());
+	return deleteJson<void>('/api/history').then(() => {
+		clearAllPositions();
+	});
 }
 
 /** Remove one history row by its `show_id`. Backend rewrites
@@ -1422,13 +1424,40 @@ export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<Du
 /** Play an episode in the user's external media player (default mpv).
  *  No session is registered — the player streams from the upstream
  *  directly with the resolved Referer. */
-export function playExternal(args: PlayArgs): Promise<void> {
+/** What a handoff whose program started answers: the token of its
+ *  watch when the history refused it, for the renderer to send back
+ *  (`recordHandoffWatch` in $lib/history/watch-save). Absent once the
+ *  watch is on the history. */
+export interface HandedOff {
+	unsaved_watch?: string;
+}
+
+/** A handoff of `args` that started, as it `answer`ed: noted played,
+ *  and — its watch recorded — an older watch of the show still being
+ *  sent let go of, as it would put the row back. */
+function handedOff(args: PlayArgs, answer: HandedOff | undefined): HandedOff {
+	// Signature only: the answer comes with its tests.
+	void answer;
+	notePlayed(args);
+	return {};
+}
+
+/** Try again a handoff's watch the history refused, by the token the
+ *  handoff answered. Rejects as mark-watched does: send it through
+ *  `recordHandoffWatch` ($lib/history/watch-save), never on its own. */
+export function saveUnsavedWatch(token: string): Promise<void> {
+	return postJson<void>(`/api/play/unsaved-watch/${encodeURIComponent(token)}`, {});
+}
+
+export function playExternal(args: PlayArgs): Promise<HandedOff> {
 	// Noted once its player started: a handoff that failed played nothing.
 	// Answered or failed, the sources may keep something new
 	// ($lib/availability/steps-kept).
-	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' })
+	return postJson<HandedOff | undefined>('/api/play/external', withUiLocale(args), {
+		lane: 'resolve'
+	})
 		.finally(() => sourcesAsked())
-		.then(() => notePlayed(args));
+		.then((answer) => handedOff(args, answer));
 }
 
 /** Launch the resolved episode in the user's Syncplay binary. Same
@@ -1437,13 +1466,15 @@ export function playExternal(args: PlayArgs): Promise<void> {
  *  `AniError::SyncplaySpawnFailed { binary }` when the configured
  *  Syncplay binary can't be spawned — caller surfaces the failure
  *  via the play page's `ErrorOverlay` with a syncplay.pl link. */
-export function playSyncplay(args: PlayArgs): Promise<void> {
+export function playSyncplay(args: PlayArgs): Promise<HandedOff> {
 	// Noted once its player started: a handoff that failed played nothing.
 	// Answered or failed, the sources may keep something new
 	// ($lib/availability/steps-kept).
-	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' })
+	return postJson<HandedOff | undefined>('/api/play/syncplay', withUiLocale(args), {
+		lane: 'resolve'
+	})
 		.finally(() => sourcesAsked())
-		.then(() => notePlayed(args));
+		.then((answer) => handedOff(args, answer));
 }
 
 /** Drop the cached play resolution for `args` so the next play call
@@ -1457,8 +1488,21 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
 /** Tell the backend the file `args` played was watched to its end. When
  *  it holds several episodes, the backend records the watch at the
  *  last of them and answers it; otherwise it records nothing. */
-export function playFinished(args: PlayArgs & { covers?: number }): Promise<PlayFinished> {
-	return postJson<PlayFinished>('/api/play/finished', args);
+export function playFinished(
+	args: PlayArgs & { covers?: number },
+	firstAsked: number | null = null
+): Promise<PlayFinished> {
+	return postJson<PlayFinished>('/api/play/finished', withFirstAsked(args, firstAsked));
+}
+
+/** `args` as a watch tried again sends them: with `asked_at`, the
+ *  moment its first try was asked, so the backend records nothing over
+ *  a watch of the row since ($lib/history/watch-save). The first try
+ *  sends none. */
+function withFirstAsked<A extends object>(args: A, firstAsked: number | null): A {
+	// Signature only: the moment comes with its tests.
+	void firstAsked;
+	return args;
 }
 
 /** Record the watch of a play the player opened on: its history row,
@@ -1467,11 +1511,15 @@ export function playFinished(args: PlayArgs & { covers?: number }): Promise<Play
  *  `record_later` (or reuses a warm, which records nothing), so this is
  *  the one write of its watch, sent once the navigation landed on the
  *  player of that play's session. `args.episode` names the episode the
- *  resolution was kept under ($lib/play/marked-episode). Best-effort:
- *  caller should `void markWatched(...).catch(()=>{})`. */
-export function markWatched(args: PlayArgs): Promise<void> {
+ *  resolution was kept under ($lib/play/marked-episode). Rejects when
+ *  the watch did not reach the history: send it through
+ *  `recordWatch` ($lib/history/watch-save), which tries it again and
+ *  tells the viewer, never on its own. `firstAsked` is the moment the
+ *  first try was asked, for every try after it: those note nothing the
+ *  first did not. */
+export function markWatched(args: PlayArgs, firstAsked: number | null = null): Promise<void> {
 	notePlayed(args);
-	return postJson<void>('/api/play/mark-watched', args);
+	return postJson<void>('/api/play/mark-watched', withFirstAsked(args, firstAsked));
 }
 
 /** One incremental progress event surfaced by `playStream`. Mirrors the

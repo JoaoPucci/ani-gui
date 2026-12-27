@@ -14,6 +14,7 @@
     Play / Download / External are wired to TODOs with inline notice.
 -->
 <script lang="ts">
+	import { recordWatch } from '$lib/history/watch-save';
 	import { refillEpisodes, refilledImages } from '$lib/refill/apply';
 	import { failedImages, firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
@@ -45,7 +46,6 @@
 		kitsuFranchiseFirstHop,
 		kitsuEpisodes,
 		kitsuSearch,
-		markWatched,
 		playStream,
 		airingGet,
 		settingsGet,
@@ -2202,7 +2202,7 @@
 							mirror: true,
 							unverified: outcome.session.episode_unverified
 						},
-						{ markWatched, syncTrackers: syncWatchedToTrackers }
+						{ markWatched: recordWatch, syncTrackers: syncWatchedToTrackers }
 					)
 			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
