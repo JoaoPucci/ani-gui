@@ -13,12 +13,14 @@
  * known, and never names an episode it would then change.
  *
  * Some answers cannot turn on it (`independentOfSource`): a row whose
- * episode does not read as one starts at episode 1, an episode left
- * part-way is played again, and a row watched to the aired edge replays
- * its episode, the aired count binding below any count a source lists.
- * With the video sources switch off those ask at once, and without the
- * count (`asks-uncounted`), so that a check landing later asks nothing
- * new and leaves the card as it is. With the switch on the check also
+ * episode does not read as one starts at episode 1, and an episode left
+ * part-way is played again. With the video sources switch off those ask
+ * at once, and without the count (`asks-uncounted`), so that a check
+ * landing later asks nothing new and leaves the card as it is — once
+ * the row's own read on the page is in (`read`), since that read can
+ * renumber the row or move the position it was left at. A row watched
+ * to the aired count is not one of them: its card reads the episodes
+ * past its own, which can raise what has aired. With the switch on the check also
  * says whether the episode can be played now and which episodes the
  * file it plays holds ($lib/history/continue-held), drawn on the card,
  * so every card waits for it.
@@ -26,9 +28,14 @@
  * A card whose check will not be waited for (`givenUp`: it failed,
  * settled nothing, ran past its bound, or the site was found down
  * while it waited, $lib/history/site-wait.svelte) cannot know where it
- * goes: it is drawn with the show's art and "Next episode", no number
- * (`unsure`), and stays so for the page (`pinned`), whatever lands
- * after. Its click works the episode out then, as any click does.
+ * goes: it is drawn with the art it already shows, else its show's
+ * poster, and "Next episode", no number (`unsure`), once its row's own
+ * read is in. Its click works the episode out then, as any click does.
+ *
+ * A card keeps the gate it was first drawn by on the page (`latched`,
+ * $lib/history/site-wait.svelte `pin`): one that named an episode never
+ * goes back to waiting or to "Next episode", and one drawn without a
+ * number stays so, whatever lands after.
  */
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
@@ -61,11 +68,11 @@ export interface GateFacts {
 
 /** The gate for a row with the facts `f`. */
 export function cardGate(f: GateFacts): CardGate {
-	if (f.latched === 'unsure') return 'unsure';
+	if (f.latched !== undefined) return f.latched;
 	if (f.held) return 'waits';
-	if (!f.sourcesOn && f.independent) return 'asks-uncounted';
+	if (!f.sourcesOn && f.independent && f.read) return 'asks-uncounted';
 	if (f.landed) return 'asks';
-	return f.givenUp ? 'unsure' : 'waits';
+	return f.givenUp && f.read ? 'unsure' : 'waits';
 }
 
 /** Whether `gate` asks where the card goes. */
@@ -82,18 +89,10 @@ export function independentOfSource(last: number | null, partWay: boolean): bool
 	return last === null || partWay;
 }
 
-/** Whether the next episode after `last` passes the aired count. */
-function pastAired(last: number | null, aired: number | null): boolean {
-	// The next episode, a fractional extra's included: the whole one above.
-	return last !== null && aired !== null && Math.floor(last) + 1 > aired;
-}
-
 /** What the gates read for each row. */
 export interface GateReads {
 	sourcesOn: boolean;
 	leftPartWay: (kitsuId: string, episode: number) => boolean;
-	/** The show's aired count, when known. */
-	aired?: (kitsuId: string) => number | null;
 	held: (match: KitsuAnimeRef) => boolean;
 	landed: (row: string) => boolean;
 	givenUp: (row: string) => boolean;
@@ -117,8 +116,7 @@ export function continueGates(
 		const partWay = last !== null && read.leftPartWay(match.id, last);
 		gates[row.id] = cardGate({
 			sourcesOn: read.sourcesOn,
-			independent:
-				independentOfSource(last, partWay) || pastAired(last, read.aired?.(match.id) ?? null),
+			independent: independentOfSource(last, partWay),
 			held: read.held(match),
 			landed: read.landed(row.id),
 			givenUp: read.givenUp(row.id),

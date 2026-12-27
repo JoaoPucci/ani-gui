@@ -25,8 +25,9 @@
  * the send. A card's pill pressed while no bound runs for its row
  * starts one at the press, which the row's own replaces once it starts
  * ($lib/history/pill-read): past any of them the row is given up, and
- * its card is drawn without a number ("Next episode"), its artwork
- * kept, and stays so for the page ($lib/history/card-gate); Home gives
+ * a card whose episode turns on the count is drawn without a number
+ * ("Next episode"), its artwork kept, and stays so for the page
+ * ($lib/history/card-gate); Home gives
  * rows up sooner once the site is found down
  * ($lib/history/site-wait.svelte), and a row whose check got no answer
  * from the site is given up as it lands. The show page bounds its own lookup with the same class, its

@@ -542,9 +542,9 @@
 	// its match, its probe, a retried probe. Those reads can answer out
 	// of order: the latest asked counts.
 	const rowNumberNow = latestReads((id: string) => historyNumber(id, { signal: pageReads.signal }));
-	/** The rows being read again: a card whose check was given up is not
-	 *  drawn without a number while its row may still move the position
-	 *  its answer turns on ($lib/history/card-gate). */
+	/** The rows being read again: a card neither asks without the count
+	 *  nor is drawn without a number while its row may still move the
+	 *  episode or position its answer turns on ($lib/history/card-gate). */
 	const rowsReading = new SvelteSet<string>();
 	/** Home holds no promise of the read: a step that throws is logged,
 	 *  and the card keeps what it has ($lib/settle-on-throw). */
@@ -1565,12 +1565,9 @@
 	const gateReads: GateReads = {
 		sourcesOn,
 		leftPartWay,
-		aired: (kitsuId) => continueAiring.airing(kitsuId)?.aired ?? null,
 		held: (m) => continueAiring.held(m),
 		landed: (id) => checkedRows.has(id),
-		// Given up once its row's own read is in too: the read can put
-		// the row's numbering right, and so its position.
-		givenUp: (id) => checkedRows.givenUp(id) && !rowsReading.has(id),
+		givenUp: (id) => checkedRows.givenUp(id),
 		latched: (id) => siteWait.latched(id),
 		read: (id) => !rowsReading.has(id)
 	};
@@ -1578,11 +1575,12 @@
 		void positionsMoved;
 		return continueGates(dedupedHistory, historyMatches, gateReads);
 	});
-	// A card drawn without a number stays so for the page, whatever
-	// lands after ($lib/history/site-wait.svelte `pin`).
+	// A card keeps the gate it was first drawn by for the page: one that
+	// named an episode never goes back, and one drawn without a number
+	// stays so, whatever lands after ($lib/history/site-wait.svelte `pin`).
 	$effect(() => {
 		for (const [id, gate] of Object.entries(cardGates))
-			if (gate === 'unsure') siteWait.pin(id, gate);
+			if (gate !== 'waits') siteWait.pin(id, gate);
 	});
 	/** Whether the card of row `id` asks where it goes now. */
 	function cardAsksNow(id: string): boolean {
@@ -2300,9 +2298,9 @@
 				match && resumable && nextEpisode === null && cardAsk && cardSteps.failed() ? match : null}
 			<!-- A card that cannot know where it goes, its check given up (the
 			     site down, stalled, or giving it no answer), draws the same
-			     look, the show's own art, and "Next episode", no number; it
-			     stays so for the page, and its click works the episode out
-			     ($lib/history/card-gate). -->
+			     look, the art it already shows, else its show's poster, and
+			     "Next episode", no number; it stays so for the page, and its
+			     click works the episode out ($lib/history/card-gate). -->
 			{@const unsure = match && resumable && cardGates[entry.id] === 'unsure' ? match : null}
 			{@const untold = unsure ?? unanswered}
 			<!-- A card just linked to another show, its check of that show
