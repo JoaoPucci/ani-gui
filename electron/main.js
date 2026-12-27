@@ -115,7 +115,7 @@ const {
   readGeometry,
   saveGeometry,
 } = require("./lib/window-geometry.cjs");
-const { bootedWith, launchFlagsOf, waitForLaunchFlags } = require("./lib/launch-flags.cjs");
+const { bootedWith, flagsGiveUp, launchFlagsOf, waitForLaunchFlags } = require("./lib/launch-flags.cjs");
 const { applyReducedMotion, execText } = require("./lib/reduced-motion.cjs");
 const { watchSessionEnd } = require("./lib/session-end.cjs");
 const {
@@ -467,6 +467,19 @@ async function spawnBackend() {
 }
 
 let backendChild = null;
+
+/**
+ * Resolves with the backend's `{ code, signal }` once it has exited, at
+ * once when it already has; never when no backend was started.
+ */
+function backendExited() {
+  const child = backendChild;
+  if (!child) return new Promise(() => {});
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve({ code: child.exitCode, signal: child.signalCode });
+  }
+  return new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
+}
 
 /**
  * Stop the backend and everything it spawned — the impersonating
@@ -1354,14 +1367,32 @@ app.whenReady().then(() => {
       splash.suppress();
     },
     // The launch's remote flags, decided by the backend within its
-    // two-second cap; the window opens with them, so the renderer has
-    // them before its first page (lib/launch-flags.cjs).
-    fetchFlags: (backend) =>
-      waitForLaunchFlags(backend.apiBase, {
+    // two-second cap; the window opens with them, and only with the
+    // backend's own answer, so the renderer has them before its first
+    // page and never runs a flag the other way from the backend
+    // (lib/launch-flags.cjs). A quit stops the asking. The wait is given
+    // up, failing the boot with its dialog, when the backend exits, or
+    // when no splash stands in to offer Restart and Quit: none was made,
+    // or it lost its page (flagsGiveUp).
+    fetchFlags: (backend) => {
+      let answered;
+      const answer = new Promise((resolve) => (answered = resolve));
+      const asked = waitForLaunchFlags(backend.apiBase, {
         fetch,
         secret: backend.internalSecret,
+        stopped: () => quitGoingAhead,
+        abort: flagsGiveUp({
+          standsIn: () => splash.standsIn(),
+          lost: splash.lost(),
+          exited: backendExited(),
+          answered: answer,
+        }),
         logError: console.error,
-      }),
+        log: console.log,
+      });
+      asked.then(answered, () => {});
+      return asked;
+    },
     // The backend's handshake and the flags' decision, each lighting a
     // stretch of the splash's rail as it lands.
     stepDone: (step) => {

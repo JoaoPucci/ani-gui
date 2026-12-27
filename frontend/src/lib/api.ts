@@ -72,8 +72,9 @@ declare global {
 			 *  (`$lib/flags`). Absent in browser-only dev. */
 			flags?: Readonly<Record<string, boolean>>;
 			/** Where those flags came from: `file`, `cache`,
-			 *  `defaults` or `test`; null when the window opened
-			 *  without them. */
+			 *  `defaults` or `test`; null in a window opened without
+			 *  them, which the app's boot never opens
+			 *  (electron/lib/launch-flags.cjs). */
 			flagsOrigin?: string | null;
 			/** Tell the main process the app's first page has mounted,
 			 *  before it has drawn a frame (`$lib/app-ready`). Absent in

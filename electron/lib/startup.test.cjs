@@ -24,7 +24,7 @@ const {
   loadFirstPage,
   openFirstPage,
 } = require("./startup.cjs");
-const { FLAGS_WAIT_MS, waitForLaunchFlags } = require("./launch-flags.cjs");
+const { FLAGS_RETRY_MS, FLAGS_WAIT_MS, flagsGiveUp, waitForLaunchFlags } = require("./launch-flags.cjs");
 const { splashController } = require("./splash.cjs");
 
 // Electron's loadURL rejections carry the net error name as `code`.
@@ -627,15 +627,19 @@ test("a splash that cannot be shown does not stop the boot", async () => {
   assert.deepEqual(events, ["logged", "window"]);
 });
 
-test("a backend that never answers for its flags holds the window back no longer than the wait", async (t) => {
+test("a backend that does not answer for its flags in time is asked again, and the window opens with its answer", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const events = [];
+  const decided = { origin: "file", flags: { video_sources: true } };
+  let asks = 0;
   const booted = bootApp({
     spawnBackend: async () => ({ apiBase: "http://127.0.0.1:1" }),
     fetchFlags: (backend) =>
       waitForLaunchFlags(backend.apiBase, {
-        fetch: () => new Promise(() => {}),
+        // The first ask hangs; the second gets the backend's decision.
+        fetch: () => (++asks === 1 ? new Promise(() => {}) : Promise.resolve({ ok: true, json: async () => decided })),
         logError: (line) => events.push(line),
+        log: (line) => events.push(line),
       }),
     createWindow: async (_backend, flags) => events.push(`window:${JSON.stringify(flags)}`),
     stopBackend: () => events.push("stop"),
@@ -643,15 +647,61 @@ test("a backend that never answers for its flags holds the window back no longer
     logError: () => {},
   });
   for (let i = 0; i < 5; i++) await Promise.resolve();
-  t.mock.timers.tick(FLAGS_WAIT_MS - 1);
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-  assert.deepEqual(events, []);
-  t.mock.timers.tick(1);
+  t.mock.timers.tick(FLAGS_WAIT_MS);
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  // Given up on, the first ask opens no window: the window would run on
+  // every flag's default while the backend runs on its decision.
+  assert.deepEqual(events, [`[main] the launch's flags: no answer within ${FLAGS_WAIT_MS} ms; asking again`]);
+  t.mock.timers.tick(FLAGS_RETRY_MS);
   await booted;
-  // The give-up says why, then the window opens without flags.
   assert.deepEqual(events, [
-    `[main] the launch's flags: no answer within ${FLAGS_WAIT_MS} ms; the window opens with every flag at its default`,
-    "window:null",
+    `[main] the launch's flags: no answer within ${FLAGS_WAIT_MS} ms; asking again`,
+    "[main] the launch's flags: the backend answered on ask 2",
+    `window:${JSON.stringify(decided)}`,
+  ]);
+});
+
+test("a give-up on the flags fails the boot with its dialog, and opens no window on the defaults", async () => {
+  const events = [];
+  let gone;
+  const exited = new Promise((resolve) => (gone = resolve));
+  let asks = 0;
+  await bootApp({
+    showSplash: () => events.push("splash"),
+    suppressSplash: () => events.push("suppress"),
+    spawnBackend: async () => ({ apiBase: "http://127.0.0.1:1" }),
+    fetchFlags: (backend) =>
+      waitForLaunchFlags(backend.apiBase, {
+        fetch: async () => {
+          asks += 1;
+          if (asks === 1) {
+            gone({ code: 1, signal: null });
+            throw new Error("connection refused");
+          }
+          return { ok: true, json: async () => ({ origin: "file", flags: {} }) };
+        },
+        retryMs: 0,
+        abort: flagsGiveUp({
+          standsIn: () => true,
+          lost: new Promise(() => {}),
+          exited,
+          answered: new Promise(() => {}),
+        }),
+        logError: () => {},
+        log: () => {},
+      }),
+    createWindow: async () => events.push("window"),
+    stopBackend: () => events.push("stop"),
+    reportFailure: async (err) => events.push(`report:${err.message}`),
+    exit: (code) => events.push(`exit:${code}`),
+    logError: () => {},
+  });
+  assert.deepEqual(events, [
+    "splash",
+    "suppress",
+    "stop",
+    "report:the backend exited before answering for the launch's flags (code=1, signal=null)",
+    "exit:1",
   ]);
 });
 
