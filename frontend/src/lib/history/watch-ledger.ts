@@ -1,7 +1,8 @@
 // The ledger of watches being sent to the history ($lib/history/watch-save):
-// per show, the newest watch still being sent and the notices up for its
-// watches. A newer watch of a show replaces an older one whole, and so
-// does whatever replaces the show's watches ($lib/history/watch-supersede).
+// per show, the newest watch still being sent, newest by when the viewer
+// asked for it, and the notices up for its watches. A newer watch of a
+// show replaces an older one whole, and so does whatever replaces the
+// show's watches ($lib/history/watch-supersede).
 
 import { toastStore } from '$lib/toasts/store.svelte';
 import { noticeRetrying, noticeUnsaved } from '$lib/account/busy-notice';

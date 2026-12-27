@@ -114,7 +114,7 @@ describe('a watch the history did not take', () => {
 		expect(rows()).toEqual([]);
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		expect(await first).toBeInstanceOf(UnsavedWatchError);
-		// Sent again, it would put the show back at the older episode.
+		// Sent again, it would only stand back: the history keeps the newer one.
 		expect(older).toHaveBeenCalledTimes(1);
 		expect(rows()).toEqual([]);
 	});

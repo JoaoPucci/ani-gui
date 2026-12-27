@@ -15,9 +15,8 @@
 //
 // The history keeps one row per show, the latest watch, so a newer
 // watch of the show replaces an older one whole: the older stops trying,
-// and its notice goes, since a try landing after the newer watch would
-// put the show back at the older episode. So does a handoff of the show
-// whose player started, and the viewer removing the show or clearing
+// and its notice goes, since the history keeps the newer watch whichever
+// lands last. So does a handoff of the show whose player started, and the viewer removing the show or clearing
 // the history ($lib/history/watch-supersede). A handoff whose watch the
 // history refused hands it back, and it is sent like any other. Every
 // try names the moment the viewer asked for the watch: the history

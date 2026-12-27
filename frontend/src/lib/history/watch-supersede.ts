@@ -2,10 +2,11 @@
 // replaced, from the places that replace them without sending one
 // through `$lib/history/watch-save`: a handoff whose player started
 // (the backend recorded its watch), the viewer removing the show from
-// history, or clearing the history. A watch tried again after one of
-// those would put the row back where it was, or answer that the play is
-// no longer on record and tell the viewer a removed show could not be
-// saved. A module of its own so the api module can say so without
+// history, or clearing the history. A watch tried again after a removal
+// or a clear would put the row back, or answer that the play is no
+// longer on record and tell the viewer a removed show could not be
+// saved; after a handoff, one asked for before it would only stand
+// back, as the history keeps the newer watch. A module of its own so the api module can say so without
 // importing what imports it.
 
 /** Told the key of the show whose watches are replaced — its Kitsu id —

@@ -227,9 +227,9 @@ async fn with_the_switch_on_a_mark_of_a_play_with_no_record_is_not_on_record() {
 #[tokio::test]
 async fn a_finish_tried_again_leaves_a_watch_recorded_since_its_first_try() {
     // The play's own watch went down at episode 1; the finish's first
-    // try failed, and a watch of the row recorded since — a handoff, a
-    // sibling entry's play — moved it on. The retry, naming its first
-    // try's moment, does not put the row back.
+    // try failed, and a watch of the row asked for since — a handoff, a
+    // sibling entry's play — moved it on. The retry, naming the moment
+    // the finish was asked, does not put the row back.
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
     joined(&seated.state, Audio::Sub);
