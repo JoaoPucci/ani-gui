@@ -458,3 +458,25 @@ async fn rows_tried_while_the_show_left_the_history_are_not_kept_without_the_lan
         None
     );
 }
+
+#[tokio::test]
+async fn rows_without_the_language_with_one_passed_over_are_tried_again() {
+    // One play passed the Portuguese row over and found the English one
+    // without the language: that says nothing of the row it passed
+    // over, and a play passing nothing over plays it.
+    let stood = stood(
+        Addresses::default()
+            .says(&portuguese(), Says::PlaysIn(&["pt-BR"]))
+            .says(&english(), Says::PlaysIn(&["en"])),
+    );
+    listed_with(
+        &stood.state,
+        vec![server(&portuguese()), server(&english())],
+    )
+    .await;
+    let skipping = portuguese();
+    let passed = move |page: &str| page == skipping;
+    assert_eq!(captioned(&stood, &OPEN, &passed).await, Captioned::NoneHas);
+    let served = served(captioned(&stood, &OPEN, &|_| false).await);
+    assert_eq!(served.stream.url, master_of(&portuguese()));
+}
