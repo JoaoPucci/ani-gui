@@ -1,6 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { kitsuGroupSiblingIds } from './delete-group';
 import { rowShow, rowShowIds, type RowShowDeps } from './row-show';
+import type { QuietWaitDeps } from '$lib/account/quiet-save';
 
 /**
  * Inputs the controller needs to execute a confirmed Continue
@@ -37,6 +38,9 @@ export interface ConfirmDeleteDeps extends RowShowDeps {
 	 *  ($lib/history/watch-supersede), once its rows are gone: tried
 	 *  again, they would find the show's resolution rows gone with them. */
 	letGoWatches?: (kitsuId: string) => void;
+	/** How a cleanup that could not tell a remaining row's show waits to
+	 *  ask again ($lib/account/quiet-save). Omitted, it asks once. */
+	retryForgetting?: QuietWaitDeps;
 }
 
 export interface ConfirmDeleteResult {
