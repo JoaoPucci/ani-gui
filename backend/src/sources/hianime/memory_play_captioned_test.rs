@@ -480,3 +480,27 @@ async fn rows_without_the_language_with_one_passed_over_are_tried_again() {
     let served = served(captioned(&stood, &OPEN, &|_| false).await);
     assert_eq!(served.stream.url, master_of(&portuguese()));
 }
+
+#[tokio::test]
+async fn rows_kept_without_the_language_are_tried_again_once_hianime_lists_others() {
+    // The rows kept held none with the language; hianime's next read of
+    // the episode lists another row, which has it, and the next play
+    // plays it.
+    let stood = stood(
+        Addresses::default()
+            .says(&english(), Says::PlaysIn(&["en"]))
+            .says(&portuguese(), Says::PlaysIn(&["pt-BR"])),
+    );
+    listed_with(&stood.state, vec![server(&english())]).await;
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::NoneHas
+    );
+    listed_with(
+        &stood.state,
+        vec![server(&english()), server(&portuguese())],
+    )
+    .await;
+    let served = served(captioned(&stood, &OPEN, &|_| false).await);
+    assert_eq!(served.stream.url, master_of(&portuguese()));
+}
