@@ -238,12 +238,27 @@ pub(crate) const DOWNLOAD_HELD: &str = "download-held:v1:";
 /// where each sits, and how its numbering counts past them. Kept with
 /// no time limit, written only by that source, and only in the video
 /// sources' mode.
-pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";
+///
+/// Learned from the listing the season picker chose, so its version
+/// moves with every change to which listing the picker matches a title
+/// to, as the availability verdicts', the play rows' and the reverse
+/// mappings' do: a read that picks nothing teaches the memory nothing,
+/// so a listing the picker now refuses would otherwise be played for
+/// good. `tests/arch/picker_cache_stamp.sh` holds this line and the
+/// rows' below to the picker's recorded answers. The launch's reclaim
+/// deletes the old version's rows, and the next read learns the show
+/// again; with hianime down until then, what it taught is lost.
+///
+/// - v1: the memory as first kept.
+/// - v2: the picker after 0.19.0 reads a three-digit counter as an
+///   ordinal, and a kanji number glued to a digit as no number.
+pub(crate) const SOURCE_MEMORY: &str = "source-memory:v2:";
 /// The server rows such a source listed for one episode of one copy of
 /// a show, per source, Kitsu entry, copy and episode. Kept with no
 /// time limit, written only by that source, and only in the video
-/// sources' mode.
-pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v1:";
+/// sources' mode. Its version moves with the listing's above, which
+/// says which copies are the entry's.
+pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v2:";
 /// That a check asked a video source with a list of its own for the
 /// server rows of one episode of a show, in one audio, and read none,
 /// per source, Kitsu entry, copy, episode and audio: kept an hour, so
