@@ -247,7 +247,7 @@ pub(crate) const DOWNLOAD_HELD: &str = "download-held:v1:";
 /// good. `tests/arch/picker_cache_stamp.sh` holds this line and the
 /// rows' below to the picker's recorded answers. The launch's reclaim
 /// deletes the old version's rows, and the next read learns the show
-/// again; with hianime down until then, what it taught is lost.
+/// again; with the source down until then, what it taught is lost.
 ///
 /// - v1: the memory as first kept.
 /// - v2: the picker after 0.19.0 reads a three-digit counter as an

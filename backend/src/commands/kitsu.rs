@@ -588,8 +588,8 @@ pub fn title_match_put(
 ///   on; re-keying lets the next resolve re-derive it.
 ///
 /// A change to the picker's recorded answers moves this, with the
-/// availability verdicts' version, the play schema and the hianime
-/// memory's version (`tests/arch/picker_cache_stamp.sh`).
+/// availability verdicts' version, the play schema and the listing
+/// source's memory's version (`tests/arch/picker_cache_stamp.sh`).
 pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;
 
 pub(crate) fn allmanga_kitsu_key(show_id: &str) -> String {
