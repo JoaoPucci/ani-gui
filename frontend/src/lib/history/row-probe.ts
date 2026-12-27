@@ -5,12 +5,20 @@
 
 import type { KitsuAnimeRef } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { establishesNothing } from '$lib/availability/verdict';
 import type { ContinueWatchingLoaderDeps } from './continue-watching-loader';
+import { heldThrow, type RowJob } from './row-checks';
+
+/** Whether a probe got an answer from the site: one (`yes`, a count
+ *  or none), one that settled nothing (`unsettled`,
+ *  $lib/availability/verdict `establishesNothing`), or none at all, the
+ *  request failing (`failed`). */
+export type ProbeAnswered = 'yes' | 'unsettled' | 'failed';
 
 /** The count `row`'s probe of `match` found, and whether it came from
  *  the search hit rather than the detail fetch; no count when it found
- *  none or failed. `onSent`, when given, is told with `row` as the probe
- *  is sent. */
+ *  none or failed. Whether the site answered it is `answered`.
+ *  `onSent`, when given, is told with `row` as the probe is sent. */
 export async function probeRow(
 	fetch: ContinueWatchingLoaderDeps['fetchAvailability'],
 	match: KitsuAnimeRef,
@@ -18,14 +26,18 @@ export async function probeRow(
 	signal: AbortSignal,
 	row: string,
 	onSent?: (row: string) => void
-): Promise<{ count: number | null; approximate: boolean }> {
+): Promise<{ count: number | null; approximate: boolean; answered: ProbeAnswered }> {
 	try {
 		const r = onSent
 			? await fetch(match, mode, signal, () => onSent(row))
 			: await fetch(match, mode, signal);
-		return { count: r?.episode_count ?? null, approximate: r?.episode_count_approximate === true };
+		return {
+			count: r?.episode_count ?? null,
+			approximate: r?.episode_count_approximate === true,
+			answered: r && establishesNothing(r) ? 'unsettled' : 'yes'
+		};
 	} catch {
-		return { count: null, approximate: false };
+		return { count: null, approximate: false, answered: 'failed' };
 	}
 }
 
@@ -76,17 +88,22 @@ export function inStripOrder<J extends { at: number }>(queue: J[], job: J): void
 	else queue.splice(after, 0, job);
 }
 
-/** Tell the page that `row` begins to wait for its check. A handler
- *  that throws leaves the row with no bound to give it up: it is given
- *  up now (`onRowFailed`), keeping its card, the throw logged, and its
- *  check landing takes it back. */
+/** Tell the page that `job`'s row begins to wait for its check. A
+ *  handler that throws leaves the row with no bound to give it up: it
+ *  is given up (`onRowFailed`), keeping its card, the throw logged, and
+ *  its check landing takes it back. With its kept read out, that waits
+ *  for the read, so what was kept checks the row first
+ *  ($lib/history/row-checks `heldThrow`). */
 export function rowWaiting(
 	deps: Pick<ContinueWatchingLoaderDeps, 'onRowWaiting' | 'onRowFailed'>,
-	row: string
+	job: RowJob
 ): void {
+	const row = job.entry.id;
 	try {
 		deps.onRowWaiting?.(row);
 	} catch (thrown) {
+		// With its kept read out, given up once the read has answered.
+		if (heldThrow(job, thrown)) return;
 		console.error('continue-watching: a row could not begin to wait', thrown);
 		deps.onRowFailed?.(row);
 	}

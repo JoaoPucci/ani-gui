@@ -186,6 +186,26 @@ describe("CheckedRows' bound", () => {
 	});
 });
 
+describe("CheckedRows' bound, with what was kept", () => {
+	it('checks a row from what was kept past its bound rather than giving it up, and gives up one with nothing kept', () => {
+		const b = bounds();
+		const landed: string[] = [];
+		const rows: CheckedRows = new CheckedRows(b.after, (row) => {
+			if (row !== 'kept') return false;
+			landed.push(row);
+			rows.mark(row);
+			return true;
+		});
+		rows.start('kept');
+		rows.start('none');
+		b.fire();
+		expect(landed).toEqual(['kept']);
+		expect(rows.has('kept')).toBe(true);
+		expect(rows.givenUp('kept')).toBe(false);
+		expect(rows.givenUp('none')).toBe(true);
+	});
+});
+
 describe('CheckedRows.forget', () => {
 	it('takes a checked row as unchecked, to be bounded again once its new check is sent', () => {
 		const b = bounds();
