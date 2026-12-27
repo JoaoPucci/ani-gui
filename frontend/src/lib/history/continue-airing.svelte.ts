@@ -31,8 +31,8 @@
  * the count the show page draws its list with, since a page of a list
  * numbered on from an earlier season dates none of the episodes of its
  * numbers ($lib/detail/listed-reach `pageByNumber`). Home keeps the
- * pages for the session, with the count its cards last asked with
- * (`noteCount`), and reads them again when that count changes: in full
+ * pages for the session, with the highest count its rows are read
+ * against (`noteCount`), and reads them again when that count changes: in full
  * while no card of the show is drawn, so that the floor stands where
  * the pages prove it now. A drawn card's floor rises only by a page
  * that lands, so the card keeps the episode it offers, and a later visit

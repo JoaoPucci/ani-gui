@@ -11,7 +11,7 @@ import type { DatedEpisode } from '$lib/detail/aired-evidence';
 export const sessionAnswers = new Map<string, AiringStatus>();
 
 /** The floors this session's visits to Home proved, by Kitsu id, read
- *  against the count each show's cards last asked with: a visit starts
+ *  against the highest count each show's rows are read against: a visit starts
  *  from it. */
 export const sessionFloors = new Map<string, number>();
 
