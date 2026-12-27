@@ -2002,10 +2002,11 @@ mod tests {
     /// Three branches matter:
     ///   1. Cache miss — 404 `error.play.not_on_record`, history
     ///      untouched: nothing was recorded, and the renderer is told.
-    ///   2. Cache hit but a row naming no show (empty show_id) — 204,
-    ///      history untouched. A guessed card's play whose row is gone
-    ///      keeps such a row on purpose, to record nothing; so would a
-    ///      pre-v2 row that survived a schema bump.
+    ///   2. Cache hit but a row naming no show (empty show_id): the
+    ///      card that asked the play takes the watch on its row, 204; a
+    ///      card whose row is gone records nothing, 204; with no card —
+    ///      a pre-v2 row that survived a schema bump — 404
+    ///      `error.play.not_on_record`, history untouched.
     ///   3. Cache hit with full v2 metadata — 204, history file
     ///      contains the upserted row.
     #[tokio::test]
@@ -2095,6 +2096,59 @@ mod tests {
             !history_path.exists(),
             "legacy row (empty show_id) must not write history"
         );
+    }
+
+    #[tokio::test]
+    async fn mark_watched_with_legacy_row_asked_from_a_card_records_on_the_cards_row() {
+        use crate::commands::play_resolution_cache::{cache_key, put, CachedResolution};
+        use crate::proxy::MediaKind;
+
+        // A row naming no show, for a play a Continue card asked: the
+        // card's row takes the watch, as a handoff's watch naming no
+        // show goes onto it.
+        let td = TempDir::new().expect("tempdir");
+        let state = test_app_state(&td);
+        let history_path = state.history_path.clone();
+        std::fs::write(&history_path, "2\tprov:legacy-show-9\tLegacy Show\n").expect("the row");
+        put(
+            &state.cache_pool,
+            &cache_key("Legacy Show", "sub", "3", None, None, None),
+            &CachedResolution {
+                upstream_url: "https://example/x.m3u8".into(),
+                referer: String::new(),
+                media_kind: MediaKind::Hls,
+                show_id: String::new(),
+                show_title: String::new(),
+                resolved_slot: None,
+                subtitles: Vec::new(),
+                kitsu_id: None,
+                versions: Vec::new(),
+                version: None,
+                played: None,
+                former_episode: None,
+                episode_unverified: false,
+                origin: None,
+            },
+        );
+        let response = test_router(Arc::new(state))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/play/mark-watched")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"title":"Legacy Show","episode":"3","mode":"sub","card_row":"prov:legacy-show-9"}"#,
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let rows = crate::history::read_all(&history_path).expect("history");
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].id, "prov:legacy-show-9");
+        assert_eq!(rows[0].ep_no, "3");
+        assert!(rows[0].watched_at.is_some());
     }
 
     #[tokio::test]
