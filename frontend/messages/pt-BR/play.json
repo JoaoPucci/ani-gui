@@ -57,6 +57,7 @@
 	"auto_play_off_title": "Reprodução automática desligada. Clique para ligar.",
 	"auto_play_label": "Auto-play",
 	"auto_play_save_error": "Não foi possível salvar a reprodução automática. Tente de novo.",
+	"auto_play_held": "Não dá para assistir ao episódio {episode} agora. Tente de novo em alguns minutos.",
 	"more_aria_label": "Mais ações",
 	"more_title": "Mais ações",
 	"external_launching": "Abrindo…",

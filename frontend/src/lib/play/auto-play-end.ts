@@ -28,6 +28,12 @@ export interface AutoPlayEndDeps {
 	advance(target: number): void;
 	/** Stayed for want of an answer: said to the viewer. */
 	unchecked(): void;
+	/** The episode Next stands shut before because it is held
+	 *  ($lib/play/held-step), as the page reads it now; `null` when Next
+	 *  is open or shut for any other reason. */
+	heldStep(): number | null;
+	/** Stayed before `episode`, which is held: said to the viewer. */
+	held(episode: number): void;
 }
 
 /** The end decides: nothing before the audio is known, or once Next no

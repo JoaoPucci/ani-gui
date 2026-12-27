@@ -13,7 +13,8 @@ function answer(episode = 4, open = true): Steps {
 }
 
 /** The page as the case sets it: auto-play on, at the end, audio known,
- *  Next open, and the steps answering `steps` (absent: not asked). */
+ *  Next open, nothing held, and the steps answering `steps` (absent:
+ *  not asked). */
 function page(steps: Steps | undefined, over: Partial<AutoPlayEndDeps> = {}) {
 	const deps = {
 		audioKnown: () => true,
@@ -24,6 +25,8 @@ function page(steps: Steps | undefined, over: Partial<AutoPlayEndDeps> = {}) {
 		atEnd: () => true,
 		advance: vi.fn(),
 		unchecked: vi.fn(),
+		heldStep: (): number | null => null,
+		held: vi.fn(),
 		...over
 	};
 	return deps;
