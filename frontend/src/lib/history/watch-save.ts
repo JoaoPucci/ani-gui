@@ -46,9 +46,9 @@ import {
 	landed,
 	landedLate,
 	retryingNotice,
-	takeDownRetrying,
-	whileHeld
+	takeDownRetrying
 } from './watch-ledger';
+import { whileHeld } from './watch-hold';
 
 export { trackedWatchKeys } from './watch-ledger';
 
