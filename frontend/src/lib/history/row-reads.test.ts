@@ -51,6 +51,17 @@ describe('createRowReads', () => {
 		]);
 	});
 
+	it('asks whether the card asks once the read is counted, so a card the read holds back is asked again after it', async () => {
+		const settled: [string, boolean][] = [];
+		const reads = createRowReads((row, again) => settled.push([row, again]));
+		const r = held();
+		// As a card gates on its row's read: it asks only while none is out.
+		const done = reads.read('a', () => !reads.reading('a'), r.read);
+		r.end(false);
+		await done;
+		expect(settled).toEqual([['a', true]]);
+	});
+
 	it('of overlapping reads, one that moved the row asks the card again', async () => {
 		const settled: [string, boolean][] = [];
 		const reads = createRowReads((row, again) => settled.push([row, again]));
