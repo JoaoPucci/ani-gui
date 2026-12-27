@@ -1897,6 +1897,33 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
 	});
 
+	it('names its episode by a count that comes while its details are out, before the ask it brings is answered', async () => {
+		// The count is the card's as it asks: the page landing before the
+		// backend answers where the card goes still reads it.
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const page = heldRead();
+		const spy = makeSpy([entry], () => page.read, partWay);
+		let calls = 0;
+		let answer!: () => void;
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			steps: (asks) =>
+				++calls === 1
+					? askFakeSteps(asks)
+					: new Promise((r) => (answer = () => r(askFakeSteps(asks))))
+		});
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1));
+		handle('hist-a', match, 13);
+		await vi.waitFor(() => expect(calls).toBe(2));
+		page.land(from(13, 25, 12));
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		answer();
+		await flush();
+		for (const [, ep] of spy.calls.setEpisode) expect(ep).toEqual(makeKitsuEpisode(25, 13));
+	});
+
 	it('names its episode by the first count that comes while its details are out, in one read', async () => {
 		const entry = makeEntry('hist-a', '13', 'Show A');
 		const page = heldRead();
