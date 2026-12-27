@@ -31,15 +31,22 @@ impl Walk<'_, '_> {
     /// `served`, and that file: past the length check and the subtitle
     /// rule, each file either takes checked for the next episode.
     ///
-    /// The file in hand, checked, is bettered for the viewer's subtitle
-    /// language only until [`super::CAPTIONS_MARGIN`] before the play's
-    /// minute: a search still at work then, a file it found still being
-    /// checked included, ends there, and the file in hand plays.
+    /// In a play a viewer waits on, the file in hand, checked, is
+    /// bettered for the viewer's subtitle language only until
+    /// [`super::CAPTIONS_MARGIN`] before the play's minute: no search
+    /// begins past it, a search still at work then ends there, a file
+    /// it found still being checked included, and the file in hand
+    /// plays. A play the app prepares has no margin: what it serves is
+    /// kept for the viewer's click, which a file without the language
+    /// would then be, so it keeps the minute's rule.
     pub(super) async fn taken(&mut self, i: usize, served: Served) -> (usize, Served) {
         let (i, served) = self.length_checked(i, served).await;
         self.joined_checked(i).await;
+        let cut = (!self.asked.cx.class.paced()).then_some(self.cut);
+        if cut.is_some_and(|cut| tokio::time::Instant::now() >= cut) {
+            return (i, served);
+        }
         let in_hand = served.clone();
-        let cut = self.cut;
         let bettered = async {
             let (taken, served) = self.captions_checked(i, served).await;
             // A file the subtitle rule took in its place is checked as
@@ -48,6 +55,9 @@ impl Walk<'_, '_> {
                 self.joined_checked(taken).await;
             }
             (taken, served)
+        };
+        let Some(cut) = cut else {
+            return bettered.await;
         };
         tokio::time::timeout_at(cut, bettered)
             .await

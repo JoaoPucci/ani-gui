@@ -35,7 +35,10 @@
 //! stands, a source still being asked with it, and the play is
 //! [`Unserved::NotNow`]. Nothing is recorded of a source cut so: it did
 //! not get its own budget. What the walk noted before stays, since each
-//! note is written as it is learned.
+//! note is written as it is learned. One exception: a play a viewer
+//! waits on that holds a file past its checks stops searching for a
+//! better one with the viewer's subtitle language [`CAPTIONS_MARGIN`]
+//! before the minute, and plays the file in hand.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,12 +60,14 @@ pub const WATCHDOG: Duration = Duration::from_secs(5);
 pub const GRACE: Duration = Duration::from_secs(1);
 
 /// How long before the play's minute the search for a file with the
-/// viewer's subtitle language ends, when a file the play may take is
-/// already in hand and checked: the file in hand then plays without the
-/// language. What is left of the play past it is the dub self-check's
-/// sample and the answer, neither of which asks a site; two of the
-/// executor's [`GRACE`] seconds, the slack it already gives a source
-/// past its own budget, keep that tail clear of the minute.
+/// viewer's subtitle language ends, in a play a viewer waits on, when a
+/// file the play may take is already in hand and checked: the file in
+/// hand then plays without the language. What is left of the play past
+/// it is the dub self-check's sample and the answer, synchronous work
+/// that asks no site and finishes as the cut fires. The margin is not
+/// that work's time but a guard against leaning on two timers firing
+/// in order: two of the executor's [`GRACE`] seconds, the slack it
+/// already gives a source past its own budget.
 pub const CAPTIONS_MARGIN: Duration = Duration::from_secs(2);
 
 /// How long a whole play has, counted from its start ([`Since`]): the
