@@ -74,7 +74,7 @@ function harness(overrides: Partial<SearchRunnerDeps> = {}) {
 		pickMode: (c) => (c as unknown as { mode: 'sub' | 'dub' } | null)?.mode ?? 'sub',
 		filter: vi
 			.fn<NonNullable<SearchRunnerDeps['filter']>>()
-			.mockImplementation(async (items, _mode, emit) => emit(items)),
+			.mockImplementation(async (items, emit) => emit(items)),
 		onResults: (v) => results.push(v),
 		onError: () => {},
 		onBusy: () => {},
@@ -116,7 +116,7 @@ describe('checkpoint', () => {
 			// The availability filter hides every third show.
 			filter: vi
 				.fn()
-				.mockImplementation(async (items: KitsuAnimeRef[], _m, emit) =>
+				.mockImplementation(async (items: KitsuAnimeRef[], emit) =>
 					emit(items.filter((x) => Number(x.id) % 3 !== 0))
 				)
 		});
@@ -176,7 +176,7 @@ describe('resume, with results still fresh', () => {
 		expect(h.reached).toEqual([true]);
 	});
 
-	it('hands the results it brings back, their audio and the run to onRestored', async () => {
+	it('hands the results it brings back and the run to onRestored', async () => {
 		const saved = await savedSearch();
 		const onRestored = vi.fn<NonNullable<SearchRunnerDeps['onRestored']>>();
 		const h = harness({ onRestored });
@@ -184,9 +184,8 @@ describe('resume, with results still fresh', () => {
 		await runner.resume(saved, { now: saved.capturedAt + 60_000, reload: false });
 
 		expect(onRestored).toHaveBeenCalledTimes(1);
-		const [hits, mode, signal] = onRestored.mock.calls[0];
+		const [hits, signal] = onRestored.mock.calls[0];
 		expect(hits.map((x) => x.id)).toEqual(saved.results!.hits.map((x) => x.id));
-		expect(mode).toBe('sub');
 		expect(signal.aborted).toBe(false);
 		runner.stop();
 		expect(signal.aborted).toBe(true);
@@ -266,7 +265,7 @@ describe('resume, asking again', () => {
 		const h = harness({
 			filter: vi
 				.fn()
-				.mockImplementation(async (items: KitsuAnimeRef[], _m, emit) =>
+				.mockImplementation(async (items: KitsuAnimeRef[], emit) =>
 					emit(items.filter((x) => x.id !== '21'))
 				)
 		});

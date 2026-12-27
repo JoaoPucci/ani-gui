@@ -61,7 +61,7 @@ function harness(opts: {
 		pickMode: () => 'sub',
 		filter:
 			opts.filter ??
-			(async (items, _mode, emit) => {
+			(async (items, emit) => {
 				filtered.push(ids(items));
 				emit(items.filter((i) => !opts.unavailable?.has(i.id)));
 			}),
@@ -261,7 +261,7 @@ describe('createSearchRunner paging', () => {
 		const emits: ((v: KitsuAnimeRef[]) => void)[] = [];
 		const h = harness({
 			pages: { 0: page(['1', '2'], 20), 20: page(['3'], null) },
-			filter: async (items, _mode, emit) => {
+			filter: async (items, emit) => {
 				emits.push(emit);
 				emit(items);
 			}

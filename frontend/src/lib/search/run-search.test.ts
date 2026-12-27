@@ -81,7 +81,7 @@ function makeHarness(overrides: Partial<SearchRunnerDeps> = {}): Harness {
 		pickMode: () => 'sub',
 		filter: vi
 			.fn<NonNullable<SearchRunnerDeps['filter']>>()
-			.mockImplementation(async (items, _mode, emit) => emit(items)),
+			.mockImplementation(async (items, emit) => emit(items)),
 		onResults: (v) => results.push(v),
 		onError: (e) => errors.push(e),
 		onBusy: (b) => busyLog.push(b),
@@ -102,7 +102,7 @@ describe('createSearchRunner (generation guard)', () => {
 		const h = makeHarness({
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation((_items, _mode, emit) => {
+				.mockImplementation((_items, emit) => {
 					emits.push(emit);
 					return new Promise<void>(() => {}); // probes never settle
 				})
@@ -130,7 +130,7 @@ describe('createSearchRunner (generation guard)', () => {
 		const h = makeHarness({
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation((_items, _mode, emit) => {
+				.mockImplementation((_items, emit) => {
 					emits.push(emit);
 					return new Promise<void>(() => {});
 				})
@@ -212,14 +212,13 @@ describe('createSearchRunner (generation guard)', () => {
 			pickMode: (c) => ((c as unknown as { mode: 'dub' })?.mode === 'dub' ? 'dub' : 'sub'),
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, mode, emit) => {
-					modes.push(mode);
-					emit(items);
-				})
+				.mockImplementation(async (items, emit) => emit(items))
 		});
 		const runner = createSearchRunner(h.deps);
 		await runner.run('a');
+		modes.push(runner.checkpoint()!.mode!);
 		await runner.run('b');
+		modes.push(runner.checkpoint()!.mode!);
 		expect(getConfig).toHaveBeenCalledTimes(1);
 		expect(modes).toEqual(['dub', 'dub']);
 	});
@@ -243,15 +242,14 @@ describe('createSearchRunner (generation guard)', () => {
 				.mockResolvedValue(lastPage([ref('ok')])),
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, mode, emit) => {
-					modes.push(mode);
-					emit(items);
-				})
+				.mockImplementation(async (items, emit) => emit(items))
 		});
 		const runner = createSearchRunner(h.deps);
 		await runner.run('a');
+		modes.push(runner.checkpoint()!.mode!);
 		expect(h.errors).toEqual([]);
 		await runner.run('b');
+		modes.push(runner.checkpoint()!.mode!);
 		expect(getConfig).toHaveBeenCalledTimes(2);
 		expect(modes).toEqual(['sub', 'dub']);
 	});
@@ -281,7 +279,7 @@ describe('acceptance: progressive search rendering (runner + real filter)', () =
 			searchPage: vi
 				.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
 				.mockResolvedValue(lastPage(hits)),
-			filter: (items, _mode, emit) => filterAvailableProgressive(items, emit)
+			filter: (items, emit) => filterAvailableProgressive(items, emit)
 		});
 		return { ...h, runner: createSearchRunner(h.deps) };
 	}
@@ -342,7 +340,7 @@ describe('a superseded run stops its probes', () => {
 		const h = makeHarness({
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation((_items, _mode, _emit, signal) => {
+				.mockImplementation((_items, _emit, signal) => {
 					signals.push(signal);
 					return new Promise<void>(() => {});
 				})
@@ -367,7 +365,7 @@ describe('a superseded run stops its probes', () => {
 				.mockResolvedValue(lastPage([ref('2')])),
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, _mode, emit, signal) => {
+				.mockImplementation(async (items, emit, signal) => {
 					signals.push(signal);
 					emit(items);
 				})
@@ -408,10 +406,7 @@ describe('concurrent config loads (shared load promise)', () => {
 			pickMode: (c) => ((c as unknown as { mode: 'dub' } | null)?.mode === 'dub' ? 'dub' : 'sub'),
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, mode, emit) => {
-					modes.push(mode);
-					emit(items);
-				})
+				.mockImplementation(async (items, emit) => emit(items))
 		});
 		const runner = createSearchRunner(h.deps);
 
@@ -428,6 +423,7 @@ describe('concurrent config loads (shared load promise)', () => {
 		// A later run must not be pinned to the fallback: it reloads
 		// and filters with the DUB config.
 		await runner.run('c');
+		modes.push(runner.checkpoint()!.mode!);
 		expect(modes.at(-1)).toBe('dub');
 	});
 });
@@ -500,7 +496,7 @@ describe('stop', () => {
 		const h = makeHarness({
 			filter: vi
 				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation((_items, _mode, _emit, s) => {
+				.mockImplementation((_items, _emit, s) => {
 					signal = s;
 					return new Promise<void>(() => {});
 				}),

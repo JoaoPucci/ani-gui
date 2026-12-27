@@ -27,8 +27,8 @@ export const MAX_SAVED_HITS = 400;
 
 /** Where the runner's search stood when its last page settled. */
 export interface SearchCheckpoint {
-	/** The audio the availability filter judged the results for. */
-	mode: 'sub' | 'dub';
+	/** The audio the search was kept for; absent, 'sub'. */
+	mode?: 'sub' | 'dub';
 	/** When the search's first page was fetched, so no result shown is
 	 *  older to this page than that. Absent from a checkpoint that cannot
 	 *  tell, which is never reused. */
@@ -123,10 +123,12 @@ export function pickAnchor(cards: CardPosition[]): ScrollAnchor | null {
  */
 export function canReuse(
 	saved: SearchSnapshot,
-	at: { now: number; mode: 'sub' | 'dub'; reload: boolean }
+	at: { now: number; mode?: 'sub' | 'dub'; reload: boolean }
 ): boolean {
 	const results = saved.results;
-	if (at.reload || results?.mode !== at.mode || results.fetchedAt === undefined) return false;
+	if (at.reload || results === null) return false;
+	if ((results.mode ?? 'sub') !== (at.mode ?? 'sub') || results.fetchedAt === undefined)
+		return false;
 	const age = at.now - results.fetchedAt;
 	return age >= 0 && age < FRESH_FOR_MS;
 }

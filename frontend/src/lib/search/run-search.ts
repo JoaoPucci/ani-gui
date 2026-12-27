@@ -60,7 +60,7 @@ export function createSearchRunner(deps: SearchRunnerDeps): {
 	const restore = (saved: SearchSnapshot, kept: SearchCheckpoint, probes: ProbeRun) => {
 		Object.assign(begin(saved.q, saved.order, probes, null), restoredState(kept));
 		deps.onResults(kept.hits);
-		deps.onRestored?.(kept.hits, kept.mode, probes.signal);
+		deps.onRestored?.(kept.hits, probes.signal);
 		setPhase({ kind: kept.phase });
 		deps.onReached?.(anchorShown(saved.anchor, kept.hits));
 	};
@@ -73,7 +73,10 @@ export function createSearchRunner(deps: SearchRunnerDeps): {
 	 */
 	const resume = (saved: SearchSnapshot, at: { now: number; reload: boolean }) =>
 		launch((probes) => {
-			const plan = resumePlan(saved, { ...at, mode: deps.pickMode(core.settings.config) });
+			const plan = resumePlan(saved, {
+				...at,
+				mode: deps.pickMode?.(core.settings.config) ?? 'sub'
+			});
 			if ('kept' in plan) return restore(saved, plan.kept, probes);
 			return fetchPage(begin(saved.q, saved.order, probes, plan.target));
 		});

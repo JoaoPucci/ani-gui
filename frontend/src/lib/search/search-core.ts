@@ -29,14 +29,15 @@ export interface SearchRunnerDeps {
 		signal: AbortSignal
 	) => Promise<KitsuSearchPage>;
 	/** Settings fetch; rejections fall back to a null config (the
-	 *  mode picker defaults to 'sub'), never to the error state. */
-	getConfig: () => Promise<Config | null>;
-	pickMode: (config: Config | null) => 'sub' | 'dub';
+	 *  mode picker defaults to 'sub'), never to the error state.
+	 *  Without it no settings are read. */
+	getConfig?: () => Promise<Config | null>;
+	/** The audio a search is kept for; 'sub' without it. */
+	pickMode?: (config: Config | null) => 'sub' | 'dub';
 	/** The progressive availability filter: emits the visible list at
 	 *  the grace deadline and again on each late prune. */
 	filter: (
 		items: KitsuAnimeRef[],
-		mode: 'sub' | 'dub',
 		emit: (visible: KitsuAnimeRef[]) => void,
 		/** Aborts the page's probes; the run's own, so a run that is
 		 *  superseded can stop them. */
@@ -51,10 +52,9 @@ export interface SearchRunnerDeps {
 	 *  left at the top of the screen is among them. */
 	onReached?: (found: boolean) => void;
 	/** A saved search was brought back as it was, its results shown
-	 *  without the `filter`: the results, the audio they were judged
-	 *  for, and the run's signal, which aborts once the search is
-	 *  replaced or the runner stops. */
-	onRestored?: (hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal: AbortSignal) => void;
+	 *  without the `filter`: the results, and the run's signal, which
+	 *  aborts once the search is replaced or the runner stops. */
+	onRestored?: (hits: KitsuAnimeRef[], signal: AbortSignal) => void;
 	/** The clock; `Date.now` unless a test gives one. */
 	now?: () => number;
 }
@@ -97,7 +97,7 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 	// ($lib/search/turns).
 	const turns = searchTurns(() => probeScope.begin());
 	// Loaded once and shared across runs ($lib/search/config-once).
-	const settings = configOnce(deps.getConfig);
+	const settings = configOnce(deps.getConfig ?? (async () => null));
 
 	const setPhase = (next: PagingPhase) => {
 		state.phase = next;
@@ -116,7 +116,6 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 		let settled = false;
 		await deps.filter(
 			freshHits(s.seen, page.hits),
-			s.mode,
 			(visible) => {
 				if (s !== state.search) return;
 				s.pages[index] = visible;
@@ -208,7 +207,7 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 		(state.search = {
 			q,
 			order,
-			mode: deps.pickMode(settings.config),
+			mode: deps.pickMode?.(settings.config) ?? 'sub',
 			pages: [],
 			seen: new Set(),
 			next: 0,

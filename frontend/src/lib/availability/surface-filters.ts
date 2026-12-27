@@ -3,8 +3,8 @@
  * rollout switch: with it off, the released filters, unchanged; with
  * it on, ones that keep every card where it is and hand the page each
  * show's verdict instead. Either way a show's verdict is whether any
- * audio has it ($lib/availability/any-audio): the Settings audio each
- * filter is handed, the audio a play starts in, decides no card's.
+ * audio has it ($lib/availability/any-audio): the Settings audio, the
+ * audio a play starts in, decides no card's.
  */
 
 import type { KitsuAnimeRef } from '$lib/api';
@@ -20,15 +20,14 @@ export function searchPageFilter(
 	verdicts: CardVerdicts
 ): <T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
 	emit: (visible: T[]) => void,
 	signal?: AbortSignal
 ) => Promise<void> {
 	if (!sourcesOn) {
-		return (items, _mode, emit, signal) =>
+		return (items, emit, signal) =>
 			filterAvailableProgressive(items, emit, undefined, undefined, signal);
 	}
-	return (items, _mode, emit, signal) =>
+	return (items, emit, signal) =>
 		filterAvailableInPlace(
 			items,
 			emit,
@@ -72,11 +71,9 @@ export function liveResultsFilter(
 export function restoredVerdicts(
 	sourcesOn: boolean,
 	verdicts: CardVerdicts
-):
-	| ((hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal?: AbortSignal) => Promise<void>)
-	| undefined {
+): ((hits: KitsuAnimeRef[], signal?: AbortSignal) => Promise<void>) | undefined {
 	if (!sourcesOn) return undefined;
-	return async (hits, _mode, signal) => {
+	return async (hits, signal) => {
 		if (hits.length === 0) return;
 		const asked = hits.map((i) => i.id);
 		try {

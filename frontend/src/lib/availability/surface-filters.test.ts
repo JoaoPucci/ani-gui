@@ -35,7 +35,7 @@ describe('the search surfaces, by the rollout switch', () => {
 	it('runs the released search filter with the switch off: a finished no leaves the page', async () => {
 		const verdicts = createCardVerdicts();
 		const emit = vi.fn();
-		await searchPageFilter(false, verdicts)([finished('kept'), finished('late')], 'sub', emit);
+		await searchPageFilter(false, verdicts)([finished('kept'), finished('late')], emit);
 		expect(ids(emit.mock.calls.at(-1)![0])).toEqual([]);
 		// Checked as the page has always checked: one a viewer waits on.
 		expect(apiMock.checkAvailability.mock.calls[0][0].background).toBeUndefined();
@@ -45,7 +45,7 @@ describe('the search surfaces, by the rollout switch', () => {
 	it('keeps every card in place with the switch on, and hands the page each verdict', async () => {
 		const verdicts = createCardVerdicts();
 		const emit = vi.fn();
-		await searchPageFilter(true, verdicts)([finished('kept'), finished('late')], 'sub', emit);
+		await searchPageFilter(true, verdicts)([finished('kept'), finished('late')], emit);
 		expect(emit).toHaveBeenCalledTimes(1);
 		expect(ids(emit.mock.calls[0][0])).toEqual(['kept', 'late']);
 		expect(get(verdicts)).toEqual({ kept: false, late: false });
@@ -57,7 +57,7 @@ describe('the search surfaces, by the rollout switch', () => {
 		apiMock.checkAvailability.mockResolvedValue(
 			availabilityAnswer({ available: false, unsettled: 'unanswered' })
 		);
-		await searchPageFilter(true, verdicts)([finished('kept'), finished('late')], 'sub', vi.fn());
+		await searchPageFilter(true, verdicts)([finished('kept'), finished('late')], vi.fn());
 		// kept: the batch's no; late: nothing known now; other: not asked.
 		expect(get(verdicts)).toEqual({ kept: false, other: true });
 	});
@@ -70,12 +70,12 @@ describe('the search surfaces, by the rollout switch', () => {
 		const off = createCardVerdicts();
 		expect(ids(await liveResultsFilter(false, off)([finished('dubbed')]))).toEqual(['dubbed']);
 		const emit = vi.fn();
-		await searchPageFilter(false, off)([finished('dubbed')], 'sub', emit);
+		await searchPageFilter(false, off)([finished('dubbed')], emit);
 		expect(ids(emit.mock.calls.at(-1)![0])).toEqual(['dubbed']);
 		const on = createCardVerdicts();
 		await liveResultsFilter(true, on)([finished('dubbed')]);
 		expect(get(on)).toEqual({ dubbed: true });
-		await searchPageFilter(true, on)([finished('dubbed')], 'sub', vi.fn());
+		await searchPageFilter(true, on)([finished('dubbed')], vi.fn());
 		expect(get(on)).toEqual({ dubbed: true });
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
 	});
@@ -86,7 +86,7 @@ describe('the search surfaces, by the rollout switch', () => {
 
 	it('reads what is kept for a search brought back with the switch on, and checks none', async () => {
 		const verdicts = createCardVerdicts();
-		await restoredVerdicts(true, verdicts)!([finished('kept'), finished('x')], 'dub');
+		await restoredVerdicts(true, verdicts)!([finished('kept'), finished('x')]);
 		// The subtitles first, whatever the Settings audio.
 		expect(apiMock.availabilityBatch.mock.calls[0].slice(0, 2)).toEqual([['kept', 'x'], 'sub']);
 		expect(get(verdicts)).toEqual({ kept: false });
@@ -100,9 +100,9 @@ describe('the search surfaces, by the rollout switch', () => {
 			run.abort();
 			return { cached: { kept: false }, playable_episode_counts: {} };
 		});
-		await restoredVerdicts(true, verdicts)!([finished('kept')], 'sub', run.signal);
+		await restoredVerdicts(true, verdicts)!([finished('kept')], run.signal);
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('down'));
-		await restoredVerdicts(true, verdicts)!([finished('kept')], 'sub');
+		await restoredVerdicts(true, verdicts)!([finished('kept')]);
 		expect(get(verdicts)).toEqual({});
 	});
 
