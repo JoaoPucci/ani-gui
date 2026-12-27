@@ -6,6 +6,10 @@
 # (and write its reason in the history above it), run the check, and
 # append the stamp line it prints. Never edit a stamp in place.
 #
+# A store that joins declares after the others, and joins in a stamp of
+# the answers as the stamp before it recorded them, at the version it is
+# kept under: the stamps before it name no version of it.
+#
 # Fields are tab-separated.
 inputs	tests/picker-oracle/fixtures-golden.json
 inputs	tests/picker-oracle/allowlist.json
@@ -14,8 +18,15 @@ inputs	tests/fixtures/hianime/picker
 declares	backend/src/commands/availability.rs	pub(crate) const CACHE_VERSION:
 declares	backend/src/commands/play_resolution_cache.rs	pub(crate) const SCHEMA:
 declares	backend/src/commands/kitsu.rs	pub(crate) const ALLMANGA_KITSU_VERSION:
+declares	backend/src/cache/families.rs	pub(crate) const SOURCE_MEMORY:
+declares	backend/src/cache/families.rs	pub(crate) const SOURCE_MEMORY_ROWS:
 # 0.19.0, as released.
 stamp	9d1800a13cbe350a14875ab6e50e225693006096	pub(crate) const CACHE_VERSION: u32 = 25;	pub(crate) const SCHEMA: &str = "v29";	pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 10;
 # Three-digit counters and marker numbers glued to Japanese read as
 # ordinals; a kanji number glued to a digit is no number.
 stamp	2960e443ab73caf2fba103e1c3097052dd01eee8	pub(crate) const CACHE_VERSION: u32 = 26;	pub(crate) const SCHEMA: &str = "v30";	pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;
+# The hianime memory the video sources keep, learned from the pick,
+# joins at the versions it was keyed under: it missed the change above.
+stamp	2960e443ab73caf2fba103e1c3097052dd01eee8	pub(crate) const CACHE_VERSION: u32 = 26;	pub(crate) const SCHEMA: &str = "v30";	pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;	pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";	pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v1:";
+# So it moves, for that change.
+stamp	2960e443ab73caf2fba103e1c3097052dd01eee8	pub(crate) const CACHE_VERSION: u32 = 26;	pub(crate) const SCHEMA: &str = "v30";	pub(crate) const ALLMANGA_KITSU_VERSION: u32 = 11;	pub(crate) const SOURCE_MEMORY: &str = "source-memory:v2:";	pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v2:";

@@ -42,7 +42,9 @@ const BATCH: &str = r#"{"kitsu_ids":["7083"],"mode":"sub"}"#;
 /// version this build reads: the viewer's build kept the listing
 /// source's row at v25, a version the picker has since moved past, and
 /// the case is about what the two surfaces make of the rows, not about
-/// which picker wrote them.
+/// which picker wrote them. `{memory}` and `{memory_rows}` are the
+/// listing source's memory, at the versions this build reads, for the
+/// same reason.
 const ROWS: &[(&str, &str, u64, u64)] = &[
     (
         "kitsu:external-ids:v3:k7083",
@@ -99,13 +101,13 @@ const ROWS: &[(&str, &str, u64, u64)] = &[
         2_592_000,
     ),
     (
-        "source-memory-rows:v1:{listing}:7083|{listing}:pokemon-black-and-white-2-introduction-movie-5361|1",
+        "{memory_rows}{listing}:7083|{listing}:pokemon-black-and-white-2-introduction-movie-5361|1",
         r#"{"slot":1,"rows":[{"mode":"sub","name":"HD-1","embed_url":"{page}stream/mal/14123/1/sub"},{"mode":"sub","name":"ZokoStream","embed_url":"{page}stream/mal/14123/1/sub?s=backup"}]}"#,
         1_797_947_660,
         i64::MAX as u64,
     ),
     (
-        "source-memory:v1:{listing}:7083",
+        "{memory}{listing}:7083",
         r#"{"copies":[{"label":null,"key":"{listing}:pokemon-black-and-white-2-introduction-movie-5361","title":"Pokémon Black and White 2: Introduction Movie","listed":[[1,"1"]],"offset":0,"unread_past":null,"extras":[]}],"alignment":"Plain","formers":[],"gone":[],"heard":{"run":1788228012514363195,"start":227,"at":228}}"#,
         1_797_947_660,
         i64::MAX as u64,
@@ -156,7 +158,9 @@ fn named(text: &str) -> String {
     let listing = by(Addressing::ByOwnListing)
         .next()
         .expect("a listing source");
-    text.replace("{first}", numbered[0])
+    text.replace("{memory_rows}", crate::cache::families::SOURCE_MEMORY_ROWS)
+        .replace("{memory}", crate::cache::families::SOURCE_MEMORY)
+        .replace("{first}", numbered[0])
         .replace("{second}", numbered[1])
         .replace("{listing}", listing)
         .replace("{page}", &page_on(1, ""))
