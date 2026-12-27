@@ -623,3 +623,39 @@ async fn a_file_chosen_among_the_listed_rows_writes_nothing_of_the_listed_source
     assert_eq!(noted.length(), None);
     assert_eq!(noted.subtitles(crate::sources::facts::now()), None);
 }
+
+#[tokio::test]
+async fn a_page_of_a_site_the_plan_skipped_as_without_the_episode_is_passed_over() {
+    // The second site was noted, within the hour, as not having the
+    // episode, so the plan never asks it: its copy offers nothing new.
+    let (pool, log) = (pool(), log());
+    notes::note_not_there_spot(&pool, &spot_of(ORDER[1]), crate::sources::facts::now());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+    assert_eq!(told(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn the_listed_source_asked_the_ordinary_way_serving_another_copy_plays_it_unchecked() {
+    // The listed source cannot say which rows it has, and asked the
+    // ordinary way it serves the episode in a copy the play did not
+    // number. Kitsu's length is the numbered copy's, no measure of that
+    // file: far from it, the file with the language still plays.
+    let (pool, log) = (pool(), log());
+    let seats = vec![
+        Fake::new(ORDER[0], langs(NEAR, &["en"]), &log).seat(),
+        Fake::new(ORDER[1], langs(NEAR, &["es"]), &log).seat(),
+        Fake::new(
+            ORDER[2],
+            Answer::InCopy("uncensored", Box::new(langs(FAR, &["pt-BR"]))),
+            &log,
+        )
+        .seat(),
+    ];
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+}

@@ -309,3 +309,115 @@ async fn the_ask_ends_within_its_budget_the_rows_ask_included() {
         begun.elapsed()
     );
 }
+
+#[tokio::test]
+async fn rows_that_all_answered_gone_are_asked_for_again() {
+    // The rows kept all answered gone: they say nothing of the language.
+    // They are forgotten, and the next play asks the site for the rows.
+    let table = TableProvider::new()
+        .mode(101, "sub", Table::Ok(true))
+        .rows(101, vec![server(&portuguese())]);
+    let stood = stood_with(
+        Addresses::default()
+            .says(&english(), Says::Gone)
+            .says(&portuguese(), Says::PlaysIn(&["pt-BR"])),
+        None,
+        table,
+    );
+    listed_with(&stood.state, vec![server(&english())]).await;
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::NoneHas
+    );
+    let served = served(captioned(&stood, &OPEN, &|_| false).await);
+    assert_eq!(served.stream.url, master_of(&portuguese()));
+}
+
+#[tokio::test]
+async fn rows_one_of_which_failed_are_tried_again() {
+    // One row lacked the language and the other failed: that one says
+    // nothing of the language, and the next play tries the rows again.
+    let stood = stood(
+        Addresses::default()
+            .says(&english(), Says::PlaysIn(&["en"]))
+            .says(&portuguese(), Says::Fails),
+    );
+    listed_with(
+        &stood.state,
+        vec![server(&english()), server(&portuguese())],
+    )
+    .await;
+    for _ in 0..2 {
+        assert_eq!(
+            captioned(&stood, &OPEN, &|_| false).await,
+            Captioned::NoneHas
+        );
+    }
+    assert_eq!(
+        stood.sites.asked(),
+        [english(), portuguese(), english(), portuguese()]
+    );
+}
+
+#[tokio::test]
+async fn a_listing_kept_with_no_episode_ids_leaves_hianime_unable_to_say() {
+    // A listing an earlier version kept names no episode ids: nothing
+    // can be asked for the rows, nothing is, and hianime is left to the
+    // ordinary ask.
+    let table = TableProvider::new()
+        .mode(101, "sub", Table::Ok(true))
+        .rows(101, vec![server(&portuguese())]);
+    let stood = stood_with(
+        Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])),
+        None,
+        table,
+    );
+    listed_with(&stood.state, Vec::new()).await;
+    let mut kept = memory::listing(&stood.state.cache_pool, KITSU).expect("kept");
+    for copy in &mut kept.copies {
+        copy.ids.clear();
+    }
+    let key = format!(
+        "{}{}:{KITSU}",
+        crate::cache::families::SOURCE_MEMORY,
+        SourceId::Hianime.label()
+    );
+    let body = serde_json::to_string(&kept).expect("json");
+    crate::cache::meta_cache_put(&stood.state.cache_pool, &key, &body, u64::MAX).expect("kept");
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::Unknown
+    );
+    assert!(stood.hianime.asked().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rows_ask_slower_than_the_budget_is_cut_at_it() {
+    // The rows take eight seconds to read, the ask has five: it ends at
+    // five, not when the site answers.
+    let table = TableProvider::new()
+        .mode(101, "sub", Table::Ok(true))
+        .rows(101, vec![server(&portuguese())])
+        .delaying(std::time::Duration::from_secs(8));
+    let stood = stood_with(
+        Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])),
+        None,
+        table,
+    );
+    listed_with(&stood.state, Vec::new()).await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(5),
+        },
+        ..wanting()
+    };
+    let begun = tokio::time::Instant::now();
+    let hianime = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let _ = hianime.captioned(&OPEN, &show(), &ask, &|_| false).await;
+    assert!(
+        begun.elapsed() <= std::time::Duration::from_secs(5),
+        "{:?}",
+        begun.elapsed()
+    );
+}
