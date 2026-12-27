@@ -21,10 +21,11 @@
  * that is out without becoming a cache: a later fire for the same
  * target reads again.
  *
- * A card names its episode by the count its page is read against
- * (`RowTarget.listCap`), which tells a list numbered on from an earlier
- * season. A count that comes or changes while the card's read is out
- * reaches what the card names, since nothing is named yet. Once the
+ * A card names its episode by the count it last asked with (`hear`,
+ * handed as it asks, the `RowTarget.listCap` of its latest ask), which
+ * tells a list numbered on from an earlier season. A count that comes or
+ * changes while the card's read is out reaches what the card names,
+ * since nothing is named yet. Once the
  * card shows its episode's details, it is drawn: a read of the same
  * episode again names it by the count it was named by, so a count that
  * comes later changes nothing the card shows.
@@ -57,9 +58,6 @@ export interface EpisodeReads {
 	place: (entryId: string, match: KitsuAnimeRef, t: RowTarget) => void;
 	/** The target the card's read is out for, else the one it shows. */
 	current: (entryId: string) => string | undefined;
-	/** The card's read for `t`'s target, while it is out, names the
-	 *  episode by `t`'s count when it lands, unless `t` has none. */
-	follow: (entryId: string, t: RowTarget) => void;
 	/** The card asks with `listCap` now: its read still out names the
 	 *  episode by it when it lands, unless it is none. Handed as the card
 	 *  asks, before the backend answers where it goes. */
@@ -107,10 +105,6 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		const out = inFlight.get(entryId);
 		if (out && !out.named) out.listCap = listCap;
 	};
-	const follow = (entryId: string, t: RowTarget): void => {
-		if (inFlight.get(entryId)?.target === t.target) hear(entryId, t.listCap);
-		else if (t.listCap !== null) known.set(entryId, t.listCap);
-	};
 	// The target each row's card shows, once its read settled: a refill
 	// applies only to the card still showing its target.
 	const shown = new Map<string, string>();
@@ -125,10 +119,11 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		const pick = (eps: KitsuEpisode[], listCap: number | null) =>
 			pickOnPage(eps, nextEpisode, kitsuPage, listCap);
 		// Shared while out, and named by the count as it stands when it
-		// lands.
-		if (inFlight.get(entryId)?.target === target) return follow(entryId, t);
+		// lands. That count is the one the card last asked with (`hear`),
+		// not `t`'s: an earlier ask answered after a later one carries an
+		// older count.
+		if (inFlight.get(entryId)?.target === target) return;
 		const token = {};
-		if (t.listCap !== null) known.set(entryId, t.listCap);
 		const named = shown.get(entryId) === target && namedBy.has(entryId);
 		const listCap = named ? (namedBy.get(entryId) ?? null) : (known.get(entryId) ?? null);
 		const entry: Out = { target, token, listCap, named };
@@ -179,7 +174,6 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	return {
 		place,
 		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId),
-		follow,
 		hear,
 		leave: (entryId, matchId) => {
 			if (!showOf.has(entryId) || showOf.get(entryId) === matchId) return;

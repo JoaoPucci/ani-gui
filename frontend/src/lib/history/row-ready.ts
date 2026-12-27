@@ -229,9 +229,9 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		if (!entry) return;
 		targetOf(entryId, entry, match, playableCount, (t) => {
 			readFloor(match.id, t.floorPage);
-			// The card's read still out names its episode by the count as it
-			// reads now; one that landed is drawn, and keeps what it names.
-			reads.follow(entryId, t);
+			// The card's read still out heard the count as the card asked
+			// ($lib/history/row-episode `hear`); one that landed is drawn,
+			// and keeps what it names.
 			if (t.target === reads.current(entryId)) return;
 			place(entryId, match, t);
 		});
