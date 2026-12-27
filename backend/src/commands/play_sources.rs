@@ -211,6 +211,7 @@ where
         asked,
         guess,
         settle,
+        began: tokio::time::Instant::now(),
     };
     played_since(state, on, args, place, begun, &mut on_progress).await
 }
@@ -224,6 +225,8 @@ struct Begun<'a> {
     asked: crate::history::guard::Asked<'a>,
     guess: Option<Guess<'a>>,
     settle: Option<Settle>,
+    /// When the play was asked for.
+    began: tokio::time::Instant,
 }
 
 /// [`played_at`], for a play begun as `begun` says.
@@ -242,6 +245,7 @@ where
         asked,
         guess,
         settle,
+        ..
     } = begun;
     let kitsu = args.sources_kitsu_id().unwrap_or_default();
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
@@ -321,3 +325,7 @@ pub(crate) use kept::{
 #[cfg(test)]
 #[path = "play_sources_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "play_sources_deadline_test.rs"]
+mod deadline_tests;

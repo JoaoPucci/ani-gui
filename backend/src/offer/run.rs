@@ -47,6 +47,11 @@ pub const WATCHDOG: Duration = Duration::from_secs(5);
 /// it.
 pub const GRACE: Duration = Duration::from_secs(1);
 
+/// How long a whole play has, counted from its start ([`Since`]): the
+/// minute a play with the video sources switched off has
+/// ([`crate::commands::play_native_resolve::RESOLVE_DEADLINE`]).
+pub const DEADLINE: Duration = crate::commands::play_native_resolve::RESOLVE_DEADLINE;
+
 /// One source as a play sees it.
 #[derive(Clone)]
 pub struct Seat {
@@ -392,6 +397,10 @@ pub(crate) mod fake;
 #[cfg(test)]
 #[path = "run_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "run_deadline_test.rs"]
+mod deadline_tests;
 
 #[cfg(test)]
 #[path = "run_closed_test.rs"]

@@ -19,8 +19,14 @@ impl Since {
     /// A play beginning now.
     #[must_use]
     pub fn now() -> Self {
+        Self::began(tokio::time::Instant::now())
+    }
+
+    /// A play that began at `at`.
+    #[must_use]
+    pub fn began(at: tokio::time::Instant) -> Self {
         Self {
-            due: tokio::time::Instant::now() + WATCHDOG,
+            due: at + WATCHDOG,
             told: None,
         }
     }
