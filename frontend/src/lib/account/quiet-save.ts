@@ -52,29 +52,51 @@ export interface QuietSaveOptions {
 }
 
 /**
- * Send the save `what` names in the log with `send`, and nothing else.
- * Red stub: one try.
+ * Send the save `what` names in the log with `send`, trying it again
+ * while it fails and another try can help ({@link retriesSave}, with
+ * {@link REQUEST_REFUSED_KEYS} final), over the gaps of `opts.wait`
+ * (`DROP_RETRY_GAPS_S`). The first failure is logged as it starts
+ * trying again, a try that lands after it, and the last failure once
+ * no try is left. A save no longer wanted is let go at its next look,
+ * with nothing more sent or logged. Never puts up a notice; neither of
+ * the answers rejects.
  */
 export function saveQuietly(
 	what: string,
 	send: () => Promise<unknown>,
 	opts: QuietSaveOptions = {}
 ): QuietSave {
-	void what;
-	void opts;
-	void DROP_RETRY_GAPS_S;
-	void waitWhileWanted;
-	void retriesSave;
-	void watchFailure;
+	const wanted = opts.stillWanted ?? (() => true);
+	const wait = opts.wait === undefined ? liveQuietWait : opts.wait;
+	let firstLanded: (landed: boolean) => void = () => {};
+	const first = new Promise<boolean>((resolve) => (firstLanded = resolve));
 	const settled = (async () => {
-		try {
-			await send();
-			return true;
-		} catch {
-			return false;
+		const gaps = wait?.gaps ?? DROP_RETRY_GAPS_S;
+		for (let tries = 0; ; tries++) {
+			let failure: unknown;
+			try {
+				await send();
+				firstLanded(tries === 0);
+				if (tries > 0) console.info(`${what} was saved on try ${tries + 1}`);
+				return true;
+			} catch (e) {
+				failure = e;
+			}
+			firstLanded(false);
+			if (!wanted()) return false;
+			const gap = wait && retriesSave(failure, REQUEST_REFUSED_KEYS) ? gaps[tries] : undefined;
+			if (wait === null || gap === undefined) {
+				console.warn(`${what} was not saved: ${watchFailure(failure)}`);
+				return false;
+			}
+			if (tries === 0) {
+				console.warn(`${what} could not be saved, trying again: ${watchFailure(failure)}`);
+			}
+			await waitWhileWanted(gap * 1000, { after: wait.after, now: wait.now, stillWanted: wanted });
+			if (!wanted()) return false;
 		}
 	})();
-	return { first: settled, settled };
+	return { first, settled };
 }
 
 /**
@@ -83,11 +105,14 @@ export function saveQuietly(
  * `begin` of the key ends. A save that writes what was read at one
  * moment is let go once a newer one of the same key is out, so the
  * older, landing late, never writes over it.
- * Red stub: every save stays the newest.
  */
 export class NewestSaves {
+	readonly #latest = new Map<string, number>();
+	#next = 0;
+
 	begin(key: string): () => boolean {
-		void key;
-		return () => true;
+		const mine = ++this.#next;
+		this.#latest.set(key, mine);
+		return () => this.#latest.get(key) === mine;
 	}
 }
