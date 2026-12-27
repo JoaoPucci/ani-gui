@@ -157,6 +157,11 @@ pub struct ShowSteps {
     /// `None` holds as long as the page asks the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recheck_in: Option<u32>,
+    /// Whether the step on is closed because the episode it goes to is
+    /// a plain hole ([`stopped_at_hole`]): the player says so when
+    /// auto-play stops before it. Written only when it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub next_held: bool,
 }
 
 /// One answer per ask, in the asks' order.
@@ -212,6 +217,7 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
         },
         resume_at,
         recheck_in: None,
+        next_held: false,
     }
 }
 

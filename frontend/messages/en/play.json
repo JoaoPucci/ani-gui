@@ -57,6 +57,7 @@
 	"auto_play_off_title": "Auto-play is off. Click to turn it on.",
 	"auto_play_label": "Auto-play",
 	"auto_play_save_error": "Couldn't save auto-play. Try again.",
+	"auto_play_held": "Episode {episode} can't be played right now. Try again in a few minutes.",
 	"more_aria_label": "More actions",
 	"more_title": "More actions",
 	"external_launching": "Launching…",

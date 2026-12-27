@@ -178,7 +178,8 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
-	import { stepsEnabled, switchGate, switchRefuses } from '$lib/play/step-enabled';
+	import { stepsEnabled, switchGate, switchRefuses, type StepFacts } from '$lib/play/step-enabled';
+	import { heldStep } from '$lib/play/held-step';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -2317,11 +2318,10 @@
 	// the same one is asked again once its answer lapsed, the buttons
 	// name no episode, rather than offer a step that question may not
 	// give ($lib/availability/steps-book `drawAnswered`).
-	const around = $derived(
-		stepsUnanswered || stepsAsk === null
-			? undefined
-			: playerSteps.drawAnswered('player', stepsAsk)?.around
+	const drawnSteps = $derived(
+		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.drawAnswered('player', stepsAsk)
 	);
+	const around = $derived(drawnSteps?.around);
 	// Meanwhile they read dimmed, as a shut step does, and a press is
 	// still taken, and waits for that answer ($lib/play/step-press).
 	// Before the audio it is asked in is known nothing is asked: the
@@ -2425,19 +2425,21 @@
 	// Whether Previous and Next take a press: what their buttons show,
 	// what their keys go by, and, for Next, whether auto-play moves on
 	// ($lib/play/step-enabled).
-	const enabledSteps = $derived(
-		stepsEnabled({
-			episodic: detail !== null && !singleVideo,
-			previousOpen: hasPrev,
-			nextOpen,
-			// Where the steps go is not in: a press asks again, or waits
-			// for the answer out.
-			unanswered: stepsUnanswered || stepsOut,
-			switching: switchBusy,
-			previousRefused: stepRefused(prevEpisodeNum),
-			nextRefused: stepRefused(nextEpisodeNum)
-		})
-	);
+	const stepFacts = $derived<StepFacts>({
+		episodic: detail !== null && !singleVideo,
+		previousOpen: hasPrev,
+		nextOpen,
+		// Where the steps go is not in: a press asks again, or waits
+		// for the answer out.
+		unanswered: stepsUnanswered || stepsOut,
+		switching: switchBusy,
+		previousRefused: stepRefused(prevEpisodeNum),
+		nextRefused: stepRefused(nextEpisodeNum)
+	});
+	const enabledSteps = $derived(stepsEnabled(stepFacts));
+	// The episode Next stands shut before because it is held, which
+	// auto-play stopping there names ($lib/play/held-step).
+	const heldNext = $derived(heldStep({ sourcesOn, steps: drawnSteps, offered, step: stepFacts }));
 	let upNextDismissed = $state(false);
 	let upNextAnnounced = $state(false);
 	$effect(() => {
@@ -4231,6 +4233,10 @@
 	function notifyUnchecked() {
 		toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 	}
+	/** Auto-play stayed before `episode`, which is held: it says so. */
+	function notifyHeld(episode: number) {
+		toastStore.push({ kind: 'info', message: m.play_auto_play_held({ episode: String(episode) }) });
+	}
 	// The buttons and the `p` / `n` keys alike: a press the button would
 	// turn away is not a pick ($lib/play/step-enabled). A step the viewer
 	// took is their word on what comes next, even when the answer it
@@ -4305,7 +4311,9 @@
 		// Auto-play takes only the step the Next button and `n` take
 		// ($lib/play/step-enabled): none from a single video, nor while a
 		// switch is on its way or would refuse where it goes.
-		if (!enabledSteps.next) return;
+		// Shut before a held episode, it stays, and says so once the
+		// settings say auto-play is on.
+		if (!enabledSteps.next && heldNext === null) return;
 		// Whether it steps is a setting, and where to is asked in the
 		// audio they name: before they are in, the end waits for them, for
 		// at most five seconds, and for a press of the switch made
@@ -4330,7 +4338,9 @@
 				actions.started();
 				void switchToEpisode(target, undefined, { automatic: true });
 			},
-			unchecked: notifyUnchecked
+			unchecked: notifyUnchecked,
+			heldStep: () => heldNext,
+			held: notifyHeld
 		});
 
 	// Hand the currently-playing episode off to the user's mpv (or

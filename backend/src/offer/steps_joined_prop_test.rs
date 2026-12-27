@@ -154,6 +154,7 @@ proptest! {
         let closed = answer.steps.around.is_some_and(|a| a.next.open)
             && stopped.steps.around.is_some_and(|a| !a.next.open);
         prop_assert_eq!(stopped.recheck_in, closed.then_some(60));
+        prop_assert_eq!(stopped.next_held, closed);
         if let (Some(was), Some(now)) = (answer.steps.around, stopped.steps.around) {
             prop_assert_eq!(was.previous, now.previous);
             prop_assert_eq!(was.next.episode, now.next.episode);

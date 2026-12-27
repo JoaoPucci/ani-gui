@@ -13,7 +13,8 @@ function answer(episode = 4, open = true): Steps {
 }
 
 /** The page as the case sets it: auto-play on, at the end, audio known,
- *  Next open, and the steps answering `steps` (absent: not asked). */
+ *  Next open, nothing held, and the steps answering `steps` (absent:
+ *  not asked). */
 function page(steps: Steps | undefined, over: Partial<AutoPlayEndDeps> = {}) {
 	const deps = {
 		audioKnown: () => true,
@@ -24,6 +25,8 @@ function page(steps: Steps | undefined, over: Partial<AutoPlayEndDeps> = {}) {
 		atEnd: () => true,
 		advance: vi.fn(),
 		unchecked: vi.fn(),
+		heldStep: (): number | null => null,
+		held: vi.fn(),
 		...over
 	};
 	return deps;
@@ -70,10 +73,12 @@ describe('decideAtEnd', () => {
 		}
 	});
 
-	it('stays at a closed step, and where Next turned shut once the answer is in', () => {
+	it('stays, saying nothing, at a step shut for anything but a held episode, and where Next turned shut once the answer is in', () => {
 		const closed = page(answer(4, false));
 		decideAtEnd(closed);
 		expect(closed.advance).not.toHaveBeenCalled();
+		expect(closed.unchecked).not.toHaveBeenCalled();
+		expect(closed.held).not.toHaveBeenCalled();
 		let open = true;
 		const shut = page(answer(), {
 			stepOpen: () => open,
@@ -85,6 +90,63 @@ describe('decideAtEnd', () => {
 		decideAtEnd(shut);
 		expect(shut.advance).not.toHaveBeenCalled();
 		expect(shut.unchecked).not.toHaveBeenCalled();
+		expect(shut.held).not.toHaveBeenCalled();
+	});
+
+	it('stays at a step shut before a held episode, and says so', () => {
+		// Next already stands shut before episode 4, held: nothing is
+		// asked again.
+		const before = page(answer(4, false), { stepOpen: () => false, heldStep: () => 4 });
+		decideAtEnd(before);
+		expect(before.withSteps).not.toHaveBeenCalled();
+		expect(before.advance).not.toHaveBeenCalled();
+		expect(before.unchecked).not.toHaveBeenCalled();
+		expect(before.held).toHaveBeenCalledExactlyOnceWith(4);
+		// The answer the end waited for shuts Next before it.
+		let open = true;
+		const landed = page(answer(4, false), {
+			stepOpen: () => open,
+			heldStep: () => (open ? null : 4),
+			withSteps: vi.fn((act: (s: Steps | undefined) => void) => {
+				open = false;
+				act(answer(4, false));
+			})
+		});
+		decideAtEnd(landed);
+		expect(landed.advance).not.toHaveBeenCalled();
+		expect(landed.unchecked).not.toHaveBeenCalled();
+		expect(landed.held).toHaveBeenCalledExactlyOnceWith(4);
+	});
+
+	it('says nothing before a held episode with auto-play off, handed off, sought back, or the audio not known', () => {
+		for (const over of [
+			{ enabled: () => false },
+			{ handedOff: () => true },
+			{ atEnd: () => false },
+			{ audioKnown: () => false }
+		]) {
+			const deps = page(answer(4, false), { stepOpen: () => false, heldStep: () => 4, ...over });
+			decideAtEnd(deps);
+			expect(deps.held).not.toHaveBeenCalled();
+			expect(deps.advance).not.toHaveBeenCalled();
+		}
+	});
+
+	it('says nothing before a held episode once auto-play turned off while the answer was out', () => {
+		let enabled = true;
+		let open = true;
+		const deps = page(answer(4, false), {
+			enabled: () => enabled,
+			stepOpen: () => open,
+			heldStep: () => (open ? null : 4),
+			withSteps: vi.fn((act: (s: Steps | undefined) => void) => {
+				enabled = false;
+				open = false;
+				act(answer(4, false));
+			})
+		});
+		decideAtEnd(deps);
+		expect(deps.held).not.toHaveBeenCalled();
 	});
 });
 
@@ -114,6 +176,31 @@ describe('decideAtEnd after the end waited for the settings', () => {
 			await flush();
 			expect(deps.advance).not.toHaveBeenCalled();
 			expect(deps.unchecked).not.toHaveBeenCalled();
+			expect(deps.held).not.toHaveBeenCalled();
 		}
 	);
+
+	it('at an end Next stood shut at before a held episode, says so once the settings are in, and not with auto-play turned off meanwhile', async () => {
+		for (const turnedOff of [false, true]) {
+			let land!: (came: 'in') => void;
+			const read = new Promise<'in'>((r) => (land = r));
+			let settled = false;
+			const wait = createAutoPlayWait({ wait: () => (settled ? null : read), busy: () => {} });
+			let enabled = true;
+			const deps = page(answer(4, false), {
+				enabled: () => enabled,
+				stepOpen: () => false,
+				heldStep: () => 4
+			});
+			wait.end(() => decideAtEnd(deps));
+			expect(deps.held).not.toHaveBeenCalled();
+			enabled = !turnedOff;
+			settled = true;
+			land('in');
+			await flush();
+			if (turnedOff) expect(deps.held).not.toHaveBeenCalled();
+			else expect(deps.held).toHaveBeenCalledExactlyOnceWith(4);
+			expect(deps.withSteps).not.toHaveBeenCalled();
+		}
+	});
 });
