@@ -1640,3 +1640,55 @@ describe('a title-match write that failed', () => {
 		expect(mockedPutMatch).toHaveBeenCalledTimes(1);
 	});
 });
+
+// A mapping Home judged wrong (a music entry) is taken away by a delete
+// nobody waits on past its first try: one that failed is tried again
+// quietly ($lib/account/quiet-save). It names the id judged, so a try
+// landing after a play stored another mapping leaves that one.
+describe('a wrong mapping delete that failed', () => {
+	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
+	const musicBound = () => {
+		mockedAllmangaMap.mockResolvedValue('music-id');
+		mockedDetail.mockResolvedValueOnce({
+			...stubKitsu('music-id', 'Some Show', 1),
+			subtype: 'music'
+		});
+		mockedSearch.mockResolvedValue([stubKitsu('real', 'Some Show', 12)]);
+		return resolveHistoryEntry(entry('Some Show (12 episodes)', '4'), null);
+	};
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('is tried again after the first gap, naming the id judged', async () => {
+		const preliminary = musicBound();
+		mockedAllmangaDelete.mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+
+		expect((await resolveKitsuMatch(preliminary))?.id).toBe('real');
+		await vi.advanceTimersByTimeAsync(4000);
+
+		expect(mockedAllmangaDelete.mock.calls).toEqual([
+			['allmanga-id', 'music-id'],
+			['allmanga-id', 'music-id']
+		]);
+	});
+
+	it('holds the card for its first try only', async () => {
+		const preliminary = musicBound();
+		mockedAllmangaDelete.mockRejectedValue(refused());
+		let answered: string | undefined;
+		void resolveKitsuMatch(preliminary).then((m) => (answered = m?.id));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(answered).toBe('real');
+		expect(mockedAllmangaDelete).toHaveBeenCalledTimes(1);
+	});
+});
