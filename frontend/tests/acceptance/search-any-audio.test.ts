@@ -61,7 +61,9 @@ const HITS = [
 	show('unlisted', 'finished')
 ];
 
-/** The shows the catalogue refuses by name, in whatever audio. */
+/** The shows the catalogue refuses by name, in whatever audio. Only
+ *  the released probe says so (switch off): a card's check (switch on)
+ *  answers a plain "no" for them, as `offer::card::told` does. */
 const REFUSED = new Set(['unlisted']);
 
 let target: HTMLElement;
@@ -116,7 +118,7 @@ function backend(
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const args = (await request.json()) as AvailabilityArgs;
 			checks.push(`${args.kitsu_id} ${args.mode}`);
-			if (REFUSED.has(args.kitsu_id ?? '')) {
+			if (REFUSED.has(args.kitsu_id ?? '') && !args.background) {
 				return HttpResponse.json<AvailabilityResponse>(
 					availabilityAnswer({ available: false, unsettled: 'refused' })
 				);
@@ -155,7 +157,7 @@ for (const mode of ['dub', 'sub'] as const) {
 			await vi.waitFor(() => expect(card('unlisted')?.dataset.verdict).toBe('no'), {
 				timeout: 8000
 			});
-			await vi.waitFor(() => expect(checks).toHaveLength(7), { timeout: 8000 });
+			await vi.waitFor(() => expect(checks).toHaveLength(8), { timeout: 8000 });
 			expect(order()).toEqual(['sub-only', 'dub-only', 'neither', 'airing', 'unlisted']);
 			expect(card('sub-only')?.dataset.verdict).toBe('yes');
 			expect(card('dub-only')?.dataset.verdict).toBe('yes');
@@ -168,13 +170,14 @@ for (const mode of ['dub', 'sub'] as const) {
 			expect(marked('airing')).toBe(false);
 			expect(card('airing')?.dataset.verdict).toBeUndefined();
 			// The subtitles first; the dub only after their "no", and only
-			// where its answer could change the card. A refusal by name
-			// answers both audios: the catalogue is searched by name.
+			// where its answer could change the card. A card's check never
+			// answers a refusal, so the finished unlisted show is asked its
+			// dub as any other.
 			expect(checksOf(checks, 'sub-only')).toEqual(['sub']);
 			expect(checksOf(checks, 'dub-only')).toEqual(['sub', 'dub']);
 			expect(checksOf(checks, 'neither')).toEqual(['sub', 'dub']);
 			expect(checksOf(checks, 'airing')).toEqual(['sub']);
-			expect(checksOf(checks, 'unlisted')).toEqual(['sub']);
+			expect(checksOf(checks, 'unlisted')).toEqual(['sub', 'dub']);
 		});
 
 		it('with the switch off, leaves out only a finished show neither audio has', async () => {
