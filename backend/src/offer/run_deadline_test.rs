@@ -40,16 +40,17 @@ fn the_play_has_the_minute_the_released_resolve_has() {
     );
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_play_that_would_run_past_the_minute_ends_at_it_not_now() {
-    // The catalogue's read took its ten seconds. The play names a copy,
-    // so the source with a list of its own is asked twice: for the copy
-    // (it takes twenty seconds to say it has none), and for the numbered
-    // one after the sources asked by number. The first of those says
-    // it does not have the episode; the second is cut at its budget;
-    // the source with a list of its own is still at work at the
-    // minute, with five seconds of its own left, and is cut there.
-    let (pool, log) = (pool(), log());
+/// A play that would run past the minute, on `pool`. The catalogue's
+/// read took its ten seconds. The play names a copy, so the source
+/// with a list of its own is asked twice: for the copy (it takes
+/// twenty seconds to say it has none), and for the numbered one after
+/// the sources asked by number. The first of those says it does not
+/// have the episode; the second is cut at its budget; the source with
+/// a list of its own is still at work at the minute, with five seconds
+/// of its own left, and is cut there. What the play came to, and when
+/// it began.
+async fn past_the_minute(pool: &SqlitePool) -> (Result<Played, Unserved>, tokio::time::Instant) {
+    let log = log();
     let seats = vec![
         Fake::new(
             by_number(0),
@@ -80,7 +81,14 @@ async fn a_play_that_would_run_past_the_minute_ends_at_it_not_now() {
         copies: Copies::FallBack,
     };
     let began = tokio::time::Instant::now() - Duration::from_secs(10);
-    let played = run_since(&pool, &seats, &asked, Since::began(began), &mut |_| {}).await;
+    let played = run_since(pool, &seats, &asked, Since::began(began), &mut |_| {}).await;
+    (played, began)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_that_would_run_past_the_minute_ends_at_it_not_now() {
+    let pool = pool();
+    let (played, began) = past_the_minute(&pool).await;
     assert_eq!(played, Err(Unserved::NotNow));
     assert_eq!(began.elapsed(), DEADLINE);
     // Cut by the minute, not by its own budget: nothing is recorded of
@@ -137,4 +145,28 @@ async fn a_play_served_inside_the_minute_is_not_cut() {
         .await
         .expect("served");
     assert_eq!(played.source, by_number(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cut_by_the_minute_is_no_second_slow_answer() {
+    // The source with a list of its own answered slowly once before:
+    // cut by the minute, it is not rested for a second.
+    let pool = pool();
+    let now = crate::sources::facts::now();
+    health::record(
+        &pool,
+        listing(),
+        health::Outcome::Failed(health::Failure::Slow),
+        now,
+    );
+    let (played, _) = past_the_minute(&pool).await;
+    assert_eq!(played, Err(Unserved::NotNow));
+    assert_eq!(
+        health::kept(&pool, listing()),
+        health::Health::Up {
+            since: 0,
+            misses: 0,
+            slow: 1
+        }
+    );
 }

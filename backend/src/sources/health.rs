@@ -39,6 +39,9 @@ use crate::sources::SourceId;
 /// How many failures that may pass, in a row, take a source down.
 pub const MISSES_TO_DOWN: u32 = 3;
 
+/// How many slow answers in a row take a source down.
+pub const SLOW_TO_DOWN: u32 = 2;
+
 /// The wait before the first trial of a source that went down, in
 /// seconds. Each failed trial doubles it.
 pub const FIRST_WAIT_SECS: u64 = 60;
@@ -57,6 +60,9 @@ pub enum Health {
         /// The failures that may pass it has had in a row since its
         /// last answer.
         misses: u32,
+        /// The slow answers it has had in a row since its last answer.
+        #[serde(default)]
+        slow: u32,
     },
     /// It does not answer, and is not asked until its trial is due.
     Down {
@@ -76,6 +82,7 @@ impl Default for Health {
         Self::Up {
             since: 0,
             misses: 0,
+            slow: 0,
         }
     }
 }
@@ -99,6 +106,8 @@ pub enum Failure {
     /// The site answered and could not be used, which may pass: down
     /// after [`MISSES_TO_DOWN`] in a row.
     InARow,
+    /// The site did not answer in time.
+    Slow,
 }
 
 /// What one request to a source's site came to.
@@ -154,19 +163,28 @@ pub const fn backoff(strikes: u32) -> u64 {
 #[must_use]
 pub const fn after(health: Health, outcome: Outcome, now: u64) -> Health {
     match (health, outcome) {
-        (Health::Up { since, .. }, Outcome::Answered) => Health::Up { since, misses: 0 },
+        (Health::Up { since, .. }, Outcome::Answered) => Health::Up {
+            since,
+            misses: 0,
+            slow: 0,
+        },
         (Health::Down { .. }, Outcome::Answered) => Health::Up {
             since: now,
             misses: 0,
+            slow: 0,
         },
-        (Health::Up { since, misses }, Outcome::Failed(Failure::InARow))
-            if misses.saturating_add(1) < MISSES_TO_DOWN =>
-        {
+        (
             Health::Up {
                 since,
-                misses: misses + 1,
-            }
-        }
+                misses,
+                slow,
+            },
+            Outcome::Failed(Failure::InARow),
+        ) if misses.saturating_add(1) < MISSES_TO_DOWN => Health::Up {
+            since,
+            misses: misses + 1,
+            slow,
+        },
         (Health::Up { .. }, Outcome::Failed(_)) => Health::Down {
             since: now,
             strikes: 1,

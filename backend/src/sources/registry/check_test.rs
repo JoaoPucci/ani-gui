@@ -10,10 +10,9 @@ fn an_answer_is_the_site_answering() {
 }
 
 #[test]
-fn a_site_that_does_not_answer_or_refuses_the_client_is_down_at_once() {
+fn a_site_unreachable_or_refusing_the_client_is_down_at_once() {
     for error in [
         AniError::Network,
-        AniError::Timeout,
         AniError::DnsFailed {
             host: "site.invalid".into(),
         },
@@ -26,6 +25,14 @@ fn a_site_that_does_not_answer_or_refuses_the_client_is_down_at_once() {
             "{error:?}"
         );
     }
+}
+
+#[test]
+fn a_site_out_of_time_is_a_slow_answer() {
+    assert_eq!(
+        outcome_of(&Err(AniError::Timeout)),
+        Some(Outcome::Failed(Failure::Slow))
+    );
 }
 
 #[test]

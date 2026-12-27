@@ -742,7 +742,10 @@ async fn the_source_is_a_witness_for_its_entry() {
         matches!(failed, Err(SourceError::Unreachable(_))),
         "{failed:?}"
     );
-    assert!(matches!(health::kept(&pool, ORDER[0]), Health::Down { .. }));
+    assert!(matches!(
+        health::kept(&pool, ORDER[0]),
+        Health::Up { slow: 1, .. }
+    ));
 }
 
 #[tokio::test]
