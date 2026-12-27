@@ -58,7 +58,7 @@ import {
 	sessionPages,
 	type FloorPages
 } from './airing-answers';
-import { addNote, notedFloor, pageFloor } from './floor-notes';
+import { createFloorNotes } from './floor-notes';
 import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueAiringDeps {
@@ -139,16 +139,6 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	const floorOf = (kitsuId: string) => floors.get(kitsuId) ?? floorMemory.get(kitsuId) ?? 0;
 	const airing = (kitsuId: string): AiringStatus | null =>
 		withAiredFloor(schedules.get(kitsuId) ?? null, floorOf(kitsuId));
-	/** The pages read for the show, and the count they are read against:
-	 *  a floor an earlier visit kept without them stands under them. */
-	function pagesOf(kitsuId: string): FloorPages {
-		let pages = pageMemory.get(kitsuId);
-		if (!pages) {
-			pages = { notes: [], count: null, base: floorMemory.get(kitsuId) ?? 0 };
-			pageMemory.set(kitsuId, pages);
-		}
-		return pages;
-	}
 	/** The visit's floor for the show is `floor` now; the cards hear of
 	 *  it when it moves the aired count. */
 	function settle(kitsuId: string, floor: number) {
@@ -156,6 +146,15 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		floors.set(kitsuId, floor);
 		if ((airing(kitsuId)?.aired ?? null) !== before) changed(kitsuId);
 	}
+	const notes = createFloorNotes({
+		pageMemory,
+		floorMemory,
+		drawn,
+		now,
+		floorOf,
+		settle,
+		hold: (kitsuId) => floors.set(kitsuId, floorOf(kitsuId))
+	});
 
 	/** The show's read, started if it was not; null for a show whose
 	 *  status asks for none. */
@@ -222,31 +221,9 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 			// answer whatever its match's status, and so does the click.
 			return () => airing(show.id);
 		},
-		// Every page read is kept, read against the count as it stands, and
-		// the next visit starts from what they prove. A drawn card's floor
-		// rises by a page that lands and is left where it is by a changed
-		// count, so the card keeps the episode it names; with none drawn,
-		// the floor is what the pages prove now.
-		notePage: (kitsuId, eps, page) => {
-			const pages = pagesOf(kitsuId);
-			const note = { page: page ?? null, rows: eps };
-			addNote(pages, note);
-			const proved = notedFloor(pages, now());
-			const raised = Math.max(floorOf(kitsuId), pageFloor(note, pages.count, now()));
-			settle(kitsuId, drawn(kitsuId) ? raised : proved);
-			floorMemory.set(kitsuId, proved);
-		},
-		noteCount: (kitsuId, count) => {
-			const pages = pagesOf(kitsuId);
-			if (count === null || count === pages.count) return;
-			pages.count = count;
-			if (pages.notes.length === 0) return;
-			const proved = notedFloor(pages, now());
-			// The visit's floor is held apart from the memory it falls back
-			// to, which moves for the next visit: a drawn card's stays.
-			floors.set(kitsuId, floorOf(kitsuId));
-			if (!drawn(kitsuId)) settle(kitsuId, proved);
-			floorMemory.set(kitsuId, proved);
-		}
+		// Every page read is kept, and read against the count
+		// ($lib/history/floor-notes `createFloorNotes`).
+		notePage: notes.notePage,
+		noteCount: notes.noteCount
 	};
 }
