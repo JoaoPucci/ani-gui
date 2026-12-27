@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 
 import type { AiringStatus } from '$lib/api';
+import { datedAired } from '$lib/detail/aired-evidence';
+import { pageByNumber } from '$lib/detail/listed-reach';
+import type { FloorPages } from './airing-answers';
 import { createContinueAiring, type ContinueAiringDeps } from './continue-airing.svelte';
 
 // Home's copy of what the show page knows about an airing show: the
@@ -31,6 +35,7 @@ function book(read: ContinueAiringDeps['read'], extra: Partial<ContinueAiringDep
 		now: () => NOW,
 		memory: new Map(),
 		floorMemory: new Map(),
+		pageMemory: new Map(),
 		schedule: (fn) => void timers.push(fn),
 		...extra
 	});
@@ -398,5 +403,183 @@ describe('a remembered answer past its next airing', () => {
 		airing.want(current('k1'));
 		expect(airing.held(current('k1'))).toBe(false);
 		expect(airing.airing('k1')).toEqual(ahead);
+	});
+});
+
+describe('the count the floor reads its pages against', () => {
+	const SIX_OUT: AiringStatus = { aired: 6, next_episode: 7, next_airing_at: null, upcoming: [] };
+	/** Kitsu's rows `a` to `b`, numbered within their season from
+	 *  `a - on`, those up to `datedTo` dated as out. */
+	const rows = (a: number, b: number, on: number, datedTo = b) =>
+		Array.from({ length: b - a + 1 }, (_, i) => ({
+			number: a + i,
+			relative_number: a + i - on,
+			airdate: a + i <= datedTo ? '2026-10-01' : null
+		}));
+	async function airingShow(extra: Partial<ContinueAiringDeps> = {}) {
+		const made = book(() => Promise.resolve(SIX_OUT), extra);
+		made.airing.want(current('k1'));
+		await vi.waitFor(() => expect(made.changed).toEqual(['k1']));
+		return made;
+	}
+	/** The show with the six out already known, as a later visit draws
+	 *  it, the read again still out. */
+	function knownShow(extra: Partial<ContinueAiringDeps> = {}) {
+		const made = book(() => new Promise<AiringStatus>(() => {}), {
+			memory: new Map([['k1', SIX_OUT]]),
+			...extra
+		});
+		made.airing.want(current('k1'));
+		return made;
+	}
+
+	it('takes back the dates of a page read before any count, once a count reads it numbered on', async () => {
+		// Six of twelve out, and Kitsu's 13 to 24, all dated, are those
+		// twelve. Read with no count, nothing tells the list numbered on.
+		const floorMemory = new Map<string, number>();
+		const { airing, changed } = await airingShow({ floorMemory });
+		airing.notePage('k1', rows(13, 24, 12), 1);
+		expect(airing.airing('k1')?.aired).toBe(24);
+		airing.noteCount('k1', 6);
+		expect(airing.airing('k1')?.aired).toBe(6);
+		expect(changed).toEqual(['k1', 'k1', 'k1']);
+		expect(floorMemory.get('k1') ?? 0).toBe(0);
+	});
+
+	it('reads a page by the count as it stands when the page lands', async () => {
+		const { airing, changed } = await airingShow();
+		airing.noteCount('k1', 13);
+		airing.notePage('k1', rows(13, 25, 12), 1);
+		expect(airing.airing('k1')).toEqual(SIX_OUT);
+		expect(changed).toEqual(['k1']);
+	});
+
+	it('takes the dates of a page once a changed count reads it by number', async () => {
+		// Twenty-four announced, listed 13 to 36: against the six out it is
+		// numbered on, against the 24 a list that leaves out its first
+		// twelve, as the show page reads it then.
+		const { airing } = await airingShow();
+		airing.noteCount('k1', 6);
+		airing.notePage('k1', rows(13, 32, 12, 18), 1);
+		expect(airing.airing('k1')?.aired).toBe(6);
+		airing.noteCount('k1', 24);
+		expect(airing.airing('k1')?.aired).toBe(18);
+	});
+
+	it('keeps the count it knows when handed none', async () => {
+		const { airing } = await airingShow();
+		airing.noteCount('k1', 6);
+		airing.noteCount('k1', null);
+		airing.notePage('k1', rows(13, 24, 12), 1);
+		expect(airing.airing('k1')?.aired).toBe(6);
+	});
+
+	it("moves no floor a drawn card stands on when the count changes, and keeps the count's for the next visit", async () => {
+		const memory = new Map<string, AiringStatus>();
+		const floorMemory = new Map<string, number>();
+		const pageMemory = new Map<string, FloorPages>();
+		const shared = { memory, floorMemory, pageMemory };
+		const { airing, changed } = await airingShow({ ...shared, drawn: () => true });
+		airing.notePage('k1', rows(13, 24, 12), 1);
+		expect(airing.airing('k1')?.aired).toBe(24);
+		airing.noteCount('k1', 6);
+		// Drawn on 24's floor, the card stays where it is for the visit.
+		expect(airing.airing('k1')?.aired).toBe(24);
+		expect(changed).toEqual(['k1', 'k1']);
+		// The next visit reads the pages against the count.
+		const next = book(() => new Promise<AiringStatus>(() => {}), shared);
+		next.airing.want(current('k1'));
+		expect(next.airing.airing('k1')?.aired).toBe(6);
+	});
+
+	it("raises a drawn card's floor by a page that lands, read against the count", async () => {
+		const { airing } = await airingShow({ drawn: () => true });
+		airing.noteCount('k1', 6);
+		airing.notePage('k1', rows(13, 24, 12), 1);
+		expect(airing.airing('k1')?.aired).toBe(6);
+		airing.notePage('k1', rows(1, 8, 0), 1);
+		expect(airing.airing('k1')?.aired).toBe(8);
+	});
+
+	it('reads the pages an earlier visit read against a count this visit learns', async () => {
+		const memory = new Map<string, AiringStatus>();
+		const floorMemory = new Map<string, number>();
+		const pageMemory = new Map<string, FloorPages>();
+		const shared = { memory, floorMemory, pageMemory };
+		const first = await airingShow(shared);
+		first.airing.notePage('k1', rows(13, 24, 12), 1);
+		const next = book(() => new Promise<AiringStatus>(() => {}), shared);
+		next.airing.want(current('k1'));
+		expect(next.airing.airing('k1')?.aired).toBe(24);
+		next.airing.noteCount('k1', 6);
+		expect(next.airing.airing('k1')?.aired).toBe(6);
+		expect(next.changed).toEqual(['k1']);
+	});
+
+	/** A page of a list starting at `from`, numbered within its season
+	 *  from `from - on`, `dated` of its rows dated as out. */
+	const notes = fc.record({
+		page: fc.integer({ min: 1, max: 3 }),
+		from: fc.integer({ min: 1, max: 60 }),
+		length: fc.integer({ min: 1, max: 20 }),
+		on: fc.integer({ min: 0, max: 30 }),
+		dated: fc.integer({ min: 0, max: 20 })
+	});
+	type Note = { page: number; from: number; length: number; on: number; dated: number };
+	type Step = { note: Note } | { count: number | null };
+	const steps: fc.Arbitrary<Step[]> = fc.array(
+		fc.oneof(
+			notes.map((note): Step => ({ note })),
+			fc.option(fc.integer({ min: 1, max: 60 }), { nil: null }).map((count): Step => ({ count }))
+		),
+		{ maxLength: 12 }
+	);
+	const rowsOf = (n: Note) => rows(n.from, n.from + n.length - 1, n.on, n.from + n.dated - 1);
+	/** What the show page's rule gives for the pages read, against the
+	 *  last count known, over the six the schedule says are out. */
+	function expected(made: Step[]): number {
+		let count: number | null = null;
+		const pages: [number, ReturnType<typeof rowsOf>][] = [];
+		for (const step of made) {
+			if ('note' in step) pages.push([step.note.page, rowsOf(step.note)]);
+			else if (step.count !== null) count = step.count;
+		}
+		const floor = datedAired(
+			pages.map(([page, r]) => pageByNumber(page, r, count)),
+			NOW
+		);
+		return Math.max(6, floor);
+	}
+
+	it('stands, with no card drawn, where the last count known reads every page read (property)', () => {
+		fc.assert(
+			fc.property(steps, (made) => {
+				const { airing } = knownShow();
+				for (const step of made)
+					if ('note' in step) airing.notePage('k1', rowsOf(step.note), step.note.page);
+					else airing.noteCount('k1', step.count);
+				expect(airing.airing('k1')?.aired).toBe(expected(made));
+			}),
+			{ numRuns: 200 }
+		);
+	});
+
+	it('never falls under a drawn card, and leaves the next visit what the last count gives (property)', async () => {
+		fc.assert(
+			fc.property(steps, (made) => {
+				const floorMemory = new Map<string, number>();
+				const { airing } = knownShow({ floorMemory, drawn: () => true });
+				let last = airing.airing('k1')?.aired ?? 0;
+				for (const step of made) {
+					if ('note' in step) airing.notePage('k1', rowsOf(step.note), step.note.page);
+					else airing.noteCount('k1', step.count);
+					const now = airing.airing('k1')?.aired ?? 0;
+					expect(now).toBeGreaterThanOrEqual(last);
+					last = now;
+				}
+				expect(Math.max(6, floorMemory.get('k1') ?? 0)).toBe(expected(made));
+			}),
+			{ numRuns: 200 }
+		);
 	});
 });

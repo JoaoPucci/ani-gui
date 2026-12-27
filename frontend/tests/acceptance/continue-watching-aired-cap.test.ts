@@ -56,6 +56,7 @@ import type { ShowOffer } from '../../src/lib/availability/offer';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 import type { StepsAsks } from '../../src/lib/availability/steps';
 import { availabilityAnswer, episodeAnswer } from '../answers';
+import { savePosition } from '../../src/lib/play/watch-position';
 
 class FakeEventSource {
 	static instances: FakeEventSource[] = [];
@@ -207,12 +208,26 @@ async function mountRow(opts: {
 	/** The number the anime database gives the season's first episode:
 	 *  past 1 for a season it numbers on from the one before. */
 	numberedFrom?: number;
+	/** The show's count as the anime database gives it, where it is not
+	 *  `announced`: null for none. */
+	episodeCount?: number | null;
+	/** The anime database's rows on each page, in place of the ones
+	 *  `dated`, `announced` and `numberedFrom` make. */
+	rows?: (page: number) => KitsuEpisode[];
+	/** How long the availability probe takes to answer. */
+	probeMs?: number;
+	/** An episode left part-way, its position kept. */
+	partWay?: number;
+	/** The count the click's own lookup finds, where it is not `probed`. */
+	lookedUp?: number | null;
 }) {
 	let probeAnswered = false;
 	const show: KitsuAnimeRef = {
 		...kitsuRef(KITSU_ID, SHOW, opts.announced ?? ANNOUNCED),
+		...(opts.episodeCount !== undefined ? { episode_count: opts.episodeCount } : {}),
 		status: opts.status ?? 'current'
 	};
+	if (opts.partWay !== undefined) savePosition(KITSU_ID, opts.partWay, 600, 1420);
 	const history = [{ ep_no: String(opts.watched), id: 'listing:frieren-1', title: SHOW }];
 	let historyReads = 0;
 	server.use(
@@ -228,7 +243,8 @@ async function mountRow(opts: {
 				const ms = page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs;
 				if (ms) await new Promise((r) => setTimeout(r, ms));
 				return HttpResponse.json<KitsuEpisode[]>(
-					episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page, opts.numberedFrom)
+					opts.rows?.(page) ??
+						episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page, opts.numberedFrom)
 				);
 			}),
 			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
@@ -244,6 +260,8 @@ async function mountRow(opts: {
 				const body = (await request.json()) as { background?: boolean };
 				if (body.background === false && opts.lookupMs)
 					await new Promise((r) => setTimeout(r, opts.lookupMs));
+				if (body.background !== false && opts.probeMs)
+					await new Promise((r) => setTimeout(r, opts.probeMs));
 				probeAnswered = true;
 				if (opts.held)
 					return HttpResponse.json<ShowOffer | AvailabilityResponse>({
@@ -257,8 +275,10 @@ async function mountRow(opts: {
 						pending: false,
 						revision: `held-${opts.held.to}`
 					});
+				const counted =
+					body.background === false && opts.lookedUp !== undefined ? opts.lookedUp : opts.probed;
 				return HttpResponse.json<ShowOffer | AvailabilityResponse>(
-					availabilityAnswer({ available: true, episode_count: opts.probed })
+					availabilityAnswer({ available: true, episode_count: counted })
 				);
 			})
 		])
@@ -511,5 +531,162 @@ describe('a Continue card for a show still airing, its check holding episodes ba
 		await until(() => offers(6), 'the card to name episode 6');
 		expect(offeredSoFar()).not.toContain(5);
 		expect(card()?.classList.contains('resume-card-held')).toBe(true);
+	});
+});
+
+/** Kitsu's rows `a` to `b` of a list numbered from 1 that leaves out the
+ *  rows before `a` (rows the app drops for want of a title and a date),
+ *  with no number within a season, as Kitsu seldom gives one. */
+function leftOutRows(a: number, b: number): KitsuEpisode[] {
+	return Array.from({ length: b - a + 1 }, (_, i) =>
+		episodeAnswer({
+			id: `ep-${a + i}`,
+			number: a + i,
+			canonical_title: `Kitsu's row ${a + i}`,
+			relative_number: null,
+			airdate: null
+		})
+	);
+}
+
+for (const on of [false, true])
+	describe(`a Continue card whose count changes, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		// Twenty-four announced, thirteen out and counted by the source,
+		// and Kitsu's list from 13: the rows before it left out. Until the
+		// schedule is in, the count the show page draws its list with is the
+		// source's 13, and a list starting on it reads as numbered on from
+		// an earlier season. Once the schedule is in, it is the 24, and the
+		// list reads as one that leaves out its first twelve: the show page
+		// then names tile 13 by Kitsu's row 13.
+		const lateSchedule = {
+			watched: 12,
+			aired: 13,
+			probed: 13,
+			announced: 24,
+			airingMs: 1500,
+			rows: (page: number) => (page === 1 ? leftOutRows(13, 24) : [])
+		};
+
+		it('names its episode as the show page does when the schedule lands while its details are out', async () => {
+			// The card's wait for the schedule runs out at a second; its page
+			// is out when the schedule lands at a second and a half.
+			await mountRow({ ...lateSchedule, episodesMs: 900 });
+			await until(() => offers(13), 'the card to offer episode 13');
+			await until(
+				() => card()?.textContent?.includes("Kitsu's row 13") ?? false,
+				"Kitsu's row 13's title"
+			);
+		});
+
+		it('keeps what it named when the schedule lands after its details', async () => {
+			// Its page in before the schedule, read against the 13, the card
+			// names no title. Drawn, it keeps that once the schedule lands.
+			await mountRow(lateSchedule);
+			await until(() => offers(13), 'the card to offer episode 13');
+			await new Promise((r) => setTimeout(r, 500));
+			expect(card()?.textContent).not.toContain("Kitsu's row");
+			expect(offers(13)).toBe(true);
+		});
+
+		it('leaves a later visit no floor from a page read before the count, which the count reads numbered on', async () => {
+			// Six out by the schedule, eight counted by the source, no count
+			// from the anime database, and its 13 to 24 numbered on from a
+			// season of twelve, the first eight dated: those are the eight.
+			// Left part-way through 6, the card asks at once without the
+			// count, with the switch off, and its page is read before any
+			// count tells the list numbered on.
+			const show = {
+				aired: 6,
+				probed: 8,
+				episodeCount: null,
+				rows: (page: number) => episodeRows(8, 12, page, 13)
+			};
+			await mountRow({ ...show, watched: 6, partWay: 6, probeMs: 1500 });
+			await until(() => offers(6), 'the card to offer episode 6');
+			stopWatching();
+			unmount(app!);
+			app = null;
+			// Back to Home, episode 6 finished: the show page's Continue
+			// replays 6, the last out, and so does the card. A floor from that
+			// page would take the card on to 7.
+			window.localStorage.clear();
+			offered = new Set();
+			await mountRow({ ...show, watched: 6 });
+			await until(() => offers(6), 'the card to offer episode 6 again');
+			expect(offeredSoFar()).not.toContain(7);
+			expect(await playedEpisode()).toBe('6');
+		});
+
+		it('plays the episode it names when its click learns a count that reads its page numbered on', async () => {
+			// No count from the source or the anime database, so nothing
+			// tells Kitsu's 13 to 24 numbered on: its eight dated rows take
+			// the card on to 7, as they take the show page's Continue. The
+			// click's own lookup then counts 8, which reads the list numbered
+			// on. Drawn naming 7, the card keeps its floor for the visit, and
+			// the click plays 7.
+			await mountRow({
+				watched: 6,
+				aired: 6,
+				probed: null,
+				lookedUp: 8,
+				lookupMs: 300,
+				episodeCount: null,
+				rows: (page) => episodeRows(8, 12, page, 13)
+			});
+			await until(() => offers(7), 'the card to offer episode 7');
+			expect(await playedEpisode()).toBe('7');
+			expect(offers(7)).toBe(true);
+		});
+	});
+
+describe('a Continue card asked without the count, whose count comes or changes, with the switch off', () => {
+	beforeEach(() => switchState(false));
+
+	it('keeps the title it named when the first count comes after it', async () => {
+		// No count from the anime database, and its 13 to 25 numbered on
+		// from a season of twelve. Left part-way through 13, the card asks
+		// at once, without the count, and names Kitsu's 13, the season's
+		// first: with no count nothing tells the list numbered on. Drawn,
+		// it keeps that title once the source's 13 comes.
+		await mountRow({
+			watched: 13,
+			partWay: 13,
+			aired: 13,
+			probed: 13,
+			episodeCount: null,
+			probeMs: 1500,
+			rows: (page) => episodeRows(0, 13, page, 13)
+		});
+		await until(() => offers(13), 'the card to offer episode 13');
+		await new Promise((r) => setTimeout(r, 200));
+		expect(card()?.textContent).toContain('The first episode');
+		expect(card()?.textContent).not.toContain('The #13 episode');
+	});
+
+	it('names its episode by the count the source gives while its details are out', async () => {
+		// Twenty-four announced for a season numbered on from one of
+		// twelve, listed 13 to 36. Against the 24, the list leaves out its
+		// first twelve; against the source's 13, which lands while the
+		// card's page is out, it is numbered on, and Kitsu's 13 is the
+		// season's first. The card names the season's thirteenth.
+		await mountRow({
+			watched: 13,
+			partWay: 13,
+			aired: 13,
+			probed: 13,
+			announced: 24,
+			status: 'finished',
+			probeMs: 400,
+			episodesMs: 1200,
+			rows: (page) => episodeRows(0, 24, page, 13)
+		});
+		await until(() => offers(13), 'the card to offer episode 13');
+		await until(
+			() => card()?.textContent?.includes('The #13 episode') ?? false,
+			"the season's thirteenth's title"
+		);
+		expect(card()?.textContent).not.toContain('The first episode');
 	});
 });

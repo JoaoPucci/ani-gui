@@ -1437,38 +1437,47 @@ describe('makeContinueRowReadyHandler — a season the database numbers on from 
 	const from = (a: number, b: number, on = 0) =>
 		Array.from({ length: b - a + 1 }, (_, i) => makeKitsuEpisode(a + i, a + i - on));
 
-	it("names the card's episode by its number within the season, and notes none of the dates", async () => {
+	it("names the card's episode by its number within the season, and hands the floor its page with the count it is read against", async () => {
 		// 13 to 25 for 13 announced: Kitsu's 13 is the season's first, its
-		// 25 the season's thirteenth.
+		// 25 the season's thirteenth. The floor reads the page against the
+		// count ($lib/history/continue-airing.svelte), and takes none of it.
 		const entry = makeEntry('hist-a', '12', 'Show A');
-		const noted: string[] = [];
+		const told: string[] = [];
 		const spy = makeSpy([entry], (_id, page) =>
 			Promise.resolve(page === 1 ? from(13, 25, 12) : [])
 		);
-		const handle = makeContinueRowReadyHandler({ ...spy.deps, notePage: (id) => noted.push(id) });
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			noteCount: (id, cap) => told.push(`${id} count ${cap}`),
+			notePage: (id, _eps, page) => told.push(`${id} page ${page}`)
+		});
 		handle('hist-a', makeMatch('k-a', 13), 13);
 		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
 		await new Promise((r) => setTimeout(r, 0));
 		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(25, 13)]]);
-		expect(noted).toEqual([]);
+		expect(told).toEqual(['k-a count 13', 'k-a page 1']);
 	});
 
-	it('notes no date from a later page of it, read for the floor', async () => {
+	it('hands the floor a later page of it, read for the floor, with its place in the list', async () => {
 		// 24 announced, numbered on from 25; the card stops at the 20 out.
 		const entry = makeEntry('hist-a', '20', 'Show A');
 		const pages: Record<number, KitsuEpisode[]> = { 1: from(25, 44, 24), 2: from(45, 48, 24) };
-		const noted: [string, KitsuEpisode[]][] = [];
+		const noted: [string, number][] = [];
+		const counts: (number | null)[] = [];
 		const spy = makeSpy([entry], (_id, page) => Promise.resolve(pages[page] ?? []));
 		const handle = makeContinueRowReadyHandler({
 			...spy.deps,
 			airingFor: () => TWENTY_OUT,
-			notePage: (id, eps) => noted.push([id, eps])
+			noteCount: (_id, cap) => counts.push(cap),
+			notePage: (id, _eps, page) => noted.push([id, page])
 		});
 		handle('hist-a', makeMatch('k-a', 24), null);
-		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
-		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes.mock.calls.map((c) => c[1])).toContain(2));
-		await new Promise((r) => setTimeout(r, 20));
-		expect(noted).toEqual([]);
+		await vi.waitFor(() => expect(noted).toHaveLength(2));
+		expect(noted.sort()).toEqual([
+			['k-a', 1],
+			['k-a', 2]
+		]);
+		expect(counts).toEqual([24]);
 	});
 
 	it('reads its rows against the count the show page draws with, as the show page does', async () => {
@@ -1850,5 +1859,108 @@ describe('makeContinueRowReadyHandler — a row that cannot be asked again at a 
 			logged.mockRestore();
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe('makeContinueRowReadyHandler — a count that comes or changes', () => {
+	/** Kitsu's rows `a` to `b`, numbered within their season from
+	 *  `a - on`. */
+	const from = (a: number, b: number, on = 0) =>
+		Array.from({ length: b - a + 1 }, (_, i) => makeKitsuEpisode(a + i, a + i - on));
+	/** A read held until the case lets it land. */
+	function heldRead() {
+		let land!: (eps: KitsuEpisode[]) => void;
+		const read = new Promise<KitsuEpisode[]>((r) => (land = r));
+		return { read, land };
+	}
+	// Left part-way through 13: the card offers 13 whatever the count.
+	const partWay = (_id: string, ep: number) => ep === 13;
+
+	it('names its episode by the count as it stands when its details land', async () => {
+		// Twenty-four announced, listed 13 to 36, numbered on from a season
+		// of twelve. Against the 24 it reads as a list that leaves out its
+		// first twelve; the source's 13, landing while the card's page is
+		// out, reads it numbered on: Kitsu's 13 is the season's first.
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const page = heldRead();
+		const spy = makeSpy([entry], () => page.read, partWay);
+		const handle = makeContinueRowReadyHandler(spy.deps);
+		const match = makeMatch('k-a', 24);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1));
+		handle('hist-a', match, 13);
+		await flush();
+		page.land(from(13, 32, 12));
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		await flush();
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(25, 13)]]);
+		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+	});
+
+	it('names its episode by the first count that comes while its details are out, in one read', async () => {
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const page = heldRead();
+		const spy = makeSpy([entry], () => page.read, partWay);
+		const handle = makeContinueRowReadyHandler(spy.deps);
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1));
+		handle('hist-a', match, 13);
+		await flush();
+		page.land(from(13, 25, 12));
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		await flush();
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(25, 13)]]);
+		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the episode it named when a first count comes after its details', async () => {
+		// Read with no count, nothing told the list numbered on, and the
+		// card named Kitsu's 13. It is drawn: a count that comes later does
+		// not change what it names.
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve(from(13, 25, 12)), partWay);
+		const handle = makeContinueRowReadyHandler(spy.deps);
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		handle('hist-a', match, 13);
+		handle.retarget('hist-a', match, 13);
+		await new Promise((r) => setTimeout(r, 20));
+		// A fire reads its page again ('a settled target is re-fetched
+		// when the row fires again'); what it names stays Kitsu's 13.
+		expect(spy.calls.setEpisode.length).toBeGreaterThan(0);
+		for (const [, ep] of spy.calls.setEpisode) expect(ep).toEqual(makeKitsuEpisode(13, 1));
+	});
+
+	it('keeps the episode it named when the count changes after its details', async () => {
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve(from(13, 32, 12)), partWay);
+		const handle = makeContinueRowReadyHandler(spy.deps);
+		const match = makeMatch('k-a', 24);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		handle('hist-a', match, 13);
+		handle.retarget('hist-a', match, 13);
+		await new Promise((r) => setTimeout(r, 20));
+		// A fire reads its page again ('a settled target is re-fetched
+		// when the row fires again'); what it names stays Kitsu's 13.
+		expect(spy.calls.setEpisode.length).toBeGreaterThan(0);
+		for (const [, ep] of spy.calls.setEpisode) expect(ep).toEqual(makeKitsuEpisode(13, 1));
+	});
+
+	it("hands the floor each count the card is read against, the retarget's too", async () => {
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const counts: (number | null)[] = [];
+		const spy = makeSpy([entry], () => Promise.resolve(from(13, 32, 12)), partWay);
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			noteCount: (_id, cap) => counts.push(cap)
+		});
+		const match = makeMatch('k-a', 24);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		handle.retarget('hist-a', match, 13);
+		await vi.waitFor(() => expect(counts).toEqual([24, 13]));
 	});
 });
