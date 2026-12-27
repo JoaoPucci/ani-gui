@@ -1,6 +1,6 @@
 //! The rows a captioned ask tries ([`super`]): read, kept or asked
 //! for, tried in order for the language, and kept a week when every one
-//! answered without it. Split from the ask so each file stays inside
+//! tried answered, some with a file without it and the rest gone. Split from the ask so each file stays inside
 //! the complexity ratchet's per-file bar.
 
 use tokio::time::Instant;
