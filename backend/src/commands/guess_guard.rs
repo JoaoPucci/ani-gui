@@ -5,8 +5,9 @@
 //! guess on the card's row once it lands on the row's own listing. The
 //! user can link the row to another show while that session is still
 //! playing, from the player itself. The history guard keeps the link
-//! from plays begun before it — a resolve stands back, a watch records
-//! only its episode and moment; a later episode of the same session is
+//! from plays begun before it — a resolve stands back, a watch of a
+//! provider's row records only its episode and moment, as one tried
+//! again since does; a later episode of the same session is
 //! begun after it, and would record the old guess over the link. So
 //! whatever a guessed session's play would record — the watch's id, or
 //! the resolve's guess — it records only where neither the row, nor,
