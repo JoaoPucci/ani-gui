@@ -53,6 +53,9 @@ export interface RowAskDeps {
 	/** The count the card's pages are read against, handed as the card
 	 *  asks where it goes ($lib/history/row-ready `noteCount`). */
 	noteCount?: (kitsuId: string, listCap: number | null) => void;
+	/** The count the row `entryId` asks with, handed as it asks, before
+	 *  the backend answers ($lib/history/row-episode `hear`). */
+	heardCount?: (entryId: string, listCap: number | null) => void;
 	/** Whether the row `entryId` is still in the history the page reads,
 	 *  which its map of rows does not say for a row removed or cleared.
 	 *  A row folded into another card of its show is still in it.
@@ -129,6 +132,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		const airing = deps.airingFor?.(match.id) ?? null;
 		const listCap = raise(displayCap(playableCount, match.episode_count ?? null, airing));
 		noteCount(entryId, match.id, listCap);
+		deps.heardCount?.(entryId, listCap);
 		const cap = resumeCap(
 			playableCount,
 			match.episode_count ?? null,

@@ -60,6 +60,10 @@ export interface EpisodeReads {
 	/** The card's read for `t`'s target, while it is out, names the
 	 *  episode by `t`'s count when it lands, unless `t` has none. */
 	follow: (entryId: string, t: RowTarget) => void;
+	/** The card asks with `listCap` now: its read still out names the
+	 *  episode by it when it lands, unless it is none. Handed as the card
+	 *  asks, before the backend answers where it goes. */
+	hear: (entryId: string, listCap: number | null) => void;
 	/** The row is matched to `matchId` now (null: nothing). Matched to
 	 *  another show than its card's episode was read for, what was read,
 	 *  or is still out, is the former show's: none of it is taken, and the
@@ -95,12 +99,17 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	// The last count each card was handed: a fire that hands none leaves
 	// it standing, as the floor does.
 	const known = new Map<string, number>();
-	const follow = (entryId: string, t: RowTarget): void => {
-		if (t.listCap !== null) known.set(entryId, t.listCap);
-		const out = inFlight.get(entryId);
+	const hear = (entryId: string, listCap: number | null): void => {
 		// A count once known stands against a fire that hands none, as it
 		// does for the floor.
-		if (out?.target === t.target && !out.named && t.listCap !== null) out.listCap = t.listCap;
+		if (listCap === null) return;
+		known.set(entryId, listCap);
+		const out = inFlight.get(entryId);
+		if (out && !out.named) out.listCap = listCap;
+	};
+	const follow = (entryId: string, t: RowTarget): void => {
+		if (inFlight.get(entryId)?.target === t.target) hear(entryId, t.listCap);
+		else if (t.listCap !== null) known.set(entryId, t.listCap);
 	};
 	// The target each row's card shows, once its read settled: a refill
 	// applies only to the card still showing its target.
@@ -171,6 +180,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		place,
 		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId),
 		follow,
+		hear,
 		leave: (entryId, matchId) => {
 			if (!showOf.has(entryId) || showOf.get(entryId) === matchId) return;
 			showOf.delete(entryId);

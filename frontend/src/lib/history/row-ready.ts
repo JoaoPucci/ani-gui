@@ -163,7 +163,11 @@ export interface ContinueRowReadyHandler {
 export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): ContinueRowReadyHandler {
 	// Where the card goes, as the backend answers for the row at the
 	// card's cap, and the pages it reads for it ($lib/history/row-asks).
-	const targetOf = createRowAsks(deps);
+	// A count reaches the card's read still out as the card asks with it.
+	const targetOf = createRowAsks({
+		...deps,
+		heardCount: (entryId, listCap) => reads.hear(entryId, listCap)
+	});
 	// Rows handed a match: a retarget leaves any other alone.
 	const placed = new Set<string>();
 	// The card's episode, read for the latest target ($lib/history/row-episode).
