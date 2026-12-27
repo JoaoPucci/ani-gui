@@ -10,14 +10,15 @@
 import { altTitlesFromKitsu, checkAvailability, yearFromKitsuRef } from '$lib/api';
 import type { KitsuAnimeRef } from '$lib/api';
 import { anyAudio, keptAudios, listVerdicts, nextAudio, type KnownAudios } from './any-audio';
-import { keepCard } from './filter';
+import { keepCard, unavailableMayHide } from './filter';
 import { probeScope } from './probe-scope';
-import { availabilityVerdict } from './verdict';
+import { availabilityVerdict, refusedByName } from './verdict';
 
 /** Inline probe pool: drains `uncached` with capped concurrency,
  *  asking each show's audios in turn ($lib/availability/any-audio
  *  `nextAudio`: the subtitles, then the dub only once the subtitles
- *  are known to be missing), writing what each audio answered into
+ *  are known to be missing, of a finished show, the one show a dub
+ *  answer can change the card of), writing what each audio answered into
  *  `known` and the show's list verdict into `cached` once it has one.
  *  `onVerdict` fires after every show settles, success or failure.
  *  `asCard` asks each as a card's check rather than one a viewer waits
@@ -55,10 +56,11 @@ async function probeShow(
 	signal: AbortSignal,
 	asCard: boolean
 ): Promise<void> {
+	const dubMatters = unavailableMayHide(item.status);
 	for (
-		let mode = nextAudio(known.sub[item.id], known.dub[item.id]);
+		let mode = nextAudio(known.sub[item.id], known.dub[item.id], dubMatters);
 		mode !== null && !signal.aborted;
-		mode = nextAudio(known.sub[item.id], known.dub[item.id])
+		mode = nextAudio(known.sub[item.id], known.dub[item.id], dubMatters)
 	) {
 		try {
 			const r = await checkAvailability(
@@ -87,10 +89,13 @@ async function probeShow(
 			// probe, it leaves the card, remembers nothing and asks
 			// no other audio; a refusal by name is the verdict that
 			// the catalogue does not carry the show in that audio,
-			// recorded as `false`.
+			// recorded as `false`. The catalogue is searched by name
+			// whatever the audio, so a refusal answers the other audio
+			// too, and it is not asked.
 			const verdict = availabilityVerdict(r);
 			if (verdict === null) return;
 			known[mode][item.id] = verdict;
+			if (refusedByName(r)) known.sub[item.id] = known.dub[item.id] = false;
 		} catch {
 			// Probe failed — leave unset so we render the card
 			// (lazy click path will surface the real error).

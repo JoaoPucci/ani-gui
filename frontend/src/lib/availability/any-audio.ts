@@ -35,15 +35,18 @@ export function anyAudio(sub: boolean | undefined, dub: boolean | undefined): bo
 /** The audio to ask about next for a show, or null when nothing more
  *  is asked: subtitles while they are not known, the dub once the
  *  subtitles are known to be missing, and nothing once the show has a
- *  verdict. */
+ *  verdict. The dub is asked only when `dubMatters`, its answer able
+ *  to change how the show is drawn: a list leaves out, or dims, only
+ *  a finished show ($lib/availability/filter `unavailableMayHide`), so
+ *  for any other a dub "yes" or "no" draws it the same. */
 export function nextAudio(
 	sub: boolean | undefined,
 	dub: boolean | undefined,
-	_dubMatters = true
+	dubMatters = true
 ): 'sub' | 'dub' | null {
-	void _dubMatters;
 	if (anyAudio(sub, dub) !== undefined) return null;
-	return sub === undefined ? 'sub' : 'dub';
+	if (sub === undefined) return 'sub';
+	return dubMatters ? 'dub' : null;
 }
 
 /** Each show's list verdict ({@link anyAudio}), for the shows that

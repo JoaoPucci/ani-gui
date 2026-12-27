@@ -64,13 +64,13 @@ export async function filterAvailable<T extends KitsuAnimeRef>(
 
 /** Fire-and-forget warm for each of `items` with no verdict, in the
  *  audio it is asked next ({@link nextAudio}): the subtitles, or the
- *  dub of a show known to have no subtitles. Skipping items whose
+ *  dub of a finished show known to have no subtitles. Skipping items whose
  *  verdict is already known keeps the queue short, and so does
  *  skipping the ones this session has already handed in, until a
  *  retry is due (see warm-ledger.ts). */
 function warmUnknown(items: KitsuAnimeRef[], known: KnownAudios): void {
 	const asked = items.flatMap((item) => {
-		const mode = nextAudio(known.sub[item.id], known.dub[item.id]);
+		const mode = nextAudio(known.sub[item.id], known.dub[item.id], unavailableMayHide(item.status));
 		return mode ? [{ item, mode, key: `${mode}:${item.id}` }] : [];
 	});
 	const now = Date.now();
