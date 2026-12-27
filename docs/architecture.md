@@ -524,9 +524,11 @@ build also declares the probe the end-to-end suite drives.
 flag through its declaration (`Resolved::enabled`), never through a name
 typed out again, so a misspelt or undeclared flag reads off. The
 renderer reads one through `flagOn(name)` (`frontend/src/lib/flags.ts`),
-which is on only when the window was opened with exactly `true` for it:
-a window opened without flags, a backend that never answered and a flag
-the set does not hold all read off. Whether a feature is safe to turn
+which is on only when the window was opened with exactly `true` for it,
+so a flag the set does not hold reads off. The app's window is opened
+only with the backend's answer (step 3 below), so the renderer reads
+each flag as the backend decided it; a window with no flags at all, as
+in a browser-only dev run, reads every flag off. Whether a feature is safe to turn
 on from a signed file is not something a type can see, so each
 declaration states its case in `safe_because`, and a test refuses a
 declaration that leaves it empty.
@@ -592,18 +594,23 @@ three-second limit below.
 3. Once the backend has announced itself, the main process asks
    `GET /api/flags`, which answers when the flags are decided. It opens
    the app's window with them, so the preload puts them on
-   `window.aniGui.flags` before the first page renders. The main process
-   waits at most four seconds for that answer, and opens the window
-   without flags if none comes. Whichever way it comes to open the
-   window without flags (no answer within the four seconds, an error
+   `window.aniGui.flags` before the first page renders. The window
+   opens only with that answer: the backend's decision cannot be taken
+   back, and a window opened on the defaults while the backend decided a
+   flag on would run the whole session the other way from it (with the
+   video sources on, the show page selecting Uncensored while Standard
+   played). Each ask waits at most four seconds, and an ask that comes
+   back without flags (no answer within the four seconds, an error
    status, an answer that is not a flags answer, a request that fails or
-   an answer it cannot read, the last two with their error), it logs
-   why, once, before the window opens; a log that cannot be written
-   loses that line and nothing else. The renderer then runs on every
-   flag's default while the backend may have decided otherwise, for the
-   whole session. The preload marks that case with
-   `window.aniGui.flagsOrigin` set to null, so a renderer consumer that
-   must agree with the backend can ask `GET /api/flags` itself.
+   an answer it cannot read, the last two with their error) is made
+   again half a second later, until one answers
+   (`electron/lib/launch-flags.cjs`). Each of those reasons is logged
+   once however often it recurs, and an answer that ends a run of
+   failures is logged with the ask it came on; a log that cannot be
+   written loses that line and nothing else. While no ask answers, the
+   splash stays on its flags step and goes stuck as any late start does
+   (below); a quit, from the splash or from outside, stops the asks and
+   opens no window.
 4. The splash is on screen first and alone. The app's window, like the
    splash, is made on the app's own dark background (`--ink-000`), so
    nothing white shows before a stylesheet loads. It loads and paints
