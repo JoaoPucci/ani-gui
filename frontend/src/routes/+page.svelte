@@ -1126,9 +1126,12 @@
 						// for the listing that can put its numbering right.
 						if (m) void readRowAgain(id);
 					},
+					// A row linked meanwhile waits on its linked show's check:
+					// what lands for the former show leaves that wait as it is.
 					onRowChecked: (id, m) => {
+						if (!fromLoad(id)) return;
 						siteWait.landed(id);
-						if (fromLoad(id)) rowChecked(id, m);
+						rowChecked(id, m);
 					},
 					// With the switch off, the counts the backend kept are read
 					// beside the probes: a row whose count is kept is checked
@@ -1141,9 +1144,10 @@
 					// number, and a failed request says the site is down
 					// ($lib/history/site-wait.svelte).
 					onRowUnanswered: (id, failed) => {
-						siteWait.landed(id);
 						if (failed) siteWait.failed();
-						if (fromLoad(id)) checkedRows.giveUp(id);
+						if (!fromLoad(id)) return;
+						siteWait.landed(id);
+						checkedRows.giveUp(id);
 					},
 					onRowQueued: (id) => {
 						if (fromLoad(id)) siteWait.queued(id);
@@ -1168,7 +1172,7 @@
 					},
 					// A row whose probe threw: its card waits for it no longer.
 					onRowFailed: (id) => {
-						siteWait.landed(id);
+						if (fromLoad(id)) siteWait.landed(id);
 						checkedRows.giveUp(id);
 					}
 				}).then(async (state) => {
