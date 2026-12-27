@@ -115,6 +115,26 @@ describe('a watch of the show tried again while a handoff of it opens', () => {
 		expect(await older).toBeInstanceOf(UnsavedWatchError);
 	});
 
+	it('is held while the handoff opens, and stops once the watch it handed back starts', async () => {
+		const send = vi.fn().mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+		const older = saveWatch('53', words, send).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		const handoff = opening();
+		const handedBack = vi.fn<(token: string) => Promise<void>>(async () => {});
+		const record = vi.fn((token: string) =>
+			saveWatch('53', words, () => handedBack(token)).catch(() => {})
+		);
+		const handing = handOff(handoff.open, { ...named, key: '53' }, record);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(send).toHaveBeenCalledTimes(1);
+		handoff.settle().open({ unsaved_watch: 'p-9' });
+		await handing;
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(handedBack).toHaveBeenCalledWith('p-9');
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(await older).toBeInstanceOf(UnsavedWatchError);
+	});
+
 	it('is held while the handoff opens, and goes on once it failed', async () => {
 		const send = vi.fn().mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
 		const older = saveWatch('52', words, send);
