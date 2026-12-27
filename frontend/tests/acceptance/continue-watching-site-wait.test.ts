@@ -16,7 +16,7 @@
 //   click works the episode out then.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type HttpHandler } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
@@ -55,12 +55,26 @@ import type {
 	AvailabilityBatchResponse,
 	AvailabilityResponse,
 	HistoryEntry,
-	KitsuAnimeRef
+	HistoryNumber,
+	KitsuAnimeRef,
+	KitsuEpisode
 } from '../../src/lib/api';
 import { availabilityAnswer, errorAnswer } from '../answers';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 
 const POSTER = 'https://media.kitsu.app/anime/1/poster/medium.jpg';
+/** Kitsu's episode list, each titled by its number. */
+const TITLED: KitsuEpisode[] = Array.from({ length: 12 }, (_, i) => ({
+	id: `e${i + 1}`,
+	canonical_title: `Title ${i + 1}`,
+	season_number: 1,
+	number: i + 1,
+	relative_number: i + 1,
+	length: 24,
+	synopsis: null,
+	airdate: null,
+	thumbnail: null
+}));
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
@@ -163,6 +177,8 @@ interface Scenario {
 	/** The answer to a click's lookup, by Kitsu id. */
 	lookup?: (kitsuId: string) => Promise<Response | null>;
 	airing?: Record<string, AiringStatus>;
+	/** Handlers asked before the scenario's own. */
+	extra?: HttpHandler[];
 }
 
 /** Home with the scenario's rows; returns the checks sent, the
@@ -173,6 +189,7 @@ function mountHome(s: Scenario) {
 	const played: string[] = [];
 	server.use(
 		...homeHandlers({ history: s.rows, mode: 'sub' }, [
+			...(s.extra ?? []),
 			http.post(`${API_BASE}/api/kitsu/search`, async ({ request }) => {
 				const body = (await request.json()) as { query?: string };
 				const hit = Object.values(s.shows).find((sh) => body.query?.includes(sh.canonical_title));
@@ -336,6 +353,63 @@ describe('Continue cards on a slow or down video site, with the switch off', () 
 			}
 		});
 		await until(() => names('row-3', 10), 'the card naming episode 10');
+	});
+
+	it("a card whose count was kept while its row's read was out names its episode with the episode's details", async () => {
+		switchState(false, 'site-wait-kept-during-read');
+		stall.ms = 60_000;
+		// Left part-way through 10: the card asks without the count, and
+		// the kept count lands while its row's read, and its first ask,
+		// are out.
+		savePosition('103', 10, 600, 1420);
+		let releaseRead!: () => void;
+		const read = new Promise<void>((r) => (releaseRead = r));
+		let reads = 0;
+		let batched = false;
+		mountHome({
+			rows: [{ id: 'row-3', ep_no: '10', title: 'Airing Show' }],
+			shows: { a: show('103', 'Airing Show', 12) },
+			kept: { '103': 12 },
+			check: never,
+			extra: [
+				http.get(`${API_BASE}/api/history/:id/number`, async () => {
+					reads += 1;
+					await read;
+					return HttpResponse.json<HistoryNumber | null>({ ep_no: '10' });
+				}),
+				http.post(`${API_BASE}/api/availability/batch`, async () => {
+					batched = true;
+					return HttpResponse.json<AvailabilityBatchResponse>({
+						cached: { '103': true },
+						playable_episode_counts: { '103': 12 }
+					});
+				}),
+				http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+					HttpResponse.json<KitsuEpisode[]>(TITLED)
+				),
+				// The card's first ask, made as it was matched, is still out
+				// when the kept count lands.
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					await read;
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				})
+			]
+		});
+		await until(() => reads > 0 && batched, "the row's read out and the kept count read");
+		// What was kept lands, and the page hears of it, while the read
+		// is still out.
+		await sleep(100);
+		releaseRead();
+		// Episode 10, drawn with its details: its title in place of the
+		// bare "Episode 10" line.
+		await until(
+			() =>
+				tag('row-3')?.textContent?.includes('10') === true &&
+				text('row-3').includes('Title 10') &&
+				button('row-3')?.getAttribute('aria-busy') === 'false',
+			"the card naming episode 10 with the episode's title"
+		);
 	});
 
 	it('a card watched to the aired count waits for its check, never naming an episode first, since what has aired can still move', async () => {
