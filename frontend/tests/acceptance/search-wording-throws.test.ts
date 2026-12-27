@@ -12,12 +12,15 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery } from './page-state.svelte';
+import { navigating, page, setQuery } from './page-state.svelte';
 import { appConfig } from './home-handlers';
 
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 const broken = vi.hoisted(() => ({ wording: null as Error | null }));

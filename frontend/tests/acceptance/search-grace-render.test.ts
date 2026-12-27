@@ -22,6 +22,9 @@ const pageState = { url: new URL(`${API_BASE}/search?q=cowboy`) };
 vi.mock('$app/state', () => ({
 	get page() {
 		return pageState;
+	},
+	get navigating() {
+		return { type: null };
 	}
 }));
 

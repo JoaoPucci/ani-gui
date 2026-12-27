@@ -15,12 +15,15 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery, setUrl } from './page-state.svelte';
+import { navigating, page, setQuery, setUrl } from './page-state.svelte';
 import { afterRead, watchPageFetches } from './page-fetches';
 
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 vi.mock('$app/navigation', () => ({

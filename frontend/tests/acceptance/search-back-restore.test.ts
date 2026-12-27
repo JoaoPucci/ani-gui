@@ -18,15 +18,18 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery, setUrl } from './page-state.svelte';
+import { navigating, page, setNavigating, setQuery, setUrl } from './page-state.svelte';
 import { afterRead, watchPageFetches } from './page-fetches';
 
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 vi.mock('$app/navigation', () => ({
@@ -139,6 +142,7 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	mode = 'sub';
 	asked.length = 0;
+	setNavigating(null);
 	server.use(...handlers());
 	fetches = watchPageFetches();
 	savedObserver = globalThis.IntersectionObserver;
@@ -251,6 +255,20 @@ function comeBack(kept: unknown, type: 'popstate' | 'enter' = 'popstate') {
 }
 
 /**
+ * Come back to the entry in SvelteKit's own order: the back press is
+ * under way as the page mounts, the page's effects run, and only then
+ * is the snapshot restored and the navigation reported, ending it.
+ */
+function comeBackAsSvelteKitDoes(kept: unknown) {
+	setNavigating('popstate');
+	mountSearch();
+	flushSync();
+	(app as unknown as SnapshotCarrier).snapshot.restore(kept);
+	navigated('popstate');
+	setNavigating(null);
+}
+
+/**
  * The reader searches "frieren", orders by year, keeps TV series, loads
  * a second page and scrolls so the eleventh TV series — show 21, the
  * first of page two — has its top 100px above the top of the screen.
@@ -288,6 +306,22 @@ describe('back to the search page', () => {
 		expect(cards()).toEqual(before);
 		expect(asked, 'no page was asked for again').toEqual(askedBefore);
 		expect(window.scrollY).toBe(10 * ROW + 100);
+	});
+
+	it('asks nothing while the page opens under a back press, before the results are back', async () => {
+		const before = await browse();
+		const askedBefore = [...asked];
+		const kept = leave();
+		const sentBefore = fetches.sent.length;
+
+		comeBackAsSvelteKitDoes(kept);
+		await until(() => cards().length === before.length, 'the results');
+		await settle();
+
+		expect(cards()).toEqual(before);
+		expect(asked, 'no page was asked for again').toEqual(askedBefore);
+		const searches = fetches.sent.slice(sentBefore).filter((f) => f.path.includes('/kitsu/search'));
+		expect(searches, 'not even one cancelled at once').toEqual([]);
 	});
 
 	it('goes on loading from the page after the ones it brought back', async () => {

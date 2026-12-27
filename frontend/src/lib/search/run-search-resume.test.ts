@@ -316,6 +316,7 @@ describe('resume against other runs', () => {
 		await resumed;
 		await drain();
 		const reads = vi.mocked(h.deps.searchPage).mock.calls;
+		expect(reads).toHaveLength(1);
 		expect(reads.every((c) => ((c as unknown[])[3] as AbortSignal).aborted)).toBe(true);
 		expect(h.last()).toHaveLength(saved.results!.hits.length);
 	});

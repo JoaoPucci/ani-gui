@@ -15,7 +15,7 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery } from './page-state.svelte';
+import { navigating, page, setQuery } from './page-state.svelte';
 import { appConfig } from './home-handlers';
 import { sixConnections, type Connections } from './connections';
 import { hangingReads, heldPaths, type HangingReads } from './hanging-reads';
@@ -23,6 +23,9 @@ import { hangingReads, heldPaths, type HangingReads } from './hanging-reads';
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 vi.mock('$app/navigation', () => ({
