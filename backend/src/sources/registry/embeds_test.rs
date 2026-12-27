@@ -158,8 +158,21 @@ fn the_page_by_number_of_a_site_named_for_the_episode_is_passed_over() {
         (99, 1),
         &[SourceId::Megaplay]
     ));
-    let backup = zokoanime("stream/mal/99/1/sub?s=backup");
+    let page = zokoanime("stream/mal/99/1/sub");
     assert!(passed_over(
+        &page,
+        Audio::Sub,
+        (99, 1),
+        &[SourceId::Megaplay, SourceId::Zokoanime]
+    ));
+}
+
+#[test]
+fn a_backup_server_of_a_page_by_number_is_tried() {
+    // Another server of the site, which may carry other subtitles: the
+    // site asked by number asked the page itself.
+    let backup = zokoanime("stream/mal/99/1/sub?s=backup");
+    assert!(!passed_over(
         &backup,
         Audio::Sub,
         (99, 1),

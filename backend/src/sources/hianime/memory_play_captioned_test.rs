@@ -241,3 +241,71 @@ async fn with_the_video_sources_switched_off_hianime_cannot_say() {
     );
     assert!(stood.sites.asked().is_empty());
 }
+
+#[tokio::test]
+async fn rows_that_held_none_with_the_language_are_not_tried_again() {
+    let stood = stood(Addresses::default().says(&english(), Says::PlaysIn(&["en"])));
+    listed_with(&stood.state, vec![server(&english())]).await;
+    let hianime = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    for _ in 0..2 {
+        let answer = hianime
+            .captioned(&OPEN, &show(), &wanting(), &|_| false)
+            .await;
+        assert_eq!(answer, Captioned::NoneHas);
+    }
+    assert_eq!(stood.sites.asked(), [english()]);
+}
+
+#[tokio::test]
+async fn a_rows_ask_spent_without_rows_leaves_none_with_the_language() {
+    // The site was asked for the rows and read none: hianime's one ask
+    // is spent, and the play does not ask it again the ordinary way.
+    let table = TableProvider::new().mode(101, "sub", Table::Ok(true));
+    let stood = stood_with(Addresses::default(), None, table);
+    listed_with(&stood.state, Vec::new()).await;
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::NoneHas
+    );
+    assert_eq!(
+        stood.hianime.asked().len(),
+        1,
+        "{:?}",
+        stood.hianime.asked()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_ask_ends_within_its_budget_the_rows_ask_included() {
+    // The rows take eight seconds to read and the page five more to
+    // play: the ask has ten in all, counted from its start, so the walk
+    // never has to cut it.
+    let table = TableProvider::new()
+        .mode(101, "sub", Table::Ok(true))
+        .rows(101, vec![server(&portuguese())])
+        .delaying(std::time::Duration::from_secs(8));
+    let stood = stood_with(
+        Addresses::default().says(
+            &portuguese(),
+            Says::PlaysAfter(std::time::Duration::from_secs(5)),
+        ),
+        None,
+        table,
+    );
+    listed_with(&stood.state, Vec::new()).await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(10),
+        },
+        ..wanting()
+    };
+    let begun = tokio::time::Instant::now();
+    let hianime = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let _ = hianime.captioned(&OPEN, &show(), &ask, &|_| false).await;
+    assert!(
+        begun.elapsed() <= std::time::Duration::from_secs(10),
+        "{:?}",
+        begun.elapsed()
+    );
+}

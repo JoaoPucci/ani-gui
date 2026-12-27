@@ -137,8 +137,8 @@ proptest! {
 
 proptest! {
     /// A page by number is passed over exactly when its site is named
-    /// and it is the episode asked, in the audio asked; a page in any
-    /// other form never is.
+    /// and it is the episode asked, in the audio asked, with no server
+    /// of its own named; a page in any other form never is.
     #[test]
     fn a_page_is_passed_over_only_as_the_named_sites_page_for_the_episode(
         (source, entry, episode, backup) in numbered(),
@@ -150,7 +150,8 @@ proptest! {
         // The episode asked: the page's own, or another drawn.
         let at = elsewhere.unwrap_or((entry, episode));
         let page = page(source, entry, episode, audio, backup);
-        let expected = named.contains(&source) && (entry, episode) == at;
+        // A backup server of the page is another server, and is tried.
+        let expected = named.contains(&source) && (entry, episode) == at && !backup;
         prop_assert_eq!(passed_over(&page, audio, at, &named), expected);
         let other_audio = match audio {
             Audio::Sub => Audio::Dub,

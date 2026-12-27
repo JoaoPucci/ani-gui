@@ -575,3 +575,51 @@ async fn a_dub_play_with_a_language_turned_on_asks_the_listed_source_for_it() {
         ORDER[2]
     );
 }
+
+#[tokio::test]
+async fn a_page_of_a_site_the_plan_skipped_as_the_wrong_file_is_passed_over() {
+    // The second site's file of the episode is noted as the wrong one,
+    // so the plan never asks it: its copy offers nothing new either.
+    let (pool, log) = (pool(), log());
+    notes::note_bad(&pool, &spot_of(ORDER[1]), crate::sources::facts::now());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+    assert_eq!(told(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn a_file_chosen_among_the_listed_rows_writes_nothing_of_the_listed_sources_own_file() {
+    // The listed source kept its own file of 1 as holding 2 too. A file
+    // chosen among its rows for the language is not that file: playing
+    // near Kitsu's length, it plays alone, and what was kept of the
+    // source's own file stays.
+    let (pool, log) = (pool(), log());
+    let scope = crate::sources::facts::ShowScope::new(ORDER[2], "7", crate::sources::Audio::Sub);
+    crate::sources::joins::record(
+        &pool,
+        &scope,
+        crate::sources::joins::Join {
+            first: 1,
+            last: 2,
+            secs: 2_868,
+            split: 1_440,
+        },
+    );
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[2]);
+    assert!(played.alone);
+    assert_eq!(crate::sources::joins::kept(&pool, &scope).len(), 1);
+    let noted = notes::read(&pool, &spot_of(ORDER[2]));
+    assert_eq!(noted.length(), None);
+    assert_eq!(noted.subtitles(crate::sources::facts::now()), None);
+}
