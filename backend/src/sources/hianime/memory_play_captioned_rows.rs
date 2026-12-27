@@ -118,3 +118,7 @@ fn none_key(kitsu_id: &str, (key, label): (&str, &str), ask: &EpisodeAsk) -> Str
         ask.captions.locale,
     )
 }
+
+#[cfg(test)]
+#[path = "memory_play_captioned_rows_prop_test.rs"]
+mod prop_tests;
