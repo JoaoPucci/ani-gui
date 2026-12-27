@@ -109,11 +109,16 @@ pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64, now_ms: i64
 }
 
 /// Whether a link the user saved at `saved_ms` on the wall clock was
-/// saved after a watch asked for at `asked_ms`, read at `now_ms`.
-// Red stub: the moments compared as they were.
+/// saved after a watch asked for at `asked_ms`, read at `now_ms`. A
+/// link moment later than now proves nothing, as a row's does
+/// ([`watched_after`]): a clock that ran ahead dated it, and put right
+/// since, it would read as later than every watch asked for from then
+/// on. Such a link is still newer than a watch whose request began
+/// before it, which the guard's own moments tell
+/// ([`Held::linked_since`]).
 #[must_use]
-pub fn linked_after(saved_ms: i64, asked_ms: i64, _now_ms: i64) -> bool {
-    saved_ms > asked_ms
+pub fn linked_after(saved_ms: i64, asked_ms: i64, now_ms: i64) -> bool {
+    saved_ms > asked_ms && saved_ms <= now_ms
 }
 
 impl Held<'_> {
