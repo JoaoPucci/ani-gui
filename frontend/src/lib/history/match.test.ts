@@ -99,6 +99,18 @@ beforeEach(() => {
 	mockedPutMatch.mockResolvedValue(undefined);
 });
 
+/** A failing write is tried again in the background
+ *  ($lib/account/quiet-save): its retries run on fake timers, which end
+ *  with the test, and its log lines are muted. */
+function quietRetries(): void {
+	vi.useFakeTimers();
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+}
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
+
 describe('resolveKitsuMatch', () => {
 	it('reads the show the row records, with no matching', async () => {
 		// The row records the Kitsu id of the page the user played from.
@@ -427,6 +439,7 @@ describe('resolveKitsuMatch', () => {
 	});
 
 	it('still returns the live match when the cache write fails (non-fatal)', async () => {
+		quietRetries();
 		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
 		mockedGetMatch.mockResolvedValue(null);
 		mockedSearch.mockResolvedValue([stubKitsu('id-1', 'Demon Slayer')]);
@@ -654,6 +667,7 @@ describe('resolveKitsuMatch', () => {
 	});
 
 	it('music-binding eviction tolerates a failing delete call', async () => {
+		quietRetries();
 		// Music is the one binding we delete, and that delete must not break
 		// the resolve if the cache-delete IPC rejects (transient backend
 		// hiccup, offline, etc.) — the resolver still falls through and heals.
@@ -1562,6 +1576,7 @@ describe('a row with no recorded show', () => {
 	});
 
 	it('answers its match when the title-match write fails, and reports nothing of it', async () => {
+		quietRetries();
 		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
 		mockedGetMatch.mockResolvedValue(null);
 		mockedSearch.mockResolvedValue([stubKitsu('fresh-id', 'Demon Slayer')]);

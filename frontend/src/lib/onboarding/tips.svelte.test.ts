@@ -51,6 +51,9 @@ describe('OnboardingTips', () => {
 	});
 
 	it('keeps a close the backend refused for the session', async () => {
+		// Its retries run on fake timers that end with the test, muted.
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const store = new OnboardingTips(
 			async () => VIEW,
 			() => Promise.reject(new Error('io'))
@@ -59,6 +62,8 @@ describe('OnboardingTips', () => {
 		store.markSeen('a');
 		await Promise.resolve();
 		expect(store.tips.find((t) => t.id === 'a')?.pending).toBe(false);
+		vi.restoreAllMocks();
+		vi.useRealTimers();
 	});
 
 	it('arms a tip asked for on demand until it shows', () => {

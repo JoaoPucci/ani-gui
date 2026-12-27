@@ -1189,4 +1189,11 @@ async fn a_link_saved_while_the_clock_ran_ahead_does_not_hold_later_watches() {
     let row = row_of(&state, &watch.show_id);
     assert_eq!(row.ep_no, "3");
     assert_eq!(row.kitsu_id.as_deref(), Some("45412"), "the watch's show");
+    assert_eq!(
+        crate::commands::kitsu::allmanga_kitsu_get(&state, &watch.show_id)
+            .expect("mapping")
+            .as_deref(),
+        Some("45412"),
+        "the watch's mapping"
+    );
 }
