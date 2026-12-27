@@ -128,8 +128,8 @@ async fn a_watch_whose_resolution_could_not_be_read_is_an_error() {
     assert_eq!(std::fs::read_to_string(&path).expect("the history"), KEPT);
 }
 
-/// [`PLAY`] tried again: the moment its first try was asked, in the
-/// history's milliseconds, sent with every try.
+/// [`PLAY`] as the renderer sends it: with the moment the viewer asked
+/// for the watch, in the history's milliseconds, as every try sends it.
 fn retried(first_asked: i64) -> String {
     format!(r#"{{"title":"The Show","episode":"4","mode":"sub","asked_at":{first_asked}}}"#)
 }
@@ -143,11 +143,10 @@ fn watched_row(show_id: &str, at: i64, kitsu: &str) -> String {
 
 #[tokio::test]
 async fn a_retry_asked_before_a_newer_watch_of_its_row_leaves_that_watch() {
-    // Each try is a request of its own, so the moment the history's
-    // guard compares is the try's: a watch recorded between the first
-    // try and this one — a handoff, a sibling entry's play, a backend
-    // that restarted meanwhile — is behind it. The first try's moment
-    // is not.
+    // A watch of the row asked for after this one — a handoff, a
+    // sibling entry's play, from before a backend restart too — is on
+    // the file with its moment, and this one, asked for earlier, leaves
+    // it.
     let first_asked = crate::history::now_ms() - 60_000;
     for (show_id, kitsu) in show_ids().into_iter().zip(["78", "77"]) {
         let td = TempDir::new().expect("tempdir");

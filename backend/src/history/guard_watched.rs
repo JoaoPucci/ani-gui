@@ -1,5 +1,6 @@
-//! Whether a row was watched after a moment on the file: what a watch
-//! tried again asks of the history before it writes over the row.
+//! When a watch was asked for, and whether the history holds a watch
+//! of the show asked for later: what every watch asks of the history
+//! before it writes over the row.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};

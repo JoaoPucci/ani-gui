@@ -34,7 +34,7 @@ use super::play_native_record::Watch;
 const KEPT: usize = 32;
 
 /// A handoff's watch as it is recorded: the row, the Kitsu id and the
-/// card it records with, and the moment its first try was made.
+/// card it records with, and when its handoff was asked for.
 #[derive(Debug, Clone)]
 pub(crate) struct Unsaved {
     pub(crate) watch: Watch,

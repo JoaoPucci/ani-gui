@@ -291,7 +291,8 @@ describe('historyClear — kept positions', () => {
 });
 
 describe("a write that replaces a show's watches still being sent", () => {
-	// A watch tried again after one of these would put the row back.
+	// A watch tried again after a removal or a clear would put the row
+	// back; after a handoff, one asked for before it would stand back.
 	function heard(): { keys: (string | null)[]; stop: () => void } {
 		const keys: (string | null)[] = [];
 		return { keys, stop: onWatchesReplaced((key) => keys.push(key)) };

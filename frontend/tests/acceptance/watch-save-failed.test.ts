@@ -60,7 +60,7 @@ let stack: HTMLElement;
 let toasts: ReturnType<typeof mount> | null = null;
 /** The episode each watch sent named, by route. */
 let sent: { route: string; episode: string }[];
-/** The first try's moment each watch sent named, by request. */
+/** The moment each request named the watch was asked for. */
 let askedAt: (number | undefined)[];
 
 beforeEach(() => {

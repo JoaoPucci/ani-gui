@@ -4,13 +4,15 @@
 //! A play a guessed Continue card asked for (`guess_row`) records the
 //! guess on the card's row once it lands on the row's own listing. The
 //! user can link the row to another show while that session is still
-//! playing, from the player itself. The history guard holds back plays
-//! begun before the link; a later episode of the same session is begun
-//! after it, and would record the old guess over the link. So whatever a
-//! guessed session's play would record — the watch's id, or the resolve's
-//! guess — it records only where neither the row, nor, for a row that
-//! records none (or a show Kitsu answered gone), the card's own line on
-//! its listing, records another show ([`line_record`]).
+//! playing, from the player itself. The history guard keeps the link
+//! from plays begun before it — a resolve stands back, a watch records
+//! only its episode and moment; a later episode of the same session is
+//! begun after it, and would record the old guess over the link. So
+//! whatever a guessed session's play would record — the watch's id, or
+//! the resolve's guess — it records only where neither the row, nor,
+//! for a row that records none (or a show Kitsu answered gone), the
+//! card's own line on its listing, records another show
+//! ([`line_record`]).
 //! A session a card opened with no guess — a line the user named, played
 //! from Home — keeps the line's show the same way on the card's own
 //! listing (`card_row`): a player mounted again after "Keep watching

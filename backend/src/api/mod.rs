@@ -1023,14 +1023,8 @@ async fn record_marked(
     Ok(Marked::Recorded)
 }
 
-/// What the renderer marks watched with: the play, and, for a watch it
-/// tries again, the moment its first try was asked, in the history's
-/// milliseconds since the epoch. The history's guard compares moments
-/// of this process, and only from this try's request on; a watch
-/// recorded between the first try and this one — a handoff, a play of
-/// another Kitsu entry that shares the row, across a backend restart —
-/// stands over it only by the row's own moment, which `asked_at` is
-/// compared with.
+/// What the renderer marks watched with: the play, and the moment the
+/// viewer asked for the watch, sent on every try.
 #[derive(Debug, serde::Deserialize)]
 struct MarkAsk {
     #[serde(flatten)]
@@ -1040,7 +1034,7 @@ struct MarkAsk {
     /// every try of it. The row records it, and it orders the show's
     /// watches ([`crate::history::guard::Held::stood_over`]). With none,
     /// the watch is asked for as the request arrives; a moment later
-    /// than that is taken for it.
+    /// than that, or before the history reads moments, is taken for it.
     #[serde(default)]
     asked_at: Option<i64>,
 }
