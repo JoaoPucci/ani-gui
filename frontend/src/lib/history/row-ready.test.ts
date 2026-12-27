@@ -1949,6 +1949,42 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		for (const [, ep] of spy.calls.setEpisode) expect(ep).toEqual(makeKitsuEpisode(13, 1));
 	});
 
+	it('names its episode by the count it knows when a fire hands it none while its details are out', async () => {
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const page = heldRead();
+		const spy = makeSpy([entry], () => page.read, partWay);
+		const handle = makeContinueRowReadyHandler(spy.deps);
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, 13);
+		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1));
+		handle('hist-a', match, null);
+		await flush();
+		page.land(from(13, 25, 12));
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(25, 13)]]);
+	});
+
+	it("hands the floor the highest count a show's rows are read against, whichever row asked last", async () => {
+		// Two rows of one show, counted apart (a click learned one row's
+		// count): the floor's count does not turn on which row asked
+		// last, so a row asked again for a floor that moved hands it the
+		// same count, and nothing asks again on and on.
+		const a = makeEntry('hist-a', '13', 'Show A');
+		const b = makeEntry('hist-b', '13', 'Show A');
+		const counts: (number | null)[] = [];
+		const spy = makeSpy([a, b], () => Promise.resolve(from(13, 32, 12)), partWay);
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			noteCount: (_id, cap) => counts.push(cap)
+		});
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, 6);
+		handle('hist-b', match, 24);
+		handle.retarget('hist-a', match, 6);
+		await vi.waitFor(() => expect(counts).toHaveLength(3));
+		expect(counts).toEqual([6, 24, 24]);
+	});
+
 	it("hands the floor each count the card is read against, the retarget's too", async () => {
 		const entry = makeEntry('hist-a', '13', 'Show A');
 		const counts: (number | null)[] = [];
