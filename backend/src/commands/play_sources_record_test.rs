@@ -116,3 +116,29 @@ fn a_newer_watch_is_recorded_over_an_older_one_landing_while_its_request_is_out(
     assert_eq!(rows[0].ep_no, "5");
     assert_eq!(rows[0].watched_at, Some(newer.at_ms));
 }
+
+#[test]
+fn a_row_dated_after_now_does_not_stand_over_a_watch() {
+    let state = state();
+    record_watch(
+        &state,
+        &watch(),
+        crate::history::guard::WatchAsked {
+            begun: crate::history::guard::epoch(&state.history_path),
+            at_ms: crate::history::now_ms() + 9 * 3_600_000,
+        },
+        None,
+    )
+    .expect("the watch from a clock ahead");
+    let asked = crate::history::guard::WatchAsked::now(&state.history_path);
+    let five = Watch {
+        ep_no: "5".into(),
+        ..watch()
+    };
+    record_watch(&state, &five, asked, None).expect("the watch");
+
+    let rows = crate::history::read_all(&state.history_path).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].ep_no, "5");
+    assert_eq!(rows[0].watched_at, Some(asked.at_ms));
+}

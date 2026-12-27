@@ -137,6 +137,9 @@ struct Removals {
     /// The moment each show's row was last linked to a show the user
     /// named, since the last clear.
     linked: HashMap<String, u64>,
+    /// The moment each show's row last took a link the user saved,
+    /// since the last clear.
+    link_saved: HashMap<String, u64>,
 }
 
 /// Every history this process has held, by its file. One lock for all

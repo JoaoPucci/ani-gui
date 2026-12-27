@@ -52,6 +52,13 @@ impl Held<'_> {
         self.removals.linked.insert(id.to_owned(), ticket.0);
     }
 
+    /// Whether the show `id`'s row took a link the user saved since
+    /// `begun`.
+    #[must_use]
+    pub fn linked_since(&self, begun: Epoch, id: &str) -> bool {
+        self.removals.link_saved.get(id).copied().unwrap_or(0) > begun.0
+    }
+
     /// Whether the link with `ticket` was overtaken on the show `id`'s
     /// row: a link asked after it saved the row first.
     #[must_use]

@@ -182,3 +182,23 @@ async fn a_retry_asked_after_its_row_was_last_watched_records_the_watch() {
         assert_eq!(rows[0].watched_at, Some(first_asked), "{show_id}: {rows:?}");
     }
 }
+
+#[tokio::test]
+async fn a_watch_naming_a_moment_the_history_cannot_hold_records_it_at_now() {
+    for (show_id, asked_at) in show_ids().into_iter().zip([-5_i64, 123]) {
+        let td = TempDir::new().expect("tempdir");
+        let state = resolved(&td, &show_id);
+        let path = state.history_path.clone();
+        let before = crate::history::now_ms();
+        let (status, body) = mark_with(state, retried(asked_at)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{show_id}: {body}");
+        let rows = crate::history::read_all(&path).expect("the history");
+        let row = rows.iter().find(|r| r.id == show_id).expect("the row");
+        assert_eq!(row.ep_no, "4", "{show_id}: {rows:?}");
+        assert_eq!(row.title, "The Show", "{show_id}: {rows:?}");
+        assert!(
+            row.watched_at.is_some_and(|at| at >= before),
+            "{show_id}: {rows:?}"
+        );
+    }
+}

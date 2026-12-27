@@ -67,7 +67,8 @@ impl WatchAsked {
 /// with no moment, or one watched at `at_ms` or before, was not watched
 /// after it.
 #[must_use]
-pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64) -> bool {
+pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64, now_ms: i64) -> bool {
+    let _ = now_ms;
     entries
         .iter()
         .any(|e| e.id == id && e.watched_at.is_some_and(|at| at > at_ms))
@@ -80,7 +81,12 @@ impl Held<'_> {
     /// # Errors
     /// The file exists but cannot be read.
     pub fn watched_after(&self, id: &str, at_ms: i64) -> Result<bool> {
-        Ok(watched_after(&self.rows()?, id, at_ms))
+        Ok(watched_after(
+            &self.rows()?,
+            id,
+            at_ms,
+            crate::history::now_ms(),
+        ))
     }
 
     /// Whether a watch of the show `id` asked for at `at_ms`, its
