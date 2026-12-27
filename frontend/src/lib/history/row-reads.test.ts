@@ -31,6 +31,40 @@ describe('createRowReads', () => {
 		expect(settled).toEqual([['a', true]]);
 	});
 
+	it('asks the card again only when a read moved the row, or the card did not ask when the first began', async () => {
+		const settled: [string, boolean][] = [];
+		const reads = createRowReads((row, again) => settled.push([row, again]));
+		for (const [row, asked, moved] of [
+			['still', true, false],
+			['moved', true, true],
+			['waited', false, false]
+		] as const) {
+			const r = held();
+			const done = reads.read(row, asked, r.read);
+			r.end(moved);
+			await done;
+		}
+		expect(settled).toEqual([
+			['still', false],
+			['moved', true],
+			['waited', true]
+		]);
+	});
+
+	it('of overlapping reads, one that moved the row asks the card again', async () => {
+		const settled: [string, boolean][] = [];
+		const reads = createRowReads((row, again) => settled.push([row, again]));
+		const first = held();
+		const second = held();
+		const one = reads.read('a', true, first.read);
+		const two = reads.read('a', true, second.read);
+		first.end(true);
+		await one;
+		second.end(false);
+		await two;
+		expect(settled).toEqual([['a', true]]);
+	});
+
 	it('overlapping reads of a row settle it once, when the last ends', async () => {
 		const settled: string[] = [];
 		const reads = createRowReads((row) => settled.push(row));

@@ -54,12 +54,13 @@ describe('cardGate, over its whole input space', () => {
 			expect(cardGate(f), JSON.stringify(f)).toBe(f.latched);
 	});
 
-	it('a card asked without the count whose row the count can now move asks with the count once its check landed, else names no number', () => {
+	it('a card asked without the count whose row the count can now move asks with the count if its check landed, else names no number once its row was read', () => {
 		// Its row read again (renumbered, or its position moved), the
 		// answer turns on the count now: asked without it, the card would
-		// name an episode its click does not play.
+		// name an episode its click does not play. While its row is still
+		// being read it waits, so a read that moves it back is not drawn.
 		for (const f of all.filter((f) => f.latched === 'asks-uncounted' && !stillUncounted(f)))
-			expect(cardGate(f), JSON.stringify(f)).toBe(f.landed ? 'asks' : 'unsure');
+			expect(cardGate(f), JSON.stringify(f)).toBe(f.landed ? 'asks' : f.read ? 'unsure' : 'waits');
 	});
 
 	it('a show waiting for its first airing answer waits, never drawn without a number', () => {

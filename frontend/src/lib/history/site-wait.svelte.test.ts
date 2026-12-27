@@ -100,6 +100,21 @@ describe('SiteWait', () => {
 		expect(given).toEqual(['a']);
 	});
 
+	it('lets a card asked without the count be kept anew as asking with it, or as drawn without a number, and nothing else', () => {
+		const { wait } = made();
+		wait.pin('a', 'asks-uncounted');
+		wait.pin('a', 'unsure');
+		expect(wait.latched('a')).toBe('unsure');
+		wait.pin('a', 'asks');
+		expect(wait.latched('a')).toBe('unsure');
+		wait.pin('b', 'asks-uncounted');
+		wait.pin('b', 'asks');
+		expect(wait.latched('b')).toBe('asks');
+		wait.pin('c', 'asks');
+		wait.pin('c', 'unsure');
+		expect(wait.latched('c')).toBe('asks');
+	});
+
 	it('keeps the first gate a row was drawn by until it is linked anew', () => {
 		const { wait } = made();
 		expect(wait.latched('a')).toBeUndefined();
