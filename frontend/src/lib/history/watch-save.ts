@@ -19,8 +19,10 @@
 // put the show back at the older episode. So does a handoff of the show
 // whose player started, and the viewer removing the show or clearing
 // the history ($lib/history/watch-supersede). A handoff whose watch the
-// history refused hands it back, and it is sent like any other. The log says what failed,
-// and nothing of the show or the episode.
+// history refused hands it back, and it is sent like any other. While a
+// handoff of the show opens, the show's watches being tried again wait
+// for it ($lib/history/handoff-watch). The log says what failed, and
+// nothing of the show or the episode.
 
 import { after, monotonic } from '$lib/account/busy-notice';
 import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';

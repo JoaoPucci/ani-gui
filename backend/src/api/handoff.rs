@@ -14,7 +14,8 @@ use crate::error::AniError;
 
 /// A handoff's answer: 202, and the token of its watch when the
 /// history refused it (`unsaved_watch`), for the renderer to send back
-/// on its retries and to tell the viewer of. A watch on the history
+/// on its retries and to tell the viewer of. A watch on the history, or
+/// one a removal, a clear or a newer watch of its row stood over,
 /// answers an empty object, `{}`.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct HandedOff {
@@ -32,8 +33,9 @@ pub(crate) fn handed_off(unsaved_watch: Option<String>) -> (StatusCode, Json<Han
 /// history refused again. 204 once it is on the history — sent again
 /// too — or once a removal, a clear or a newer watch of its row since
 /// the handoff stands over it; 404 `error.play.not_on_record` for a
-/// token this backend neither keeps nor recorded (it restarted); the
-/// history's error, the watch kept, for a write it refused again.
+/// token this backend neither keeps nor recorded — it restarted, or
+/// more watches were refused, or recorded, since than it keeps of each
+/// — the history's error, the watch kept, for a write it refused again.
 ///
 /// The body may carry `asked_at`, the moment the renderer's tries ask
 /// from ([`UnsavedAsk`]); with none, or no body, they ask from the

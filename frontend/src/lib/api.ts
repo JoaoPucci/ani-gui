@@ -1427,7 +1427,8 @@ export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<Du
 /** What a handoff whose program started answers: the token of its
  *  watch when the history refused it, for the renderer to send back
  *  (`recordHandoffWatch` in $lib/history/watch-save). Absent once the
- *  watch is on the history. */
+ *  watch is on the history, or nothing needed to be: a removal, a clear
+ *  or a newer watch of its row stood over it. */
 export interface HandedOff {
 	unsaved_watch?: string;
 }

@@ -15,12 +15,12 @@ use super::{
 /// reverse mapping. A handoff records once its player has started —
 /// the spawn is the watch, and a player that failed to start leaves
 /// nothing behind; the embedded player records on mark-watched, which
-/// the renderer sends once its player opened on the play. The mapping is what lets the row be
-/// found by the Kitsu id, and what puts its stamp in the running when
-/// two providers have each left a row. A watch without a show id goes
-/// onto the row of the card that asked for it, as the history holds it
-/// then ([`on_card_row`]); with no card, or the card's row gone, it
-/// records nothing.
+/// the renderer sends once its player opened on the play. The mapping
+/// is what lets the row be found by the Kitsu id, and what puts its
+/// stamp in the running when two providers have each left a row. A
+/// watch without a show id goes onto the row of the card that asked
+/// for it, as the history holds it then ([`on_card_row`]); with no
+/// card, or the card's row gone, it records nothing.
 ///
 /// The row leads and the rest follow: a history write that fails —
 /// the state directory unwritable or full while the cache is not —

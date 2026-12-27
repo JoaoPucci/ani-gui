@@ -9,9 +9,10 @@
 //! (`POST /api/play/unsaved-watch/:token`) on the same retries, and
 //! with the same notice, as a watch of its own player's.
 //!
-//! The watches live in this process, by history file: a backend that
-//! restarted has none, and a token from before answers that the play
-//! is no longer on record. A token names its process, so one from
+//! The watches live in this process, by history file, the last 32 of
+//! them (`KEPT`) and as many tokens of those recorded: a backend
+//! that restarted has none, and a token from before, or one past what
+//! is kept, answers that the play is no longer on record. A token names its process, so one from
 //! before a restart never finds another watch. A try is a request that
 //! began with the handoff: a removal of the show or a clear of the
 //! history since stands over it, and it never records over a row
