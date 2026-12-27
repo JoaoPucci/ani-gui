@@ -71,12 +71,10 @@ export function cardGate(f: GateFacts): CardGate {
 	// Asked without the count, its row read again so that the count can
 	// move it now: asked without it, the card would name an episode its
 	// click does not play. It asks with the count if its check landed,
-	// else names no number once its row's reads are in (kept so for the
-	// page, $lib/history/site-wait.svelte `pin`), waiting until then.
-	if (f.latched === 'asks-uncounted' && (f.sourcesOn || !f.independent)) {
-		if (f.landed) return 'asks';
-		return f.read ? 'unsure' : 'waits';
-	}
+	// else names no number at once, kept so for the page
+	// ($lib/history/site-wait.svelte `pin`).
+	if (f.latched === 'asks-uncounted' && (f.sourcesOn || !f.independent))
+		return f.landed ? 'asks' : 'unsure';
 	if (f.latched !== undefined) return f.latched;
 	if (f.held) return 'waits';
 	if (!f.sourcesOn && f.independent && f.read) return 'asks-uncounted';
