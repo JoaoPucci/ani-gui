@@ -113,6 +113,7 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
+	import { pagesByNumber } from '$lib/detail/listed-reach';
 	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
 	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
@@ -765,12 +766,37 @@
 	// interactive (epAirState never gates on unknown), so a failed
 	// fetch degrades to today's behavior.
 	let airingSchedule = $state<AiringStatus | null>(null);
+	// How far the grid renders tiles: with airing data present the
+	// grid extends past the provider's playable count to the announced
+	// total, so a season the provider hasn't fully listed still shows its
+	// unaired tail as greyed dated tiles. It reaches as well the episodes
+	// the answer holds back, which exist and cannot be played now, so
+	// they are drawn dimmed past the playable count rather than not at
+	// all, and the runs that play past a gap, which the catalogue may not
+	// list yet. Actions keep `episodeCap`.
+	const stripCap = $derived(
+		heldCap(
+			// The schedule as read: the aired floor moves its count, never
+			// whether it has one, which is all the cap reads of it; and the
+			// floor reads the cap.
+			displayCap(
+				playableTop(playableEpisodeCount, offered),
+				detail?.episode_count ?? null,
+				airingSchedule
+			),
+			knownRow.heldUpto
+		)
+	);
+
 	// The schedule can map to a different entry than this one (a
 	// premiere split off as its own finished entry), so the episode
 	// rows' own air dates are a floor under its aired count — every
 	// gate below reads this, never the schedule alone.
 	const airing = $derived(
-		withAiredFloor(airingSchedule, datedAired(kitsuPageCache.values(), Date.now()))
+		withAiredFloor(
+			airingSchedule,
+			datedAired(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), Date.now())
+		)
 	);
 	// True once the airing question is answered for this show — fetched,
 	// failed (stays unknown/ungated), or skipped for finished shows. The
@@ -839,21 +865,6 @@
 		return watchOtherAudio(q, (answer) => (noticeOtherAudio = answer));
 	});
 
-	// How far the grid renders tiles: with airing data present the
-	// grid extends past the provider's playable count to the announced
-	// total, so a season the provider hasn't fully listed still shows its
-	// unaired tail as greyed dated tiles. It reaches as well the episodes
-	// the answer holds back, which exist and cannot be played now, so
-	// they are drawn dimmed past the playable count rather than not at
-	// all, and the runs that play past a gap, which the catalogue may not
-	// list yet. Actions keep `episodeCap`.
-	const stripCap = $derived(
-		heldCap(
-			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
-			knownRow.heldUpto
-		)
-	);
-
 	/** Padded view of `rawWindowed` for the current page — the same
 	 *  reactive shape as the play page's strip. Re-runs when the raw
 	 *  fetch lands OR the caps/extras/airing land, so a page fetched
@@ -883,7 +894,8 @@
 		read: kitsuPageCache,
 		cap: stripCap,
 		out: asksAiring(detail?.status)
-			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			? (airing?.aired ??
+				datedAired(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), Date.now()))
 			: null,
 		pageSize: UI_PAGE_SIZE,
 		kitsuPageSize: KITSU_PAGE_SIZE,

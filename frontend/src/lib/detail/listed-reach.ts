@@ -35,6 +35,17 @@ export function numberedOn({ read, cap }: Pick<PagerList, 'read' | 'cap'>): bool
 	return !!cap && starts > 1 && starts >= cap;
 }
 
+/** The pages read whose rows stand for the episodes of their numbers, to
+ *  look an episode's row up by its number. */
+export function pagesByNumber<E extends ListedRow>({
+	read
+}: {
+	read: ReadonlyMap<number, readonly E[]>;
+	cap: number | null;
+}): Iterable<readonly E[]> {
+	return read.values();
+}
+
 /** The last episode listed that takes the grid on, 0 for none, as for a
  *  list numbered on. */
 export function lastListedOut(list: PagerList): number {

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { endsAtCount, lastListedOut, lastOut, short, type PagerList } from './listed-reach';
+import {
+	endsAtCount,
+	lastListedOut,
+	lastOut,
+	pagesByNumber,
+	short,
+	type PagerList
+} from './listed-reach';
 import { pageOf } from './listed-rows';
 
 const list = (listed: number[], more: Partial<PagerList> = {}): PagerList => ({
@@ -50,6 +57,11 @@ describe('listed-reach', () => {
 		expect(lastListedOut(list(from(2, 13), { cap: 12 }))).toBe(13);
 		// A single episode counted, listed from 1, is the list itself.
 		expect(lastListedOut(list(from(1, 5), { cap: 1 }))).toBe(5);
+	});
+
+	it('looks rows up by number in every page read of a list from 1', () => {
+		const read = list([1, 2, 3], { cap: 12 }).read;
+		expect([...pagesByNumber({ read, cap: 12 })]).toEqual([...read.values()]);
 	});
 
 	it('names an episode listed and in reach, or none, and the last for a list from 1', () => {
