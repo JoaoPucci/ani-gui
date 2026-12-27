@@ -707,7 +707,9 @@
 			</div>
 
 			{#if notice}
-				<p class="dl-error" role="alert">{m.detail_ep_recheck_failed()}</p>
+				<p class="dl-error" role="alert">
+					{notice === 'settings' ? m.settings_load_failed() : m.detail_ep_recheck_failed()}
+				</p>
 			{/if}
 			<footer class="dl-foot">
 				<button type="button" class="dl-btn dl-btn-quiet" onclick={close}>

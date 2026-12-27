@@ -107,7 +107,7 @@ export function startPress(dialog: StartPressDialog): StartPress {
 		if (press !== presses) return false;
 		waiting = false;
 		dialog.hold(false);
-		if (came === 'late') dialog.said('unchecked');
+		if (came === 'late') dialog.said('settings');
 		return came === 'in';
 	};
 
