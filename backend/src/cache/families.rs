@@ -268,11 +268,11 @@ pub(crate) const SOURCE_EMBEDS_ASKED: &str = "source-embeds-asked:v1:";
 /// That every server row a video source with a list of its own named
 /// for one episode of one copy of a show, in one audio, was tried by a
 /// play wanting a caption language, none passed over, and answered,
-/// some with a file without the language and the rest gone, per source, Kitsu entry,
-/// copy, episode, audio, the language last picked for the show and the
-/// app's language: kept a week, as a noted subtitle list is, so the
-/// next play does not try the rows again. Written only in the video
-/// sources' mode.
+/// some with a file without the language and the rest gone, per source,
+/// Kitsu entry, copy, episode, audio, the language last picked for the
+/// show, the app's language and the rows' pages: kept a week, as a
+/// noted subtitle list is, so the next play does not try the rows
+/// again. Written only in the video sources' mode.
 pub(crate) const SOURCE_CAPTIONS_NONE: &str = "source-captions-none:v1:";
 
 /// The reverse mappings, at the version this build reads.

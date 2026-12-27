@@ -1,22 +1,21 @@
 //! What hianime's rows offer a play that wants a subtitle language the
 //! file it found lacks ([`crate::sources::Source::captioned`]).
 //!
-//! The rows are the episode's in the copy asked, as hianime listed them:
-//! the ones the memory kept, or, with none kept and hianime's site open,
-//! the ones one ask of the site reads, as a check's ask reads them
-//! ([`super::embeds`]). Each page left to try ([`to_try`]) is played
-//! through the site asked by number that serves it, as a remembered
-//! episode is, in hianime's order and each in a window of its own, and
-//! the first file with the language is served. One passed by for
-//! lacking it is not kept to measure; one that answers gone is
+//! The rows are the episode's in the copy asked, as hianime listed
+//! them: the ones the memory kept, or, with none kept and hianime's
+//! site open, the ones one ask of the site reads, as a check's ask
+//! reads them ([`super::embeds`]). Each page left to try ([`to_try`])
+//! is played through the site asked by number that serves it, as a
+//! remembered episode is, in hianime's order and each in a window of
+//! its own, and the first file with the language is served. One passed
+//! by for lacking it is not kept to measure; one that answers gone is
 //! forgotten. Rows that were all tried, none passed over, and all
 //! answered, some with a file without the language and the rest gone,
-//! are kept as such for a week, so the
-//! next play of the episode tries none of them; an ask of the site that
-//! read no rows is the one ask too. The
-//! whole of it keeps to the ask's budget, the rows' ask included. With
-//! the rollout switch off, or hianime switched off, nothing is read or
-//! asked.
+//! are kept as such for a week, while hianime lists the same rows, so
+//! the next play of the episode tries none of them; an ask of the site
+//! that read no rows is the one ask too. The whole of it keeps to the
+//! ask's budget, the rows' ask included. With the rollout switch off,
+//! or hianime switched off, nothing is read or asked.
 
 use tokio::time::Instant;
 
