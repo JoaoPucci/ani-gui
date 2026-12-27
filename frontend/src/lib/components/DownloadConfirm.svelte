@@ -13,7 +13,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
-	import { startPress } from '$lib/download/start-press';
+	import { startPress, type StartNotice } from '$lib/download/start-press';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
@@ -209,9 +209,9 @@
 	let dir = $state('');
 	// Start download was pressed, and waits (`waitToStart`).
 	let starting = $state(false);
-	// The last press could not be answered: the settings, or the count All
-	// goes by, had not come.
-	let unchecked = $state(false);
+	// Why the last press started nothing, if it said so
+	// ($lib/download/start-press).
+	let notice = $state<StartNotice | null>(null);
 	// Mode picker — three explicit choices instead of asking the user
 	// to derive "I want all episodes" from typing 1..N into From/To.
 	// "this" defaults to args.episode (the episode the user clicked
@@ -392,7 +392,7 @@
 		}),
 		wait: (counted) => waitToStart?.(counted) ?? null,
 		hold: (busy) => (starting = busy),
-		unchecked: (say) => (unchecked = say),
+		said: (said) => (notice = said),
 		start: (episode) => {
 			// The wait can bring word that the show is not there in this
 			// audio: the dialog says so, and the press starts nothing and
@@ -706,7 +706,7 @@
 				</p>
 			</div>
 
-			{#if unchecked}
+			{#if notice}
 				<p class="dl-error" role="alert">{m.detail_ep_recheck_failed()}</p>
 			{/if}
 			<footer class="dl-foot">

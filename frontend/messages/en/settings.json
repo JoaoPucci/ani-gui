@@ -5,6 +5,7 @@
 	"saved_label": "Saved",
 	"title": "House rules.",
 	"error_headline": "Couldn't load settings.",
+	"load_failed": "Couldn't load your settings. Try again in a moment.",
 	"loading": "Loading…",
 	"section_playback_title": "Playback",
 	"section_playback_hint": "defaults for watching and downloading",

@@ -34,7 +34,7 @@ function world(first: StartChoice, wait: SettingsWait | null, then: StartChoice 
 			return wait === null ? null : waited;
 		},
 		hold: (on) => (busy = on),
-		unchecked: (say) => (said = say),
+		said: (notice) => (said = notice !== null),
 		start: (episode) => log.push(`start ${episode}`)
 	});
 	return {

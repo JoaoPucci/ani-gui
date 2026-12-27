@@ -38,6 +38,11 @@ export interface StartChoice {
 	none?: boolean;
 }
 
+/** Why a press started nothing: how many episodes there are is not
+ *  known (`unchecked`), or the settings did not come in time
+ *  (`settings`). */
+export type StartNotice = 'unchecked' | 'settings';
+
 export interface StartPressDialog {
 	choice: () => StartChoice;
 	/** What a press made now waits for, `counted` when it goes by the
@@ -45,8 +50,9 @@ export interface StartPressDialog {
 	wait: (counted: boolean) => Promise<SettingsWait> | null;
 	/** Show the dialog busy while a press waits, and let it go. */
 	hold: (busy: boolean) => void;
-	/** Say the last press could not be answered, or take that back. */
-	unchecked: (say: boolean) => void;
+	/** Say why the last press started nothing, or take that back
+	 *  (null). */
+	said: (notice: StartNotice | null) => void;
 	/** Start the download of `episode`, and close. */
 	start: (episode: string) => void;
 }
@@ -89,7 +95,7 @@ export function startPress(dialog: StartPressDialog): StartPress {
 		presses += 1;
 		waiting = false;
 		dialog.hold(false);
-		dialog.unchecked(false);
+		dialog.said(null);
 	};
 
 	/** Whether the press goes on once what it waits for is over. */
@@ -101,7 +107,7 @@ export function startPress(dialog: StartPressDialog): StartPress {
 		if (press !== presses) return false;
 		waiting = false;
 		dialog.hold(false);
-		if (came === 'late') dialog.unchecked(true);
+		if (came === 'late') dialog.said('unchecked');
 		return came === 'in';
 	};
 
@@ -114,7 +120,7 @@ export function startPress(dialog: StartPressDialog): StartPress {
 			const wait = dialog.wait(pressed.mode !== 'this');
 			if (wait && !(await wentOn(wait))) return;
 			const episodes = episodesOf(pressed, dialog.choice());
-			if (episodes === 'unchecked') dialog.unchecked(true);
+			if (episodes === 'unchecked') dialog.said('unchecked');
 			else if (episodes !== null) dialog.start(episodes);
 		}
 	};
