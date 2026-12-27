@@ -11,7 +11,8 @@ import {
 	settledProbe
 } from './row-probe';
 import { releaseRow } from './continue-watching-release';
-import { checkKept, landProbe, rowJob, wanted, type RowCheckLoad, type RowJob } from './row-checks';
+import { landProbe, rowJob, wanted, type RowCheckLoad, type RowJob } from './row-checks';
+import { checkKept } from './row-kept';
 import { createDrain } from './load-drain';
 import { matchInTurns } from './match-turns';
 
