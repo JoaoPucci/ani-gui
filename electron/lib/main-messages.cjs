@@ -41,11 +41,11 @@ const TRANSLATIONS = {
     // The splash's line under its progress rail, while a step stalls.
     splashStartingUp: "Starting up…",
     // While the flags step stalls the app waits on the network, for the
-    // fetch's two-second cap, unless the backend itself is slow to
-    // answer (lib/launch-flags.cjs), until the stuck line replaces this
-    // one. What it starts with is not
-    // decided yet (the file if it lands in time, else the saved copy or
-    // the defaults), so the line says only that the start goes ahead.
+    // fetch's two-second cap; a backend slow to answer at all holds it
+    // longer (lib/launch-flags.cjs), until the stuck line replaces this
+    // one. What it starts with is not decided yet (the file if it lands
+    // in time, else the saved copy or the defaults), so the line says
+    // only that the start goes ahead.
     splashNetworkSlow: "Network is slow — starting in a moment…",
     // The splash's stuck state: the first page has not rendered 15 s
     // after the splash appeared. One short sentence, and two actions.

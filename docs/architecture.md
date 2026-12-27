@@ -609,7 +609,7 @@ three-second limit below.
    failures is logged with the ask it came on; a log that cannot be
    written loses that line and nothing else. A failed request and an
    answer it cannot read share one reason line; each distinct error
-   under it is logged. While no ask answers, the splash stays on its
+   under it is logged, told apart by its text and its cause. While no ask answers, the splash stays on its
    flags step and goes stuck as any late start does (below); a quit,
    from the splash or from outside, stops the asks and opens no window.
    Where the splash cannot offer its way out, or the backend exits
@@ -710,9 +710,10 @@ three-second limit below.
    window is revealed as usual; if not, the boot fails with the same
    dialog rather than waiting for ever or revealing a window that may
    be empty. The wait for the launch's flags (step 3) is bounded the
-   same way: 15 seconds after the loss, or from its start when no splash
-   was made, without an answer, the boot fails with that dialog, as it
-   does at once when the backend exits before answering. The log has a
+   same way: 15 seconds without an answer after the loss, or from the
+   wait's start when the loss came first or no splash was made, and the
+   boot fails with that dialog, as it does at once when the backend
+   exits before answering. The log has a
    line for each: the stuck state (which step, how long after the
    paint), the choice, and a page rendering after it (how long after).
 
@@ -736,8 +737,9 @@ once the pending step has taken longer than 700 ms, and then stays until
 the splash closes; only its words change, when the reason does. While
 the flags step stalls it says "Network is slow — starting in a moment…":
 the app is waiting on the flags fetch, for its two-second cap unless the
-backend itself is slow to answer, and what it starts with (the file if it lands in time, else the saved
-copy or the defaults) is not decided yet. A slow read of the saved copy
+backend itself is slow to answer, and what it starts with (the file if
+it lands in time, else the saved copy or the defaults) is not decided
+yet. A slow read of the saved copy
 can hold that step too, rarely. Any other stalled step says "Starting
 up…", and once the flags land the network line gives way to it at once.
 The splash's motion starts only when the main process tells it to, once
