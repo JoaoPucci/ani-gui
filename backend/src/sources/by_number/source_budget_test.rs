@@ -81,7 +81,7 @@ fn slow(pages: Slow, pool: &crate::cache::SqlitePool) -> super::ByNumber {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_page_that_does_not_answer_within_the_budget_is_the_site_down() {
+async fn a_page_that_does_not_answer_within_the_budget_twice_in_a_row_is_the_site_down() {
     let pool = pool();
     let source = slow(
         Slow {
@@ -104,6 +104,18 @@ async fn a_page_that_does_not_answer_within_the_budget_is_the_site_down() {
         matches!(failed, SourceError::Unreachable(AniError::Timeout)),
         "{failed:?}"
     );
+    // One slow answer: counted, not yet a rest.
+    assert!(matches!(
+        health::kept(&pool, ORDER[0]),
+        Health::Up { slow: 1, .. }
+    ));
+    settled(source.resolve(
+        &page(),
+        &show(Filing::Alone),
+        &ask("5", Duration::from_secs(6)),
+    ))
+    .await
+    .expect_err("cut again");
     assert!(matches!(health::kept(&pool, ORDER[0]), Health::Down { .. }));
 }
 

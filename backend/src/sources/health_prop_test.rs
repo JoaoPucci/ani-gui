@@ -4,7 +4,11 @@ use super::*;
 use proptest::prelude::*;
 
 fn failure() -> impl Strategy<Value = Failure> {
-    prop_oneof![Just(Failure::AtOnce), Just(Failure::InARow)]
+    prop_oneof![
+        Just(Failure::AtOnce),
+        Just(Failure::InARow),
+        Just(Failure::Slow)
+    ]
 }
 
 fn outcome() -> impl Strategy<Value = Outcome> {
@@ -13,7 +17,11 @@ fn outcome() -> impl Strategy<Value = Outcome> {
 
 fn health() -> impl Strategy<Value = Health> {
     prop_oneof![
-        (0u64..1_000_000, 0u32..5).prop_map(|(since, misses)| Health::Up { since, misses }),
+        (0u64..1_000_000, 0u32..5, 0u32..3).prop_map(|(since, misses, slow)| Health::Up {
+            since,
+            misses,
+            slow
+        }),
         (0u64..1_000_000, 1u32..40, 0u64..1_000_000).prop_map(|(since, strikes, next_trial_at)| {
             Health::Down {
                 since,
@@ -94,7 +102,7 @@ proptest! {
             Health::Up { since, .. } => since,
             Health::Down { .. } => now,
         };
-        prop_assert_eq!(after_it, Health::Up { since, misses: 0 });
+        prop_assert_eq!(after_it, Health::Up { since, misses: 0, slow: 0 });
     }
 
     /// A failure on a down source is one more strike, and the next
@@ -145,6 +153,60 @@ proptest! {
             }
             health = next;
         }
+    }
+
+    /// Over any run of outcomes, a source is down exactly when the
+    /// model says: down at once on a failure that takes it down at
+    /// once, on the second slow answer in a row or the third other
+    /// failure that may pass in a row, a run broken only by an answer;
+    /// up again only on an answer.
+    #[test]
+    fn a_source_goes_down_as_its_runs_of_failures_say(
+        outcomes in proptest::collection::vec(outcome(), 0..40),
+    ) {
+        let mut health = Health::default();
+        let (mut down, mut since, mut misses, mut slow) = (false, 0u64, 0u32, 0u32);
+        for (now, outcome) in (0u64..).zip(outcomes) {
+            health = after(health, outcome, now);
+            match outcome {
+                Outcome::Answered => {
+                    if down {
+                        since = now;
+                    }
+                    (down, misses, slow) = (false, 0, 0);
+                }
+                Outcome::Failed(_) if down => {}
+                Outcome::Failed(Failure::AtOnce) => down = true,
+                Outcome::Failed(Failure::InARow) => {
+                    misses += 1;
+                    down = misses >= MISSES_TO_DOWN;
+                }
+                Outcome::Failed(Failure::Slow) => {
+                    slow += 1;
+                    down = slow >= SLOW_TO_DOWN;
+                }
+            }
+            if down {
+                prop_assert!(matches!(health, Health::Down { .. }), "{:?}", health);
+            } else {
+                prop_assert_eq!(health, Health::Up { since, misses, slow });
+            }
+        }
+    }
+
+    /// One slow answer never takes a source that is up down, whatever
+    /// it had before, unless the answer before it since the last
+    /// answer was slow too.
+    #[test]
+    fn one_slow_answer_alone_leaves_a_source_up(
+        since in any::<u64>(),
+        misses in 0u32..MISSES_TO_DOWN,
+        now in any::<u64>(),
+    ) {
+        let health = Health::Up { since, misses, slow: 0 };
+        let after_it = after(health, Outcome::Failed(Failure::Slow), now);
+        prop_assert_eq!(after_it, Health::Up { since, misses, slow: 1 });
+        prop_assert_eq!(standing(false, after_it, now), Standing::Usable);
     }
 
     /// A stamp is past the one before it, and never behind the wall
