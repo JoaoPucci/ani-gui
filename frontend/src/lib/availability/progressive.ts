@@ -98,9 +98,10 @@ async function probeShow(
 			// no other audio; a refusal by name is the verdict that
 			// the catalogue does not carry the show in that audio,
 			// recorded as `false`. It is recorded for the other audio
-			// too, which is then not asked: hianime's search by name is
-			// the same whatever the audio, and a source asked by number
-			// that has no subtitles is taken to have no dub either.
+			// too, which is then not asked: the released probe picks the
+			// show by name before it reads any audio, so it would refuse
+			// the dub as well. A card's check never answers a refusal
+			// (`offer::card::told`).
 			const verdict = availabilityVerdict(r);
 			if (verdict === null) return;
 			known[mode][item.id] = verdict;
