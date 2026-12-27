@@ -74,19 +74,24 @@ type RowAsk = ((
 /** Hands `note` the count the floor reads a show's pages against as
  *  each row of it asks: the highest any of its rows is read against, so
  *  it does not turn on which row asked last. A row asked with no count
- *  keeps the one it had. */
-function createShowCounts(
-	note?: (kitsuId: string, count: number | null) => void
-): (entryId: string, kitsuId: string, count: number | null) => void {
+ *  keeps the one it had; a row dropped (`forget`) counts no longer. */
+function createShowCounts(note?: (kitsuId: string, count: number | null) => void) {
 	const rows = new Map<string, { kitsuId: string; count: number }>();
-	return (entryId, kitsuId, count) => {
+	const top = (kitsuId: string): number | null => {
+		let best: number | null = null;
+		for (const row of rows.values())
+			if (row.kitsuId === kitsuId && (best === null || row.count > best)) best = row.count;
+		return best;
+	};
+	const asked = (entryId: string, kitsuId: string, count: number | null): void => {
 		if (count !== null) rows.set(entryId, { kitsuId, count });
 		else if (rows.get(entryId)?.kitsuId !== kitsuId) rows.delete(entryId);
-		let top: number | null = null;
-		for (const row of rows.values())
-			if (row.kitsuId === kitsuId && (top === null || row.count > top)) top = row.count;
-		note?.(kitsuId, top);
+		note?.(kitsuId, top(kitsuId));
 	};
+	/** A row that asks nothing any more counts for its show no longer,
+	 *  from the next ask of the show's rows on. */
+	const forget = (entryId: string): void => void rows.delete(entryId);
+	return Object.assign(asked, { forget });
 }
 
 /** Asks where a row's card goes, and hands `then` the pages for it.
@@ -167,6 +172,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		latest.set(entryId, call);
 		answered.set(entryId, call);
 		again.delete(entryId);
+		noteCount.forget(entryId);
 	};
 	return Object.assign(ask, { drop });
 }

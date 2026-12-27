@@ -92,7 +92,11 @@ interface Out {
 
 export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	const inFlight = new Map<string, Out>();
+	// The last count each card was handed: a fire that hands none leaves
+	// it standing, as the floor does.
+	const known = new Map<string, number>();
 	const follow = (entryId: string, t: RowTarget): void => {
+		if (t.listCap !== null) known.set(entryId, t.listCap);
 		const out = inFlight.get(entryId);
 		// A count once known stands against a fire that hands none, as it
 		// does for the floor.
@@ -115,8 +119,9 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		// lands.
 		if (inFlight.get(entryId)?.target === target) return follow(entryId, t);
 		const token = {};
+		if (t.listCap !== null) known.set(entryId, t.listCap);
 		const named = shown.get(entryId) === target && namedBy.has(entryId);
-		const listCap = named ? (namedBy.get(entryId) ?? null) : t.listCap;
+		const listCap = named ? (namedBy.get(entryId) ?? null) : (known.get(entryId) ?? null);
 		const entry: Out = { target, token, listCap, named };
 		inFlight.set(entryId, entry);
 		showOf.set(entryId, match.id);
@@ -172,6 +177,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 			inFlight.delete(entryId);
 			shown.delete(entryId);
 			namedBy.delete(entryId);
+			known.delete(entryId);
 			deps.forgetEpisode?.(entryId);
 		}
 	};
