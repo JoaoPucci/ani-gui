@@ -450,6 +450,117 @@ describe('a row whose probe gets no answer before its kept read does', () => {
 	});
 });
 
+describe('a row whose probe or wait throws before its kept read answers', () => {
+	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+	// A probe still out, ended as a fetch is when what was kept lands.
+	const outUntilEnded: ContinueWatchingLoaderDeps['fetchAvailability'] = (_m, _mode, signal) =>
+		new Promise((_r, reject) =>
+			signal?.addEventListener('abort', () => reject(new Error('aborted')))
+		);
+
+	for (const on of [false, true]) {
+		const state = on ? 'on' : 'off';
+		it(`is checked from what was kept, then given up, when the page cannot take its probe's answer, with the switch ${state}`, async () => {
+			const errors = quiet();
+			let release!: (k: KeptCount) => void;
+			const ready: [string, number | null][] = [];
+			const log: string[] = [];
+			const done = loadContinueWatchingState(
+				[entry('a')],
+				deps({
+					// The probe answers, and the page cannot take its count.
+					readKept: () => new Promise((r) => (release = r)),
+					holdKept: on ? () => {} : undefined,
+					onRowReady: (id, _m, count) => {
+						if (count === 12) throw new Error('page');
+						ready.push([id, count]);
+					},
+					onRowChecked: (id) => log.push(`checked:${id}`),
+					onRowFailed: (id) => log.push(`failed:${id}`)
+				})
+			);
+			await new Promise((r) => setTimeout(r, 20));
+			expect(log).toEqual([]);
+			release({ count: 10 });
+			await done;
+			expect(log).toEqual(['checked:a', 'failed:a']);
+			expect(ready).toContainEqual(['a', 10]);
+			errors.mockRestore();
+		});
+
+		it(`is checked from what was kept, then given up, when its wait throws, with the switch ${state}`, async () => {
+			const errors = quiet();
+			let release!: (k: KeptCount) => void;
+			const log: string[] = [];
+			const done = loadContinueWatchingState(
+				[entry('a')],
+				deps({
+					fetchAvailability: outUntilEnded,
+					readKept: () => new Promise((r) => (release = r)),
+					holdKept: on ? () => {} : undefined,
+					onRowWaiting: () => {
+						throw new Error('page');
+					},
+					onRowChecked: (id) => log.push(`checked:${id}`),
+					onRowFailed: (id) => log.push(`failed:${id}`)
+				})
+			);
+			await new Promise((r) => setTimeout(r, 20));
+			expect(log).toEqual([]);
+			release({ count: 10 });
+			await done;
+			expect(log).toEqual(['checked:a', 'failed:a']);
+			errors.mockRestore();
+		});
+	}
+
+	it('with nothing kept, is given up once the read finds nothing', async () => {
+		const errors = quiet();
+		let release!: (k: KeptCount) => void;
+		const log: string[] = [];
+		const done = loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				readKept: () => new Promise((r) => (release = r)),
+				onRowReady: (_id, _m, count) => {
+					if (count === 12) throw new Error('page');
+				},
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				onRowFailed: (id) => log.push(`failed:${id}`)
+			})
+		);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(log).toEqual([]);
+		release(null);
+		await done;
+		expect(log).toEqual(['failed:a']);
+		errors.mockRestore();
+	});
+
+	it('still tells the page the site gave no answer when checking from what was kept throws', async () => {
+		const errors = quiet();
+		let release!: (k: KeptCount) => void;
+		const log: string[] = [];
+		const done = loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: () => Promise.reject(new Error('503')),
+				readKept: () => new Promise((r) => (release = r)),
+				onRowChecked: () => {
+					throw new Error('page');
+				},
+				onRowUnanswered: (id, failed) => log.push(`unanswered:${id}:${failed}`),
+				onRowFailed: (id) => log.push(`failed:${id}`)
+			})
+		);
+		await new Promise((r) => setTimeout(r, 20));
+		release({ count: 10 });
+		await done;
+		expect(log).toEqual(['unanswered:a:true', 'failed:a']);
+		errors.mockRestore();
+	});
+});
+
 describe('a row queued for its probe', () => {
 	it('is said as it queues, with no kept read', async () => {
 		const queued: string[] = [];
