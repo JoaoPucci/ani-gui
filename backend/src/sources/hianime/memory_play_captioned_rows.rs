@@ -1,6 +1,7 @@
 //! The rows a captioned ask tries ([`super`]): read, kept or asked
 //! for, tried in order for the language, and kept a week when every one
-//! tried answered, some with a file without it and the rest gone. Split from the ask so each file stays inside
+//! was tried and answered, some with a file without it and the rest
+//! gone. Split from the ask so each file stays inside
 //! the complexity ratchet's per-file bar.
 
 use tokio::time::Instant;
@@ -17,8 +18,9 @@ impl Remembered {
     /// The rows of `at`'s episode tried for the language: the rows kept,
     /// or one ask of the site for them as `cx` allows. A spent ask that
     /// read none leaves none with the language, as rows that held none
-    /// do; rows that all answered, some without the language and the
-    /// rest gone, are kept as such for [`SUBTITLES_SECS`].
+    /// do; rows that were all tried and all answered, some without the
+    /// language and the rest gone, are kept as such for
+    /// [`SUBTITLES_SECS`].
     pub(super) async fn rows_tried(&self, cx: &Cx, at: &At<'_>, passed: &Passed) -> Tried {
         let pool = &self.state.cache_pool;
         let (kitsu_id, copy, label) = (at.show.kitsu_id.as_str(), at.copy, at.label);
@@ -46,6 +48,9 @@ impl Remembered {
         };
         let readers = self.readers();
         let urls = to_try(&pages, passed, &|url| readers.read(url));
+        // Every row's page is tried: none passed over, none on a site
+        // that cannot play it.
+        let every = urls.len() == pages.iter().collect::<std::collections::HashSet<_>>().len();
         let kept = memory::current_episode(pool, kitsu_id, copy, label);
         let mode = audio.mode();
         // Each address is the server its row was listed under.
@@ -69,11 +74,12 @@ impl Remembered {
             .await;
         memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
         let Some(stream) = stream else {
-            // Every row tried answered, some with a file and none with
-            // the language: a row gone says nothing of it, and is
-            // forgotten so fresh rows are asked for.
+            // Every row tried, and every one answered, some with a file
+            // and none with the language: a row gone says nothing of it,
+            // and is forgotten so fresh rows are asked for, and a row
+            // left untried says nothing either.
             let turned = turned.into_inner();
-            if turned > 0 && turned + gone.len() == urls.len() {
+            if every && turned > 0 && turned + gone.len() == urls.len() {
                 // A removal of the show from the history since the ask
                 // began took what is kept of it: nothing is written back.
                 crate::history::guard::hold(&self.state.history_path, |held| {
