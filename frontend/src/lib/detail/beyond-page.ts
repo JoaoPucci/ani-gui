@@ -57,13 +57,13 @@ function pageBehind(list: PagerList, page: number): number | null {
 }
 
 /** Whether the grid's page may lack episodes: its first page of the list,
- *  `at`, starts past its first episode, and the count does not draw it.
- *  One the count ends on, with none of its own listed, is taken as past
- *  the list's end: a source is often ahead of the list. */
-function lacks(list: PagerList, at: number, first: number): boolean {
-	const cap = list.cap ?? 0;
-	const starts = wholeNumbers(list.read.get(at) ?? [])[0];
-	return starts === undefined ? cap < first : starts > first && cap < first + list.pageSize - 1;
+ *  `at`, holds none, or starts past its first episode. What the count
+ *  draws is no matter: a tile it draws still wants the row's title and
+ *  picture, and a page with none of its own listed may be behind a gap
+ *  as well as past the list's end. */
+function lacks({ read }: ReadList, at: number, first: number): boolean {
+	const starts = wholeNumbers(read.get(at) ?? [])[0];
+	return starts === undefined || starts > first;
 }
 
 /** The pages read, in the list's order, with their episodes. */

@@ -5,10 +5,12 @@
  * `rowsMissed`), and, once a cap is known, a placeholder for every
  * episode up to it the list does not name (One Piece: Kitsu stops at
  * 1106, the provider has 1161; the announced unaired tail) and for each
- * listed extra on the page ("1061.5" recaps), all in episode order.
+ * listed extra on the page ("1061.5" recaps), all in episode order. A
+ * list numbered on from an earlier season lends it no row.
  */
 
 import type { KitsuEpisode } from '$lib/api';
+import { numberedOn } from './listed-reach';
 import { rowsMissed } from './listed-rows';
 import { extraOnPage } from '$lib/play/episode-number';
 
@@ -47,7 +49,9 @@ const numberOf = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? 0;
 /** The rows page `page` draws from `raw`, the rows Kitsu's page brought. */
 export function stripRows(raw: readonly KitsuEpisode[], strip: StripPage): KitsuEpisode[] {
 	const { read, page, pageSize, cap, extras } = strip;
-	const out = [...raw, ...rowsMissed(read, raw, page, pageSize)];
+	// A list numbered on from an earlier season names other episodes by
+	// the tiles' numbers ($lib/detail/listed-reach).
+	const out = numberedOn(strip) ? [] : [...raw, ...rowsMissed(read, raw, page, pageSize)];
 	if (cap !== null) {
 		const start = (page - 1) * pageSize + 1;
 		const end = page * pageSize;

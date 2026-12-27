@@ -27,12 +27,18 @@ export function lastOut(list: PagerList): number {
 	return out !== null && (cap || short(list)) ? Math.max(cap ?? 0, out) : Infinity;
 }
 
-/** The last episode listed that takes the grid on, 0 for none. A list
- *  that starts past the count is numbered on from an earlier season: its
- *  episodes are the ones the count draws from 1. */
+/** Whether the list is numbered on from an earlier season: it starts on
+ *  the count's last episode or past it, and not on 1. Its episodes are
+ *  the ones the count draws from 1, so its numbers are not the grid's. */
+export function numberedOn({ read, cap }: Pick<PagerList, 'read' | 'cap'>): boolean {
+	const starts = wholeNumbers(read.get(1) ?? [])[0] ?? 1;
+	return !!cap && starts > 1 && starts >= cap;
+}
+
+/** The last episode listed that takes the grid on, 0 for none, as for a
+ *  list numbered on. */
 export function lastListedOut(list: PagerList): number {
-	const starts = wholeNumbers(list.read.get(1) ?? [])[0] ?? 1;
-	if (list.cap && starts > list.cap) return 0;
+	if (numberedOn(list)) return 0;
 	const all = wholeNumbers([...list.read.values()].flat());
 	return Math.max(0, ...all.filter((n) => n <= lastOut(list)));
 }
