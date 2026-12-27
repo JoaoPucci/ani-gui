@@ -30,6 +30,7 @@ import {
 } from '$lib/api';
 import { guessBinds, recordableId } from './play-origin';
 import { showNameOf, type ShowName } from '$lib/account/show-name';
+import type { WatchNamed } from '$lib/history/watch-copy';
 
 /** A play's claim on the show and the route visit it was started for. */
 export interface PlayOwner {
@@ -167,7 +168,9 @@ export function playMode(config: { mode: string } | null | undefined): 'sub' | '
  *  row past Kitsu's count that may be an extra the provider appended.
  *  Completion is decided against the show's full finite total, and only
  *  for a finished series. Both are best-effort: the returned promise
- *  settles once both have, and never rejects. */
+ *  settles once both have, and never rejects. A watch the history did
+ *  not take is tried again and told by `markWatched`
+ *  ($lib/history/watch-save). */
 export function recordPlayed(
 	input: {
 		args: PlayArgs;
@@ -179,7 +182,9 @@ export function recordPlayed(
 		unverified?: boolean;
 	},
 	deps: {
-		markWatched: (args: PlayArgs) => Promise<void>;
+		/** Records the watch, `named` for the notice of one the history
+		 *  did not take ($lib/history/watch-save). */
+		markWatched: (args: PlayArgs, named: WatchNamed) => Promise<void>;
 		syncTrackers: (
 			kitsuId: string,
 			episode: number,
@@ -189,7 +194,10 @@ export function recordPlayed(
 		) => Promise<void>;
 	}
 ): Promise<void> {
-	const writes: Promise<void>[] = [deps.markWatched(input.args)];
+	const show = showNameOf(input.show, input.args.title);
+	const writes: Promise<void>[] = [
+		deps.markWatched(input.args, { key: input.showId, show, episode: input.episode })
+	];
 	if (input.mirror && !input.unverified) {
 		writes.push(
 			deps.syncTrackers(
@@ -197,7 +205,7 @@ export function recordPlayed(
 				input.episode,
 				input.show?.episode_count ?? null,
 				input.show?.status === 'finished',
-				showNameOf(input.show, input.args.title)
+				show
 			)
 		);
 	}

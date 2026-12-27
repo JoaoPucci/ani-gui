@@ -45,6 +45,7 @@ import {
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { ShowName } from '$lib/account/show-name';
+import type { WatchNamed } from './watch-copy';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
@@ -182,7 +183,9 @@ export interface StartResumeDeps {
 		 *  records another show. */
 		line_kept?: boolean;
 	}>;
-	markWatched: (args: ResumePlayArgs) => Promise<void>;
+	/** Records the watch, `named` for the notice of one the history did
+	 *  not take ($lib/history/watch-save). */
+	markWatched: (args: ResumePlayArgs, named: WatchNamed) => Promise<void>;
 	/** Writes `episode` of the show to the trackers; `show` names it in
 	 *  the notice of a write whose connection dropped. */
 	syncTrackers: (

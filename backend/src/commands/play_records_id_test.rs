@@ -236,7 +236,7 @@ async fn a_play_that_records_its_id_does_not_drop_a_watch_waiting_on_it() {
     // id the resolve put down is not another watch.
     let td = tempfile::tempdir().expect("td");
     let state = state(&td);
-    let requested = crate::history::guard::epoch(&state.history_path);
+    let requested = crate::history::guard::WatchAsked::now(&state.history_path);
     play_with_progress(&state, &stitched(Some("45412"), None), |_| {})
         .await
         .expect("plays");

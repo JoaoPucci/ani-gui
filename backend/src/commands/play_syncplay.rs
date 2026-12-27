@@ -23,15 +23,23 @@ use crate::error::Result;
 /// wrapped-player flags internally — the argv we pass is just the
 /// URL plus an optional `--referrer=` after the `--` separator.
 ///
+/// Answers the token of the watch the history refused once the player
+/// started ([`super::play_native_record::record_watch_requested_at`]),
+/// for the renderer to send back; `None` once the watch is recorded,
+/// or nothing needed to be.
+///
 /// # Errors
 /// Inherits from the native walk and
 /// [`super::syncplay::open_syncplay`] (missing binary, spawn
 /// failure).
-pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<()> {
+pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<Option<String>> {
     // The handoff as it was asked for: a show removed from history
     // while its stream is checked or resolved is not stamped by the
     // resolve, nor recorded by the launch that follows.
     let asked = crate::history::guard::Asked::now(&state.history_path, args.kitsu_id.as_deref());
+    // When the viewer asked for the watch, which orders it among the
+    // show's watches: before the stream is checked or resolved.
+    let watch_asked = crate::history::guard::WatchAsked::issued(asked.begun);
     let cfg = read_config(&state.config_path).unwrap_or_default();
 
     // Reuse the long-term cache the same way play_external does — the
@@ -45,16 +53,20 @@ pub async fn play_syncplay(state: &AppState, args: &PlayArgs) -> Result<()> {
     // under play_external.
     if let Some((launch, watch)) = try_launch_args_from_cache(state, args, &cfg).await {
         open_for(launch, &cfg).await?;
-        crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
-        return Ok(());
+        return Ok(crate::commands::play_handoff::record_handoff_watch(
+            state,
+            args,
+            &watch,
+            watch_asked,
+        )
+        .await);
     }
 
     let (launch, watch) =
         crate::commands::play_handoff::resolve_launch_args(state, args, asked).await?;
     open_for(launch, &cfg).await?;
     // The spawn is the watch: recorded once Syncplay has started.
-    crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
-    Ok(())
+    Ok(crate::commands::play_handoff::record_handoff_watch(state, args, &watch, watch_asked).await)
 }
 
 /// Open Syncplay on `launch`, wrapping the player `cfg` names.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history/guess-plays';
+import { onWatchesReplaced } from '$lib/history/watch-supersede';
 import { guessSettleOf, __resetGuessSettlesForTests } from './play/guess-session';
 import { readPosition, savePosition } from './play/watch-position';
 import { keepAll, keptBy, keptFor } from './availability/steps-kept';
@@ -67,6 +68,7 @@ import {
 	onboardingTips,
 	markWatched,
 	playFinished,
+	saveUnsavedWatch,
 	metaCacheClear,
 	play,
 	playExternal,
@@ -102,6 +104,7 @@ import {
 	type CreateSessionResponse,
 	type PlayArgs,
 	type PlayFinished,
+	type HandedOff,
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
@@ -287,6 +290,54 @@ describe('historyClear — kept positions', () => {
 	});
 });
 
+describe("a write that replaces a show's watches still being sent", () => {
+	// A watch tried again after a removal or a clear would put the row
+	// back; after a handoff, one asked for before it would stand back.
+	function heard(): { keys: (string | null)[]; stop: () => void } {
+		const keys: (string | null)[] = [];
+		return { keys, stop: onWatchesReplaced((key) => keys.push(key)) };
+	}
+	const args: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub', kitsu_id: '7' };
+
+	it('is a cleared history, for every show, and only once it is cleared', async () => {
+		const { keys, stop } = heard();
+		globalThis.fetch = mockFetchOnce<AniErrorPayload>(
+			{ kind: 'io', key: 'error.io.generic' },
+			500
+		) as unknown as typeof fetch;
+		await historyClear().catch(() => {});
+		expect(keys).toEqual([]);
+		globalThis.fetch = mockFetchEmpty(204) as unknown as typeof fetch;
+		await historyClear();
+		stop();
+		expect(keys).toEqual([null]);
+	});
+
+	it.each([
+		['playExternal', () => playExternal(args)],
+		['playSyncplay', () => playSyncplay(args)]
+	])(
+		'is not %s itself, refused, failed or started: the handoff that names the show says it',
+		async (_, call) => {
+			const { keys, stop } = heard();
+			globalThis.fetch = mockFetchOnce<HandedOff>(
+				{ unsaved_watch: 'p-1' },
+				202
+			) as unknown as typeof fetch;
+			expect(await call()).toEqual({ unsaved_watch: 'p-1' });
+			globalThis.fetch = mockFetchOnce<AniErrorPayload>(
+				{ kind: 'io', key: 'error.io.generic' },
+				500
+			) as unknown as typeof fetch;
+			await call().catch(() => {});
+			globalThis.fetch = mockFetchEmpty(202) as unknown as typeof fetch;
+			expect(await call()).toEqual({});
+			stop();
+			expect(keys).toEqual([]);
+		}
+	);
+});
+
 describe('historyDelete', () => {
 	it('DELETEs /api/history/:id with the encoded show id', async () => {
 		const fetchMock = mockFetchEmpty(204);
@@ -425,7 +476,8 @@ describe('playExternal', () => {
 		} as unknown as Response;
 		const fetchMock = vi.fn(async () => response);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await expect(playExternal({ title: 'x', episode: '1', mode: 'sub' })).resolves.toBeUndefined();
+		// An empty body is a handoff whose watch was recorded: nothing handed back.
+		await expect(playExternal({ title: 'x', episode: '1', mode: 'sub' })).resolves.toEqual({});
 	});
 
 	it('POSTs the PlayArgs payload to /api/play/external', async () => {
@@ -519,7 +571,8 @@ describe('playSyncplay', () => {
 		} as unknown as Response;
 		const fetchMock = vi.fn(async () => response);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await expect(playSyncplay({ title: 'x', episode: '1', mode: 'sub' })).resolves.toBeUndefined();
+		// An empty body is a handoff whose watch was recorded: nothing handed back.
+		await expect(playSyncplay({ title: 'x', episode: '1', mode: 'sub' })).resolves.toEqual({});
 	});
 });
 
@@ -542,6 +595,54 @@ describe('markWatched', () => {
 			episode: '150',
 			mode: 'sub'
 		});
+	});
+});
+
+describe('markWatched, tried again', () => {
+	beforeEach(() => __resetGuessPlaysForTests());
+
+	it('names the moment the watch was asked on every try, and notes the play only on the first', async () => {
+		const guessed: PlayArgs = {
+			title: 'Gintama',
+			episode: '1',
+			mode: 'sub',
+			guess_row: 'listing:show-1',
+			guess_id: '42'
+		};
+		const fetchMock = mockFetchEmpty(204);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await markWatched(guessed, 1_800_000_000_000, false);
+		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toMatchObject({
+			asked_at: 1_800_000_000_000
+		});
+		expect(guessPlayed('listing:show-1', '42')).toBe(false);
+		await markWatched(guessed, 1_800_000_000_000, true);
+		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toMatchObject({
+			asked_at: 1_800_000_000_000
+		});
+		expect(guessPlayed('listing:show-1', '42')).toBe(true);
+	});
+
+	it('names the moment a finish was asked', async () => {
+		const fetchMock = mockFetchOnce<PlayFinished>({ marked: 2 });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await playFinished({ title: 'Gintama', episode: '1', mode: 'sub', covers: 2 }, 7);
+		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toMatchObject({
+			covers: 2,
+			asked_at: 7
+		});
+	});
+});
+
+describe('saveUnsavedWatch', () => {
+	it('POSTs the token to the unsaved-watch route', async () => {
+		const fetchMock = mockFetchEmpty(204);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await saveUnsavedWatch('a b-1');
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/unsaved-watch/a%20b-1`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(String(init?.body))).toEqual({});
 	});
 });
 

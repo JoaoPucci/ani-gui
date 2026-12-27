@@ -16,6 +16,8 @@
   they land, so a row on screen is never pushed or pulled by another.
 -->
 <script lang="ts">
+	import { recordWatch } from '$lib/history/watch-save';
+	import { watchesReplaced } from '$lib/history/watch-supersede';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
@@ -86,7 +88,6 @@
 		watchOrderRail,
 		kitsuTopRated,
 		kitsuTrendingAnilist,
-		markWatched,
 		playStream,
 		settingsGet,
 		watchedAtAll,
@@ -695,6 +696,8 @@
 			historyDelete,
 			snapshotPositions,
 			forgetPositions: (kitsuId, since) => clearShowPositions(kitsuId, undefined, since),
+			// A watch of the show still being sent would write its row back.
+			letGoWatches: watchesReplaced,
 			forgetRowPositions: (rows, keep, since) => clearRowPositions(rows, undefined, keep, since),
 			kitsuIdOf: allmangaKitsuMapGet,
 			// Read the way the Continue resolver reads a recorded id.
@@ -1830,8 +1833,8 @@
 				(p) => onProgress(progressLabel(p))
 			);
 		},
-		markWatched: (a) =>
-			markWatched({ ...playArgsFor(a), episode: a.markedAs ?? String(a.episode) }),
+		markWatched: (a, named) =>
+			recordWatch({ ...playArgsFor(a), episode: a.markedAs ?? String(a.episode) }, named),
 		// Completion is decided against the FULL finite series total
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.

@@ -22,15 +22,12 @@ import { accountLeft, followAccount, type ListedAccount } from './held-account';
 import { after, monotonic, noticeBusy } from './busy-notice';
 import { isConnectionDrop } from './connection-drop';
 import { takeDownNotice, writeNotice } from './write-notices';
+import type { SaveWords } from './short-words';
 
 /** What the notice of a write whose connection dropped says: while it
- *  is tried again, and once every try dropped. */
-export interface DropWords {
-	retrying: string;
-	failed: string;
-	/** What a screen reader hears in their place. */
-	spoken?: { retrying: string; failed: string };
-}
+ *  is tried again, and once every try dropped; and what a screen reader
+ *  hears in their place. */
+export type DropWords = SaveWords;
 
 /** Per tracker and show: the count of writes started, and the newest
  *  write to cover each field; the notice on screen is kept by

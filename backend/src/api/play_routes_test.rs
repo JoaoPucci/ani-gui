@@ -1026,3 +1026,102 @@ async fn a_place_in_the_next_episode_whose_sources_fail_now_fails_the_play_as_an
     assert!(!told.body.contains(r#""episode":"1""#), "{}", told.body);
     assert_eq!(history(&seated.state), Vec::new());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn with_the_switch_on_a_handoffs_watch_the_history_refused_is_handed_back_to_try_again() {
+    // The program is open, so the handoff cannot fail: it answers the
+    // watch's token, and the renderer sends it back until the history
+    // takes it.
+    use std::os::unix::fs::PermissionsExt;
+    for route in ["/api/play/external", "/api/play/syncplay"] {
+        let kitsu = kitsu().await;
+        let seated = seated(&kitsu, true, &Holding::everything());
+        let dir = tempfile::tempdir().expect("dir");
+        let argv = dir.path().join("argv");
+        let program = dir.path().join("program");
+        std::fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\n{}\n",
+                crate::stub_file::publish(&argv, "printf '%s\\n' \"$@\"")
+            ),
+        )
+        .expect("a program");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let config = crate::config::Config {
+            external_player: program.display().to_string(),
+            syncplay_binary: program.display().to_string(),
+            ..crate::config::Config::default()
+        };
+        crate::config::write_config(&seated.state.config_path, &config).expect("settings");
+        let app = test_router(Arc::clone(&seated.state));
+        // Every write of the history refused: a folder at the name its
+        // new copy is written under.
+        let refused = seated.state.history_path.with_file_name("history.new");
+        std::fs::create_dir_all(refused.join("inside")).expect("the folder");
+
+        let opened = told(send(&app, "POST", route, Some(PLAY)).await).await;
+        assert_eq!(
+            opened.status,
+            StatusCode::ACCEPTED,
+            "{route}: {}",
+            opened.body
+        );
+        handed(&argv).await;
+        let answer: Value = serde_json::from_str(&opened.body).expect("an answer");
+        let token = answer["unsaved_watch"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{route}: the watch handed back: {answer}"))
+            .to_owned();
+        let uri = format!("/api/play/unsaved-watch/{token}");
+
+        let again = told(send(&app, "POST", &uri, None).await).await;
+        assert_eq!(again.status, StatusCode::INTERNAL_SERVER_ERROR, "{route}");
+        assert!(
+            again.body.contains("error.io.generic"),
+            "{route}: {}",
+            again.body
+        );
+        assert_eq!(history(&seated.state), [], "{route}");
+
+        std::fs::remove_dir_all(&refused).expect("writes allowed");
+        let saved = send(&app, "POST", &uri, None).await;
+        assert_eq!(saved.status(), StatusCode::NO_CONTENT, "{route}");
+        let rows_now = history(&seated.state);
+        assert_eq!(rows_now.len(), 1, "{route}: {rows_now:?}");
+        assert_eq!(rows_now[0].id, "kitsu:1");
+        assert!(rows_now[0].watched_at.is_some());
+
+        // Recorded, sent again (a try whose answer was lost), it
+        // answers saved.
+        let again = send(&app, "POST", &uri, None).await;
+        assert_eq!(again.status(), StatusCode::NO_CONTENT, "{route}");
+
+        // A handoff whose watch the history took hands nothing back.
+        std::fs::remove_file(&argv).expect("argv cleared");
+        let opened = told(send(&app, "POST", route, Some(PLAY)).await).await;
+        assert_eq!(
+            opened.status,
+            StatusCode::ACCEPTED,
+            "{route}: {}",
+            opened.body
+        );
+        handed(&argv).await;
+        assert_eq!(opened.body, "{}", "{route}");
+    }
+}
+
+#[tokio::test]
+async fn a_watch_token_this_backend_does_not_keep_is_not_on_record() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let told = told(send(&app, "POST", "/api/play/unsaved-watch/0-1", None).await).await;
+    assert_eq!(told.status, StatusCode::NOT_FOUND);
+    assert!(
+        told.body.contains("error.play.not_on_record"),
+        "{}",
+        told.body
+    );
+}
