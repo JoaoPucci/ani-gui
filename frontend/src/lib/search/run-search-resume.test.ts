@@ -4,7 +4,7 @@
 // asking Kitsu again up to the card the reader left at the top.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Config, KitsuAnimeRef, KitsuSearchPage } from '$lib/api';
+import type { KitsuAnimeRef, KitsuSearchPage } from '$lib/api';
 
 const apiMock = vi.hoisted(() => ({
 	availabilityBatch: vi.fn<typeof Api.availabilityBatch>(),
@@ -19,7 +19,6 @@ import { createSearchRunner, type SearchRunnerDeps } from './run-search';
 import type { PagingPhase } from './paging';
 import { captureSearch, FRESH_FOR_MS, type SearchSnapshot } from './snapshot';
 
-import { configAnswer } from '$lib/testing/wire-answers';
 import type * as Api from '$lib/api';
 function ref(id: string): KitsuAnimeRef {
 	return {
@@ -68,13 +67,9 @@ function harness(overrides: Partial<SearchRunnerDeps> = {}) {
 	const reached: boolean[] = [];
 	const deps: SearchRunnerDeps = {
 		searchPage: kitsu(5),
-		getConfig: vi
-			.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-			.mockResolvedValue(configAnswer({ mode: 'sub' })),
-		pickMode: (c) => (c as unknown as { mode: 'sub' | 'dub' } | null)?.mode ?? 'sub',
 		filter: vi
 			.fn<NonNullable<SearchRunnerDeps['filter']>>()
-			.mockImplementation(async (items, _mode, emit) => emit(items)),
+			.mockImplementation(async (items, emit) => emit(items)),
 		onResults: (v) => results.push(v),
 		onError: () => {},
 		onBusy: () => {},
@@ -116,7 +111,7 @@ describe('checkpoint', () => {
 			// The availability filter hides every third show.
 			filter: vi
 				.fn()
-				.mockImplementation(async (items: KitsuAnimeRef[], _m, emit) =>
+				.mockImplementation(async (items: KitsuAnimeRef[], emit) =>
 					emit(items.filter((x) => Number(x.id) % 3 !== 0))
 				)
 		});
@@ -125,7 +120,6 @@ describe('checkpoint', () => {
 		runner.loadMore();
 		await drain();
 		const cp = runner.checkpoint()!;
-		expect(cp.mode).toBe('sub');
 		expect(cp.pages).toBe(2);
 		expect(cp.next).toBe(40);
 		expect(cp.phase).toBe('idle');
@@ -176,7 +170,7 @@ describe('resume, with results still fresh', () => {
 		expect(h.reached).toEqual([true]);
 	});
 
-	it('hands the results it brings back, their audio and the run to onRestored', async () => {
+	it('hands the results it brings back and the run to onRestored', async () => {
 		const saved = await savedSearch();
 		const onRestored = vi.fn<NonNullable<SearchRunnerDeps['onRestored']>>();
 		const h = harness({ onRestored });
@@ -184,9 +178,8 @@ describe('resume, with results still fresh', () => {
 		await runner.resume(saved, { now: saved.capturedAt + 60_000, reload: false });
 
 		expect(onRestored).toHaveBeenCalledTimes(1);
-		const [hits, mode, signal] = onRestored.mock.calls[0];
+		const [hits, signal] = onRestored.mock.calls[0];
 		expect(hits.map((x) => x.id)).toEqual(saved.results!.hits.map((x) => x.id));
-		expect(mode).toBe('sub');
 		expect(signal.aborted).toBe(false);
 		runner.stop();
 		expect(signal.aborted).toBe(true);
@@ -249,24 +242,12 @@ describe('resume, asking again', () => {
 		expect(h.reached).toEqual([true]);
 	});
 
-	it('runs it again when the audio setting changed since', async () => {
-		const saved = await savedSearch();
-		const h = harness({
-			getConfig: vi
-				.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-				.mockResolvedValue(configAnswer({ mode: 'dub' }))
-		});
-		await createSearchRunner(h.deps).resume(saved, { now: saved.capturedAt, reload: false });
-		await drain();
-		expect(h.deps.searchPage).toHaveBeenCalledWith('frieren', 0, 'year', expect.any(AbortSignal));
-	});
-
 	it('stops at the pages the reader had when the card no longer shows', async () => {
 		const saved = await savedSearch();
 		const h = harness({
 			filter: vi
 				.fn()
-				.mockImplementation(async (items: KitsuAnimeRef[], _m, emit) =>
+				.mockImplementation(async (items: KitsuAnimeRef[], emit) =>
 					emit(items.filter((x) => x.id !== '21'))
 				)
 		});
@@ -325,42 +306,34 @@ describe('resume, asking again', () => {
 });
 
 describe('resume against other runs', () => {
-	it('replaces the run the page started for its address, which then sends nothing', async () => {
+	it('replaces the run the page started for its address, whose page read then ends', async () => {
 		const saved = await savedSearch();
-		let answer: (c: Config) => void = () => {};
-		const h = harness({
-			getConfig: vi.fn<NonNullable<SearchRunnerDeps['getConfig']>>(
-				() => new Promise<Config>((r) => (answer = r))
-			)
-		});
+		const h = harness();
 		const runner = createSearchRunner(h.deps);
 		const run = runner.run('frieren');
 		const resumed = runner.resume(saved, { now: saved.capturedAt, reload: false });
-		answer(configAnswer({ mode: 'sub' }));
 		await run;
 		await resumed;
-		expect(h.deps.searchPage).not.toHaveBeenCalled();
+		await drain();
+		const reads = vi.mocked(h.deps.searchPage).mock.calls;
+		expect(reads).toHaveLength(1);
+		expect(reads.every((c) => ((c as unknown[])[3] as AbortSignal).aborted)).toBe(true);
 		expect(h.last()).toHaveLength(saved.results!.hits.length);
 	});
 
-	it('is itself replaced by a search started while the settings load', async () => {
+	it('is itself replaced by a search started after it', async () => {
 		const saved = await savedSearch();
-		let answer: (c: Config) => void = () => {};
-		const h = harness({
-			getConfig: vi.fn<NonNullable<SearchRunnerDeps['getConfig']>>(
-				() => new Promise<Config>((r) => (answer = r))
-			)
-		});
+		const h = harness();
 		const runner = createSearchRunner(h.deps);
 		const resumed = runner.resume(saved, { now: saved.capturedAt, reload: false });
 		const run = runner.run('himmel');
-		answer(configAnswer({ mode: 'sub' }));
 		await resumed;
 		await run;
-		expect(h.reached).toEqual([]);
+		await drain();
 		expect(vi.mocked(h.deps.searchPage).mock.calls).toEqual([
 			['himmel', 0, 'relevance', expect.any(AbortSignal)]
 		]);
+		expect(h.last().map((x) => x.id)).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 1)));
 	});
 });
 

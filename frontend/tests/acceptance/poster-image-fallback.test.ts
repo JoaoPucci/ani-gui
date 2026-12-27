@@ -23,12 +23,15 @@ import { http, HttpResponse } from 'msw';
 import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery } from './page-state.svelte';
+import { navigating, page, setQuery } from './page-state.svelte';
 import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 vi.mock('$app/navigation', () => ({

@@ -35,7 +35,6 @@ const SNAPSHOT: Record<string, Check> = {
 };
 
 const RESULTS: Record<string, Check> = {
-	mode: oneOf('sub', 'dub'),
 	hits: Array.isArray,
 	seen: isStrings,
 	next: countOrNull,
@@ -53,7 +52,6 @@ function readResults(v: unknown): SearchCheckpoint | null {
 	if (hits.includes(null)) return null;
 	const r = v as unknown as SearchCheckpoint;
 	return {
-		mode: r.mode,
 		hits: hits as KitsuAnimeRef[],
 		seen: r.seen,
 		next: r.next,

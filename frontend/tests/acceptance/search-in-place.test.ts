@@ -10,11 +10,14 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery } from './page-state.svelte';
+import { navigating, page, setQuery } from './page-state.svelte';
 
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 
@@ -143,7 +146,14 @@ describe('/search with a late no', () => {
 			{ id: '3', verdict: 'no' },
 			{ id: '4', verdict: 'yes' }
 		]);
-		expect(asked.map((args) => args.kitsu_id).sort()).toEqual(['1', '3', '4']);
+		// Each show's subtitles; the dub only of show 3, whose subtitles
+		// said no.
+		expect(asked.map((args) => `${args.kitsu_id} ${args.mode}`).sort()).toEqual([
+			'1 sub',
+			'3 dub',
+			'3 sub',
+			'4 sub'
+		]);
 	});
 
 	it('is the released page with the switch off: the kept no is left out and the late one removed', async () => {
