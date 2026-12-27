@@ -1,9 +1,9 @@
 //! The walk's entry points for a play that began at a given moment:
-//! with or without the install's dub self-check. Split from `run.rs`
-//! for the per-file complexity bar.
+//! with or without the install's dub self-check, and the walk down its
+//! steps. Split from `run.rs` for the per-file complexity bar.
 
 use super::sample::Install;
-use super::{run_on, Asked, Played, Seat, Since, Unserved};
+use super::{run_on, Asked, Played, Seat, Since, Unserved, Walk};
 use crate::cache::SqlitePool;
 use crate::sources::SourceId;
 
@@ -76,4 +76,29 @@ pub async fn run_reading(
     )
     .await
     .map(|(played, _)| played)
+}
+
+impl Walk<'_, '_> {
+    /// Each step in turn until one serves: the file the play takes,
+    /// past its checks, or why nothing was served.
+    pub(super) async fn through(
+        &mut self,
+    ) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
+        for i in 0..self.steps.len() {
+            if let Some(served) = self.served(i).await {
+                let (i, served) = self.taken(i, served).await;
+                let sample = self.sampled(i, &served);
+                return Ok((
+                    Played {
+                        source: self.steps[i].source,
+                        which: self.steps[i].which,
+                        served,
+                        alone: self.judged == Some((i, true)),
+                    },
+                    sample,
+                ));
+            }
+        }
+        Err(self.unserved())
+    }
 }

@@ -239,7 +239,8 @@ async fn a_source_that_was_down_and_answers_is_up_again() {
         health::kept(&pool, ORDER[0]),
         Health::Up {
             since: T0,
-            misses: 0
+            misses: 0,
+            slow: 0
         }
     );
 }

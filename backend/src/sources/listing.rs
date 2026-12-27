@@ -261,10 +261,10 @@ impl Source for ListingSource {
         })
         .await
         else {
-            // The site sent nothing in its first-answer window. A
-            // paced request may not have been sent at all.
+            // The site sent nothing in its first-answer window: a slow
+            // answer. A paced request may not have been sent at all.
             if !cx.class.paced() {
-                self.told(Some(Failure::AtOnce));
+                self.told(Some(Failure::Slow));
             }
             return Err(SourceError::Unreachable(crate::error::AniError::Timeout));
         };
