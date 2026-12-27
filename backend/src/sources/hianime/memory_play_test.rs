@@ -635,6 +635,53 @@ async fn switched_off_what_hianime_taught_is_hidden() {
     assert!(memory::listing(&stood.state.cache_pool, KITSU).is_some());
 }
 
+/// The versions the memory was keyed under before it was stamped with
+/// the picker: what a build of that time kept is under these.
+const KEPT_BEFORE_THE_STAMP: [(&str, &str); 2] = [
+    (crate::cache::families::SOURCE_MEMORY, "source-memory:v1:"),
+    (
+        crate::cache::families::SOURCE_MEMORY_ROWS,
+        "source-memory-rows:v1:",
+    ),
+];
+
+/// Move what `state`'s memory holds to the keys a build kept it under
+/// before the memory was stamped with the picker, as that build left it.
+fn as_kept_before_the_stamp(state: &AppState) {
+    let pool = &state.cache_pool;
+    for (family, before) in KEPT_BEFORE_THE_STAMP {
+        let rows = crate::cache::meta_cache_entries_prefix(pool, family).expect("read");
+        for (key, body) in rows {
+            let rest = key.strip_prefix(family).expect("a row of the family");
+            crate::cache::meta_cache_delete(pool, &key).expect("deleted");
+            crate::cache::meta_cache_put(pool, &format!("{before}{rest}"), &body, u64::MAX)
+                .expect("kept");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_listing_kept_before_the_picker_changed_is_not_played() {
+    // The picker after 0.19.0 reads a kanji number glued to a digit as
+    // no number ("Show 2八号" is not "Show 28号"), so it refuses
+    // listings the picker before took. A read that picks nothing
+    // teaches the memory nothing, so a listing the picker before taught
+    // stood until the show left the history: played whenever hianime
+    // cannot be asked, and with hianime open for a copy, an extra or an
+    // episode past the count. Keyed with the picker, it is not read.
+    let stood = stood(Addresses::default().says(&copy_1(), Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    as_kept_before_the_stamp(&stood.state);
+    let failed = played(&stood, &CLOSED, "1", Some("uncensored")).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(stood.sites.asked().is_empty(), "{:?}", stood.sites.asked());
+    assert!(memory::listing(&stood.state.cache_pool, KITSU).is_none());
+    assert!(memory::episode(&stood.state.cache_pool, KITSU, UNCENSORED, "1").is_none());
+}
+
 #[tokio::test]
 async fn an_extra_is_played_from_memory_before_hianime_is_asked() {
     let stood = stood(Addresses::default().says(&numbered_13(), Says::Plays));
