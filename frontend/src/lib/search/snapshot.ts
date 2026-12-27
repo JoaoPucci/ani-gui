@@ -27,8 +27,6 @@ export const MAX_SAVED_HITS = 400;
 
 /** Where the runner's search stood when its last page settled. */
 export interface SearchCheckpoint {
-	/** The audio the search was kept for; absent, 'sub'. */
-	mode?: 'sub' | 'dub';
 	/** When the search's first page was fetched, so no result shown is
 	 *  older to this page than that. Absent from a checkpoint that cannot
 	 *  tell, which is never reused. */
@@ -113,22 +111,17 @@ export function pickAnchor(cards: CardPosition[]): ScrollAnchor | null {
  * when they were fetched (not when the page was left, which would let
  * a search left open for hours, or one taken back and forth, renew
  * itself without asking). Only on a back
- * or forward press, not a reload (which asks for the page afresh);
- * only for the audio setting they were judged for, since the
- * availability filter chose them by it; and only within
+ * or forward press, not a reload (which asks for the page afresh),
+ * whatever the audio setting, which no result depends on; and only
+ * within
  * {@link FRESH_FOR_MS}, the shortest time the backend trusts an
  * availability verdict for (`FLOOR_SECS` in
  * `backend/src/commands/availability_ttl.rs`), past which a show may
  * have gone from the provider or arrived on it.
  */
-export function canReuse(
-	saved: SearchSnapshot,
-	at: { now: number; mode?: 'sub' | 'dub'; reload: boolean }
-): boolean {
+export function canReuse(saved: SearchSnapshot, at: { now: number; reload: boolean }): boolean {
 	const results = saved.results;
-	if (at.reload || results === null) return false;
-	if ((results.mode ?? 'sub') !== (at.mode ?? 'sub') || results.fetchedAt === undefined)
-		return false;
+	if (at.reload || results === null || results.fetchedAt === undefined) return false;
 	const age = at.now - results.fetchedAt;
 	return age >= 0 && age < FRESH_FOR_MS;
 }

@@ -14,10 +14,10 @@ import { probeInline } from './progressive';
 /** The search page's filter in the video sources' mode: nothing
  *  leaves the list and nothing is held back. Every card is handed to
  *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
- *  before it — a show's verdict is whether any audio has it
- *  ($lib/availability/any-audio) — each show with none is then checked as a card is, in
- *  the list's order, and each verdict that lands is handed to
- *  `onVerdicts` and moves no card. The backend is handed those shows
+ *  before it. A show's verdict is whether any audio has it
+ *  ($lib/availability/any-audio). Each show with none is then checked
+ *  as a card is, in the list's order, and each verdict that lands is
+ *  handed to `onVerdicts` and moves no card. The backend is handed those shows
  *  first, in one seed ($lib/api `availabilitySeed`). Resolves once
  *  every check has settled. */
 export async function filterAvailableInPlace<T extends KitsuAnimeRef>(

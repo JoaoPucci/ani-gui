@@ -1,8 +1,7 @@
 /**
  * The /search page's query flow, extracted per AGENTS.md §2 so the
  * component stays a thin adapter. One runner instance owns the
- * page's async state transitions: config load, the Kitsu search a
- * page at a time, and the progressive availability filter's
+ * page's async state transitions: the Kitsu search a page at a time, and the progressive availability filter's
  * emissions for each page.
  *
  * Every run is its own search, and a superseded one is silenced by
@@ -73,10 +72,7 @@ export function createSearchRunner(deps: SearchRunnerDeps): {
 	 */
 	const resume = (saved: SearchSnapshot, at: { now: number; reload: boolean }) =>
 		launch((probes) => {
-			const plan = resumePlan(saved, {
-				...at,
-				mode: deps.pickMode?.(core.settings.config) ?? 'sub'
-			});
+			const plan = resumePlan(saved, at);
 			if ('kept' in plan) return restore(saved, plan.kept, probes);
 			return fetchPage(begin(saved.q, saved.order, probes, plan.target));
 		});

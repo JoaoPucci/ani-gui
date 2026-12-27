@@ -7,11 +7,10 @@
  * these.
  */
 
-import type { Config, KitsuAnimeRef, KitsuSearchPage, SearchOrder } from '$lib/api';
+import type { KitsuAnimeRef, KitsuSearchPage, SearchOrder } from '$lib/api';
 import { afterPage, freshHits, type PagingPhase } from './paging';
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
 import { resumeStep, type ResumeTarget } from './snapshot';
-import { configOnce } from './config-once';
 import { checkpointAt, type Settled } from './resume';
 import { searchTurns } from './turns';
 import { settleOnThrow } from '$lib/settle-on-throw';
@@ -28,12 +27,6 @@ export interface SearchRunnerDeps {
 		order: SearchOrder,
 		signal: AbortSignal
 	) => Promise<KitsuSearchPage>;
-	/** Settings fetch; rejections fall back to a null config (the
-	 *  mode picker defaults to 'sub'), never to the error state.
-	 *  Without it no settings are read. */
-	getConfig?: () => Promise<Config | null>;
-	/** The audio a search is kept for; 'sub' without it. */
-	pickMode?: (config: Config | null) => 'sub' | 'dub';
 	/** The progressive availability filter: emits the visible list at
 	 *  the grace deadline and again on each late prune. */
 	filter: (
@@ -66,7 +59,6 @@ export interface Search {
 	fetchedAt: number;
 	q: string;
 	order: SearchOrder;
-	mode: 'sub' | 'dub';
 	/** Each page's visible hits, in page order. */
 	pages: KitsuAnimeRef[][];
 	/** Every id a page has carried, shown or not. */
@@ -96,8 +88,6 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 	// Each search takes a turn; the one it replaces stops asking
 	// ($lib/search/turns).
 	const turns = searchTurns(() => probeScope.begin());
-	// Loaded once and shared across runs ($lib/search/config-once).
-	const settings = configOnce(deps.getConfig ?? (async () => null));
 
 	const setPhase = (next: PagingPhase) => {
 		state.phase = next;
@@ -170,10 +160,9 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 
 	/**
 	 * Start a new search, replacing the current one: its probes, phase
-	 * and busy state end, the config loads if it has not, and `body`
-	 * runs with the probes for its pages — unless another search has
-	 * replaced this one while the config loaded, in which case nothing
-	 * is sent: the search that replaced it owns the page now.
+	 * and busy state end, and `body` runs with the probes for its
+	 * pages. No setting is read first: none changes what a search
+	 * shows.
 	 */
 	const launch = (body: (probes: ProbeRun) => Promise<void> | void) => {
 		// Nobody holds a search's promise: a step that throws is logged. One
@@ -190,8 +179,7 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 				deps.onBusy(true);
 				started = true;
 				try {
-					await settings.ready();
-					if (current()) await body(probes);
+					await body(probes);
 				} catch (e) {
 					if (current()) deps.onError(e);
 				} finally {
@@ -207,7 +195,6 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 		(state.search = {
 			q,
 			order,
-			mode: deps.pickMode?.(settings.config) ?? 'sub',
 			pages: [],
 			seen: new Set(),
 			next: 0,
@@ -219,5 +206,5 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 			target
 		});
 
-	return { state, settings, turns, setPhase, fetchPage, fetchMore, launch, begin };
+	return { state, turns, setPhase, fetchPage, fetchMore, launch, begin };
 }
