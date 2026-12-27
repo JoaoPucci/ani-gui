@@ -894,3 +894,106 @@ async fn with_the_history_out_of_reach_a_guess_names_no_row_to_record() {
     assert_eq!(watch.show_id, "");
     assert_eq!(watch.title, "");
 }
+
+/// The history at `path` unreadable while `work` runs: a folder in its
+/// place, on every system. The rows come back after.
+async fn unreadable_while<T>(
+    path: &std::path::Path,
+    work: impl std::future::Future<Output = T>,
+) -> T {
+    let kept = path.with_extension("kept");
+    std::fs::rename(path, &kept).expect("the rows aside");
+    std::fs::create_dir_all(path.join("inside")).expect("the folder");
+    let out = work.await;
+    std::fs::remove_dir_all(path).expect("the folder gone");
+    std::fs::rename(&kept, path).expect("the rows back");
+    out
+}
+
+#[tokio::test]
+async fn a_card_whose_row_could_not_be_read_as_it_resolved_takes_the_watch_once_it_can() {
+    // The card's row was there, but the history could not be read as
+    // the play resolved, so its resolution row names no show. The watch
+    // is not dropped: the mark finds the card's row as the history
+    // holds it then.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+    let path = seated.state.history_path.clone();
+    unreadable_while(&path, played(&app, &guessed(&card(), &json!({})))).await;
+    marked(&app, &guessed(&card(), &json!({}))).await;
+    let rows = history(&seated.state);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].id, card());
+    assert_eq!(rows[0].title, "Show 1");
+    assert!(rows[0].watched_at > Some(1_792_400_000_000), "{rows:?}");
+}
+
+#[tokio::test]
+async fn a_card_whose_row_cannot_be_read_at_its_mark_is_an_error() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+    let path = seated.state.history_path.clone();
+    let asked = guessed(&card(), &json!({}));
+    let marked = unreadable_while(&path, async {
+        played(&app, &asked).await;
+        let marked = send(&app, "POST", "/api/play/mark-watched", Some(&asked)).await;
+        (marked.status(), told(marked).await.body)
+    })
+    .await;
+    assert_eq!(marked.0, StatusCode::INTERNAL_SERVER_ERROR, "{}", marked.1);
+    assert!(marked.1.contains("error.io.generic"), "{}", marked.1);
+    let rows = history(&seated.state);
+    assert_eq!(rows[0].watched_at, Some(1_792_400_000_000), "{rows:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_guessed_cards_handoff_whose_row_could_not_be_read_hands_its_watch_back() {
+    // The history could not be read while the handoff resolved and
+    // recorded, so its watch names no show: the card's row is looked
+    // for again when the watch is tried, and the watch goes onto it.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let dir = tempfile::tempdir().expect("dir");
+    let (binary, argv) = stub_binary(dir.path(), "syncplay");
+    let config = crate::config::Config {
+        syncplay_binary: binary.display().to_string(),
+        ..crate::config::Config::default()
+    };
+    crate::config::write_config(&seated.state.config_path, &config).expect("settings");
+    card_row(&seated.state, &card(), "The Row's Own Title", None);
+    let app = test_router(Arc::clone(&seated.state));
+    let path = seated.state.history_path.clone();
+
+    let body = guessed(&card(), &json!({ "episode": "2" }));
+    let opened = unreadable_while(&path, async {
+        let opened = told(send(&app, "POST", "/api/play/syncplay", Some(&body)).await).await;
+        super::tests::handed(&argv).await;
+        opened
+    })
+    .await;
+    assert_eq!(opened.status, StatusCode::ACCEPTED, "{}", opened.body);
+    let answer: Value = serde_json::from_str(&opened.body).expect("an answer");
+    let token = answer["unsaved_watch"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the watch handed back: {answer}"))
+        .to_owned();
+    let saved = send(
+        &app,
+        "POST",
+        &format!("/api/play/unsaved-watch/{token}"),
+        None,
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+    let rows_now = history(&seated.state);
+    assert_eq!(rows_now.len(), 1, "{rows_now:?}");
+    assert_eq!(rows_now[0].id, card());
+    assert_eq!(rows_now[0].title, "The Row's Own Title");
+    assert_eq!(rows_now[0].ep_no, "2");
+    assert_ne!(rows_now[0].watched_at, Some(1_792_400_000_000));
+}

@@ -485,7 +485,7 @@ async fn a_handoff_whose_show_was_removed_under_another_key_records_nothing() {
         },
     )
     .expect("seed row");
-    let requested = crate::history::guard::epoch(&state.history_path);
+    let requested = crate::history::guard::WatchAsked::now(&state.history_path);
     assert!(
         crate::commands::history::history_delete(&state, "hianime:the-show-100").expect("delete")
     );
@@ -593,7 +593,7 @@ async fn an_earlier_request_does_not_replace_a_later_watch() {
     let kitsu = MockServer::start().await;
     let td = tempfile::tempdir().expect("tempdir");
     let state = state_at(td.path(), &kitsu.uri());
-    let requested = crate::history::guard::epoch(&state.history_path);
+    let requested = crate::history::guard::WatchAsked::now(&state.history_path);
     let b = Watch {
         ep_no: "5".into(),
         ..part_two()
@@ -629,7 +629,7 @@ async fn a_resolve_written_while_a_watch_waits_does_not_drop_it() {
     let kitsu = MockServer::start().await;
     let td = tempfile::tempdir().expect("tempdir");
     let state = state_at(td.path(), &kitsu.uri());
-    let requested = crate::history::guard::epoch(&state.history_path);
+    let requested = crate::history::guard::WatchAsked::now(&state.history_path);
     let watch = Watch {
         ep_no: "3".into(),
         ..part_two()
@@ -688,7 +688,7 @@ async fn a_history_unreadable_before_the_write_keeps_the_rows_id() {
         },
     )
     .expect("seed row");
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let begun = crate::history::guard::WatchAsked::now(&state.history_path);
     // Another writer holds the history with the file unreadable, and
     // makes it readable again before letting go — once the recording
     // has come to the history and is waiting for it. A recording that
@@ -884,4 +884,258 @@ async fn slime_season_two_s_page_play_still_links_nothing() {
         None
     );
     assert_eq!(resumed_from(&state, "42196"), None);
+}
+
+/// The show's watches are ordered by when the viewer asked for each,
+/// not by when each reaches the history: a try of an older watch that
+/// was already sent and lands while a newer watch's own request is out
+/// — between that request's beginning and its write — is no newer
+/// watch, and the newer watch is recorded over it. The row records the
+/// moment the newer watch was asked for.
+#[tokio::test]
+async fn a_newer_watch_is_recorded_over_an_older_one_landing_while_its_request_is_out() {
+    let kitsu = MockServer::start().await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    // The newer watch's request begins.
+    let newer = crate::history::guard::WatchAsked::now(&state.history_path);
+    // The older watch, asked for a minute before, lands meanwhile.
+    let older = crate::history::guard::WatchAsked {
+        begun: newer.begun,
+        at_ms: newer.at_ms - 60_000,
+    };
+    let three = Watch {
+        ep_no: "3".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(&state, &three, None, older, None)
+        .await
+        .expect("the older watch");
+    let four = Watch {
+        ep_no: "4".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(&state, &four, None, newer, None)
+        .await
+        .expect("the newer watch");
+
+    let row = row_of(&state, &four.show_id);
+    assert_eq!(row.ep_no, "4", "the newer watch's episode");
+    assert_eq!(row.watched_at, Some(newer.at_ms));
+    assert_eq!(
+        crate::commands::kitsu::watched_at_get(&state, &four.show_id).expect("stamp"),
+        Some(newer.at_ms)
+    );
+}
+
+/// The other way round: the older watch's try lands after the newer
+/// watch is on the row, and records nothing over it.
+#[tokio::test]
+async fn an_older_watch_landing_after_a_newer_one_is_recorded_leaves_the_row() {
+    let kitsu = MockServer::start().await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let newer = crate::history::guard::WatchAsked::now(&state.history_path);
+    let four = Watch {
+        ep_no: "4".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(&state, &four, None, newer, None)
+        .await
+        .expect("the newer watch");
+    // The older watch's try, its request beginning only now.
+    let older = crate::history::guard::WatchAsked {
+        begun: crate::history::guard::epoch(&state.history_path),
+        at_ms: newer.at_ms - 60_000,
+    };
+    let three = Watch {
+        ep_no: "3".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(&state, &three, None, older, None)
+        .await
+        .expect("the older watch");
+
+    let row = row_of(&state, &four.show_id);
+    assert_eq!(row.ep_no, "4");
+    assert_eq!(row.watched_at, Some(newer.at_ms));
+}
+
+/// A handoff is asked for before its stream resolves, which takes
+/// seconds. An older watch of the show still being tried again that
+/// lands during the resolve is older than the handoff, and the
+/// handoff's watch, recorded once its program started, goes over it.
+#[tokio::test]
+async fn a_handoff_is_recorded_over_an_older_watch_landing_during_its_resolve() {
+    let kitsu = MockServer::start().await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let handoff = crate::history::guard::WatchAsked::now(&state.history_path);
+    let older = crate::history::guard::WatchAsked {
+        begun: handoff.begun,
+        at_ms: handoff.at_ms - 5_000,
+    };
+    let three = Watch {
+        ep_no: "3".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(&state, &three, None, older, None)
+        .await
+        .expect("the older watch");
+    let four = Watch {
+        ep_no: "4".into(),
+        ..part_two()
+    };
+    let unsaved = record_watch_requested_at(&state, &four, None, handoff, None).await;
+
+    assert_eq!(unsaved, None, "the handoff's watch is on the history");
+    let row = row_of(&state, &four.show_id);
+    assert_eq!(row.ep_no, "4", "the handoff's episode");
+    assert_eq!(row.watched_at, Some(handoff.at_ms));
+}
+
+/// A row whose moment is past the clock now was written by a clock that
+/// ran ahead, since corrected. It cannot show it was watched after a
+/// watch asked for now, and the watch is recorded over it.
+#[tokio::test]
+async fn a_row_dated_after_now_does_not_stand_over_a_watch() {
+    let kitsu = MockServer::start().await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let ahead = Watch {
+        ep_no: "3".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(
+        &state,
+        &ahead,
+        None,
+        crate::history::guard::WatchAsked {
+            begun: crate::history::guard::epoch(&state.history_path),
+            at_ms: crate::history::now_ms() + 9 * 3_600_000,
+        },
+        None,
+    )
+    .await
+    .expect("the watch from a clock ahead");
+    let asked = crate::history::guard::WatchAsked::now(&state.history_path);
+    let four = Watch {
+        ep_no: "4".into(),
+        ..part_two()
+    };
+    try_record_watch_requested_at(&state, &four, None, asked, None)
+        .await
+        .expect("the watch");
+
+    let row = row_of(&state, &four.show_id);
+    assert_eq!(row.ep_no, "4");
+    assert_eq!(row.watched_at, Some(asked.at_ms));
+}
+
+/// The viewer links the row to another show while a watch's request is
+/// out — a handoff resolving its stream. The link is the viewer's word
+/// on which show the row is: the watch records its episode and moment,
+/// and leaves the row's id and the show's mapping as the link left them.
+#[tokio::test]
+async fn a_link_saved_while_a_watch_is_out_keeps_the_rows_show() {
+    let kitsu = MockServer::start().await;
+    // A failed read is no evidence against the pairing: left alone, the
+    // watch would put its page's id on the row.
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&kitsu)
+        .await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let watch = part_two();
+    crate::history::upsert_and_write(
+        &state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: watch.show_id.clone(),
+            title: watch.title.clone(),
+            watched_at: None,
+            kitsu_id: None,
+            own_number: true,
+        },
+    )
+    .expect("the row");
+    let asked = crate::history::guard::WatchAsked::now(&state.history_path);
+    crate::history::guard::hold(&state.history_path, |held| {
+        let ticket = held.link_ticket();
+        held.set_kitsu_id(&watch.show_id, Some("999".into()))?;
+        held.linked(ticket, &watch.show_id);
+        Ok::<_, crate::error::AniError>(())
+    })
+    .expect("the link");
+
+    let three = Watch {
+        ep_no: "3".into(),
+        ..watch.clone()
+    };
+    try_record_watch_requested_at(&state, &three, Some("45412"), asked, None)
+        .await
+        .expect("the watch");
+
+    let row = row_of(&state, &watch.show_id);
+    assert_eq!(row.ep_no, "3", "the watch's episode");
+    assert_eq!(row.watched_at, Some(asked.at_ms));
+    assert_eq!(row.kitsu_id.as_deref(), Some("999"), "the link's show");
+    assert_ne!(
+        crate::commands::kitsu::allmanga_kitsu_get(&state, &watch.show_id)
+            .expect("mapping")
+            .as_deref(),
+        Some("45412"),
+        "no mapping to the page the link replaced"
+    );
+}
+
+/// The app's own player tries a watch again over a minute, each try a
+/// request of its own. A link the viewer saved between the tries is
+/// still newer than the watch, asked for at its first try: the next try
+/// keeps the row's show as well.
+#[tokio::test]
+async fn a_link_saved_between_a_watchs_tries_keeps_the_rows_show() {
+    let kitsu = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&kitsu)
+        .await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let watch = part_two();
+    crate::history::upsert_and_write(
+        &state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: watch.show_id.clone(),
+            title: watch.title.clone(),
+            watched_at: None,
+            kitsu_id: None,
+            own_number: true,
+        },
+    )
+    .expect("the row");
+    let first_asked = crate::history::now_ms() - 30_000;
+    crate::history::guard::hold(&state.history_path, |held| {
+        let ticket = held.link_ticket();
+        held.set_kitsu_id(&watch.show_id, Some("999".into()))?;
+        held.linked(ticket, &watch.show_id);
+        Ok::<_, crate::error::AniError>(())
+    })
+    .expect("the link");
+    // The next try: its request begins after the link.
+    let asked = crate::history::guard::WatchAsked::asked(&state.history_path, first_asked);
+
+    let three = Watch {
+        ep_no: "3".into(),
+        ..watch.clone()
+    };
+    try_record_watch_requested_at(&state, &three, Some("45412"), asked, None)
+        .await
+        .expect("the watch");
+
+    let row = row_of(&state, &watch.show_id);
+    assert_eq!(row.ep_no, "3");
+    assert_eq!(row.kitsu_id.as_deref(), Some("999"), "the link's show");
 }

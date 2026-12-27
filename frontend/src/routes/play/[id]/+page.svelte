@@ -28,6 +28,9 @@
   hls.js fails to load the master playlist.
 -->
 <script lang="ts">
+	import { recordFinished, recordWatch } from '$lib/history/watch-save';
+	import { handOff } from '$lib/history/handoff-watch';
+	import { showNameOf } from '$lib/account/show-name';
 	import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
@@ -55,8 +58,6 @@
 		kitsuAnimeDetail,
 		kitsuEpisodes,
 		kitsuSearch,
-		markWatched,
-		playFinished,
 		playStream,
 		dubCheckNow,
 		refillLanded,
@@ -507,8 +508,11 @@
 			},
 			{
 				record: (play) =>
-					void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers }),
-				finished: playFinished,
+					void recordPlayed(play, {
+						markWatched: recordWatch,
+						syncTrackers: syncWatchedToTrackers
+					}),
+				finished: recordFinished,
 				syncTrackers: syncWatchedToTrackers
 			}
 		)
@@ -2346,7 +2350,7 @@
 				)
 			}),
 			{
-				finished: playFinished,
+				finished: recordFinished,
 				syncTrackers: syncWatchedToTrackers,
 				forget: (showId, ep) => clearPosition(showId, ep),
 				// Kept by the session, for a settle that lands after
@@ -3875,7 +3879,7 @@
 						mirror: record.mirror && as.mirrors,
 						unverified: outcome.session.episode_unverified
 					},
-					{ markWatched, syncTrackers: syncWatchedToTrackers }
+					{ markWatched: recordWatch, syncTrackers: syncWatchedToTrackers }
 				);
 			}
 		);
@@ -3991,7 +3995,7 @@
 						mirror: true,
 						unverified: session.episode_unverified
 					},
-					{ markWatched, syncTrackers: syncWatchedToTrackers }
+					{ markWatched: recordWatch, syncTrackers: syncWatchedToTrackers }
 				),
 			carry: (showId, episode, seconds, holds) =>
 				recoveryResume.carry(showId, episode, seconds, holds),
@@ -4572,21 +4576,27 @@
 			),
 			stop: stopForHandoff,
 			setBusy: (busy) => (externalBusy = busy),
+			// A watch the history refused once the program started is handed
+			// back, and tried again with its notice ($lib/history/handoff-watch).
 			launch: () =>
-				playExternal(
-					handoffArgs({
-						title,
-						episode: ep,
-						kitsuId: as.kitsuId ?? '',
-						guessRow: as.guessRow,
-						cardRow: as.cardRow,
-						guessId: as.guessId,
-						shownId: as.shownId,
-						config: { mode },
-						detail,
-						version: storedChoice(id),
-						caption: storedCaption(id, mode)
-					})
+				handOff(
+					() =>
+						playExternal(
+							handoffArgs({
+								title,
+								episode: ep,
+								kitsuId: as.kitsuId ?? '',
+								guessRow: as.guessRow,
+								cardRow: as.cardRow,
+								guessId: as.guessId,
+								shownId: as.shownId,
+								config: { mode },
+								detail,
+								version: storedChoice(id),
+								caption: storedCaption(id, mode)
+							})
+						),
+					{ key: id, show: showNameOf(detail, title), episode: ep }
 				),
 			// Body text is shaped by describeExternalLaunchFailure so the
 			// spawn case names the binary and the resolve-step branches
@@ -4656,21 +4666,27 @@
 			),
 			stop: stopForHandoff,
 			setBusy: (busy) => (syncplayBusy = busy),
+			// A watch the history refused once the program started is handed
+			// back, and tried again with its notice ($lib/history/handoff-watch).
 			launch: () =>
-				playSyncplay(
-					handoffArgs({
-						title,
-						episode: ep,
-						kitsuId: as.kitsuId ?? '',
-						guessRow: as.guessRow,
-						cardRow: as.cardRow,
-						guessId: as.guessId,
-						shownId: as.shownId,
-						config: { mode },
-						detail,
-						version: storedChoice(id),
-						caption: storedCaption(id, mode)
-					})
+				handOff(
+					() =>
+						playSyncplay(
+							handoffArgs({
+								title,
+								episode: ep,
+								kitsuId: as.kitsuId ?? '',
+								guessRow: as.guessRow,
+								cardRow: as.cardRow,
+								guessId: as.guessId,
+								shownId: as.shownId,
+								config: { mode },
+								detail,
+								version: storedChoice(id),
+								caption: storedCaption(id, mode)
+							})
+						),
+					{ key: id, show: showNameOf(detail, title), episode: ep }
 				),
 			word: async (e) =>
 				describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch), singleVideo),

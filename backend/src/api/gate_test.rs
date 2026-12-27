@@ -61,7 +61,7 @@ fn request(method: &Method, uri: &str, body: &'static str) -> axum::http::reques
 /// deletes, the progress streams, the image), and one or more of each
 /// merged router (account, airing, franchise, hero, onboarding, refill,
 /// watch-order) and of the modules with handlers of their own (flags,
-/// update, syncplay, link_rules).
+/// update, syncplay, link_rules, handoff).
 const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/app-info", ""),
     ("GET", "/api/proxy-base-url", ""),
@@ -79,6 +79,7 @@ const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/api/play", "{}"),
     ("POST", "/api/play/external", "{}"),
     ("POST", "/api/play/syncplay", "{}"),
+    ("POST", "/api/play/unsaved-watch/t-1", "{}"),
     ("POST", "/api/availability", "{}"),
     ("POST", "/api/availability/batch", "{}"),
     ("DELETE", "/api/cache", ""),

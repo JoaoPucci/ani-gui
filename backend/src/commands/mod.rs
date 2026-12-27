@@ -174,6 +174,7 @@ pub(crate) mod title_match_rows;
 pub(crate) mod title_match_store;
 pub(crate) mod title_match_year;
 pub(crate) mod tracker_map;
+pub(crate) mod unsaved_watch;
 pub mod watch_order;
 
 pub use app_info::app_info;

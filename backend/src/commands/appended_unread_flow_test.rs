@@ -215,7 +215,7 @@ async fn a_watch_recorded_while_unread_reads_back_as_the_extra_once_proved() {
         .expect("row 13 plays");
     // The renderer marks the episode watched with the page's Kitsu id,
     // as /api/play/mark-watched records it.
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let begun = crate::history::guard::WatchAsked::now(&state.history_path);
     let cached = crate::commands::play_resolution_cache::get(
         &state.cache_pool,
         &play_args("13").resolution_key(),

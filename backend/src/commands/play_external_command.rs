@@ -20,15 +20,23 @@ use crate::error::Result;
 /// registered — the player streams from the upstream directly with
 /// the `Referer:` flag.
 ///
+/// Answers the token of the watch the history refused once the player
+/// started ([`super::play_native_record::record_watch_requested_at`]),
+/// for the renderer to send back; `None` once the watch is recorded,
+/// or nothing needed to be.
+///
 /// # Errors
 /// Inherits from the native walk and
 /// [`external_player::open_external_player`] (missing binary,
 /// non-zero spawn status).
-pub async fn play_external(state: &AppState, args: &PlayArgs) -> Result<()> {
+pub async fn play_external(state: &AppState, args: &PlayArgs) -> Result<Option<String>> {
     // The handoff as it was asked for: a show removed from history
     // while its stream is checked or resolved is not stamped by the
     // resolve, nor recorded by the launch that follows.
     let asked = crate::history::guard::Asked::now(&state.history_path, args.kitsu_id.as_deref());
+    // When the viewer asked for the watch, which orders it among the
+    // show's watches: before the stream is checked or resolved.
+    let watch_asked = crate::history::guard::WatchAsked::issued(asked.begun);
     let cfg = read_config(&state.config_path).unwrap_or_default();
 
     // Long-term cache reuse — same shape as play_with_progress. The
@@ -39,16 +47,20 @@ pub async fn play_external(state: &AppState, args: &PlayArgs) -> Result<()> {
     // path instead of handing mpv a 403.
     if let Some((launch, watch)) = try_launch_args_from_cache(state, args, &cfg).await {
         external_player::open_external_player_off_workers(launch).await?;
-        crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
-        return Ok(());
+        return Ok(crate::commands::play_handoff::record_handoff_watch(
+            state,
+            args,
+            &watch,
+            watch_asked,
+        )
+        .await);
     }
 
     let (launch, watch) =
         crate::commands::play_handoff::resolve_launch_args(state, args, asked).await?;
     external_player::open_external_player_off_workers(launch).await?;
     // The spawn is the watch: recorded once the player has started.
-    crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await;
-    Ok(())
+    Ok(crate::commands::play_handoff::record_handoff_watch(state, args, &watch, watch_asked).await)
 }
 
 #[cfg(all(test, unix))]

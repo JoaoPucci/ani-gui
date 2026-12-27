@@ -57,6 +57,8 @@ import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { m } from '../../src/lib/paraglide/messages';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+import { errorAnswer } from '../answers';
 
 import type {
 	AniErrorPayload,
@@ -524,3 +526,42 @@ describe('home — the questions about where its Continue cards go', () => {
 		expect(asked).toBe(atLeave);
 	});
 });
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+for (const on of [false, true]) {
+	describe(`a Continue click whose watch the history does not take, with the switch ${on ? 'on' : 'off'}`, () => {
+		let bridge: FlagsBridge['aniGui'];
+		beforeEach(() => {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: on } };
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+		});
+		afterEach(() => {
+			(window as unknown as FlagsBridge).aniGui = bridge;
+			for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+			vi.restoreAllMocks();
+		});
+
+		it('names the show and the episode it played in the notice', async () => {
+			server.use(
+				http.post(`${API_BASE}/api/play/mark-watched`, () =>
+					errorAnswer(404, { kind: 'play_not_on_record', key: 'error.play.not_on_record' })
+				)
+			);
+			app = mount(HomePage, { target });
+			const stream = await clickAndHoldTheSession();
+			stream.dispatch('done', SESSION);
+			await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+			await until(
+				() =>
+					toastStore.items.some(
+						(t) => t.message === m.play_watch_failed({ episode: 4, title: SHOW })
+					),
+				'the not-saved notice'
+			);
+		});
+	});
+}

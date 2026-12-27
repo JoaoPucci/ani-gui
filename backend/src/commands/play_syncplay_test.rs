@@ -633,3 +633,42 @@ async fn a_guessed_cards_syncplay_launch_of_its_own_listing_records_the_guess() 
 
     assert_eq!(recorded_id(&state, &row).as_deref(), Some("42"));
 }
+
+#[tokio::test]
+async fn a_watch_the_history_refused_once_syncplay_started_is_kept_to_try_again() {
+    let mock = MockServer::start().await;
+    let provider = Arc::new(stub_provider(&mock, "the show"));
+    let dir = tempfile::tempdir().expect("tmp");
+    let (binary, argv_file) = stage_recorder(dir.path());
+    let state = state_for(dir.path(), &provider);
+    std::fs::write(
+        &state.config_path,
+        format!(
+            "syncplay_binary = {}\n",
+            crate::stub_file::toml_quote(&binary)
+        ),
+    )
+    .expect("write config");
+    // Every write of the history refused: a folder at the name its new
+    // copy is written under.
+    let refused = state.history_path.with_file_name("history.new");
+    std::fs::create_dir_all(refused.join("inside")).expect("the folder");
+
+    let token = play_syncplay(&state, &play_args())
+        .await
+        .expect("launches")
+        .expect("the watch handed back");
+    for _ in 0..100 {
+        if std::fs::read_to_string(&argv_file).is_ok_and(|s| !s.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    std::fs::remove_dir_all(&refused).expect("writes allowed");
+    crate::commands::unsaved_watch::retry(&state, &token)
+        .await
+        .expect("recorded");
+    let rows = crate::history::read_all(&state.history_path).expect("history");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].watched_at.is_some());
+}

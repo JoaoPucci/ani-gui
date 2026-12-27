@@ -14,6 +14,7 @@ import type { KitsuAnimeRef, PlayArgs, PlayFinished, VersionKind } from '$lib/ap
 import { playArgsFor } from './owned-play';
 import type { sessionShow } from './session-show';
 import { showNameOf, type ShowName } from '$lib/account/show-name';
+import type { WatchNamed } from '$lib/history/watch-copy';
 
 export interface FinishedFile {
 	/** The play's request, as its start recorded it. */
@@ -38,7 +39,10 @@ export interface FinishedFile {
 }
 
 export interface FinishedFileDeps {
-	finished: (args: PlayArgs & { covers?: number }) => Promise<PlayFinished>;
+	/** Finishes the file, its watch at the file's last episode `named`
+	 *  for the notice of one the history did not take
+	 *  ($lib/history/watch-save). */
+	finished: (args: PlayArgs & { covers?: number }, named: WatchNamed) => Promise<PlayFinished>;
 	syncTrackers: (
 		kitsuId: string,
 		episode: number,
@@ -80,7 +84,8 @@ export async function finishFile(
 	if (forget) logged(() => forgetHeld(file.showId, file.episode, covers, forget));
 	// How far the file goes, as its session said: the backend records
 	// the watch by the file the play served, not by another source's.
-	const marked = await asked(() => deps.finished({ ...file.args, covers })).then(
+	const named = { key: file.showId, show: file.show, episode: covers };
+	const marked = await asked(() => deps.finished({ ...file.args, covers }, named)).then(
 		(answer) => answer.marked,
 		() => null
 	);

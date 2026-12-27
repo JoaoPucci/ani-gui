@@ -207,5 +207,9 @@
 	"dub_none_body": "El doblaje sigue activado para los próximos episodios.",
 	"dub_none_watch_subbed": "Ver con subtítulos",
 	"dub_slip_aria": "Sobre el audio de este episodio",
-	"dub_slip_aria_single": "Sobre el audio"
+	"dub_slip_aria_single": "Sobre el audio",
+	"watch_retrying": "No se pudo actualizar tu historial. Volviendo a intentar guardar el episodio {episode} de {title}…",
+	"watch_retrying_single": "No se pudo actualizar tu historial. Volviendo a intentar guardar {title}…",
+	"watch_failed": "No se pudo guardar el episodio {episode} de {title} en tu historial.",
+	"watch_failed_single": "No se pudo guardar {title} en tu historial."
 }

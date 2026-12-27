@@ -37,11 +37,17 @@
 //! that gives a row its watch moment or its Kitsu id moves the moment
 //! on as well, and a watch's deferred writes ask whether the row was
 //! changed since — removed, or written by another watch
-//! ([`Held::show_changed_since`]). The first write of a play or a watch
+//! ([`Held::show_changed_since`]). The first write of a play's resolve
 //! asks the same of the moment its request began
-//! ([`Held::overtaken_since`]): a request that stalled while a later
-//! watch was recorded leaves that watch's row and stamp as they are.
-//! A play's resolve is not a watch, even when it puts down the page's
+//! ([`Held::overtaken_since`]): a request that stalled while a watch
+//! was recorded leaves that watch's row and stamp as they are. A
+//! watch's own first write orders it among the show's watches by when
+//! the viewer asked for each, not by when each reached the history
+//! ([`Held::stood_over`], [`WatchAsked`]): a row's watch moment is the
+//! one its watch was asked at, a row watched after this watch's moment
+//! keeps its row and stamp, and an older watch that lands while this
+//! one's request is out — a try already sent, a watch landing while a
+//! handoff resolves — is no newer watch. A play's resolve is not a watch, even when it puts down the page's
 //! Kitsu id the cache already accepts ([`Held::upsert_resolved`]): it
 //! leaves the moment where it is, so a watch asked for before it still
 //! records, and a watch's deferred verdict still lands over the id
@@ -131,6 +137,9 @@ struct Removals {
     /// The moment each show's row was last linked to a show the user
     /// named, since the last clear.
     linked: HashMap<String, u64>,
+    /// The moment each show's row last took a link the user saved,
+    /// since the last clear: the guard's, and the wall clock's.
+    link_saved: HashMap<String, (u64, i64)>,
 }
 
 /// Every history this process has held, by its file. One lock for all
@@ -293,3 +302,7 @@ mod kitsu;
 
 #[path = "guard_removals.rs"]
 mod removals;
+
+#[path = "guard_watched.rs"]
+mod watched;
+pub use watched::{gives, watched_after, WatchAsked};

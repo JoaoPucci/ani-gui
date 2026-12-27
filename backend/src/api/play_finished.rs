@@ -12,7 +12,10 @@
 //! for the renderer to write to the trackers as their progress.
 //! Anything else records nothing and names nothing: the switch off, a
 //! play the video sources did not take, a finish that names no later
-//! episode, or one no kept file holds.
+//! episode, or one no kept file holds. A watch at that last episode
+//! that does not reach the history — no resolution row to record it
+//! from, a row unreadable, the history unable to take it — is the
+//! route's error, as mark-watched answers it.
 
 use std::sync::Arc;
 
@@ -41,23 +44,42 @@ pub(super) struct FinishedAsk {
     /// The last episode the file covers, as the play's session said.
     #[serde(default)]
     covers: Option<u32>,
+    /// The moment the viewer asked for the watch
+    /// (`MarkAsk::asked_at` in the api module).
+    #[serde(default)]
+    asked_at: Option<i64>,
 }
 
 /// `POST /api/play/finished`. See the module docs.
+///
+/// # Errors
+/// The watch at the file's last episode not reaching the history: no
+/// resolution row to record it from ([`AniError::PlayNotOnRecord`]), a
+/// row unreadable, or the history unable to take it. Nothing is named
+/// then, so the trackers are told nothing of the file's end the history
+/// lacks.
+///
+/// [`AniError::PlayNotOnRecord`]: crate::error::AniError::PlayNotOnRecord
 pub(super) async fn finished(
     State(state): State<Arc<AppState>>,
     Json(ask): Json<FinishedAsk>,
-) -> Json<Finished> {
-    let FinishedAsk { args, covers } = ask;
+) -> Result<Json<Finished>, crate::error::AniError> {
+    let FinishedAsk {
+        args,
+        covers,
+        asked_at,
+    } = ask;
     let mut marked = marked(&state, &args, covers).await;
     if let Some(last) = marked {
         // Named only when recorded: the renderer tells the trackers
         // what it is named.
-        if !super::record_marked(&state, &args, Some(&last.to_string())).await {
-            marked = None;
+        match super::record_marked(&state, &args, Some(&last.to_string()), asked_at).await? {
+            super::Marked::Recorded => {}
+            super::Marked::NothingToRecord => marked = None,
+            super::Marked::NotOnRecord => return Err(crate::error::AniError::PlayNotOnRecord),
         }
     }
-    Json(Finished { marked })
+    Ok(Json(Finished { marked }))
 }
 
 /// The last episode the file `args` played holds, `covers` as the

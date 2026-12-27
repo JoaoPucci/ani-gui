@@ -207,5 +207,9 @@
 	"dub_none_body": "The dub stays on for later episodes.",
 	"dub_none_watch_subbed": "Watch with subtitles",
 	"dub_slip_aria": "About this episode's audio",
-	"dub_slip_aria_single": "About the audio"
+	"dub_slip_aria_single": "About the audio",
+	"watch_retrying": "Couldn't update your history. Trying again to save episode {episode} of {title}…",
+	"watch_retrying_single": "Couldn't update your history. Trying again to save {title}…",
+	"watch_failed": "Couldn't save episode {episode} of {title} to your history.",
+	"watch_failed_single": "Couldn't save {title} to your history."
 }
