@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -36,13 +37,21 @@ pub(crate) fn handed_off(unsaved_watch: Option<String>) -> (StatusCode, Json<Han
 ///
 /// The body may carry `asked_at`, the moment the renderer's tries ask
 /// from ([`UnsavedAsk`]); with none, or no body, they ask from the
-/// handoff's.
+/// handoff's. A body that cannot be read is 400
+/// `error.request.invalid_body`, the watch kept: a moment dropped would
+/// let an older watch landed since stand over it.
 pub(super) async fn post_unsaved_watch(
     State(state): State<Arc<AppState>>,
     Path(token): Path<String>,
-    ask: Option<Json<UnsavedAsk>>,
+    body: Bytes,
 ) -> Result<StatusCode, AniError> {
-    let asked_at = ask.and_then(|Json(ask)| ask.asked_at);
+    let asked_at = if body.is_empty() {
+        None
+    } else {
+        serde_json::from_slice::<UnsavedAsk>(&body)
+            .map_err(|_| AniError::InvalidRequestBody)?
+            .asked_at
+    };
     crate::commands::unsaved_watch::retry(&state, &token, asked_at).await?;
     Ok(StatusCode::NO_CONTENT)
 }
