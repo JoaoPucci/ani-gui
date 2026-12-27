@@ -653,7 +653,7 @@ describe('a card linked on Home, its check queued behind checks that never answe
 	});
 
 	for (const on of [false, true]) {
-		it(`says it could not check past the bound from the link, its probe never sent, with the switch ${on ? 'on' : 'off'}`, async () => {
+		it(`is drawn without a number past the bound from the link, its probe never sent, with the switch ${on ? 'on' : 'off'}`, async () => {
 			factsSeen(`linked-queued-${on}-before`);
 			factsSeen(`linked-queued-${on}`);
 			if (on) {
@@ -679,12 +679,13 @@ describe('a card linked on Home, its check queued behind checks that never answe
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 			await settle(hung);
 			expect(probesSent(JOJO_RIGHT)).toBe(0);
-			expect(card().textContent).not.toContain(m.detail_play_unchecked());
+			expect(card().textContent).not.toContain(m.home_resume_next_episode());
 			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS + 100);
 			await until(
-				() => (card().textContent ?? '').includes(m.detail_play_unchecked()),
-				'the linked card to say it could not check'
+				() => (card().textContent ?? '').includes(m.home_resume_next_episode()),
+				'the linked card drawn without a number'
 			);
+			expect(card().textContent).not.toContain(m.detail_play_unchecked());
 			expect(probesSent(JOJO_RIGHT)).toBe(0);
 		});
 	}

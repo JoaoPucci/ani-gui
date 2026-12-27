@@ -8,9 +8,10 @@ import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 import type { KeptCount } from './kept-counts';
 
-// Home's load reads the source counts the backend kept before it queues
-// any row's probe: a row whose count is kept is checked from it at once,
-// and never waits behind the probes of rows the site is slow to answer.
+// Home's load reads the source counts the backend kept beside each row's
+// probe: a row whose count is kept is checked from it at once, and never
+// waits behind the probes of rows the site is slow to answer; a row with
+// nothing kept waits no longer for the read.
 // A row whose probe gets no answer from the site (it failed, or settled
 // nothing) is said to be unanswered, not checked: nothing it found can
 // name its episode.
@@ -110,9 +111,12 @@ describe('a row whose source count is kept', () => {
 		const relinked = new Set<string>();
 		const ready: string[] = [];
 		const checked: string[] = [];
+		const controller = new AbortController();
 		const done = loadContinueWatchingState(
 			[entry('a')],
 			deps({
+				signal: controller.signal,
+				fetchAvailability: () => never(),
 				readKept: () => new Promise((r) => (release = r)),
 				shouldProbe: (id) => !relinked.has(id),
 				onRowReady: (id, _m, count) => {
@@ -124,9 +128,63 @@ describe('a row whose source count is kept', () => {
 		await vi.waitFor(() => expect(release).toBeTypeOf('function'));
 		relinked.add('a');
 		release({ count: 10 });
-		await done;
+		await new Promise((r) => setTimeout(r, 20));
 		expect(ready).toEqual([]);
 		expect(checked).toEqual([]);
+		// The probe never answers: the load is left, not awaited.
+		controller.abort();
+		void done;
+	});
+
+	it("does not hold a row's probe back for the read: with nothing kept, the probe is sent before the read answers", async () => {
+		const sent: string[] = [];
+		let release!: (k: KeptCount) => void;
+		const queued: string[] = [];
+		const done = loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: (m, _mode, _signal, onSent) => {
+					onSent?.();
+					return Promise.resolve({ episode_count: 12 });
+				},
+				onRowSent: (id) => sent.push(id),
+				onRowQueued: (id) => queued.push(id),
+				readKept: () => new Promise((r) => (release = r))
+			})
+		);
+		await vi.waitFor(() => expect(sent).toEqual(['a']));
+		release(null);
+		await done;
+		// Its probe answered first: it never waited for the site.
+		expect(queued).toEqual([]);
+	});
+
+	it('a kept count read while the probe is out ends the probe and checks the row from it', async () => {
+		let probeSignal: AbortSignal | undefined;
+		let release!: (k: KeptCount) => void;
+		const ready: [string, number | null][] = [];
+		const checked: string[] = [];
+		const done = loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: (_m, _mode, signal) => {
+					probeSignal = signal;
+					return new Promise((_r, reject) =>
+						signal.addEventListener('abort', () => reject(new Error('aborted')))
+					);
+				},
+				readKept: () => new Promise((r) => (release = r)),
+				onRowReady: (id, _m, count) => ready.push([id, count]),
+				onRowChecked: (id) => checked.push(id),
+				onRowUnanswered: (id) => checked.push(`unanswered:${id}`)
+			})
+		);
+		await vi.waitFor(() => expect(probeSignal).toBeDefined());
+		release({ count: 10 });
+		await done;
+		expect(probeSignal?.aborted).toBe(true);
+		expect(ready).toContainEqual(['a', 10]);
+		expect(checked).toEqual(['a']);
 	});
 
 	it('the load ends once every row is checked, from what is kept or from its probe', async () => {
@@ -139,7 +197,18 @@ describe('a row whose source count is kept', () => {
 				async (kept) => {
 					const rows = kept.map((_, i) => entry(`r${i}`));
 					const checked: string[] = [];
-					const fetchAvailability = vi.fn(() => Promise.resolve({ episode_count: 12 }));
+					// The probe answers a turn later than the read: what was kept
+					// is read first, and the probe it ends answers for nothing.
+					const fetchAvailability = vi.fn(
+						(_m: KitsuAnimeRef, _mode: 'sub' | 'dub', signal: AbortSignal) =>
+							new Promise<{ episode_count: number }>((resolve, reject) => {
+								const t = setTimeout(() => resolve({ episode_count: 12 }), 5);
+								signal.addEventListener('abort', () => {
+									clearTimeout(t);
+									reject(new Error('aborted'));
+								});
+							})
+					);
 					const state = await loadContinueWatchingState(
 						rows,
 						deps({
@@ -150,7 +219,9 @@ describe('a row whose source count is kept', () => {
 						})
 					);
 					expect(checked.sort()).toEqual(rows.map((r) => r.id).sort());
-					expect(fetchAvailability).toHaveBeenCalledTimes(kept.filter((k) => k === null).length);
+					expect(fetchAvailability.mock.calls.length).toBeGreaterThanOrEqual(
+						kept.filter((k) => k === null).length
+					);
 					kept.forEach((k, i) => {
 						const want = k === null ? 12 : (k.count ?? undefined);
 						expect(state.playableCounts[`r${i}`]).toBe(want);

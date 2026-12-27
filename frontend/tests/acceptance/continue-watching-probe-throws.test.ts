@@ -7,8 +7,9 @@
 // probe's answer was taken skipped that, and the card sat busy, naming
 // nothing, until the check's bound ran out, or for good when the throw
 // came before the check was sent. The case breaks the step Home takes
-// the probe's count through, once, and asks that the card says at once
-// that it could not check, the throw logged once and escaping nowhere.
+// the probe's count through, once, and asks that the card is drawn at
+// once without a number ("Next episode": nothing says where it goes),
+// the throw logged once and escaping nowhere.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -127,7 +128,7 @@ const card = () =>
 
 for (const on of [false, true]) {
 	describe(`a Continue row whose probe throws in Home's callback, with the switch ${on ? 'on' : 'off'}`, () => {
-		it('says at once that the card could not check, logged once, nothing escaping', async () => {
+		it('draws the card at once without a number, logged once, nothing escaping', async () => {
 			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 			const escaped: unknown[] = [];
 			const note = (e: unknown) => escaped.push(e);
@@ -141,8 +142,8 @@ for (const on of [false, true]) {
 				await until(
 					() =>
 						card()!.getAttribute('aria-busy') !== 'true' &&
-						(card()!.textContent ?? '').includes(m.detail_play_unchecked()),
-					'the card to say it could not check'
+						(card()!.textContent ?? '').includes(m.home_resume_next_episode()),
+					'the card drawn without a number'
 				);
 				await new Promise((r) => setTimeout(r, 50));
 				expect(escaped).toEqual([]);

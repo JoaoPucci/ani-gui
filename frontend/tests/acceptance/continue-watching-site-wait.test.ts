@@ -168,6 +168,7 @@ interface Scenario {
  *  episodes played, and the steps asked, by show. */
 function mountHome(s: Scenario) {
 	const checked: string[] = [];
+	const ended: string[] = [];
 	const played: string[] = [];
 	server.use(
 		...homeHandlers({ history: s.rows, mode: 'sub' }, [
@@ -193,6 +194,7 @@ function mountHome(s: Scenario) {
 					if (answer) return answer;
 				}
 				checked.push(id);
+				request.signal.addEventListener('abort', () => ended.push(id));
 				const answer = await s.check(id);
 				return answer ?? errorAnswer(503);
 			}),
@@ -218,7 +220,7 @@ function mountHome(s: Scenario) {
 		])
 	);
 	app = mount(HomePage, { target });
-	return { checked, played };
+	return { checked, ended, played };
 }
 
 const counted = (count: number) =>
@@ -298,17 +300,23 @@ for (const on of [false, true]) {
 }
 
 describe('Continue cards on a slow or down video site, with the switch off', () => {
-	it('a card whose count the backend kept is complete at once, its show never asked of the site', async () => {
+	it('a card whose count the backend kept is complete at once, its check ended if it was sent', async () => {
 		switchState(false, 'site-wait-kept');
 		stall.ms = 60_000;
-		const { checked } = mountHome({
+		const { checked, ended } = mountHome({
 			rows: [ROW],
 			shows: { a: SHOW },
 			kept: { '101': 10 },
 			check: never
 		});
 		await until(() => names(ROW.id, 10), 'the card naming episode 10, from what was kept');
-		expect(checked).not.toContain('101');
+		// Sent beside the read, the check is ended once what was kept
+		// answers for the row.
+		await until(
+			() =>
+				checked.filter((id) => id === '101').length === ended.filter((id) => id === '101').length,
+			'the check sent for the row ended'
+		);
 	});
 
 	it('a card whose episode the count cannot move names it at once while its check never answers', async () => {
