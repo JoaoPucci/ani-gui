@@ -3,11 +3,13 @@
 # What the picker cache stamp check refuses, and what it lets through.
 #
 # The check binds the picker's recorded answers to the versions of the
-# three caches the picker's output fills: an answer that changes while
-# any of those versions stands fails, as does a ledger whose last stamp
-# is not the tree as it is. Each case builds a repository shaped like
-# this one — the inputs, the three declarations, the ledger — and runs
-# the real check against it through the ARCH_REPO_ROOT seam.
+# caches the picker's output fills: an answer that changes while any of
+# those versions stands fails, as does a ledger whose last stamp is not
+# the tree as it is. Each case builds a repository shaped like this one
+# — the inputs, the declarations, the ledger — and runs the real check
+# against it through the ARCH_REPO_ROOT seam. A repository starts with
+# three declarations, and the cases of a declaration joining the ledger
+# add a fourth, as the hianime memory joined it.
 
 load '../helpers/loader'
 
@@ -79,6 +81,16 @@ move_all_versions() {
         'pub(crate) const SCHEMA:' '&str = "v30"'
     declare_version "$1" backend/src/commands/kitsu.rs \
         'pub(crate) const ALLMANGA_KITSU_VERSION:' 'u32 = 11'
+}
+
+# Declare a fourth version, the memory's, in `root`, and name it in the
+# ledger after the others.
+join_memory() {
+    mkdir -p "$1/backend/src/cache"
+    declare_version "$1" backend/src/cache/families.rs \
+        'pub(crate) const SOURCE_MEMORY:' "&str = \"source-memory:$2:\""
+    printf 'declares\tbackend/src/cache/families.rs\tpub(crate) const SOURCE_MEMORY:\n' \
+        >>"$1/$LEDGER"
 }
 
 @test "answers and versions as stamped pass" {
@@ -294,5 +306,132 @@ move_all_versions() {
     ARCH_REPO_ROOT="$other" run sh "$CHECK"
     [ "$status" -eq 1 ]
     GIT_DIR="$other/.git" ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a declaration joins the ledger in a stamp of the answers as they were" {
+    # The stamps before it name no version of it: it was not declared,
+    # and they stay as they were written.
+    root=$(stamped_repo)
+    join_memory "$root" v1
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"stamp$TAB"*'SOURCE_MEMORY: &str = "source-memory:v1:";'* ]]
+    append_printed_stamp "$root"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *PASS* ]]
+}
+
+@test "a declaration does not join in a stamp whose answers changed" {
+    # Joining with changed answers would take the version it joins at
+    # as moved, whatever an earlier picker stamped under it.
+    root=$(stamped_repo)
+    printf '{"show": "b"}\n' >"$root/tests/picker-oracle/fixtures-golden.json"
+    move_all_versions "$root"
+    join_memory "$root" v1
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'adds a declaration and records changed answers'* ]]
+    [[ "$output" != *"stamp$TAB"* ]]
+}
+
+@test "a stamp written by hand that joins a declaration with changed answers is refused" {
+    root=$(stamped_repo)
+    printf '{"show": "b"}\n' >"$root/tests/picker-oracle/fixtures-golden.json"
+    move_all_versions "$root"
+    printed=$(check "$root" | grep "^stamp$TAB")
+    join_memory "$root" v1
+    printf '%s\t%s\n' "$printed" \
+        'pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";' >>"$root/$LEDGER"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'adds a declaration and records changed answers'* ]]
+}
+
+@test "once joined, a changed answer moves the joined declaration too" {
+    root=$(stamped_repo)
+    join_memory "$root" v1
+    append_printed_stamp "$root"
+    printf '{"show": "b"}\n' >"$root/tests/picker-oracle/fixtures-golden.json"
+    move_all_versions "$root"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'leaves pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:"; as it was'* ]]
+    [[ "$output" != *"stamp$TAB"* ]]
+    declare_version "$root" backend/src/cache/families.rs \
+        'pub(crate) const SOURCE_MEMORY:' '&str = "source-memory:v2:"'
+    append_printed_stamp "$root"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a stamp that drops a declaration an earlier stamp recorded is refused" {
+    root=$(stamped_repo)
+    join_memory "$root" v1
+    append_printed_stamp "$root"
+    first=$(grep "^stamp$TAB" "$root/$LEDGER" | head -n 1)
+    printf '%s\n' "$first" >>"$root/$LEDGER"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'has 5 fields, not 6'* ]]
+}
+
+@test "a declaration named among the others rather than after them is refused" {
+    # A stamp's versions are read by their place: one named before the
+    # declarations already stamped would put every stamp's versions
+    # against the wrong declaration.
+    root=$(stamped_repo)
+    mkdir -p "$root/backend/src/cache"
+    declare_version "$root" backend/src/cache/families.rs \
+        'pub(crate) const SOURCE_MEMORY:' '&str = "source-memory:v1:"'
+    awk -F '\t' '
+        $1 == "declares" && !done {
+            print "declares\tbackend/src/cache/families.rs\tpub(crate) const SOURCE_MEMORY:"
+            done = 1
+        }
+        { print }
+    ' "$root/$LEDGER" >"$root/ledger.new"
+    mv "$root/ledger.new" "$root/$LEDGER"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'where the ledger declares'* ]]
+    [[ "$output" != *"stamp$TAB"* ]]
+}
+
+@test "a store that joins at the version it had and then moves never returns to it" {
+    # Joining at the version the store was kept under before, then
+    # moving it in a stamp of its own, puts the old version among those
+    # an earlier stamp left.
+    root=$(stamped_repo)
+    join_memory "$root" v1
+    append_printed_stamp "$root"
+    declare_version "$root" backend/src/cache/families.rs \
+        'pub(crate) const SOURCE_MEMORY:' '&str = "source-memory:v2:"'
+    append_printed_stamp "$root"
+    printf '{"show": "b"}\n' >"$root/tests/picker-oracle/fixtures-golden.json"
+    move_all_versions "$root"
+    declare_version "$root" backend/src/cache/families.rs \
+        'pub(crate) const SOURCE_MEMORY:' '&str = "source-memory:v1:"'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'SOURCE_MEMORY: &str = "source-memory:v1:"; returns to'* ]]
+    [[ "$output" != *"stamp$TAB"* ]]
+}
+
+@test "a declaration's text is read as written, backslashes included" {
+    # awk reads escapes in a -v assignment: a text with a backslash
+    # would be looked for as another text.
+    root=$(stamped_repo)
+    mkdir -p "$root/backend/src/cache"
+    printf '%s\n' 'pub(crate) const MEMORY\tV: &str = "source-memory:v1:";' \
+        >"$root/backend/src/cache/families.rs"
+    printf 'declares\tbackend/src/cache/families.rs\t%s\n' 'pub(crate) const MEMORY\tV:' \
+        >>"$root/$LEDGER"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"stamp$TAB"*'MEMORY\tV: &str = "source-memory:v1:";'* ]]
+    append_printed_stamp "$root"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     [ "$status" -eq 0 ]
 }

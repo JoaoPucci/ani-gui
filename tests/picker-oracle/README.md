@@ -157,28 +157,42 @@ either without touching the picker is asking the checker to look away.
 
 ## Re-keying the caches the picker fills
 
-Three stores keep what the picker chose: the availability verdicts
+Four stores keep what the picker chose: the availability verdicts
 (`CACHE_VERSION` in `backend/src/commands/availability.rs`), the play
-rows (`SCHEMA` in `play_resolution_cache.rs`) and the reverse mappings
-(`ALLMANGA_KITSU_VERSION` in `kitsu.rs`). Nothing in a row says which
-picker stamped it, so a viewer who updates keeps being served the
-picker before's answers until each row expires — a show judged missing
-stays out of search and Home, and refuses Play, for up to a week —
-unless the version it is keyed under moves.
+rows (`SCHEMA` in `play_resolution_cache.rs`), the reverse mappings
+(`ALLMANGA_KITSU_VERSION` in `kitsu.rs`) and, with the video sources
+switched on, the hianime memory (`SOURCE_MEMORY` and
+`SOURCE_MEMORY_ROWS` in `backend/src/cache/families.rs`). Nothing in a
+row says which picker stamped it, so a viewer who updates keeps being
+served the picker before's answers until each row expires — a show
+judged missing stays out of search and Home, and refuses Play, for up
+to a week — unless the version it is keyed under moves. The memory
+never expires, and a read that picks nothing teaches it nothing, so
+unmoved it would play a listing the picker now refuses until the show
+leaves the history.
 
 So a change to the golden, a case, the allowlist or a recording moves
-all three, each with its reason in the history above it, and appends a
-stamp to `cache-stamp.tsv`. `tests/arch/picker_cache_stamp.sh` holds
-that: it fails while any of the three declaration lines still reads as
-last stamped, or returns to a line an earlier stamp left (an install
-that last ran a build keyed under it would be served that build's
-rows), and once every one has moved it prints the stamp line to
-append. It compares the lines' text, not their values. A change to
-them that moves no pick re-keys all the same. The check reads the
-answers, not the picker's source: a picker change carries the case or
-recording the rules above ask for, which is also what makes the check
-see it, and a change pinned only by a Rust test beside the picker (a
-shape the driver cannot express) moves the three versions by hand.
+every one of those versions, each with its reason in the history above
+it, and appends a stamp to `cache-stamp.tsv`.
+`tests/arch/picker_cache_stamp.sh` holds that: it fails while any of
+the declaration lines still reads as last stamped, or returns to a line
+an earlier stamp left (an install that last ran a build keyed under it
+would be served that build's rows), and once every one has moved it
+prints the stamp line to append. It compares the lines' text, not their
+values. A change to them that moves no pick re-keys all the same. The
+check reads the answers, not the picker's source: a picker change
+carries the case or recording the rules above ask for, which is also
+what makes the check see it, and a change pinned only by a Rust test
+beside the picker (a shape the driver cannot express) moves the
+versions by hand.
+
+A store found to be filled by the picker's output joins the ledger: its
+`declares` line goes after the others, and it joins in a stamp of the
+answers the last stamp recorded, at the version it is kept under, so no
+later stamp may return to that version. The stamps before it stay as
+written. If an earlier picker change passed it by, it moves in the next
+stamp. The memory joined that way: at v1, then v2 for the counter
+change it had missed.
 
 ## The rule for a reported mispick
 

@@ -45,6 +45,15 @@
 //! history row, and stays until the history is cleared ([`forget_all`])
 //! or "Clear cache" forgets all of it.
 //!
+//! **Keyed with the picker.** What is kept was learned from the
+//! listing the picker chose, and a read that picks nothing teaches
+//! nothing and forgets nothing: it cannot tell a listing that is not
+//! the show from a show hianime no longer lists, whose remembered rows
+//! may still play. So both families' versions move with every
+//! change to which listing the picker matches a title to
+//! (`SOURCE_MEMORY` in `crate::cache::families`), and a listing an
+//! earlier picker chose is not read.
+//!
 //! **Who may read it.** Only hianime ([`super::memory_play`]), and
 //! only while hianime is switched on ([`memory_usable`]). Switched off,
 //! it is hidden: its copies and extras leave the show's page. Switched
