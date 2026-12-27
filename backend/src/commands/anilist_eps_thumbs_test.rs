@@ -947,3 +947,73 @@ proptest::proptest! {
         proptest::prop_assert_eq!(listing_ttl(&outcome, settled), want);
     }
 }
+
+/// Kitsu's page 1 of a season counting 13 that it numbers on from the
+/// season before: rows 13 to 25, numbered 1 to 13 within the season,
+/// none with a still.
+fn numbered_on_page() -> Vec<KitsuEpisode> {
+    (13..=25)
+        .map(|n| {
+            let mut e = ep_with(n, None);
+            e.relative_number = Some(n - 12);
+            e
+        })
+        .collect()
+}
+
+/// AniList's listing of that season, its entries numbered `numbers`.
+fn season_listing(numbers: std::ops::RangeInclusive<u32>, finished: bool) -> StreamingListing {
+    let urls: Vec<(u32, String)> = numbers
+        .map(|n| (n, format!("https://cr.cdn/{n}.jpg")))
+        .collect();
+    let pairs: Vec<(u32, &str)> = urls.iter().map(|(n, u)| (*n, u.as_str())).collect();
+    StreamingListing {
+        episodes: Some(13),
+        finished,
+        ..listing(&pairs)
+    }
+}
+
+fn stills(page: &[KitsuEpisode]) -> Vec<(Option<u32>, Option<&str>)> {
+    page.iter()
+        .map(|e| {
+            let still = e.thumbnail.as_ref().and_then(|t| t.original.as_deref());
+            (e.number, still)
+        })
+        .collect()
+}
+
+#[test]
+fn a_page_numbered_on_takes_no_still_from_a_listing_numbered_within_its_count() {
+    // Kitsu's 13 is the season's first episode. The listing's 13 is
+    // the season's thirteenth, or the season before's, which a sequel
+    // carries: neither is Kitsu's 13.
+    let merged = merge_thumbs_on(numbered_on_page(), 1, &season_listing(1..=13, true));
+    assert!(
+        stills(&merged).iter().all(|(_, still)| still.is_none()),
+        "{merged:?}"
+    );
+}
+
+#[test]
+fn a_page_numbered_on_takes_a_listing_numbered_on_as_it_is_by_number() {
+    // An airing season's listing numbered as Kitsu numbers it.
+    let merged = merge_thumbs_on(numbered_on_page(), 1, &season_listing(13..=25, false));
+    let got = stills(&merged);
+    assert_eq!(got[0], (Some(13), Some("https://cr.cdn/13.jpg")));
+    assert_eq!(got[12], (Some(25), Some("https://cr.cdn/25.jpg")));
+}
+
+#[test]
+fn a_page_of_a_list_from_1_takes_its_stills_by_number_on_any_page() {
+    // Kitsu's page 2 of a list from 1 holds 21 to 24, its own numbers.
+    let page: Vec<_> = (21..=24).map(|n| ep_with(n, None)).collect();
+    let mut anilist = season_listing(21..=24, true);
+    anilist.episodes = Some(24);
+    let merged = merge_thumbs_on(page.clone(), 2, &anilist);
+    assert_eq!(merged, merge_thumbs(page, &anilist));
+    assert_eq!(
+        stills(&merged)[0],
+        (Some(21), Some("https://cr.cdn/21.jpg"))
+    );
+}

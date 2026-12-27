@@ -1723,6 +1723,45 @@ async fn an_exact_chain_past_kitsu_s_run_is_read_with_kitsu_s_own_air_dates() {
     );
 }
 
+/// The dates the chain rule asks of Kitsu's page 1 of show 90, served
+/// as rows `numbers`, each dated, for a show counting `count`.
+async fn bound_dates(numbers: std::ops::RangeInclusive<u32>, count: u32) -> Vec<u32> {
+    let kitsu = MockServer::start().await;
+    let dated: Vec<(u32, &str)> = numbers.clone().map(|n| (n, "2020-01-01")).collect();
+    Mock::given(method("GET"))
+        .and(path("/anime/90/episodes"))
+        .and(query_param("page[offset]", "0"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(episodes_page(numbers, &dated)))
+        .mount(&kitsu)
+        .await;
+    let state = state_with_kitsu(&kitsu.uri());
+    let provider = mal("http://unused-mal");
+    let tokens = tokens();
+    let base = kitsu.uri();
+    let ask = MapAsk {
+        state: &state,
+        kind: ProviderKind::MyAnimeList,
+        provider: &provider,
+        tokens: &tokens,
+        anilist_base: Some(&base),
+    };
+    let needed = std::collections::BTreeSet::from([1, 12, 13, count]);
+    let got = super::airdates::kitsu_airdates(&ask, "90", Some(count), &needed)
+        .await
+        .expect("read");
+    got.into_keys().collect()
+}
+
+#[tokio::test]
+async fn kitsus_own_dates_are_not_read_by_number_from_a_list_it_numbers_on() {
+    // Twenty counted, Kitsu lists them 20 to 39: its 20 is the
+    // season's first episode, not its twentieth, whose date the chain
+    // rule would compare with the end of a tracker's entry.
+    assert_eq!(bound_dates(20..=39, 20).await, Vec::<u32>::new());
+    // Listed from 1, the bounds are read by their numbers.
+    assert_eq!(bound_dates(1..=20, 20).await, vec![1, 12, 13, 20]);
+}
+
 #[tokio::test]
 async fn an_air_dates_read_that_fails_fails_the_map_and_is_kept_nowhere() {
     // Sonic X as above, with the episode page that holds episode 53

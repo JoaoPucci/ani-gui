@@ -329,6 +329,33 @@ for (const on of [false, true]) {
 			expect(cardsNotOut).toEqual(seq(7, 10));
 		});
 
+		it('takes no air date from a list numbered on, opened on a later page of it', async () => {
+			// Thirty-six counted, numbered on from 37: the strip at 28 reads
+			// Kitsu's second page, 57 to 72, all dated as out. Its first page
+			// is slow, and the second says what the list is by itself.
+			let firstPage = () => {};
+			const held = new Promise<void>((r) => (firstPage = r));
+			await open(on, {
+				listed: seq(37, 72),
+				datedTo: 72,
+				aired: 28,
+				announced: 36,
+				count: 36,
+				playing: 28,
+				late: { page: 1, until: held }
+			});
+			const notOut = () =>
+				Array.from(target.querySelectorAll('li[data-ep-num]'))
+					.filter((e) => e.querySelector('.ep-card-unaired'))
+					.map((e) => Number(e.getAttribute('data-ep-num')));
+			await until(() => cards().length > 0, 'the cards');
+			expect(cards()).toEqual(seq(26, 30));
+			expect(notOut()).toEqual([29, 30]);
+			firstPage();
+			await pause(200);
+			expect(notOut()).toEqual([29, 30]);
+		});
+
 		it('has no page of episodes that are not out past a count', async () => {
 			await open(on, { listed: seq(1, 24), count: 8, aired: 9 });
 			expect((await everyPage()).map((p) => p[0])).toEqual([1, 6]);

@@ -4,6 +4,7 @@ import {
 	endsAtCount,
 	lastListedOut,
 	lastOut,
+	pageByNumber,
 	pagesByNumber,
 	short,
 	type PagerList
@@ -80,6 +81,91 @@ describe('listed-reach', () => {
 					expect(pages).toEqual(on ? [] : [...show.read.values()]);
 				}
 			)
+		);
+	});
+
+	it('tells a list numbered on from a later page read alone', () => {
+		const rows = (a: number, b: number) =>
+			Array.from({ length: b - a + 1 }, (_, i) => ({ number: a + i, relative_number: null }));
+		// 24 counted, numbered on from 25: Kitsu's second page holds 45 to 48.
+		const on = new Map([[2, rows(45, 48)]]);
+		expect([...pagesByNumber({ read: on, cap: 24 })]).toEqual([]);
+		// 24 counted, from 1: its second page holds 21 to 24.
+		const from1 = new Map([[2, rows(21, 24)]]);
+		expect([...pagesByNumber({ read: from1, cap: 24 })]).toEqual([rows(21, 24)]);
+		// A page read with nothing on it says nothing: the next one read does.
+		const after = new Map([
+			[2, []],
+			[3, rows(85, 88)]
+		]);
+		expect([...pagesByNumber({ read: after, cap: 44 })]).toEqual([]);
+	});
+
+	/** Kitsu's pages of a list numbered `first` to `last`, twenty rows to
+	 *  a page, less the rows `dropped` (no title, no date), as `read`
+	 *  holds the pages read. */
+	const kitsuPages = (first: number, last: number, dropped: Set<number>, read: number[]) => {
+		const pages = new Map<number, { number: number; relative_number: null }[]>();
+		for (const at of read) {
+			const from = first + 20 * (at - 1);
+			const numbers = Array.from({ length: 20 }, (_, i) => from + i).filter(
+				(n) => n <= last && !dropped.has(n)
+			);
+			pages.set(
+				at,
+				numbers.map((number) => ({ number, relative_number: null }))
+			);
+		}
+		return pages;
+	};
+	const shape = fc
+		.record({
+			length: fc.integer({ min: 1, max: 120 }),
+			dropped: fc.uniqueArray(fc.integer({ min: 0, max: 119 }), { maxLength: 30 }),
+			read: fc.uniqueArray(fc.integer({ min: 1, max: 6 }), { minLength: 1, maxLength: 6 })
+		})
+		.map(({ length, dropped, read }) => ({
+			length,
+			dropped: dropped.filter((k) => k < length),
+			read: read.filter((at) => at <= Math.ceil(length / 20))
+		}))
+		.filter(({ read }) => read.length > 0);
+
+	it('takes the rows of a list from 1 by number, whichever of its pages are read (property)', () => {
+		fc.assert(
+			fc.property(shape, fc.integer({ min: 1, max: 40 }), ({ length, dropped, read }, more) => {
+				const pages = kitsuPages(1, length, new Set(dropped.map((k) => k + 1)), read);
+				// A count that runs past the numbers listed.
+				const cap = length + more;
+				expect([...pagesByNumber({ read: pages, cap })]).toEqual([...pages.values()]);
+			})
+		);
+	});
+
+	it('takes no row of a list numbered on by number, whichever of its pages are read (property)', () => {
+		fc.assert(
+			fc.property(shape, fc.integer({ min: 0, max: 30 }), ({ length, dropped, read }, past) => {
+				// Counted `length`, its first episode numbered on past the count.
+				const first = Math.max(2, length + past);
+				const gone = new Set(dropped.map((k) => first + k));
+				const pages = kitsuPages(first, first + length - 1, gone, read);
+				expect([...pagesByNumber({ read: pages, cap: length })].flat()).toEqual([]);
+			})
+		);
+	});
+
+	it('takes the rows of a list from 1 by number whatever its count, with none left out at the head of the first page read (property)', () => {
+		fc.assert(
+			fc.property(shape, fc.integer({ min: 1, max: 200 }), ({ length, dropped, read }, cap) => {
+				const first = Math.min(...read);
+				const head = 20 * (first - 1);
+				const gone = new Set(dropped.filter((k) => k !== head).map((k) => k + 1));
+				const pages = kitsuPages(1, length, gone, read);
+				expect([...pagesByNumber({ read: pages, cap })]).toEqual([...pages.values()]);
+				// The first page read, read alone, says the same.
+				const rows = pages.get(first) ?? [];
+				expect(pageByNumber(first, rows, cap)).toBe(rows);
+			})
 		);
 	});
 

@@ -308,7 +308,7 @@ async fn a_page_of_episodes_beside_kitsus_gone_answer_is_not_read() {
 
     let reading = crate::cache::as_of::Reading::now(&s.cache_pool);
     assert_eq!(
-        crate::foundation::kept_length_minutes_in(&reading, "1", 1),
+        crate::foundation::kept_length_minutes_in(&reading, "1", 1, None),
         None
     );
     let play = read(&s, &ask("1"), &[], &anilist).await;
