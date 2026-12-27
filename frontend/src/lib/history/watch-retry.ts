@@ -60,5 +60,10 @@ export function watchFailure(error: unknown): string {
 	if (error instanceof Error) return `${error.name}: ${error.message}`;
 	const status = bareStatus(error);
 	if (status !== null) return `HTTP ${status}`;
-	return String(error);
+	try {
+		return String(error);
+	} catch {
+		// An object no string can be made of: its type, which always can.
+		return Object.prototype.toString.call(error);
+	}
 }
