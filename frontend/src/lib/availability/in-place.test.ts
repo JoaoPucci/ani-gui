@@ -237,6 +237,36 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		}
 	});
 
+	it('seeds, and checks, no show whose checks would ask nothing: one on air whose subtitles are known missing', async () => {
+		apiMock.availabilitySeed.mockClear();
+		apiMock.checkAvailability.mockReset();
+		batch({ sub: { airing: false, finished: false } });
+		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
+		await filterAvailableInPlace(
+			[
+				ref('airing', { status: 'current' }),
+				ref('finished', { status: 'finished' }),
+				ref('fresh', { status: 'current' })
+			],
+			vi.fn(),
+			vi.fn()
+		);
+		expect(apiMock.availabilitySeed.mock.calls.map(([shows]) => shows)).toEqual([
+			['finished', 'fresh']
+		]);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => [a.kitsu_id, a.mode])).toEqual([
+			['finished', 'dub'],
+			['fresh', 'sub']
+		]);
+	});
+
+	it('seeds nothing when every card it would check asks nothing more', async () => {
+		apiMock.availabilitySeed.mockClear();
+		batch({ sub: { airing: false } });
+		await filterAvailableInPlace([ref('airing', { status: 'upcoming' })], vi.fn(), vi.fn());
+		expect(apiMock.availabilitySeed).not.toHaveBeenCalled();
+	});
+
 	it('seeds nothing when every card has a kept verdict', async () => {
 		apiMock.availabilitySeed.mockClear();
 		batch({ sub: { a: true } });
