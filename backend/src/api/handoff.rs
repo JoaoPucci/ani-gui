@@ -14,7 +14,7 @@ use crate::error::AniError;
 /// A handoff's answer: 202, and the token of its watch when the
 /// history refused it (`unsaved_watch`), for the renderer to send back
 /// on its retries and to tell the viewer of. A watch on the history
-/// leaves the body empty.
+/// answers an empty object, `{}`.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct HandedOff {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28,11 +28,11 @@ pub(crate) fn handed_off(unsaved_watch: Option<String>) -> (StatusCode, Json<Han
 }
 
 /// `POST /api/play/unsaved-watch/:token`: try a handoff's watch the
-/// history refused again. 204 once it is on the history, or a newer
-/// watch of its row stands over it; 404 `error.play.not_on_record` for
-/// a token this backend does not keep (it restarted, or the watch was
-/// recorded already); the history's error, the watch kept, for a write
-/// it refused again.
+/// history refused again. 204 once it is on the history — sent again
+/// too — or once a removal, a clear or a newer watch of its row since
+/// the handoff stands over it; 404 `error.play.not_on_record` for a
+/// token this backend neither keeps nor recorded (it restarted); the
+/// history's error, the watch kept, for a write it refused again.
 pub(super) async fn post_unsaved_watch(
     State(state): State<Arc<AppState>>,
     Path(token): Path<String>,

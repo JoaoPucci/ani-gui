@@ -12,8 +12,10 @@
 //! The watches live in this process, by history file: a backend that
 //! restarted has none, and a token from before answers that the play
 //! is no longer on record. A token names its process, so one from
-//! before a restart never finds another watch. A try never records
-//! over a row watched after the handoff's first try
+//! before a restart never finds another watch. A try is a request that
+//! began with the handoff: a removal of the show or a clear of the
+//! history since stands over it, and it never records over a row
+//! watched after the handoff's failed try
 //! ([`crate::history::guard::watched_after`]).
 
 use std::collections::{BTreeMap, VecDeque};
@@ -42,11 +44,13 @@ pub(crate) struct Unsaved {
     pub(crate) first_asked: i64,
 }
 
-/// One history's unsaved watches, oldest first, and the next number.
+/// One history's unsaved watches, oldest first, the tokens of those
+/// recorded since, newest last, and the next number.
 #[derive(Default)]
 struct Kept {
     next: u64,
     watches: VecDeque<(String, Unsaved)>,
+    recorded: VecDeque<String>,
 }
 
 static UNSAVED: Mutex<BTreeMap<PathBuf, Kept>> = Mutex::new(BTreeMap::new());
@@ -85,26 +89,45 @@ fn find(path: &Path, token: &str) -> Option<Unsaved> {
     })
 }
 
+/// Forget the watch `token`, recorded: sent again — a try whose answer
+/// was lost — it answers that it is saved.
 fn forget(path: &Path, token: &str) {
-    with_kept(path, |kept| kept.watches.retain(|(t, _)| t != token));
+    with_kept(path, |kept| {
+        kept.watches.retain(|(t, _)| t != token);
+        kept.recorded.push_back(token.to_owned());
+        while kept.recorded.len() > KEPT {
+            kept.recorded.pop_front();
+        }
+    });
 }
 
-/// Try the unsaved watch `token` again. Recorded — or overtaken by a
-/// newer watch of its row, which stands over it — it is forgotten.
+/// Whether the watch `token` was recorded, as far as the history at
+/// `path` remembers.
+fn recorded(path: &Path, token: &str) -> bool {
+    with_kept(path, |kept| kept.recorded.iter().any(|t| t == token))
+}
+
+/// Try the unsaved watch `token` again, as a request that began with
+/// its handoff: a removal of the show, a clear of the history or a
+/// newer watch of its row since then stands over it. Recorded — or
+/// stood over — it is forgotten, and sent again it answers saved.
 ///
 /// # Errors
-/// [`AniError::PlayNotOnRecord`] for a token this process does not
-/// keep; the history's error for a write it refused again, the watch
-/// kept for another try.
+/// [`AniError::PlayNotOnRecord`] for a token this process neither keeps
+/// nor recorded; the history's error for a write it refused again, the
+/// watch kept for another try.
 pub(crate) async fn retry(state: &AppState, token: &str) -> Result<()> {
     let Some(unsaved) = find(&state.history_path, token) else {
+        if recorded(&state.history_path, token) {
+            return Ok(());
+        }
         return Err(AniError::PlayNotOnRecord);
     };
     super::play_native_record::try_record_watch_requested_at(
         state,
         &unsaved.watch,
         unsaved.kitsu_id.as_deref(),
-        crate::history::guard::epoch(&state.history_path),
+        unsaved.requested,
         Some(unsaved.first_asked),
         unsaved.card.as_deref(),
     )
