@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AvailabilityResponse, Config, KitsuAnimeRef, KitsuSearchPage } from '$lib/api';
+import type { AvailabilityResponse, KitsuAnimeRef, KitsuSearchPage } from '$lib/api';
 
 const apiMock = vi.hoisted(() => ({
 	availabilityBatch: vi.fn<typeof Api.availabilityBatch>(),
@@ -13,7 +13,7 @@ vi.mock('$lib/api', () => apiMock);
 import { createSearchRunner, type SearchRunnerDeps } from './run-search';
 import { filterAvailableProgressive } from '$lib/availability/progressive';
 
-import { availabilityAnswer, configAnswer } from '$lib/testing/wire-answers';
+import { availabilityAnswer } from '$lib/testing/wire-answers';
 import type * as Api from '$lib/api';
 function ref(id: string, overrides: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 	return {
@@ -77,8 +77,6 @@ function makeHarness(overrides: Partial<SearchRunnerDeps> = {}): Harness {
 		searchPage: vi
 			.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
 			.mockResolvedValue(lastPage([])),
-		getConfig: vi.fn<NonNullable<SearchRunnerDeps['getConfig']>>().mockResolvedValue(null),
-		pickMode: () => 'sub',
 		filter: vi
 			.fn<NonNullable<SearchRunnerDeps['filter']>>()
 			.mockImplementation(async (items, emit) => emit(items)),
@@ -173,85 +171,6 @@ describe('createSearchRunner (generation guard)', () => {
 
 		expect(h.errors).toEqual([]);
 		expect(h.results).toEqual([[ref('ok')]]);
-	});
-
-	it('a run superseded while its settings load sends no search', async () => {
-		// The search page starts a run for the address it opens on, and
-		// a back press then brings the page's saved results back in its
-		// place before the settings have answered. The replaced run must
-		// not go on to ask Kitsu for a page nobody will see.
-		const settings = defer<Config | null>();
-		const searchPage = vi
-			.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
-			.mockResolvedValue(lastPage([ref('b')]));
-		const h = makeHarness({
-			getConfig: vi
-				.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-				.mockReturnValue(settings.promise),
-			searchPage
-		});
-		const runner = createSearchRunner(h.deps);
-
-		const run1 = runner.run('a');
-		const run2 = runner.run('b');
-		settings.resolve(null);
-		await run1;
-		await run2;
-
-		expect(searchPage.mock.calls.map((c) => c[0])).toEqual(['b']);
-		expect(h.results).toEqual([[ref('b')]]);
-	});
-
-	it('caches config only after a successful load, reused across runs', async () => {
-		const getConfig = vi
-			.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-			.mockResolvedValue(configAnswer({ mode: 'dub' }));
-		const modes: string[] = [];
-		const h = makeHarness({
-			getConfig,
-			pickMode: (c) => ((c as unknown as { mode: 'dub' })?.mode === 'dub' ? 'dub' : 'sub'),
-			filter: vi
-				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, emit) => emit(items))
-		});
-		const runner = createSearchRunner(h.deps);
-		await runner.run('a');
-		modes.push(runner.checkpoint()!.mode!);
-		await runner.run('b');
-		modes.push(runner.checkpoint()!.mode!);
-		expect(getConfig).toHaveBeenCalledTimes(1);
-		expect(modes).toEqual(['dub', 'dub']);
-	});
-
-	it('a getConfig rejection falls back to null for THIS run and retries on the next', async () => {
-		// A deeplink's first run can race the
-		// mount's settings load and lose. Permanently caching that
-		// failure pins a DUB user to the 'sub' fallback for the whole
-		// mount; a later run must ask again and pick up the config
-		// that has since loaded.
-		const getConfig = vi
-			.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-			.mockRejectedValueOnce(new Error('settings down'))
-			.mockResolvedValueOnce(configAnswer({ mode: 'dub' }));
-		const modes: string[] = [];
-		const h = makeHarness({
-			getConfig,
-			pickMode: (c) => ((c as unknown as { mode: 'dub' })?.mode === 'dub' ? 'dub' : 'sub'),
-			searchPage: vi
-				.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
-				.mockResolvedValue(lastPage([ref('ok')])),
-			filter: vi
-				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, emit) => emit(items))
-		});
-		const runner = createSearchRunner(h.deps);
-		await runner.run('a');
-		modes.push(runner.checkpoint()!.mode!);
-		expect(h.errors).toEqual([]);
-		await runner.run('b');
-		modes.push(runner.checkpoint()!.mode!);
-		expect(getConfig).toHaveBeenCalledTimes(2);
-		expect(modes).toEqual(['sub', 'dub']);
 	});
 
 	it('surfaces the current run error and ends busy', async () => {
@@ -378,53 +297,6 @@ describe('a superseded run stops its probes', () => {
 		expect(signals.length).toBeGreaterThanOrEqual(2);
 		expect(signals[1]).toBe(signals[0]);
 		expect(signals[0]?.aborted).toBe(false);
-	});
-});
-
-describe('concurrent config loads (shared load promise)', () => {
-	it('a stale failed load cannot pin the fallback after a success exists', async () => {
-		// Two searches entering the load block
-		// concurrently could interleave so the newer load succeeded
-		// with DUB and the older then rejected: the stale catch reset
-		// the shared config to null while configLoaded stayed true,
-		// pinning SUB for every later run with no retry. With a
-		// SHARED load there is one in-flight getConfig for the pair;
-		// its failure leaves configLoaded false, so the next run
-		// reloads and picks up the DUB config.
-		const first = defer<Config | null>();
-		const second = defer<Config | null>();
-		const getConfig = vi
-			.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-			.mockReturnValueOnce(first.promise)
-			.mockReturnValueOnce(second.promise);
-		const modes: string[] = [];
-		const h = makeHarness({
-			getConfig,
-			searchPage: vi
-				.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
-				.mockResolvedValue(lastPage([ref('hit')])),
-			pickMode: (c) => ((c as unknown as { mode: 'dub' } | null)?.mode === 'dub' ? 'dub' : 'sub'),
-			filter: vi
-				.fn<NonNullable<SearchRunnerDeps['filter']>>()
-				.mockImplementation(async (items, emit) => emit(items))
-		});
-		const runner = createSearchRunner(h.deps);
-
-		const run1 = runner.run('a');
-		const run2 = runner.run('b');
-		// The would-be second load resolves DUB before the first
-		// rejects — the exact interleaving that used to clobber.
-		second.resolve(configAnswer({ mode: 'dub' }));
-		await Promise.resolve();
-		first.reject(new Error('stale load failed'));
-		await run1;
-		await run2;
-
-		// A later run must not be pinned to the fallback: it reloads
-		// and filters with the DUB config.
-		await runner.run('c');
-		modes.push(runner.checkpoint()!.mode!);
-		expect(modes.at(-1)).toBe('dub');
 	});
 });
 

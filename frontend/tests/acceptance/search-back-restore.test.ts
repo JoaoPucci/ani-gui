@@ -320,16 +320,19 @@ describe('back to the search page', () => {
 		expect(window.scrollY, 'the same card is back at the top').toBe(10 * ROW + 100);
 	});
 
-	it('asks again when the audio setting changed while the reader was away', async () => {
-		await browse();
+	it('brings the results back as they were though the audio setting changed', async () => {
+		// The audio setting picks the audio a play starts in; no
+		// search result depends on it.
+		const before = await browse();
 		const kept = leave();
 		mode = 'dub';
 		asked.length = 0;
 
 		comeBack(kept);
-		await until(() => cards().includes('Show 21'), 'the search up to the card');
+		await until(() => cards().length === before.length, 'the results');
 		await settle();
-		expect(asked).toEqual(['frieren@0/year', 'frieren@20/year']);
+		expect(cards()).toEqual(before);
+		expect(asked, 'no page was asked for again').toEqual([]);
 	});
 
 	it('asks again on a reload, keeping the order and filters', async () => {

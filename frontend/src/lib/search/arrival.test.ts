@@ -13,7 +13,6 @@ function saved(q = 'frieren', withResults = true): SearchSnapshot {
 		subtypes: ['TV'],
 		checkpoint: withResults
 			? {
-					mode: 'sub',
 					fetchedAt: 0,
 					hits: [ref('1'), ref('21')],
 					seen: ['1', '2', '21'],

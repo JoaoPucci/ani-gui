@@ -209,3 +209,20 @@ describe('/search, what a search of twenty shows asks', () => {
 		}
 	}
 });
+
+describe('/search, with the settings still out', () => {
+	// No setting changes what a search shows, so a search waits for
+	// none: its results come up while the settings are unanswered.
+	for (const on of [true, false]) {
+		it(`shows a search's results, switch ${on ? 'on' : 'off'}`, async () => {
+			launchedWith(on);
+			const { checks } = backend('dub', [show('sub-only', 'finished')], hasOne);
+			server.use(http.get(`${API_BASE}/api/settings`, () => new Promise<never>(() => {})));
+			setQuery('waiting');
+			app = mount(SearchPage, { target });
+
+			await vi.waitFor(() => expect(card('sub-only')).not.toBeNull(), { timeout: 4000 });
+			await vi.waitFor(() => expect(checksOf(checks, 'sub-only')).toEqual(['sub']));
+		});
+	}
+});

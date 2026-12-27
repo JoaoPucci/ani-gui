@@ -57,8 +57,6 @@ function harness(opts: {
 		});
 	const deps: SearchRunnerDeps = {
 		searchPage,
-		getConfig: async () => null,
-		pickMode: () => 'sub',
 		filter:
 			opts.filter ??
 			(async (items, emit) => {

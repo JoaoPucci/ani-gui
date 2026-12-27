@@ -4,7 +4,7 @@
 // asking Kitsu again up to the card the reader left at the top.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Config, KitsuAnimeRef, KitsuSearchPage } from '$lib/api';
+import type { KitsuAnimeRef, KitsuSearchPage } from '$lib/api';
 
 const apiMock = vi.hoisted(() => ({
 	availabilityBatch: vi.fn<typeof Api.availabilityBatch>(),
@@ -19,7 +19,6 @@ import { createSearchRunner, type SearchRunnerDeps } from './run-search';
 import type { PagingPhase } from './paging';
 import { captureSearch, FRESH_FOR_MS, type SearchSnapshot } from './snapshot';
 
-import { configAnswer } from '$lib/testing/wire-answers';
 import type * as Api from '$lib/api';
 function ref(id: string): KitsuAnimeRef {
 	return {
@@ -68,10 +67,6 @@ function harness(overrides: Partial<SearchRunnerDeps> = {}) {
 	const reached: boolean[] = [];
 	const deps: SearchRunnerDeps = {
 		searchPage: kitsu(5),
-		getConfig: vi
-			.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-			.mockResolvedValue(configAnswer({ mode: 'sub' })),
-		pickMode: (c) => (c as unknown as { mode: 'sub' | 'dub' } | null)?.mode ?? 'sub',
 		filter: vi
 			.fn<NonNullable<SearchRunnerDeps['filter']>>()
 			.mockImplementation(async (items, emit) => emit(items)),
@@ -125,7 +120,6 @@ describe('checkpoint', () => {
 		runner.loadMore();
 		await drain();
 		const cp = runner.checkpoint()!;
-		expect(cp.mode).toBe('sub');
 		expect(cp.pages).toBe(2);
 		expect(cp.next).toBe(40);
 		expect(cp.phase).toBe('idle');
@@ -248,18 +242,6 @@ describe('resume, asking again', () => {
 		expect(h.reached).toEqual([true]);
 	});
 
-	it('runs it again when the audio setting changed since', async () => {
-		const saved = await savedSearch();
-		const h = harness({
-			getConfig: vi
-				.fn<NonNullable<SearchRunnerDeps['getConfig']>>()
-				.mockResolvedValue(configAnswer({ mode: 'dub' }))
-		});
-		await createSearchRunner(h.deps).resume(saved, { now: saved.capturedAt, reload: false });
-		await drain();
-		expect(h.deps.searchPage).toHaveBeenCalledWith('frieren', 0, 'year', expect.any(AbortSignal));
-	});
-
 	it('stops at the pages the reader had when the card no longer shows', async () => {
 		const saved = await savedSearch();
 		const h = harness({
@@ -324,42 +306,33 @@ describe('resume, asking again', () => {
 });
 
 describe('resume against other runs', () => {
-	it('replaces the run the page started for its address, which then sends nothing', async () => {
+	it('replaces the run the page started for its address, whose page read then ends', async () => {
 		const saved = await savedSearch();
-		let answer: (c: Config) => void = () => {};
-		const h = harness({
-			getConfig: vi.fn<NonNullable<SearchRunnerDeps['getConfig']>>(
-				() => new Promise<Config>((r) => (answer = r))
-			)
-		});
+		const h = harness();
 		const runner = createSearchRunner(h.deps);
 		const run = runner.run('frieren');
 		const resumed = runner.resume(saved, { now: saved.capturedAt, reload: false });
-		answer(configAnswer({ mode: 'sub' }));
 		await run;
 		await resumed;
-		expect(h.deps.searchPage).not.toHaveBeenCalled();
+		await drain();
+		const reads = vi.mocked(h.deps.searchPage).mock.calls;
+		expect(reads.every((c) => ((c as unknown[])[3] as AbortSignal).aborted)).toBe(true);
 		expect(h.last()).toHaveLength(saved.results!.hits.length);
 	});
 
-	it('is itself replaced by a search started while the settings load', async () => {
+	it('is itself replaced by a search started after it', async () => {
 		const saved = await savedSearch();
-		let answer: (c: Config) => void = () => {};
-		const h = harness({
-			getConfig: vi.fn<NonNullable<SearchRunnerDeps['getConfig']>>(
-				() => new Promise<Config>((r) => (answer = r))
-			)
-		});
+		const h = harness();
 		const runner = createSearchRunner(h.deps);
 		const resumed = runner.resume(saved, { now: saved.capturedAt, reload: false });
 		const run = runner.run('himmel');
-		answer(configAnswer({ mode: 'sub' }));
 		await resumed;
 		await run;
-		expect(h.reached).toEqual([]);
+		await drain();
 		expect(vi.mocked(h.deps.searchPage).mock.calls).toEqual([
 			['himmel', 0, 'relevance', expect.any(AbortSignal)]
 		]);
+		expect(h.last().map((x) => x.id)).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 1)));
 	});
 });
 
