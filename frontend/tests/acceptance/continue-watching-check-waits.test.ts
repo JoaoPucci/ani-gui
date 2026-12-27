@@ -5,8 +5,8 @@
 // four rows at a time. A card queued behind four checks that never
 // answer waited for good: its bound only started once its own check was
 // sent, which never happened. The bound now counts from when the card
-// begins to wait, so past it the card says it could not check, whether
-// its check was ever sent or not.
+// begins to wait, so past it the card is drawn without a number ("Next
+// episode"), whether its check was ever sent or not.
 //
 // Rows are matched in whatever order their matches land, and each was
 // queued for its check in that order: a card at the end of the strip,
@@ -160,7 +160,7 @@ const never = () => new Promise<void>(() => {});
 
 for (const on of [false, true]) {
 	describe(`Continue cards waiting for their checks, with the switch ${on ? 'on' : 'off'}`, () => {
-		it('a card queued behind checks that never answer says it could not check, its own never sent', async () => {
+		it('a card queued behind checks that never answer is drawn without a number, its own never sent', async () => {
 			switchState(on, 'check-waits-bound');
 			// Four checks out, none answering: the fifth row's is never sent.
 			const sent = mountStrip(
@@ -170,9 +170,10 @@ for (const on of [false, true]) {
 			);
 			await until(() => card(5) !== null, 'the fifth card');
 			await until(
-				() => (card(5)?.textContent ?? '').includes(m.detail_play_unchecked()),
-				'the fifth card to say it could not check, past its bound from when it began to wait'
+				() => (card(5)?.textContent ?? '').includes(m.home_resume_next_episode()),
+				'the fifth card drawn without a number, past its bound from when it began to wait'
 			);
+			expect(card(5)?.textContent ?? '').not.toContain(m.detail_play_unchecked());
 			expect(sent).not.toContain(5);
 		});
 

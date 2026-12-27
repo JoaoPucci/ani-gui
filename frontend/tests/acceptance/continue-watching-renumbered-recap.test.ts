@@ -244,6 +244,35 @@ describe('a Continue card over a renumbered recap', () => {
 		await until(() => offers(12.5), 'the card to offer the recap left part-way');
 	});
 
+	it("names the episode a left part-way row reads as after its read, with that episode's title, while its probe fails", async () => {
+		// The row reads 12; its position was kept under the former 24, and
+		// the row's read moves it: left part-way through 12, the card names
+		// 12, the count aside, with its title.
+		savePosition('1', 24, 600, 1420);
+		server.use(
+			...homeHandlers({ history: [{ ep_no: '12', id: ROW, title: SHOW }] }, [
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 36)])
+				),
+				http.post(`${API_BASE}/api/availability`, () => new HttpResponse(null, { status: 503 })),
+				http.get(`${API_BASE}/api/history/:id/number`, () =>
+					HttpResponse.json<HistoryNumber | null>({ ep_no: '12', former_ep_no: '24' })
+				),
+				http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+					HttpResponse.json<KitsuEpisode[]>(EPISODES)
+				)
+			])
+		);
+		app = mount(HomePage, { target });
+		await until(
+			() => (resumeButton()?.textContent ?? '').includes('Title 12'),
+			"the card to carry episode 12's title",
+			3000
+		);
+		expect(resumeButton()?.querySelector('.resume-ep-tag')?.textContent).toContain('12');
+		expect(resumeButton()?.textContent).not.toContain(m.home_resume_next_episode());
+	});
+
 	it('reads the row again after a retried probe puts it right', async () => {
 		// The first probe answers with a search-hit count and no
 		// listing; the retry that follows pays for the listing.

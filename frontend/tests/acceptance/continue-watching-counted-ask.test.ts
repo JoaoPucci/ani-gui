@@ -11,8 +11,11 @@
 // does: it asks nothing before then, reads as it does before its answer
 // — a placeholder line, no episode, busy — and names 10 once the answer
 // to the question asked with the source's count lands. A check that
-// finds no count, or fails, leaves the show's count to ask with. The
-// card's click and its pill act on that answer too.
+// finds no count leaves the show's count to ask with. A check that
+// fails, or one out past its bound, leaves the card unable to know
+// where it goes: it is drawn with its show's art and "Next episode",
+// no number, and stays so. The card's click and its pill act on that
+// answer too.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -119,6 +122,13 @@ const plays = () =>
 /** Whether the card names `episode`. */
 const names = (episode: number) =>
 	card()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false;
+/** Whether the card is drawn without a number: "Next episode", no
+ *  episode named, and not busy. */
+const unsure = () =>
+	(card()?.textContent?.includes(m.home_resume_next_episode()) ?? false) &&
+	!names(10) &&
+	!names(11) &&
+	cardButton()?.getAttribute('aria-busy') !== 'true';
 
 /** Home with one history row, watched to 10, of a show Kitsu counts 12
  *  episodes of and the source 10 (`probed`; null: the check finds no
@@ -257,21 +267,33 @@ for (const on of [false, true]) {
 			expect(row.caps).not.toContain(12);
 		});
 
-		for (const probed of [null, 'fails'] as const) {
-			it(`asks with the show's count once a check that ${probed === null ? 'found no count' : 'failed'} lands`, async () => {
-				switchState(on, `card-${probed}`);
-				const row = serveRow(on ? `9111${probed}` : `9112${probed}`, probed);
-				app = mount(HomePage, { target });
-				await until(() => cardButton() !== null, 'the matched card');
-				await pause(100);
-				expect(row.caps).toEqual([]);
-				expect(names(11)).toBe(false);
-				row.releaseCount();
-				await until(() => names(11), 'the card to name episode 11');
-				expect(row.caps.length).toBeGreaterThan(0);
-				expect(row.caps.every((cap) => cap === 12)).toBe(true);
-			});
-		}
+		it("asks with the show's count once a check that found no count lands", async () => {
+			switchState(on, 'card-null');
+			const row = serveRow(on ? '9111null' : '9112null', null);
+			app = mount(HomePage, { target });
+			await until(() => cardButton() !== null, 'the matched card');
+			await pause(100);
+			expect(row.caps).toEqual([]);
+			expect(names(11)).toBe(false);
+			row.releaseCount();
+			await until(() => names(11), 'the card to name episode 11');
+			expect(row.caps.length).toBeGreaterThan(0);
+			expect(row.caps.every((cap) => cap === 12)).toBe(true);
+		});
+
+		it('is drawn without a number once a check that failed lands, asking nothing', async () => {
+			switchState(on, 'card-fails');
+			const row = serveRow(on ? '9111fails' : '9112fails', 'fails');
+			app = mount(HomePage, { target });
+			await until(() => cardButton() !== null, 'the matched card');
+			await pause(100);
+			expect(row.caps).toEqual([]);
+			row.releaseCount();
+			await until(unsure, 'the card drawn without a number');
+			await pause(100);
+			expect(row.caps).toEqual([]);
+			expect(names(11)).toBe(false);
+		});
 
 		it('names the answer to the count its click read, while its own check never lands', async () => {
 			switchState(on, 'card-click-check');
@@ -453,38 +475,26 @@ for (const on of [false, true]) {
 			expect(names(10)).toBe(false);
 		});
 
-		/** Whether the card says it could not check, naming no episode,
-		 *  and is not busy. */
-		const givenUp = () =>
-			(card()?.textContent?.includes(m.detail_play_unchecked()) ?? false) &&
-			!names(10) &&
-			!names(11) &&
-			cardButton()?.getAttribute('aria-busy') !== 'true';
-
-		it('says it could not check once its check is out past its bound, and names the answer once the check lands', async () => {
+		it('is drawn without a number once its check is out past its bound, and stays so when the check lands', async () => {
 			switchState(on, 'card-check-bound');
 			const row = serveRow(on ? '9161' : '9162');
 			app = mount(HomePage, { target });
 			await until(() => cardButton() !== null, 'the matched card');
 			await pause(300);
-			expect(givenUp()).toBe(false);
-			await until(givenUp, 'the card to say it could not check', 3000);
+			expect(unsure()).toBe(false);
+			await until(unsure, 'the card drawn without a number', 3000);
 			// It is drawn from what it knows, the show's poster, never a
 			// skeleton.
 			const lookNow = () => card()!.querySelector('.resume-poster')?.getAttribute('data-look');
 			expect(card()!.querySelector('.resume-line-skeleton')).toBeNull();
 			expect(lookNow()).not.toBe('pending');
-			// Its check lands and its question is asked, held: the card keeps
-			// its artwork, and names no episode, until the answer lands.
-			row.releaseCount();
-			await until(() => row.caps.includes(10), 'the question asked with the checked count');
-			await pause(100);
-			expect(lookNow()).not.toBe('pending');
-			expect(names(10) || names(11)).toBe(false);
-			row.releaseCounted();
-			await until(() => names(10), 'the card to name the checked answer');
 			expect(card()!.textContent).not.toContain(m.detail_play_unchecked());
-			expect(row.caps).not.toContain(12);
+			// Its check lands: the card asks nothing, and stays as it is.
+			row.releaseCount();
+			row.releaseCounted();
+			await pause(300);
+			expect(unsure()).toBe(true);
+			expect(row.caps).toEqual([]);
 		});
 
 		it('plays the count its click reads, once its check is out past its bound', async () => {
@@ -493,7 +503,7 @@ for (const on of [false, true]) {
 			row.releaseCount();
 			row.releaseCounted();
 			app = mount(HomePage, { target });
-			await until(givenUp, 'the card to say it could not check', 3000);
+			await until(unsure, 'the card drawn without a number', 3000);
 			cardButton()!.click();
 			await until(() => plays().length > 0, 'the play');
 			expect(plays()).toEqual(['10']);
