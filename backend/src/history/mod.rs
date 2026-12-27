@@ -884,6 +884,10 @@ mod kitsu_column_tests;
 mod guard_tests;
 
 #[cfg(test)]
+#[path = "watched_after_test.rs"]
+mod watched_after_tests;
+
+#[cfg(test)]
 #[path = "own_number_test.rs"]
 mod own_number_tests;
 

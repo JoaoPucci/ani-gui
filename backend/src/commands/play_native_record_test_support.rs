@@ -8,7 +8,7 @@ use super::*;
 /// is recorded — the form the tests record with. Every production
 /// caller takes its request's moment first.
 pub(crate) async fn record_watch(state: &AppState, watch: &Watch, kitsu_id: Option<&str>) {
-    let now = crate::history::guard::epoch(&state.history_path);
+    let now = crate::history::guard::WatchAsked::now(&state.history_path);
     record_watch_requested_at(state, watch, kitsu_id, now, None).await;
 }
 
