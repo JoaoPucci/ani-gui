@@ -1,6 +1,7 @@
 "use strict";
 
 const { SECRET_HEADER } = require("./secret-handoff.cjs");
+const { APP_READY_WAIT_MS, abortWhenLost } = require("./app-window.cjs");
 
 // The launch's remote flags, read from the backend before the app's
 // window opens (see backend/src/flags). The backend decides them once,
@@ -16,7 +17,10 @@ const { SECRET_HEADER } = require("./secret-handoff.cjs");
 // selected Uncensored while Standard played. An ask that comes back
 // without flags is made again until one answers; while it does not, the
 // splash stays on its flags step and goes stuck as for any late start,
-// offering Restart and Quit (lib/splash-stuck.cjs).
+// offering Restart and Quit (lib/splash-stuck.cjs). Where nothing can
+// offer them, or the backend is gone, the wait is given up and the boot
+// fails with its dialog (`flagsGiveUp`), never opening the window on
+// the defaults.
 
 /** The longest one ask waits for `/api/flags`. The route waits at most
  *  three seconds for the decision before deciding the defaults itself
@@ -35,11 +39,13 @@ const FLAGS_RETRY_MS = 500;
  * (`askLaunchFlags`), again after `retryMs` each time an ask comes back
  * without them, until one answers. Resolves to the backend's
  * `{ origin, flags }`, or to `null` only when `stopped()` says the
- * launch is quitting, which is checked before each ask and after each
- * pause; no window is opened then. Never rejects. Each reason an ask
- * failed is logged once, however often it recurs, and an answer that
- * ends a run of failures is logged through `log` with the ask it came
- * on; a logger that throws loses only its line.
+ * launch is quitting, which is checked before each ask and again after
+ * an ask that failed; no window is opened then. Rejects with `abort`'s
+ * error when `abort` rejects first (`flagsGiveUp`), and asks nothing
+ * after it. Each failure is logged once per distinct reason and error,
+ * however often it recurs, and an answer that ends a run of failures is
+ * logged through `log` with the ask it came on; a logger that throws
+ * loses only its line.
  */
 async function waitForLaunchFlags(
   apiBase,
@@ -49,32 +55,92 @@ async function waitForLaunchFlags(
     timeoutMs = FLAGS_WAIT_MS,
     retryMs = FLAGS_RETRY_MS,
     stopped = () => false,
+    abort = new Promise(() => {}),
     logError = console.error,
     log = console.log,
   },
 ) {
+  let given = false;
+  const gaveUp = Promise.resolve(abort).then(
+    () => new Promise(() => {}),
+    (err) => {
+      given = true;
+      throw err;
+    },
+  );
+  // Read by the race below; a give-up after the answer goes nowhere.
+  gaveUp.catch(() => {});
   const said = new Set();
   const once = (line, ...detail) => {
-    if (said.has(line)) return;
-    said.add(line);
+    const key = [line, ...detail.map(String)].join("\n");
+    if (said.has(key)) return;
+    said.add(key);
     logError(line, ...detail);
   };
-  for (let ask = 1; ; ask++) {
-    if (stopped()) return null;
-    const answer = await askLaunchFlags(apiBase, { fetch, secret, timeoutMs, logError: once });
-    if (answer) {
-      if (ask > 1) {
-        try {
-          log(`[main] the launch's flags: the backend answered on ask ${ask}`);
-        } catch {
-          // Nowhere left to say it.
+  const asking = (async () => {
+    for (let ask = 1; ; ask++) {
+      if (given || stopped()) return null;
+      const answer = await askLaunchFlags(apiBase, { fetch, secret, timeoutMs, logError: once });
+      if (given) return null;
+      if (answer) {
+        if (ask > 1) {
+          try {
+            log(`[main] the launch's flags: the backend answered on ask ${ask}`);
+          } catch {
+            // Nowhere left to say it.
+          }
         }
+        return answer;
       }
-      return answer;
+      if (stopped()) return null;
+      await new Promise((resolve) => setTimeout(resolve, retryMs));
     }
-    if (stopped()) return null;
-    await new Promise((resolve) => setTimeout(resolve, retryMs));
+  })();
+  return Promise.race([asking, gaveUp]);
+}
+
+/**
+ * When the wait for the launch's flags is given up: a promise that
+ * rejects, with an error naming why, when the launch cannot sit the
+ * wait out, and never settles otherwise.
+ *
+ * - The backend exited (`exited` resolves with `{ code, signal }`)
+ *   before `answered` did: there is nobody left to answer.
+ * - No splash stands in for the window as the wait starts
+ *   (`standsIn()` false: it could not be made): `graceMs` without an
+ *   answer, since nothing on screen could end or continue the launch.
+ * - The splash stood in and then lost its page (`lost` rejects:
+ *   lib/splash.cjs): `graceMs` after the loss without an answer, as the
+ *   page step's own wait does (lib/app-window.cjs abortWhenLost).
+ *
+ * While the splash stands in, the wait has no bound: its stuck state
+ * offers Restart and Quit.
+ */
+function flagsGiveUp({ standsIn, lost, exited, answered, graceMs = APP_READY_WAIT_MS }) {
+  let done = false;
+  Promise.resolve(answered).then(
+    () => (done = true),
+    () => {},
+  );
+  const gone = Promise.resolve(exited).then((how) => {
+    if (done) return new Promise(() => {});
+    const { code = null, signal = null } = how || {};
+    throw new Error(`the backend exited before answering for the launch's flags (code=${code}, signal=${signal})`);
+  });
+  const ready = Promise.resolve(answered).then(() => true);
+  let unwatched;
+  if (standsIn()) {
+    unwatched = abortWhenLost(lost, ready, { graceMs });
+  } else {
+    unwatched = new Promise((_resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`no answer for the launch's flags within ${graceMs} ms, and no splash to wait behind`)),
+        graceMs,
+      );
+      ready.then(() => clearTimeout(timer));
+    });
   }
+  return Promise.race([gone, unwatched]);
 }
 
 /**
@@ -179,6 +245,7 @@ module.exports = {
   FLAGS_WAIT_MS,
   askLaunchFlags,
   bootedWith,
+  flagsGiveUp,
   isFlagsAnswer,
   launchFlagsOf,
   waitForLaunchFlags,
