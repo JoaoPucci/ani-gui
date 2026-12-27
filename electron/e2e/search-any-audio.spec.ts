@@ -6,11 +6,12 @@
  * and no dub, one with a dub and no subtitles, one with neither, all
  * finished, and one with neither that is still on air. Nothing is kept,
  * so each is checked: its subtitles first, its dub only after the
- * subtitles say no. With the switch on every card stays where it is and
- * only the finished show neither audio has is dimmed "No video"; the
- * show on air carries its "no" undimmed. With the switch off the
- * released page leaves the finished show neither audio has out, and
- * keeps the others.
+ * subtitles say no, and only of a finished show, the one show a dub
+ * answer can change the card of. With the switch on every card stays
+ * where it is and only the finished show neither audio has is dimmed
+ * "No video"; the show on air, its dub not asked, carries no verdict.
+ * With the switch off the released page leaves the finished show
+ * neither audio has out, and keeps the others.
  *
  * The search, the availability check, its batch and seed, the warm
  * Home hands its rows to, the images, the settings, the history and
@@ -210,7 +211,7 @@ function expectAskedInTurn(checks: string[]) {
   expect(checksOf(checks, "1")).toEqual(["sub"]);
   expect(checksOf(checks, "2")).toEqual(["sub", "dub"]);
   expect(checksOf(checks, "3")).toEqual(["sub", "dub"]);
-  expect(checksOf(checks, "4")).toEqual(["sub", "dub"]);
+  expect(checksOf(checks, "4")).toEqual(["sub"]);
 }
 
 test("video_sources on, Dub: only a finished show neither audio has is dimmed", async () => {
@@ -222,7 +223,8 @@ test("video_sources on, Dub: only a finished show neither audio has is dimmed", 
     await expect(card(page, "1")).toHaveAttribute("data-verdict", "yes");
     await expect(card(page, "2")).toHaveAttribute("data-verdict", "yes");
     await expect(card(page, "3")).toHaveAttribute("data-verdict", "no");
-    await expect(card(page, "4")).toHaveAttribute("data-verdict", "no");
+    await expect.poll(() => checks.length).toBe(6);
+    await expect(card(page, "4")).not.toHaveAttribute("data-verdict");
     await expect(card(page, "3")).toHaveClass(/card-no-video/);
     await expect(card(page, "1")).not.toHaveClass(/card-no-video/);
     await expect(card(page, "2")).not.toHaveClass(/card-no-video/);
@@ -243,7 +245,7 @@ test("video_sources off, Dub: the released page leaves out only a finished show 
     await expect(card(page, "1")).toHaveCount(1);
     await expect(card(page, "2")).toHaveCount(1);
     await expect(card(page, "4")).toHaveCount(1);
-    await expect.poll(() => checks.length).toBe(7);
+    await expect.poll(() => checks.length).toBe(6);
     expectAskedInTurn(checks);
   } finally {
     await stopApp(app);

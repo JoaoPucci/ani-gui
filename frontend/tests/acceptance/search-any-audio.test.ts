@@ -51,13 +51,18 @@ const show = (id: string, status: string): KitsuAnimeRef =>
 		start_date: '2010-04-01'
 	});
 
-/** Subtitles only, a dub only, neither, and neither on air. */
+/** Subtitles only, a dub only, neither, neither on air, and one the
+ *  catalogue lists nothing named for. */
 const HITS = [
 	show('sub-only', 'finished'),
 	show('dub-only', 'finished'),
 	show('neither', 'finished'),
-	show('airing', 'current')
+	show('airing', 'current'),
+	show('unlisted', 'finished')
 ];
+
+/** The shows the catalogue refuses by name, in whatever audio. */
+const REFUSED = new Set(['unlisted']);
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
@@ -111,6 +116,11 @@ function backend(
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const args = (await request.json()) as AvailabilityArgs;
 			checks.push(`${args.kitsu_id} ${args.mode}`);
+			if (REFUSED.has(args.kitsu_id ?? '')) {
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: false, unsettled: 'refused' })
+				);
+			}
 			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({ available: has(args.kitsu_id ?? '', args.mode) })
 			);
@@ -139,25 +149,32 @@ for (const mode of ['dub', 'sub'] as const) {
 			setQuery('audio');
 			app = mount(SearchPage, { target });
 
-			await vi.waitFor(() => expect(card('airing')?.dataset.verdict).toBe('no'), {
-				timeout: 8000
-			});
 			await vi.waitFor(() => expect(card('neither')?.dataset.verdict).toBe('no'), {
 				timeout: 8000
 			});
-			expect(order()).toEqual(['sub-only', 'dub-only', 'neither', 'airing']);
+			await vi.waitFor(() => expect(card('unlisted')?.dataset.verdict).toBe('no'), {
+				timeout: 8000
+			});
+			await vi.waitFor(() => expect(checks).toHaveLength(7), { timeout: 8000 });
+			expect(order()).toEqual(['sub-only', 'dub-only', 'neither', 'airing', 'unlisted']);
 			expect(card('sub-only')?.dataset.verdict).toBe('yes');
 			expect(card('dub-only')?.dataset.verdict).toBe('yes');
 			expect(marked('sub-only')).toBe(false);
 			expect(marked('dub-only')).toBe(false);
 			expect(marked('neither')).toBe(true);
-			// On air: no audio yet, and never "No video".
+			expect(marked('unlisted')).toBe(true);
+			// On air: never "No video", so its dub, which could not change
+			// that, is not asked, and it carries no verdict.
 			expect(marked('airing')).toBe(false);
-			// The subtitles first; the dub only after their "no".
+			expect(card('airing')?.dataset.verdict).toBeUndefined();
+			// The subtitles first; the dub only after their "no", and only
+			// where its answer could change the card. A refusal by name
+			// answers both audios: the catalogue is searched by name.
 			expect(checksOf(checks, 'sub-only')).toEqual(['sub']);
 			expect(checksOf(checks, 'dub-only')).toEqual(['sub', 'dub']);
 			expect(checksOf(checks, 'neither')).toEqual(['sub', 'dub']);
-			expect(checksOf(checks, 'airing')).toEqual(['sub', 'dub']);
+			expect(checksOf(checks, 'airing')).toEqual(['sub']);
+			expect(checksOf(checks, 'unlisted')).toEqual(['sub']);
 		});
 
 		it('with the switch off, leaves out only a finished show neither audio has', async () => {
@@ -170,9 +187,14 @@ for (const mode of ['dub', 'sub'] as const) {
 				timeout: 8000
 			});
 			await vi.waitFor(() => expect(checks).toHaveLength(7), { timeout: 8000 });
+			await new Promise((r) => setTimeout(r, 100));
+			expect(checks).toHaveLength(7);
+			expect(order()).toEqual(['sub-only', 'dub-only', 'airing']);
 			expect(checksOf(checks, 'sub-only')).toEqual(['sub']);
 			expect(checksOf(checks, 'dub-only')).toEqual(['sub', 'dub']);
 			expect(checksOf(checks, 'neither')).toEqual(['sub', 'dub']);
+			expect(checksOf(checks, 'airing')).toEqual(['sub']);
+			expect(checksOf(checks, 'unlisted')).toEqual(['sub']);
 			expect(target.querySelector('.card-no-video')).toBeNull();
 		});
 	});

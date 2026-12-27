@@ -316,12 +316,44 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 	it('asks the subtitles first, and the dub only after a subtitles "no"', async () => {
 		batch({});
 		probesAnswer((id) => id === 'subbed');
-		await filterAvailableProgressive([ref('subbed'), ref('subless')], vi.fn(), 2000, 1);
+		const finished = { status: 'finished' };
+		await filterAvailableProgressive(
+			[ref('subbed', finished), ref('subless', finished)],
+			vi.fn(),
+			2000,
+			1
+		);
 		expect(apiMock.checkAvailability.mock.calls.map(([a]) => [a.kitsu_id, a.mode])).toEqual([
 			['subbed', 'sub'],
 			['subless', 'sub'],
 			['subless', 'dub']
 		]);
+	});
+
+	it('asks no dub of a show on air, still to come or of no known status after a subtitles "no", and keeps it', async () => {
+		for (const status of ['current', 'upcoming', 'tba', 'unreleased', null]) {
+			apiMock.checkAvailability.mockReset();
+			batch({});
+			probesAnswer(() => false);
+			const emit = vi.fn();
+			await filterAvailableProgressive([ref('a', { status })], emit);
+			expect(
+				apiMock.checkAvailability.mock.calls.map(([a]) => a.mode),
+				String(status)
+			).toEqual(['sub']);
+			expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['a']);
+		}
+	});
+
+	it('asks no dub after a refusal by name, which answers both audios, and drops the finished show', async () => {
+		batch({});
+		apiMock.checkAvailability.mockResolvedValue(
+			availabilityAnswer({ available: false, unsettled: 'refused' })
+		);
+		const emit = vi.fn();
+		await filterAvailableProgressive([ref('a', { status: 'finished' })], emit);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => a.mode)).toEqual(['sub']);
+		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual([]);
 	});
 
 	it('asks no dub after a subtitles probe that answers nothing', async () => {

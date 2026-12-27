@@ -48,6 +48,22 @@ describe('nextAudio: the subtitles first, the dub only after a subtitles "no"', 
 		expect(nextAudio(undefined, false)).toBe('sub');
 	});
 
+	it('asks no dub when its answer could not change how the show is drawn', () => {
+		expect(nextAudio(undefined, undefined, false)).toBe('sub');
+		expect(nextAudio(false, undefined, false)).toBeNull();
+		expect(nextAudio(false, undefined, true)).toBe('dub');
+	});
+
+	it('never asks the dub when it does not matter, and otherwise asks as before', () => {
+		fc.assert(
+			fc.property(verdict, verdict, (sub, dub) => {
+				expect(nextAudio(sub, dub, false)).not.toBe('dub');
+				const asked = nextAudio(sub, dub, true);
+				expect(nextAudio(sub, dub, false)).toBe(asked === 'dub' ? null : asked);
+			})
+		);
+	});
+
 	it('asks nothing of a show with a verdict', () => {
 		expect(nextAudio(true, undefined)).toBeNull();
 		expect(nextAudio(undefined, true)).toBeNull();

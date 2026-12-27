@@ -119,16 +119,31 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 		]);
 	});
 
-	it('a show whose subtitles are known missing is warmed in dub, and one with a verdict not at all', async () => {
+	it('a finished show whose subtitles are known missing is warmed in dub, and one with a verdict not at all', async () => {
+		const finished = { status: 'finished' };
 		batch({
 			sub: { subless: false, both: false, plays: true },
 			dub: { both: false, dubbed: true }
 		});
 		apiMock.availabilityWarm.mockResolvedValueOnce(undefined);
-		await filterAvailable([ref('subless'), ref('both'), ref('plays'), ref('dubbed')]);
+		await filterAvailable([
+			ref('subless', finished),
+			ref('both', finished),
+			ref('plays', finished),
+			ref('dubbed', finished)
+		]);
 		expect(apiMock.availabilityWarm.mock.calls[0][0].map((a) => [a.kitsu_id, a.mode])).toEqual([
 			['subless', 'dub']
 		]);
+	});
+
+	it('warms no dub of a show on air, still to come or of no known status, whose card a dub answer could not change', async () => {
+		const statuses = ['current', 'upcoming', 'tba', 'unreleased', null];
+		const ids = statuses.map((s) => `not-finished-${s}`);
+		batch({ sub: Object.fromEntries(ids.map((id) => [id, false])) });
+		apiMock.availabilityWarm.mockResolvedValue(undefined);
+		await filterAvailable(statuses.map((status, i) => ref(ids[i], { status })));
+		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
 	});
 
 	it('keeps a finished show either audio has, and drops one neither has', async () => {
@@ -264,9 +279,9 @@ describe('filterAvailable across mounts (one warm per id per session)', () => {
 	it("an id's dub is a warm of its own, once its subtitles are known missing", async () => {
 		batch({});
 		apiMock.availabilityWarm.mockResolvedValue(undefined);
-		await filterAvailable([ref('mount-5')]);
+		await filterAvailable([ref('mount-5', { status: 'finished' })]);
 		batch({ sub: { 'mount-5': false } });
-		await filterAvailable([ref('mount-5')]);
+		await filterAvailable([ref('mount-5', { status: 'finished' })]);
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(2);
 		expect(apiMock.availabilityWarm.mock.calls[1][0][0]).toMatchObject({
 			kitsu_id: 'mount-5',
