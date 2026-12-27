@@ -178,7 +178,8 @@
 	import { createAniskipFetchTrigger, lengthReady } from '$lib/play/aniskip-fetch-trigger';
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
-	import { stepsEnabled, switchGate, switchRefuses } from '$lib/play/step-enabled';
+	import { stepsEnabled, switchGate, switchRefuses, type StepFacts } from '$lib/play/step-enabled';
+	import { heldStep } from '$lib/play/held-step';
 	import { isModalOpen } from '$lib/components/modal-layer';
 	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
@@ -265,6 +266,7 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
+	import { pagesByNumber } from '$lib/detail/listed-reach';
 	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
 	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
@@ -2138,12 +2140,35 @@
 	// and every play path (tiles, arrows, auto-next) clamps to the
 	// aired count. null = unknown → nothing gates.
 	let airingSchedule = $state<AiringStatus | null>(null);
+	// How far the strip renders tiles: with airing data present it
+	// extends past the provider's count to the announced total, so the
+	// unaired tail shows as greyed dated tiles (same treatment as the
+	// detail page) instead of being absent, and reaches the episodes the
+	// answer holds back, drawn dimmed past the playable count, and the
+	// runs that play past a gap, which the catalogue may not list yet.
+	const stripCap = $derived(
+		heldCap(
+			// The schedule as read: the aired floor moves its count, never
+			// whether it has one, which is all the cap reads of it; and the
+			// floor reads the cap.
+			displayCap(
+				playableTop(playableEpisodeCount, offered),
+				detail?.episode_count ?? null,
+				airingSchedule
+			),
+			knownRow.heldUpto
+		)
+	);
+
 	// The schedule can map to a different entry than this one (a
 	// premiere split off as its own finished entry), so the episode
 	// rows' own air dates are a floor under its aired count — every
 	// gate below reads this, never the schedule alone.
 	const airing = $derived(
-		withAiredFloor(airingSchedule, datedAired(kitsuPageCache.values(), Date.now()))
+		withAiredFloor(
+			airingSchedule,
+			datedAired(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), Date.now())
+		)
 	);
 	let airingResolved = $state(false);
 	$effect(() => {
@@ -2205,19 +2230,6 @@
 		if (!end || !playerError) return;
 		return watchDeadEndOtherAudio(end, q, (answer) => (deadEndOtherAudio = answer));
 	});
-
-	// How far the strip renders tiles: with airing data present it
-	// extends past the provider's count to the announced total, so the
-	// unaired tail shows as greyed dated tiles (same treatment as the
-	// detail page) instead of being absent, and reaches the episodes the
-	// answer holds back, drawn dimmed past the playable count, and the
-	// runs that play past a gap, which the catalogue may not list yet.
-	const stripCap = $derived(
-		heldCap(
-			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
-			knownRow.heldUpto
-		)
-	);
 
 	/** Tile label for an unaired episode: air date when the schedule
 	 *  has one, the generic "Unaired" otherwise. */
@@ -2306,11 +2318,10 @@
 	// the same one is asked again once its answer lapsed, the buttons
 	// name no episode, rather than offer a step that question may not
 	// give ($lib/availability/steps-book `drawAnswered`).
-	const around = $derived(
-		stepsUnanswered || stepsAsk === null
-			? undefined
-			: playerSteps.drawAnswered('player', stepsAsk)?.around
+	const drawnSteps = $derived(
+		stepsUnanswered || stepsAsk === null ? undefined : playerSteps.drawAnswered('player', stepsAsk)
 	);
+	const around = $derived(drawnSteps?.around);
 	// Meanwhile they read dimmed, as a shut step does, and a press is
 	// still taken, and waits for that answer ($lib/play/step-press).
 	// Before the audio it is asked in is known nothing is asked: the
@@ -2414,19 +2425,21 @@
 	// Whether Previous and Next take a press: what their buttons show,
 	// what their keys go by, and, for Next, whether auto-play moves on
 	// ($lib/play/step-enabled).
-	const enabledSteps = $derived(
-		stepsEnabled({
-			episodic: detail !== null && !singleVideo,
-			previousOpen: hasPrev,
-			nextOpen,
-			// Where the steps go is not in: a press asks again, or waits
-			// for the answer out.
-			unanswered: stepsUnanswered || stepsOut,
-			switching: switchBusy,
-			previousRefused: stepRefused(prevEpisodeNum),
-			nextRefused: stepRefused(nextEpisodeNum)
-		})
-	);
+	const stepFacts = $derived<StepFacts>({
+		episodic: detail !== null && !singleVideo,
+		previousOpen: hasPrev,
+		nextOpen,
+		// Where the steps go is not in: a press asks again, or waits
+		// for the answer out.
+		unanswered: stepsUnanswered || stepsOut,
+		switching: switchBusy,
+		previousRefused: stepRefused(prevEpisodeNum),
+		nextRefused: stepRefused(nextEpisodeNum)
+	});
+	const enabledSteps = $derived(stepsEnabled(stepFacts));
+	// The episode Next stands shut before because it is held, which
+	// auto-play stopping there names ($lib/play/held-step).
+	const heldNext = $derived(heldStep({ sourcesOn, steps: drawnSteps, offered, step: stepFacts }));
 	let upNextDismissed = $state(false);
 	let upNextAnnounced = $state(false);
 	$effect(() => {
@@ -2498,8 +2511,12 @@
 	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : episodeNum);
 	// The last episode the video it shows holds, named with it as one.
 	const veilLast = $derived(switchBusy && switchTarget !== null ? null : unit.last);
-	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
-	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), episodeNum));
+	const veilEpisodeMeta = $derived(
+		episodeInPages(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), veilEpisode)
+	);
+	const currentEpisodeMeta = $derived(
+		episodeInPages(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), episodeNum)
+	);
 	// The episode's own title, where the video is that episode's alone:
 	// one that holds several is named for all of them.
 	const currentEpisodeTitle = $derived(
@@ -2517,7 +2534,8 @@
 		read: kitsuPageCache,
 		cap: stripCap,
 		out: asksAiring(detail?.status)
-			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			? (airing?.aired ??
+				datedAired(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), Date.now()))
 			: null,
 		pageSize: UI_PAGE_SIZE,
 		kitsuPageSize: KITSU_PAGE_SIZE,
@@ -4215,6 +4233,10 @@
 	function notifyUnchecked() {
 		toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 	}
+	/** Auto-play stayed before `episode`, which is held: it says so. */
+	function notifyHeld(episode: number) {
+		toastStore.push({ kind: 'info', message: m.play_auto_play_held({ episode: String(episode) }) });
+	}
 	// The buttons and the `p` / `n` keys alike: a press the button would
 	// turn away is not a pick ($lib/play/step-enabled). A step the viewer
 	// took is their word on what comes next, even when the answer it
@@ -4289,7 +4311,9 @@
 		// Auto-play takes only the step the Next button and `n` take
 		// ($lib/play/step-enabled): none from a single video, nor while a
 		// switch is on its way or would refuse where it goes.
-		if (!enabledSteps.next) return;
+		// Shut before a held episode, it stays, and says so once the
+		// settings say auto-play is on.
+		if (!enabledSteps.next && heldNext === null) return;
 		// Whether it steps is a setting, and where to is asked in the
 		// audio they name: before they are in, the end waits for them, for
 		// at most five seconds, and for a press of the switch made
@@ -4314,7 +4338,9 @@
 				actions.started();
 				void switchToEpisode(target, undefined, { automatic: true });
 			},
-			unchecked: notifyUnchecked
+			unchecked: notifyUnchecked,
+			heldStep: () => heldNext,
+			held: notifyHeld
 		});
 
 	// Hand the currently-playing episode off to the user's mpv (or

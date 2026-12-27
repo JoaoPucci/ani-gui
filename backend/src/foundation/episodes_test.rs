@@ -488,3 +488,20 @@ fn the_page_holding_an_episode_counts_twenty_to_a_page() {
     assert_eq!(page_holding(5, 0), None);
     assert_eq!(page_holding(u32::MAX, 1), Some(u32::MAX));
 }
+
+#[test]
+fn a_later_page_alone_tells_a_list_numbered_on_from_a_list_from_1() {
+    // Twenty-four counted, twenty rows to a page. Numbered on from 25,
+    // Kitsu's second page holds 45 to 48; from 1, it holds 21 to 24.
+    let page = |numbers: std::ops::RangeInclusive<u32>| {
+        let rows: Vec<Row> = numbers.map(Row::titled).collect();
+        BTreeMap::from([(2, kept(&rows))])
+    };
+    assert!(numbered_on(&page(45..=48), 20, Some(24)));
+    assert!(!numbered_on(&page(21..=24), 20, Some(24)));
+    // Kitsu's first page says it exactly: a list starting on its count.
+    let first = BTreeMap::from([(1, kept(&(13..=25).map(Row::titled).collect::<Vec<_>>()))]);
+    assert!(numbered_on(&first, 20, Some(13)));
+    assert!(!numbered_on(&first, 20, Some(14)));
+    assert!(!numbered_on(&first, 20, None));
+}

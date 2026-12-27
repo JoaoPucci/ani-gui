@@ -98,6 +98,8 @@ interface Show {
 	count?: number | null;
 	/** For a show still on air: the last episode the schedule has out. */
 	aired?: number;
+	/** The last row whose date is gone by, where it is not `aired`. */
+	datedTo?: number;
 	/** The episode playing. */
 	playing?: number;
 	/** A page of Kitsu's list that answers only once `until` does. */
@@ -117,6 +119,7 @@ async function open(on: boolean, show: Show) {
 	asks = [];
 	const { listed, announced = null, count = null, aired, playing = 1, late, fails, bare } = show;
 	const { failsOnce } = show;
+	const datedTo = show.datedTo ?? aired;
 	const rows: KitsuEpisode[] = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -125,7 +128,7 @@ async function open(on: boolean, show: Show) {
 		synopsis: null,
 		thumbnail: null,
 		length: 24,
-		airdate: aired !== undefined && n > aired ? '2199-01-01' : '2019-01-01',
+		airdate: datedTo !== undefined && n > datedTo ? '2199-01-01' : '2019-01-01',
 		season_number: null
 	}));
 	const released = availabilityAnswer({
@@ -289,6 +292,68 @@ for (const on of [false, true]) {
 			expect(titled()).toEqual(seq(71, 75));
 			expect(asks.length).toBeLessThanOrEqual(10);
 			expect(new Set(asks).size).toBe(asks.length);
+		});
+
+		it('brings them where the count draws the page', async () => {
+			const listed = [...seq(1, 12), ...seq(60, 100)];
+			await open(on, { listed, announced: 84, count: 84, playing: 73 });
+			await pause(300);
+			expect(titled()).toEqual(seq(71, 75));
+		});
+
+		it('adds no page for a list numbered on from a season one shorter', async () => {
+			await open(on, { listed: seq(13, 25), announced: 13, count: 13 });
+			expect(await everyPage()).toEqual([seq(1, 5), seq(6, 10), seq(11, 13)]);
+			expect(titled()).toEqual([]);
+		});
+
+		it("names the episode playing by none of a list numbered on's rows", async () => {
+			// Kitsu's row of the episode names it where the list is numbered from 1.
+			await open(on, { listed: seq(1, 13), announced: 13, count: 13, playing: 13 });
+			expect(target.textContent).toContain('Title 13');
+			expect(document.title).toContain('Title 13');
+			unmount(app!);
+			app = null;
+			await open(on, { listed: seq(13, 25), announced: 13, count: 13, playing: 13 });
+			expect(cards()).toContain(13);
+			expect(target.textContent).not.toContain('Title 13');
+			expect(document.title).not.toContain('Title 13');
+		});
+
+		it('takes no air date from a list numbered on, as Kitsu dates its own episodes', async () => {
+			await open(on, { listed: seq(13, 18), datedTo: 18, aired: 6, announced: 12, count: 6 });
+			await press(next());
+			const cardsNotOut = Array.from(target.querySelectorAll('li[data-ep-num]'))
+				.filter((e) => e.querySelector('.ep-card-unaired'))
+				.map((e) => Number(e.getAttribute('data-ep-num')));
+			expect(cardsNotOut).toEqual(seq(7, 10));
+		});
+
+		it('takes no air date from a list numbered on, opened on a later page of it', async () => {
+			// Thirty-six counted, numbered on from 37: the strip at 28 reads
+			// Kitsu's second page, 57 to 72, all dated as out. Its first page
+			// is slow, and the second says what the list is by itself.
+			let firstPage = () => {};
+			const held = new Promise<void>((r) => (firstPage = r));
+			await open(on, {
+				listed: seq(37, 72),
+				datedTo: 72,
+				aired: 28,
+				announced: 36,
+				count: 36,
+				playing: 28,
+				late: { page: 1, until: held }
+			});
+			const notOut = () =>
+				Array.from(target.querySelectorAll('li[data-ep-num]'))
+					.filter((e) => e.querySelector('.ep-card-unaired'))
+					.map((e) => Number(e.getAttribute('data-ep-num')));
+			await until(() => cards().length > 0, 'the cards');
+			expect(cards()).toEqual(seq(26, 30));
+			expect(notOut()).toEqual([29, 30]);
+			firstPage();
+			await pause(200);
+			expect(notOut()).toEqual([29, 30]);
 		});
 
 		it('has no page of episodes that are not out past a count', async () => {

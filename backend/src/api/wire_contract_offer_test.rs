@@ -108,6 +108,7 @@ fn steps_of(full: bool) -> ShowSteps {
         },
         resume_at: some(full, 1_440),
         recheck_in: some(full, 60),
+        next_held: full,
     }
 }
 

@@ -174,12 +174,15 @@ async fn a_hole_every_source_noted_stops_next_there() {
         open["steps"][0]["around"]["next"],
         json!({ "episode": 2.0, "open": true })
     );
+    assert!(open["steps"][0].get("next_held").is_none(), "{open}");
     holed(&state);
     let stopped = answered(&router, STEPS, &body).await;
     assert_eq!(
         stopped["steps"][0]["around"]["next"],
         json!({ "episode": 2.0, "open": false })
     );
+    // It says the step on is held there, as the player names it.
+    assert_eq!(stopped["steps"][0]["next_held"], json!(true));
 }
 
 #[tokio::test]
@@ -215,6 +218,7 @@ async fn with_the_switch_off_the_steps_are_the_plain_steps_and_nothing_is_writte
     assert_eq!(steps[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
     assert_eq!(steps[1]["resume"]["episode"].as_f64(), Some(2.0));
     assert!(steps[1].get("resume_at").is_none());
+    assert!(steps[0].get("next_held").is_none(), "{}", steps[0]);
     assert_eq!(rows(&state), before);
 }
 
