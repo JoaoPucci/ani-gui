@@ -16,6 +16,8 @@
 //! not the one asked for, or a server error, after [`MISSES_TO_DOWN`]
 //! in a row. Only an answer breaks a run; a failure of another kind
 //! in between does not, so a site that fails every request goes down.
+//! Settings' Check, a trial the viewer asked for, records a slow answer
+//! as down at once ([`crate::sources::registry::check::outcome_of`]).
 //! An answer about the one thing asked for, a request the site
 //! rejected and every failure of the app's own say nothing of the
 //! site. So only [`crate::sources::SourceError::Unreachable`] carries
