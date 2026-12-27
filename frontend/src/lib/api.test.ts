@@ -315,33 +315,26 @@ describe("a write that replaces a show's watches still being sent", () => {
 	it.each([
 		['playExternal', () => playExternal(args)],
 		['playSyncplay', () => playSyncplay(args)]
-	])('is not %s whose watch the history refused, which it hands back', async (_, call) => {
-		const { keys, stop } = heard();
-		globalThis.fetch = mockFetchOnce<HandedOff>(
-			{ unsaved_watch: 'p-1' },
-			202
-		) as unknown as typeof fetch;
-		expect(await call()).toEqual({ unsaved_watch: 'p-1' });
-		stop();
-		expect(keys).toEqual([]);
-	});
-
-	it.each([
-		['playExternal', () => playExternal(args)],
-		['playSyncplay', () => playSyncplay(args)]
-	])('is %s whose player started, for its show only', async (_, call) => {
-		const { keys, stop } = heard();
-		globalThis.fetch = mockFetchOnce<AniErrorPayload>(
-			{ kind: 'io', key: 'error.io.generic' },
-			500
-		) as unknown as typeof fetch;
-		await call().catch(() => {});
-		expect(keys).toEqual([]);
-		globalThis.fetch = mockFetchEmpty(202) as unknown as typeof fetch;
-		await call();
-		stop();
-		expect(keys).toEqual(['7']);
-	});
+	])(
+		'is not %s itself, refused, failed or started: the handoff that names the show says it',
+		async (_, call) => {
+			const { keys, stop } = heard();
+			globalThis.fetch = mockFetchOnce<HandedOff>(
+				{ unsaved_watch: 'p-1' },
+				202
+			) as unknown as typeof fetch;
+			expect(await call()).toEqual({ unsaved_watch: 'p-1' });
+			globalThis.fetch = mockFetchOnce<AniErrorPayload>(
+				{ kind: 'io', key: 'error.io.generic' },
+				500
+			) as unknown as typeof fetch;
+			await call().catch(() => {});
+			globalThis.fetch = mockFetchEmpty(202) as unknown as typeof fetch;
+			expect(await call()).toEqual({});
+			stop();
+			expect(keys).toEqual([]);
+		}
+	);
 });
 
 describe('historyDelete', () => {
