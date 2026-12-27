@@ -22,8 +22,7 @@
 // history refused hands it back, and it is sent like any other. The log says what failed,
 // and nothing of the show or the episode.
 
-import { toastStore } from '$lib/toasts/store.svelte';
-import { after, monotonic, noticeRetrying, noticeUnsaved } from '$lib/account/busy-notice';
+import { after, monotonic } from '$lib/account/busy-notice';
 import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';
 import { waitWhileWanted } from '$lib/account/wait-while-wanted';
 import type { SaveWords } from '$lib/account/short-words';
@@ -36,7 +35,17 @@ import {
 } from '$lib/api';
 import { retriesWatch, watchFailure } from './watch-retry';
 import { watchWords, type WatchNamed } from './watch-copy';
-import { onWatchesReplaced } from './watch-supersede';
+import {
+	begin,
+	end,
+	gaveUp,
+	isNewest,
+	landed,
+	retryingNotice,
+	takeDownRetrying
+} from './watch-ledger';
+
+export { trackedWatchKeys } from './watch-ledger';
 
 /** A watch that did not reach the history: given up, or replaced by a
  *  newer watch of the show. Its notice, if any, already says so, and
@@ -63,70 +72,6 @@ const live: WatchWaitDeps = { after, now: monotonic };
  *  object can throw. */
 const wallClock = (): number => Date.now();
 
-/** How many watches have started, ever: each watch's number. */
-let started = 0;
-/** Per show, the number of its newest watch still being sent. */
-const newest = new Map<string, number>();
-/** Per show, the notice of its newest watch being tried again. */
-const retrying = new Map<string, { id: string; seq: number }>();
-/** Per show, the notice saying a watch of it could not be saved. */
-const unsaved = new Map<string, { id: string; seq: number }>();
-
-/** Forget the notices of a show's lost watch the viewer closed. */
-function forgetClosed(): void {
-	for (const [k, { id }] of unsaved) if (!toastStore.has(id)) unsaved.delete(k);
-}
-
-/** How many shows the ledger holds a watch or a notice for. */
-export function trackedWatchKeys(): number {
-	forgetClosed();
-	return new Set([...newest.keys(), ...retrying.keys(), ...unsaved.keys()]).size;
-}
-
-/** Let go of the watches of `key` — every show's for `null` — whatever
- *  replaced them ($lib/history/watch-supersede): one still being sent
- *  stops at its next look, unsent, and the show's notices go. */
-function letGo(key: string | null): void {
-	const keys = key === null ? [...newest.keys(), ...retrying.keys(), ...unsaved.keys()] : [key];
-	for (const k of new Set(keys)) {
-		newest.delete(k);
-		takeDownRetrying(k);
-		const failed = unsaved.get(k);
-		if (failed !== undefined) toastStore.dismiss(failed.id);
-		unsaved.delete(k);
-	}
-}
-onWatchesReplaced(letGo);
-
-/** Take down `key`'s notice that a watch is tried again, if one is up. */
-function takeDownRetrying(key: string): void {
-	const notice = retrying.get(key);
-	if (notice !== undefined) toastStore.dismiss(notice.id);
-	retrying.delete(key);
-}
-
-/** Watch `seq` of `key` landed: an older watch's notice that it could
- *  not be saved goes, as the history now holds a newer one. */
-function landed(key: string, seq: number): void {
-	const failed = unsaved.get(key);
-	if (failed === undefined || failed.seq > seq) return;
-	toastStore.dismiss(failed.id);
-	unsaved.delete(key);
-}
-
-/** Say, in `words`, that watch `seq` of `key` could not be saved: in its
- *  notice that it was tried again, where that is still up, or else in a
- *  new one, in place of an older such notice of the show. */
-function gaveUp(key: string, seq: number, words: SaveWords): void {
-	const own = retrying.get(key);
-	const mine = own !== undefined && own.seq === seq && toastStore.has(own.id) ? own.id : null;
-	if (own?.seq === seq) retrying.delete(key);
-	const older = unsaved.get(key);
-	const shown = noticeUnsaved(mine, words.failed, words.spoken?.failed);
-	if (older !== undefined && older.id !== shown) toastStore.dismiss(older.id);
-	unsaved.set(key, { id: shown, seq });
-}
-
 /**
  * Send a watch of the show `key` with `send`, trying it again while it
  * fails and is worth trying ({@link retriesWatch}), over `gaps`. `send`
@@ -147,13 +92,8 @@ export async function saveWatch<T>(
 	send: (firstAsked: number | null) => Promise<T>,
 	deps: WatchWaitDeps = live
 ): Promise<T> {
-	forgetClosed();
-	started += 1;
-	const seq = started;
-	newest.set(key, seq);
-	// The older watch's notice says something this one replaces.
-	takeDownRetrying(key);
-	const wanted = () => newest.get(key) === seq;
+	const seq = begin(key);
+	const wanted = () => isNewest(key, seq);
 	const gaps = deps.gaps ?? DROP_RETRY_GAPS_S;
 	const firstAsked = (deps.clock ?? wallClock)();
 	try {
@@ -177,13 +117,13 @@ export async function saveWatch<T>(
 			}
 			if (tries === 0) {
 				console.warn(`history: a watch could not be saved, trying again: ${watchFailure(failure)}`);
-				retrying.set(key, { id: noticeRetrying(words.retrying, words.spoken?.retrying), seq });
+				retryingNotice(key, seq, words);
 			}
 			await waitWhileWanted(gap * 1000, { after: deps.after, now: deps.now, stillWanted: wanted });
 			if (!wanted()) throw new UnsavedWatchError(failure);
 		}
 	} finally {
-		if (wanted()) newest.delete(key);
+		end(key, seq);
 	}
 }
 
