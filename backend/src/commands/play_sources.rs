@@ -117,6 +117,7 @@ impl<'a> Request<'a> {
             },
             copies,
             class: self.class,
+            began: tokio::time::Instant::now(),
         }
     }
 }
@@ -245,13 +246,18 @@ where
         asked,
         guess,
         settle,
-        ..
+        began,
     } = begun;
     let kitsu = args.sources_kitsu_id().unwrap_or_default();
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
-    let wanted = request.wanted(&args.episode, copy_named(args.version), Copies::FallBack);
+    // The play's minute counts from when it was asked for, and the
+    // later episode played instead carries on with it.
+    let wanted = Wanted {
+        began,
+        ..request.wanted(&args.episode, copy_named(args.version), Copies::FallBack)
+    };
     let (resolved, sample) = crate::offer::play::resolve_sampling(
         state,
         on,

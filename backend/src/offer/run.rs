@@ -180,22 +180,15 @@ async fn run_on(
             on_still,
         },
     };
-    for i in 0..walk.steps.len() {
-        if let Some(served) = walk.served(i).await {
-            let (i, served) = walk.taken(i, served).await;
-            let sample = walk.sampled(i, &served);
-            return Ok((
-                Played {
-                    source: walk.steps[i].source,
-                    which: walk.steps[i].which,
-                    served,
-                    alone: walk.judged == Some((i, true)),
-                },
-                sample,
-            ));
-        }
-    }
-    Err(walk.unserved())
+    // Past the play's minute, whatever is still being asked is
+    // dropped, its requests with it, and nothing is recorded of it: it
+    // did not get its own budget. What the walk noted before stays.
+    tokio::time::timeout_at(since.deadline(), walk.through())
+        .await
+        .unwrap_or_else(|_| {
+            tracing::debug!("sources: the play's minute is up");
+            Err(Unserved::NotNow)
+        })
 }
 
 /// One play's walk down its plan: the steps asked, what each answered,
@@ -233,6 +226,27 @@ struct Walk<'a, 'f> {
 }
 
 impl Walk<'_, '_> {
+    /// Each step in turn until one serves: the file the play takes,
+    /// past its checks, or why nothing was served.
+    async fn through(&mut self) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
+        for i in 0..self.steps.len() {
+            if let Some(served) = self.served(i).await {
+                let (i, served) = self.taken(i, served).await;
+                let sample = self.sampled(i, &served);
+                return Ok((
+                    Played {
+                        source: self.steps[i].source,
+                        which: self.steps[i].which,
+                        served,
+                        alone: self.judged == Some((i, true)),
+                    },
+                    sample,
+                ));
+            }
+        }
+        Err(self.unserved())
+    }
+
     fn seat(&self, i: usize) -> &Seat {
         let id = self.steps[i].source;
         self.seats
