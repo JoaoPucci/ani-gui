@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import type { KitsuAnimeRef } from '$lib/api';
+import type { KitsuAnimeRef, UnsettledReason } from '$lib/api';
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 import { makeLinkedCheck, type LinkedCheckDeps } from './linked-check';
 
 // A Continue row linked on Home to another show is checked for it: the
 // ordinary probe of that show, sent once for the link, and the card
-// names no episode until it lands.
+// names no episode until it lands. A probe the site gave no answer to
+// (it failed, or settled nothing) gives the row up: nothing says how
+// many episodes the site carries, so the card names no number.
 
 const show = (id: string, episodes = 12): KitsuAnimeRef =>
 	kitsuRefAnswer({
@@ -21,7 +23,11 @@ const show = (id: string, episodes = 12): KitsuAnimeRef =>
 		start_date: null
 	});
 
-type Answer = { episode_count: number | null; episode_count_approximate?: boolean } | null;
+type Answer = {
+	episode_count: number | null;
+	episode_count_approximate?: boolean;
+	unsettled?: UnsettledReason;
+} | null;
 
 /** A check whose probe the test answers by hand (`answer`, or `fail`). */
 function harness(linked: () => KitsuAnimeRef | null = () => null) {
@@ -92,10 +98,12 @@ describe('makeLinkedCheck', () => {
 		expect(h.events).toEqual(['forget row', 'publish row 7 12 true', 'waiting row']);
 	});
 
-	it('checks the row at the count it drew when the probe finds none, or fails', async () => {
+	it('checks the row at the count it drew when the probe finds none', async () => {
 		for (const land of [
 			(h: ReturnType<typeof harness>) => h.answer({ episode_count: null }),
-			(h: ReturnType<typeof harness>) => h.fail()
+			(h: ReturnType<typeof harness>) => h.answer(null),
+			// A refusal by name is a verdict: the show is not on the site.
+			(h: ReturnType<typeof harness>) => h.answer({ episode_count: null, unsettled: 'refused' })
 		]) {
 			const h = harness();
 			const done = makeLinkedCheck(h.deps)('row', show('1'));
@@ -103,6 +111,21 @@ describe('makeLinkedCheck', () => {
 			land(h);
 			await done;
 			expect(h.events.slice(4)).toEqual(['checked row 1']);
+		}
+	});
+
+	it('gives the row up when the probe fails, or settles nothing', async () => {
+		for (const land of [
+			(h: ReturnType<typeof harness>) => h.fail(),
+			(h: ReturnType<typeof harness>) => h.answer({ episode_count: null, unsettled: 'unanswered' })
+		]) {
+			const h = harness();
+			const done = makeLinkedCheck(h.deps)('row', show('1'));
+			await flush();
+			land(h);
+			await done;
+			expect(h.events.slice(4)).toEqual(['failed row']);
+			expect(h.deps.checked).not.toHaveBeenCalled();
 		}
 	});
 
@@ -195,11 +218,11 @@ describe('makeLinkedCheck', () => {
 			}
 		});
 
-		it('checks the row at the count it drew when the probe throws before it is sent, said once', async () => {
+		it('gives the row up when the probe throws before it is sent, said once', async () => {
 			const h = harness();
 			h.deps.fetch.mockImplementationOnce(boom);
 			expect(await logs(() => makeLinkedCheck(h.deps)('row', show('1')))).toBe(1);
-			expect(h.events.slice(2)).toEqual(['waiting row', 'checked row 1']);
+			expect(h.events.slice(2)).toEqual(['waiting row', 'failed row']);
 		});
 
 		it('gives the row up while its probe is out when saying it began to wait throws, and checks it once it lands', async () => {
@@ -299,7 +322,8 @@ describe('makeLinkedCheck', () => {
 					else h.answer({ episode_count: count, episode_count_approximate: approximate });
 					await done;
 					expect(h.deps.fetch).toHaveBeenCalledTimes(1);
-					expect(h.deps.checked).toHaveBeenCalledTimes(relinked || left ? 0 : 1);
+					expect(h.deps.checked).toHaveBeenCalledTimes(relinked || left || fails ? 0 : 1);
+					expect(h.deps.failed).toHaveBeenCalledTimes(fails && !relinked && !left ? 1 : 0);
 					const published = h.deps.publish.mock.calls.length;
 					expect(published).toBe(!fails && count !== null && !relinked && !left ? 2 : 1);
 				}
