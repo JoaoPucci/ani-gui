@@ -13,8 +13,8 @@
  * keeps the others.
  *
  * The search, the availability check, its batch and seed, the warm
- * Home hands its rows to, the images, the settings, the history and Home's rows
- * are stubbed on the page, so the backend is asked none of them. What
+ * Home hands its rows to, the images, the settings, the history and
+ * Home's rows are stubbed on the page, so the backend is asked none of them. What
  * else a page asks goes to the backend, which a test launch lets reach
  * no host. The switch is read from a flags file, as on a real launch:
  * signed by the test-run key to turn it on, none to leave it off.

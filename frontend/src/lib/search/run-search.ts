@@ -1,8 +1,9 @@
 /**
  * The /search page's query flow, extracted per AGENTS.md §2 so the
  * component stays a thin adapter. One runner instance owns the
- * page's async state transitions: the Kitsu search a page at a time, and the progressive availability filter's
- * emissions for each page.
+ * page's async state transitions: the Kitsu search a page at a
+ * time, and the progressive availability filter's emissions for each
+ * page.
  *
  * Every run is its own search, and a superseded one is silenced by
  * identity, NOT by comparing query text: navigating A → B → A starts

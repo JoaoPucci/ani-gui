@@ -8,7 +8,7 @@
 	import { beginVisit } from '$lib/navigation/visit';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { Snapshot } from '@sveltejs/kit';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
@@ -177,7 +177,7 @@
 		};
 	}
 
-	// The page's own reads (the settings and the two discovery rows),
+	// The page's own reads (the two discovery rows),
 	// cancelled when it goes, with the search the runner has out; what
 	// they answer after reaches nothing ($lib/navigation/visit).
 	const pageReads = beginVisit();
@@ -213,13 +213,16 @@
 	// links work for free. A back or forward press is the exception:
 	// the entry it lands on may have a snapshot to restore, which
 	// SvelteKit hands over only after the page has updated, so the
-	// address is followed from `afterNavigate` instead (below).
+	// address is followed from `afterNavigate` instead (below). That
+	// holds for a page the press opens as well, which saw no
+	// `beforeNavigate` of its own: SvelteKit reports the press as under
+	// way until its `afterNavigate` callbacks have run.
 	const urlQuery = () => page.url.searchParams.get('q')?.trim() ?? '';
 	$effect(() => {
 		const q = urlQuery();
 		const href = page.url.href;
 		untrack(() => {
-			if (href !== arriving) follow(q);
+			if (href !== arriving && navigating.type !== 'popstate') follow(q);
 		});
 	});
 
