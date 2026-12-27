@@ -205,7 +205,7 @@ describe('a watch the history did not take', () => {
 		await until(() => toastStore.items.length === 0, 'the notice gone');
 	});
 
-	it('names its first try on every try after it, so a watch recorded between them stands', async () => {
+	it('names on every try, the first too, the moment the viewer asked for the watch', async () => {
 		answerWatches('refused', 'refused', 'saved');
 		const before = Date.now();
 		const watch = recordWatch(play(5), named(5));
@@ -214,10 +214,10 @@ describe('a watch the history did not take', () => {
 		await until(() => sent.length === 2, 'the second try');
 		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
 		await watch;
-		expect(askedAt[0]).toBeUndefined();
-		expect(askedAt[1]).toBeGreaterThanOrEqual(before);
-		expect(askedAt[1]).toBeLessThanOrEqual(before + 1000);
-		expect(askedAt[2]).toBe(askedAt[1]);
+		expect(askedAt[0]).toBeGreaterThanOrEqual(before);
+		expect(askedAt[0]).toBeLessThanOrEqual(before + 1000);
+		expect(askedAt[1]).toBe(askedAt[0]);
+		expect(askedAt[2]).toBe(askedAt[0]);
 	});
 });
 

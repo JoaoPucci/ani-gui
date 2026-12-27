@@ -1,8 +1,10 @@
 // The writes a watch is sent by, each through the trying and telling of
 // `saveWatch`: mark-watched for a play's open, the finished file's
 // write, and a handoff's watch the history refused, sent back by its
-// token. Each is told the moment the first try was asked on its tries
-// after the first.
+// token. Mark-watched and the finished file's write name, on every try,
+// the moment the viewer asked for the watch, and mark-watched which try
+// is the first; a handoff's watch is the one its handoff was asked for,
+// and names nothing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,35 +45,32 @@ afterEach(() => {
 });
 
 describe('the writes a watch is sent by', () => {
-	it('marks the play watched, with the first moment on a try after the first', async () => {
+	it('marks the play watched, every try with the moment it was asked', async () => {
 		const pending = recordWatch(args, named('31'));
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await pending;
 		expect(markWatched.mock.calls).toEqual([
-			[args, null],
-			[args, T0]
+			[args, T0, true],
+			[args, T0, false]
 		]);
 	});
 
-	it("tells the finished file's write, with the first moment on a try after the first", async () => {
+	it("tells the finished file's write, every try with the moment it was asked", async () => {
 		playFinished.mockReset();
 		playFinished.mockRejectedValueOnce(refused()).mockResolvedValue({ marked: 2 });
 		const pending = recordFinished({ ...args, covers: 2 }, named('32'));
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		expect(await pending).toEqual({ marked: 2 });
 		expect(playFinished.mock.calls).toEqual([
-			[{ ...args, covers: 2 }, null],
+			[{ ...args, covers: 2 }, T0],
 			[{ ...args, covers: 2 }, T0]
 		]);
 	});
 
-	it("sends a handoff's watch back by its token, every try with the moment the renderer took it", async () => {
+	it("sends a handoff's watch back by its token alone", async () => {
 		const pending = recordHandoffWatch('p-1', named('33'));
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await pending;
-		expect(saveUnsavedWatch.mock.calls).toEqual([
-			['p-1', T0],
-			['p-1', T0]
-		]);
+		expect(saveUnsavedWatch.mock.calls).toEqual([['p-1'], ['p-1']]);
 	});
 });

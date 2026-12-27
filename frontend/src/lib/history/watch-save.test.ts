@@ -243,18 +243,18 @@ describe('a watch the history did not take', () => {
 		});
 	});
 
-	it("landing after the newer one's first try failed, has the newer one's tries ask from when it landed", async () => {
-		// The older watch's row lands after the newer watch first asked:
-		// a try asking from that first moment would take the older row
-		// for a newer watch of the show, stand back, and leave the
-		// history at the older episode.
+	it("landing after the newer one's first try failed, leaves the newer one's tries their own moment", async () => {
+		// The history orders a show's watches by when the viewer asked
+		// for each: the older watch's row landing later is still the
+		// older watch, and the newer one's tries keep the moment it was
+		// asked at.
 		vi.setSystemTime(1_800_000_000_000);
 		let land!: () => void;
 		const older = vi.fn(() => new Promise<void>((resolve) => (land = resolve)));
 		const first = saveWatch('27', words(5), older);
-		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(1000);
 		const newer = vi
-			.fn<(firstAsked: number | null) => Promise<void>>()
+			.fn<(askedAt: number, firstTry: boolean) => Promise<void>>()
 			.mockRejectedValueOnce(refused())
 			.mockResolvedValue(undefined);
 		const pending = saveWatch('27', words(6), newer);
@@ -263,7 +263,11 @@ describe('a watch the history did not take', () => {
 		await first;
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await pending;
-		expect(newer.mock.calls.map(([at]) => at)).toEqual([null, 1_800_000_001_000]);
+		expect(older.mock.calls).toEqual([[1_800_000_000_000, true]]);
+		expect(newer.mock.calls).toEqual([
+			[1_800_000_001_000, true],
+			[1_800_000_001_000, false]
+		]);
 	});
 
 	it("is let go of when the show's watches are replaced, its notices with it", async () => {
@@ -296,16 +300,20 @@ describe('a watch the history did not take', () => {
 		expect(trackedWatchKeys()).toBe(0);
 	});
 
-	it('tells its first try nothing, and every try after it the moment the first was asked', async () => {
+	it('tells every try, the first too, the moment the viewer asked for the watch, and which try is the first', async () => {
 		vi.setSystemTime(1_800_000_000_000);
 		const send = vi
-			.fn<(firstAsked: number | null) => Promise<void>>()
+			.fn<(askedAt: number, firstTry: boolean) => Promise<void>>()
 			.mockRejectedValueOnce(refused())
 			.mockRejectedValueOnce(refused())
 			.mockResolvedValue(undefined);
 		const pending = saveWatch('26', words(5), send);
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await pending;
-		expect(send.mock.calls.map(([at]) => at)).toEqual([null, 1_800_000_000_000, 1_800_000_000_000]);
+		expect(send.mock.calls).toEqual([
+			[1_800_000_000_000, true],
+			[1_800_000_000_000, false],
+			[1_800_000_000_000, false]
+		]);
 	});
 });

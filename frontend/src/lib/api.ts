@@ -1524,9 +1524,13 @@ function withFirstAsked<A extends object>(args: A, firstAsked: number | null): A
  *  tells the viewer, never on its own. `firstAsked` is the moment the
  *  first try was asked, for every try after it: those note nothing the
  *  first did not. */
-export function markWatched(args: PlayArgs, firstAsked: number | null = null): Promise<void> {
-	if (firstAsked === null) notePlayed(args);
-	return postJson<void>('/api/play/mark-watched', withFirstAsked(args, firstAsked));
+export function markWatched(
+	args: PlayArgs,
+	askedAt: number | null = null,
+	firstTry = askedAt === null
+): Promise<void> {
+	if (firstTry) notePlayed(args);
+	return postJson<void>('/api/play/mark-watched', withFirstAsked(args, firstTry ? null : askedAt));
 }
 
 /** One incremental progress event surfaced by `playStream`. Mirrors the

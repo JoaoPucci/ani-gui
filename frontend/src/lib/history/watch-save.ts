@@ -96,7 +96,7 @@ const wallClock = (): number => Date.now();
 export async function saveWatch<T>(
 	key: string,
 	words: SaveWords,
-	send: (firstAsked: number | null) => Promise<T>,
+	send: (askedAt: number, firstTry: boolean) => Promise<T>,
 	deps: WatchWaitDeps = live
 ): Promise<T> {
 	const seq = begin(key);
@@ -108,7 +108,7 @@ export async function saveWatch<T>(
 		for (let tries = 0; ; tries++) {
 			let failure: unknown;
 			try {
-				const answer = await send(tries === 0 ? null : askedFrom(key, firstAsked));
+				const answer = await send(askedFrom(key, firstAsked), tries === 0);
 				if (wanted()) takeDownRetrying(key);
 				else landedLate(key, clock());
 				landed(key, seq);
@@ -141,8 +141,8 @@ export async function saveWatch<T>(
 /** Record the watch `named` of the play `args` (mark-watched), tried
  *  again and told as {@link saveWatch} does. */
 export function recordWatch(args: PlayArgs, named: WatchNamed): Promise<void> {
-	return saveWatch(named.key, watchWords(named.show, named.episode), (firstAsked) =>
-		markWatched(args, firstAsked)
+	return saveWatch(named.key, watchWords(named.show, named.episode), (askedAt, firstTry) =>
+		markWatched(args, askedAt, firstTry)
 	);
 }
 
@@ -154,8 +154,8 @@ export function recordHandoffWatch(token: string, named: WatchNamed): Promise<vo
 	// renderer took the watch, and an older watch landing between would
 	// stand over it.
 	const taken = wallClock();
-	return saveWatch(named.key, watchWords(named.show, named.episode), (firstAsked) =>
-		saveUnsavedWatch(token, firstAsked ?? taken)
+	return saveWatch(named.key, watchWords(named.show, named.episode), (askedAt, firstTry) =>
+		saveUnsavedWatch(token, firstTry ? taken : askedAt)
 	);
 }
 
@@ -166,7 +166,7 @@ export function recordFinished(
 	args: PlayArgs & { covers?: number },
 	named: WatchNamed
 ): Promise<PlayFinished> {
-	return saveWatch(named.key, watchWords(named.show, named.episode), (firstAsked) =>
-		playFinished(args, firstAsked)
+	return saveWatch(named.key, watchWords(named.show, named.episode), (askedAt, firstTry) =>
+		playFinished(args, firstTry ? null : askedAt)
 	);
 }

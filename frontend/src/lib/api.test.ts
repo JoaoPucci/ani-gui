@@ -600,7 +600,7 @@ describe('markWatched', () => {
 describe('markWatched, tried again', () => {
 	beforeEach(() => __resetGuessPlaysForTests());
 
-	it('names the first try only on the tries after it, and notes the play only on the first', async () => {
+	it('names the moment the watch was asked on every try, and notes the play only on the first', async () => {
 		const guessed: PlayArgs = {
 			title: 'Gintama',
 			episode: '1',
@@ -610,17 +610,19 @@ describe('markWatched, tried again', () => {
 		};
 		const fetchMock = mockFetchEmpty(204);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await markWatched(guessed, 1_800_000_000_000);
+		await markWatched(guessed, 1_800_000_000_000, false);
 		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toMatchObject({
 			asked_at: 1_800_000_000_000
 		});
 		expect(guessPlayed('listing:show-1', '42')).toBe(false);
-		await markWatched(guessed);
-		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).not.toHaveProperty('asked_at');
+		await markWatched(guessed, 1_800_000_000_000, true);
+		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toMatchObject({
+			asked_at: 1_800_000_000_000
+		});
 		expect(guessPlayed('listing:show-1', '42')).toBe(true);
 	});
 
-	it('names the first try of a finish tried again', async () => {
+	it('names the moment a finish was asked', async () => {
 		const fetchMock = mockFetchOnce<PlayFinished>({ marked: 2 });
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		await playFinished({ title: 'Gintama', episode: '1', mode: 'sub', covers: 2 }, 7);
@@ -640,15 +642,6 @@ describe('saveUnsavedWatch', () => {
 		expect(url).toBe(`${BASE}/api/play/unsaved-watch/a%20b-1`);
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(String(init?.body))).toEqual({});
-	});
-
-	it('names the moment its tries ask from, when there is one', async () => {
-		const fetchMock = mockFetchEmpty(204);
-		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await saveUnsavedWatch('t-2', 1_800_000_000_000);
-		expect(JSON.parse(String(lastCall(fetchMock).init?.body))).toEqual({
-			asked_at: 1_800_000_000_000
-		});
 	});
 });
 
