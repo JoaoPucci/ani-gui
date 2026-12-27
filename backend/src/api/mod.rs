@@ -1206,6 +1206,10 @@ mod history_unreachable_tests;
 mod mark_watched_outcome_tests;
 
 #[cfg(test)]
+#[path = "handoff_test.rs"]
+mod handoff_tests;
+
+#[cfg(test)]
 #[path = "switch_episode_test.rs"]
 mod switch_episode_tests;
 

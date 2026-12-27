@@ -37,6 +37,8 @@ pub(crate) struct Unsaved {
     pub(crate) watch: Watch,
     pub(crate) kitsu_id: Option<String>,
     pub(crate) card: Option<String>,
+    /// The moment the handoff's request began, in the history's guard.
+    pub(crate) requested: crate::history::guard::Epoch,
     pub(crate) first_asked: i64,
 }
 

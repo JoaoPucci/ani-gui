@@ -1093,14 +1093,10 @@ async fn with_the_switch_on_a_handoffs_watch_the_history_refused_is_handed_back_
         assert_eq!(rows_now[0].id, "kitsu:1");
         assert!(rows_now[0].watched_at.is_some());
 
-        // Recorded, it is no longer kept.
-        let gone = told(send(&app, "POST", &uri, None).await).await;
-        assert_eq!(gone.status, StatusCode::NOT_FOUND, "{route}");
-        assert!(
-            gone.body.contains("error.play.not_on_record"),
-            "{route}: {}",
-            gone.body
-        );
+        // Recorded, sent again (a try whose answer was lost), it
+        // answers saved.
+        let again = send(&app, "POST", &uri, None).await;
+        assert_eq!(again.status(), StatusCode::NO_CONTENT, "{route}");
 
         // A handoff whose watch the history took hands nothing back.
         std::fs::remove_file(&argv).expect("argv cleared");

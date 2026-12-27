@@ -201,6 +201,7 @@ pub(crate) async fn record_watch_requested_at(
                     watch: watch.clone(),
                     kitsu_id: kitsu_id.map(str::to_owned),
                     card: card.map(str::to_owned),
+                    requested,
                     first_asked: crate::history::now_ms(),
                 },
             )
