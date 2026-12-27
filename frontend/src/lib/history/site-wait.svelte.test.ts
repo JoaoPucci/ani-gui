@@ -56,6 +56,28 @@ describe('SiteWait', () => {
 		expect(launch.down).toBe(true);
 	});
 
+	it('on real time by default: a stall gives up past STALL_MS, and a check that answers in time clears its timer', () => {
+		vi.useFakeTimers();
+		try {
+			const given: string[] = [];
+			const launch = { down: false };
+			const wait = new SiteWait({ giveUp: (row) => given.push(row), launch });
+			wait.queued('a');
+			wait.sent('a');
+			wait.landed('a');
+			vi.advanceTimersByTime(STALL_MS + 1);
+			expect(given).toEqual([]);
+			expect(launch.down).toBe(false);
+			wait.queued('b');
+			wait.sent('b');
+			vi.advanceTimersByTime(STALL_MS + 1);
+			expect(given).toEqual(['b']);
+			expect(launch.down).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('a check that answers in time stops its stall', () => {
 		const { wait, t, given } = made();
 		wait.queued('a');
