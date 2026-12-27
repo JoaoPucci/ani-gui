@@ -178,6 +178,45 @@ async fn an_older_watch_landing_after_the_handoff_does_not_stand_over_its_retry(
     assert_eq!(rows[0].ep_no, "2", "{rows:?}");
 }
 
+#[tokio::test]
+async fn a_retry_whose_body_cannot_be_read_is_refused_and_its_watch_kept() {
+    let td = TempDir::new().expect("tempdir");
+    let state = Arc::new(test_app_state(&td));
+    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
+    let uri = format!("/api/play/unsaved-watch/{token}");
+    // A moment the backend cannot read is not taken for no moment: the
+    // try would ask from the handoff's, and an older watch landed since
+    // would stand over it.
+    let response = test_router(Arc::clone(&state))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(&uri)
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"asked_at":"#))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(body_string(response)
+        .await
+        .contains(crate::i18n::keys::REQUEST_INVALID_BODY));
+    assert_eq!(
+        crate::history::read_all(&state.history_path).expect("history"),
+        []
+    );
+
+    let (status, body) = ask(&state, "POST", &uri).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        crate::history::read_all(&state.history_path)
+            .expect("history")
+            .len(),
+        1
+    );
+}
+
 #[test]
 fn a_handoff_answers_its_token_or_an_empty_object() {
     let body = |unsaved| serde_json::to_string(&handoff::handed_off(unsaved).1 .0).expect("json");
