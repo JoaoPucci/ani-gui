@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { handOff } from './handoff-watch';
-import { onWatchesReplaced } from './watch-supersede';
+import { onWatchesReplaced, watchesReplaced } from './watch-supersede';
 import { saveWatch, UnsavedWatchError } from './watch-save';
 import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';
 import { toastStore } from '$lib/toasts/store.svelte';
@@ -133,6 +133,42 @@ describe('a watch of the show tried again while a handoff of it opens', () => {
 		expect(handedBack).toHaveBeenCalledWith('p-9');
 		expect(send).toHaveBeenCalledTimes(1);
 		expect(await older).toBeInstanceOf(UnsavedWatchError);
+	});
+
+	it('goes on when sending the watch the handoff handed back throws at once', async () => {
+		const send = vi.fn().mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+		const older = saveWatch('54', words, send);
+		await vi.advanceTimersByTimeAsync(0);
+		const record = vi.fn(() => {
+			throw new Error('no words for it');
+		});
+		// The program is open: the handoff did what it was asked.
+		await handOff(async () => ({ unsaved_watch: 'p-4' }), { ...named, key: '54' }, record);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await older;
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it('lets go at once of a watch replaced while it is held', async () => {
+		const send = vi.fn().mockRejectedValue(refused());
+		let settled = false;
+		const older = saveWatch('55', words, send)
+			.catch((e: unknown) => e)
+			.finally(() => (settled = true));
+		await vi.advanceTimersByTimeAsync(0);
+		const handoff = opening();
+		const handing = handOff(
+			handoff.open,
+			{ ...named, key: '55' },
+			vi.fn(async () => {})
+		);
+		// The viewer removes the show while the handoff still opens.
+		watchesReplaced('55');
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(settled).toBe(true);
+		expect(await older).toBeInstanceOf(UnsavedWatchError);
+		handoff.settle().fail(new Error('no player'));
+		await handing.catch(() => {});
 	});
 
 	it('is held while the handoff opens, and goes on once it failed', async () => {
