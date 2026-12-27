@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { handOff } from './handoff-watch';
 import { onWatchesReplaced } from './watch-supersede';
+import { saveWatch, UnsavedWatchError } from './watch-save';
+import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';
+import { toastStore } from '$lib/toasts/store.svelte';
+import type { HandedOff } from '$lib/api';
 
 const named = { key: '7', show: { title: 'Frieren', single: false }, episode: 5 };
 
@@ -59,5 +63,74 @@ describe('handOff', () => {
 			)
 		).rejects.toThrow('no player');
 		expect(record).not.toHaveBeenCalled();
+	});
+});
+
+describe('a watch of the show tried again while a handoff of it opens', () => {
+	// The handoff resolves its stream before its program starts, which
+	// can take seconds. A try of the older watch landing meanwhile would
+	// be taken for a newer watch by the handoff's own write, which would
+	// then stand back: the history at the older episode, and nobody told.
+	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
+	const words = { retrying: 'retrying', failed: 'not saved' };
+	const WINDOW_MS = DROP_RETRY_GAPS_S.reduce((a, b) => a + b, 0) * 1000 + 1000;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	/** A handoff whose answer the case gives when it wants. */
+	function opening() {
+		let settle!: { open: (h: HandedOff) => void; fail: (e: unknown) => void };
+		const open = () =>
+			new Promise<HandedOff>((resolve, reject) => {
+				settle = { open: resolve, fail: reject };
+			});
+		return { open, settle: () => settle };
+	}
+
+	it('is held while the handoff opens, and let go once it recorded its own', async () => {
+		const send = vi.fn().mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+		const older = saveWatch('51', words, send).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		const handoff = opening();
+		const handing = handOff(
+			handoff.open,
+			{ ...named, key: '51' },
+			vi.fn(async () => {})
+		);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(send).toHaveBeenCalledTimes(1);
+		handoff.settle().open({});
+		await handing;
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(await older).toBeInstanceOf(UnsavedWatchError);
+	});
+
+	it('is held while the handoff opens, and goes on once it failed', async () => {
+		const send = vi.fn().mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+		const older = saveWatch('52', words, send);
+		await vi.advanceTimersByTimeAsync(0);
+		const handoff = opening();
+		const handing = handOff(
+			handoff.open,
+			{ ...named, key: '52' },
+			vi.fn(async () => {})
+		);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(send).toHaveBeenCalledTimes(1);
+		handoff.settle().fail(new Error('no player'));
+		await handing.catch(() => {});
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await older;
+		expect(send).toHaveBeenCalledTimes(2);
 	});
 });
