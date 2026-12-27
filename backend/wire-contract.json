@@ -2,7 +2,7 @@
   "constants": {
     "DOWNLOAD_FALLBACK_END": 10,
     "FLAGS_SETTLE_LIMIT_MS": 3000,
-    "PLAY_DEADLINE_MS": 60000,
+    "RESOLVE_DEADLINE_MS": 60000,
     "WATCH_LATER_BRIDGE_MAX_IDS": 500
   },
   "enums": {

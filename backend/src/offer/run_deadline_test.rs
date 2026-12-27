@@ -46,7 +46,7 @@ fn the_play_has_the_minute_the_released_resolve_has() {
 /// twenty seconds to say it has none), and for the numbered one after
 /// the sources asked by number. The first of those says it does not
 /// have the episode; the second is cut at its budget; the source with
-/// a list of its own is still at work at the minute, with five seconds
+/// a list of its own is still at work at the minute, with four seconds
 /// of its own left, and is cut there. What the play came to, and when
 /// it began.
 async fn past_the_minute(pool: &SqlitePool) -> (Result<Played, Unserved>, tokio::time::Instant) {
@@ -80,8 +80,10 @@ async fn past_the_minute(pool: &SqlitePool) -> (Result<Played, Unserved>, tokio:
         cx: PLAY,
         copies: Copies::FallBack,
     };
-    let began = tokio::time::Instant::now() - Duration::from_secs(10);
-    let played = run_since(pool, &seats, &asked, Since::began(began), &mut |_| {}).await;
+    let began = tokio::time::Instant::now();
+    let since = Since::began(began);
+    tokio::time::advance(Duration::from_secs(10)).await;
+    let played = run_since(pool, &seats, &asked, since, &mut |_| {}).await;
     (played, began)
 }
 
@@ -113,8 +115,10 @@ async fn a_play_already_at_the_minute_ends_at_once() {
         cx: PLAY,
         copies: Copies::FallBack,
     };
-    let began = tokio::time::Instant::now() - DEADLINE;
-    let played = run_since(&pool, &seats, &asked, Since::began(began), &mut |_| {}).await;
+    let began = tokio::time::Instant::now();
+    let since = Since::began(began);
+    tokio::time::advance(DEADLINE).await;
+    let played = run_since(&pool, &seats, &asked, since, &mut |_| {}).await;
     assert_eq!(played, Err(Unserved::NotNow));
     assert_eq!(began.elapsed(), DEADLINE);
     assert_eq!(health::kept(&pool, by_number(0)), health::Health::default());
@@ -140,8 +144,9 @@ async fn a_play_served_inside_the_minute_is_not_cut() {
         cx: PLAY,
         copies: Copies::FallBack,
     };
-    let began = tokio::time::Instant::now() - (DEADLINE - Duration::from_secs(6));
-    let played = run_since(&pool, &seats, &asked, Since::began(began), &mut |_| {})
+    let since = Since::now();
+    tokio::time::advance(DEADLINE - Duration::from_secs(6)).await;
+    let played = run_since(&pool, &seats, &asked, since, &mut |_| {})
         .await
         .expect("served");
     assert_eq!(played.source, by_number(0));

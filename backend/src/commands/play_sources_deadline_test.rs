@@ -30,7 +30,9 @@ async fn a_play_asked_for_a_minute_ago_ends_not_now_and_asks_no_site() {
         asked: crate::history::guard::Asked::now(&state.history_path, Some("1")),
         guess: None,
         settle: None,
-        began: tokio::time::Instant::now() - DEADLINE,
+        began: tokio::time::Instant::now()
+            .checked_sub(DEADLINE)
+            .expect("a clock that has run a minute"),
     };
     let played = played_since(state, on, &play_args("1"), None, begun, &mut |_| {}).await;
     assert!(

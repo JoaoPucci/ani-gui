@@ -23,9 +23,10 @@
 //! - `errors`: the envelope of every error variant, and of the optional
 //!   fields some variants carry.
 //! - `constants`, `names` and `media_urls`: values the renderer keeps a
-//!   copy of or must outlast (the Watch Later bridge cap; a play's
-//!   minute and the wait for the launch's flags before it, which the
-//!   page's bound on a check has to exceed; the headers and the query
+//!   copy of or must outlast (the Watch Later bridge cap; the minute a
+//!   walk of the providers behind a check is given and the wait for the
+//!   launch's flags before it, which the page's bound on a check has to
+//!   exceed; the headers and the query
 //!   parameter it sends the launch's secret and reads refill tickets in;
 //!   the proxy's media URL shape).
 //!
@@ -186,7 +187,7 @@ fn contract() -> Value {
         "constants": {
             "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS,
             "DOWNLOAD_FALLBACK_END": crate::offer::resume::DOWNLOAD_FALLBACK_END,
-            "PLAY_DEADLINE_MS": millis(crate::offer::run::DEADLINE),
+            "RESOLVE_DEADLINE_MS": millis(crate::commands::play_native_resolve::RESOLVE_DEADLINE),
             "FLAGS_SETTLE_LIMIT_MS": millis(crate::flags::store::SETTLE_LIMIT),
         },
         "names": {
