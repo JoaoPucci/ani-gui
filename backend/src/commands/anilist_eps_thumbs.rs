@@ -204,6 +204,17 @@ pub fn merge_thumbs(eps: Vec<KitsuEpisode>, anilist: &StreamingListing) -> Vec<K
         .collect()
 }
 
+// The merge for a page of a list Kitsu numbers on from an earlier
+// season, split from this file so each stays inside the complexity
+// ratchet's per-file bar.
+#[path = "anilist_eps_numbered.rs"]
+mod numbered;
+pub use numbered::merge_thumbs_on;
+
 #[cfg(test)]
 #[path = "anilist_eps_thumbs_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "anilist_eps_thumbs_prop_test.rs"]
+mod prop_tests;

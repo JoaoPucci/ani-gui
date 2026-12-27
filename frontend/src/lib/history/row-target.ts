@@ -24,6 +24,11 @@ export interface RowTarget {
 	 *  the card's is dated as out — the page the show page reads to show
 	 *  it. */
 	floorPage: number | null;
+	/** The count the card's pages are read against, the one the show
+	 *  page draws its list with: a list starting on it or past it is
+	 *  numbered on from an earlier season, and none of its rows stands for
+	 *  the episode of its number ($lib/detail/listed-reach `pageByNumber`). */
+	listCap: number | null;
 	/** The request key the episode and its page make. */
 	target: string;
 }
@@ -34,15 +39,20 @@ export interface RowTarget {
 export function rowTarget(
 	kitsuId: string,
 	nextEpisode: number,
-	caps: { counted: number | null; cap: number | null }
+	caps: { counted: number | null; cap: number | null; listCap?: number | null }
 ): RowTarget {
 	const { counted, cap } = caps;
+	const listCap = caps.listCap === undefined ? counted : caps.listCap;
 	const kitsuPage = pageOf(nextEpisode);
 	// Stopped by the aired count — at it, or replaying past it.
 	const stopped = cap !== null && cap !== counted && nextEpisode >= cap;
 	const after = pageOf(nextEpisode + 1);
 	const floorPage = stopped && after !== kitsuPage ? after : null;
-	return { nextEpisode, kitsuPage, floorPage, target: `${kitsuId}|${kitsuPage}|${nextEpisode}` };
+	// With no count, nothing tells a list numbered on: once one comes,
+	// the card reads its page again against it.
+	const uncounted = listCap === null ? '|?' : '';
+	const target = `${kitsuId}|${kitsuPage}|${nextEpisode}${uncounted}`;
+	return { nextEpisode, kitsuPage, floorPage, listCap, target };
 }
 
 /**
@@ -51,15 +61,15 @@ export function rowTarget(
  * fire asked — and again after one that failed.
  */
 export function createFloorReads(
-	read: (kitsuId: string, page: number) => Promise<void>
-): (kitsuId: string, page: number | null) => void {
+	read: (kitsuId: string, page: number, listCap: number | null) => Promise<void>
+): (kitsuId: string, page: number | null, listCap: number | null) => void {
 	const asked = new Set<string>();
-	return (kitsuId, page) => {
+	return (kitsuId, page, listCap) => {
 		if (page === null) return;
 		const key = `${kitsuId}|${page}`;
 		if (asked.has(key)) return;
 		asked.add(key);
-		read(kitsuId, page).catch(() => asked.delete(key));
+		read(kitsuId, page, listCap).catch(() => asked.delete(key));
 	};
 }
 
@@ -67,5 +77,13 @@ export function createFloorReads(
  *  number, else by its number within its season; null when the page
  *  has neither. */
 export function pickEpisode(eps: KitsuEpisode[], n: number): KitsuEpisode | null {
-	return eps.find((e) => e.number === n) ?? eps.find((e) => e.relative_number === n) ?? null;
+	return eps.find((e) => e.number === n) ?? pickInSeason(eps, n);
+}
+
+/** The episode a card shows for `n` among a page's `eps` by its number
+ *  within its season alone: the one way to name it on a page of a list
+ *  numbered on from an earlier season, whose numbers are other
+ *  episodes' ($lib/detail/listed-reach `pageByNumber`). */
+export function pickInSeason(eps: KitsuEpisode[], n: number): KitsuEpisode | null {
+	return eps.find((e) => e.relative_number === n) ?? null;
 }

@@ -159,13 +159,13 @@ const ORDINALS = [
 	'twelfth'
 ];
 
-function episodeRows(dated: number, announced: number, page: number): KitsuEpisode[] {
+function episodeRows(dated: number, announced: number, page: number, from = 1): KitsuEpisode[] {
 	const first = (page - 1) * PAGE;
 	return Array.from({ length: Math.max(0, Math.min(PAGE, announced - first)) }, (_, k) => {
 		const i = first + k;
 		return episodeAnswer({
-			id: `ep-${i + 1}`,
-			number: i + 1,
+			id: `ep-${from + i}`,
+			number: from + i,
 			canonical_title: `The ${ORDINALS[i] ?? `#${i + 1}`} episode`,
 			relative_number: i + 1,
 			// Weekly from an autumn long past, for the dated ones.
@@ -204,6 +204,9 @@ async function mountRow(opts: {
 	/** Episodes the source's check holds back, past `probed`: what a
 	 *  check says with the video sources on. */
 	held?: { from: number; to: number };
+	/** The number the anime database gives the season's first episode:
+	 *  past 1 for a season it numbers on from the one before. */
+	numberedFrom?: number;
 }) {
 	let probeAnswered = false;
 	const show: KitsuAnimeRef = {
@@ -225,7 +228,7 @@ async function mountRow(opts: {
 				const ms = page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs;
 				if (ms) await new Promise((r) => setTimeout(r, ms));
 				return HttpResponse.json<KitsuEpisode[]>(
-					episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page)
+					episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page, opts.numberedFrom)
 				);
 			}),
 			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
@@ -447,6 +450,35 @@ for (const on of [false, true])
 			await mountRow({ watched: 5, aired: 5, probed: null, status: 'finished' });
 			await until(() => offers(6), 'the card to offer episode 6');
 			expect(fetches.sent.some((f) => f.path.startsWith('/api/kitsu/airing/'))).toBe(false);
+		});
+	});
+
+for (const on of [false, true])
+	describe(`a Continue card for a season numbered on from the one before, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		it("takes no air date from the season's rows, which the database numbers on", async () => {
+			// Six of twelve out, and the database's 13 to 24, all dated,
+			// are those twelve.
+			await mountRow({ watched: 6, aired: 6, probed: null, dated: 12, numberedFrom: 13 });
+			await until(() => offers(6), 'the card to offer episode 6 again');
+			expect(offers(7)).toBe(false);
+			expect(await playedEpisode()).toBe('6');
+		});
+
+		it("names the card's episode by its number within the season", async () => {
+			// Kitsu's 13 is the season's first episode, its 25 the thirteenth.
+			await mountRow({
+				watched: 12,
+				aired: 13,
+				probed: 13,
+				announced: 13,
+				status: 'finished',
+				numberedFrom: 13
+			});
+			await until(() => offers(13), 'the card to offer episode 13');
+			await until(() => card()!.textContent!.includes('The #13 episode'), "the thirteenth's title");
+			expect(card()!.textContent).not.toContain('The first episode');
 		});
 	});
 

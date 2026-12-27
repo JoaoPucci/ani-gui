@@ -124,11 +124,18 @@ describe('the pages behind a gap', () => {
 		expect(opened(listed, 60).drawn).toEqual(seq(709, 720));
 	});
 
-	it('are not looked for where the count draws the page, or ends on it with none listed', () => {
+	it('are looked for where the count draws the page, or ends on it with none of its own listed', () => {
 		const gap = [...seq(1, 12), ...seq(60, 100)];
-		expect(opened(gap, 7, { cap: 84 }).asked).toEqual([]);
-		expect(opened(seq(1, 1106), 97, { cap: 1161 }).asked).toEqual([]);
+		expect(opened(gap, 7, { cap: 84 }).drawn).toEqual(seq(73, 84));
 		expect(opened(gap, 7, { cap: 72 }).drawn).toEqual(seq(73, 84));
+		const far = [...seq(1, 20), ...seq(100, 120)];
+		expect(opened(far, 9, { cap: 100 }).drawn).toEqual(seq(100, 108));
+	});
+
+	it('find nothing past the end of a list its count goes past, in eight reads at most', () => {
+		const late = opened(seq(1, 1106), 97, { cap: 1161 });
+		expect(late.drawn).toEqual([]);
+		expect(late.asked.length).toBeLessThanOrEqual(MOST_READS);
 	});
 
 	it('are not looked for in a list out of order', () => {
@@ -164,18 +171,40 @@ const gappy = fc
 	});
 
 describe('a page opened straight (properties)', () => {
-	it('has every episode listed on it, in eight reads at most', () => {
+	// Nothing, or any count: short of the list, inside it or past its end.
+	const count = fc.option(fc.integer({ min: 1, max: 3000 }), { nil: null });
+
+	it('has every episode listed on it, whatever counts the show, in eight reads at most', () => {
 		fc.assert(
-			fc.property(gappy, fc.nat(), size, (listed, pick, grid) => {
+			fc.property(gappy, fc.nat(), size, count, (listed, pick, grid, cap) => {
 				const page = Math.ceil(listed[pick % listed.length] / grid);
-				const { asked, drawn } = opened(listed, page, { pageSize: grid });
+				const { asked, drawn } = opened(listed, page, { pageSize: grid, cap });
 				expect(drawn).toEqual(listed.filter((n) => Math.ceil(n / grid) === page));
 				expect(asked.length).toBeLessThanOrEqual(MOST_READS);
 			})
 		);
 	});
 
-	it('asks for nothing more of a list without gaps', () => {
+	it('finds nothing past the end of a list its count goes past, in eight reads at most', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 1500 }),
+				fc.integer({ min: 1, max: 80 }),
+				fc.nat(),
+				size,
+				(length, ahead, pick, grid) => {
+					const cap = length + ahead;
+					const [from, to] = [Math.ceil(length / grid), Math.ceil(cap / grid)];
+					const page = from + (pick % (to - from + 1));
+					const { asked, drawn } = opened(seq(1, length), page, { cap, pageSize: grid });
+					expect(drawn).toEqual(seq(1, length).filter((n) => Math.ceil(n / grid) === page));
+					expect(asked.length).toBeLessThanOrEqual(MOST_READS);
+				}
+			)
+		);
+	});
+
+	it('asks for nothing more of a list without gaps, on a page it reaches', () => {
 		fc.assert(
 			fc.property(
 				fc.integer({ min: 1, max: 1500 }),
@@ -184,7 +213,7 @@ describe('a page opened straight (properties)', () => {
 				size,
 				(length, pick, ahead, grid) => {
 					const cap = ahead === null ? null : length + ahead;
-					const page = 1 + (pick % Math.ceil((cap ?? length) / grid));
+					const page = 1 + (pick % Math.ceil(length / grid));
 					const { asked } = opened(seq(1, length), page, { cap, pageSize: grid });
 					// But the one after a count that ends where a page of it does, all listed.
 					const after =
