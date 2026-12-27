@@ -154,7 +154,7 @@ async function toldShows(
 ): Promise<Set<string> | null> {
 	let told = null as Set<string> | null;
 	await saveQuietly(
-		"continue: a removed card's positions",
+		"continue: a removed card's cleanup",
 		async () => {
 			told = await remainingShows(remaining, deps);
 			if (told === null) throw new Error("a remaining card's show could not be told");

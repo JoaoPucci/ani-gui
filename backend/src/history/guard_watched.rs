@@ -115,7 +115,11 @@ pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64, now_ms: i64
 /// since, it would read as later than every watch asked for from then
 /// on. Such a link is still newer than a watch whose request began
 /// before it, which the guard's own moments tell
-/// ([`Held::linked_since`]).
+/// ([`Held::linked_since`]). Not a try of such a watch sent again once
+/// the clock was put right: its request begins after the link, and the
+/// moment it names, from its first try, is later than now and taken for
+/// now. It records over the link, as a row dated ahead stands over no
+/// watch: a link saved ahead of the clock proves nothing either way.
 #[must_use]
 pub fn linked_after(saved_ms: i64, asked_ms: i64, now_ms: i64) -> bool {
     saved_ms > asked_ms && saved_ms <= now_ms

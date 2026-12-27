@@ -63,7 +63,9 @@ export class OnboardingTips {
 
 	/** A seen state set elsewhere (the Debug page's toggle): the session
 	 *  takes it, sending nothing. Set unseen, a close of the tip still
-	 *  being tried is let go: a late try would mark it seen again. */
+	 *  being tried is not sent again, which would mark it seen again. A
+	 *  try already on its way as the Debug page's write lands is not
+	 *  called back. */
 	seenHere(id: string, seen: boolean): void {
 		if (!seen) this.#closes.begin(id);
 		if (!this.view) return;

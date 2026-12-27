@@ -3,8 +3,9 @@
 //
 // Where an episode was left and the viewer's own picks (an audio, a
 // version, captions, the look of a row, recent searches) are kept in
-// local storage. A write it refuses — past the origin's quota, or with
-// storage turned off — used to pass in silence. The app's own keys are
+// local storage. A write it refuses — past the origin's quota — used to
+// pass in silence. (With storage turned off there is no storage to
+// write to: its getters answer none, and nothing is written or logged.) The app's own keys are
 // each capped, a few hundred kilobytes at most of a quota of megabytes,
 // so the app cannot fill it alone; a write to disk that fails later,
 // as Chromium commits, never reaches the page at all. What is left is

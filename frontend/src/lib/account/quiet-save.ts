@@ -103,8 +103,10 @@ export function saveQuietly(
  * Saves of the same thing, newest first: `begin(key)` starts one and
  * answers whether it is still the newest of its `key`, which a later
  * `begin` of the key ends. A save that writes what was read at one
- * moment is let go once a newer one of the same key is out, so the
- * older, landing late, never writes over it.
+ * moment is let go once a newer one of the same key is out, at its
+ * next look: it is not sent again, so a retry never writes over the
+ * newer one. A try already on its way when the newer one begins is
+ * not called back, and may still land after it.
  */
 export class NewestSaves {
 	readonly #latest = new Map<string, number>();
