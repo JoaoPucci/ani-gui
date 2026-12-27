@@ -40,6 +40,9 @@ vi.mock('$app/navigation', () => ({
 }));
 // The steps reader is the app's own, asked again after waits shortened
 // for the cases where the steps route fails (the same three waits).
+// A check out this long finds the site down: long enough that no case's
+// own setup, however slow its run, reaches it unless it moves the clock.
+vi.mock('$lib/history/site-stall', () => ({ STALL_MS: 60_000 }));
 vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
 	const { availabilitySteps } = await import('$lib/api');
@@ -708,11 +711,16 @@ describe("a card linked on Home while its former show's check was out", () => {
 					await former;
 					return new HttpResponse(null, { status: 503 });
 				}
-				return new Promise<never>(() => {});
+				// The linked show's check hangs; the other rows' answer, so
+				// no check of theirs stalls and finds the site down first.
+				if (kitsu_id === JOJO_RIGHT) return new Promise<never>(() => {});
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: 26 })
+				);
 			})
 		);
 		const card = () => cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('button.resume-card')!;
-		await openHome(probeFor(BC_GUESS, JOJO_GUESS, KNOWN_ID), [BC_CARD, JOJO_CARD, KNOWN]);
+		await openHome(probeFor(JOJO_GUESS), JOJO_CARD);
 		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
 		await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 		expect(card().textContent).not.toContain(m.home_resume_next_episode());
