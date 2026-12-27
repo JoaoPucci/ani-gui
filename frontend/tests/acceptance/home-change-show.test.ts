@@ -693,6 +693,39 @@ describe('a card linked on Home, its check queued behind checks that never answe
 });
 
 describe("a card linked on Home while its former show's check was out", () => {
+	it("is given up at once when the former show's check fails: the site is down", async () => {
+		factsSeen('linked-former-failed');
+		let releaseFormer!: () => void;
+		const former = new Promise<void>((r) => (releaseFormer = r));
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { background, kitsu_id } = (await request.json()) as {
+					background?: boolean;
+					kitsu_id?: string;
+				};
+				if (background === false) return errorAnswer(500);
+				if (kitsu_id === JOJO_GUESS) {
+					await former;
+					return new HttpResponse(null, { status: 503 });
+				}
+				return new Promise<never>(() => {});
+			})
+		);
+		const card = () => cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('button.resume-card')!;
+		await openHome(probeFor(BC_GUESS, JOJO_GUESS, KNOWN_ID), [BC_CARD, JOJO_CARD, KNOWN]);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+		await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+		expect(card().textContent).not.toContain(m.home_resume_next_episode());
+		// The former show's check fails: what it says of the site stands,
+		// and the linked card, waiting on the site, is given up.
+		releaseFormer();
+		await until(
+			() => (card().textContent ?? '').includes(m.home_resume_next_episode()),
+			'the linked card drawn without a number',
+			2000
+		);
+	});
+
 	it("is given up with the rest once the site is found down, after the former show's check landed", async () => {
 		factsSeen('linked-former-landed');
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
