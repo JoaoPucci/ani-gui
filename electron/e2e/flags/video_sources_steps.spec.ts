@@ -319,7 +319,11 @@ for (const on of [false, true]) {
 					() => document.querySelector<HTMLVideoElement>('.player-video-slot video')?.ended
 				);
 			await expect.poll(ended, { timeout: 30_000 }).toBe(true);
-			const notice = page.getByText("Episode 7 can't be played right now. Try again in a few minutes.");
+			// The toast draws its words twice, once for the eye and once for
+			// a screen reader: the toast is what is looked for.
+			const notice = page.locator('.toast', {
+				hasText: "Episode 7 can't be played right now. Try again in a few minutes."
+			});
 			if (on) {
 				await expect(notice).toBeVisible({ timeout: 15_000 });
 			} else {
