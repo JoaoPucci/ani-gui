@@ -8,6 +8,7 @@ const {
   FLAGS_WAIT_MS,
   askLaunchFlags,
   bootedWith,
+  flagsGiveUp,
   isFlagsAnswer,
   launchFlagsOf,
   waitForLaunchFlags,
@@ -318,7 +319,7 @@ test("a window reopened later in the session gets the same flags as the boot's",
   assert.deepEqual(second, first);
 });
 
-test("a window opened without flags reopens without them", () => {
+test("launchFlagsOf gives none for a window opened against no flags", () => {
   const backend = { apiBase: "http://127.0.0.1:1" };
   assert.equal(launchFlagsOf(bootedWith(backend, null)), null);
   assert.equal(launchFlagsOf(backend), null);
@@ -496,12 +497,167 @@ test("property: whatever fails before it, the launch's flags are the backend's f
         });
         assert.deepEqual(got, body);
         assert.equal(backend.asked, script.length + 1);
-        // One line per distinct reason; "unreadable" and "thrown" share one.
-        const reasons = new Set(script.map((k) => (k === "unreadable" ? "thrown" : k)));
-        assert.equal(logged.length, reasons.size);
+        // One line per distinct failure: "unreadable" and "thrown" share
+        // a reason line but carry different errors, so each is logged.
+        assert.equal(logged.length, new Set(script).size);
         assert.equal(said.length, script.length > 0 ? 1 : 0);
       },
     ),
     { numRuns: 200 },
   );
+});
+
+test("each failure's error is logged with its reason line, once per distinct error", async () => {
+  const logged = [];
+  const refused = new Error("connect ECONNREFUSED 127.0.0.1:9");
+  const reset = new Error("read ECONNRESET");
+  const script = [refused, refused, reset].map((err) => async () => {
+    throw err;
+  });
+  const backend = scripted(script, { origin: "file", flags: {} });
+  await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: backend.fetch,
+    retryMs: 0,
+    logError: (...parts) => logged.push(parts),
+    log: () => {},
+  });
+  const line = "[main] the launch's flags: the request failed, or its answer could not be read; asking again";
+  assert.deepEqual(logged, [
+    [line, refused],
+    [line, reset],
+  ]);
+});
+
+// A wait the launch cannot sit out: the boot fails with its dialog
+// (lib/startup.cjs) rather than open a window on the defaults.
+
+test("a give-up rejects the wait with its error, and no ask is made after it", async () => {
+  const gaveUp = new Error("the backend exited before answering for the launch's flags");
+  let giveUp;
+  const abort = new Promise((_resolve, reject) => (giveUp = reject));
+  let asked = 0;
+  const pending = waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: async () => {
+      asked += 1;
+      if (asked === 2) giveUp(gaveUp);
+      // An answer comes on the third ask: after the give-up, it is moot.
+      if (asked < 3) throw new Error("connection refused");
+      return answer(200, { origin: "file", flags: { video_sources: true } })();
+    },
+    retryMs: 0,
+    abort,
+    logError: () => {},
+    log: () => {},
+  });
+  await assert.rejects(pending, gaveUp);
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(asked, 2);
+});
+
+test("an answer before a give-up wins, and the later give-up goes unhandled nowhere", async (t) => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.removeListener("unhandledRejection", onUnhandled));
+  let giveUp;
+  const abort = new Promise((_resolve, reject) => (giveUp = reject));
+  const body = { origin: "file", flags: { video_sources: false } };
+  const got = await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: answer(200, body),
+    abort,
+    logError: () => {},
+    log: () => {},
+  });
+  assert.deepEqual(got, body);
+  giveUp(new Error("late"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(unhandled, []);
+});
+
+/** A promise and the functions that settle it. */
+function deferred() {
+  const d = {};
+  d.promise = new Promise((resolve, reject) => {
+    d.resolve = resolve;
+    d.reject = reject;
+  });
+  return d;
+}
+
+const settledWithin = async (promise) => {
+  let outcome = "pending";
+  promise.then(
+    () => (outcome = "resolved"),
+    (err) => (outcome = err),
+  );
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  return outcome;
+};
+
+test("the give-up: a backend that exits before its answer", async () => {
+  const exited = deferred();
+  const giveUp = flagsGiveUp({
+    standsIn: () => true,
+    lost: new Promise(() => {}),
+    exited: exited.promise,
+    answered: new Promise(() => {}),
+  });
+  exited.resolve({ code: 101, signal: null });
+  const outcome = await settledWithin(giveUp);
+  assert.ok(outcome instanceof Error, String(outcome));
+  assert.match(outcome.message, /backend exited before answering for the launch's flags \(code=101, signal=null\)/);
+});
+
+test("the give-up: no splash standing in bounds the wait", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const giveUp = flagsGiveUp({
+    standsIn: () => false,
+    lost: new Promise(() => {}),
+    exited: new Promise(() => {}),
+    answered: new Promise(() => {}),
+    graceMs: 1000,
+  });
+  t.mock.timers.tick(999);
+  assert.equal(await settledWithin(giveUp), "pending");
+  t.mock.timers.tick(1);
+  const outcome = await settledWithin(giveUp);
+  assert.ok(outcome instanceof Error, String(outcome));
+  assert.match(outcome.message, /no answer for the launch's flags within 1000 ms/);
+});
+
+test("the give-up: no splash, but an answer within the bound", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const answered = deferred();
+  const giveUp = flagsGiveUp({
+    standsIn: () => false,
+    lost: new Promise(() => {}),
+    exited: new Promise(() => {}),
+    answered: answered.promise,
+    graceMs: 1000,
+  });
+  answered.resolve();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  t.mock.timers.tick(5000);
+  assert.equal(await settledWithin(giveUp), "pending");
+});
+
+test("the give-up: a splash that stands in leaves the wait unbounded, until it is lost", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const lost = deferred();
+  const giveUp = flagsGiveUp({
+    standsIn: () => true,
+    lost: lost.promise,
+    exited: new Promise(() => {}),
+    answered: new Promise(() => {}),
+    graceMs: 1000,
+  });
+  t.mock.timers.tick(60_000);
+  assert.equal(await settledWithin(giveUp), "pending");
+  const loss = new Error("the launch splash's page crashed");
+  lost.reject(loss);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  t.mock.timers.tick(999);
+  assert.equal(await settledWithin(giveUp), "pending");
+  t.mock.timers.tick(1);
+  assert.equal(await settledWithin(giveUp), loss);
 });

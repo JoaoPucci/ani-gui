@@ -24,7 +24,7 @@ const {
   loadFirstPage,
   openFirstPage,
 } = require("./startup.cjs");
-const { FLAGS_RETRY_MS, FLAGS_WAIT_MS, waitForLaunchFlags } = require("./launch-flags.cjs");
+const { FLAGS_RETRY_MS, FLAGS_WAIT_MS, flagsGiveUp, waitForLaunchFlags } = require("./launch-flags.cjs");
 const { splashController } = require("./splash.cjs");
 
 // Electron's loadURL rejections carry the net error name as `code`.
@@ -658,6 +658,50 @@ test("a backend that does not answer for its flags in time is asked again, and t
     `[main] the launch's flags: no answer within ${FLAGS_WAIT_MS} ms; asking again`,
     "[main] the launch's flags: the backend answered on ask 2",
     `window:${JSON.stringify(decided)}`,
+  ]);
+});
+
+test("a give-up on the flags fails the boot with its dialog, and opens no window on the defaults", async () => {
+  const events = [];
+  let gone;
+  const exited = new Promise((resolve) => (gone = resolve));
+  let asks = 0;
+  await bootApp({
+    showSplash: () => events.push("splash"),
+    suppressSplash: () => events.push("suppress"),
+    spawnBackend: async () => ({ apiBase: "http://127.0.0.1:1" }),
+    fetchFlags: (backend) =>
+      waitForLaunchFlags(backend.apiBase, {
+        fetch: async () => {
+          asks += 1;
+          if (asks === 1) {
+            gone({ code: 1, signal: null });
+            throw new Error("connection refused");
+          }
+          return { ok: true, json: async () => ({ origin: "file", flags: {} }) };
+        },
+        retryMs: 0,
+        abort: flagsGiveUp({
+          standsIn: () => true,
+          lost: new Promise(() => {}),
+          exited,
+          answered: new Promise(() => {}),
+        }),
+        logError: () => {},
+        log: () => {},
+      }),
+    createWindow: async () => events.push("window"),
+    stopBackend: () => events.push("stop"),
+    reportFailure: async (err) => events.push(`report:${err.message}`),
+    exit: (code) => events.push(`exit:${code}`),
+    logError: () => {},
+  });
+  assert.deepEqual(events, [
+    "splash",
+    "suppress",
+    "stop",
+    "report:the backend exited before answering for the launch's flags (code=1, signal=null)",
+    "exit:1",
   ]);
 });
 
