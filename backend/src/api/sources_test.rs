@@ -337,6 +337,24 @@ async fn check_now_takes_a_source_down_when_its_site_does_not_answer() {
     ));
 }
 
+#[tokio::test(start_paused = true)]
+async fn check_now_takes_a_source_down_when_its_site_does_not_answer_in_time() {
+    // The viewer asked whether the site answers, and it did not within
+    // the check's time: the row and the page say it is not reachable.
+    // The check is a trial, not one slow answer among a play's.
+    let seated = seat(true, &[], false, TableProvider::new().stalling());
+
+    let (status, body) = check(&seated.state, lister()).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body["sources"].as_array().expect("a list");
+    assert_eq!(row(rows, lister())["reachable"], false);
+    assert!(matches!(
+        health::kept(&seated.state.cache_pool, lister()),
+        Health::Down { strikes: 1, .. }
+    ));
+}
+
 #[tokio::test]
 async fn check_now_asks_the_listing_source_one_search() {
     let seated = seat(true, &[], false, TableProvider::new());

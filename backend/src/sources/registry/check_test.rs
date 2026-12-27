@@ -28,10 +28,12 @@ fn a_site_unreachable_or_refusing_the_client_is_down_at_once() {
 }
 
 #[test]
-fn a_site_out_of_time_is_a_slow_answer() {
+fn a_site_out_of_time_on_the_check_is_down_at_once() {
+    // A check is a trial the viewer asked for: a site that did not
+    // answer it in time is down, as the page then says.
     assert_eq!(
         outcome_of(&Err(AniError::Timeout)),
-        Some(Outcome::Failed(Failure::Slow))
+        Some(Outcome::Failed(Failure::AtOnce))
     );
 }
 
