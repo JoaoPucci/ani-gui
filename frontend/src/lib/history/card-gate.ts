@@ -1,50 +1,97 @@
 /**
  * Whether a Continue card asks where it goes now, waits for its show's
- * check, or is drawn without a number. Not read by any page yet.
+ * check, or is drawn without a number.
+ *
+ * A card names the episode its click plays, as the backend answers it
+ * from the row's history and a cap: the source's episode count, else
+ * the show's as Kitsu has it, stopped at the aired count
+ * ($lib/detail/episode-caps `resumeCap`). Only the show's availability
+ * check knows the source's count, and the answer can turn on it: a
+ * show Kitsu counts 12 episodes of and the source 10, watched to 10,
+ * goes on to 11 by the first and replays 10 by the second. So a card
+ * whose answer can turn on that count asks nothing until the count is
+ * known, and never names an episode it would then change.
+ *
+ * Some answers cannot turn on it (`independentOfSource`): a row whose
+ * episode does not read as one starts at episode 1, an episode left
+ * part-way is played again, and a row watched to the aired edge replays
+ * its episode, the aired count binding below any count a source lists.
+ * With the video sources switch off those ask at once, and without the
+ * count (`asks-uncounted`), so that a check landing later asks nothing
+ * new and leaves the card as it is. With the switch on the check also
+ * says whether the episode can be played now and which episodes the
+ * file it plays holds ($lib/history/continue-held), drawn on the card,
+ * so every card waits for it.
+ *
+ * A card whose check will not be waited for (`givenUp`: it failed,
+ * settled nothing, ran past its bound, or the site was found down
+ * while it waited, $lib/history/site-wait.svelte) cannot know where it
+ * goes: it is drawn with the show's art and "Next episode", no number
+ * (`unsure`), and stays so for the page (`pinned`), whatever lands
+ * after. Its click works the episode out then, as any click does.
  */
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import { parseHistoryEpisode } from '$lib/play/episode-number';
 
-/** What a matched card does about where it goes. */
+/** What a matched card does about where it goes: asks with the count
+ *  its check found (`asks`), asks without one (`asks-uncounted`), waits
+ *  for its check (`waits`), or names no episode (`unsure`). */
 export type CardGate = 'asks' | 'asks-uncounted' | 'waits' | 'unsure';
 
 /** What is known of a matched row that decides its gate. */
 export interface GateFacts {
+	/** The video sources switch is on. */
 	sourcesOn: boolean;
+	/** Its answer cannot turn on the source's count ({@link independentOfSource}). */
 	independent: boolean;
+	/** Its show waits for its first airing answer
+	 *  ($lib/history/continue-airing.svelte `held`). */
 	held: boolean;
+	/** Its check landed with an answer. */
 	landed: boolean;
+	/** Its check will not be waited for. */
 	givenUp: boolean;
+	/** It has been drawn without a number on this page. */
 	pinned: boolean;
 }
 
 /** The gate for a row with the facts `f`. */
-export function cardGate(_f: GateFacts): CardGate {
-	void _f;
-	return 'waits';
+export function cardGate(f: GateFacts): CardGate {
+	if (f.pinned) return 'unsure';
+	if (f.held) return 'waits';
+	if (!f.sourcesOn && f.independent) return 'asks-uncounted';
+	if (f.landed) return 'asks';
+	return f.givenUp ? 'unsure' : 'waits';
 }
 
-/** Whether one of the two asking gates. */
-export function gateAsks(_gate: CardGate): boolean {
-	void _gate;
-	return false;
+/** Whether `gate` asks where the card goes. */
+export function gateAsks(gate: CardGate): boolean {
+	return gate === 'asks' || gate === 'asks-uncounted';
 }
 
-/** Whether the episode Continue plays for a row cannot depend on the
- *  source's episode count. */
+/** Whether the episode Continue plays for a row cannot turn on the
+ *  source's episode count: `last`, the row's episode (null when it
+ *  reads as none), left part-way or not, the show's aired count
+ *  `aired` when known. The backend's rule (offer/resume.rs `resume`):
+ *  no episode → 1; part-way → `last`; else the next episode unless it
+ *  passes the cap, then `last`. The cap never passes the aired count,
+ *  so a next episode past it replays `last` whatever the source lists. */
 export function independentOfSource(
-	_last: number | null,
-	_partWay: boolean,
-	_aired: number | null
+	last: number | null,
+	partWay: boolean,
+	aired: number | null
 ): boolean {
-	void [_last, _partWay, _aired];
-	return false;
+	if (last === null || partWay) return true;
+	// The next episode, a fractional extra's included: the whole one above.
+	return aired !== null && Math.floor(last) + 1 > aired;
 }
 
 /** What the gates read for each row. */
 export interface GateReads {
 	sourcesOn: boolean;
 	leftPartWay: (kitsuId: string, episode: number) => boolean;
+	/** The show's aired count, when known. */
 	aired: (kitsuId: string) => number | null;
 	held: (match: KitsuAnimeRef) => boolean;
 	landed: (row: string) => boolean;
@@ -52,30 +99,59 @@ export interface GateReads {
 	pinned: (row: string) => boolean;
 }
 
-/** The gate of each matched row, by row id. */
+/** The gate of each matched row of `rows`, by row id. An unmatched row
+ *  names no episode and has none. */
 export function continueGates(
-	_rows: readonly Pick<HistoryEntry, 'id' | 'ep_no'>[],
-	_matches: Record<string, KitsuAnimeRef | null | undefined>,
-	_read: GateReads
+	rows: readonly Pick<HistoryEntry, 'id' | 'ep_no'>[],
+	matches: Record<string, KitsuAnimeRef | null | undefined>,
+	read: GateReads
 ): Record<string, CardGate> {
-	void [_rows, _matches, _read];
-	return {};
+	const gates: Record<string, CardGate> = {};
+	for (const row of rows) {
+		// Read as the row's own: a row's id is a key whatever it reads as.
+		const match = Object.hasOwn(matches, row.id) ? matches[row.id] : undefined;
+		if (!match) continue;
+		const last = parseHistoryEpisode(row.ep_no);
+		const partWay = last !== null && read.leftPartWay(match.id, last);
+		gates[row.id] = cardGate({
+			sourcesOn: read.sourcesOn,
+			independent: independentOfSource(last, partWay, read.aired(match.id)),
+			held: read.held(match),
+			landed: read.landed(row.id),
+			givenUp: read.givenUp(row.id),
+			pinned: read.pinned(row.id)
+		});
+	}
+	return gates;
 }
 
-/** The matches of the rows whose gate asks. */
+/** The gate of `row` in `gates`, read as its own. */
+function gateOf(gates: Record<string, CardGate>, row: string): CardGate | undefined {
+	return Object.hasOwn(gates, row) ? gates[row] : undefined;
+}
+
+/** The matches of the rows whose gate asks: the asks Home makes. */
 export function askedMatches(
-	_matches: Record<string, KitsuAnimeRef | null | undefined>,
-	_gates: Record<string, CardGate>
+	matches: Record<string, KitsuAnimeRef | null | undefined>,
+	gates: Record<string, CardGate>
 ): Record<string, KitsuAnimeRef> {
-	void [_matches, _gates];
-	return {};
+	const asked: Record<string, KitsuAnimeRef> = {};
+	for (const [row, match] of Object.entries(matches)) {
+		const gate = gateOf(gates, row);
+		if (match && gate !== undefined && gateAsks(gate)) asked[row] = match;
+	}
+	return asked;
 }
 
-/** The counts the asks are made with. */
+/** The counts the asks are made with: `counts`, but for a row asked
+ *  without one, so a check landing for it asks nothing new. */
 export function askedCounts(
 	counts: Record<string, number | undefined>,
-	_gates: Record<string, CardGate>
+	gates: Record<string, CardGate>
 ): Record<string, number | undefined> {
-	void _gates;
-	return counts;
+	const asked: Record<string, number | undefined> = {};
+	for (const [row, count] of Object.entries(counts)) {
+		if (gateOf(gates, row) !== 'asks-uncounted') asked[row] = count;
+	}
+	return asked;
 }

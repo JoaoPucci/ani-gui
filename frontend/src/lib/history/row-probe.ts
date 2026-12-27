@@ -5,12 +5,19 @@
 
 import type { KitsuAnimeRef } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
+import { establishesNothing } from '$lib/availability/verdict';
 import type { ContinueWatchingLoaderDeps } from './continue-watching-loader';
+
+/** Whether a probe got an answer from the site: one (`yes`, a count
+ *  or none), one that settled nothing (`unsettled`,
+ *  $lib/availability/verdict `establishesNothing`), or none at all, the
+ *  request failing (`failed`). */
+export type ProbeAnswered = 'yes' | 'unsettled' | 'failed';
 
 /** The count `row`'s probe of `match` found, and whether it came from
  *  the search hit rather than the detail fetch; no count when it found
- *  none or failed. `onSent`, when given, is told with `row` as the probe
- *  is sent. */
+ *  none or failed. Whether the site answered it is `answered`.
+ *  `onSent`, when given, is told with `row` as the probe is sent. */
 export async function probeRow(
 	fetch: ContinueWatchingLoaderDeps['fetchAvailability'],
 	match: KitsuAnimeRef,
@@ -18,14 +25,18 @@ export async function probeRow(
 	signal: AbortSignal,
 	row: string,
 	onSent?: (row: string) => void
-): Promise<{ count: number | null; approximate: boolean }> {
+): Promise<{ count: number | null; approximate: boolean; answered: ProbeAnswered }> {
 	try {
 		const r = onSent
 			? await fetch(match, mode, signal, () => onSent(row))
 			: await fetch(match, mode, signal);
-		return { count: r?.episode_count ?? null, approximate: r?.episode_count_approximate === true };
+		return {
+			count: r?.episode_count ?? null,
+			approximate: r?.episode_count_approximate === true,
+			answered: r && establishesNothing(r) ? 'unsettled' : 'yes'
+		};
 	} catch {
-		return { count: null, approximate: false };
+		return { count: null, approximate: false, answered: 'failed' };
 	}
 }
 
