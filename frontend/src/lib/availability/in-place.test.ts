@@ -28,10 +28,22 @@ function hangingChecks() {
 	apiMock.checkAvailability.mockImplementation(
 		(req) =>
 			new Promise<AvailabilityResponse>((res) =>
-				resolvers.set(req.kitsu_id ?? '', (r) => res(availabilityAnswer(r)))
+				resolvers.set(req.mode === 'dub' ? `dub:${req.kitsu_id}` : (req.kitsu_id ?? ''), (r) =>
+					res(availabilityAnswer(r))
+				)
 			)
 	);
 	return resolvers;
+}
+
+/** The batch's answer in each audio: what `by` keeps of the ids asked. */
+function batch(by: { sub?: Record<string, boolean>; dub?: Record<string, boolean> }) {
+	apiMock.availabilityBatch.mockImplementation(async (asked, mode) => ({
+		cached: Object.fromEntries(
+			Object.entries(by[mode as 'sub' | 'dub'] ?? {}).filter(([id]) => asked.includes(id))
+		),
+		playable_episode_counts: {}
+	}));
 }
 
 describe('filterAvailableInPlace (search, the video sources mode)', () => {
@@ -43,10 +55,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 
 	it('paints every card at once, the kept verdicts handed over before it', async () => {
 		vi.useFakeTimers();
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { gone: false, a: true },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { gone: false, a: true }, dub: { gone: false } });
 		hangingChecks();
 		const order: string[] = [];
 		const onVerdicts = vi.fn<(verdicts: Record<string, boolean>) => void>(() => {
@@ -68,7 +77,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 
 	it('never moves or removes a card when a late no arrives', async () => {
 		vi.useFakeTimers();
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		const resolvers = hangingChecks();
 		const emit = vi.fn();
 		const onVerdicts = vi.fn();
@@ -76,6 +85,8 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		const done = filterAvailableInPlace(items, emit, onVerdicts);
 		await vi.advanceTimersByTimeAsync(5000);
 		resolvers.get('gone')!({ available: false });
+		await vi.advanceTimersByTimeAsync(0);
+		resolvers.get('dub:gone')!({ available: false });
 		await vi.advanceTimersByTimeAsync(0);
 		resolvers.get('a')!({ available: true });
 		await done;
@@ -85,22 +96,40 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 	});
 
 	it('checks the shows with no kept verdict as cards, in the list order', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { b: true },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { b: true } });
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
 		const items = [ref('a'), ref('b'), ref('c'), ref('d')];
-		await filterAvailableInPlace(items, vi.fn(), vi.fn(), 1, undefined, 'dub');
+		await filterAvailableInPlace(items, vi.fn(), vi.fn(), 1);
 		const asked = apiMock.checkAvailability.mock.calls.map(([args]) => args);
 		expect(asked.map((args) => args.kitsu_id)).toEqual(['a', 'c', 'd']);
 		// A card's check: the backend asks each source at its pace for
-		// cards.
-		expect(asked.every((args) => args.background === true && args.mode === 'dub')).toBe(true);
+		// cards. The subtitles first, whatever the Settings audio.
+		expect(asked.every((args) => args.background === true && args.mode === 'sub')).toBe(true);
+	});
+
+	it('hands over yes for a show the dub has, after a subtitles "no", and no only when neither has it', async () => {
+		batch({});
+		apiMock.checkAvailability.mockImplementation(async (req) =>
+			availabilityAnswer({ available: req.kitsu_id === 'dubbed' && req.mode === 'dub' })
+		);
+		const onVerdicts = vi.fn();
+		await filterAvailableInPlace(
+			[ref('dubbed', { status: 'finished' }), ref('gone', { status: 'finished' })],
+			vi.fn(),
+			onVerdicts,
+			1
+		);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => [a.kitsu_id, a.mode])).toEqual([
+			['dubbed', 'sub'],
+			['dubbed', 'dub'],
+			['gone', 'sub'],
+			['gone', 'dub']
+		]);
+		expect(onVerdicts).toHaveBeenLastCalledWith({ dubbed: true, gone: false });
 	});
 
 	it('hands over no verdict for an answer that settles nothing', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.checkAvailability.mockResolvedValueOnce(
 			availabilityAnswer({ available: false, unsettled: 'unanswered' })
 		);
@@ -117,7 +146,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 	});
 
 	it('asks nothing more once the run has ended', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		const run = new AbortController();
 		apiMock.checkAvailability.mockImplementation(async () => {
 			run.abort();
@@ -142,7 +171,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 	});
 
 	it('hands over no verdict once the run has ended', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		const run = new AbortController();
 		apiMock.checkAvailability.mockImplementation(async () => {
 			run.abort();
@@ -173,10 +202,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 
 	it("hands the backend the unchecked cards' shows before it checks any, with the run's signal", async () => {
 		apiMock.availabilitySeed.mockClear();
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { a: true },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { a: true } });
 		const order: string[] = [];
 		apiMock.availabilitySeed.mockImplementationOnce(async (shows) => {
 			order.push(`seed ${shows.join(',')}`);
@@ -195,7 +221,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 
 	it('checks its cards all the same when the seed fails, nothing escaping', async () => {
 		apiMock.availabilitySeed.mockClear();
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.availabilitySeed.mockRejectedValueOnce(new Error('down'));
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
 		const escaped: unknown[] = [];
@@ -213,10 +239,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 
 	it('seeds nothing when every card has a kept verdict', async () => {
 		apiMock.availabilitySeed.mockClear();
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { a: true },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { a: true } });
 		await filterAvailableInPlace([ref('a')], vi.fn(), vi.fn());
 		expect(apiMock.availabilitySeed).not.toHaveBeenCalled();
 	});

@@ -3,10 +3,35 @@ import fc from 'fast-check';
 import { cardLine, liveHitLine, noVideo } from './no-video';
 
 describe('noVideo', () => {
-	it('marks a card only on a "no" verdict', () => {
-		expect(noVideo({ a: false }, { id: 'a' })).toBe(true);
-		expect(noVideo({ a: true }, { id: 'a' })).toBe(false);
-		expect(noVideo({}, { id: 'a' })).toBe(false);
+	const finished = { id: 'a', status: 'finished' };
+
+	it('marks a finished show only on a "no" verdict', () => {
+		expect(noVideo({ a: false }, finished)).toBe(true);
+		expect(noVideo({ a: true }, finished)).toBe(false);
+		expect(noVideo({}, finished)).toBe(false);
+	});
+
+	it('never marks a show on air, still to come, or of no known status', () => {
+		for (const status of ['current', 'upcoming', 'unreleased', 'tba', null, undefined]) {
+			expect(noVideo({ a: false }, { id: 'a', status }), String(status)).toBe(false);
+		}
+	});
+
+	it('marks exactly the finished shows with a "no"', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.boolean(), { nil: undefined }),
+				fc.option(fc.constantFrom('finished', 'current', 'upcoming', 'unreleased', 'tba'), {
+					nil: null
+				}),
+				(verdict, status) => {
+					const verdicts: Record<string, boolean> = verdict === undefined ? {} : { a: verdict };
+					expect(noVideo(verdicts, { id: 'a', status })).toBe(
+						verdict === false && status === 'finished'
+					);
+				}
+			)
+		);
 	});
 });
 

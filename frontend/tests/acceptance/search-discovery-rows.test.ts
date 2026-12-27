@@ -311,9 +311,11 @@ describe('/search with no query: the discovery rows', () => {
 		expect(above('Airing One', 'Classic One')).toBe(true);
 	});
 
-	it('reads the settings again on Try again when they could not be read before', async () => {
-		// The settings come from the same local backend as both rows, so
-		// the usual way to reach the notice also loses the sub/dub mode.
+	it('filters the rows by what any audio has, the settings read or not, on Try again too', async () => {
+		// The rows used to wait for the settings, to be filtered in the
+		// viewer's audio, and read them again on Try again. They keep a
+		// show any audio has, so a Dub default and a settings read that
+		// failed filter them alike: the subtitles are read first.
 		const modes: string[] = [];
 		const recording = (settingsFail: boolean, rowsFail: boolean) => [
 			http.get(`${API_BASE}/api/settings`, () =>
@@ -346,6 +348,6 @@ describe('/search with no query: the discovery rows', () => {
 			() => screen().includes('Airing One') && screen().includes('Classic One'),
 			'both rows after trying again'
 		);
-		expect(modes).toEqual(['dub', 'dub']);
+		expect(modes).toEqual(['sub', 'sub']);
 	});
 });

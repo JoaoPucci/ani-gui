@@ -186,7 +186,9 @@ describe("back to a search, its cards' verdicts", () => {
 			{ id: '1', verdict: 'yes' },
 			{ id: '2', verdict: 'no' }
 		]);
-		expect(asked.batch, 'what is kept, read once').toBe(1);
+		// What is kept, read once per audio: the subtitles, then the dub
+		// of the show they do not show.
+		expect(asked.batch, 'what is kept, read once per audio').toBe(2);
 		expect(asked.check, 'no card was checked').toBe(0);
 		expect(asked.search, 'Kitsu was asked once, before leaving').toBe(1);
 	});

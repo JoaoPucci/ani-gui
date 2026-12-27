@@ -13,11 +13,11 @@ describe('card verdicts', () => {
 		expect(get(verdicts)).toEqual({ a: false, b: false });
 	});
 
-	it('forgets what was answered for the other audio', () => {
+	it('keeps what it was told whatever audio the Settings name: no verdict depends on it', () => {
 		const verdicts = createCardVerdicts();
 		verdicts.record({ a: true, b: false });
-		verdicts.record({ c: true }, undefined, 'dub');
-		expect(get(verdicts)).toEqual({ c: true });
+		verdicts.record({ c: true });
+		expect(get(verdicts)).toEqual({ a: true, b: false, c: true });
 	});
 
 	it('forgets a show asked again whose verdict is no longer known', () => {

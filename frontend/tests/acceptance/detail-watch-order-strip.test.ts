@@ -20,7 +20,6 @@ import { answerResponse, type ScenarioInputs } from './watch-order-answers';
 import { page, setParams } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { availabilityAnswer } from '../answers';
-import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
 
 vi.mock('$app/state', () => ({
@@ -648,13 +647,14 @@ describe('detail route — the franchise link without a strip', () => {
 	});
 });
 
-describe('detail route — similar titles before the settings arrive', () => {
-	// The strip lists other shows by what the source has in the Settings
-	// default. Before the settings answered it filtered in Sub, so a
-	// viewer whose default is Dub got shows the source has no dub of. It
-	// waits for them, or for their read to fail, and draws nothing first
-	// that it would then take back.
-	const ONLY_SUB = '88';
+describe('detail route — similar titles keep a show any audio has', () => {
+	// The strip used to list other shows by what the source has in the
+	// Settings default, waiting for the settings to know it: a viewer
+	// whose default is Dub lost every finished show with subtitles and no
+	// dub. The Settings audio is the audio a play starts in, not a reason
+	// to leave a show out, so the strip keeps a show any audio has and
+	// waits for no setting.
+	const NO_DUB = '88';
 	const BOTH = '77';
 
 	/** The batch answers, recording each audio it was asked in: both
@@ -665,7 +665,7 @@ describe('detail route — similar titles before the settings arrive', () => {
 				const { mode } = (await request.json()) as { mode: string };
 				asked.push(mode);
 				const cached: Record<string, boolean> =
-					mode === 'dub' ? { [BOTH]: true, [ONLY_SUB]: false } : { [BOTH]: true, [ONLY_SUB]: true };
+					mode === 'dub' ? { [BOTH]: true, [NO_DUB]: false } : { [BOTH]: true, [NO_DUB]: true };
 				return HttpResponse.json<AvailabilityBatchResponse>({
 					cached,
 					playable_episode_counts: {}
@@ -674,11 +674,11 @@ describe('detail route — similar titles before the settings arrive', () => {
 		);
 	}
 
-	it('filters in the Dub the settings name once they are in, showing nothing before', async () => {
+	it('keeps a finished show with no dub for a viewer whose default is Dub, without waiting for the settings', async () => {
 		let answer!: () => void;
 		const held = new Promise<void>((r) => (answer = r));
 		useShow({
-			similar: [BOTH, ONLY_SUB],
+			similar: [BOTH, NO_DUB],
 			settings: async () => {
 				await held;
 				return HttpResponse.json<Config>({ ...appConfig('dub'), watch_order: 'linked' });
@@ -686,42 +686,32 @@ describe('detail route — similar titles before the settings arrive', () => {
 		});
 		const asked: string[] = [];
 		serveBatch(asked);
-		const fetches = watchPageFetches();
-		let sawOnlySub = false;
-		let sawAny = false;
-		const watch = setInterval(() => {
-			if (similarCard(ONLY_SUB) !== null) sawOnlySub = true;
-			if (similarCard(BOTH) !== null) sawAny = true;
-		}, 5);
 		try {
 			app = mount(DetailPage, { target });
-			await until(() => title() !== '', 'the show');
-			await fetches.settled('the page to settle', {
-				except: (f) => f.path === '/api/settings'
-			});
-			expect(sawAny).toBe(false);
-			expect(asked).toEqual([]);
-			answer();
-			await until(() => similarCard(BOTH) !== null, 'Similar');
-			expect(asked).toEqual(['dub']);
-			expect(sawOnlySub).toBe(false);
-			expect(similarCard(ONLY_SUB)).toBeNull();
+			await until(
+				() => similarCard(BOTH) !== null && similarCard(NO_DUB) !== null,
+				'Similar, with the settings still out'
+			);
+			// The subtitles have both: no dub is read.
+			expect(asked).toEqual(['sub']);
 		} finally {
-			clearInterval(watch);
+			answer();
 		}
+		await new Promise((r) => setTimeout(r, 50));
+		expect(similarCard(NO_DUB)).not.toBeNull();
 	});
 
-	it('filters in Sub once the settings read has failed', async () => {
+	it('keeps them both once the settings read has failed', async () => {
 		useShow({
-			similar: [BOTH, ONLY_SUB],
+			similar: [BOTH, NO_DUB],
 			settings: () => new HttpResponse(null, { status: 503 })
 		});
 		const asked: string[] = [];
 		serveBatch(asked);
 		app = mount(DetailPage, { target });
 		await until(
-			() => similarCard(BOTH) !== null && similarCard(ONLY_SUB) !== null,
-			'Similar, filtered in Sub'
+			() => similarCard(BOTH) !== null && similarCard(NO_DUB) !== null,
+			'Similar, both kept'
 		);
 		expect(asked).toEqual(['sub']);
 	});

@@ -340,10 +340,10 @@ describe('detail route — the captions of a dub show', () => {
 	});
 });
 
-describe('detail route — lists of other shows keep the default', () => {
-	it("the similar titles are filtered by the Settings default, not this show's audio", async () => {
-		// Default dub, the show sub: neither the show's audio nor the
-		// `sub` fallback is the answer.
+describe('detail route — lists of other shows keep a show any audio has', () => {
+	it("the similar titles are filtered by neither the Settings default nor this show's audio", async () => {
+		// Default dub, the show sub: the similar titles read the
+		// subtitles first, then the dub of a show they do not show.
 		rememberAudio(KITSU_ID, 'sub');
 		const batchModes: string[] = [];
 		setParams({ id: KITSU_ID });
@@ -364,7 +364,8 @@ describe('detail route — lists of other shows keep the default', () => {
 		app = mount(DetailPage, { target });
 		await until(() => h.probes() > 0, 'the page-load availability lookup');
 		await until(() => batchModes.length > 0, 'the similar titles filter');
-		expect(batchModes).toEqual(['dub']);
+		await until(() => batchModes.length > 1, 'the dub read of a show the subtitles do not show');
+		expect(batchModes).toEqual(['sub', 'dub']);
 	});
 });
 

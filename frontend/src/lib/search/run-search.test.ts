@@ -281,8 +281,7 @@ describe('acceptance: progressive search rendering (runner + real filter)', () =
 			searchPage: vi
 				.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
 				.mockResolvedValue(lastPage(hits)),
-			filter: (items, mode, emit) =>
-				filterAvailableProgressive(items, emit, undefined, undefined, undefined, mode)
+			filter: (items, _mode, emit) => filterAvailableProgressive(items, emit)
 		});
 		return { ...h, runner: createSearchRunner(h.deps) };
 	}
@@ -323,6 +322,10 @@ describe('acceptance: progressive search rendering (runner + real filter)', () =
 		await vi.advanceTimersByTimeAsync(2000);
 		expect(results).toEqual([[keep, gone]]);
 
+		probes.get('gone')!({ available: false });
+		await vi.advanceTimersByTimeAsync(0);
+		// No subtitles: the card waits for the dub's answer.
+		expect(results).toEqual([[keep, gone]]);
 		probes.get('gone')!({ available: false });
 		await vi.advanceTimersByTimeAsync(0);
 		expect(results).toEqual([[keep, gone], [keep]]);

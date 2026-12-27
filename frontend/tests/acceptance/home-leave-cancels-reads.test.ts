@@ -130,32 +130,30 @@ describe('home route — leaving while its reads are out', () => {
 		await until(() => reads.held.length >= 3 * PER_VISIT, "the third visit's reads");
 	});
 
-	it('starts no row read once Home is left while its settings are out', async () => {
-		// The rows are filtered in the viewer's mode, so they wait for the
-		// settings. Leaving cancels the settings read: that is the visit
-		// ending, not settings that could not be read, and nothing waiting
-		// on them may start after it.
+	it('asks for its rows while its settings are out, and cancels them when Home is left', async () => {
+		// The rows used to wait for the settings, to be filtered in the
+		// viewer's audio. They keep a show any audio has, so they are
+		// asked at once, and leaving cancels them with the settings read.
 		server.use(
-			...homeHandlers({ history: [] }, [http.get(`${API_BASE}/api/settings`, reads.hang)])
+			...homeHandlers({ history: [] }, [
+				http.get(`${API_BASE}/api/settings`, reads.hang),
+				http.get(`${API_BASE}/api/kitsu/trending-anilist`, reads.hang),
+				http.get(`${API_BASE}/api/kitsu/top-rated`, reads.hang),
+				http.get(`${API_BASE}/api/account/list/:provider/cached`, reads.hang)
+			])
 		);
 		pool = sixConnections();
-		const pooled = globalThis.fetch;
-		const asked: string[] = [];
-		vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-			const href = input instanceof Request ? input.url : String(input);
-			asked.push(new URL(href).pathname);
-			return pooled(input, init);
-		});
 		app = mount(HomePage, { target });
-		await until(() => reads.held.includes('GET /api/settings'), 'the settings read');
+		await until(
+			() =>
+				reads.held.includes('GET /api/settings') &&
+				reads.held.includes('GET /api/kitsu/trending-anilist') &&
+				reads.held.includes('GET /api/kitsu/top-rated') &&
+				reads.held.some((r) => r.startsWith('GET /api/account/list/')),
+			'the settings read and every row read'
+		);
 		unmount(app);
 		app = null;
-		const sinceLeft = asked.length;
-		await new Promise((r) => setTimeout(r, 100));
-		expect(
-			asked
-				.slice(sinceLeft)
-				.filter((p) => p === '/api/kitsu/trending-anilist' || p === '/api/kitsu/top-rated')
-		).toEqual([]);
+		expect(notCancelled(pool, heldPaths(reads))).toEqual([]);
 	});
 });

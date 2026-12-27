@@ -62,6 +62,24 @@ describe('the search surfaces, by the rollout switch', () => {
 		expect(get(verdicts)).toEqual({ kept: false, other: true });
 	});
 
+	it('keeps, in both switch states, a finished show only the dub has', async () => {
+		apiMock.availabilityBatch.mockImplementation(async (asked, mode) => ({
+			cached: Object.fromEntries(asked.map((id) => [id, mode === 'dub'])),
+			playable_episode_counts: {}
+		}));
+		const off = createCardVerdicts();
+		expect(ids(await liveResultsFilter(false, off)([finished('dubbed')]))).toEqual(['dubbed']);
+		const emit = vi.fn();
+		await searchPageFilter(false, off)([finished('dubbed')], 'sub', emit);
+		expect(ids(emit.mock.calls.at(-1)![0])).toEqual(['dubbed']);
+		const on = createCardVerdicts();
+		await liveResultsFilter(true, on)([finished('dubbed')]);
+		expect(get(on)).toEqual({ dubbed: true });
+		await searchPageFilter(true, on)([finished('dubbed')], 'sub', vi.fn());
+		expect(get(on)).toEqual({ dubbed: true });
+		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
+	});
+
 	it('reads nothing for a search brought back with the switch off', () => {
 		expect(restoredVerdicts(false, createCardVerdicts())).toBeUndefined();
 	});
@@ -69,7 +87,8 @@ describe('the search surfaces, by the rollout switch', () => {
 	it('reads what is kept for a search brought back with the switch on, and checks none', async () => {
 		const verdicts = createCardVerdicts();
 		await restoredVerdicts(true, verdicts)!([finished('kept'), finished('x')], 'dub');
-		expect(apiMock.availabilityBatch).toHaveBeenCalledWith(['kept', 'x'], 'dub', expect.anything());
+		// The subtitles first, whatever the Settings audio.
+		expect(apiMock.availabilityBatch.mock.calls[0].slice(0, 2)).toEqual([['kept', 'x'], 'sub']);
 		expect(get(verdicts)).toEqual({ kept: false });
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
 	});
@@ -96,14 +115,10 @@ describe('the search surfaces, by the rollout switch', () => {
 
 	it('keeps every live result with the switch on, marked by what is kept, and checks none', async () => {
 		const verdicts = createCardVerdicts();
-		const shown = await liveResultsFilter(true, verdicts)(
-			[finished('kept'), finished('x')],
-			undefined,
-			'dub'
-		);
+		const shown = await liveResultsFilter(true, verdicts)([finished('kept'), finished('x')]);
 		expect(ids(shown)).toEqual(['kept', 'x']);
 		expect(get(verdicts)).toEqual({ kept: false });
-		expect(apiMock.availabilityBatch).toHaveBeenCalledWith(['kept', 'x'], 'dub', expect.anything());
+		expect(apiMock.availabilityBatch.mock.calls[0].slice(0, 2)).toEqual([['kept', 'x'], 'sub']);
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
 	});
 
