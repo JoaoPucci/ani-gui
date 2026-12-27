@@ -22,7 +22,12 @@ import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
 import { sessionLooks } from '../../src/lib/history/look-book';
 import { __resetLaunchSiteForTests } from '../../src/lib/history/site-wait.svelte';
-import { sessionAnswers, sessionFloors, sessionPages } from '../../src/lib/history/airing-answers';
+import {
+	sessionAnswers,
+	sessionFloors,
+	sessionPages,
+	sessionVisitFloors
+} from '../../src/lib/history/airing-answers';
 import { __resetSettingsWritesForTests } from '../../src/lib/settings/write-chain';
 import { __resetPendingWritesForTests } from '../../src/lib/settings/pending-writes';
 import { candidates, cardLines, verdict } from '../../src/test/link-rules-fake';
@@ -638,6 +643,7 @@ beforeEach(() => {
 	sessionAnswers.clear();
 	sessionFloors.clear();
 	sessionPages.clear();
+	sessionVisitFloors.clear();
 });
 
 // The launch's word on the video site ($lib/history/site-wait.svelte

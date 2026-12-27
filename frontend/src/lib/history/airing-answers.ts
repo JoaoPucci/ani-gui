@@ -15,6 +15,11 @@ export const sessionAnswers = new Map<string, AiringStatus>();
  *  from it. */
 export const sessionFloors = new Map<string, number>();
 
+/** The floor each show's last visit to Home stood on this session, by
+ *  Kitsu id: a card drawn on it, remembered, keeps what it offered on
+ *  the next visit. */
+export const sessionVisitFloors = new Map<string, number>();
+
 /** A page of Kitsu's episodes a visit read for a show's cards: its
  *  page of the list, when known, and its rows. */
 export interface NotedPage {

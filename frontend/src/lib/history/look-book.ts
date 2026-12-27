@@ -50,6 +50,17 @@ export function lookKey(entry: { id: string; ep_no: string }): string {
 	return `${entry.id}|${entry.ep_no}`;
 }
 
+/** The highest episode a card of the show `kitsuId`, among `entries`,
+ *  offers in the look remembered for it; null for none. */
+export function rememberedEpisode(
+	_remembered: ReadonlyMap<string, RememberedCard>,
+	_entries: readonly { id: string; ep_no: string }[],
+	_kitsuId: string
+): number | null {
+	void [_remembered, _entries, _kitsuId];
+	return null;
+}
+
 /**
  * The page's record of which look each card settled on. `look` is
  * called as the card renders; the first settled answer for a card is
@@ -60,7 +71,13 @@ export function lookKey(entry: { id: string; ep_no: string }): string {
  * before the card's offered episode moved — no longer describes the
  * card, and the card resolves afresh.
  */
-export function createLookBook(proxy: ProxyUrl, remembered: Map<string, RememberedCard>) {
+export function createLookBook(
+	proxy: ProxyUrl,
+	remembered: Map<string, RememberedCard>,
+	/** A card's pin was dropped: it no longer draws the show `matchId`. */
+	_onRelease?: (entryId: string, matchId: string | null) => void
+) {
+	void _onRelease;
 	const pins = new Map<string, Pin>();
 	const landings = createStillLandings();
 	// Cards this page has drawn. Only a card's first draw may take its

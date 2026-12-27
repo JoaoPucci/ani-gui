@@ -83,6 +83,13 @@ export interface ContinueAiringDeps {
 	/** Whether a card of the show is drawn on the page: a changed count
 	 *  then moves its floor only for later visits. Omitted, none is. */
 	drawn?: (kitsuId: string) => boolean;
+	/** The floor each show's last visit stood on, by Kitsu id. Omitted,
+	 *  the session's. */
+	visitMemory?: Map<string, number>;
+	/** The highest episode a card of the show remembered from an earlier
+	 *  visit offers, drawn at once on this one; null for none. Omitted,
+	 *  none. */
+	rememberedEpisode?: (kitsuId: string) => number | null;
 	/** Runs `fn` after `ms` (`setTimeout`). */
 	schedule?: (fn: () => void, ms: number) => void;
 }
@@ -110,6 +117,8 @@ export interface ContinueAiring {
 	noteCount: (kitsuId: string, count: number | null) => void;
 	/** Whether a card of the show waits for its first answer. */
 	held: (show: Show) => boolean;
+	/** A card of the show stopped being drawn. */
+	released: (kitsuId: string) => void;
 }
 
 export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
@@ -224,6 +233,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		// Every page read is kept, and read against the count
 		// ($lib/history/floor-notes `createFloorNotes`).
 		notePage: notes.notePage,
-		noteCount: notes.noteCount
+		noteCount: notes.noteCount,
+		released: () => {}
 	};
 }

@@ -36,6 +36,7 @@ function book(read: ContinueAiringDeps['read'], extra: Partial<ContinueAiringDep
 		memory: new Map(),
 		floorMemory: new Map(),
 		pageMemory: new Map(),
+		visitMemory: new Map(),
 		schedule: (fn) => void timers.push(fn),
 		...extra
 	});
