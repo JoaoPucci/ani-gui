@@ -4,15 +4,13 @@ import type { KitsuAnimeRef } from '$lib/api';
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 import { fakeStep } from '../../test/steps-fake';
 import {
-	askedCounts,
-	askedMatches,
 	cardGate,
-	continueGates,
 	gateAsks,
 	independentOfSource,
 	type CardGate,
 	type GateFacts
 } from './card-gate';
+import { askedCounts, askedMatches, continueGates } from './continue-gates';
 
 // Whether a Continue card asks where it goes now, waits for its show's
 // check, or is drawn without a number ("Next episode"), from what is

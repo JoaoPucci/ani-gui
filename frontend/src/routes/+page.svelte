@@ -212,14 +212,13 @@
 	import { isSingleVideo, singleOf } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { CheckedRows } from '$lib/history/checked-rows.svelte';
+	import { gateAsks, type CardGate } from '$lib/history/card-gate';
 	import {
 		askedCounts,
 		askedMatches,
 		continueGates,
-		gateAsks,
-		type CardGate,
 		type GateReads
-	} from '$lib/history/card-gate';
+	} from '$lib/history/continue-gates';
 	import { SiteWait } from '$lib/history/site-wait.svelte';
 	import { createKeptCounts } from '$lib/history/kept-counts';
 	import { pillRead } from '$lib/history/pill-read';
