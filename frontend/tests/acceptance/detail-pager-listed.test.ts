@@ -139,6 +139,8 @@ interface Show {
 	/** For a show still on air: the last episode the schedule has out.
 	 *  Rows past it carry a date to come. */
 	aired?: number;
+	/** The last row whose date is gone by, where it is not `aired`. */
+	datedTo?: number;
 	/** Files that hold several episodes, drawn as one tile each with the
 	 *  video sources on. */
 	joined?: { first: number; last: number; secs: number }[];
@@ -166,6 +168,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 	switchState(on);
 	const asked = new Set<number>();
 	const { listed, announced = null, count = null, aired, joined, held, versions, bare } = show;
+	const datedTo = show.datedTo ?? aired;
 	const { fails = [], late, stills } = show;
 	asks = [];
 	const rows = listed.map((n) => ({
@@ -176,7 +179,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 		synopsis: null,
 		thumbnail: null,
 		length: 24,
-		airdate: aired !== undefined && n > aired ? NOT_OUT : OUT,
+		airdate: datedTo !== undefined && n > datedTo ? NOT_OUT : OUT,
 		season_number: null
 	}));
 	server.use(
@@ -264,6 +267,11 @@ const titled = () =>
 const pictured = () =>
 	Array.from(target.querySelectorAll('[data-ep-num]'))
 		.filter((e) => e.querySelector('img'))
+		.map((e) => Number(e.getAttribute('data-ep-num')));
+/** The tiles of episodes not out yet. */
+const unaired = () =>
+	Array.from(target.querySelectorAll('[data-ep-num]'))
+		.filter((e) => e.querySelector('.ep-tile-unaired'))
 		.map((e) => Number(e.getAttribute('data-ep-num')));
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 async function press(button: HTMLButtonElement | null) {
@@ -385,6 +393,13 @@ for (const on of [false, true]) {
 				expect(await everyPage()).toEqual([seq(1, 12), [13]]);
 			}
 		);
+
+		it('takes no air date from a list numbered on, as Kitsu dates its own episodes', async () => {
+			// Six of twelve out. Kitsu's 13 to 18, all dated, are those six.
+			await open(on, { listed: seq(13, 18), datedTo: 18, aired: 6, announced: 12, count: 6 });
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(unaired()).toEqual(seq(7, 12));
+		});
 
 		it.each([
 			[12, 10],

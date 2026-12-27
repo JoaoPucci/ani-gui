@@ -98,6 +98,8 @@ interface Show {
 	count?: number | null;
 	/** For a show still on air: the last episode the schedule has out. */
 	aired?: number;
+	/** The last row whose date is gone by, where it is not `aired`. */
+	datedTo?: number;
 	/** The episode playing. */
 	playing?: number;
 	/** A page of Kitsu's list that answers only once `until` does. */
@@ -117,6 +119,7 @@ async function open(on: boolean, show: Show) {
 	asks = [];
 	const { listed, announced = null, count = null, aired, playing = 1, late, fails, bare } = show;
 	const { failsOnce } = show;
+	const datedTo = show.datedTo ?? aired;
 	const rows: KitsuEpisode[] = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -125,7 +128,7 @@ async function open(on: boolean, show: Show) {
 		synopsis: null,
 		thumbnail: null,
 		length: 24,
-		airdate: aired !== undefined && n > aired ? '2199-01-01' : '2019-01-01',
+		airdate: datedTo !== undefined && n > datedTo ? '2199-01-01' : '2019-01-01',
 		season_number: null
 	}));
 	const released = availabilityAnswer({
@@ -302,6 +305,22 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(13, 25), announced: 13, count: 13 });
 			expect(await everyPage()).toEqual([seq(1, 5), seq(6, 10), seq(11, 13)]);
 			expect(titled()).toEqual([]);
+		});
+
+		it("names the episode playing by none of a list numbered on's rows", async () => {
+			await open(on, { listed: seq(13, 25), announced: 13, count: 13, playing: 13 });
+			expect(cards()).toContain(13);
+			expect(target.textContent).not.toContain('Title 13');
+			expect(document.title).not.toContain('Title 13');
+		});
+
+		it('takes no air date from a list numbered on, as Kitsu dates its own episodes', async () => {
+			await open(on, { listed: seq(13, 18), datedTo: 18, aired: 6, announced: 12, count: 6 });
+			await press(next());
+			const cardsNotOut = Array.from(target.querySelectorAll('li[data-ep-num]'))
+				.filter((e) => e.querySelector('.ep-card-unaired'))
+				.map((e) => Number(e.getAttribute('data-ep-num')));
+			expect(cardsNotOut).toEqual(seq(7, 10));
 		});
 
 		it('has no page of episodes that are not out past a count', async () => {

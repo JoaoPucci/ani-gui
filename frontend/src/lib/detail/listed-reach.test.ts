@@ -64,6 +64,25 @@ describe('listed-reach', () => {
 		expect([...pagesByNumber({ read, cap: 12 })]).toEqual([...read.values()]);
 	});
 
+	it('looks up no row by number in a list numbered on (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.uniqueArray(fc.integer({ min: 1, max: 60 }), { minLength: 1, maxLength: 20 }),
+				fc.option(fc.integer({ min: 1, max: 40 }), { nil: null }),
+				(listed, cap) => {
+					const show = list(
+						[...listed].sort((a, b) => a - b),
+						{ cap }
+					);
+					const starts = Math.min(...listed);
+					const on = cap !== null && starts > 1 && starts >= cap;
+					const pages = [...pagesByNumber(show)];
+					expect(pages).toEqual(on ? [] : [...show.read.values()]);
+				}
+			)
+		);
+	});
+
 	it('names an episode listed and in reach, or none, and the last for a list from 1', () => {
 		const count = fc.option(fc.integer({ min: 1, max: 30 }), { nil: null });
 		fc.assert(
