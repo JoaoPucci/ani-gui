@@ -308,6 +308,12 @@ for (const on of [false, true]) {
 		});
 
 		it("names the episode playing by none of a list numbered on's rows", async () => {
+			// Kitsu's row of the episode names it where the list is numbered from 1.
+			await open(on, { listed: seq(1, 13), announced: 13, count: 13, playing: 13 });
+			expect(target.textContent).toContain('Title 13');
+			expect(document.title).toContain('Title 13');
+			unmount(app!);
+			app = null;
 			await open(on, { listed: seq(13, 25), announced: 13, count: 13, playing: 13 });
 			expect(cards()).toContain(13);
 			expect(target.textContent).not.toContain('Title 13');
