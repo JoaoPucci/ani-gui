@@ -42,13 +42,21 @@ const topRated = (p: string): KitsuAnimeRef[] => [
 	finished(`${p}3`, 'Gone Classic'),
 	{ ...finished(`${p}4`, 'Airing Classic'), status: 'current' },
 	finished(`${p}5`, 'Unknown Classic'),
-	finished(`${p}6`, 'Subless Classic')
+	finished(`${p}6`, 'Subless Classic'),
+	{ ...finished(`${p}7`, 'Subless Airing'), status: 'current' }
 ];
 
 /** What is kept of each audio, under `p`. Show 5 has nothing kept;
- *  show 6 only that its subtitles are missing. */
+ *  shows 6 and 7 only that their subtitles are missing. */
 const kept = (p: string): Record<string, Record<string, boolean>> => ({
-	sub: { [`${p}1`]: true, [`${p}2`]: false, [`${p}3`]: false, [`${p}4`]: false, [`${p}6`]: false },
+	sub: {
+		[`${p}1`]: true,
+		[`${p}2`]: false,
+		[`${p}3`]: false,
+		[`${p}4`]: false,
+		[`${p}6`]: false,
+		[`${p}7`]: false
+	},
 	dub: { [`${p}1`]: false, [`${p}2`]: true, [`${p}3`]: false, [`${p}4`]: false }
 });
 
@@ -132,10 +140,12 @@ for (const on of [true, false]) {
 			expect(screen()).toContain('Airing Classic');
 			expect(screen()).toContain('Unknown Classic');
 			expect(screen()).toContain('Subless Classic');
+			expect(screen()).toContain('Subless Airing');
 			expect(screen()).not.toContain('Gone Classic');
-			// The subtitles of a show nothing is known of; the dub of one
-			// whose subtitles are known to be missing; nothing of a show
-			// with a verdict.
+			// The subtitles of a show nothing is known of; the dub of a
+			// finished one whose subtitles are known to be missing; nothing
+			// of a show with a verdict, nor the dub of one on air, which
+			// stays whatever its dub answers.
 			expect(warmed.sort()).toEqual([`${p}5 sub`, `${p}6 dub`]);
 		});
 	});
