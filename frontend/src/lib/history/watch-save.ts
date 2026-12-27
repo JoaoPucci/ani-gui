@@ -44,7 +44,8 @@ import {
 	landed,
 	landedLate,
 	retryingNotice,
-	takeDownRetrying
+	takeDownRetrying,
+	whileHeld
 } from './watch-ledger';
 
 export { trackedWatchKeys } from './watch-ledger';
@@ -126,6 +127,8 @@ export async function saveWatch<T>(
 				retryingNotice(key, seq, words);
 			}
 			await waitWhileWanted(gap * 1000, { after: deps.after, now: deps.now, stillWanted: wanted });
+			// A handoff of the show opening: its write goes first.
+			await whileHeld(key);
 			if (!wanted()) throw new UnsavedWatchError(failure);
 		}
 	} finally {
@@ -145,8 +148,12 @@ export function recordWatch(args: PlayArgs, named: WatchNamed): Promise<void> {
  *  program started, by the `token` the handoff answered, tried again
  *  and told as {@link saveWatch} does. */
 export function recordHandoffWatch(token: string, named: WatchNamed): Promise<void> {
+	// Its first try too: the backend's own moment is from before the
+	// renderer took the watch, and an older watch landing between would
+	// stand over it.
+	const taken = wallClock();
 	return saveWatch(named.key, watchWords(named.show, named.episode), (firstAsked) =>
-		saveUnsavedWatch(token, firstAsked)
+		saveUnsavedWatch(token, firstAsked ?? taken)
 	);
 }
 
