@@ -52,7 +52,8 @@ export class CheckedRows {
 	/** `after` runs a row's bound: by default, `CHECK_BOUND_MS` from
 	 *  {@link start} or {@link pressed}, whichever comes first
 	 *  ($lib/availability/check-bound). `landKept` checks a row from what
-	 *  was kept for it, and says whether it did; not read yet. */
+	 *  was kept for it, and says whether it did: past its bound, a row so
+	 *  checked is not given up. */
 	constructor(
 		after: AfterBound = (fn) => {
 			const timer = setTimeout(fn, CHECK_BOUND_MS);
@@ -61,8 +62,10 @@ export class CheckedRows {
 		landKept?: (row: string) => boolean
 	) {
 		this.#bounds = new RowBounds(after);
-		void landKept;
+		this.#landKept = landKept;
 	}
+
+	readonly #landKept: ((row: string) => boolean) | undefined;
 
 	/** The page has gone: every bound still running is cancelled, and
 	 *  nothing more is given up or bounded. */
@@ -95,9 +98,11 @@ export class CheckedRows {
 		this.#bounds.run(row, () => this.#passed(row), fromPress);
 	}
 
-	// `row`'s bound passed: given up, unless its check landed meanwhile.
+	// `row`'s bound passed: given up, unless its check landed meanwhile,
+	// or it is checked from what was kept now.
 	#passed(row: string): void {
 		if (this.#bounds.ended || this.#rows.has(row)) return;
+		if (this.#landKept?.(row)) return;
 		this.#givenUp.add(row);
 		this.#settle(row);
 	}

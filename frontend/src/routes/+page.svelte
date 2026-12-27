@@ -468,15 +468,33 @@
 				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
 		}
 	});
+	// With the switch on, what the backend kept for a row, held until its
+	// wait is given up: the row is then checked from it rather than drawn
+	// without a number ($lib/history/row-checks `keptLands`). Never
+	// rendered from.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const keptLands = new Map<string, () => boolean>();
+	/** Whether `row` was checked from what was kept for it, held. */
+	function landKept(row: string): boolean {
+		const land = keptLands.get(row);
+		keptLands.delete(row);
+		return land?.() === true;
+	}
+	/** `row`'s wait is given up: checked from what was kept, if anything
+	 *  was, else its card is drawn without a number. */
+	function giveUpRow(row: string) {
+		if (!landKept(row)) checkedRows.giveUp(row);
+	}
 	// The rows whose check has landed: a card asks where it goes, and
 	// names an episode, only from then on, with the count its check
-	// found ($lib/history/checked-rows.svelte).
-	const checkedRows = new CheckedRows();
+	// found ($lib/history/checked-rows.svelte). Past its bound, a row is
+	// checked from what was kept, held.
+	const checkedRows = new CheckedRows(undefined, landKept);
 	// Until when the cards wait on the video site: once a check failed,
 	// or one has been out a few seconds, every card still waiting is
 	// given up, its row's check no longer waited for, and so is every
 	// row queued after, for the launch ($lib/history/site-wait.svelte).
-	const siteWait = new SiteWait({ giveUp: (row) => checkedRows.giveUp(row) });
+	const siteWait = new SiteWait({ giveUp: giveUpRow });
 	onDestroy(() => siteWait.end());
 	// The switch, read once: it does not change in a launch ($lib/flags).
 	const sourcesOn = flagOn('video_sources');
@@ -1149,13 +1167,16 @@
 						siteWait.landed(id);
 						rowChecked(id, m);
 					},
-					// With the switch off, the counts the backend kept are read
-					// beside the probes: a row whose count is kept is checked
-					// from it, its probe taken out of the queue or ended
-					// ($lib/history/kept-counts). With it
-					// on, the check also says what the card draws past its count
-					// ($lib/history/card-gate), so every row is checked.
-					readKept: sourcesOn ? undefined : keptCountsOf(continueProbes.signal),
+					// The counts the backend kept are read beside the probes
+					// ($lib/history/kept-counts). With the switch off, a row
+					// whose count is kept is checked from it, its probe taken
+					// out of the queue or ended. With it on, the check also
+					// says what the card draws past its count
+					// ($lib/history/card-gate), so a row waits for it while the
+					// site answers: what was kept is held, and checks the row
+					// once its wait is given up.
+					readKept: keptCountsOf(continueProbes.signal),
+					holdKept: sourcesOn ? (id, land) => void keptLands.set(id, land) : undefined,
 					// The site gave a row's check no answer: the card names no
 					// number, and a failed request says the site is down
 					// ($lib/history/site-wait.svelte).
@@ -1163,7 +1184,7 @@
 						if (failed) siteWait.failed();
 						if (!fromLoad(id)) return;
 						siteWait.landed(id);
-						checkedRows.giveUp(id);
+						giveUpRow(id);
 					},
 					onRowQueued: (id) => {
 						if (fromLoad(id)) siteWait.queued(id);
@@ -1189,7 +1210,7 @@
 					// A row whose probe threw: its card waits for it no longer.
 					onRowFailed: (id) => {
 						if (fromLoad(id)) siteWait.landed(id);
-						checkedRows.giveUp(id);
+						giveUpRow(id);
 					}
 				}).then(async (state) => {
 					// Second chance for the rows the scraper gate refused.

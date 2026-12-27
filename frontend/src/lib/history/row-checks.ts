@@ -4,7 +4,7 @@
  * switch off what the backend kept for its show, read beside it
  * ($lib/history/kept-counts). Whichever answers first checks the row
  * (`settled`); a kept answer ends the probe (`stop`) and takes it out
- * of the queue. And when the load is done (`createDrain`).
+ * of the queue.
  */
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
@@ -17,22 +17,24 @@ export interface RowJob {
 	match: KitsuAnimeRef;
 	/** The row's place in the strip. */
 	at: number;
-	/** Checked, from its probe or from what was kept. */
+	/** Settled, from its probe (answered or not) or from what was kept. */
 	settled: boolean;
+	/** Said to be checked: its probe answered, or what was kept landed. */
+	checked: boolean;
 	/** Ends a probe made needless by what was kept. */
 	stop: AbortController;
 }
 
 /** A row's check, not yet asked. */
 export function rowJob(entry: HistoryEntry, match: KitsuAnimeRef, at: number): RowJob {
-	return { entry, match, at, settled: false, stop: new AbortController() };
+	return { entry, match, at, settled: false, checked: false, stop: new AbortController() };
 }
 
 /** What a row's check reads of the load. */
 export interface RowCheckLoad {
 	deps: Pick<
 		ContinueWatchingLoaderDeps,
-		'shouldProbe' | 'onRowChecked' | 'onRowUnanswered' | 'onRowQueued'
+		'shouldProbe' | 'onRowChecked' | 'onRowUnanswered' | 'onRowQueued' | 'holdKept'
 	>;
 	signal: AbortSignal;
 	/** The audio the row is asked about in. */
@@ -68,15 +70,18 @@ export function landProbe(
 	if (load.signal.aborted) return;
 	const { deps } = load;
 	if (probe.answered !== 'yes' && deps.onRowUnanswered)
-		deps.onRowUnanswered(job.entry.id, probe.answered === 'failed');
-	else deps.onRowChecked?.(job.entry.id, job.match);
+		return deps.onRowUnanswered(job.entry.id, probe.answered === 'failed');
+	job.checked = true;
+	deps.onRowChecked?.(job.entry.id, job.match);
 }
 
 /** What the backend kept for the row, read beside its probe: a row with
  *  a count or a miss kept is checked from it, its probe taken out of
- *  the queue, or ended if it was sent. With nothing kept, or no read
- *  (`readKept` omitted: the switch is on), the row waits for the site
- *  from now on (`onRowQueued`, at once when there is no read). */
+ *  the queue, or ended if it was sent. With `holdKept` (the switch on),
+ *  the page is handed a way to do that later instead (`keptLands`), and
+ *  the row waits for the site as one with nothing kept does. With
+ *  nothing kept, or no read, the row waits for the site from now on
+ *  (`onRowQueued`, at once when there is no read). */
 export async function checkKept(
 	job: RowJob,
 	readKept: ContinueWatchingLoaderDeps['readKept'],
@@ -88,7 +93,27 @@ export async function checkKept(
 	// show's now: nothing more to say about it.
 	if (load.signal.aborted || !wanted(job, load)) return;
 	if (kept === null) return void load.deps.onRowQueued?.(job.entry.id);
+	const hold = load.deps.holdKept;
+	if (!hold) return landKept(job, kept, load);
+	hold(job.entry.id, () => keptLands(job, kept, load));
+	load.deps.onRowQueued?.(job.entry.id);
+}
+
+/** The row is checked from what was kept, unless it was checked
+ *  already, the page is gone, or the row is another show's now: its
+ *  probe ended, or taken out of the queue. Whether it was. A probe the
+ *  site gave no answer leaves the row to this. */
+function keptLands(job: RowJob, kept: { count: number | null }, load: RowCheckLoad): boolean {
+	const { shouldProbe } = load.deps;
+	if (load.signal.aborted || job.checked || (shouldProbe && !shouldProbe(job.entry.id)))
+		return false;
+	landKept(job, kept, load);
+	return true;
+}
+
+function landKept(job: RowJob, kept: { count: number | null }, load: RowCheckLoad): void {
 	job.settled = true;
+	job.checked = true;
 	job.stop.abort();
 	const queued = load.queue.indexOf(job);
 	if (queued >= 0) {
@@ -97,32 +122,4 @@ export async function checkKept(
 	}
 	if (typeof kept.count === 'number') load.finalize(job, kept.count, false);
 	load.deps.onRowChecked?.(job.entry.id, job.match);
-}
-
-/** When a load is done: every row matched (`matched`), and nothing it
- *  counts (`add` … `done`) still out, its queue (`queued`) empty. */
-export function createDrain(rows: number, queued: () => number) {
-	let matchesLeft = rows;
-	let pending = 0;
-	let resolve!: () => void;
-	const drained = new Promise<void>((r) => (resolve = r));
-	const check = () => {
-		if (matchesLeft === 0 && pending === 0 && queued() === 0) resolve();
-	};
-	return {
-		drained,
-		check,
-		/** Whether every row's match has landed. */
-		allMatched: () => matchesLeft === 0,
-		matched: () => {
-			matchesLeft--;
-		},
-		add: (n = 1) => {
-			pending += n;
-		},
-		done: (n = 1) => {
-			pending -= n;
-			check();
-		}
-	};
 }

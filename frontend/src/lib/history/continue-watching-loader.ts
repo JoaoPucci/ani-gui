@@ -11,15 +11,8 @@ import {
 	settledProbe
 } from './row-probe';
 import { releaseRow } from './continue-watching-release';
-import {
-	checkKept,
-	createDrain,
-	landProbe,
-	rowJob,
-	wanted,
-	type RowCheckLoad,
-	type RowJob
-} from './row-checks';
+import { checkKept, landProbe, rowJob, wanted, type RowCheckLoad, type RowJob } from './row-checks';
+import { createDrain } from './load-drain';
 import { matchInTurns } from './match-turns';
 
 export interface ContinueWatchingState {
@@ -130,8 +123,9 @@ export interface ContinueWatchingLoaderDeps {
 	readKept?: (match: KitsuAnimeRef, mode: 'sub' | 'dub') => Promise<KeptCount>;
 	/** With the switch on, what was kept for a row is handed to the page
 	 *  rather than checking the row at once: `land` checks the row from
-	 *  it, while its check is still wanted, and says whether it did. Not
-	 *  read yet. */
+	 *  it, while its check is still wanted, and says whether it did
+	 *  ($lib/history/row-checks `keptLands`). The row waits for the site
+	 *  meanwhile (`onRowQueued`), as one with nothing kept does. */
 	holdKept?: (entryId: string, land: () => boolean) => void;
 	/** Fired once a row waits for the site: its probe is queued, and,
 	 *  with `readKept`, the read found nothing kept before the probe
