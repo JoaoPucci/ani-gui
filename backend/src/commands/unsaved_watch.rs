@@ -10,14 +10,15 @@
 //! with the same notice, as a watch of its own player's.
 //!
 //! The watches live in this process, by history file, the last 32 of
-//! them (`KEPT`) and as many tokens of those recorded: a backend
-//! that restarted has none, and a token from before, or one past what
-//! is kept, answers that the play is no longer on record. A token names its process, so one from
-//! before a restart never finds another watch. A try is a request that
-//! began with the handoff: a removal of the show or a clear of the
-//! history since stands over it, and it never records over a row
-//! watched after the handoff's failed try
-//! ([`crate::history::guard::watched_after`]).
+//! them (`KEPT`) and as many tokens of those recorded: a backend that
+//! restarted has none, and a token from before, or one past what is
+//! kept, answers that the play is no longer on record. A token names
+//! its process, so one from before a restart never finds another
+//! watch. A removal of the show or a clear of the history since the
+//! handoff stands over a try, and so does a row watched after the
+//! moment the try asks from: the handoff's failed try, or the later
+//! moment the renderer names ([`retry`],
+//! [`crate::history::guard::watched_after`]).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};

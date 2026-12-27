@@ -33,9 +33,10 @@ pub(crate) fn handed_off(unsaved_watch: Option<String>) -> (StatusCode, Json<Han
 /// history refused again. 204 once it is on the history — sent again
 /// too — or once a removal, a clear or a newer watch of its row since
 /// the handoff stands over it; 404 `error.play.not_on_record` for a
-/// token this backend neither keeps nor recorded — it restarted, or
-/// more watches were refused, or recorded, since than it keeps of each
-/// — the history's error, the watch kept, for a write it refused again.
+/// token this backend neither keeps nor recorded — it restarted, or so
+/// many watches were refused or saved since that this one is past what
+/// it keeps — the history's error, the watch kept, for a write it
+/// refused again.
 ///
 /// The body may carry `asked_at`, the moment the renderer's tries ask
 /// from ([`UnsavedAsk`]); with none, or no body, they ask from the
