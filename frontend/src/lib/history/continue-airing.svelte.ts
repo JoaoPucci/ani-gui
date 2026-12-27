@@ -41,7 +41,7 @@ import { datedAired, withAiredFloor, type DatedEpisode } from '$lib/detail/aired
 import { asksAiring } from '$lib/detail/episode-airing';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { EPISODE_WAIT_CAP_MS } from './card-look';
-import { fresh, same, sessionAnswers, sessionFloors } from './airing-answers';
+import { fresh, same, sessionAnswers, sessionFloors, type FloorPages } from './airing-answers';
 import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueAiringDeps {
@@ -60,6 +60,11 @@ export interface ContinueAiringDeps {
 	/** The floors earlier visits' pages proved, by Kitsu id. Omitted,
 	 *  the session's. */
 	floorMemory?: Map<string, number>;
+	/** The pages earlier visits read for each show's floor, and the
+	 *  count they are read against, by Kitsu id. Not read yet. */
+	pageMemory?: Map<string, FloorPages>;
+	/** Whether a card of the show is drawn on the page. Not read yet. */
+	drawn?: (kitsuId: string) => boolean;
 	/** Runs `fn` after `ms` (`setTimeout`). */
 	schedule?: (fn: () => void, ms: number) => void;
 }
@@ -78,8 +83,11 @@ export interface ContinueAiring {
 	 *  not decide before the schedule, and decides against what the card
 	 *  offers when it reads. */
 	settled: (show: Show) => Promise<() => AiringStatus | null>;
-	/** An episode page read for the show: its dated episodes. */
-	notePage: (kitsuId: string, eps: readonly DatedEpisode[]) => void;
+	/** An episode page read for the show: its dated episodes, and its
+	 *  page of Kitsu's list, when known. */
+	notePage: (kitsuId: string, eps: readonly DatedEpisode[], page?: number) => void;
+	/** The count the show's pages are read against. Nothing reads it yet. */
+	noteCount: (kitsuId: string, count: number | null) => void;
 	/** Whether a card of the show waits for its first answer. */
 	held: (show: Show) => boolean;
 }
@@ -182,6 +190,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 			floors.set(kitsuId, floor);
 			floorMemory.set(kitsuId, floor);
 			if ((airing(kitsuId)?.aired ?? null) !== before) changed(kitsuId);
-		}
+		},
+		noteCount: () => {}
 	};
 }

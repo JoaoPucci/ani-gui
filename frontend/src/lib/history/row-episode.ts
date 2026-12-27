@@ -41,7 +41,7 @@ export interface EpisodeReadDeps {
 	) => void;
 	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
 	forgetEpisode?: (entryId: string) => void;
-	notePage?: (kitsuId: string, eps: KitsuEpisode[]) => void;
+	notePage?: (kitsuId: string, eps: KitsuEpisode[], page: number) => void;
 }
 
 export interface EpisodeReads {
@@ -68,7 +68,7 @@ export function noteByNumber(
 	listCap: number | null
 ): void {
 	if (pageByNumber(page, eps, listCap) !== eps) return;
-	deps.notePage?.(kitsuId, eps);
+	deps.notePage?.(kitsuId, eps, page);
 }
 
 export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {

@@ -517,7 +517,7 @@
 		// A card reads its episode once it asks where it goes
 		// ($lib/history/card-gate).
 		checked: (id) => cardAsksNow(id),
-		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
+		notePage: (kitsuId, eps, page) => continueAiring.notePage(kitsuId, eps, page),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
 		},
