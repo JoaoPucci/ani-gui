@@ -72,7 +72,7 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import type { ListEntry } from '../../src/lib/account/types';
-import { availabilityAnswer, sessionAnswer, wire } from '../answers';
+import { availabilityAnswer, errorAnswer, sessionAnswer, wire } from '../answers';
 const KITSU_ID = '42';
 const TITLE = 'Finished Show';
 const TRACKERS: Provider[] = ['mal', 'anilist'];
@@ -114,6 +114,9 @@ let marked: string[];
 /** The trackers whose next write has its connection cut before any
  *  answer, once each. */
 let dropping: Set<string>;
+/** How the next watch the page records is answered: saved, refused by
+ *  the history once, or with no record of the play. */
+let watchAnswer: 'saved' | 'refused once' | 'unknown';
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
@@ -125,6 +128,7 @@ beforeEach(() => {
 	writes = [];
 	marked = [];
 	dropping = new Set();
+	watchAnswer = 'saved';
 	for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
 	setParams({ id: KITSU_ID });
 	// The write-back fans out to every connected tracker. `hydrate()`
@@ -224,6 +228,13 @@ function serve(show: Show) {
 		http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
 			const body = (await request.json()) as { episode?: string };
 			marked.push(String(body.episode));
+			if (watchAnswer === 'unknown') {
+				return errorAnswer(404, { kind: 'play_not_on_record', key: 'error.play.not_on_record' });
+			}
+			if (watchAnswer === 'refused once') {
+				watchAnswer = 'saved';
+				return errorAnswer(500, { kind: 'io', key: 'error.io.generic' });
+			}
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
@@ -418,3 +429,53 @@ describe('play route — a watched episode whose save dropped', () => {
 		await until(() => toastStore.items.length === 0, 'the notices gone');
 	});
 });
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+for (const on of [false, true]) {
+	describe(`play route — a watched episode the history did not take, with the switch ${on ? 'on' : 'off'}`, () => {
+		let bridge: FlagsBridge['aniGui'];
+		beforeEach(() => {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: on } };
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			vi.spyOn(console, 'info').mockImplementation(() => {});
+		});
+		afterEach(() => {
+			(window as unknown as FlagsBridge).aniGui = bridge;
+			for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+			vi.restoreAllMocks();
+		});
+
+		it('names the show and the episode in the notice, and the notice goes once a try gets through', async () => {
+			watchAnswer = 'refused once';
+			await watch({ kitsuCount: 12, status: 'finished', providerCount: 12 }, 4, 5);
+			const notices = () => toastStore.items.map((t) => t.message);
+			await until(
+				() => notices().includes(m.play_watch_retrying({ episode: 5, title: TITLE })),
+				'the retrying notice'
+			);
+			// Tried again by itself, after the first gap.
+			await until(
+				() => marked.filter((e) => e === '5').length === 2,
+				'the watch sent again',
+				10_000
+			);
+			await until(() => toastStore.items.length === 0, 'the notice gone');
+		});
+
+		it('says at once that the episode was not saved when the backend has no record of the play', async () => {
+			watchAnswer = 'unknown';
+			await watch({ kitsuCount: 12, status: 'finished', providerCount: 12 }, 4, 5);
+			await until(
+				() =>
+					toastStore.items.some(
+						(t) => t.message === m.play_watch_failed({ episode: 5, title: TITLE })
+					),
+				'the not-saved notice'
+			);
+			expect(marked.filter((e) => e === '5')).toHaveLength(1);
+		});
+	});
+}

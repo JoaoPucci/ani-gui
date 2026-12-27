@@ -145,7 +145,12 @@ describe('makeStartResume (click orchestration)', () => {
 		const h = makeHarness();
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
+		// Named for the notice of a watch the history did not take.
+		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }), {
+			key: 'k1',
+			show: TITLE_K1,
+			episode: 6
+		});
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 
@@ -294,7 +299,10 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			expect.objectContaining({ guess: true, row: 'h1' }),
 			expect.any(Function)
 		);
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ guess: true }));
+		expect(h.deps.markWatched).toHaveBeenCalledWith(
+			expect.objectContaining({ guess: true }),
+			expect.anything()
+		);
 		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
 		expect(h.deps.navigateToSession).toHaveBeenCalledWith(
 			'k1',
@@ -318,7 +326,10 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			expect.objectContaining({ guess: false, cardRow: 'h1' }),
 			expect.any(Function)
 		);
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ cardRow: 'h1' }));
+		expect(h.deps.markWatched).toHaveBeenCalledWith(
+			expect.objectContaining({ cardRow: 'h1' }),
+			expect.anything()
+		);
 	});
 
 	it('records no id and writes no tracker for a play the backend kept off its line', async () => {
@@ -328,7 +339,10 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		});
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ guess: true }));
+		expect(h.deps.markWatched).toHaveBeenCalledWith(
+			expect.objectContaining({ guess: true }),
+			expect.anything()
+		);
 		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
 	});
 
@@ -343,7 +357,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
 
 		expect(h.deps.markWatched).toHaveBeenCalledWith(
-			expect.objectContaining({ guess: false, episode: 6 })
+			expect.objectContaining({ guess: false, episode: 6 }),
+			expect.anything()
 		);
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
@@ -358,7 +373,10 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, true);
 
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ guess: false }));
+		expect(h.deps.markWatched).toHaveBeenCalledWith(
+			expect.objectContaining({ guess: false }),
+			expect.anything()
+		);
 		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
 	});
 
@@ -1036,7 +1054,10 @@ describe('makeStartResume (what the watch records)', () => {
 			followPlayed: vi.fn<NonNullable<StartResumeDeps['followPlayed']>>().mockReturnValue(12.5)
 		});
 		await makeStartResume(h.deps)(makeEntry('h1', '24', 'Show'), makeMatch('k1', 36), 36, false);
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 12.5 }));
+		expect(h.deps.markWatched).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 12.5 }),
+			expect.anything()
+		);
 	});
 });
 
@@ -1542,7 +1563,10 @@ describe('makeStartResume — the watch is recorded once the player opened', () 
 		expect(h.deps.syncTrackers).not.toHaveBeenCalled();
 		land();
 		await started;
-		expect(h.deps.markWatched).toHaveBeenCalledWith(expect.objectContaining({ episode: 6 }));
+		expect(h.deps.markWatched).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 6 }),
+			expect.anything()
+		);
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 6, 12, true, TITLE_K1);
 	});
 

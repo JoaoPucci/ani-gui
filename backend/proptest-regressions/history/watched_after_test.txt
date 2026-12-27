@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc da914b31c404bcf0b7d4d17eb73dfa2af2bb25046bb9cade21cc9aaf800de13e # shrinks to entries = [HistoryEntry { ep_no: "6", id: "a", title: "The Show", watched_at: Some(2509630378852), kitsu_id: None, own_number: true }], at = 1577836800000, now = 1577836800000

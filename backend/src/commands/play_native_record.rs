@@ -9,7 +9,7 @@
 
 use crate::app::AppState;
 use crate::commands::play_native_resolve::NativeResolved;
-use crate::history::guard::{Asked, Epoch};
+use crate::history::guard::Asked;
 
 #[path = "play_native_record_id.rs"]
 mod record_id;
@@ -19,6 +19,10 @@ use record_id::{add_accepted_id, judged_by_cache, recorded_id, settle_refused_id
 #[path = "play_native_record_matched.rs"]
 mod matched;
 pub(crate) use matched::matched_episode;
+
+#[path = "play_native_record_watch.rs"]
+mod watch;
+pub(crate) use watch::{record_watch_requested_at, try_record_watch_requested_at};
 
 /// Put a stamp an earlier version wrote with a row's former tag right,
 /// and stamp the show's numbering offset, for a show the sidecar has no
@@ -127,142 +131,6 @@ impl Watch {
             title: native.title.clone(),
             ep_no: matched_episode(native, episode),
         }
-    }
-}
-
-/// Record a watch: the history row, the watched-at stamp and, when
-/// the caller knows the Kitsu id, the id on the row and the show's
-/// reverse mapping. A handoff records once its player has started —
-/// the spawn is the watch, and a player that failed to start leaves
-/// nothing behind; the embedded player records on mark-watched, which
-/// the renderer sends once its player opened on the play. The mapping is what lets the row be
-/// found by the Kitsu id, and what puts its stamp in the running when
-/// two providers have each left a row. A watch without a show id (a
-/// cached row from before the field) records nothing.
-///
-/// The row leads and the rest follow: a history write that fails —
-/// the state directory unwritable or full while the cache is not —
-/// ends the recording with a log line, since a stamp advanced for a
-/// watch that never reached the file would make that row the show's
-/// latest and hand the resume its stale episode over another
-/// provider's real one. The row and then the stamp go down before
-/// anything waits on Kitsu.
-///
-/// The row carries the given Kitsu id only once the cour guard accepts
-/// it: in the same write when the cached detail already answers the
-/// guard, otherwise after the guard's one Kitsu read, whose verdict
-/// settles both the mapping and the row's id ([`settle_refused_id`],
-/// [`add_accepted_id`]).
-///
-/// The frontend does not wait for a recording, so the show can be
-/// removed from history while the guard is still reading Kitsu. What
-/// the recording writes after that read — the mapping, the id on the
-/// row — it writes only if the show was not removed since the row went
-/// down ([`crate::history::guard`]): a removal wins over a watch begun
-/// before it.
-///
-/// `requested` is the moment the watch's request began. A handoff
-/// resolves its stream before its player starts, and the show can be
-/// removed from history while it resolves, under the key the resolve
-/// lands on or another: the player still opens, and the watch is not
-/// recorded — the removal stands, as it does over everything else a
-/// play begun before it would write. So does a later watch of the
-/// show recorded while this one's request stalled: its row and stamp
-/// stay, and this watch writes nothing. That is not a failure — the
-/// show's latest watch is on the row — so it returns quietly, like
-/// every other outcome of a recording.
-///
-/// `card` is the Continue card whose play this is
-/// ([`crate::commands::play::PlayArgs::card`]), or none: the note of
-/// which card the row came from ([`crate::commands::guessed_from`]) is
-/// settled with the watch.
-pub(crate) async fn record_watch_requested_at(
-    state: &AppState,
-    watch: &Watch,
-    kitsu_id: Option<&str>,
-    requested: Epoch,
-    card: Option<&str>,
-) {
-    if watch.show_id.is_empty() {
-        return;
-    }
-    // A row keyed by its Kitsu entry is that entry's: nothing to guard
-    // or map ([`super::play_sources_record`]).
-    if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
-        super::play_sources_record::record_watch(state, watch, requested, card);
-        return;
-    }
-    // Only a Kitsu id is one: anything else the page sent is no id, and
-    // reaches neither the row nor the mapping and its played mark.
-    let given = kitsu_id.and_then(crate::history::kitsu_id_in);
-    let judged = judged_by_cache(state, &watch.title, given);
-    // The watch's moment travels with the row, in the same write, so
-    // the recency the resume and the strip rank by is not left to a
-    // store the row was not written to; the cache's copy follows.
-    let now = crate::history::now_ms();
-    let entry = crate::history::HistoryEntry {
-        ep_no: watch.ep_no.clone(),
-        id: watch.show_id.clone(),
-        title: watch.title.clone(),
-        watched_at: Some(now),
-        kitsu_id: judged.clone(),
-        own_number: true,
-    };
-    // The row, its stamp and the moment the recording begins are one
-    // step with the history held: a removal runs wholly before it —
-    // and the watch is new, unless its request began before that
-    // removal, when nothing is recorded — or wholly after it, and
-    // takes the row and the stamp together. A watch recorded since the
-    // request began is newer than this one, and keeps the row too.
-    let asked = Asked {
-        begun: requested,
-        page: given,
-    };
-    let recorded = crate::history::guard::hold(&state.history_path, |held| {
-        if held.overtaken_since(asked, &watch.show_id) {
-            return Ok(None);
-        }
-        // The id the row held is read in the same hold as the write:
-        // a read that fails fails the write, and is never taken for a
-        // row without one.
-        let previous = recorded_id(held, &watch.show_id)?;
-        held.upsert(entry)?;
-        // The row records the page only once the guard accepts it; a
-        // removal before then still has to know it.
-        held.played_from(&watch.show_id, given);
-        stamp_watched_at(state, &watch.show_id, now);
-        // The card note goes with the row it is about: a watch the
-        // guard turned away settles none.
-        crate::commands::guessed_from::record(state, card, &watch.show_id);
-        Ok::<_, crate::error::AniError>(Some((held.epoch(), previous)))
-    });
-    let (begun, previous) = match recorded {
-        Ok(Some(recorded)) => recorded,
-        Ok(None) => return,
-        Err(e) => {
-            tracing::warn!(
-                show_id = %watch.show_id,
-                error = ?e,
-                "history write failed after handoff; the watch is not stamped",
-            );
-            return;
-        }
-    };
-    let Some(kid) = given else {
-        return;
-    };
-    let accepted = crate::commands::kitsu::try_put_allmanga_kitsu_mapping(
-        state,
-        &watch.show_id,
-        &watch.title,
-        kid,
-        begun,
-    )
-    .await;
-    if !accepted {
-        settle_refused_id(state, watch, kid, previous, begun).await;
-    } else if judged.is_none() {
-        add_accepted_id(state, watch, kid, begun);
     }
 }
 

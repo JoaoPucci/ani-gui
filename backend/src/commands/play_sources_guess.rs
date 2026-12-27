@@ -109,8 +109,9 @@ impl<'a> Guess<'a> {
     }
 
     /// The watch of the episode `ep_no`: the card's row, under its own
-    /// title. A row that is not in the history leaves the key empty,
-    /// and nothing records it.
+    /// title. A row that is not in the history — removed, or a history
+    /// that could not be read — leaves the key empty, and mark-watched
+    /// looks for the card's row again as it records.
     pub(crate) fn watch(&self, state: &AppState, ep_no: String) -> Watch {
         let row = crate::history::read_all(&state.history_path)
             .ok()

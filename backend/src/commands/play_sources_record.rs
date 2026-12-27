@@ -7,11 +7,12 @@
 //! provider's row needs ([`super::play_native_record`]) do not apply.
 //! Every other rule of a recording does — a show removed from
 //! history since the play began gets no row from it, a watch recorded
-//! since keeps its row, and the note of which Continue card the play
+//! since keeps its row from the play's resolve, a watch asked for later
+//! keeps it from an older watch, and the note of which Continue card the play
 //! came from is settled with the row.
 
 use crate::app::AppState;
-use crate::history::guard::{Asked, Epoch};
+use crate::history::guard::{Asked, WatchAsked};
 use crate::history::HistoryEntry;
 
 use super::play_native_record::Watch;
@@ -44,34 +45,45 @@ pub(crate) fn write_resolved(
     }
 }
 
-/// Record a watch of a neutral row: the row with the moment, then the
-/// watched-at stamp beside it, unless the show was removed or watched
-/// since `requested`. A failed write is logged and swallowed.
-pub(crate) fn record_watch(state: &AppState, watch: &Watch, requested: Epoch, card: Option<&str>) {
+/// Record a watch of a neutral row: the row with the moment the watch
+/// was `asked` for, then the watched-at stamp beside it, unless the
+/// show was removed since the watch was asked for, or its row carries a
+/// watch asked for after it
+/// ([`crate::history::guard::Held::stood_over`]) — which is no
+/// failure. A failed write is logged and answered.
+///
+/// # Errors
+/// The history's read or write failing.
+pub(crate) fn record_watch(
+    state: &AppState,
+    watch: &Watch,
+    asked: WatchAsked,
+    card: Option<&str>,
+) -> crate::error::Result<()> {
     let Some(kitsu) = crate::history::neutral::kitsu_of(&watch.show_id) else {
-        return;
+        return Ok(());
     };
-    let now = crate::history::now_ms();
-    let entry = row(watch, kitsu, Some(now));
-    let asked = Asked {
-        begun: requested,
+    let entry = row(watch, kitsu, Some(asked.at_ms));
+    let since = Asked {
+        begun: asked.begun,
         page: Some(kitsu),
     };
     let recorded = crate::history::guard::hold(&state.history_path, |held| {
-        if held.overtaken_since(asked, &watch.show_id) {
+        if held.stood_over(since, asked.at_ms, &watch.show_id)? {
             return Ok(());
         }
         held.upsert(entry)?;
         held.played_from(&watch.show_id, Some(kitsu));
-        if let Err(e) = crate::commands::kitsu::watched_at_put(state, &watch.show_id, now) {
+        if let Err(e) = crate::commands::kitsu::watched_at_put(state, &watch.show_id, asked.at_ms) {
             tracing::warn!(show_id = %watch.show_id, error = ?e, "watched-at stamp write failed");
         }
         crate::commands::guessed_from::record(state, card, &watch.show_id);
         Ok::<_, crate::error::AniError>(())
     });
-    if let Err(e) = recorded {
+    if let Err(e) = &recorded {
         tracing::warn!(show_id = %watch.show_id, error = ?e, "history write failed; the watch is not stamped");
     }
+    recorded
 }
 
 fn row(watch: &Watch, kitsu: &str, watched_at: Option<i64>) -> HistoryEntry {

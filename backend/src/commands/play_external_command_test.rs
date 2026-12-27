@@ -1248,3 +1248,106 @@ async fn a_cached_dub_handoff_starts_the_player_on_the_dub() {
     assert!(argv.contains("/cached/master.m3u8"), "{argv}");
     assert!(argv.lines().any(|l| l == "--alang=en"), "{argv}");
 }
+
+/// Every write of the history refused: a folder at the name its new
+/// copy is written under.
+fn refuse_writes(state: &crate::app::AppState) -> std::path::PathBuf {
+    let refused = state.history_path.with_file_name("history.new");
+    std::fs::create_dir_all(refused.join("inside")).expect("the folder");
+    refused
+}
+
+#[tokio::test]
+async fn a_watch_the_history_refused_after_the_spawn_is_kept_to_try_again() {
+    let mock = MockServer::start().await;
+    let provider = Arc::new(stub_provider(&mock, "the show"));
+    let dir = tempfile::tempdir().expect("tmp");
+    let (player, argv_file) = stage_recorder(dir.path());
+    let state = state_for(dir.path(), &provider);
+    std::fs::write(
+        &state.config_path,
+        format!(
+            "external_player = {}\n",
+            crate::stub_file::toml_quote(&player)
+        ),
+    )
+    .expect("write config");
+    let refused = refuse_writes(&state);
+
+    let token = play_external(&state, &play_args())
+        .await
+        .expect("plays")
+        .expect("the watch handed back");
+    wait_for(&argv_file).await;
+    assert!(crate::commands::unsaved_watch::retry(&state, &token)
+        .await
+        .is_err());
+    std::fs::remove_dir_all(&refused).expect("writes allowed");
+    crate::commands::unsaved_watch::retry(&state, &token)
+        .await
+        .expect("recorded");
+    let hsts = std::fs::read_to_string(&state.history_path).expect("history written");
+    assert!(hsts.contains("the-show-77"), "{hsts}");
+}
+
+#[tokio::test]
+async fn a_cached_watch_the_history_refused_after_the_spawn_is_kept_to_try_again() {
+    let mock = MockServer::start().await;
+    Mock::given(method("HEAD"))
+        .and(path("/cached/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&mock)
+        .await;
+    let dir = tempfile::tempdir().expect("tmp");
+    let (player, argv_file) = stage_recorder(dir.path());
+    let state = state_for(dir.path(), &Arc::new(TableProvider::unreachable()));
+    std::fs::write(
+        &state.config_path,
+        format!(
+            "external_player = {}\ncache_resolutions = true\n",
+            crate::stub_file::toml_quote(&player)
+        ),
+    )
+    .expect("write config");
+    let args = play_args();
+    crate::commands::play_resolution_cache::put(
+        &state.cache_pool,
+        &crate::commands::play_resolution_cache::cache_key(
+            &args.title,
+            &args.mode,
+            &args.episode,
+            args.year,
+            args.episode_count,
+            args.subtype.as_deref(),
+        ),
+        &crate::commands::play_resolution_cache::CachedResolution {
+            upstream_url: format!("{}/cached/master.m3u8", mock.uri()),
+            referer: String::new(),
+            media_kind: crate::proxy::MediaKind::Hls,
+            show_id: walked_key("cached-show-9"),
+            show_title: "Cached Show".into(),
+            resolved_slot: Some(2),
+            subtitles: Vec::new(),
+            kitsu_id: None,
+            versions: Vec::new(),
+            version: None,
+            played: None,
+            former_episode: None,
+            episode_unverified: false,
+            origin: None,
+        },
+    );
+    let refused = refuse_writes(&state);
+
+    let token = play_external(&state, &args)
+        .await
+        .expect("plays from the cache")
+        .expect("the watch handed back");
+    wait_for(&argv_file).await;
+    std::fs::remove_dir_all(&refused).expect("writes allowed");
+    crate::commands::unsaved_watch::retry(&state, &token)
+        .await
+        .expect("recorded");
+    let hsts = std::fs::read_to_string(&state.history_path).expect("history written");
+    assert!(hsts.contains("cached-show-9"), "{hsts}");
+}

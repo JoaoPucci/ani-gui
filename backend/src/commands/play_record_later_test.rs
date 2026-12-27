@@ -127,10 +127,8 @@ async fn a_renumbered_play_recorded_later_is_written_by_a_mark_naming_the_tag_it
     assert_eq!(resp.episode.as_deref(), Some("1.5"));
     assert_eq!(row(&state), None);
 
-    assert_eq!(
-        mark(&state, "2.5").await,
-        axum::http::StatusCode::NO_CONTENT
-    );
+    // Nothing was recorded, and the renderer is told so.
+    assert_eq!(mark(&state, "2.5").await, axum::http::StatusCode::NOT_FOUND);
     assert_eq!(row(&state), None, "nothing is kept under the request");
 
     assert_eq!(

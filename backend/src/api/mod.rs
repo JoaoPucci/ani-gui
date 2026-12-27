@@ -33,6 +33,7 @@ mod flag_overrides;
 mod flags;
 mod franchise;
 pub mod gate;
+mod handoff;
 pub(crate) mod hero;
 mod link_rules;
 mod onboarding;
@@ -211,6 +212,10 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/play/syncplay", post(play_routes::syncplay))
         .route("/api/play/cache/evict", post(post_play_cache_evict))
         .route("/api/play/mark-watched", post(post_play_mark_watched))
+        .route(
+            "/api/play/unsaved-watch/:token",
+            post(handoff::post_unsaved_watch),
+        )
         .route("/api/play/finished", post(play_finished::finished))
         .route(
             "/api/allmanga-kitsu-map/:show_id",
@@ -883,13 +888,14 @@ async fn get_download_default_dir() -> Json<Option<String>> {
 /// Same resolution chain as `post_play`, but hands the upstream URL
 /// straight to the user's external media player (default `mpv`)
 /// instead of registering a session. Returns 202 Accepted because
-/// the player launches in a detached process.
+/// the player launches in a detached process, with the token of its
+/// watch when the history refused it ([`handoff`]).
 async fn post_play_external(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
-) -> Result<StatusCode, AniError> {
-    crate::commands::play_external_command::play_external(&state, &args).await?;
-    Ok(StatusCode::ACCEPTED)
+) -> Result<(StatusCode, Json<handoff::HandedOff>), AniError> {
+    let unsaved = crate::commands::play_external_command::play_external(&state, &args).await?;
+    Ok(handoff::handed_off(unsaved))
 }
 
 /// Record the watch of a play the renderer's player opened on. The
@@ -902,85 +908,185 @@ async fn post_play_external(
 /// on the cached `show_id`, and (when `args.kitsu_id` is supplied)
 /// records the (provider show_id → kitsu_id) reverse mapping so the
 /// home-page strip can resolve the right Kitsu match without a
-/// fuzzy text search. No-op when the cache row is missing or has
-/// no captured metadata (legacy / pre-resolve states).
+/// fuzzy text search. Records nothing when the cache row is missing
+/// or has no captured metadata (legacy / pre-resolve states).
+///
+/// 204 once the watch is on the history, or once a watch of the show
+/// asked for after it, or a removal of the show that came after the
+/// resolution row was read,
+/// stands over it; 204 too for a guessed card's play whose card the
+/// viewer removed ([`Marked`]).
+/// A play with no resolution row to record from is 404
+/// `error.play.not_on_record`: asking again cannot help. A removal of
+/// the show since the play began takes its row, so it reads that way
+/// too, and the renderer lets go of a show's watches when the viewer
+/// removes it. A watch the history could not take, or whose resolution
+/// the cache could not read, answers that error, the history left as it
+/// was: the renderer tries again and tells the viewer, rather than a
+/// lost watch passing in silence.
 async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
-    Json(args): Json<play_inner::PlayArgs>,
-) -> StatusCode {
-    let _recorded = record_marked(&state, &args, None).await;
-    StatusCode::NO_CONTENT
+    Json(ask): Json<MarkAsk>,
+) -> Result<StatusCode, AniError> {
+    let MarkAsk { args, asked_at } = ask;
+    if record_marked(&state, &args, None, asked_at).await? != Marked::NotOnRecord {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    // No title: what the viewer watches stays out of the log.
+    tracing::warn!(
+        episode = %args.episode,
+        mode = %args.mode,
+        "mark-watched: no record of the play to take the watch from; nothing recorded",
+    );
+    Err(AniError::PlayNotOnRecord)
 }
 
 /// Mark-watched's recording of the play `args`, read back from its
 /// resolution row: the watch at the episode the click played, or at
 /// `last` once a file that holds several episodes has been watched to
 /// its end, the last of them ([`play_finished`]).
-/// Whether the play `args` names had a resolution row to record from:
-/// `false` recorded nothing.
+/// What the play `args` names had to record from.
+///
+/// # Errors
+/// The resolution row could not be read, or the history could not take
+/// the watch ([`crate::commands::play_native_record::try_record_watch_requested_at`]).
 async fn record_marked(
     state: &Arc<AppState>,
     args: &play_inner::PlayArgs,
     last: Option<&str>,
-) -> bool {
-    // The moment this watch is asked to be recorded, taken before the
+    asked_at: Option<i64>,
+) -> Result<Marked, AniError> {
+    // When the watch was asked for, its request begun before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let asked = asked_at.map_or_else(
+        || crate::history::guard::WatchAsked::now(&state.history_path),
+        |at| crate::history::guard::WatchAsked::asked(&state.history_path, at),
+    );
     let key = crate::commands::play_sources::marked_key(state, args).await;
-    if let Ok(Some(cached)) = crate::commands::play_resolution_cache::get(&state.cache_pool, &key) {
-        if !cached.show_id.is_empty() {
-            // The row, the watched-at stamp and, when the frontend
-            // supplied the Kitsu id, the reverse mapping — the same
-            // recording a handoff makes once its player has started,
-            // through the same helper, so the two paths cannot drift.
-            // The row leads and the rest follow: a history write that
-            // fails ends the recording, since a stamp advanced for a
-            // watch that never reached the file would make this
-            // provider's stale row the show's latest.
-            //
-            // The mapping and the row's Kitsu id carry the cross-cour
-            // integrity guard: the play picker can land on a sibling
-            // cour's provider show_id when episode count and year tie,
-            // while the frontend supplies the Kitsu id from the URL it
-            // came from; the guard compares the cour suffixes and, when
-            // they disagree, skips the mapping write; the row carries
-            // the id only once the guard accepts it. It reads Kitsu
-            // detail through its cache, once, after the row and the
-            // stamp are written, so a slow Kitsu never delays the watch
-            // or home ordering.
-            //
-            // The watch is the cached row's, built the way the handoffs
-            // build theirs: the episode the click played, as the app
-            // numbers it.
-            let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
-            if let Some(last) = last {
-                watch.ep_no = last.to_string();
-            }
-            // A guessed card's watch carries the guessed id only onto
-            // that card's own listing: a resolve since the session's may
-            // have landed elsewhere.
-            // A card's session, guessed or not, never replaces a show the
-            // row records: a link made since the session began stands.
-            crate::commands::play_native_record::record_watch_requested_at(
-                state,
-                &watch,
-                crate::commands::guess_guard::guarded(
-                    state,
-                    args,
-                    &cached.show_id,
-                    args.recordable_kitsu_id(&cached.show_id),
-                ),
-                begun,
-                // Which card the row's play came from, when a card's play
-                // landed on another listing; none otherwise.
-                args.card(),
-            )
-            .await;
-            return true;
-        }
+    let cached = crate::commands::play_resolution_cache::get(&state.cache_pool, &key)
+        .inspect_err(|e| tracing::warn!(error = ?e, "mark-watched: the play's resolution could not be read; the watch is not recorded"))?;
+    let Some(cached) = cached else {
+        return Ok(Marked::NotOnRecord);
+    };
+    let cached = match showing(state, args, cached)? {
+        Ok(cached) => cached,
+        Err(marked) => return Ok(marked),
+    };
+    // The row, the watched-at stamp and, when the frontend
+    // supplied the Kitsu id, the reverse mapping — the same
+    // recording a handoff makes once its player has started,
+    // through the same helper, so the two paths cannot drift.
+    // The row leads and the rest follow: a history write that
+    // fails ends the recording, since a stamp advanced for a
+    // watch that never reached the file would make this
+    // provider's stale row the show's latest.
+    //
+    // The mapping and the row's Kitsu id carry the cross-cour
+    // integrity guard: the play picker can land on a sibling
+    // cour's provider show_id when episode count and year tie,
+    // while the frontend supplies the Kitsu id from the URL it
+    // came from; the guard compares the cour suffixes and, when
+    // they disagree, skips the mapping write; the row carries
+    // the id only once the guard accepts it. It reads Kitsu
+    // detail through its cache, once, after the row and the
+    // stamp are written, so a slow Kitsu never delays the watch
+    // or home ordering.
+    //
+    // The watch is the cached row's, built the way the handoffs
+    // build theirs: the episode the click played, as the app
+    // numbers it.
+    let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+    if let Some(last) = last {
+        watch.ep_no = last.to_string();
     }
-    false
+    // A guessed card's watch carries the guessed id only onto
+    // that card's own listing: a resolve since the session's may
+    // have landed elsewhere.
+    // A card's session, guessed or not, never replaces a show the
+    // row records: a link made since the session began stands.
+    crate::commands::play_native_record::try_record_watch_requested_at(
+        state,
+        &watch,
+        crate::commands::guess_guard::guarded(
+            state,
+            args,
+            &cached.show_id,
+            args.recordable_kitsu_id(&cached.show_id),
+        ),
+        asked,
+        // Which card the row's play came from, when a card's play
+        // landed on another listing; none otherwise.
+        args.card(),
+    )
+    .await?;
+    Ok(Marked::Recorded)
+}
+
+/// What the renderer marks watched with: the play, and the moment the
+/// viewer asked for the watch, sent on every try.
+#[derive(Debug, serde::Deserialize)]
+struct MarkAsk {
+    #[serde(flatten)]
+    args: play_inner::PlayArgs,
+    /// The moment the viewer asked for the watch, in the history's
+    /// milliseconds since the epoch: the renderer sends the same one on
+    /// every try of it. The row records it, and it orders the show's
+    /// watches ([`crate::history::guard::Held::stood_over`]). With none,
+    /// the watch is asked for as the request arrives; a moment later
+    /// than that, or before the history reads moments, is taken for it.
+    #[serde(default)]
+    asked_at: Option<i64>,
+}
+
+/// The play's resolution row with the show the watch goes onto: its
+/// own, or, for a row naming no show, the row of the card that asked
+/// the play as the history holds it now — a guessed card's play whose
+/// card row was not in the history as it resolved
+/// ([`crate::commands::play_sources_guess::Guess::watch`]), or a row
+/// from before the show was captured — as a handoff's watch naming no
+/// show goes onto it. A card row missing was removed: nothing to
+/// record. With no card, nothing says which show was played.
+///
+/// # Errors
+/// The history cannot be read, for a guessed card's play to find its
+/// row in.
+fn showing(
+    state: &AppState,
+    args: &play_inner::PlayArgs,
+    mut cached: crate::commands::play_resolution_cache::CachedResolution,
+) -> Result<Result<crate::commands::play_resolution_cache::CachedResolution, Marked>, AniError> {
+    if !cached.show_id.is_empty() {
+        return Ok(Ok(cached));
+    }
+    let Some(card) = args.card() else {
+        return Ok(Err(Marked::NotOnRecord));
+    };
+    let rows = crate::history::read_all(&state.history_path).inspect_err(|e| {
+        tracing::warn!(error = ?e, "mark-watched: the card's row could not be read; the watch is not recorded");
+    })?;
+    let Some(row) = rows.into_iter().find(|r| r.id == card) else {
+        return Ok(Err(Marked::NothingToRecord));
+    };
+    cached.show_id = row.id;
+    cached.show_title = row.title;
+    Ok(Ok(cached))
+}
+
+/// What a mark-watched's recording came to, short of an error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Marked {
+    /// The watch is on the history, or a removal of the show or a newer
+    /// watch since the play began stands over it.
+    Recorded,
+    /// A play whose row names no show, asked from a card whose row is
+    /// not in the history: the viewer removed the card, and nothing
+    /// records the watch.
+    NothingToRecord,
+    /// No row under the play's key, or one that names no show for a
+    /// play no card asked: the backend has no record of the play, and
+    /// the watch is lost.
+    NotOnRecord,
 }
 
 async fn get_allmanga_kitsu_map(
@@ -1100,6 +1206,14 @@ mod history_guessed_from_tests;
 #[cfg(test)]
 #[path = "history_unreachable_test.rs"]
 mod history_unreachable_tests;
+
+#[cfg(test)]
+#[path = "mark_watched_outcome_test.rs"]
+mod mark_watched_outcome_tests;
+
+#[cfg(test)]
+#[path = "handoff_test.rs"]
+mod handoff_tests;
 
 #[cfg(test)]
 #[path = "switch_episode_test.rs"]
@@ -1892,15 +2006,17 @@ mod tests {
     /// resolution's metadata.
     ///
     /// Three branches matter:
-    ///   1. Cache miss — 204, history untouched.
-    ///   2. Cache hit but pre-v2 row (empty show_id) — 204, history
-    ///      untouched. The bump to v2 should make this unreachable in
-    ///      practice; the branch exists so legacy rows degrade
-    ///      gracefully if they ever survive a schema bump.
+    ///   1. Cache miss — 404 `error.play.not_on_record`, history
+    ///      untouched: nothing was recorded, and the renderer is told.
+    ///   2. Cache hit but a row naming no show (empty show_id): the
+    ///      card that asked the play takes the watch on its row, 204; a
+    ///      card whose row is gone records nothing, 204; with no card —
+    ///      a pre-v2 row that survived a schema bump — 404
+    ///      `error.play.not_on_record`, history untouched.
     ///   3. Cache hit with full v2 metadata — 204, history file
     ///      contains the upserted row.
     #[tokio::test]
-    async fn mark_watched_with_cache_miss_returns_204_and_writes_no_history() {
+    async fn mark_watched_with_cache_miss_returns_404_and_writes_no_history() {
         let td = TempDir::new().expect("tempdir");
         let state = test_app_state(&td);
         let history_path = state.history_path.clone();
@@ -1920,7 +2036,9 @@ mod tests {
             .await
             .expect("oneshot");
 
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body = body_string(response).await;
+        assert!(body.contains("error.play.not_on_record"), "{body}");
         assert!(
             !history_path.exists(),
             "history file should not be created on cache miss"
@@ -1928,7 +2046,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mark_watched_with_legacy_row_skips_write() {
+    async fn mark_watched_with_legacy_row_writes_nothing_and_is_not_on_record() {
         use crate::commands::play_resolution_cache::{cache_key, put, CachedResolution};
         use crate::proxy::MediaKind;
 
@@ -1974,11 +2092,69 @@ mod tests {
             .await
             .expect("oneshot");
 
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        // A row naming no show, for a play no guessed card asked, names
+        // nothing to record the watch on: the backend has no record of
+        // which show was played, and says so.
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body = body_string(response).await;
+        assert!(body.contains("error.play.not_on_record"), "{body}");
         assert!(
             !history_path.exists(),
             "legacy row (empty show_id) must not write history"
         );
+    }
+
+    #[tokio::test]
+    async fn mark_watched_with_legacy_row_asked_from_a_card_records_on_the_cards_row() {
+        use crate::commands::play_resolution_cache::{cache_key, put, CachedResolution};
+        use crate::proxy::MediaKind;
+
+        // A row naming no show, for a play a Continue card asked: the
+        // card's row takes the watch, as a handoff's watch naming no
+        // show goes onto it.
+        let td = TempDir::new().expect("tempdir");
+        let state = test_app_state(&td);
+        let history_path = state.history_path.clone();
+        std::fs::write(&history_path, "2\tprov:legacy-show-9\tLegacy Show\n").expect("the row");
+        put(
+            &state.cache_pool,
+            &cache_key("Legacy Show", "sub", "3", None, None, None),
+            &CachedResolution {
+                upstream_url: "https://example/x.m3u8".into(),
+                referer: String::new(),
+                media_kind: MediaKind::Hls,
+                show_id: String::new(),
+                show_title: String::new(),
+                resolved_slot: None,
+                subtitles: Vec::new(),
+                kitsu_id: None,
+                versions: Vec::new(),
+                version: None,
+                played: None,
+                former_episode: None,
+                episode_unverified: false,
+                origin: None,
+            },
+        );
+        let response = test_router(Arc::new(state))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/play/mark-watched")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"title":"Legacy Show","episode":"3","mode":"sub","card_row":"prov:legacy-show-9"}"#,
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let rows = crate::history::read_all(&history_path).expect("history");
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].id, "prov:legacy-show-9");
+        assert_eq!(rows[0].ep_no, "3");
+        assert!(rows[0].watched_at.is_some());
     }
 
     #[tokio::test]
@@ -2777,7 +2953,8 @@ mod tests {
             .await
             .expect("oneshot");
 
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        // The watch is not on disk, and the renderer is told so.
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(
             crate::cache::meta_cache_get(&pool, "watched-at:v1:vDTSJHSpYnrkZnAvG").expect("get"),
             None,
