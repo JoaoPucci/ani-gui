@@ -15,11 +15,11 @@ import { probeInline, stillAsked } from './progressive';
  *  leaves the list and nothing is held back. Every card is handed to
  *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
  *  before it. A show's verdict is whether any audio has it
- *  ($lib/availability/any-audio). Each show with none is then checked
- *  as a card is, in the list's order, and each verdict that lands is
- *  handed to `onVerdicts` and moves no card, a show with nothing left
- *  to ask ($lib/availability/progressive `stillAsked`) excepted. The
- *  backend is handed the shows checked first, in one seed ($lib/api
+ *  ($lib/availability/any-audio). Each show with none, unless it has
+ *  nothing left to ask ($lib/availability/progressive `stillAsked`),
+ *  is then checked as a card is, in the list's order, and each verdict
+ *  that lands is handed to `onVerdicts` and moves no card. The backend
+ *  is handed the shows checked first, in one seed ($lib/api
  *  `availabilitySeed`).
  *  Resolves once every check has settled. */
 export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
