@@ -33,10 +33,25 @@ pub(crate) fn handed_off(unsaved_watch: Option<String>) -> (StatusCode, Json<Han
 /// the handoff stands over it; 404 `error.play.not_on_record` for a
 /// token this backend neither keeps nor recorded (it restarted); the
 /// history's error, the watch kept, for a write it refused again.
+///
+/// The body may carry `asked_at`, the moment the renderer's tries ask
+/// from ([`UnsavedAsk`]); with none, or no body, they ask from the
+/// handoff's.
 pub(super) async fn post_unsaved_watch(
     State(state): State<Arc<AppState>>,
     Path(token): Path<String>,
+    ask: Option<Json<UnsavedAsk>>,
 ) -> Result<StatusCode, AniError> {
-    crate::commands::unsaved_watch::retry(&state, &token).await?;
+    let asked_at = ask.and_then(|Json(ask)| ask.asked_at);
+    crate::commands::unsaved_watch::retry(&state, &token, asked_at).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A retry's body: the moment, in the history's milliseconds since the
+/// epoch, the renderer's tries of the watch ask from — later than the
+/// handoff's when an older watch of the show was seen to land after it.
+#[derive(Debug, Default, serde::Deserialize)]
+pub(super) struct UnsavedAsk {
+    #[serde(default)]
+    asked_at: Option<i64>,
 }

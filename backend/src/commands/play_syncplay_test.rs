@@ -665,7 +665,7 @@ async fn a_watch_the_history_refused_once_syncplay_started_is_kept_to_try_again(
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     std::fs::remove_dir_all(&refused).expect("writes allowed");
-    crate::commands::unsaved_watch::retry(&state, &token)
+    crate::commands::unsaved_watch::retry(&state, &token, None)
         .await
         .expect("recorded");
     let rows = crate::history::read_all(&state.history_path).expect("history");

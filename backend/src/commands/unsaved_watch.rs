@@ -107,32 +107,48 @@ fn recorded(path: &Path, token: &str) -> bool {
     with_kept(path, |kept| kept.recorded.iter().any(|t| t == token))
 }
 
-/// Try the unsaved watch `token` again, as a request that began with
-/// its handoff: a removal of the show, a clear of the history or a
-/// newer watch of its row since then stands over it. Recorded — or
-/// stood over — it is forgotten, and sent again it answers saved.
+/// Try the unsaved watch `token` again. A removal of the show or a
+/// clear of the history since its handoff stands over it, and so does a
+/// watch of its row on the file from after the moment the try asks
+/// from: the handoff's, or `asked_at` when the renderer gives a later
+/// one — an older watch of the show it saw land after the handoff,
+/// which is no newer watch. Recorded — or stood over — it is forgotten,
+/// and sent again it answers saved.
 ///
 /// # Errors
 /// [`AniError::PlayNotOnRecord`] for a token this process neither keeps
 /// nor recorded; the history's error for a write it refused again, the
 /// watch kept for another try.
-pub(crate) async fn retry(state: &AppState, token: &str) -> Result<()> {
-    let Some(unsaved) = find(&state.history_path, token) else {
-        if recorded(&state.history_path, token) {
+pub(crate) async fn retry(state: &AppState, token: &str, asked_at: Option<i64>) -> Result<()> {
+    let path = &state.history_path;
+    let Some(unsaved) = find(path, token) else {
+        if recorded(path, token) {
             return Ok(());
         }
         return Err(AniError::PlayNotOnRecord);
     };
-    super::play_native_record::try_record_watch_requested_at(
-        state,
-        &unsaved.watch,
-        unsaved.kitsu_id.as_deref(),
-        unsaved.requested,
-        Some(unsaved.first_asked),
-        unsaved.card.as_deref(),
-    )
-    .await?;
-    forget(&state.history_path, token);
+    // The try's own request begins before the removal is looked at, so
+    // a removal after the look still stands over the write.
+    let begun = crate::history::guard::epoch(path);
+    let since_handoff = crate::history::guard::Asked {
+        begun: unsaved.requested,
+        page: unsaved.kitsu_id.as_deref(),
+    };
+    let removed = crate::history::guard::hold(path, |held| {
+        held.removed_since(since_handoff, &unsaved.watch.show_id)
+    });
+    if !removed {
+        super::play_native_record::try_record_watch_requested_at(
+            state,
+            &unsaved.watch,
+            unsaved.kitsu_id.as_deref(),
+            begun,
+            Some(asked_at.map_or(unsaved.first_asked, |at| at.max(unsaved.first_asked))),
+            unsaved.card.as_deref(),
+        )
+        .await?;
+    }
+    forget(path, token);
     Ok(())
 }
 
