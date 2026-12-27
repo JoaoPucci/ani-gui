@@ -1354,13 +1354,17 @@ app.whenReady().then(() => {
       splash.suppress();
     },
     // The launch's remote flags, decided by the backend within its
-    // two-second cap; the window opens with them, so the renderer has
-    // them before its first page (lib/launch-flags.cjs).
+    // two-second cap; the window opens with them, and only with the
+    // backend's own answer, so the renderer has them before its first
+    // page and never runs a flag the other way from the backend
+    // (lib/launch-flags.cjs). A quit stops the asking.
     fetchFlags: (backend) =>
       waitForLaunchFlags(backend.apiBase, {
         fetch,
         secret: backend.internalSecret,
+        stopped: () => quitGoingAhead,
         logError: console.error,
+        log: console.log,
       }),
     // The backend's handshake and the flags' decision, each lighting a
     // stretch of the splash's rail as it lands.
