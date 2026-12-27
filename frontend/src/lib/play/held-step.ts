@@ -5,8 +5,9 @@
  * says so.
  *
  * Next can stand shut for other reasons, and only this one is said:
- * the show's last episode that plays, an episode past what has aired,
- * a single video, a switch on its way, an episode the switch refuses.
+ * the show's last episode, with nothing held after it, an episode past
+ * what has aired, a single video, a switch on its way, an episode the
+ * switch refuses.
  * Where the steps are not in, Next is not shut: a press, and an end,
  * wait for them, and say so when they could not be asked.
  */
