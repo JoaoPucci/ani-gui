@@ -255,7 +255,7 @@ async fn a_failure_that_is_not_the_sites_records_nothing() {
 }
 
 #[tokio::test]
-async fn a_paced_survey_out_of_time_records_nothing_and_a_waited_one_puts_the_source_down() {
+async fn a_paced_survey_out_of_time_records_nothing_and_two_waited_ones_put_the_source_down() {
     let timing_out =
         || Arc::new(TableProvider::new().search_default(Answer::fails(|| AniError::Timeout)));
     // The app's own pacing may have held a paced request.
@@ -268,6 +268,13 @@ async fn a_paced_survey_out_of_time_records_nothing_and_a_waited_one_puts_the_so
 
     let table = timing_out();
     let state_waited = state(&table);
+    let said = surveyed(&state_waited, &OPEN).await;
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    assert!(
+        matches!(kept(&state_waited), Health::Up { slow: 1, .. }),
+        "{:?}",
+        kept(&state_waited)
+    );
     let said = surveyed(&state_waited, &OPEN).await;
     assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
     assert!(

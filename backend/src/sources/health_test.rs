@@ -21,7 +21,8 @@ fn a_source_nothing_is_recorded_of_is_up_and_usable() {
         Health::default(),
         Health::Up {
             since: 0,
-            misses: 0
+            misses: 0,
+            slow: 0
         }
     );
     assert_eq!(standing(false, Health::default(), 1_000), Standing::Usable);
@@ -35,7 +36,7 @@ fn a_switched_off_source_is_unusable_whatever_its_health() {
 }
 
 #[test]
-fn a_site_that_does_not_answer_or_refuses_is_down_at_once() {
+fn a_site_unreachable_or_refusing_is_down_at_once() {
     let after_it = after(Health::default(), Outcome::Failed(Failure::AtOnce), 1_000);
     assert_eq!(after_it, down(1_000, 1, 1_000 + MIN));
     assert_eq!(standing(false, after_it, 1_000), Standing::Unusable);
@@ -48,7 +49,8 @@ fn three_failures_in_a_row_that_may_pass_take_a_source_down() {
         once,
         Health::Up {
             since: 0,
-            misses: 1
+            misses: 1,
+            slow: 0
         }
     );
     assert_eq!(standing(false, once, 1), Standing::Usable);
@@ -67,11 +69,69 @@ fn an_answer_between_two_such_failures_starts_the_count_again() {
         answered,
         Health::Up {
             since: 0,
-            misses: 0
+            misses: 0,
+            slow: 0
         }
     );
     let again = after(answered, Outcome::Failed(Failure::InARow), 4);
     assert_eq!(standing(false, again, 4), Standing::Usable);
+}
+
+#[test]
+fn two_slow_answers_in_a_row_take_a_source_down() {
+    let once = after(Health::default(), Outcome::Failed(Failure::Slow), 1);
+    assert_eq!(
+        once,
+        Health::Up {
+            since: 0,
+            misses: 0,
+            slow: 1
+        }
+    );
+    assert_eq!(standing(false, once, 1), Standing::Usable);
+    let twice = after(once, Outcome::Failed(Failure::Slow), 2);
+    assert_eq!(twice, down(2, 1, 2 + MIN));
+}
+
+#[test]
+fn an_answer_between_two_slow_answers_starts_the_count_again() {
+    let once = after(Health::default(), Outcome::Failed(Failure::Slow), 1);
+    let answered = after(once, Outcome::Answered, 2);
+    assert_eq!(answered, Health::default());
+    let again = after(answered, Outcome::Failed(Failure::Slow), 3);
+    assert_eq!(standing(false, again, 3), Standing::Usable);
+}
+
+#[test]
+fn a_failure_of_another_kind_between_two_slow_answers_does_not_break_the_run() {
+    // A site that fails every request goes down, however its failures
+    // alternate.
+    let slow = after(Health::default(), Outcome::Failed(Failure::Slow), 1);
+    let missed = after(slow, Outcome::Failed(Failure::InARow), 2);
+    assert_eq!(
+        missed,
+        Health::Up {
+            since: 0,
+            misses: 1,
+            slow: 1
+        }
+    );
+    let again = after(missed, Outcome::Failed(Failure::Slow), 3);
+    assert_eq!(again, down(3, 1, 3 + MIN));
+}
+
+#[test]
+fn a_record_written_before_slow_answers_were_counted_reads_with_none() {
+    let read: Health =
+        serde_json::from_str(r#"{"Up":{"since":5,"misses":1}}"#).expect("an old record");
+    assert_eq!(
+        read,
+        Health::Up {
+            since: 5,
+            misses: 1,
+            slow: 0
+        }
+    );
 }
 
 #[test]
@@ -110,11 +170,12 @@ fn each_failed_trial_doubles_the_wait_from_a_minute_to_half_an_hour() {
         else {
             panic!("up again: {health:?}");
         };
-        // Either kind of failure on a trial is a strike.
-        let kind = if strikes % 2 == 0 {
-            Failure::InARow
-        } else {
-            Failure::AtOnce
+        // Any kind of failure on a trial is a strike: a trial out of
+        // time too, the site already rested once.
+        let kind = match strikes % 3 {
+            0 => Failure::Slow,
+            1 => Failure::InARow,
+            _ => Failure::AtOnce,
         };
         health = after(health, Outcome::Failed(kind), now);
         assert_eq!(health, down(0, strikes, now + backoff(strikes)));
@@ -128,7 +189,8 @@ fn a_trial_that_is_answered_brings_the_source_up_from_then() {
         after(health, Outcome::Answered, 950),
         Health::Up {
             since: 950,
-            misses: 0
+            misses: 0,
+            slow: 0
         }
     );
 }
@@ -153,7 +215,6 @@ fn which_failures_are_the_sites_and_how_soon_they_take_it_down() {
         AniError::DnsFailed {
             host: "site.invalid".into(),
         },
-        AniError::Timeout,
         AniError::Upstream { status: 403 },
         AniError::Upstream { status: 429 },
         AniError::RateLimited {
@@ -174,6 +235,9 @@ fn which_failures_are_the_sites_and_how_soon_they_take_it_down() {
     for error in &in_a_row {
         assert_eq!(failure_of(error), Some(Failure::InARow), "{error:?}");
     }
+    // A site out of time answered slowly, which may be the viewer's
+    // connection or a moment's load.
+    assert_eq!(failure_of(&AniError::Timeout), Some(Failure::Slow));
     // The site answering about the one thing asked, and the app's own
     // failures, say nothing of the site.
     let neither = [
@@ -216,7 +280,8 @@ fn each_source_keeps_a_record_of_its_own() {
         kept(&pool, ORDER[0]),
         Health::Up {
             since: 1_100,
-            misses: 0
+            misses: 0,
+            slow: 0
         }
     );
 }

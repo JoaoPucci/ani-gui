@@ -10,13 +10,18 @@
 //!
 //! What counts against a source is its site failing, and nothing
 //! else ([`failure_of`]). Some failures take it down at once: the
-//! site did not answer, its name did not resolve, or it refused the
-//! client. Others may pass, and take it down after
-//! [`MISSES_TO_DOWN`] in a row: a page that is not the one asked for,
-//! a server error. An answer about the one thing asked for, a request
-//! the site rejected and every failure of the app's own say nothing
-//! of the site. So only [`crate::sources::SourceError::Unreachable`]
-//! carries a failure here.
+//! network failed, its name did not resolve, or it refused the client.
+//! Others may pass: a site that did not answer in time takes it down
+//! after [`SLOW_TO_DOWN`] slow answers in a row, and a page that is
+//! not the one asked for, or a server error, after [`MISSES_TO_DOWN`]
+//! in a row. Only an answer breaks a run; a failure of another kind
+//! in between does not, so a site that fails every request goes down.
+//! Settings' Check, a trial the viewer asked for, records a slow answer
+//! as down at once ([`crate::sources::registry::check::outcome_of`]).
+//! An answer about the one thing asked for, a request the site
+//! rejected and every failure of the app's own say nothing of the
+//! site. So only [`crate::sources::SourceError::Unreachable`] carries
+//! a failure here.
 //!
 //! The record is kept per source in the cache database ([`kept`],
 //! [`record`]), in wall-clock seconds, so a source that was down when
@@ -28,8 +33,6 @@
 //!
 //! The machine knows sources only by their id, and names none.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use serde::{Deserialize, Serialize};
 
 use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
@@ -38,6 +41,10 @@ use crate::sources::SourceId;
 
 /// How many failures that may pass, in a row, take a source down.
 pub const MISSES_TO_DOWN: u32 = 3;
+
+/// How many slow answers in a row take a source down: one may be the
+/// viewer's connection, or a moment's load.
+pub const SLOW_TO_DOWN: u32 = 2;
 
 /// The wait before the first trial of a source that went down, in
 /// seconds. Each failed trial doubles it.
@@ -57,6 +64,11 @@ pub enum Health {
         /// The failures that may pass it has had in a row since its
         /// last answer.
         misses: u32,
+        /// The slow answers it has had in a row since its last
+        /// answer. A record written before slow answers were counted
+        /// apart has none.
+        #[serde(default)]
+        slow: u32,
     },
     /// It does not answer, and is not asked until its trial is due.
     Down {
@@ -76,6 +88,7 @@ impl Default for Health {
         Self::Up {
             since: 0,
             misses: 0,
+            slow: 0,
         }
     }
 }
@@ -94,11 +107,15 @@ pub enum Standing {
 /// How a request to a source's site failed, as its health reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
-    /// The site did not answer, or refused the client: down at once.
+    /// The network failed, or the site refused the client: down at
+    /// once.
     AtOnce,
     /// The site answered and could not be used, which may pass: down
     /// after [`MISSES_TO_DOWN`] in a row.
     InARow,
+    /// The site did not answer in time, which may pass: down after
+    /// [`SLOW_TO_DOWN`] in a row.
+    Slow,
 }
 
 /// What one request to a source's site came to.
@@ -154,19 +171,40 @@ pub const fn backoff(strikes: u32) -> u64 {
 #[must_use]
 pub const fn after(health: Health, outcome: Outcome, now: u64) -> Health {
     match (health, outcome) {
-        (Health::Up { since, .. }, Outcome::Answered) => Health::Up { since, misses: 0 },
+        (Health::Up { since, .. }, Outcome::Answered) => Health::Up {
+            since,
+            misses: 0,
+            slow: 0,
+        },
         (Health::Down { .. }, Outcome::Answered) => Health::Up {
             since: now,
             misses: 0,
+            slow: 0,
         },
-        (Health::Up { since, misses }, Outcome::Failed(Failure::InARow))
-            if misses.saturating_add(1) < MISSES_TO_DOWN =>
-        {
+        (
             Health::Up {
                 since,
-                misses: misses + 1,
-            }
-        }
+                misses,
+                slow,
+            },
+            Outcome::Failed(Failure::InARow),
+        ) if misses.saturating_add(1) < MISSES_TO_DOWN => Health::Up {
+            since,
+            misses: misses + 1,
+            slow,
+        },
+        (
+            Health::Up {
+                since,
+                misses,
+                slow,
+            },
+            Outcome::Failed(Failure::Slow),
+        ) if slow.saturating_add(1) < SLOW_TO_DOWN => Health::Up {
+            since,
+            misses,
+            slow: slow + 1,
+        },
         (Health::Up { .. }, Outcome::Failed(_)) => Health::Down {
             since: now,
             strikes: 1,
@@ -192,14 +230,15 @@ pub const fn after(health: Health, outcome: Outcome, now: u64) -> Health {
 /// source by default.
 ///
 /// The network's own kind cannot be told apart from the app failing
-/// to start its transport, and counts as the site not answering.
+/// to start its transport, and counts as the site not answering. A
+/// site out of time is a slow answer.
 #[must_use]
 pub const fn failure_of(error: &AniError) -> Option<Failure> {
     match error {
-        AniError::Network
-        | AniError::DnsFailed { .. }
-        | AniError::Timeout
-        | AniError::RateLimited { .. } => Some(Failure::AtOnce),
+        AniError::Timeout => Some(Failure::Slow),
+        AniError::Network | AniError::DnsFailed { .. } | AniError::RateLimited { .. } => {
+            Some(Failure::AtOnce)
+        }
         AniError::Upstream { status } if *status == 403 || *status == 429 => Some(Failure::AtOnce),
         AniError::Upstream { status } if *status >= 500 => Some(Failure::InARow),
         AniError::ParseFailed { .. } | AniError::StreamServerFailed { .. } => Some(Failure::InARow),
@@ -232,38 +271,8 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 /// requests that fail together count as two.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The stamp the last reading of a record ([`kept_stamped`]) was given.
-static LAST_STAMP: AtomicU64 = AtomicU64::new(0);
-
-/// The stamp for a reading taken at `now_ms`, wall-clock milliseconds,
-/// after one stamped `last`: past it, and never behind the clock. Stamps
-/// are compared only within one backend's life: the page that reads
-/// them does not outlive the backend that drew them.
-#[must_use]
-pub const fn next_stamp(last: u64, now_ms: u64) -> u64 {
-    let past = last.saturating_add(1);
-    if now_ms > past {
-        now_ms
-    } else {
-        past
-    }
-}
-
-/// `id`'s health as recorded ([`kept`]), with the stamp of this
-/// reading. The reading is taken in the same turn as the writes
-/// ([`record`]), so a reading with a later stamp carries every record
-/// written before one with an earlier stamp was taken.
-pub fn kept_stamped(pool: &SqlitePool, id: SourceId, now_ms: u64) -> (Health, u64) {
-    let _turn = WRITING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let stamp = next_stamp(LAST_STAMP.load(Ordering::Relaxed), now_ms);
-    LAST_STAMP.store(stamp, Ordering::Relaxed);
-    (kept(pool, id), stamp)
-}
-
-/// Whether a request cut past its budget says the source's site
-/// failed at once: only a request that may ask the site
+/// Whether a request cut past its budget is a slow answer of the
+/// source's site ([`Failure::Slow`]): only a request that may ask the site
 /// ([`crate::sources::SiteAccess::Open`]) and is not paced behind what
 /// a viewer waits on ([`crate::sources::RequestClass::paced`]). A
 /// paced request may have spent its budget held by the app's own
@@ -291,6 +300,10 @@ pub fn record(pool: &SqlitePool, id: SourceId, outcome: Outcome, now: u64) {
         tracing::debug!(source = id.label(), "sources: health not recorded");
     }
 }
+
+#[path = "health_stamp.rs"]
+mod stamp;
+pub use stamp::{kept_stamped, next_stamp};
 
 #[cfg(test)]
 #[path = "health_test.rs"]

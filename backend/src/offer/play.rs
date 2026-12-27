@@ -51,6 +51,9 @@ pub struct Wanted<'a> {
     /// What the play is for: a viewer waiting on it, or the app
     /// preparing it.
     pub class: RequestClass,
+    /// When the play was asked for: its minute counts from then
+    /// ([`run::DEADLINE`]).
+    pub began: tokio::time::Instant,
 }
 
 /// What a play was served, and the show as it was asked for.
@@ -104,7 +107,7 @@ async fn resolve_on(
     on_still: &mut (dyn FnMut(SourceId) + Send),
     sampling: bool,
 ) -> Result<(Resolved, Option<Sample>), AniError> {
-    let mut since = run::Since::now();
+    let mut since = run::Since::began(wanted.began);
     let seats = super::standing::seats(state, on);
     // The catalogue's read comes first, and counts toward the
     // watchdog: past it, `on_still` hears of the first source that can
@@ -115,7 +118,11 @@ async fn resolve_on(
         .iter()
         .find(|seat| seat.usable)
         .map(|seat| seat.source.descriptor().id);
-    let show = run::before(show_for(state, on, wanted), &mut since, first, on_still).await;
+    let deadline = since.deadline();
+    let reading = run::before(show_for(state, on, wanted), &mut since, first, on_still);
+    let Ok(show) = tokio::time::timeout_at(deadline, reading).await else {
+        return Err(AniError::NotPlayableNow);
+    };
     let (pool, asking) = (
         &state.cache_pool,
         (&wanted.ask, wanted.copies, wanted.class),

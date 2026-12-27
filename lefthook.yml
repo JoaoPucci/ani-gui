@@ -62,7 +62,7 @@ pre-commit:
     # tests that read it.
     frontend-contract:
       glob: "{backend/wire-contract.json,backend/error-keys.json,electron/scripts/fetch-linux-deps.mjs,electron/scripts/fetch-windows-deps.mjs}"
-      run: cd frontend && pnpm test src/lib/wire-contract.test.ts src/lib/play/describe-error.test.ts src/lib/about/credits.test.ts
+      run: cd frontend && pnpm test src/lib/wire-contract.test.ts src/lib/availability/check-bound.test.ts src/lib/play/describe-error.test.ts src/lib/about/credits.test.ts
 
     rust-fmt:
       glob: "**/*.rs"

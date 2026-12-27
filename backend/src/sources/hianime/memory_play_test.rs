@@ -1424,7 +1424,7 @@ async fn a_site_out_of_the_time_the_memory_left_it_is_not_counted_failed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_site_out_of_its_budget_after_a_memory_that_took_next_to_nothing_is_counted_failed() {
+async fn a_site_out_of_its_budget_after_a_memory_that_took_next_to_nothing_is_counted_slow() {
     // The memory gave up in a moment: the site had next to its whole
     // budget, and running out of it is the site's failure.
     let stood = stood_with(
@@ -1448,7 +1448,14 @@ async fn a_site_out_of_its_budget_after_a_memory_that_took_next_to_nothing_is_co
     assert!(failed.is_err(), "{failed:?}");
     let kept = crate::sources::health::kept(&stood.state.cache_pool, SourceId::Hianime);
     assert!(
-        matches!(kept, crate::sources::health::Health::Down { .. }),
+        matches!(
+            kept,
+            crate::sources::health::Health::Up {
+                misses: 0,
+                slow: 1,
+                ..
+            }
+        ),
         "{kept:?}"
     );
 }

@@ -2,7 +2,7 @@
 //! walk so each file stays inside the complexity ratchet's per-file
 //! bar.
 
-use super::WATCHDOG;
+use super::{DEADLINE, WATCHDOG};
 use crate::sources::SourceId;
 
 /// When a play began, as its watchdog counts: the moment it is due,
@@ -10,6 +10,8 @@ use crate::sources::SourceId;
 #[derive(Debug)]
 pub struct Since {
     pub(super) due: tokio::time::Instant,
+    /// When the play's minute is up ([`super::DEADLINE`]).
+    deadline: tokio::time::Instant,
     /// The source `on_still` was told of before the plan ran, if it
     /// was: the plan's first step does not tell it of that one again.
     pub(super) told: Option<Option<SourceId>>,
@@ -19,10 +21,23 @@ impl Since {
     /// A play beginning now.
     #[must_use]
     pub fn now() -> Self {
+        Self::began(tokio::time::Instant::now())
+    }
+
+    /// A play that began at `at`.
+    #[must_use]
+    pub fn began(at: tokio::time::Instant) -> Self {
         Self {
-            due: tokio::time::Instant::now() + WATCHDOG,
+            due: at + WATCHDOG,
+            deadline: at + DEADLINE,
             told: None,
         }
+    }
+
+    /// When the play's minute is up.
+    #[must_use]
+    pub const fn deadline(&self) -> tokio::time::Instant {
+        self.deadline
     }
 }
 

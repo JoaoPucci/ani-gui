@@ -10,7 +10,8 @@
 //! says it does not have the episode is noted as not having it, and the
 //! plan moves on. A source that did not answer is recorded in its own
 //! health by the source itself; one the executor had to cut is recorded
-//! here, as a site that did not answer, unless the request is paced
+//! here, as a slow answer of its site
+//! ([`crate::sources::health::Failure::Slow`]), unless the request is paced
 //! ([`crate::sources::RequestClass::paced`]): the app's own pacing may
 //! have spent its budget. A refusal by the app's own gate is never
 //! recorded.
@@ -26,7 +27,15 @@
 //! After [`WATCHDOG`] with nothing served, counted from the play's
 //! start ([`Since`]), the page is told the play is still working, and
 //! told again at each source asked after that. A wait before the plan
-//! runs counts too ([`before`]). The play is never cancelled for it.
+//! runs counts too ([`before`]). Telling the page cancels nothing.
+//!
+//! The whole play has [`DEADLINE`], counted from the same start: the
+//! catalogue's read ([`super::play`]), every source asked and every
+//! check of a file served. Past it the walk is dropped where it
+//! stands, a source still being asked with it, and the play is
+//! [`Unserved::NotNow`]. Nothing is recorded of a source cut so: it did
+//! not get its own budget. What the walk noted before stays, since each
+//! note is written as it is learned.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +55,11 @@ pub const WATCHDOG: Duration = Duration::from_secs(5);
 /// How long past its budget a source is left before the executor cuts
 /// it.
 pub const GRACE: Duration = Duration::from_secs(1);
+
+/// How long a whole play has, counted from its start ([`Since`]): the
+/// minute a play with the video sources switched off has
+/// ([`crate::commands::play_native_resolve::RESOLVE_DEADLINE`]).
+pub const DEADLINE: Duration = crate::commands::play_native_resolve::RESOLVE_DEADLINE;
 
 /// One source as a play sees it.
 #[derive(Clone)]
@@ -175,22 +189,15 @@ async fn run_on(
             on_still,
         },
     };
-    for i in 0..walk.steps.len() {
-        if let Some(served) = walk.served(i).await {
-            let (i, served) = walk.taken(i, served).await;
-            let sample = walk.sampled(i, &served);
-            return Ok((
-                Played {
-                    source: walk.steps[i].source,
-                    which: walk.steps[i].which,
-                    served,
-                    alone: walk.judged == Some((i, true)),
-                },
-                sample,
-            ));
-        }
-    }
-    Err(walk.unserved())
+    // Past the play's minute, whatever is still being asked is
+    // dropped, its requests with it, and nothing is recorded of it: it
+    // did not get its own budget. What the walk noted before stays.
+    tokio::time::timeout_at(since.deadline(), walk.through())
+        .await
+        .unwrap_or_else(|_| {
+            tracing::debug!("sources: the play's minute is up");
+            Err(Unserved::NotNow)
+        })
 }
 
 /// One play's walk down its plan: the steps asked, what each answered,
@@ -314,7 +321,7 @@ impl Walk<'_, '_> {
             Err(_) => {
                 tracing::debug!(source = id.label(), "sources: cut past its budget");
                 if health::cut_is_failure(cx) {
-                    health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
+                    health::record(self.pool, id, Outcome::Failed(Failure::Slow), self.now);
                 }
                 self.not_now = true;
                 None
@@ -392,6 +399,10 @@ pub(crate) mod fake;
 #[cfg(test)]
 #[path = "run_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "run_deadline_test.rs"]
+mod deadline_tests;
 
 #[cfg(test)]
 #[path = "run_closed_test.rs"]
