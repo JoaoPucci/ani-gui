@@ -71,3 +71,16 @@ export function parseStoredRecents(raw: string | null, max: number = RECENT_LIMI
 	}
 	return out.slice(0, max);
 }
+
+/** Keep `recents` in `storage`; a storage that refuses keeps them for
+ *  the session only. Red stub: as the layout wrote them. */
+export function saveRecents(
+	storage: Pick<Storage, 'setItem'> | null,
+	recents: readonly string[]
+): void {
+	try {
+		storage?.setItem(RECENT_STORAGE_KEY, JSON.stringify(recents));
+	} catch {
+		// Quota / disabled — accept; in-memory state still updates.
+	}
+}
