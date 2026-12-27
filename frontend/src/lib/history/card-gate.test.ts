@@ -22,12 +22,18 @@ import {
 
 const FACTS = ['sourcesOn', 'independent', 'held', 'landed', 'givenUp', 'pinned'] as const;
 
+/** A fact set, with `pinned` standing for a card first drawn without a
+ *  number (`latched: 'unsure'`). */
+type Facts = Omit<GateFacts, 'latched' | 'read'> & { pinned: boolean };
+const gateOf = (f: Facts): CardGate =>
+	cardGate({ ...f, latched: f.pinned ? 'unsure' : undefined, read: true });
+
 /** Every combination of the facts: the gate's whole input space. */
-function everyFacts(): GateFacts[] {
-	const all: GateFacts[] = [];
+function everyFacts(): Facts[] {
+	const all: Facts[] = [];
 	for (let bits = 0; bits < 1 << FACTS.length; bits++) {
 		const f = Object.fromEntries(FACTS.map((k, i) => [k, (bits & (1 << i)) !== 0]));
-		all.push(f as unknown as GateFacts);
+		all.push(f as unknown as Facts);
 	}
 	return all;
 }
@@ -41,49 +47,49 @@ describe('cardGate, over its whole input space', () => {
 
 	it('a card drawn without a number stays so, whatever lands after', () => {
 		for (const f of all.filter((f) => f.pinned))
-			expect(cardGate(f), JSON.stringify(f)).toBe('unsure');
+			expect(gateOf(f), JSON.stringify(f)).toBe('unsure');
 	});
 
 	it('a show waiting for its first airing answer waits, never drawn without a number', () => {
 		for (const f of all.filter((f) => !f.pinned && f.held))
-			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
+			expect(gateOf(f), JSON.stringify(f)).toBe('waits');
 	});
 
 	it('with the switch off, a row the source count cannot move asks at once, without the count', () => {
 		for (const f of all.filter((f) => !f.pinned && !f.held && !f.sourcesOn && f.independent))
-			expect(cardGate(f), JSON.stringify(f)).toBe('asks-uncounted');
+			expect(gateOf(f), JSON.stringify(f)).toBe('asks-uncounted');
 	});
 
 	it('with the switch on, a row the count cannot move still waits for its check', () => {
 		for (const f of all.filter(
 			(f) => !f.pinned && !f.held && f.sourcesOn && f.independent && !f.landed && !f.givenUp
 		))
-			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
+			expect(gateOf(f), JSON.stringify(f)).toBe('waits');
 	});
 
 	it('a row whose check landed asks with the count it found', () => {
 		for (const f of all.filter(
 			(f) => !f.pinned && !f.held && f.landed && (f.sourcesOn || !f.independent)
 		))
-			expect(cardGate(f), JSON.stringify(f)).toBe('asks');
+			expect(gateOf(f), JSON.stringify(f)).toBe('asks');
 	});
 
 	it('a row whose check was given up before it landed is drawn without a number', () => {
 		for (const f of all.filter(
 			(f) => !f.pinned && !f.held && !f.landed && f.givenUp && (f.sourcesOn || !f.independent)
 		))
-			expect(cardGate(f), JSON.stringify(f)).toBe('unsure');
+			expect(gateOf(f), JSON.stringify(f)).toBe('unsure');
 	});
 
 	it('anything else waits for its check', () => {
 		for (const f of all.filter(
 			(f) => !f.pinned && !f.held && !f.landed && !f.givenUp && (f.sourcesOn || !f.independent)
 		))
-			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
+			expect(gateOf(f), JSON.stringify(f)).toBe('waits');
 	});
 
 	it('every combination falls under exactly one rule above', () => {
-		const rules: ((f: GateFacts) => boolean)[] = [
+		const rules: ((f: Facts) => boolean)[] = [
 			(f) => f.pinned,
 			(f) => !f.pinned && f.held,
 			(f) => !f.pinned && !f.held && !f.sourcesOn && f.independent,
@@ -106,27 +112,16 @@ describe('cardGate, over its whole input space', () => {
 
 describe('independentOfSource', () => {
 	it('a row whose episode does not read as one starts at episode 1 whatever the count', () => {
-		expect(independentOfSource(null, false, null)).toBe(true);
+		expect(independentOfSource(null, false)).toBe(true);
 	});
 
 	it('an episode left part-way is played again whatever the count', () => {
-		expect(independentOfSource(5, true, null)).toBe(true);
+		expect(independentOfSource(5, true)).toBe(true);
 	});
 
-	it('a row watched to the aired edge replays it: the aired count binds below any source count', () => {
-		expect(independentOfSource(11, false, 11)).toBe(true);
-		expect(independentOfSource(10.5, false, 10)).toBe(true);
-	});
-
-	it('a row one short of the aired edge depends on whether the source has the next episode', () => {
-		// Aired 11, history at 10: a source listing 10 replays 10, one
-		// listing 11 goes on to it.
-		expect(independentOfSource(10, false, 11)).toBe(false);
-	});
-
-	it('a finished show, or one with no aired count, depends on the source count', () => {
-		expect(independentOfSource(10, false, null)).toBe(false);
-		expect(independentOfSource(1, false, null)).toBe(false);
+	it('a row watched to an episode depends on whether the source has the next', () => {
+		expect(independentOfSource(10, false)).toBe(false);
+		expect(independentOfSource(1, false)).toBe(false);
 	});
 
 	it('when it says independent, the backend answers the same episode for every source count', () => {
@@ -143,7 +138,7 @@ describe('independentOfSource', () => {
 					maxLength: 6
 				}),
 				(last, partWay, aired, kitsu, sources) => {
-					fc.pre(independentOfSource(last, partWay, aired));
+					fc.pre(independentOfSource(last, partWay));
 					// The card's cap: the source count, else Kitsu's, stopped at
 					// the aired count ($lib/detail/episode-caps resumeCap).
 					const capOf = (source: number | null) => {
@@ -187,7 +182,8 @@ describe('continueGates', () => {
 		held: () => false,
 		landed: () => false,
 		givenUp: () => false,
-		pinned: () => false,
+		latched: () => undefined,
+		read: () => true,
 		...over
 	});
 

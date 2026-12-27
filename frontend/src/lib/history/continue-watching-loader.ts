@@ -89,13 +89,15 @@ export interface ContinueWatchingLoaderDeps {
 		approximate?: boolean
 	) => void;
 	/**
-	 * Fired once a row's probe has landed, whatever it answered — a
-	 * count, none, or a failure — after the `onRowReady` its count
-	 * fired, if any. A Continue card waits for its check — this, or a
-	 * count its click read, or a link — before it asks where it goes
-	 * ($lib/history/checked-rows.svelte). Not fired for a row
-	 * that was not probed: unmatched, turned away by `shouldProbe`, or
-	 * left queued when the load's signal aborted.
+	 * Fired once a row is checked — its probe answered (with
+	 * `onRowUnanswered` given, only a probe that got an answer; without
+	 * it, whatever it answered, a failure included), or what the backend
+	 * kept for it was read (`readKept`) — after the `onRowReady` its
+	 * count fired, if any. A Continue card waits for its check — this,
+	 * or a count its click read, or a link — before it asks where it
+	 * goes ($lib/history/checked-rows.svelte). Not fired for a row that
+	 * was not checked: unmatched, turned away by `shouldProbe`, or left
+	 * queued when the load's signal aborted.
 	 */
 	onRowChecked?: (entryId: string, match: KitsuAnimeRef) => void;
 	/** Fired when a row's card begins to wait for its check: its match
@@ -203,7 +205,8 @@ export interface ContinueWatchingLoaderDeps {
  *     throw is logged, the row is given up (onRowFailed), and the
  *     other rows go on.
  *   - probe rejects or returns null/null-count → no second
- *     onRowReady, only onRowChecked; per-card cap keeps the
+ *     onRowReady; onRowUnanswered when the page gives it (a probe
+ *     that got no answer), else onRowChecked; per-card cap keeps the
  *     match.episode_count fallback
  *     through the page's `resumeCap(playableCount,
  *     match.episode_count, airing)`, which still stops an airing show

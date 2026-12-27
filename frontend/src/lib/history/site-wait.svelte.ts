@@ -13,16 +13,19 @@
  * and its click works the episode out then. A row whose check lands
  * first (`landed`) was never waiting on a site found down.
  *
- * A row is queued only once what the backend kept for it was read
+ * With the switch off, a row is said to be queued (`queued`) only once
+ * what the backend kept for it was read and held nothing
  * ($lib/history/kept-counts): a row whose count is kept is checked from
- * it, whatever the site is doing.
+ * it, whatever the site is doing. With it on nothing kept is read.
  *
- * Which cards were drawn without a number on this page are kept here
- * too (`pin`): such a card stays so whatever lands after, until its row
- * is linked to another show (`forget`).
+ * The gate each card was drawn by on this page is kept here too
+ * (`pin`, $lib/history/card-gate `cardGate`): such a card stays so
+ * whatever lands after, until its row is linked to another show
+ * (`forget`).
  */
 
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap } from 'svelte/reactivity';
+import type { CardGate } from './card-gate';
 import { STALL_MS } from './site-stall';
 
 /** The launch's word on the site: once it is down, Home waits on it no
@@ -65,7 +68,7 @@ export class SiteWait {
 	// The stalls running, by row, never rendered from.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	readonly #stalls = new Map<string, () => void>();
-	readonly #pinned = new SvelteSet<string>();
+	readonly #latched = new SvelteMap<string, CardGate>();
 
 	constructor(deps: SiteWaitDeps) {
 		this.#giveUp = deps.giveUp;
@@ -121,14 +124,15 @@ export class SiteWait {
 		for (const row of rows) this.#giveUp(row);
 	}
 
-	/** `row`'s card was drawn without a number: it stays so. */
-	pin(row: string): void {
-		this.#pinned.add(row);
+	/** `row`'s card was drawn by `gate`: it stays so. The first gate
+	 *  kept stands. */
+	pin(row: string, gate: CardGate): void {
+		if (!this.#latched.has(row)) this.#latched.set(row, gate);
 	}
 
-	/** Whether `row`'s card was drawn without a number on this page. */
-	pinned(row: string): boolean {
-		return this.#pinned.has(row);
+	/** The gate `row`'s card was first drawn by on this page, if kept. */
+	latched(row: string): CardGate | undefined {
+		return this.#latched.get(row);
 	}
 
 	/** `row` is about another show now: its old check is waited for no
@@ -136,7 +140,7 @@ export class SiteWait {
 	forget(row: string): void {
 		this.#waiting.delete(row);
 		this.#stop(row);
-		this.#pinned.delete(row);
+		this.#latched.delete(row);
 	}
 
 	/** The page has gone: its stalls are cancelled, and nothing more is

@@ -52,13 +52,16 @@ export interface GateFacts {
 	landed: boolean;
 	/** Its check will not be waited for. */
 	givenUp: boolean;
-	/** It has been drawn without a number on this page. */
-	pinned: boolean;
+	/** The gate it was first drawn by on this page, if kept. */
+	latched?: CardGate;
+	/** Its row's own reads on this page are in: none can move its
+	 *  episode or the position it was left at any more. */
+	read: boolean;
 }
 
 /** The gate for a row with the facts `f`. */
 export function cardGate(f: GateFacts): CardGate {
-	if (f.pinned) return 'unsure';
+	if (f.latched === 'unsure') return 'unsure';
 	if (f.held) return 'waits';
 	if (!f.sourcesOn && f.independent) return 'asks-uncounted';
 	if (f.landed) return 'asks';
@@ -72,19 +75,17 @@ export function gateAsks(gate: CardGate): boolean {
 
 /** Whether the episode Continue plays for a row cannot turn on the
  *  source's episode count: `last`, the row's episode (null when it
- *  reads as none), left part-way or not, the show's aired count
- *  `aired` when known. The backend's rule (offer/resume.rs `resume`):
- *  no episode → 1; part-way → `last`; else the next episode unless it
- *  passes the cap, then `last`. The cap never passes the aired count,
- *  so a next episode past it replays `last` whatever the source lists. */
-export function independentOfSource(
-	last: number | null,
-	partWay: boolean,
-	aired: number | null
-): boolean {
-	if (last === null || partWay) return true;
+ *  reads as none), left part-way or not. The backend's rule
+ *  (offer/resume.rs `resume`): no episode → 1; part-way → `last`; else
+ *  the next episode unless it passes the cap, then `last`. */
+export function independentOfSource(last: number | null, partWay: boolean): boolean {
+	return last === null || partWay;
+}
+
+/** Whether the next episode after `last` passes the aired count. */
+function pastAired(last: number | null, aired: number | null): boolean {
 	// The next episode, a fractional extra's included: the whole one above.
-	return aired !== null && Math.floor(last) + 1 > aired;
+	return last !== null && aired !== null && Math.floor(last) + 1 > aired;
 }
 
 /** What the gates read for each row. */
@@ -92,11 +93,12 @@ export interface GateReads {
 	sourcesOn: boolean;
 	leftPartWay: (kitsuId: string, episode: number) => boolean;
 	/** The show's aired count, when known. */
-	aired: (kitsuId: string) => number | null;
+	aired?: (kitsuId: string) => number | null;
 	held: (match: KitsuAnimeRef) => boolean;
 	landed: (row: string) => boolean;
 	givenUp: (row: string) => boolean;
-	pinned: (row: string) => boolean;
+	latched: (row: string) => CardGate | undefined;
+	read: (row: string) => boolean;
 }
 
 /** The gate of each matched row of `rows`, by row id. An unmatched row
@@ -115,11 +117,13 @@ export function continueGates(
 		const partWay = last !== null && read.leftPartWay(match.id, last);
 		gates[row.id] = cardGate({
 			sourcesOn: read.sourcesOn,
-			independent: independentOfSource(last, partWay, read.aired(match.id)),
+			independent:
+				independentOfSource(last, partWay) || pastAired(last, read.aired?.(match.id) ?? null),
 			held: read.held(match),
 			landed: read.landed(row.id),
 			givenUp: read.givenUp(row.id),
-			pinned: read.pinned(row.id)
+			latched: read.latched(row.id),
+			read: read.read(row.id)
 		});
 	}
 	return gates;

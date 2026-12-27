@@ -100,13 +100,16 @@ describe('SiteWait', () => {
 		expect(given).toEqual(['a']);
 	});
 
-	it('pins a row drawn without a number until it is linked anew', () => {
+	it('keeps the first gate a row was drawn by until it is linked anew', () => {
 		const { wait } = made();
-		expect(wait.pinned('a')).toBe(false);
-		wait.pin('a');
-		expect(wait.pinned('a')).toBe(true);
+		expect(wait.latched('a')).toBeUndefined();
+		wait.pin('a', 'unsure');
+		wait.pin('a', 'asks');
+		expect(wait.latched('a')).toBe('unsure');
 		wait.forget('a');
-		expect(wait.pinned('a')).toBe(false);
+		expect(wait.latched('a')).toBeUndefined();
+		wait.pin('a', 'asks-uncounted');
+		expect(wait.latched('a')).toBe('asks-uncounted');
 	});
 
 	it('a forgotten row waits no more for its old check', () => {

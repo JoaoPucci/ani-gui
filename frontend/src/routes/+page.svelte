@@ -1131,8 +1131,9 @@
 						if (fromLoad(id)) rowChecked(id, m);
 					},
 					// With the switch off, the counts the backend kept are read
-					// first: a row whose count is kept is checked from it, and
-					// never waits on the site ($lib/history/kept-counts). With it
+					// beside the probes: a row whose count is kept is checked
+					// from it, its probe taken out of the queue or ended
+					// ($lib/history/kept-counts). With it
 					// on, the check also says what the card draws past its count
 					// ($lib/history/card-gate), so every row is checked.
 					readKept: sourcesOn ? undefined : keptCountsOf(continueProbes.signal),
@@ -1570,7 +1571,8 @@
 		// Given up once its row's own read is in too: the read can put
 		// the row's numbering right, and so its position.
 		givenUp: (id) => checkedRows.givenUp(id) && !rowsReading.has(id),
-		pinned: (id) => siteWait.pinned(id)
+		latched: (id) => siteWait.latched(id),
+		read: (id) => !rowsReading.has(id)
 	};
 	const cardGates: Record<string, CardGate> = $derived.by(() => {
 		void positionsMoved;
@@ -1579,7 +1581,8 @@
 	// A card drawn without a number stays so for the page, whatever
 	// lands after ($lib/history/site-wait.svelte `pin`).
 	$effect(() => {
-		for (const [id, gate] of Object.entries(cardGates)) if (gate === 'unsure') siteWait.pin(id);
+		for (const [id, gate] of Object.entries(cardGates))
+			if (gate === 'unsure') siteWait.pin(id, gate);
 	});
 	/** Whether the card of row `id` asks where it goes now. */
 	function cardAsksNow(id: string): boolean {
