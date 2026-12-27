@@ -266,9 +266,9 @@ pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v2:";
 /// sources' mode.
 pub(crate) const SOURCE_EMBEDS_ASKED: &str = "source-embeds-asked:v1:";
 /// That every server row a video source with a list of its own named
-/// for one episode of one copy of a show, in one audio, and a play
-/// wanting a caption language tried, answered, some with a file
-/// without the language and the rest gone, per source, Kitsu entry,
+/// for one episode of one copy of a show, in one audio, was tried by a
+/// play wanting a caption language, none passed over, and answered,
+/// some with a file without the language and the rest gone, per source, Kitsu entry,
 /// copy, episode, audio, the language last picked for the show and the
 /// app's language: kept a week, as a noted subtitle list is, so the
 /// next play does not try the rows again. Written only in the video
