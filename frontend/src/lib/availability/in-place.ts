@@ -9,7 +9,7 @@ import { availabilitySeed } from '$lib/api';
 import type { KitsuAnimeRef } from '$lib/api';
 import { keptAudios, listVerdicts, type KnownAudios } from './any-audio';
 import { probeScope } from './probe-scope';
-import { probeInline } from './progressive';
+import { probeInline, stillAsked } from './progressive';
 
 /** The search page's filter in the video sources' mode: nothing
  *  leaves the list and nothing is held back. Every card is handed to
@@ -17,8 +17,10 @@ import { probeInline } from './progressive';
  *  before it. A show's verdict is whether any audio has it
  *  ($lib/availability/any-audio). Each show with none is then checked
  *  as a card is, in the list's order, and each verdict that lands is
- *  handed to `onVerdicts` and moves no card. The backend is handed
- *  those shows first, in one seed ($lib/api `availabilitySeed`).
+ *  handed to `onVerdicts` and moves no card, a show with nothing left
+ *  to ask ($lib/availability/progressive `stillAsked`) excepted. The
+ *  backend is handed the shows checked first, in one seed ($lib/api
+ *  `availabilitySeed`).
  *  Resolves once every check has settled. */
 export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	items: T[],
@@ -46,7 +48,9 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	const cached = listVerdicts(ids, known);
 	onVerdicts({ ...cached });
 	emit(items);
-	const unknown = items.filter((i) => !(i.id in cached));
+	// A show with no verdict and nothing left to ask (one on air whose
+	// subtitles are known missing) is neither seeded nor checked.
+	const unknown = items.filter((i) => !(i.id in cached) && stillAsked(i, known));
 	if (unknown.length === 0) return;
 	// Taken once, when the page asks: every check this pool sends
 	// belongs to the page that started it.

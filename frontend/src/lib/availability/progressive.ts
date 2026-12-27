@@ -48,6 +48,14 @@ export async function probeInline<T extends KitsuAnimeRef>(
 	await Promise.all(workers);
 }
 
+/** Whether `item` has an audio left to ask: the next audio
+ *  {@link probeShow} would ask, the dub only of a finished show. */
+export function stillAsked(item: KitsuAnimeRef, known: KnownAudios): boolean {
+	return (
+		nextAudio(known.sub[item.id], known.dub[item.id], unavailableMayHide(item.status)) !== null
+	);
+}
+
 /** Ask `item`'s audios in turn until it has a verdict, one answers
  *  nothing, or the page is left. */
 async function probeShow(
