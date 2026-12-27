@@ -110,15 +110,16 @@ export interface ContinueWatchingLoaderDeps {
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
 	/** The source count the backend kept for a row's show, in the audio
-	 *  the row is probed in, read as its match lands
+	 *  the row is probed in, read as its match lands, beside its probe
 	 *  ($lib/history/kept-counts). A row with a count kept, or a miss
-	 *  kept, is checked from it (`onRowReady` with the count, then
-	 *  `onRowChecked`) and never queued for a probe; with nothing kept,
-	 *  or a read that fails, it is queued as before. Omitted, every row
-	 *  is queued at once. */
+	 *  kept, read before its probe answers is checked from it
+	 *  (`onRowReady` with the count, then `onRowChecked`): its probe is
+	 *  taken out of the queue, or ended if it was sent. With nothing
+	 *  kept, or a read that fails, its probe answers for it. */
 	readKept?: (match: KitsuAnimeRef, mode: 'sub' | 'dub') => Promise<KeptCount>;
-	/** Fired as a row's probe is queued: nothing was kept for it, and it
-	 *  waits for the site from now on. */
+	/** Fired once a row waits for the site: its probe is queued, and,
+	 *  with `readKept`, the read found nothing kept before the probe
+	 *  answered. */
 	onRowQueued?: (entryId: string) => void;
 	/** Fired, in place of `onRowChecked`, for a row whose probe got no
 	 *  answer from the site: the request failed (`failed`), or its answer
@@ -170,14 +171,16 @@ export interface ContinueWatchingLoaderDeps {
  *      /search fallback link. Otherwise → onRowReady(match, null)
  *      IMMEDIATELY: the card renders now, cap falls back to
  *      match.episode_count.
- *   3. The card begins to wait for its check now (onRowWaiting).
+ *   3. Enqueue a checkAvailability probe, in strip order: a row
+ *      higher in `history` goes ahead of the rows queued below it.
+ *      The card begins to wait for its check now (onRowWaiting).
  *      With `readKept`, the count the backend kept for the row's show
- *      is read first: a count or a miss kept checks the row from it
- *      (onRowReady with the count, onRowChecked), and its probe is
- *      never queued. Otherwise enqueue a checkAvailability probe
- *      (onRowQueued), in strip order: a row higher in `history` goes
- *      ahead of the rows queued below it. Each probe awaits `getMode`
- *      (shared promise, read once for the whole load) as it is taken.
+ *      is read beside it: a count or a miss kept, read before the
+ *      probe answers, checks the row from it (onRowReady with the
+ *      count, onRowChecked) and takes the probe out of the queue, or
+ *      ends it. Once the row waits for the site, onRowQueued. Each
+ *      probe awaits `getMode` (shared promise, read once for the
+ *      whole load) as it is taken.
  *   4. Probes drain through a bounded worker pool (default 4
  *      concurrent). A probe that lands WITH a count fires a second
  *      onRowReady(match, count) so the cap tightens; a countless or
@@ -206,6 +209,17 @@ export interface ContinueWatchingLoaderDeps {
  *     match.episode_count, airing)`, which still stops an airing show
  *     at its aired count.
  */
+/** One row's check: its probe, and whether the row is checked
+ *  (`settled`), from the probe or from what was kept; `stop` ends a
+ *  probe made needless by what was kept. */
+interface Job {
+	entry: HistoryEntry;
+	match: KitsuAnimeRef;
+	at: number;
+	settled: boolean;
+	stop: AbortController;
+}
+
 export async function loadContinueWatchingState(
 	history: HistoryEntry[],
 	deps: ContinueWatchingLoaderDeps
@@ -224,7 +238,7 @@ export async function loadContinueWatchingState(
 	// Kept in strip order (`at`, the row's place in `history`), so the
 	// strip's first cards, the ones on screen, are checked first,
 	// whatever order their matches landed in.
-	const queue: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }[] = [];
+	const queue: Job[] = [];
 	let drainResolve!: () => void;
 	const drainSignal = new Promise<void>((resolve) => {
 		drainResolve = resolve;
@@ -275,8 +289,11 @@ export async function loadContinueWatchingState(
 		}
 	};
 
-	const checkRow = async (job: { entry: HistoryEntry; match: KitsuAnimeRef }) => {
+	const checkRow = async (job: Job) => {
+		if (job.settled) return;
 		const configured = await modePromise;
+		// Checked from what was kept meanwhile: nothing to ask.
+		if (job.settled) return;
 		// Turned away while it waited: its card keeps what it has.
 		if (deps.shouldProbe && !deps.shouldProbe(job.entry.id)) return;
 		const mode = rowMode(deps, job.match, configured);
@@ -288,10 +305,14 @@ export async function loadContinueWatchingState(
 			deps.fetchAvailability,
 			job.match,
 			mode,
-			signal,
+			AbortSignal.any([signal, job.stop.signal]),
 			job.entry.id,
 			deps.onRowSent
 		);
+		// Checked from what was kept while it was out, which ended it:
+		// what it answered is for nothing.
+		if (job.settled) return;
+		job.settled = true;
 		// Refine only when the probe actually knows something: the
 		// card already released at match time with the episode_count
 		// fallback, so a countless probe would just re-trigger the
@@ -307,45 +328,52 @@ export async function loadContinueWatchingState(
 		else deps.onRowChecked?.(job.entry.id, job.match);
 	};
 
-	// The row's probe joins the queue, in strip order.
-	const enqueue = (job: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }) => {
-		inStripOrder(queue, job);
-		ensureWorkers();
-		deps.onRowQueued?.(job.entry.id);
-	};
-
-	// What the backend kept for the row, read before its probe is
-	// queued: a row with a count or a miss kept is checked from it.
+	// What the backend kept for the row, read beside its probe: a row
+	// with a count or a miss kept is checked from it, its probe taken
+	// out of the queue, or ended if it was sent. With nothing kept, the
+	// row waits for the site from now on.
 	const checkKept = async (
 		readKept: NonNullable<ContinueWatchingLoaderDeps['readKept']>,
-		job: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }
+		job: Job
 	) => {
 		const mode = rowMode(deps, job.match, await modePromise);
 		const kept = await readKept(job.match, mode).catch(() => null);
-		// The page is gone, or the row is another show's now: nothing is
-		// asked about it.
-		if (signal.aborted || (deps.shouldProbe && !deps.shouldProbe(job.entry.id))) return;
+		// Its probe answered first, the page is gone, or the row is
+		// another show's now: nothing more to say about it.
+		if (job.settled || signal.aborted) return;
+		if (deps.shouldProbe && !deps.shouldProbe(job.entry.id)) return;
 		if (kept === null) {
-			pendingProbes++;
-			enqueue(job);
+			deps.onRowQueued?.(job.entry.id);
 			return;
+		}
+		job.settled = true;
+		job.stop.abort();
+		const queued = queue.indexOf(job);
+		if (queued >= 0) {
+			queue.splice(queued, 1);
+			pendingProbes--;
 		}
 		if (typeof kept.count === 'number') finalizeRow(job.entry.id, job.match, kept.count, false);
 		deps.onRowChecked?.(job.entry.id, job.match);
 	};
 
-	// A row's check, from what is kept when the page reads it, else from
-	// its probe. A callback that throws gives the row up, as a probe's
-	// does ($lib/history/row-probe `settledProbe`).
-	const admit = (job: { entry: HistoryEntry; match: KitsuAnimeRef; at: number }) => {
+	// A row's check: its probe, queued at once in strip order, and with
+	// `readKept` what the backend kept for it, read beside the probe, so
+	// a row with nothing kept waits no longer for the read. A callback
+	// that throws gives the row up, as a probe's does
+	// ($lib/history/row-probe `settledProbe`).
+	const admit = (entry: HistoryEntry, match: KitsuAnimeRef, at: number) => {
+		const job: Job = { entry, match, at, settled: false, stop: new AbortController() };
+		pendingProbes++;
+		inStripOrder(queue, job);
+		ensureWorkers();
 		const readKept = deps.readKept;
 		if (!readKept) {
-			pendingProbes++;
-			enqueue(job);
+			deps.onRowQueued?.(entry.id);
 			return;
 		}
 		pendingKept++;
-		void settledProbe(job.entry.id, () => checkKept(readKept, job), deps, signal).finally(() => {
+		void settledProbe(entry.id, () => checkKept(readKept, job), deps, signal).finally(() => {
 			pendingKept--;
 			maybeFinishLoad();
 		});
@@ -380,7 +408,7 @@ export async function loadContinueWatchingState(
 				// Release-time: no probe has run, so there is no
 				// count and therefore nothing approximate about it.
 				finalizeRow(entry.id, match, null, false);
-				admit({ entry, match, at });
+				admit(entry, match, at);
 				// After the pool is pumped, so the probe is sent later
 				// than this returns whatever the page does.
 				rowWaiting(deps, entry.id);

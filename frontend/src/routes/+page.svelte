@@ -68,6 +68,7 @@
 	import {
 		airingGet,
 		allmangaKitsuMapGet,
+		availabilityBatch,
 		checkAvailability,
 		continueWarm,
 		availabilitySeed,
@@ -210,7 +211,17 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo, singleOf } from '$lib/detail/play-label';
 	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
-	import { CheckedRows, askedMatches } from '$lib/history/checked-rows.svelte';
+	import { CheckedRows } from '$lib/history/checked-rows.svelte';
+	import {
+		askedCounts,
+		askedMatches,
+		continueGates,
+		gateAsks,
+		type CardGate,
+		type GateReads
+	} from '$lib/history/card-gate';
+	import { SiteWait } from '$lib/history/site-wait.svelte';
+	import { createKeptCounts } from '$lib/history/kept-counts';
 	import { pillRead } from '$lib/history/pill-read';
 	import { makeLinkedCheck } from '$lib/history/linked-check';
 	import { dubNoneCopy } from '$lib/play/no-dub';
@@ -460,6 +471,14 @@
 	// names an episode, only from then on, with the count its check
 	// found ($lib/history/checked-rows.svelte).
 	const checkedRows = new CheckedRows();
+	// Until when the cards wait on the video site: once a check failed,
+	// or one has been out a few seconds, every card still waiting is
+	// given up, its row's check no longer waited for, and so is every
+	// row queued after, for the launch ($lib/history/site-wait.svelte).
+	const siteWait = new SiteWait({ giveUp: (row) => checkedRows.giveUp(row) });
+	onDestroy(() => siteWait.end());
+	// The switch, read once: it does not change in a launch ($lib/flags).
+	const sourcesOn = flagOn('video_sources');
 	// The rows linked to another show on this page: until the linked
 	// show's check lands, such a card draws that show's artwork and name.
 	const linkedRows = new SvelteSet<string>();
@@ -487,7 +506,9 @@
 		},
 		airingFor: (kitsuId) => continueAiring.airing(kitsuId),
 		held: (m) => continueAiring.held(m),
-		checked: (id) => checkedRows.has(id),
+		// A card reads its episode once it asks where it goes
+		// ($lib/history/card-gate).
+		checked: (id) => cardAsksNow(id),
 		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
@@ -521,10 +542,17 @@
 	// its match, its probe, a retried probe. Those reads can answer out
 	// of order: the latest asked counts.
 	const rowNumberNow = latestReads((id: string) => historyNumber(id, { signal: pageReads.signal }));
+	/** The rows being read again: a card whose check was given up is not
+	 *  drawn without a number while its row may still move the position
+	 *  its answer turns on ($lib/history/card-gate). */
+	const rowsReading = new SvelteSet<string>();
 	/** Home holds no promise of the read: a step that throws is logged,
 	 *  and the card keeps what it has ($lib/settle-on-throw). */
 	function readRowAgain(id: string) {
-		return settleOnThrow('home: a row could not be read again', () => readRowOnce(id));
+		rowsReading.add(id);
+		return settleOnThrow('home: a row could not be read again', () => readRowOnce(id)).finally(() =>
+			rowsReading.delete(id)
+		);
 	}
 	async function readRowOnce(id: string) {
 		const kitsuId = historyMatches[id]?.id;
@@ -822,13 +850,24 @@
 			signal: pageReads.signal,
 			forget: (row) => {
 				checkedRows.forget(row);
+				siteWait.forget(row);
 				linkedRows.add(row);
 			},
 			publish: (row, m, count, approximate) => publishLoaderCap(row, m, count, approximate),
-			waiting: (row) => checkedRows.start(row),
-			checked: (row, m) => (m ? rowChecked(row, m) : checkedRows.mark(row)),
+			waiting: (row) => {
+				checkedRows.start(row);
+				siteWait.queued(row);
+			},
+			checked: (row, m) => {
+				siteWait.landed(row);
+				if (m) rowChecked(row, m);
+				else checkedRows.mark(row);
+			},
 			current: (row, m) => lastLinked.get(row) === m,
-			failed: (row) => checkedRows.giveUp(row)
+			failed: (row) => {
+				siteWait.landed(row);
+				checkedRows.giveUp(row);
+			}
 		})(id, match);
 	}
 	const relink = createCardRelink({
@@ -1088,7 +1127,28 @@
 						if (m) void readRowAgain(id);
 					},
 					onRowChecked: (id, m) => {
+						siteWait.landed(id);
 						if (fromLoad(id)) rowChecked(id, m);
+					},
+					// With the switch off, the counts the backend kept are read
+					// first: a row whose count is kept is checked from it, and
+					// never waits on the site ($lib/history/kept-counts). With it
+					// on, the check also says what the card draws past its count
+					// ($lib/history/card-gate), so every row is checked.
+					readKept: sourcesOn ? undefined : keptCountsOf(continueProbes.signal),
+					// The site gave a row's check no answer: the card names no
+					// number, and a failed request says the site is down
+					// ($lib/history/site-wait.svelte).
+					onRowUnanswered: (id, failed) => {
+						siteWait.landed(id);
+						if (failed) siteWait.failed();
+						if (fromLoad(id)) checkedRows.giveUp(id);
+					},
+					onRowQueued: (id) => {
+						if (fromLoad(id)) siteWait.queued(id);
+					},
+					onRowSent: (id) => {
+						if (fromLoad(id)) siteWait.sent(id);
 					},
 					// The shows the rows matched by title, seeded once every
 					// row's match has landed, for the read their checks make
@@ -1106,7 +1166,10 @@
 						if (fromLoad(id)) checkedRows.start(id);
 					},
 					// A row whose probe threw: its card waits for it no longer.
-					onRowFailed: (id) => checkedRows.giveUp(id)
+					onRowFailed: (id) => {
+						siteWait.landed(id);
+						checkedRows.giveUp(id);
+					}
 				}).then(async (state) => {
 					// Second chance for the rows the scraper gate refused.
 					// Their cap is the search hit's count, which runs high
@@ -1496,6 +1559,42 @@
 	// A kept position a row's re-read moved: whether an episode was left
 	// part-way is read from the positions, which are not reactive.
 	let positionsMoved = $state(0);
+	// What each matched card does about where it goes: asks now, waits
+	// for its check, or names no episode ($lib/history/card-gate).
+	const gateReads: GateReads = {
+		sourcesOn,
+		leftPartWay,
+		aired: (kitsuId) => continueAiring.airing(kitsuId)?.aired ?? null,
+		held: (m) => continueAiring.held(m),
+		landed: (id) => checkedRows.has(id),
+		// Given up once its row's own read is in too: the read can put
+		// the row's numbering right, and so its position.
+		givenUp: (id) => checkedRows.givenUp(id) && !rowsReading.has(id),
+		pinned: (id) => siteWait.pinned(id)
+	};
+	const cardGates: Record<string, CardGate> = $derived.by(() => {
+		void positionsMoved;
+		return continueGates(dedupedHistory, historyMatches, gateReads);
+	});
+	// A card drawn without a number stays so for the page, whatever
+	// lands after ($lib/history/site-wait.svelte `pin`).
+	$effect(() => {
+		for (const [id, gate] of Object.entries(cardGates)) if (gate === 'unsure') siteWait.pin(id);
+	});
+	/** Whether the card of row `id` asks where it goes now. */
+	function cardAsksNow(id: string): boolean {
+		const gate = Object.hasOwn(cardGates, id) ? cardGates[id] : undefined;
+		return gate !== undefined && gateAsks(gate);
+	}
+	/** The kept counts of a load's rows, read in one batch per audio
+	 *  under the load's signal ($lib/history/kept-counts). */
+	function keptCountsOf(signal: AbortSignal) {
+		const read = createKeptCounts(
+			(ids, mode, s) => availabilityBatch(ids, mode, { signal: s }),
+			signal
+		);
+		return (m: KitsuAnimeRef, mode: 'sub' | 'dub') => read(m.id, mode);
+	}
 	// The question for each matched card, which the book is handed and
 	// each card draws the answer to: one record, so a card never draws
 	// for a question other than the one asked.
@@ -1503,14 +1602,11 @@
 		void positionsMoved;
 		return continueAsks(
 			dedupedHistory,
-			// A card asks once its check has landed, and its show's airing
-			// is in ($lib/history/checked-rows.svelte).
-			askedMatches(
-				historyMatches,
-				(id) => checkedRows.has(id),
-				(m) => continueAiring.held(m)
-			),
-			historyPlayableCounts,
+			// A card asks once nothing can move its answer: its show's
+			// airing in, and its check landed or its answer one the count
+			// cannot move, which asks without it ($lib/history/card-gate).
+			askedMatches(historyMatches, cardGates),
+			askedCounts(historyPlayableCounts, cardGates),
 			leftPartWay,
 			modeOf,
 			versionOf,
@@ -2074,7 +2170,8 @@
 	card: CardLookState,
 	knownTitle: string,
 	heldLine: string | null = null,
-	heldAgain: string | null = null
+	heldAgain: string | null = null,
+	nextLine = false
 )}
 	{#if card.look === null || card.text === null}
 		<!-- Still named for assistive tech, by the title known so far. -->
@@ -2095,6 +2192,10 @@
 						<span class="resume-held-again">{heldAgain}</span>
 					{/if}
 				</span>
+			{:else if nextLine}
+				<!-- Where it goes cannot be known now: the faint line says the
+				     next episode, naming no number ($lib/history/card-gate). -->
+				<span class="resume-title resume-title-faint">{m.home_resume_next_episode()}</span>
 			{:else if card.text.title}
 				<span class="resume-title">{card.text.title}</span>
 			{:else if card.text.range !== null}
@@ -2191,16 +2292,16 @@
 			     backend could not say where it goes draws what it knows, the
 			     artwork it already shows kept, names no episode and says so,
 			     never a skeleton; a click asks again
-			     ($lib/history/look-book unanswered). So does a card whose
-			     check is out past its bound, which has asked nothing yet; its
-			     click reads the count itself. -->
+			     ($lib/history/look-book unanswered). -->
 			{@const unanswered =
-				match &&
-				resumable &&
-				nextEpisode === null &&
-				(cardAsk ? cardSteps.failed() : checkedRows.givenUp(entry.id))
-					? match
-					: null}
+				match && resumable && nextEpisode === null && cardAsk && cardSteps.failed() ? match : null}
+			<!-- A card that cannot know where it goes, its check given up (the
+			     site down, stalled, or giving it no answer), draws the same
+			     look, the show's own art, and "Next episode", no number; it
+			     stays so for the page, and its click works the episode out
+			     ($lib/history/card-gate). -->
+			{@const unsure = match && resumable && cardGates[entry.id] === 'unsure' ? match : null}
+			{@const untold = unsure ?? unanswered}
 			<!-- A card just linked to another show, its check of that show
 			     out: drawn as that show, naming no episode yet. -->
 			{@const linking =
@@ -2211,8 +2312,8 @@
 				!checkedRows.has(entry.id)
 					? match
 					: null}
-			{@const card = unanswered
-				? lookBook.unanswered(entry.id, unanswered, target.displayTitle)
+			{@const card = untold
+				? lookBook.unanswered(entry.id, untold, target.displayTitle)
 				: linking
 					? lookBook.unanswered(entry.id, linking, target.displayTitle)
 					: lookBook.look(entry.id, lookKey(entry), {
@@ -2305,7 +2406,7 @@
 						style="--accent: {accent};"
 						aria-busy={card.look === null ||
 							card.text === null ||
-							(drawn === undefined && unanswered === null) ||
+							(drawn === undefined && untold === null) ||
 							heldChecking}
 						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
@@ -2325,7 +2426,8 @@
 								: unanswered
 									? m.detail_play_unchecked()
 									: null,
-							(held && !heldChecking) || unanswered ? m.detail_ep_held_again() : null
+							(held && !heldChecking) || unanswered ? m.detail_ep_held_again() : null,
+							unsure !== null
 						)}
 					</button>
 				{:else if match === undefined}
