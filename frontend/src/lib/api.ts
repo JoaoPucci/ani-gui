@@ -12,6 +12,7 @@
  */
 
 import { notePlayed } from '$lib/history/guess-plays';
+import { watchesReplaced } from '$lib/history/watch-supersede';
 import { noteGuessSettle } from '$lib/play/guess-session';
 import { sourcesAsked } from '$lib/availability/steps-kept';
 import { FACTS_HEADER, factsSeen } from '$lib/availability/steps-facts';
@@ -1037,6 +1038,8 @@ export function historyList(opts: ReadOptions = {}): Promise<HistoryEntry[]> {
 export function historyClear(): Promise<void> {
 	return deleteJson<void>('/api/history').then(() => {
 		clearAllPositions();
+		// A watch still being sent would write a row back.
+		watchesReplaced(null);
 	});
 }
 
@@ -1436,10 +1439,10 @@ export interface HandedOff {
  *  and — its watch recorded — an older watch of the show still being
  *  sent let go of, as it would put the row back. */
 function handedOff(args: PlayArgs, answer: HandedOff | undefined): HandedOff {
-	// Signature only: the answer comes with its tests.
-	void answer;
 	notePlayed(args);
-	return {};
+	const handed = answer ?? {};
+	if (handed.unsaved_watch === undefined && args.kitsu_id) watchesReplaced(args.kitsu_id);
+	return handed;
 }
 
 /** Try again a handoff's watch the history refused, by the token the
@@ -1500,9 +1503,7 @@ export function playFinished(
  *  a watch of the row since ($lib/history/watch-save). The first try
  *  sends none. */
 function withFirstAsked<A extends object>(args: A, firstAsked: number | null): A {
-	// Signature only: the moment comes with its tests.
-	void firstAsked;
-	return args;
+	return firstAsked === null ? args : { ...args, asked_at: firstAsked };
 }
 
 /** Record the watch of a play the player opened on: its history row,
@@ -1518,7 +1519,7 @@ function withFirstAsked<A extends object>(args: A, firstAsked: number | null): A
  *  first try was asked, for every try after it: those note nothing the
  *  first did not. */
 export function markWatched(args: PlayArgs, firstAsked: number | null = null): Promise<void> {
-	notePlayed(args);
+	if (firstAsked === null) notePlayed(args);
 	return postJson<void>('/api/play/mark-watched', withFirstAsked(args, firstAsked));
 }
 

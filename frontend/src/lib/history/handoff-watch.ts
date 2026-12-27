@@ -1,17 +1,25 @@
 // A handoff to the external player or Syncplay, and its watch.
-// Signatures only: sending its watch back comes with its tests.
+//
+// The backend records a handoff's watch once the program has started,
+// so a history that refused it cannot fail the handoff: the program is
+// open. It answers the watch's token instead, and the watch is sent
+// back on the retries, and with the notice, of a watch of the app's own
+// player ($lib/history/watch-save).
 
 import type { HandedOff } from '$lib/api';
 import { recordHandoffWatch } from './watch-save';
 import type { WatchNamed } from './watch-copy';
 
-/** Run the handoff `open`. */
+/** Run the handoff `open`; a watch it hands back, `named` for its
+ *  notice, is sent with `record` and nobody waits on it. Rejects as
+ *  `open` does. */
 export async function handOff(
 	open: () => Promise<HandedOff>,
 	named: WatchNamed,
 	record: (token: string, named: WatchNamed) => Promise<void> = recordHandoffWatch
 ): Promise<void> {
-	void named;
-	void record;
-	await open();
+	const handed = await open();
+	if (handed.unsaved_watch === undefined) return;
+	// Its notice says what came of it.
+	void record(handed.unsaved_watch, named).catch(() => {});
 }
