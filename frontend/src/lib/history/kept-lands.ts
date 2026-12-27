@@ -14,7 +14,14 @@ export function createKeptLands(giveUp: (row: string) => void) {
 	const land = (row: string): boolean => {
 		const held = lands.get(row);
 		lands.delete(row);
-		return held?.() === true;
+		try {
+			return held?.() === true;
+		} catch (thrown) {
+			// A page step the land ran threw: the row is given up, and the
+			// rows given up with it go on.
+			console.error('home: a row could not be checked from what was kept:', thrown);
+			return false;
+		}
 	};
 	return {
 		/** What was kept for `row` is held: `landing` checks the row from

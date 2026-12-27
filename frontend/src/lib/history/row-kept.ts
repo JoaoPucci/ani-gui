@@ -23,7 +23,18 @@ export async function checkKept(
 ): Promise<void> {
 	if (!readKept) return void load.deps.onRowQueued?.(job.entry.id);
 	job.keptOut = true;
-	const kept = await readKept(job.match, await load.mode(job.match)).catch(() => null);
+	let kept: KeptCount;
+	try {
+		kept = await readKept(job.match, await load.mode(job.match)).catch(() => null);
+	} catch (thrown) {
+		// The read could not be asked: a probe the site gave no answer
+		// says so now, or as it comes back.
+		job.keptOut = false;
+		const tell = job.unanswered;
+		job.unanswered = undefined;
+		tell?.();
+		throw thrown;
+	}
 	job.keptOut = false;
 	if (load.signal.aborted) return;
 	// Its probe got no answer first: what was kept checks it before the

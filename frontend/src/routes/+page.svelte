@@ -1178,6 +1178,11 @@
 					onRowQueued: (id) => {
 						if (fromLoad(id)) siteWait.queued(id);
 					},
+					// Its check is back, unanswered, while what was kept is
+					// read: its stall stops, and its verdict comes after.
+					onRowBack: (id) => {
+						if (fromLoad(id)) siteWait.landed(id);
+					},
 					onRowSent: (id) => {
 						if (fromLoad(id)) siteWait.sent(id);
 					},

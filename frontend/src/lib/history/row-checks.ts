@@ -47,7 +47,7 @@ export function rowJob(entry: HistoryEntry, match: KitsuAnimeRef, at: number): R
 export interface RowCheckLoad {
 	deps: Pick<
 		ContinueWatchingLoaderDeps,
-		'shouldProbe' | 'onRowChecked' | 'onRowUnanswered' | 'onRowQueued' | 'holdKept'
+		'shouldProbe' | 'onRowChecked' | 'onRowUnanswered' | 'onRowQueued' | 'holdKept' | 'onRowBack'
 	>;
 	signal: AbortSignal;
 	/** The audio the row is asked about in. */
@@ -91,8 +91,10 @@ export function landProbe(
 	const unanswered = deps.onRowUnanswered;
 	if (probe.answered !== 'yes' && unanswered) {
 		const tell = () => unanswered(job.entry.id, probe.answered === 'failed');
-		if (job.keptOut) job.unanswered = tell;
-		else tell();
+		if (!job.keptOut) return tell();
+		job.unanswered = tell;
+		// Back, though its verdict waits for what was kept: its stall stops.
+		deps.onRowBack?.(job.entry.id);
 		return;
 	}
 	job.checked = true;
