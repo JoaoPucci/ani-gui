@@ -72,7 +72,9 @@ async function waitForLaunchFlags(
   gaveUp.catch(() => {});
   const said = new Set();
   const once = (line, ...detail) => {
-    const key = [line, ...detail.map(String)].join("\n");
+    // Node's fetch reports every network failure as "fetch failed",
+    // with what went wrong on its cause, so the cause is part of it.
+    const key = [line, ...detail.map(describe)].join("\n");
     if (said.has(key)) return;
     said.add(key);
     logError(line, ...detail);
@@ -202,6 +204,14 @@ async function askLaunchFlags(apiBase, { fetch, secret, timeoutMs = FLAGS_WAIT_M
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** `err` as the log tells one failure from another: its text, and its
+ *  cause's code or text when it has one. */
+function describe(err) {
+  const cause = err && typeof err === "object" ? err.cause : undefined;
+  if (cause === undefined || cause === null) return String(err);
+  return `${err} (${cause.code ?? cause})`;
 }
 
 /** Cancels `res`'s unread body, so its connection is not held until
