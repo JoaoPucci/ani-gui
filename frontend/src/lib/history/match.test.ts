@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';
 import { resolveKitsuMatch, resolveKitsuMatchWithTrust } from './match';
 import { resolveHistoryEntry } from './resolve';
 import {
@@ -1569,5 +1570,73 @@ describe('a row with no recorded show', () => {
 		const answer = await resolveKitsuMatchWithTrust(preliminary);
 		expect(answer.match?.id).toBe('fresh-id');
 		expect(answer.unread).toBeUndefined();
+	});
+});
+
+// A title match Home stores is a save nobody waits on: one that failed
+// is tried again quietly ($lib/account/quiet-save), and a newer match of
+// the same title lets go of an older one still being tried, which would
+// otherwise land late over it.
+describe('a title-match write that failed', () => {
+	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
+	const WINDOW_MS = DROP_RETRY_GAPS_S.reduce((a, b) => a + b, 0) * 1000 + 1000;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('is tried again after the first gap, as it was asked', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		mockedSearch.mockResolvedValue([stubKitsu('fresh-id', 'Demon Slayer')]);
+		mockedPutMatch.mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+
+		expect((await resolveKitsuMatch(preliminary))?.id).toBe('fresh-id');
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+
+		expect(mockedPutMatch).toHaveBeenCalledTimes(2);
+		expect(mockedPutMatch.mock.calls[1]).toEqual(mockedPutMatch.mock.calls[0]);
+	});
+
+	it('is let go once a newer match of the same title is stored', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		mockedSearch.mockResolvedValueOnce([stubKitsu('old-id', 'Demon Slayer')]);
+		mockedSearch.mockResolvedValue([stubKitsu('new-id', 'Demon Slayer')]);
+		mockedPutMatch.mockImplementation(async (_t, _c, id) => {
+			if (id === 'old-id') throw refused();
+		});
+
+		await resolveKitsuMatch(preliminary);
+		await resolveKitsuMatch(preliminary);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+
+		expect(mockedPutMatch.mock.calls.map((c) => c[2])).toEqual(['old-id', 'new-id']);
+	});
+
+	it('holds a row whose recorded entry is gone only for its first try', async () => {
+		mockedDetail.mockImplementation(async (id) => {
+			if (id === '999')
+				throw errorEnvelope({ kind: 'upstream', status: 404, key: 'error.network.upstream' });
+			return stubKitsu(id, 'Cowboy Bebop', 26);
+		});
+		mockedSearch.mockResolvedValue([stubKitsu('1', 'Cowboy Bebop', 26)]);
+		mockedPutMatch.mockRejectedValue(refused());
+		let answered: string | undefined;
+		void resolveKitsuMatch(
+			resolveHistoryEntry(
+				{ id: 'listing:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop', kitsu_id: '999' },
+				null
+			)
+		).then((m) => (answered = m?.id));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(answered).toBe('1');
+		expect(mockedPutMatch).toHaveBeenCalledTimes(1);
 	});
 });
