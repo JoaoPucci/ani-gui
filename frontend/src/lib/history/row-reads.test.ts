@@ -22,7 +22,7 @@ describe('createRowReads', () => {
 		const settled: [string, boolean][] = [];
 		const reads = createRowReads((row, again) => settled.push([row, again]));
 		const r = held();
-		const done = reads.read('a', false, r.read);
+		const done = reads.read('a', () => false, r.read);
 		expect(reads.reading('a')).toBe(true);
 		expect(reads.reading('b')).toBe(false);
 		r.end(true);
@@ -40,7 +40,7 @@ describe('createRowReads', () => {
 			['waited', false, false]
 		] as const) {
 			const r = held();
-			const done = reads.read(row, asked, r.read);
+			const done = reads.read(row, () => asked, r.read);
 			r.end(moved);
 			await done;
 		}
@@ -56,8 +56,8 @@ describe('createRowReads', () => {
 		const reads = createRowReads((row, again) => settled.push([row, again]));
 		const first = held();
 		const second = held();
-		const one = reads.read('a', true, first.read);
-		const two = reads.read('a', true, second.read);
+		const one = reads.read('a', () => true, first.read);
+		const two = reads.read('a', () => true, second.read);
 		first.end(true);
 		await one;
 		second.end(false);
@@ -70,8 +70,8 @@ describe('createRowReads', () => {
 		const reads = createRowReads((row) => settled.push(row));
 		const first = held();
 		const second = held();
-		const one = reads.read('a', true, first.read);
-		const two = reads.read('a', true, second.read);
+		const one = reads.read('a', () => true, first.read);
+		const two = reads.read('a', () => true, second.read);
 		first.end(false);
 		await one;
 		expect(reads.reading('a')).toBe(true);
@@ -86,7 +86,7 @@ describe('createRowReads', () => {
 		const settled: string[] = [];
 		const reads = createRowReads((row) => settled.push(row));
 		const r = held();
-		const done = reads.read('a', false, r.read);
+		const done = reads.read('a', () => false, r.read);
 		const thrown = new Error('read failed');
 		r.fail(thrown);
 		await expect(done).rejects.toBe(thrown);
@@ -104,7 +104,7 @@ describe('createRowReads', () => {
 					const reads = createRowReads((row) => settled.push(row));
 					const out = rows.map((row) => {
 						const r = held();
-						return { row, r, done: reads.read(row, false, r.read) };
+						return { row, r, done: reads.read(row, () => false, r.read) };
 					});
 					// End them in a shuffled order.
 					const pending = [...out];

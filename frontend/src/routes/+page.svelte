@@ -551,13 +551,17 @@
 	/** Home holds no promise of the read: a step that throws is logged,
 	 *  and the card keeps what it has ($lib/settle-on-throw). */
 	function readRowAgain(id: string) {
-		return rowReads.read(id, cardAsksNow(id), async () => {
-			let moved = false;
-			await settleOnThrow('home: a row could not be read again', async () => {
-				moved = await readRowOnce(id);
-			});
-			return moved;
-		});
+		return rowReads.read(
+			id,
+			() => cardAsksNow(id),
+			async () => {
+				let moved = false;
+				await settleOnThrow('home: a row could not be read again', async () => {
+					moved = await readRowOnce(id);
+				});
+				return moved;
+			}
+		);
 	}
 	/** Whether the read moved the row: its number, or its position. */
 	async function readRowOnce(id: string): Promise<boolean> {

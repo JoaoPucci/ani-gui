@@ -36,9 +36,10 @@ export function createRowReads(settled: (row: string, again: boolean) => void) {
 		/** Whether a read of `row` is out. */
 		reading: (row: string): boolean => reading.has(row),
 		/** A read of `row`, made by `read`, which says whether it moved
-		 *  the row; `asked`, whether the card asks where it goes now. A
+		 *  the row; `asks`, whether the card asks where it goes now. A
 		 *  read that throws moved nothing. */
-		async read(row: string, asked: boolean, read: () => Promise<boolean>): Promise<void> {
+		async read(row: string, asks: () => boolean, read: () => Promise<boolean>): Promise<void> {
+			const asked = reading.get(row)?.asked ?? asks();
 			const now = reading.get(row) ?? { out: 0, asked, moved: false };
 			reading.set(row, { ...now, out: now.out + 1 });
 			let moved = false;
