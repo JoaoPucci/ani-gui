@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 
 import type { FloorPages, NotedPage } from './airing-answers';
-import { addNote, notedFloor, pageFloor } from './floor-notes';
+import { addNote, notedFloor, pageFloor, visitStart } from './floor-notes';
 
 // The floor Home's Continue cards' pages prove, read against the count
 // the show page draws its list with ($lib/history/continue-airing.svelte).
@@ -104,6 +104,35 @@ describe('addNote', () => {
 				const alike = JSON.stringify(a) === JSON.stringify(b);
 				expect(pages.notes).toHaveLength(alike ? 1 : 2);
 			})
+		);
+	});
+});
+
+describe('visitStart', () => {
+	it('starts from what the pages prove with no remembered card or no last visit', () => {
+		expect(visitStart(6, undefined, 7)).toBe(6);
+		expect(visitStart(6, 8, null)).toBe(6);
+	});
+
+	it('never starts below what the pages prove, nor past where the last visit stood or the remembered card offers (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 0, max: 50 }),
+				fc.integer({ min: 0, max: 50 }),
+				fc.integer({ min: 0, max: 50 }),
+				(proved, last, remembered) => {
+					const start = visitStart(proved, last, remembered);
+					expect(start).toBeGreaterThanOrEqual(proved);
+					if (start > proved) {
+						expect(start).toBeLessThanOrEqual(last);
+						expect(start).toBeLessThanOrEqual(remembered);
+					}
+					// A remembered card whose offer the last visit's floor bore
+					// is drawn on it.
+					if (remembered <= last) expect(start).toBe(Math.max(proved, remembered));
+				}
+			),
+			{ numRuns: 300 }
 		);
 	});
 });
