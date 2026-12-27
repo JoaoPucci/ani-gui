@@ -10,13 +10,15 @@ use super::super::Remembered;
 use super::to_try;
 use crate::cache::{meta_cache_get, meta_cache_put};
 use crate::scraper::provider::ResolvedStream;
+use crate::sources::notes::SUBTITLES_SECS;
 use crate::sources::{Cx, EpisodeAsk, Passed, ShowQuery, SiteAccess};
 
 impl Remembered {
     /// The rows of `at`'s episode tried for the language: the rows kept,
     /// or one ask of the site for them as `cx` allows. A spent ask that
     /// read none leaves none with the language, as rows that held none
-    /// do, which are kept as such for [`NONE_KEPT_SECS`].
+    /// do; rows that all answered, some without the language and the
+    /// rest gone, are kept as such for [`SUBTITLES_SECS`].
     pub(super) async fn rows_tried(&self, cx: &Cx, at: &At<'_>, passed: &Passed) -> Tried {
         let pool = &self.state.cache_pool;
         let (kitsu_id, copy, label) = (at.show.kitsu_id.as_str(), at.copy, at.label);
@@ -28,8 +30,10 @@ impl Remembered {
             return Tried::NoneHas;
         }
         let asked = crate::history::guard::Asked::now(&self.state.history_path, Some(kitsu_id));
-        let could_ask = cx.site == SiteAccess::Open;
-        let mut may_ask = could_ask;
+        // The rows can be asked for only of an episode whose id the
+        // listing names, which one an earlier version kept does not.
+        let could_ask = cx.site == SiteAccess::Open && copy.ids.iter().any(|(at, _)| *at == slot);
+        let mut may_ask = cx.site == SiteAccess::Open;
         let audio = at.ask.audio;
         let reading = self.copy_pages(cx, (at.show, audio), (copy, label, slot), &mut may_ask);
         let Ok(Some(pages)) = tokio::time::timeout_at(at.by, reading).await else {
@@ -65,10 +69,12 @@ impl Remembered {
             .await;
         memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
         let Some(stream) = stream else {
-            // Every row tried answered, and none had it.
-            let answered = turned.into_inner() + gone.len();
-            if !urls.is_empty() && answered == urls.len() {
-                if let Err(error) = meta_cache_put(pool, &none_key, "1", NONE_KEPT_SECS) {
+            // Every row tried answered, some with a file and none with
+            // the language: a row gone says nothing of it, and is
+            // forgotten so fresh rows are asked for.
+            let turned = turned.into_inner();
+            if turned > 0 && turned + gone.len() == urls.len() {
+                if let Err(error) = meta_cache_put(pool, &none_key, "1", SUBTITLES_SECS) {
                     tracing::warn!(
                         ?error,
                         "hianime memory: rows without the language were not kept"
@@ -81,10 +87,6 @@ impl Remembered {
         Tried::Served(stream)
     }
 }
-
-/// How long rows that held no file with a language are kept as such:
-/// a week, as a noted subtitle list is read.
-pub(crate) const NONE_KEPT_SECS: u64 = 7 * 24 * 3_600;
 
 /// The episode a captioned ask is for, and by when it ends.
 pub(super) struct At<'a> {

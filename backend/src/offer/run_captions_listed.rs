@@ -26,17 +26,22 @@ impl Walk<'_, '_> {
         let which = self.steps[i].which;
         let k =
             (0..self.steps.len()).find(|k| self.steps[*k].which == which && !self.by_number(*k))?;
-        let kitsu = self.kitsu_minutes(k);
-        let (served, noted) = match self.answers[k].clone() {
-            Some(answer) => (answer?, true),
+        // Kitsu's length as the file's copy has it: one served in a copy
+        // the play did not number has none, and plays unchecked.
+        let (served, kitsu, noted) = match self.answers[k].clone() {
+            Some(answer) => (answer?, self.kitsu_minutes(k), true),
             None => match self.captioned(k).await {
                 Captioned::Served(served) => {
+                    let kitsu = self.kitsu_minutes(k);
                     // No note of the source describes it.
                     self.unnoted[k] = true;
-                    (self.judged(k, served).await?, false)
+                    (self.judged(k, served).await?, kitsu, false)
                 }
                 Captioned::NoneHas => return None,
-                Captioned::Unknown => (self.served(k).await?, true),
+                Captioned::Unknown => {
+                    let served = self.served(k).await?;
+                    (served, self.kitsu_minutes(k), true)
+                }
             },
         };
         if !self.asked.ask.captions.found_in(&served.stream.subtitles) {
