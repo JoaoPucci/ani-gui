@@ -450,12 +450,12 @@ async fn rows_tried_while_the_show_left_the_history_are_not_kept_without_the_lan
     );
     assert_eq!(stood.sites.asked(), [english()]);
     let kept = format!(
-        "{}hianime:{KITSU}|{STANDARD}|1|sub||pt-BR",
+        "{}hianime:{KITSU}|",
         crate::cache::families::SOURCE_CAPTIONS_NONE
     );
     assert_eq!(
-        crate::cache::meta_cache_get(&stood.state.cache_pool, &kept).expect("read"),
-        None
+        crate::cache::meta_cache_list_prefix(&stood.state.cache_pool, &kept).expect("read"),
+        Vec::new()
     );
 }
 
