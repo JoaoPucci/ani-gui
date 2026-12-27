@@ -175,3 +175,48 @@ async fn a_cut_by_the_minute_is_no_second_slow_answer() {
         }
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_ask_for_a_caption_language_ends_with_the_play_at_the_minute() {
+    // Fifty seconds in, both sources asked by number serve a file
+    // without the viewer's language, and the source with a list of its
+    // own is asked for it: still choosing among its rows at the minute,
+    // it is cut with the play, and nothing is recorded of its site.
+    let (pool, log) = (pool(), log());
+    let langs = |langs: &[&'static str]| Answer::Serve {
+        length: Some(1_440.0),
+        langs: langs.to_vec(),
+    };
+    let seats = vec![
+        Fake::new(by_number(0), langs(&["en"]), &log).seat(),
+        Fake::new(by_number(1), langs(&["es"]), &log).seat(),
+        Fake::new(listing(), Answer::Hang, &log)
+            .captioned(Some(Answer::After(
+                Duration::from_secs(15),
+                Box::new(langs(&["pt-BR"])),
+            )))
+            .seat(),
+    ];
+    let show = show();
+    let ask = EpisodeAsk {
+        captions: crate::sources::Captions {
+            remembered: None,
+            locale: "pt-BR".into(),
+        },
+        ..ask("1")
+    };
+    let asked = Asked {
+        show: &show,
+        ask: &ask,
+        cx: PLAY,
+        copies: Copies::FallBack,
+    };
+    let began = tokio::time::Instant::now();
+    let since = Since::began(began);
+    tokio::time::advance(Duration::from_secs(50)).await;
+    let played = run_since(&pool, &seats, &asked, since, &mut |_| {}).await;
+    assert_eq!(played, Err(Unserved::NotNow));
+    assert_eq!(began.elapsed(), DEADLINE);
+    assert_eq!(super::fake::captioned(&log), vec![listing()]);
+    assert_eq!(health::kept(&pool, listing()), health::Health::default());
+}
