@@ -1978,6 +1978,27 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		for (const [, ep] of spy.calls.setEpisode) expect(ep).toEqual(makeKitsuEpisode(25, 13));
 	});
 
+	it('names its episode by no count of the show its row was linked away from before any page was read', async () => {
+		// Asked for k-old with a count of 13, the row is linked to k-new,
+		// which has none, before either ask is answered: k-new's list,
+		// 13 to 25, is read by its numbers, as with no count at all.
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve(from(13, 25, 12)), partWay);
+		const lands: (() => void)[] = [];
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			steps: (asks) => new Promise((r) => lands.push(() => r(askFakeSteps(asks))))
+		});
+		handle('hist-a', makeMatch('k-old', null), 13);
+		handle('hist-a', makeMatch('k-new', null), null);
+		await vi.waitFor(() => expect(lands).toHaveLength(2));
+		lands[1]();
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		lands[0]();
+		await flush();
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(13, 1)]]);
+	});
+
 	it('names its episode by the first count that comes while its details are out, in one read', async () => {
 		const entry = makeEntry('hist-a', '13', 'Show A');
 		const page = heldRead();
