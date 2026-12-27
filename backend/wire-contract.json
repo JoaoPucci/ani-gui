@@ -3674,6 +3674,7 @@
           "from": 1,
           "to": 12
         },
+        "next_held": true,
         "recheck_in": 60,
         "resume": {
           "episode": 12.5
@@ -3708,6 +3709,7 @@
               "from": 1,
               "to": 12
             },
+            "next_held": true,
             "recheck_in": 60,
             "resume": {
               "episode": 12.5

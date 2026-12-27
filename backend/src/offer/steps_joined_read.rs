@@ -104,6 +104,7 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
                     steps: steps(&asked.ask),
                     resume_at: None,
                     recheck_in: None,
+                    next_held: false,
                 },
             })
             .collect(),
@@ -135,7 +136,7 @@ fn lapsing(
 ) -> ShowSteps {
     let now = Reading::now(&state.cache_pool);
     let answer = answer_at(&now, seated, asked);
-    let said = |answer: &ShowSteps| (answer.steps, answer.resume_at);
+    let said = |answer: &ShowSteps| (answer.steps, answer.resume_at, answer.next_held);
     let changes = crate::cache::as_of::first_change(&now, &said(&answer), |later| {
         said(&answer_at(later, seated, asked))
     });

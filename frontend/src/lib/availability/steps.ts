@@ -89,6 +89,10 @@ export interface Steps {
 	 *  closed at a plain hole does. Absent holds while the page asks the
 	 *  same. */
 	recheck_in?: number;
+	/** Whether the step on is closed because the episode it goes to is
+	 *  a plain hole: every switched-on source still notes it has nothing
+	 *  there. Written only when it is, with the video sources on. */
+	next_held?: boolean;
 }
 
 /** The answer of `POST /api/availability/steps`: one per ask, in the
