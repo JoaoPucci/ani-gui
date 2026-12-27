@@ -235,27 +235,6 @@ struct Walk<'a, 'f> {
 }
 
 impl Walk<'_, '_> {
-    /// Each step in turn until one serves: the file the play takes,
-    /// past its checks, or why nothing was served.
-    async fn through(&mut self) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
-        for i in 0..self.steps.len() {
-            if let Some(served) = self.served(i).await {
-                let (i, served) = self.taken(i, served).await;
-                let sample = self.sampled(i, &served);
-                return Ok((
-                    Played {
-                        source: self.steps[i].source,
-                        which: self.steps[i].which,
-                        served,
-                        alone: self.judged == Some((i, true)),
-                    },
-                    sample,
-                ));
-            }
-        }
-        Err(self.unserved())
-    }
-
     fn seat(&self, i: usize) -> &Seat {
         let id = self.steps[i].source;
         self.seats
