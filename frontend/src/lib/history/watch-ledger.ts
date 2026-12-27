@@ -28,16 +28,18 @@ export function trackedWatchKeys(): number {
 	return new Set([...newest.keys(), ...retrying.keys(), ...unsaved.keys()]).size;
 }
 
-/** Let go of the watches of `key` — every show's for `null` — whatever
- *  replaced them ($lib/history/watch-supersede): one still being sent
- *  stops at its next look, unsent, and the show's notices go. */
-function letGo(key: string | null): void {
+/** Let go of the watches of `key` — every show's for `null` — asked
+ *  for before watch `before` ({@link ask}), all of them with none,
+ *  whatever replaced them ($lib/history/watch-supersede): one still
+ *  being sent stops at its next look, unsent, and their notices go. */
+function letGo(key: string | null, before = Infinity): void {
 	const keys = key === null ? [...newest.keys(), ...retrying.keys(), ...unsaved.keys()] : [key];
 	for (const k of new Set(keys)) {
-		newest.delete(k);
-		takeDownRetrying(k);
+		if ((newest.get(k) ?? 0) < before) newest.delete(k);
+		if ((retrying.get(k)?.seq ?? Infinity) < before) takeDownRetrying(k);
 		const failed = unsaved.get(k);
-		if (failed !== undefined) toastStore.dismiss(failed.id);
+		if (failed === undefined || failed.seq >= before) continue;
+		toastStore.dismiss(failed.id);
 		unsaved.delete(k);
 	}
 }
@@ -78,11 +80,15 @@ export function ask(): number {
 	return started;
 }
 
-/** Start a watch of `key` asked for as `seq` ({@link ask}): its number,
- *  the show's newest. The older watch's notice that it is tried again
- *  says something this one replaces, and goes. */
+/** Start a watch of `key` asked for as `seq` ({@link ask}), now by
+ *  default: its number. Asked for after the show's newest, it is the
+ *  newest now, and the older watch's notice that it is tried again
+ *  says something this one replaces, and goes. Asked for before it — a
+ *  handoff's watch handed back once a watch the viewer asked for since
+ *  is being sent — it is not the newest, and replaces nothing. */
 export function begin(key: string, seq: number = ask()): number {
 	forgetClosed();
+	if ((newest.get(key) ?? 0) > seq) return seq;
 	newest.set(key, seq);
 	takeDownRetrying(key);
 	return seq;

@@ -9,8 +9,9 @@
 // importing what imports it.
 
 /** Told the key of the show whose watches are replaced — its Kitsu id —
- *  or `null` for every show's. */
-type Listener = (key: string | null) => void;
+ *  or `null` for every show's, and, when only some are, the number of
+ *  the first watch asked for after them ($lib/history/watch-ledger). */
+type Listener = (key: string | null, before?: number) => void;
 
 const listeners = new Set<Listener>();
 
@@ -23,11 +24,12 @@ export function onWatchesReplaced(listener: Listener): () => void {
 }
 
 /** Say the watches of the show `key` — every show's for `null` — are
- *  replaced. A listener that throws is logged and the others are told. */
-export function watchesReplaced(key: string | null): void {
+ *  replaced: those asked for before watch `before`, when it is given,
+ *  else all. A listener that throws is logged and the others are told. */
+export function watchesReplaced(key: string | null, before?: number): void {
 	for (const listener of [...listeners]) {
 		try {
-			listener(key);
+			listener(key, before);
 		} catch (thrown) {
 			console.error('history: a replaced watch could not be let go of', thrown);
 		}
