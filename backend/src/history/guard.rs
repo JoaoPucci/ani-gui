@@ -138,8 +138,8 @@ struct Removals {
     /// named, since the last clear.
     linked: HashMap<String, u64>,
     /// The moment each show's row last took a link the user saved,
-    /// since the last clear.
-    link_saved: HashMap<String, u64>,
+    /// since the last clear: the guard's, and the wall clock's.
+    link_saved: HashMap<String, (u64, i64)>,
 }
 
 /// Every history this process has held, by its file. One lock for all
@@ -305,4 +305,4 @@ mod removals;
 
 #[path = "guard_watched.rs"]
 mod watched;
-pub use watched::{watched_after, WatchAsked};
+pub use watched::{gives, watched_after, WatchAsked};

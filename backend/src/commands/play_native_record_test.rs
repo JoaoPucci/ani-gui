@@ -1089,3 +1089,53 @@ async fn a_link_saved_while_a_watch_is_out_keeps_the_rows_show() {
         "no mapping to the page the link replaced"
     );
 }
+
+/// The app's own player tries a watch again over a minute, each try a
+/// request of its own. A link the viewer saved between the tries is
+/// still newer than the watch, asked for at its first try: the next try
+/// keeps the row's show as well.
+#[tokio::test]
+async fn a_link_saved_between_a_watchs_tries_keeps_the_rows_show() {
+    let kitsu = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&kitsu)
+        .await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let watch = part_two();
+    crate::history::upsert_and_write(
+        &state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: watch.show_id.clone(),
+            title: watch.title.clone(),
+            watched_at: None,
+            kitsu_id: None,
+            own_number: true,
+        },
+    )
+    .expect("the row");
+    let first_asked = crate::history::now_ms() - 30_000;
+    crate::history::guard::hold(&state.history_path, |held| {
+        let ticket = held.link_ticket();
+        held.set_kitsu_id(&watch.show_id, Some("999".into()))?;
+        held.linked(ticket, &watch.show_id);
+        Ok::<_, crate::error::AniError>(())
+    })
+    .expect("the link");
+    // The next try: its request begins after the link.
+    let asked = crate::history::guard::WatchAsked::asked(&state.history_path, first_asked);
+
+    let three = Watch {
+        ep_no: "3".into(),
+        ..watch.clone()
+    };
+    try_record_watch_requested_at(&state, &three, Some("45412"), asked, None)
+        .await
+        .expect("the watch");
+
+    let row = row_of(&state, &watch.show_id);
+    assert_eq!(row.ep_no, "3");
+    assert_eq!(row.kitsu_id.as_deref(), Some("999"), "the link's show");
+}

@@ -54,14 +54,19 @@ impl Held<'_> {
         self.removals.linked.insert(id.to_owned(), ticket.0);
         self.removals.moment += 1;
         let saved = self.removals.moment;
-        self.removals.link_saved.insert(id.to_owned(), saved);
+        self.removals
+            .link_saved
+            .insert(id.to_owned(), (saved, crate::history::now_ms()));
     }
 
-    /// Whether the show `id`'s row took a link the user saved since
-    /// `begun`.
+    /// Whether the show `id`'s row took a link the user saved since the
+    /// watch was `asked` for.
     #[must_use]
-    pub fn linked_since(&self, begun: Epoch, id: &str) -> bool {
-        self.removals.link_saved.get(id).copied().unwrap_or(0) > begun.0
+    pub fn linked_since(&self, asked: super::WatchAsked, id: &str) -> bool {
+        self.removals
+            .link_saved
+            .get(id)
+            .is_some_and(|&(saved, _)| saved > asked.begun.0)
     }
 
     /// Whether the link with `ticket` was overtaken on the show `id`'s

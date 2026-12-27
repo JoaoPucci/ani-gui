@@ -164,7 +164,7 @@ pub(crate) async fn try_record_watch_requested_at(
         // A link the viewer saved since the request began names the
         // row's show: the watch records its episode and moment, and
         // leaves the row's id, and the mapping, as the link left them.
-        let linked = held.linked_since(asked.begun, &watch.show_id);
+        let linked = held.linked_since(asked, &watch.show_id);
         if linked {
             entry.kitsu_id.clone_from(&previous);
         }

@@ -162,3 +162,36 @@ fn a_moment_the_backend_gives_is_never_past_the_clock() {
         assert!(given <= crate::history::now_ms(), "{given}");
     }
 }
+
+#[test]
+fn a_clock_that_does_not_move_is_not_waited_for_past_a_bound() {
+    use std::time::Duration;
+    // A clock before 1970 reads 0, and one stopped reads the same
+    // moment: waited for without end, a handoff would never return.
+    assert!(!super::guard::gives(0, 0, Duration::ZERO));
+    assert!(super::guard::gives(0, 0, Duration::from_millis(100)));
+}
+
+proptest! {
+    #[test]
+    fn a_later_moment_is_given_at_once(
+        last in 0_i64..4_102_444_800_000,
+        ahead in 1_i64..1_000_000,
+    ) {
+        prop_assert!(super::guard::gives(last, last + ahead, std::time::Duration::ZERO));
+    }
+
+    #[test]
+    fn no_moment_is_waited_for_past_the_bound(
+        last in 0_i64..4_102_444_800_000,
+        // Behind by no more than a step back: what would be waited for.
+        behind in 0_i64..=50,
+        waited in 100_u64..10_000,
+    ) {
+        prop_assert!(super::guard::gives(
+            last,
+            last - behind,
+            std::time::Duration::from_millis(waited)
+        ));
+    }
+}

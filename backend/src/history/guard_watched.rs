@@ -25,6 +25,15 @@ static LAST_GIVEN: AtomicI64 = AtomicI64::new(0);
 /// waited for: further, it was stepped back.
 const STEPPED_BACK_MS: i64 = 50;
 
+/// Whether the moment `wall` may be given, the last given being `last`,
+/// after waiting `waited` for the clock to pass it: later than it, or
+/// behind it by more than [`STEPPED_BACK_MS`], a clock stepped back.
+#[must_use]
+pub fn gives(last: i64, wall: i64, waited: std::time::Duration) -> bool {
+    let _ = waited;
+    wall > last || last - wall > STEPPED_BACK_MS
+}
+
 impl WatchAsked {
     /// A watch the backend is asked for now: the wall clock's moment,
     /// later than every one it gave before, so two watches asked one
@@ -42,10 +51,11 @@ impl WatchAsked {
     /// taken already.
     #[must_use]
     pub fn issued(begun: Epoch) -> Self {
+        let started = std::time::Instant::now();
         loop {
             let wall = crate::history::now_ms();
             let last = LAST_GIVEN.load(Ordering::SeqCst);
-            if wall <= last && last - wall <= STEPPED_BACK_MS {
+            if !gives(last, wall, started.elapsed()) {
                 std::thread::yield_now();
                 continue;
             }
