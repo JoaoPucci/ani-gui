@@ -911,8 +911,9 @@ async fn post_play_external(
 /// fuzzy text search. Records nothing when the cache row is missing
 /// or has no captured metadata (legacy / pre-resolve states).
 ///
-/// 204 once the watch is on the history, or once a newer watch, or a
-/// removal of the show that came after the resolution row was read,
+/// 204 once the watch is on the history, or once a watch of the show
+/// asked for after it, or a removal of the show that came after the
+/// resolution row was read,
 /// stands over it; 204 too for a guessed card's play whose card the
 /// viewer removed ([`Marked`]).
 /// A play with no resolution row to record from is 404
@@ -953,12 +954,12 @@ async fn record_marked(
     state: &Arc<AppState>,
     args: &play_inner::PlayArgs,
     last: Option<&str>,
-    first_asked: Option<i64>,
+    asked_at: Option<i64>,
 ) -> Result<Marked, AniError> {
-    // The moment this watch is asked to be recorded, taken before the
+    // When the watch was asked for, its request begun before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
-    let asked = first_asked.map_or_else(
+    let asked = asked_at.map_or_else(
         || crate::history::guard::WatchAsked::now(&state.history_path),
         |at| crate::history::guard::WatchAsked::asked(&state.history_path, at),
     );
@@ -1034,6 +1035,12 @@ async fn record_marked(
 struct MarkAsk {
     #[serde(flatten)]
     args: play_inner::PlayArgs,
+    /// The moment the viewer asked for the watch, in the history's
+    /// milliseconds since the epoch: the renderer sends the same one on
+    /// every try of it. The row records it, and it orders the show's
+    /// watches ([`crate::history::guard::Held::stood_over`]). With none,
+    /// the watch is asked for as the request arrives; a moment later
+    /// than that is taken for it.
     #[serde(default)]
     asked_at: Option<i64>,
 }

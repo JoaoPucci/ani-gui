@@ -44,7 +44,7 @@ pub(super) struct FinishedAsk {
     /// The last episode the file covers, as the play's session said.
     #[serde(default)]
     covers: Option<u32>,
-    /// The moment the first try of a finish tried again was asked
+    /// The moment the viewer asked for the watch
     /// (`MarkAsk::asked_at` in the api module).
     #[serde(default)]
     asked_at: Option<i64>,

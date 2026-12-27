@@ -14,11 +14,10 @@
 //! restarted has none, and a token from before, or one past what is
 //! kept, answers that the play is no longer on record. A token names
 //! its process, so one from before a restart never finds another
-//! watch. A removal of the show or a clear of the history since the
-//! handoff stands over a try, and so does a row watched after the
-//! moment the try asks from: the handoff's failed try, or the later
-//! moment the renderer names ([`retry`],
-//! [`crate::history::guard::watched_after`]).
+//! watch. A try is the watch as its handoff was asked for: a removal of
+//! the show or a clear of the history since the handoff stands over it,
+//! and so does a row carrying a watch asked for after the handoff
+//! ([`retry`], [`crate::history::guard::Held::stood_over`]).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -108,19 +107,18 @@ fn recorded(path: &Path, token: &str) -> bool {
     with_kept(path, |kept| kept.recorded.iter().any(|t| t == token))
 }
 
-/// Try the unsaved watch `token` again. A removal of the show or a
-/// clear of the history since its handoff stands over it, and so does a
-/// watch of its row on the file from after the moment the try asks
-/// from: the handoff's, or `asked_at` when the renderer gives a later
-/// one — an older watch of the show it saw land after the handoff,
-/// which is no newer watch. Recorded — or stood over — it is forgotten,
-/// and sent again it answers saved.
+/// Try the unsaved watch `token` again, as the watch its handoff was
+/// asked for: a removal of the show or a clear of the history since the
+/// handoff stands over it, and so does a row of the show watched after
+/// the handoff was asked for — a newer watch. A row an older watch left
+/// since does not. Recorded — or stood over — it is forgotten, and sent
+/// again it answers saved.
 ///
 /// # Errors
 /// [`AniError::PlayNotOnRecord`] for a token this process neither keeps
 /// nor recorded; the history's error for a write it refused again, the
 /// watch kept for another try.
-pub(crate) async fn retry(state: &AppState, token: &str, asked_at: Option<i64>) -> Result<()> {
+pub(crate) async fn retry(state: &AppState, token: &str) -> Result<()> {
     let path = &state.history_path;
     let Some(unsaved) = find(path, token) else {
         if recorded(path, token) {
@@ -128,32 +126,14 @@ pub(crate) async fn retry(state: &AppState, token: &str, asked_at: Option<i64>) 
         }
         return Err(AniError::PlayNotOnRecord);
     };
-    // The try's own request begins before the removal is looked at, so
-    // a removal after the look still stands over the write.
-    let begun = crate::history::guard::epoch(path);
-    let since_handoff = crate::history::guard::Asked {
-        begun: unsaved.asked.begun,
-        page: unsaved
-            .kitsu_id
-            .as_deref()
-            .and_then(crate::history::kitsu_id_in),
-    };
-    let removed = crate::history::guard::hold(path, |held| {
-        held.removed_since(since_handoff, &unsaved.watch.show_id)
-    });
-    if !removed {
-        super::play_native_record::try_record_watch_requested_at(
-            state,
-            &unsaved.watch,
-            unsaved.kitsu_id.as_deref(),
-            crate::history::guard::WatchAsked {
-                begun,
-                at_ms: asked_at.map_or(unsaved.asked.at_ms, |at| at.max(unsaved.asked.at_ms)),
-            },
-            unsaved.card.as_deref(),
-        )
-        .await?;
-    }
+    super::play_native_record::try_record_watch_requested_at(
+        state,
+        &unsaved.watch,
+        unsaved.kitsu_id.as_deref(),
+        unsaved.asked,
+        unsaved.card.as_deref(),
+    )
+    .await?;
     forget(path, token);
     Ok(())
 }

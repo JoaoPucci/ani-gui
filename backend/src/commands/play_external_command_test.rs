@@ -1279,11 +1279,11 @@ async fn a_watch_the_history_refused_after_the_spawn_is_kept_to_try_again() {
         .expect("plays")
         .expect("the watch handed back");
     wait_for(&argv_file).await;
-    assert!(crate::commands::unsaved_watch::retry(&state, &token, None)
+    assert!(crate::commands::unsaved_watch::retry(&state, &token)
         .await
         .is_err());
     std::fs::remove_dir_all(&refused).expect("writes allowed");
-    crate::commands::unsaved_watch::retry(&state, &token, None)
+    crate::commands::unsaved_watch::retry(&state, &token)
         .await
         .expect("recorded");
     let hsts = std::fs::read_to_string(&state.history_path).expect("history written");
@@ -1345,7 +1345,7 @@ async fn a_cached_watch_the_history_refused_after_the_spawn_is_kept_to_try_again
         .expect("the watch handed back");
     wait_for(&argv_file).await;
     std::fs::remove_dir_all(&refused).expect("writes allowed");
-    crate::commands::unsaved_watch::retry(&state, &token, None)
+    crate::commands::unsaved_watch::retry(&state, &token)
         .await
         .expect("recorded");
     let hsts = std::fs::read_to_string(&state.history_path).expect("history written");
