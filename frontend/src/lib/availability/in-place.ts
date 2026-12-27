@@ -5,15 +5,17 @@
  * stays under the complexity ratchet's high-risk line.
  */
 
-import { availabilityBatch, availabilitySeed } from '$lib/api';
+import { availabilitySeed } from '$lib/api';
 import type { KitsuAnimeRef } from '$lib/api';
+import { keptAudios, listVerdicts, type KnownAudios } from './any-audio';
 import { probeScope } from './probe-scope';
 import { probeInline } from './progressive';
 
 /** The search page's filter in the video sources' mode: nothing
  *  leaves the list and nothing is held back. Every card is handed to
  *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
- *  before it; each show with none is then checked as a card is, in
+ *  before it — a show's verdict is whether any audio has it
+ *  ($lib/availability/any-audio) — each show with none is then checked as a card is, in
  *  the list's order, and each verdict that lands is handed to
  *  `onVerdicts` and moves no card. The backend is handed those shows
  *  first, in one seed ($lib/api `availabilitySeed`). Resolves once
@@ -23,21 +25,16 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	emit: (visible: T[]) => void,
 	onVerdicts: (verdicts: Record<string, boolean>) => void,
 	concurrency = 4,
-	run?: AbortSignal,
-	mode: 'sub' | 'dub' = 'sub'
+	run?: AbortSignal
 ): Promise<void> {
 	if (items.length === 0) {
 		emit(items);
 		return;
 	}
-	let cached: Record<string, boolean> = {};
+	const ids = items.map((i) => i.id);
+	let known: KnownAudios;
 	try {
-		const r = await availabilityBatch(
-			items.map((i) => i.id),
-			mode,
-			{ signal: run }
-		);
-		cached = r.cached;
+		known = await keptAudios(ids, { signal: run });
 	} catch {
 		// A run that ended has nobody to show the list to.
 		if (!run?.aborted) emit(items);
@@ -46,6 +43,7 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	// A run that ended while the batch was read has nobody to show
 	// the list to, and no verdict to hand over.
 	if (run?.aborted) return;
+	const cached = listVerdicts(ids, known);
 	onVerdicts({ ...cached });
 	emit(items);
 	const unknown = items.filter((i) => !(i.id in cached));
@@ -63,7 +61,7 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	).catch(() => {});
 	await probeInline(
 		unknown,
-		mode,
+		known,
 		cached,
 		concurrency,
 		signal,

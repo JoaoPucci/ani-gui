@@ -2,10 +2,13 @@
  * Which availability filter each search surface runs, by the launch's
  * rollout switch: with it off, the released filters, unchanged; with
  * it on, ones that keep every card where it is and hand the page each
- * show's verdict instead.
+ * show's verdict instead. Either way a show's verdict is whether any
+ * audio has it ($lib/availability/any-audio): the Settings audio each
+ * filter is handed, the audio a play starts in, decides no card's.
  */
 
-import { availabilityBatch, type KitsuAnimeRef } from '$lib/api';
+import type { KitsuAnimeRef } from '$lib/api';
+import { keptAudios, listVerdicts } from './any-audio';
 import type { CardVerdicts } from './card-verdicts';
 import { filterAvailableCacheOnly } from './filter';
 import { filterAvailableInPlace } from './in-place';
@@ -22,22 +25,20 @@ export function searchPageFilter(
 	signal?: AbortSignal
 ) => Promise<void> {
 	if (!sourcesOn) {
-		return (items, mode, emit, signal) =>
-			filterAvailableProgressive(items, emit, undefined, undefined, signal, mode);
+		return (items, _mode, emit, signal) =>
+			filterAvailableProgressive(items, emit, undefined, undefined, signal);
 	}
-	return (items, mode, emit, signal) =>
+	return (items, _mode, emit, signal) =>
 		filterAvailableInPlace(
 			items,
 			emit,
 			(known) =>
 				verdicts.record(
 					known,
-					items.map((i) => i.id),
-					mode
+					items.map((i) => i.id)
 				),
 			undefined,
-			signal,
-			mode
+			signal
 		);
 }
 
@@ -46,20 +47,15 @@ export function searchPageFilter(
 export function liveResultsFilter(
 	sourcesOn: boolean,
 	verdicts: CardVerdicts
-): <T extends KitsuAnimeRef>(
-	items: T[],
-	signal?: AbortSignal,
-	mode?: 'sub' | 'dub'
-) => Promise<T[]> {
+): <T extends KitsuAnimeRef>(items: T[], signal?: AbortSignal) => Promise<T[]> {
 	if (!sourcesOn) {
-		return (items, signal, mode = 'sub') => filterAvailableCacheOnly(items, { signal, mode });
+		return (items, signal) => filterAvailableCacheOnly(items, { signal });
 	}
-	return async (items, signal, mode = 'sub') => {
+	return async (items, signal) => {
 		if (items.length === 0) return items;
 		try {
 			const asked = items.map((i) => i.id);
-			const r = await availabilityBatch(asked, mode, { signal });
-			verdicts.record(r.cached, asked, mode);
+			verdicts.record(listVerdicts(asked, await keptAudios(asked, { signal })), asked);
 		} catch (e) {
 			// The search that asked has moved on: no list for it.
 			if (signal?.aborted) throw e;
@@ -80,13 +76,13 @@ export function restoredVerdicts(
 	| ((hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal?: AbortSignal) => Promise<void>)
 	| undefined {
 	if (!sourcesOn) return undefined;
-	return async (hits, mode, signal) => {
+	return async (hits, _mode, signal) => {
 		if (hits.length === 0) return;
 		const asked = hits.map((i) => i.id);
 		try {
-			const r = await availabilityBatch(asked, mode, { signal });
+			const known = listVerdicts(asked, await keptAudios(asked, { signal }));
 			// A page that moved on has nobody to mark.
-			if (!signal?.aborted) verdicts.record(r.cached, asked, mode);
+			if (!signal?.aborted) verdicts.record(known, asked);
 		} catch {
 			// Nothing read: the cards are drawn as any other.
 		}

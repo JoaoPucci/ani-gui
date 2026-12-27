@@ -703,10 +703,6 @@
 	// resolveResumeSettings so a DUB user never plays the sub
 	// fallback just because they clicked fast.
 	let settingsPromise: Promise<Config | null> = Promise.resolve(null);
-	// Whether the settings read has answered, whatever it said. The
-	// Watch later list waits for it, so it is filtered once, in the
-	// viewer's mode.
-	let settingsRead = $state(false);
 	let resumeBusy = $state<string | null>(null);
 	let resumeProgress = $state<string | null>(null);
 	// What the overlay shows ($lib/history/resume-failure).
@@ -928,36 +924,28 @@
 		settingsPromise = pageReads.keep(settingsGet({ signal })).catch(() => null as Config | null);
 		void settingsPromise.then((c) => {
 			if (c) config = c;
-			settingsRead = true;
 		});
 		// Both catalogue rows, loaded as the search page loads its own
-		// ($lib/rows/discovery: loadDiscoveryRows): in the viewer's sub/dub
-		// mode once the settings have answered (the read above, shared
-		// with the rest of the page), each landing in its own slot; what
-		// each draws as it lands is $lib/home/rows'. filterAvailable drops
-		// the cards we KNOW are unavailable and renders the ones we don't
-		// know about, queuing them for a background warm, so the next
-		// visit filters more aggressively.
-		void loadDiscoveryRows<KitsuAnimeRef, Config | null>({
-			config: () => null,
-			readConfig: () => settingsPromise,
-			keepConfig: () => {},
-			pickMode: pickAvailabilityMode,
+		// ($lib/rows/discovery: loadDiscoveryRows), each landing in its
+		// own slot; what each draws as it lands is $lib/home/rows'.
+		// filterAvailable drops the cards we KNOW no audio has and
+		// renders the ones we don't know about, queuing them for a
+		// background warm, so the next visit filters more aggressively.
+		// No setting changes what it drops, so neither row waits for the
+		// settings.
+		void loadDiscoveryRows<KitsuAnimeRef>({
 			rows: [
-				(mode) =>
+				() =>
 					pageReads.keep(
 						kitsuTrendingAnilist({ signal })
-							.then((t) => filterAvailable(t, { signal, mode }))
+							.then((t) => filterAvailable(t, { signal }))
 							.then(async (t) => {
 								// A pick that fails fails the row, as a failed fetch does.
 								trendingSplit = await pickTrending(t, { signal });
 								return t;
 							})
 					),
-				(mode) =>
-					pageReads.keep(
-						kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal, mode }))
-					)
+				() => pageReads.keep(kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal })))
 			],
 			onRow: (index, row) => {
 				catalogue[index] = row;
@@ -1192,22 +1180,21 @@
 	// route navigation, while a token rotated for the same sign-in, which
 	// changes no list, does not: each load warms the cards with no
 	// verdict. It waits for the saved sign-ins to be known, so its first
-	// load reads every signed-in list rather than none and then some, and
-	// for the settings, so it is filtered once, in the viewer's mode.
+	// load reads every signed-in list rather than none and then some. No
+	// setting changes what its filter drops ($lib/availability/any-audio),
+	// so it does not wait for the settings.
 	const signInsRead = $derived(watchLaterSignIns(accountStore.byProvider));
 	$effect(() => {
-		if (!accountsKnown || !settingsRead) return;
-		// Read here, in the effect, so a sign-in or a mode change runs it
-		// again.
+		if (!accountsKnown) return;
+		// Read here, in the effect, so a sign-in runs it again.
 		void signInsRead;
 		// The primary leads the merge where two lists plan one show.
 		void primaryAccountStore.value;
-		const filterMode = pickAvailabilityMode(config);
 		// The tokens are read as they are now, untracked: a rotated one is
 		// not a reason to load again. Everything else the load reads is
 		// read above.
 		const deps = untrack(buildWatchLaterDeps);
-		void loadWatchLaterRow(deps, filterMode, { opening: true, moved: false });
+		void loadWatchLaterRow(deps, { opening: true, moved: false });
 	});
 
 	/** One load of the Watch Later row ($lib/account/watch-later-rail):
@@ -1215,7 +1202,6 @@
 	 *  read again after a settled write moves the cards it changed. */
 	function loadWatchLaterRow(
 		deps: ReturnType<typeof buildWatchLaterDeps>,
-		filterMode: ReturnType<typeof pickAvailabilityMode>,
 		how: { opening: boolean; moved: boolean }
 	) {
 		return loadRail('home: the Watch later row could not be read', {
@@ -1223,9 +1209,7 @@
 			checksFreshness: how.opening,
 			read: async () => {
 				const refs = await pageReads.keep(loadWatchLater(deps));
-				return pageReads.keep(
-					filterAvailable(refs, { signal: pageReads.signal, mode: filterMode })
-				);
+				return pageReads.keep(filterAvailable(refs, { signal: pageReads.signal }));
 			},
 			land: (filtered) => {
 				if (how.moved && watchLater) {
@@ -1314,12 +1298,9 @@
 			// stamps the freshness line reads, so it reads them again.
 			wlFreshness.stampsChanged();
 			// Before the effect above has made the first load, it reads the
-			// list itself, once the sign-ins and the mode are known.
-			if (!accountsKnown || !settingsRead) return;
-			return loadWatchLaterRow(buildWatchLaterDeps(), pickAvailabilityMode(config), {
-				opening: false,
-				moved
-			});
+			// list itself, once the sign-ins are known.
+			if (!accountsKnown) return;
+			return loadWatchLaterRow(buildWatchLaterDeps(), { opening: false, moved });
 		});
 	}
 

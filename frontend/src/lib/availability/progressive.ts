@@ -7,24 +7,24 @@
  * where the user is actively waiting on results.
  */
 
-import {
-	altTitlesFromKitsu,
-	availabilityBatch,
-	checkAvailability,
-	yearFromKitsuRef
-} from '$lib/api';
+import { altTitlesFromKitsu, checkAvailability, yearFromKitsuRef } from '$lib/api';
 import type { KitsuAnimeRef } from '$lib/api';
+import { anyAudio, keptAudios, listVerdicts, nextAudio, type KnownAudios } from './any-audio';
 import { keepCard } from './filter';
 import { probeScope } from './probe-scope';
 import { availabilityVerdict } from './verdict';
 
 /** Inline probe pool: drains `uncached` with capped concurrency,
- *  writing each verdict into `cached`. `onVerdict` fires after
- *  every settled probe, success or failure. `asCard` asks each as a
- *  card's check rather than one a viewer waits on. */
+ *  asking each show's audios in turn ($lib/availability/any-audio
+ *  `nextAudio`: the subtitles, then the dub only once the subtitles
+ *  are known to be missing), writing what each audio answered into
+ *  `known` and the show's list verdict into `cached` once it has one.
+ *  `onVerdict` fires after every show settles, success or failure.
+ *  `asCard` asks each as a card's check rather than one a viewer waits
+ *  on. */
 export async function probeInline<T extends KitsuAnimeRef>(
 	uncached: T[],
-	mode: 'sub' | 'dub',
+	known: KnownAudios,
 	cached: Record<string, boolean>,
 	concurrency: number,
 	signal: AbortSignal,
@@ -38,46 +38,65 @@ export async function probeInline<T extends KitsuAnimeRef>(
 		while (queue.length > 0 && !signal.aborted) {
 			const item = queue.shift();
 			if (!item) break;
-			try {
-				const r = await checkAvailability(
-					{
-						title: item.canonical_title,
-						mode,
-						alt_titles: altTitlesFromKitsu(item),
-						episode_count: item.episode_count ?? undefined,
-						year: yearFromKitsuRef(item) ?? undefined,
-						kitsu_id: item.id,
-						subtype: item.subtype ?? undefined,
-						status: item.status ?? undefined,
-						// Interactive, unlike the rail fills: the user is
-						// actively waiting on these results, and the gate's
-						// paced background slots would turn a cold ~20-hit
-						// search into a ~20-second wait. In the video
-						// sources' mode the page waits on nothing, and the
-						// check is a card's: the backend asks each source at
-						// its pace for cards.
-						...(asCard ? { background: true } : {})
-					},
-					{ signal }
-				);
-				// An unsettled answer established nothing — its
-				// `available: false` is no verdict — so, like a failed
-				// probe, it leaves the card and remembers nothing; a
-				// refusal by name is the verdict that the catalogue
-				// does not carry the show, recorded as `false` — which
-				// prunes a finished show's card and, by `keepCard`'s
-				// status rule, leaves every other status's, as for any
-				// show not listed yet.
-				const verdict = availabilityVerdict(r);
-				if (verdict !== null) cached[item.id] = verdict;
-			} catch {
-				// Probe failed — leave unset so we render the card
-				// (lazy click path will surface the real error).
-			}
+			await probeShow(item, known, signal, asCard);
+			const verdict = anyAudio(known.sub[item.id], known.dub[item.id]);
+			if (verdict !== undefined) cached[item.id] = verdict;
 			onVerdict?.();
 		}
 	});
 	await Promise.all(workers);
+}
+
+/** Ask `item`'s audios in turn until it has a verdict, one answers
+ *  nothing, or the page is left. */
+async function probeShow(
+	item: KitsuAnimeRef,
+	known: KnownAudios,
+	signal: AbortSignal,
+	asCard: boolean
+): Promise<void> {
+	for (
+		let mode = nextAudio(known.sub[item.id], known.dub[item.id]);
+		mode !== null && !signal.aborted;
+		mode = nextAudio(known.sub[item.id], known.dub[item.id])
+	) {
+		try {
+			const r = await checkAvailability(
+				{
+					title: item.canonical_title,
+					mode,
+					alt_titles: altTitlesFromKitsu(item),
+					episode_count: item.episode_count ?? undefined,
+					year: yearFromKitsuRef(item) ?? undefined,
+					kitsu_id: item.id,
+					subtype: item.subtype ?? undefined,
+					status: item.status ?? undefined,
+					// Interactive, unlike the rail fills: the user is
+					// actively waiting on these results, and the gate's
+					// paced background slots would turn a cold ~20-hit
+					// search into a ~20-second wait. In the video
+					// sources' mode the page waits on nothing, and the
+					// check is a card's: the backend asks each source at
+					// its pace for cards.
+					...(asCard ? { background: true } : {})
+				},
+				{ signal }
+			);
+			// An unsettled answer established nothing — its
+			// `available: false` is no verdict — so, like a failed
+			// probe, it leaves the card, remembers nothing and asks
+			// no other audio; a refusal by name is the verdict that
+			// the catalogue does not carry the show in that audio,
+			// recorded as `false`.
+			const verdict = availabilityVerdict(r);
+			if (verdict === null) return;
+			known[mode][item.id] = verdict;
+		} catch {
+			// Probe failed — leave unset so we render the card
+			// (lazy click path will surface the real error).
+			return;
+		}
+	}
 }
 
 /** Render-then-prune variant for search. Probes uncached items
@@ -95,23 +114,22 @@ export async function filterAvailableProgressive<T extends KitsuAnimeRef>(
 	emit: (visible: T[]) => void,
 	graceMs = 2000,
 	concurrency = 4,
-	run?: AbortSignal,
-	mode: 'sub' | 'dub' = 'sub'
+	run?: AbortSignal
 ): Promise<void> {
 	if (items.length === 0) {
 		emit(items);
 		return;
 	}
 	const ids = items.map((i) => i.id);
-	let cached: Record<string, boolean> = {};
+	let known: KnownAudios;
 	try {
-		const r = await availabilityBatch(ids, mode, { signal: run });
-		cached = r.cached;
+		known = await keptAudios(ids, { signal: run });
 	} catch {
 		// A run that ended has nobody to show the list to.
 		if (!run?.aborted) emit(items);
 		return;
 	}
+	const cached = listVerdicts(ids, known);
 
 	// Emits are pure prunes: a card only ever leaves the list (an
 	// unknown verdict keeps it, a late `true` changes nothing), so a
@@ -138,7 +156,7 @@ export async function filterAvailableProgressive<T extends KitsuAnimeRef>(
 	// Taken once, when the page asks: every probe this pool sends
 	// belongs to the page that started it.
 	const signal = run ?? probeScope.signal();
-	await probeInline(uncached, mode, cached, concurrency, signal, () => {
+	await probeInline(uncached, known, cached, concurrency, signal, () => {
 		if (deadlinePassed) emitIfChanged();
 	});
 	clearTimeout(deadline);

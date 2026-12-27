@@ -80,50 +80,23 @@ export function discoveryView<T>(rows: readonly RowLoad<T>[]): DiscoveryView<T> 
 }
 
 /** What {@link loadDiscoveryRows} needs from the page. */
-export interface DiscoveryLoad<T, C = unknown> {
-	/** The settings the page already holds, or null when it has none.
-	 *  Without it, and without `readConfig`, none are read. */
-	config?: () => C | null;
-	/** Read the settings from the backend. */
-	readConfig?: () => Promise<C>;
-	/** Keep settings that were read, for this load and the next. */
-	keepConfig?: (config: C) => void;
-	/** The sub/dub mode to filter for, given the settings or null;
-	 *  `sub` without it. */
-	pickMode?: (config: C | null) => 'sub' | 'dub';
-	/** One request per row, in drawing order, filtered for `mode`. */
-	rows: readonly ((mode: 'sub' | 'dub') => Promise<readonly T[]>)[];
+export interface DiscoveryLoad<T> {
+	/** One request per row, in drawing order, each already through the
+	 *  availability filter, which no setting changes
+	 *  ($lib/availability/any-audio). */
+	rows: readonly (() => Promise<readonly T[]>)[];
 	/** Called once per row as it settles, with the row's index. */
 	onRow: (index: number, row: RowLoad<T>) => void;
 }
 
 /**
- * Ask for every discovery row. Also the notice's retry, which is
- * offered only once every row has settled, so no earlier answer is
- * still on its way.
- *
- * The settings are resolved first so the availability filter sees the
- * user's actual sub/dub mode; started in parallel, a row could be
- * filtered with the no-settings default. When they could not be read,
- * they are asked again on the retry: they come from the same local
- * backend as the rows, so a page that reached the notice has usually
- * lost them too. A request that fails settles as a failed row, and
- * the promise resolves once every row has settled.
+ * Ask for every discovery row, side by side. Also the notice's retry,
+ * which is offered only once every row has settled, so no earlier
+ * answer is still on its way. A request that fails settles as a failed
+ * row, and the promise resolves once every row has settled.
  */
-export async function loadDiscoveryRows<T, C = unknown>(load: DiscoveryLoad<T, C>): Promise<void> {
-	let config: C | null = load.config ? load.config() : null;
-	if (config === null && load.readConfig) {
-		try {
-			config = await load.readConfig();
-			load.keepConfig?.(config);
-		} catch {
-			// Still unreadable: pickMode falls back to its default.
-		}
-	}
-	const mode = load.pickMode?.(config) ?? 'sub';
+export async function loadDiscoveryRows<T>(load: DiscoveryLoad<T>): Promise<void> {
 	await Promise.all(
-		load.rows.map((request, index) =>
-			settleRow(request(mode)).then((row) => load.onRow(index, row))
-		)
+		load.rows.map((request, index) => settleRow(request()).then((row) => load.onRow(index, row)))
 	);
 }

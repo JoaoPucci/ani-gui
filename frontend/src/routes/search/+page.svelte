@@ -205,20 +205,13 @@
 	function loadDiscovery() {
 		rowLoads = [LOADING, LOADING];
 		const signal = pageReads.signal;
-		return loadDiscoveryRows<KitsuAnimeRef, Config>({
-			config: () => config,
-			readConfig: () => pageReads.keep(settingsGet({ signal })),
-			keepConfig: (read) => (config = read),
-			pickMode: pickAvailabilityMode,
+		return loadDiscoveryRows<KitsuAnimeRef>({
 			rows: [
-				(mode) =>
+				() =>
 					pageReads.keep(
-						kitsuTrendingAnilist({ signal }).then((t) => filterAvailable(t, { signal, mode }))
+						kitsuTrendingAnilist({ signal }).then((t) => filterAvailable(t, { signal }))
 					),
-				(mode) =>
-					pageReads.keep(
-						kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal, mode }))
-					)
+				() => pageReads.keep(kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal })))
 			],
 			onRow: (index, row) => (rowLoads[index] = row)
 		});
@@ -330,10 +323,9 @@
 	const searchRunner = createSearchRunner({
 		searchPage: (q, offset, order, signal) => kitsuSearchPage(q, offset, order, { signal }),
 		getConfig: async () => {
-			// Same race as loadDiscoveryRows: a fast ?q= deeplink can fire before
-			// settingsGet has resolved on first load. The runner caches
-			// the result so DUB users never search under the 'sub'
-			// fallback twice.
+			// A fast ?q= deeplink can fire before settingsGet has resolved
+			// on first load. The runner caches the result, so a search is
+			// never run under the 'sub' fallback and then again.
 			if (!config) config = await settingsGet({ signal: pageReads.signal });
 			return config;
 		},

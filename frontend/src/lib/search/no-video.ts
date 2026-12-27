@@ -2,19 +2,23 @@
  * A search result the video sources say has no video, as the search
  * page and the search box's live results draw it.
  *
- * A card with a "no" verdict ($lib/availability/card-verdicts) stays
- * where it is, dimmed, and the line under its title leads with "No
- * video", then its type and year. Its episode count and rating give
- * way. Order and count never change. A card with no verdict, or a
- * "yes", is drawn as any other. With the switch off no verdict is ever
- * recorded, so nothing is marked.
+ * A card of a finished show with a "no" verdict
+ * ($lib/availability/card-verdicts: no audio has it) stays where it
+ * is, dimmed, and the line under its title leads with "No video", then
+ * its type and year. Its episode count and rating give way. Order and
+ * count never change. A card with no verdict, or a "yes", is drawn as
+ * any other, and so is a show on air or still to come whatever its
+ * verdict: the sites list a show after Kitsu does, as Home's rows read
+ * it ($lib/availability/filter `unavailableMayHide`). With the switch
+ * off no verdict is ever recorded, so nothing is marked.
  */
 
 import { verdictAttr, type Verdicts } from '$lib/availability/card-verdicts';
+import { unavailableMayHide } from '$lib/availability/filter';
 
 /** Whether the card for `show` is drawn as having no video. */
 export function noVideo(verdicts: Verdicts, show: { id: string; status?: string | null }): boolean {
-	return verdictAttr(verdicts, show.id) === 'no';
+	return verdictAttr(verdicts, show.id) === 'no' && unavailableMayHide(show.status);
 }
 
 /** What a search card's line under its title holds. */

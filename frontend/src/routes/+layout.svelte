@@ -341,12 +341,12 @@
 		// streaming source. Cache-only variant — no warm, no upstream
 		// probes — since this path fires per settled keystroke and the
 		// warm should originate from lower-frequency surfaces (home rows,
-		// detail page). Match the home filter's mode source: per-user
-		// config with 'sub' fallback. The dropdown can briefly show fewer
+		// detail page). A hit is dropped as the home filter drops one:
+		// only when no audio has it. The dropdown can briefly show fewer
 		// than LIVE_MAX_HITS rows when filtering trims hits; over-fetching
 		// to backfill is deliberately not done — the dropdown is a
 		// quick-jump, not a complete listing.
-		filter: (hits, signal) => liveFilter(hits, signal, config?.mode === 'dub' ? 'dub' : 'sub'),
+		filter: liveFilter,
 		currentQuery: () => topbarQuery.trim(),
 		changed: (view) => {
 			liveResults = view.results;

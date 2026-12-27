@@ -1,11 +1,18 @@
 /**
  * Whether a list shows a show: when any audio has it.
  *
- * The signatures the next commits specify and fill in; no page reads
- * this module yet.
+ * The Settings audio is the audio a play starts in, not a reason to
+ * leave a show out of a list or mark it "No video". A list asks the
+ * audio most shows have first, subtitles, and the dub only once the
+ * subtitles are known to be missing, so a list in either Settings
+ * audio asks what a list in Sub asked before, apart from the shows
+ * with no subtitles.
+ *
+ * What is known of each audio is kept per audio, as the backend keeps
+ * it: `true`, `false`, or absent when not known.
  */
 
-import type { ReadOptions } from '$lib/api';
+import { availabilityBatch, type ReadOptions } from '$lib/api';
 
 /** One audio's known verdicts, by Kitsu id. */
 export type AudioVerdicts = Record<string, boolean>;
@@ -17,30 +24,51 @@ export interface KnownAudios {
 }
 
 /** The verdict a list draws a show by, from what is known of each of
- *  its audios. */
-export function anyAudio(sub: boolean | undefined, _dub: boolean | undefined): boolean | undefined {
-	void _dub;
-	return sub;
+ *  its audios: yes when either has it, no when both are known not to,
+ *  and not known otherwise. */
+export function anyAudio(sub: boolean | undefined, dub: boolean | undefined): boolean | undefined {
+	if (sub === true || dub === true) return true;
+	if (sub === false && dub === false) return false;
+	return undefined;
 }
 
 /** The audio to ask about next for a show, or null when nothing more
- *  is asked. */
+ *  is asked: subtitles while they are not known, the dub once the
+ *  subtitles are known to be missing, and nothing once the show has a
+ *  verdict. */
 export function nextAudio(
 	sub: boolean | undefined,
-	_dub: boolean | undefined
+	dub: boolean | undefined
 ): 'sub' | 'dub' | null {
-	void _dub;
-	return sub === undefined ? 'sub' : null;
+	if (anyAudio(sub, dub) !== undefined) return null;
+	return sub === undefined ? 'sub' : 'dub';
 }
 
-/** Each show's list verdict, for the shows that have one. */
-export function listVerdicts(_ids: readonly string[], known: KnownAudios): AudioVerdicts {
-	void _ids;
-	return { ...known.sub };
+/** Each show's list verdict ({@link anyAudio}), for the shows that
+ *  have one. */
+export function listVerdicts(ids: readonly string[], known: KnownAudios): AudioVerdicts {
+	const out: AudioVerdicts = {};
+	for (const id of ids) {
+		const verdict = anyAudio(known.sub[id], known.dub[id]);
+		if (verdict !== undefined) out[id] = verdict;
+	}
+	return out;
 }
 
-/** What is kept of each audio of the shows `ids`. */
-export async function keptAudios(_ids: string[], _opts: ReadOptions = {}): Promise<KnownAudios> {
-	void [_ids, _opts];
-	return { sub: {}, dub: {} };
+/** What is kept of each audio of the shows `ids`, from the batch,
+ *  which asks no site: the subtitles of every show, and the dub of
+ *  every show the subtitles do not already show. Rejects when the
+ *  subtitles' read fails, as the batch does; a dub read that fails
+ *  leaves the dub not known, unless `opts`' signal has aborted. */
+export async function keptAudios(ids: string[], opts: ReadOptions = {}): Promise<KnownAudios> {
+	const sub = (await availabilityBatch(ids, 'sub', opts)).cached;
+	const rest = ids.filter((id) => sub[id] !== true);
+	if (rest.length === 0) return { sub, dub: {} };
+	try {
+		const dub = (await availabilityBatch(rest, 'dub', opts)).cached;
+		return { sub, dub };
+	} catch (e) {
+		if (opts.signal?.aborted) throw e;
+		return { sub, dub: {} };
+	}
 }
