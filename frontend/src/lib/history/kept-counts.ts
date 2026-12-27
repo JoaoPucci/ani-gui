@@ -2,11 +2,13 @@
  * The source counts the backend kept for Home's Continue rows, read in
  * one batch per audio (`POST /api/availability/batch`), asking no site.
  *
- * With the switch off, Home's load reads a row's kept count beside the
- * row's check ($lib/history/continue-watching-loader `readKept`): a row
- * whose count is kept is checked from it at once, its check taken out
- * of the queue or ended, instead of waiting behind the checks of rows
- * the site is slow to answer. The batch serves what
+ * Home's load reads a row's kept count beside the row's check
+ * ($lib/history/continue-watching-loader `readKept`). With the switch
+ * off a row whose count is kept is checked from it at once, its check
+ * taken out of the queue or ended, instead of waiting behind the checks
+ * of rows the site is slow to answer. With it on the check also says
+ * whether the episode plays now, so what was kept is held until the
+ * row's wait is given up ($lib/history/kept-lands). The batch serves what
  * the check would serve from what is kept, by the same rules (a row of
  * a provider the backend walks, a miss its provider can stand behind, a
  * count present: backend/src/commands/availability.rs `batch_cached`

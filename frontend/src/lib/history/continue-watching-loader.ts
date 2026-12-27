@@ -132,9 +132,10 @@ export interface ContinueWatchingLoaderDeps {
 	 *  with `readKept`, the read found nothing kept before the probe
 	 *  answered. */
 	onRowQueued?: (entryId: string) => void;
-	/** Fired, in place of `onRowChecked`, for a row whose probe got no
-	 *  answer from the site: the request failed (`failed`), or its answer
-	 *  settled nothing. Omitted, such a row is said to be checked, as any
+	/** Fired for a row whose probe got no answer from the site: the
+	 *  request failed (`failed`), or its answer settled nothing. In place
+	 *  of `onRowChecked`, unless what was kept for the row, read after,
+	 *  checked it first. Omitted, such a row is said to be checked, as any
 	 *  other. Not fired once the load's signal has aborted. */
 	onRowUnanswered?: (entryId: string, failed: boolean) => void;
 	/** Fired as a row's probe comes back unanswered while what was kept
@@ -191,9 +192,12 @@ export interface ContinueWatchingLoaderDeps {
  *      The card begins to wait for its check now (onRowWaiting).
  *      With `readKept`, the count the backend kept for the row's show
  *      is read beside it: a count or a miss kept, read before the
- *      probe answers, checks the row from it (onRowReady with the
- *      count, onRowChecked) and takes the probe out of the queue, or
- *      ends it. Once the row waits for the site, onRowQueued. Each
+ *      probe answers or after it came back with no answer, checks the
+ *      row from it (onRowReady with the count, onRowChecked) and takes
+ *      the probe out of the queue, or ends it. With `holdKept` (the
+ *      switch on) it is held instead, for the page to land once the
+ *      row's wait is given up. Once the row waits for the site,
+ *      onRowQueued. Each
  *      probe awaits `getMode` (shared promise, read once for the
  *      whole load) as it is taken.
  *   4. Probes drain through a bounded worker pool (default 4

@@ -13,10 +13,12 @@
  * and its click works the episode out then. A row whose check lands
  * first (`landed`) was never waiting on a site found down.
  *
- * With the switch off, a row is said to be queued (`queued`) only once
- * what the backend kept for it was read and held nothing
- * ($lib/history/kept-counts): a row whose count is kept is checked from
- * it, whatever the site is doing. With it on nothing kept is read.
+ * A row is said to be queued (`queued`) only once what the backend
+ * kept for it was read ($lib/history/kept-counts). With the switch off
+ * a row whose count, or miss, is kept is checked from it, whatever the
+ * site is doing, and is never queued. With it on what was kept is held
+ * ($lib/history/kept-lands), and a row given up here is checked from
+ * it, if anything was kept, rather than drawn without a number.
  *
  * The gate each card was drawn by on this page is kept here too
  * (`pin`, $lib/history/card-gate `cardGate`): such a card stays so

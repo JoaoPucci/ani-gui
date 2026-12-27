@@ -1,10 +1,13 @@
 /**
  * One Continue row's check, for Home's load
- * ($lib/history/continue-watching-loader): its probe, and with the
- * switch off what the backend kept for its show, read beside it
- * ($lib/history/kept-counts, read in $lib/history/row-kept). Whichever
- * answers first checks the row (`settled`); a kept answer ends the
- * probe (`stop`) and takes it out of the queue.
+ * ($lib/history/continue-watching-loader): its probe, and what the
+ * backend kept for its show, read beside it ($lib/history/kept-counts,
+ * read in $lib/history/row-kept). With the switch off whichever answers
+ * first checks the row (`settled`); with it on what was kept is held
+ * for the page until the row's wait is given up. A kept answer checks
+ * the row also when its probe came back first with no answer from the
+ * site. Either way a kept answer ends the probe (`stop`) and takes it
+ * out of the queue.
  */
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';

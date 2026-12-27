@@ -24,7 +24,9 @@
  * show page's lookup and the download dialogs' wait count theirs from
  * the send. A card's pill pressed while no bound runs for its row
  * starts one at the press, which the row's own replaces once it starts
- * ($lib/history/pill-read): past any of them the row is given up, and
+ * ($lib/history/pill-read): past any of them the row is given up
+ * (with the switch on, checked from what was kept for it, if anything
+ * was: $lib/history/kept-lands), and
  * a card whose episode turns on the count is drawn without a number
  * ("Next episode"), its artwork kept, and stays so for the page
  * ($lib/history/card-gate); Home gives
