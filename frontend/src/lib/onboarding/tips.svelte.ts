@@ -4,8 +4,10 @@
  * the renderer has sent since. The backend decides which tips are
  * offered and pending; this only keeps its answer and mirrors each
  * close, so a tip closed is not shown again before the next launch
- * reads the record.
+ * reads the record. A close the backend did not take is tried again
+ * quietly ($lib/account/quiet-save).
  */
+import { NewestSaves, saveQuietly } from '$lib/account/quiet-save';
 import {
 	onboardingSeen,
 	onboardingTips,
@@ -26,6 +28,8 @@ export class OnboardingTips {
 	 *  which says "How it works" and names no version. */
 	armedAs = $state<'preview' | 'guide'>('preview');
 	#asked: Promise<void> | null = null;
+	/** The closes still being sent, by tip. */
+	readonly #closes = new NewestSaves();
 	/** The page an armed walkthrough's own page came up at. */
 	#guidePage: string | null = null;
 
@@ -58,8 +62,10 @@ export class OnboardingTips {
 	}
 
 	/** A seen state set elsewhere (the Debug page's toggle): the session
-	 *  takes it, sending nothing. */
+	 *  takes it, sending nothing. Set unseen, a close of the tip still
+	 *  being tried is let go: a late try would mark it seen again. */
 	seenHere(id: string, seen: boolean): void {
+		if (!seen) this.#closes.begin(id);
 		if (!this.view) return;
 		this.view = {
 			...this.view,
@@ -123,8 +129,9 @@ export class OnboardingTips {
 		this.#asked = null;
 	}
 
-	/** A tip was closed: never pending again. Sent to the backend; a
-	 *  close it did not take still holds for this session. */
+	/** A tip was closed: never pending again. Sent to the backend, and
+	 *  tried again quietly while it does not take it; a close it never
+	 *  took still holds for this session. */
 	markSeen(id: string): void {
 		if (this.view) {
 			this.view = {
@@ -132,7 +139,10 @@ export class OnboardingTips {
 				tips: this.view.tips.map((t) => (t.id === id ? { ...t, pending: false } : t))
 			};
 		}
-		void this.#sendSeen(id).catch(() => {});
+		const send = this.#sendSeen;
+		void saveQuietly('onboarding: a tip close', () => send(id), {
+			stillWanted: this.#closes.begin(id)
+		});
 	}
 }
 
