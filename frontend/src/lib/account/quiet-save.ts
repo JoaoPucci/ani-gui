@@ -68,7 +68,8 @@ export function saveQuietly(
 ): QuietSave {
 	const wanted = opts.stillWanted ?? (() => true);
 	const wait = opts.wait === undefined ? liveQuietWait : opts.wait;
-	let firstLanded: (landed: boolean) => void = () => {};
+	// Set as the promise is made, before anything can call it.
+	let firstLanded!: (landed: boolean) => void;
 	const first = new Promise<boolean>((resolve) => (firstLanded = resolve));
 	const settled = (async () => {
 		const gaps = wait?.gaps ?? DROP_RETRY_GAPS_S;
