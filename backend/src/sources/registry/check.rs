@@ -26,7 +26,7 @@ use std::sync::Arc;
 use crate::app::AppState;
 use crate::error::AniError;
 use crate::scraper::gate::ScrapePriority;
-use crate::sources::health::{self, failure_of, Outcome};
+use crate::sources::health::{self, failure_of, Failure, Outcome};
 use crate::sources::{Audio, SourceId};
 
 /// Ask `id`'s site the check's one question and record in its health
@@ -65,14 +65,17 @@ async fn asked(state: &Arc<AppState>, id: SourceId) -> Option<Result<(), AniErro
 
 /// What the check's `answer` says of the site, for its health: `None`
 /// when it says nothing of it. A failure health counts is that
-/// failure; any other answer from the site, its "not found" or its
-/// refusal of the request included, is the site answering; the app's
-/// own failures say nothing.
+/// failure, except that a site out of time is down at once: the check
+/// is a trial the viewer asked for, not one slow answer among a
+/// play's, and the page says what it found. Any other answer from the
+/// site, its "not found" or its refusal of the request included, is
+/// the site answering; the app's own failures say nothing.
 #[must_use]
 pub fn outcome_of(answer: &Result<(), AniError>) -> Option<Outcome> {
     match answer {
         Ok(()) => Some(Outcome::Answered),
         Err(error) => match failure_of(error) {
+            Some(Failure::Slow) => Some(Outcome::Failed(Failure::AtOnce)),
             Some(failure) => Some(Outcome::Failed(failure)),
             None => matches!(error, AniError::Upstream { .. }).then_some(Outcome::Answered),
         },
