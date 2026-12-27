@@ -197,7 +197,11 @@ const reload = () => target.querySelector<HTMLButtonElement>('.player-error-relo
 const busy = () =>
 	target.querySelector('[role="status"].backdrop') !== null ||
 	target.querySelector('.player-frame.player-busy') !== null;
-const gaveUp = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+/** The notice that the settings did not come in time. */
+const gaveUp = () => toastStore.items.some((t) => t.message === m.settings_load_failed());
+/** The notice that a check could not be made, which a settings read
+ *  that did not come in time is not. */
+const checkFailed = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
 /** The handoffs the page asked the backend for, at `path`. */
 const handed = (path: string) => fetches.sent.filter((f) => f.path === path).length;
 /** The item labelled `label` in the player's More menu, the menu opened. */
@@ -272,6 +276,7 @@ describe('player — another episode picked before the settings arrive, the defa
 			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
 			expect(busy()).toBe(false);
 			expect(gaveUp()).toBe(true);
+			expect(checkFailed()).toBe(false);
 			answer();
 			await fetches.settled('the settings to land');
 			expect(plays()).toEqual([]);
@@ -436,6 +441,7 @@ describe('player — Auto-play pressed before the settings arrive', () => {
 		await until(() => waiting(), "the switch's busy look");
 		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
 		expect(gaveUp()).toBe(true);
+		expect(checkFailed()).toBe(false);
 		answer();
 		await fetches.settled('the settings to land');
 		expect(on()).toBe(false);
@@ -562,6 +568,7 @@ describe('player — the episode handed elsewhere before the settings arrive', (
 			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
 			expect(busy()).toBe(false);
 			expect(gaveUp()).toBe(true);
+			expect(checkFailed()).toBe(false);
 			answer();
 			await fetches.settled('the settings to land');
 			expect(handed(path)).toBe(0);
@@ -630,6 +637,7 @@ describe('player — a failed stream fetched again before the settings arrive, t
 		expect(busy()).toBe(false);
 		expect(reload()).not.toBeNull();
 		expect(gaveUp()).toBe(true);
+		expect(checkFailed()).toBe(false);
 		reload()!.click();
 		await until(() => busy(), 'the busy look of Reload');
 		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
@@ -669,3 +677,56 @@ describe('player — a failed stream fetched again before the settings arrive, t
 		expect(played()).toEqual(['1 sub']);
 	});
 });
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+for (const sourcesOn of [false, true]) {
+	describe(`player — settings that never come are named, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
+		// A press that gave up on the settings said "Couldn't check right
+		// now", as a check that failed does, so a viewer read a settings
+		// read that never came as the source being down. It names the
+		// settings, in either state of the video sources' switch, and says
+		// nothing of a check.
+		let bridge: FlagsBridge['aniGui'] | null = null;
+		beforeEach(() => {
+			if (!sourcesOn) return;
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		});
+		afterEach(() => {
+			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+			bridge = null;
+		});
+
+		const autoPlay = () =>
+			target.querySelector<HTMLButtonElement>(
+				`button[aria-label="${m.play_auto_play_aria_label()}"]`
+			);
+		const presses = [
+			['an episode tile', () => card(3)!.click()],
+			['Next', () => next()!.click()],
+			['the Auto-play switch', () => autoPlay()!.click()],
+			[
+				'Watch together',
+				async () => {
+					const label = m.play_hamburger_syncplay_label();
+					await until(() => moreItem(label) !== undefined, 'the Watch together item');
+					moreItem(label)!.click();
+				}
+			]
+		] as const;
+
+		for (const [what, press] of presses) {
+			it(`${what} says the settings could not load`, async () => {
+				vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+				await open();
+				await press();
+				await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+				await until(() => gaveUp(), 'the notice');
+				expect(checkFailed()).toBe(false);
+				expect(toastStore.items.map((t) => t.message)).toEqual([m.settings_load_failed()]);
+			});
+		}
+	});
+}

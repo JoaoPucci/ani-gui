@@ -166,9 +166,11 @@ const settle = (except?: (f: PageFetch) => boolean) =>
 	fetches.settled('the page to settle', { except });
 
 /** The page's busy look while a press waits, and the notice of a press
- *  that gave up waiting for the settings ($lib/play/settings-press). */
+ *  that gave up waiting for the settings ($lib/play/settings-press),
+ *  which is not the notice of a check that failed. */
 const overlay = () => target.querySelector('[role="status"].backdrop');
-const gaveUp = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+const gaveUp = () => toastStore.items.some((t) => t.message === m.settings_load_failed());
+const checkFailed = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
 /** How long a press waits for the settings ($lib/history/resume-waits). */
 const SETTINGS_WAIT_MS = 5000;
 
@@ -802,6 +804,7 @@ describe('Change, before the page has what Play reads', () => {
 		answer();
 		await until(() => target.querySelector('dialog') !== null, 'the picker');
 		expect(gaveUp()).toBe(false);
+		expect(checkFailed()).toBe(false);
 	});
 
 	it('gives up after five seconds of settings that never answer, as Play does', async () => {
@@ -823,6 +826,7 @@ describe('Change, before the page has what Play reads', () => {
 			await vi.advanceTimersByTimeAsync(SETTINGS_WAIT_MS + 100);
 			expect(overlay()).toBeNull();
 			expect(gaveUp()).toBe(true);
+			expect(checkFailed()).toBe(false);
 			// Not left grey: offered again, and settings that come later do
 			// not open the picker the press gave up on.
 			expect(button(m.detail_link_change())!.disabled).toBe(false);
