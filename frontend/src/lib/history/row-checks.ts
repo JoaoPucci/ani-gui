@@ -10,6 +10,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { ContinueWatchingLoaderDeps } from './continue-watching-loader';
 import type { ProbeAnswered } from './row-probe';
+import type { KeptCount } from './kept-counts';
 
 /** One row's check. */
 export interface RowJob {
@@ -21,13 +22,26 @@ export interface RowJob {
 	settled: boolean;
 	/** Said to be checked: its probe answered, or what was kept landed. */
 	checked: boolean;
+	/** Its kept read is out. */
+	keptOut: boolean;
+	/** Tells the page its probe got no answer, held while its kept read
+	 *  is out. */
+	unanswered?: () => void;
 	/** Ends a probe made needless by what was kept. */
 	stop: AbortController;
 }
 
 /** A row's check, not yet asked. */
 export function rowJob(entry: HistoryEntry, match: KitsuAnimeRef, at: number): RowJob {
-	return { entry, match, at, settled: false, checked: false, stop: new AbortController() };
+	return {
+		entry,
+		match,
+		at,
+		settled: false,
+		checked: false,
+		keptOut: false,
+		stop: new AbortController()
+	};
 }
 
 /** What a row's check reads of the load. */
@@ -50,15 +64,21 @@ export interface RowCheckLoad {
 /** Whether the row's check is still wanted: not checked yet, and the
  *  row still about the show its load matched. */
 export function wanted(job: RowJob, load: Pick<RowCheckLoad, 'deps'>): boolean {
-	if (job.settled) return false;
+	return !job.settled && stillProbed(job, load);
+}
+
+/** Whether the row is still about the show its load matched. */
+function stillProbed(job: RowJob, load: Pick<RowCheckLoad, 'deps'>): boolean {
 	return !load.deps.shouldProbe || load.deps.shouldProbe(job.entry.id);
 }
 
 /** The row's probe answered: unless what was kept checked it first, the
  *  row is checked from it. A count the probe found is handed on
  *  (`finalize`); the page hears that the row was checked, or, for a
- *  probe the site gave no answer, that it was not (`onRowUnanswered`).
- *  Once the page is gone nobody waits on it. */
+ *  probe the site gave no answer, that it was not (`onRowUnanswered`),
+ *  once its kept read, if out, has answered: what was kept checks it
+ *  first ({@link checkKept}). Once the page is gone nobody waits on
+ *  it. */
 export function landProbe(
 	job: RowJob,
 	probe: { count: number | null; approximate: boolean; answered: ProbeAnswered },
@@ -69,8 +89,13 @@ export function landProbe(
 	if (typeof probe.count === 'number') load.finalize(job, probe.count, probe.approximate);
 	if (load.signal.aborted) return;
 	const { deps } = load;
-	if (probe.answered !== 'yes' && deps.onRowUnanswered)
-		return deps.onRowUnanswered(job.entry.id, probe.answered === 'failed');
+	const unanswered = deps.onRowUnanswered;
+	if (probe.answered !== 'yes' && unanswered) {
+		const tell = () => unanswered(job.entry.id, probe.answered === 'failed');
+		if (job.keptOut) job.unanswered = tell;
+		else tell();
+		return;
+	}
 	job.checked = true;
 	deps.onRowChecked?.(job.entry.id, job.match);
 }
@@ -88,10 +113,16 @@ export async function checkKept(
 	load: RowCheckLoad
 ): Promise<void> {
 	if (!readKept) return void load.deps.onRowQueued?.(job.entry.id);
+	job.keptOut = true;
 	const kept = await readKept(job.match, await load.mode(job.match)).catch(() => null);
-	// Its probe answered first, the page is gone, or the row is another
-	// show's now: nothing more to say about it.
-	if (load.signal.aborted || !wanted(job, load)) return;
+	job.keptOut = false;
+	if (load.signal.aborted) return;
+	// Its probe got no answer first: what was kept checks it before the
+	// page hears so.
+	if (job.unanswered) return keptThenUnanswered(job, kept, load, job.unanswered);
+	// Its probe answered first, or the row is another show's now:
+	// nothing more to say about it.
+	if (!wanted(job, load)) return;
 	if (kept === null) return void load.deps.onRowQueued?.(job.entry.id);
 	const hold = load.deps.holdKept;
 	if (!hold) return landKept(job, kept, load);
@@ -99,14 +130,21 @@ export async function checkKept(
 	load.deps.onRowQueued?.(job.entry.id);
 }
 
+/** The row's probe got no answer before its kept read did: checked from
+ *  what was kept, if anything was and it is still the row's, and then
+ *  the page hears the site gave no answer (`tell`). */
+function keptThenUnanswered(job: RowJob, kept: KeptCount, load: RowCheckLoad, tell: () => void) {
+	job.unanswered = undefined;
+	if (kept !== null && stillProbed(job, load)) landKept(job, kept, load);
+	tell();
+}
+
 /** The row is checked from what was kept, unless it was checked
  *  already, the page is gone, or the row is another show's now: its
  *  probe ended, or taken out of the queue. Whether it was. A probe the
  *  site gave no answer leaves the row to this. */
 function keptLands(job: RowJob, kept: { count: number | null }, load: RowCheckLoad): boolean {
-	const { shouldProbe } = load.deps;
-	if (load.signal.aborted || job.checked || (shouldProbe && !shouldProbe(job.entry.id)))
-		return false;
+	if (load.signal.aborted || job.checked || !stillProbed(job, load)) return false;
 	landKept(job, kept, load);
 	return true;
 }
