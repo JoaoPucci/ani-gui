@@ -36,12 +36,14 @@ export interface AutoPlayEndDeps {
 	held(episode: number): void;
 }
 
-/** The end decides: nothing before the audio is known, or once Next no
- *  longer takes a step (it can shut while the end waits); otherwise,
- *  once the steps are in, on to the next episode or stay, saying so
- *  when it stayed for want of an answer. */
+/** The end decides: nothing before the audio is known; once Next no
+ *  longer takes a step (it can shut while the end waits), it stays;
+ *  otherwise, once the steps are in, on to the next episode or stay.
+ *  Staying, it says so when that was for want of an answer, or where
+ *  Next stands shut before a held episode. */
 export function decideAtEnd(deps: AutoPlayEndDeps): void {
-	if (!deps.audioKnown() || !deps.stepOpen()) return;
+	if (!deps.audioKnown()) return;
+	if (!deps.stepOpen()) return stayedHeld(deps);
 	deps.withSteps((steps) => {
 		const decision = decideAutoPlayNext({
 			enabled: deps.enabled(),
@@ -52,7 +54,16 @@ export function decideAtEnd(deps: AutoPlayEndDeps): void {
 			stepOpen: deps.stepOpen(),
 			atEnd: deps.atEnd()
 		});
-		if (!decision.advance) return decision.unanswered ? deps.unchecked() : undefined;
-		deps.advance(decision.target);
+		if (decision.advance) return deps.advance(decision.target);
+		if (decision.unanswered) return deps.unchecked();
+		stayedHeld(deps);
 	});
+}
+
+/** Stayed where Next stands shut before a held episode, with auto-play
+ *  on, the episode not handed off and still at its end: says so. */
+function stayedHeld(deps: AutoPlayEndDeps): void {
+	if (!deps.enabled() || deps.handedOff() || !deps.atEnd()) return;
+	const episode = deps.heldStep();
+	if (episode !== null) deps.held(episode);
 }

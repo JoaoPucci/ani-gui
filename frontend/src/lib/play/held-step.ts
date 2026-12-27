@@ -3,11 +3,17 @@
  * an episode that exists and cannot be played right now. Auto-play
  * never steps over it ($lib/play/auto-play-end), and, stopping there,
  * says so.
+ *
+ * Next can stand shut for other reasons, and only this one is said:
+ * the show's last episode that plays, an episode past what has aired,
+ * a single video, a switch on its way, an episode the switch refuses.
+ * Where the steps are not in, Next is not shut: a press, and an end,
+ * wait for them, and say so when they could not be asked.
  */
 
-import type { OfferedEpisodes } from '$lib/availability/episode-offer';
+import { heldEpisode, type OfferedEpisodes } from '$lib/availability/episode-offer';
 import type { Steps } from '$lib/availability/steps';
-import type { StepFacts } from './step-enabled';
+import { stepsEnabled, type StepFacts } from './step-enabled';
 
 /** What the play page knows when it reads it. */
 export interface HeldStepFacts {
@@ -23,8 +29,21 @@ export interface HeldStepFacts {
 }
 
 /** The episode Next stands shut before because it is held, or `null`.
- *  Nothing is read as held yet: the rule comes with its tests. */
-export function heldStep(facts: HeldStepFacts): number | null {
-	void facts;
-	return null;
+ *  With the video sources on, the step on is closed at a whole episode
+ *  the steps answer says is a plain hole (`next_held`), or one the
+ *  show's check withholds, past the count the step closes at; and
+ *  nothing but that step keeps Next shut. With them off nothing is
+ *  held. */
+export function heldStep({ sourcesOn, steps, offered, step }: HeldStepFacts): number | null {
+	const next = steps?.around?.next;
+	if (!sourcesOn || !next || next.open || !Number.isInteger(next.episode)) return null;
+	if (!shutByStep(step)) return null;
+	const held = steps?.next_held === true || heldEpisode(next.episode, offered, []);
+	return held ? next.episode : null;
+}
+
+/** Whether Next is shut by its step alone: it would take a press were
+ *  the step open. */
+function shutByStep(step: StepFacts): boolean {
+	return !stepsEnabled(step).next && stepsEnabled({ ...step, nextOpen: true }).next;
 }
