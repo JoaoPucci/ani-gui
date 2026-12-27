@@ -654,11 +654,9 @@
 			matches: historyMatches,
 			historyDelete,
 			snapshotPositions,
-			forgetPositions: (kitsuId, since) => {
-				clearShowPositions(kitsuId, undefined, since);
-				// A watch of the show still being sent would write its row back.
-				watchesReplaced(kitsuId);
-			},
+			forgetPositions: (kitsuId, since) => clearShowPositions(kitsuId, undefined, since),
+			// A watch of the show still being sent would write its row back.
+			letGoWatches: watchesReplaced,
 			forgetRowPositions: (rows, keep, since) => clearRowPositions(rows, undefined, keep, since),
 			kitsuIdOf: allmangaKitsuMapGet,
 			// Read the way the Continue resolver reads a recorded id.

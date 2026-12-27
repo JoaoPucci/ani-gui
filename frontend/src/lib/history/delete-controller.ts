@@ -34,7 +34,8 @@ export interface ConfirmDeleteDeps extends RowShowDeps {
 	 *  `since`. */
 	forgetRowPositions?: (rowIds: string[], keepShows: ReadonlySet<string>, since?: number) => void;
 	/** Lets go of a removed show's watches still being sent
-	 *  ($lib/history/watch-supersede). Signature only so far. */
+	 *  ($lib/history/watch-supersede), once its rows are gone: tried
+	 *  again, they would find the show's resolution rows gone with them. */
 	letGoWatches?: (kitsuId: string) => void;
 }
 
@@ -76,6 +77,7 @@ export async function executeKitsuGroupDelete(
 	// Read before the deletes: removing a row takes its stamped mapping.
 	const shows = await removedShows(groupIds, deps);
 	await deleteInTurn(groupIds, deps);
+	for (const kitsuId of shows) deps.letGoWatches?.(kitsuId);
 	// What is kept from here on is the user's since the removal.
 	const snapshot = deps.snapshotPositions?.();
 	const since: [] | [number] = snapshot === undefined ? [] : [snapshot];
