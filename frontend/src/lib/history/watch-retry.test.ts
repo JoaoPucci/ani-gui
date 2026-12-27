@@ -43,6 +43,11 @@ describe('retriesWatch', () => {
 });
 
 describe('watchFailure', () => {
+	it('says something of a failure that cannot be made a string, rather than throwing', () => {
+		expect(watchFailure({ toString: {} })).toBe('[object Object]');
+		expect(watchFailure(Object.create(null))).toBe('[object Object]');
+	});
+
 	it("names the backend's error key when it answered", () => {
 		expect(watchFailure(answered('error.io.generic'))).toBe('error.io.generic');
 	});
