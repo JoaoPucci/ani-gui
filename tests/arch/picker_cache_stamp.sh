@@ -10,24 +10,29 @@
 # Architectural invariant: the picker's recorded answers do not change
 # without re-keying the caches stamped by its output.
 #
-# Three stores hold what the season picker chose: the availability
-# verdicts, the play rows and the reverse mappings. A row of any of
-# them says nothing of which picker stamped it, so a change to which
-# listing a title matches only reaches the rows written after it, and
-# a viewer who updates goes on being served the picker before's
-# answers for as long as each row lives — a show judged missing stays
-# hidden for up to a week. The way out has always been to move the
-# version each store is keyed under, and the file history of every
-# version says so; the one change that forgot (the three-digit
-# counters, merged after 0.19.0) landed with nothing going red.
+# Four stores hold what the season picker chose: the availability
+# verdicts, the play rows, the reverse mappings and, with the video
+# sources switched on, the hianime memory (its listing and its episode
+# rows, two declarations). A row of any of them says nothing of which
+# picker stamped it, so a change to which listing a title matches only
+# reaches the rows written after it, and a viewer who updates goes on
+# being served the picker before's answers for as long as each row
+# lives — a show judged missing stays hidden for up to a week, and the
+# memory, which has no lifetime, plays a listing the picker now refuses
+# until the show leaves the history, since a read that picks nothing
+# teaches it nothing. The way out has always been to move the version
+# each store is keyed under, and the file history of every version says
+# so; the one change that forgot (the three-digit counters, merged
+# after 0.19.0) landed with nothing going red.
 #
-# So the picker's recorded answers and the three versions are stamped
+# So the picker's recorded answers and the versions are stamped
 # together, in the ledger beside the answers
 # (tests/picker-oracle/cache-stamp.tsv). Its `inputs` lines name the
 # files that record what the picker answers; its `declares` lines name
 # each version's declaration by the file it is in and the text its line
 # starts with; each `stamp` line records a digest of the inputs and the
-# whole declaration lines as they stood. The rules:
+# whole declaration lines as they stood, in the order declared. The
+# rules:
 #
 #   - the last stamp's digest is the inputs' digest now, and each of its
 #     declaration lines is the line its file declares now: anything else
@@ -37,6 +42,12 @@
 #     earlier stamp left: a stamp cannot record changed answers without
 #     every store having moved past every version stamped before, so
 #     the check prints no stamp to append until each has;
+#   - a store declared after stamps were written joins the ledger: it
+#     is declared after the others, the stamps before it name no version
+#     of it, and the stamp it joins in records the answers the stamp
+#     before it recorded. From then on every stamp names it. Each
+#     version a stamp names starts with its declaration's text, so a
+#     store declared among the others rather than after them is refused;
 #   - every declaration is exactly one line starting at column zero
 #     with its `declares` text, and every input exists.
 #
@@ -63,17 +74,14 @@
 #     line's text changing, so a comment added to the line, or the same
 #     number written another way, reads as moved.
 #   - that a version moved for the right reason, or that the stores
-#     named are all the picker's output. The hianime memory the video
-#     sources keep (`source-memory:`) is learned from the pick too, and
-#     is not stamped: it is kept to play a show when hianime is gone,
-#     and re-keyed on every picker change it would be lost exactly when
-#     it cannot be learned again. A pick that changes to another
-#     listing replaces it at the next read; a listing the picker now
-#     refuses does not, since a read that picks nothing teaches it
-#     nothing, so after such a change the memory goes on serving the
-#     refused listing until the show leaves the history or the cache
-#     is cleared. No released build has written it. The title matches
-#     are the Continue guess's, over Kitsu's search, not the picker's.
+#     declared are all the picker's output: a store learned from the
+#     pick and not declared is not seen. The title matches are the
+#     Continue guess's, over Kitsu's search, not the picker's.
+#   - that a store joins at the version it was keyed under: the stamps
+#     before it name no version of it, so a version it had before the
+#     one it joins at is guarded against return only if a stamp names
+#     it. The memory joined at v1, the version it was kept under, and
+#     moved to v2 in the next stamp, for the change it had missed.
 #   - a stamp edited in place rather than appended: the ledger's
 #     history is in git, and the diff shows it.
 #
@@ -126,10 +134,14 @@ declares=$(field_lines declares)
 [ -n "$declares" ] || die "$LEDGER declares no version"
 count=0
 current=''
+starts=''
 while IFS="$TAB" read -r _kind decl_path decl_start; do
     count=$((count + 1))
+    starts="$starts$TAB$decl_start"
     [ -f "$decl_path" ] || die "$decl_path, which declares a version, is missing"
-    found=$(awk -v start="$decl_start" 'index($0, start) == 1' "$decl_path")
+    # The text reaches awk through its environment: a -v assignment
+    # reads backslash escapes, and the text is matched as written.
+    found=$(START="$decl_start" awk 'index($0, ENVIRON["START"]) == 1' "$decl_path")
     lines=$(printf '%s' "$found" | awk 'END { print NR }')
     [ "$lines" -eq 1 ] ||
         die "$decl_path has $lines lines starting with '$decl_start'; the check reads exactly one"
@@ -143,14 +155,32 @@ stamps=$(field_lines stamp)
 [ -n "$stamps" ] || die "$LEDGER holds no stamp; append this line to it (fields are tab-separated):
 $expected"
 
-# What a sequence of stamps breaks of the ledger's rules: a stamp
-# recording other answers than the one before it moves every version,
-# and no stamp returns to a version an earlier stamp left.
+# What a sequence of stamps breaks of the ledger's rules: each version
+# a stamp names is a line of the declaration in its place; a stamp names
+# every declaration the one before it named, and one more only with the
+# answers it recorded; a stamp recording other answers than the one
+# before it moves every version; and no stamp returns to a version an
+# earlier stamp left.
 history() {
-    awk -F "$TAB" -v n="$count" '
-        NF != n + 2 { printf "a stamp has %d fields, not %d: %s\n", NF, n + 2, $0 }
+    STARTS="${starts#"$TAB"}" awk -F "$TAB" -v n="$count" '
+        BEGIN { split(ENVIRON["STARTS"], start, "\t") }
+        NF < 3 || NF > n + 2 {
+            printf "a stamp has %d fields, not %d: %s\n", NF, n + 2, $0
+            next
+        }
+        {
+            for (i = 3; i <= NF; i++)
+                if (index($i, start[i - 2]) != 1)
+                    printf "the stamp of %s records %s where the ledger declares %s\n", $2, $i, start[i - 2]
+        }
+        NR > 1 && NF < fields {
+            printf "a stamp has %d fields, not %d: %s\n", NF, fields, $0
+        }
+        NR > 1 && NF > fields && $2 != digest {
+            printf "the stamp of %s adds a declaration and records changed answers: a declaration joins the ledger in a stamp of the answers the stamp before it recorded\n", $2
+        }
         NR > 1 {
-            for (i = 3; i <= NF; i++) {
+            for (i = 3; i <= NF && i <= fields; i++) {
                 if ($i == before[i]) {
                     if ($2 != digest)
                         printf "the stamp of %s records changed answers and leaves %s as it was\n", $2, $i
@@ -159,7 +189,7 @@ history() {
                 }
             }
         }
-        { digest = $2; for (i = 3; i <= NF; i++) { before[i] = $i; seen[i SUBSEP $i] = 1 } }
+        { digest = $2; fields = NF; for (i = 3; i <= NF; i++) { before[i] = $i; seen[i SUBSEP $i] = 1 } }
     '
 }
 
