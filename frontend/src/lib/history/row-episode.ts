@@ -58,10 +58,11 @@ export interface EpisodeReads {
 	place: (entryId: string, match: KitsuAnimeRef, t: RowTarget) => void;
 	/** The target the card's read is out for, else the one it shows. */
 	current: (entryId: string) => string | undefined;
-	/** The card asks with `listCap` now: its read still out names the
-	 *  episode by it when it lands, unless it is none. Handed as the card
-	 *  asks, before the backend answers where it goes. */
-	hear: (entryId: string, listCap: number | null) => void;
+	/** The card asks for `kitsuId` with `listCap` now: its read still out
+	 *  names the episode by it when it lands, unless it is none. Handed as
+	 *  the card asks, before the backend answers where it goes. A count
+	 *  is the show's it was asked for: another show starts with none. */
+	hear: (entryId: string, kitsuId: string, listCap: number | null) => void;
 	/** The row is matched to `matchId` now (null: nothing). Matched to
 	 *  another show than its card's episode was read for, what was read,
 	 *  or is still out, is the former show's: none of it is taken, and the
@@ -94,16 +95,20 @@ interface Out {
 
 export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	const inFlight = new Map<string, Out>();
-	// The last count each card was handed: a fire that hands none leaves
-	// it standing, as the floor does.
-	const known = new Map<string, number>();
-	const hear = (entryId: string, listCap: number | null): void => {
-		// A count once known stands against a fire that hands none, as it
-		// does for the floor.
+	// The last count each card was handed, with the show it was asked
+	// for: a fire that hands none leaves it standing, as the floor does,
+	// and one for another show drops it.
+	const known = new Map<string, { kitsuId: string; count: number }>();
+	const hear = (entryId: string, kitsuId: string, listCap: number | null): void => {
+		if (known.get(entryId)?.kitsuId !== kitsuId) known.delete(entryId);
 		if (listCap === null) return;
-		known.set(entryId, listCap);
+		known.set(entryId, { kitsuId, count: listCap });
 		const out = inFlight.get(entryId);
 		if (out && !out.named) out.listCap = listCap;
+	};
+	const knownFor = (entryId: string, kitsuId: string): number | null => {
+		const k = known.get(entryId);
+		return k?.kitsuId === kitsuId ? k.count : null;
 	};
 	// The target each row's card shows, once its read settled: a refill
 	// applies only to the card still showing its target.
@@ -125,7 +130,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		if (inFlight.get(entryId)?.target === target) return;
 		const token = {};
 		const named = shown.get(entryId) === target && namedBy.has(entryId);
-		const listCap = named ? (namedBy.get(entryId) ?? null) : (known.get(entryId) ?? null);
+		const listCap = named ? (namedBy.get(entryId) ?? null) : knownFor(entryId, match.id);
 		const entry: Out = { target, token, listCap, named };
 		inFlight.set(entryId, entry);
 		showOf.set(entryId, match.id);

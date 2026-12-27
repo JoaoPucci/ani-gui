@@ -166,7 +166,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	// A count reaches the card's read still out as the card asks with it.
 	const targetOf = createRowAsks({
 		...deps,
-		heardCount: (entryId, listCap) => reads.hear(entryId, listCap)
+		heardCount: (entryId, kitsuId, listCap) => reads.hear(entryId, kitsuId, listCap)
 	});
 	// Rows handed a match: a retarget leaves any other alone.
 	const placed = new Set<string>();
