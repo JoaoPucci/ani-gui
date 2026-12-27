@@ -7,7 +7,7 @@
 // player ($lib/history/watch-save).
 
 import type { HandedOff } from '$lib/api';
-import { recordHandoffWatch } from './watch-save';
+import { askWatch, recordHandoffWatch } from './watch-save';
 import type { WatchNamed } from './watch-copy';
 import { watchesReplaced } from './watch-supersede';
 import { watchFailure } from './watch-retry';
@@ -22,8 +22,9 @@ import { watchFailure } from './watch-retry';
 export async function handOff(
 	open: () => Promise<HandedOff>,
 	named: WatchNamed,
-	record: (token: string, named: WatchNamed) => Promise<void> = recordHandoffWatch
+	record: (token: string, named: WatchNamed, asked: number) => Promise<void> = recordHandoffWatch
 ): Promise<void> {
+	const asked = askWatch();
 	const handed = await open();
 	if (handed.unsaved_watch === undefined) {
 		watchesReplaced(named.key);
@@ -34,7 +35,7 @@ export async function handOff(
 	// even start leaves the older one to go on; the program is open all
 	// the same.
 	try {
-		void record(handed.unsaved_watch, named).catch(() => {});
+		void record(handed.unsaved_watch, named, asked).catch(() => {});
 	} catch (e) {
 		console.warn(`history: a handoff's watch could not be sent: ${watchFailure(e)}`);
 	}

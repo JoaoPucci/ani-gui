@@ -72,15 +72,20 @@ export function gaveUp(key: string, seq: number, words: SaveWords): void {
 	unsaved.set(key, { id: shown, seq });
 }
 
-/** Start a watch of `key`: its number, the show's newest. The older
- *  watch's notice that it is tried again says something this one
- *  replaces, and goes. */
-export function begin(key: string): number {
-	forgetClosed();
+/** A watch asked for now: its number. */
+export function ask(): number {
 	started += 1;
-	newest.set(key, started);
-	takeDownRetrying(key);
 	return started;
+}
+
+/** Start a watch of `key` asked for as `seq` ({@link ask}): its number,
+ *  the show's newest. The older watch's notice that it is tried again
+ *  says something this one replaces, and goes. */
+export function begin(key: string, seq: number = ask()): number {
+	forgetClosed();
+	newest.set(key, seq);
+	takeDownRetrying(key);
+	return seq;
 }
 
 /** Whether watch `seq` is still the newest of `key`. */

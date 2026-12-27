@@ -18,7 +18,7 @@ vi.mock('$lib/api', async (importOriginal) => ({
 	saveUnsavedWatch
 }));
 
-const { recordFinished, recordHandoffWatch, recordWatch } = await import('./watch-save');
+const { askWatch, recordFinished, recordHandoffWatch, recordWatch } = await import('./watch-save');
 const { DROP_RETRY_GAPS_S } = await import('$lib/account/connection-drop');
 const { toastStore } = await import('$lib/toasts/store.svelte');
 
@@ -68,7 +68,7 @@ describe('the writes a watch is sent by', () => {
 	});
 
 	it("sends a handoff's watch back by its token alone", async () => {
-		const pending = recordHandoffWatch('p-1', named('33'));
+		const pending = recordHandoffWatch('p-1', named('33'), askWatch());
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await pending;
 		expect(saveUnsavedWatch.mock.calls).toEqual([['p-1'], ['p-1']]);

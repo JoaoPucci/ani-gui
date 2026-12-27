@@ -13,7 +13,7 @@ describe('handOff', () => {
 	it('sends back the watch a handoff hands back, under its token and named', async () => {
 		const record = vi.fn(async () => {});
 		await handOff(async () => ({ unsaved_watch: 'p-1' }), named, record);
-		expect(record).toHaveBeenCalledWith('p-1', named);
+		expect(record).toHaveBeenCalledWith('p-1', named, expect.any(Number));
 	});
 
 	it('sends nothing for a handoff that recorded its watch', async () => {
@@ -167,5 +167,43 @@ describe('a watch of the show tried again while a handoff of it opens', () => {
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await older;
 		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps a watch of the show asked for while it opens, once it recorded its own', async () => {
+		// The viewer asked for the newer watch after the handoff: the
+		// history keeps that one, and so must its tries.
+		const handoff = opening();
+		const handing = handOff(
+			handoff.open,
+			{ ...named, key: '56' },
+			vi.fn(async () => {})
+		);
+		const send = vi.fn().mockRejectedValue(refused());
+		const newer = saveWatch('56', words, send).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		handoff.settle().open({});
+		await handing;
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(send).toHaveBeenCalledTimes(DROP_RETRY_GAPS_S.length + 1);
+		expect(await newer).toBeInstanceOf(UnsavedWatchError);
+		expect(toastStore.items.map((t) => t.message)).toEqual(['not saved']);
+	});
+
+	it('keeps a watch of the show asked for while it opens, beside the watch it hands back', async () => {
+		const handoff = opening();
+		const handedBack = vi.fn<(token: string) => Promise<void>>().mockRejectedValue(refused());
+		const handing = handOff(handoff.open, { ...named, key: '57' }, (token, _named, asked) =>
+			saveWatch('57', words, () => handedBack(token), undefined, asked).catch(() => {})
+		);
+		const send = vi.fn().mockRejectedValue(refused());
+		const newer = saveWatch('57', words, send).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		handoff.settle().open({ unsaved_watch: 'p-7' });
+		await handing;
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(send).toHaveBeenCalledTimes(DROP_RETRY_GAPS_S.length + 1);
+		expect(handedBack).toHaveBeenCalledTimes(1);
+		expect(await newer).toBeInstanceOf(UnsavedWatchError);
+		expect(toastStore.items.map((t) => t.message)).toEqual(['not saved']);
 	});
 });

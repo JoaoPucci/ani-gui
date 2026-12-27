@@ -48,7 +48,7 @@ import {
 	takeDownRetrying
 } from './watch-ledger';
 
-export { trackedWatchKeys } from './watch-ledger';
+export { trackedWatchKeys, ask as askWatch } from './watch-ledger';
 
 /** A watch that did not reach the history: given up, or replaced by a
  *  newer watch of the show. Its notice, if any, already says so, and
@@ -92,9 +92,10 @@ export async function saveWatch<T>(
 	key: string,
 	words: SaveWords,
 	send: (askedAt: number, firstTry: boolean) => Promise<T>,
-	deps: WatchWaitDeps = live
+	deps: WatchWaitDeps = live,
+	asked?: number
 ): Promise<T> {
-	const seq = begin(key);
+	const seq = begin(key, asked);
 	const wanted = () => isNewest(key, seq);
 	const gaps = deps.gaps ?? DROP_RETRY_GAPS_S;
 	const clock = deps.clock ?? wallClock;
@@ -142,8 +143,14 @@ export function recordWatch(args: PlayArgs, named: WatchNamed): Promise<void> {
  *  program started, by the `token` the handoff answered, tried again
  *  and told as {@link saveWatch} does. The backend keeps the moment the
  *  handoff was asked for, and the token names nothing else. */
-export function recordHandoffWatch(token: string, named: WatchNamed): Promise<void> {
-	return saveWatch(named.key, watchWords(named.show, named.episode), () => saveUnsavedWatch(token));
+export function recordHandoffWatch(token: string, named: WatchNamed, asked: number): Promise<void> {
+	return saveWatch(
+		named.key,
+		watchWords(named.show, named.episode),
+		() => saveUnsavedWatch(token),
+		undefined,
+		asked
+	);
 }
 
 /** Tell the backend the file `args` played was watched to its end
