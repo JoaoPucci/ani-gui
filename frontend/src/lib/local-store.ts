@@ -15,23 +15,46 @@
 /** What a key's write needs of a storage. */
 export type WritableStorage = Pick<Storage, 'setItem'>;
 
+/** The keys refusing since their last write that took. */
+const refusing = new Set<string>();
+
+/** What a refusal was, for the log: the error's name — a quota one is
+ *  `QuotaExceededError` — or what was thrown. */
+function refusal(thrown: unknown): string {
+	if (thrown instanceof Error || thrown instanceof DOMException) return thrown.name;
+	try {
+		return String(thrown);
+	} catch {
+		return Object.prototype.toString.call(thrown);
+	}
+}
+
 /**
  * Write `value` under `key` in `storage`. Whether it took it: a missing
- * storage takes nothing and says so. Red stub: as the sites wrote it,
- * nothing logged.
+ * storage takes nothing and says so. A refusal is logged, naming the
+ * key and nothing of its value, the first time the key refuses after a
+ * write that took (or since launch), and never put on screen.
  */
 export function storeLocally(
 	storage: WritableStorage | null | undefined,
 	key: string,
 	value: string
 ): boolean {
+	if (!storage) return false;
 	try {
-		storage?.setItem(key, value);
+		storage.setItem(key, value);
+		refusing.delete(key);
 		return true;
-	} catch {
+	} catch (thrown) {
+		if (!refusing.has(key)) {
+			refusing.add(key);
+			console.warn(`local storage: ${key} was not saved: ${refusal(thrown)}`);
+		}
 		return false;
 	}
 }
 
 /** Tests only: no key is refusing. */
-export function __resetLocalStoreForTests(): void {}
+export function __resetLocalStoreForTests(): void {
+	refusing.clear();
+}

@@ -24,6 +24,7 @@
 import { VERSION_KINDS, type VersionKind } from '$lib/api';
 import { flagOn } from '$lib/flags';
 import { unnamedCopy } from './version-offer';
+import { storeLocally } from '$lib/local-store';
 
 /** How many shows' choices are kept; the oldest go first. */
 export const MAX_CHOICES = 500;
@@ -75,12 +76,7 @@ export function rememberChoice(
 ): boolean {
 	if (!kitsuId || !storage) return false;
 	const next: Choices = [...load(storage).filter(([id]) => id !== kitsuId), [kitsuId, kind]];
-	try {
-		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_CHOICES)));
-		return true;
-	} catch {
-		return false;
-	}
+	return storeLocally(storage, KEY, JSON.stringify(next.slice(-MAX_CHOICES)));
 }
 
 /**
@@ -108,11 +104,8 @@ export function applyChoice(
 }
 
 function forgetChoice(kitsuId: string, storage: ChoiceStorage | null): void {
-	try {
-		storage?.setItem(KEY, JSON.stringify(load(storage).filter(([id]) => id !== kitsuId)));
-	} catch {
-		// The choice stays; applyChoice answers with it.
-	}
+	// A refusal leaves the choice; applyChoice answers with it.
+	storeLocally(storage, KEY, JSON.stringify(load(storage).filter(([id]) => id !== kitsuId)));
 }
 
 export { selectedVersion, unnamedCopy, versionsInMode, versionsToOffer } from './version-offer';

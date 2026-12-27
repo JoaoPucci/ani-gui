@@ -1,9 +1,11 @@
 /**
  * The layout topbar's recent searches: what is kept in local storage,
- * how it is read back, and how a new search joins it. Pure — the
- * component reads and writes the storage. Split from `./dropdown`
- * so each file stays under the CRAP gate's high-risk bar.
+ * how it is read back, how a new search joins it, and the write that
+ * keeps them. Split from `./dropdown` so each file stays under the
+ * CRAP gate's high-risk bar.
  */
+
+import { storeLocally } from '$lib/local-store';
 
 /** localStorage key for the last-N user submissions. Public so the
  *  component imports it instead of redeclaring the literal. */
@@ -73,14 +75,10 @@ export function parseStoredRecents(raw: string | null, max: number = RECENT_LIMI
 }
 
 /** Keep `recents` in `storage`; a storage that refuses keeps them for
- *  the session only. Red stub: as the layout wrote them. */
+ *  the session only, and says so in the log ($lib/local-store). */
 export function saveRecents(
 	storage: Pick<Storage, 'setItem'> | null,
 	recents: readonly string[]
 ): void {
-	try {
-		storage?.setItem(RECENT_STORAGE_KEY, JSON.stringify(recents));
-	} catch {
-		// Quota / disabled — accept; in-memory state still updates.
-	}
+	storeLocally(storage, RECENT_STORAGE_KEY, JSON.stringify(recents));
 }
