@@ -25,7 +25,9 @@ use super::play_sources::{copy_named, watch_for, Request};
 use super::play_sources_guess::Guess;
 use crate::sources::registry::guess::Settle;
 
-/// Open the external player on the episode `args` asks for.
+/// Open the external player on the episode `args` asks for. Answers
+/// the token of a watch the history refused, as
+/// [`super::play_external_command::play_external`] does.
 ///
 /// # Errors
 /// What the resolve or the player's start failed with.
@@ -50,7 +52,8 @@ pub async fn external(
 }
 
 /// Open Syncplay on the episode `args` asks for, wrapping the
-/// configured player.
+/// configured player. Answers the token of a watch the history
+/// refused, as [`super::play_external_command::play_external`] does.
 ///
 /// # Errors
 /// What the resolve or Syncplay's start failed with.

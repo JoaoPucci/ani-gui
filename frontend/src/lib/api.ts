@@ -1424,9 +1424,6 @@ export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<Du
 	});
 }
 
-/** Play an episode in the user's external media player (default mpv).
- *  No session is registered — the player streams from the upstream
- *  directly with the resolved Referer. */
 /** What a handoff whose program started answers: the token of its
  *  watch when the history refused it, for the renderer to send back
  *  (`recordHandoffWatch` in $lib/history/watch-save). Absent once the
@@ -1455,6 +1452,10 @@ export function saveUnsavedWatch(token: string, askedAt: number | null = null): 
 	);
 }
 
+/** Play an episode in the user's external media player (default mpv).
+ *  No session is registered — the player streams from the upstream
+ *  directly with the resolved Referer. Answers what the handoff did
+ *  with its watch ({@link HandedOff}). */
 export function playExternal(args: PlayArgs): Promise<HandedOff> {
 	// Noted once its player started: a handoff that failed played nothing.
 	// Answered or failed, the sources may keep something new
@@ -1468,7 +1469,8 @@ export function playExternal(args: PlayArgs): Promise<HandedOff> {
 
 /** Launch the resolved episode in the user's Syncplay binary. Same
  *  resolution chain as `playExternal`; the only difference is the
- *  spawn target. Returns 202 Accepted on success. Rejects with
+ *  spawn target. Answers, on its 202, what the handoff did with its
+ *  watch ({@link HandedOff}). Rejects with
  *  `AniError::SyncplaySpawnFailed { binary }` when the configured
  *  Syncplay binary can't be spawned — caller surfaces the failure
  *  via the play page's `ErrorOverlay` with a syncplay.pl link. */

@@ -24,7 +24,8 @@ use super::{
 ///
 /// The row leads and the rest follow: a history write that fails —
 /// the state directory unwritable or full while the cache is not —
-/// ends the recording with a log line, since a stamp advanced for a
+/// ends the recording, logged and kept for the renderer to try again
+/// (below), with nothing else written, since a stamp advanced for a
 /// watch that never reached the file would make that row the show's
 /// latest and hand the resume its stale episode over another
 /// provider's real one. The row and then the stamp go down before
@@ -51,8 +52,8 @@ use super::{
 /// play begun before it would write. So does a later watch of the
 /// show recorded while this one's request stalled: its row and stamp
 /// stay, and this watch writes nothing. That is not a failure — the
-/// show's latest watch is on the row — so it returns quietly, like
-/// every other outcome of a recording.
+/// show's latest watch is on the row — so nothing is kept to try
+/// again, and the answer is `None`, as for a watch recorded.
 ///
 /// `card` is the Continue card whose play this is
 /// ([`crate::commands::play::PlayArgs::card`]), or none: the note of
@@ -60,8 +61,9 @@ use super::{
 /// settled with the watch.
 ///
 /// A watch the history refused is kept for the renderer to try again
-/// ([`crate::commands::unsaved_watch`]): the token it is sent back under, `None`
-/// once the watch is on the history or nothing needs to be.
+/// ([`crate::commands::unsaved_watch`]): the answer is the token it is
+/// sent back under, `None` once the watch is on the history or nothing
+/// needs to be.
 pub(crate) async fn record_watch_requested_at(
     state: &AppState,
     watch: &Watch,

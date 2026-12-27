@@ -20,6 +20,11 @@ use crate::error::Result;
 /// registered — the player streams from the upstream directly with
 /// the `Referer:` flag.
 ///
+/// Answers the token of the watch the history refused once the player
+/// started ([`super::play_native_record::record_watch_requested_at`]),
+/// for the renderer to send back; `None` once the watch is recorded,
+/// or nothing needed to be.
+///
 /// # Errors
 /// Inherits from the native walk and
 /// [`external_player::open_external_player`] (missing binary,

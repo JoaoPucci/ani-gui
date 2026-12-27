@@ -23,6 +23,11 @@ use crate::error::Result;
 /// wrapped-player flags internally — the argv we pass is just the
 /// URL plus an optional `--referrer=` after the `--` separator.
 ///
+/// Answers the token of the watch the history refused once the player
+/// started ([`super::play_native_record::record_watch_requested_at`]),
+/// for the renderer to send back; `None` once the watch is recorded,
+/// or nothing needed to be.
+///
 /// # Errors
 /// Inherits from the native walk and
 /// [`super::syncplay::open_syncplay`] (missing binary, spawn
