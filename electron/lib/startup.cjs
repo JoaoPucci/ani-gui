@@ -258,7 +258,8 @@ async function openFirstPage(
 
 /**
  * Ask for the splash, spawn the backend, wait for the launch's flags
- * (lib/launch-flags.cjs, bounded), then open the window against the
+ * (lib/launch-flags.cjs: until the backend answers, or the wait is
+ * given up, which fails the boot as below), then open the window against the
  * backend with those flags; the window's reveal takes the splash down
  * as it shows (main.js), and the boot closes it again here in case
  * nothing did. A splash that cannot be shown is logged and the boot

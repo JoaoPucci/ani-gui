@@ -607,10 +607,14 @@ three-second limit below.
    (`electron/lib/launch-flags.cjs`). Each of those reasons is logged
    once however often it recurs, and an answer that ends a run of
    failures is logged with the ask it came on; a log that cannot be
-   written loses that line and nothing else. While no ask answers, the
-   splash stays on its flags step and goes stuck as any late start does
-   (below); a quit, from the splash or from outside, stops the asks and
-   opens no window.
+   written loses that line and nothing else. A failed request and an
+   answer it cannot read share one reason line; each distinct error
+   under it is logged. While no ask answers, the splash stays on its
+   flags step and goes stuck as any late start does (below); a quit,
+   from the splash or from outside, stops the asks and opens no window.
+   Where the splash cannot offer its way out, or the backend exits
+   before answering, the wait is given up and the boot fails with its
+   dialog (step 5); the window never opens on the defaults.
 4. The splash is on screen first and alone. The app's window, like the
    splash, is made on the app's own dark background (`--ink-000`), so
    nothing white shows before a stylesheet loads. It loads and paints
@@ -705,7 +709,10 @@ three-second limit below.
    window's creation if that came later: if it renders within them, the
    window is revealed as usual; if not, the boot fails with the same
    dialog rather than waiting for ever or revealing a window that may
-   be empty. The log has a
+   be empty. The wait for the launch's flags (step 3) is bounded the
+   same way: 15 seconds after the loss, or from its start when no splash
+   was made, without an answer, the boot fails with that dialog, as it
+   does at once when the backend exits before answering. The log has a
    line for each: the stuck state (which step, how long after the
    paint), the choice, and a page rendering after it (how long after).
 
@@ -728,8 +735,8 @@ replaces it. A line under the rail, in the app's language, appears only
 once the pending step has taken longer than 700 ms, and then stays until
 the splash closes; only its words change, when the reason does. While
 the flags step stalls it says "Network is slow — starting in a moment…":
-the app is waiting on the flags fetch, for at most its two-second cap,
-and what it starts with (the file if it lands in time, else the saved
+the app is waiting on the flags fetch, for its two-second cap unless the
+backend itself is slow to answer, and what it starts with (the file if it lands in time, else the saved
 copy or the defaults) is not decided yet. A slow read of the saved copy
 can hold that step too, rarely. Any other stalled step says "Starting
 up…", and once the flags land the network line gives way to it at once.

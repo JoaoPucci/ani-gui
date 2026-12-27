@@ -26,7 +26,8 @@ const STALL_MS = 700;
  * step) lands, the generic line (`splashStartingUp`) takes over at once.
  *
  * The causes we know of for a step past STALL_MS: a stalled network,
- * which holds the flags step up to the fetch's two-second cap; a
+ * which holds the flags step up to the fetch's two-second cap (longer
+ * only for a backend slow to answer at all, lib/launch-flags.cjs); a
  * first-time database on a slow disk, in the backend's start; and, in
  * development, the page step while Vite compiles. The flags step names
  * the network, which is its cause unless the read of the saved copy is
