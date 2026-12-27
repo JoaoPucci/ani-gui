@@ -14,6 +14,7 @@ impl Held<'_> {
         self.removals.shows.insert(id.to_owned(), now);
         self.removals.watched.remove(id);
         self.removals.linked.remove(id);
+        self.removals.link_saved.remove(id);
         self.removals.pages.remove(id);
         for kitsu_id in kitsu_ids {
             self.removals.kitsu.insert(kitsu_id.clone(), now);
@@ -28,6 +29,7 @@ impl Held<'_> {
         self.removals.shows.clear();
         self.removals.watched.clear();
         self.removals.linked.clear();
+        self.removals.link_saved.clear();
         self.removals.kitsu.clear();
         self.removals.pages.clear();
     }
@@ -50,6 +52,9 @@ impl Held<'_> {
     /// Record that the link with `ticket` linked the show `id`'s row.
     pub fn linked(&mut self, ticket: Epoch, id: &str) {
         self.removals.linked.insert(id.to_owned(), ticket.0);
+        self.removals.moment += 1;
+        let saved = self.removals.moment;
+        self.removals.link_saved.insert(id.to_owned(), saved);
     }
 
     /// Whether the show `id`'s row took a link the user saved since

@@ -20,10 +20,18 @@ pub struct WatchAsked {
 /// The last moment [`WatchAsked::now`] gave.
 static LAST_GIVEN: AtomicI64 = AtomicI64::new(0);
 
+/// How far behind the last moment given the clock may be and still be
+/// waited for: further, it was stepped back.
+const STEPPED_BACK_MS: i64 = 50;
+
 impl WatchAsked {
     /// A watch the backend is asked for now: the wall clock's moment,
     /// later than every one it gave before, so two watches asked one
-    /// after the other in this process never share a moment.
+    /// after the other in this process never share a moment, and never
+    /// ahead of the clock, which a row dated after now would be
+    /// ([`watched_after`]). A second watch in the same millisecond
+    /// waits for the next. A clock stepped back further than
+    /// [`STEPPED_BACK_MS`] is taken as it is.
     #[must_use]
     pub fn now(path: &Path) -> Self {
         Self::issued(super::epoch(path))
@@ -33,26 +41,38 @@ impl WatchAsked {
     /// taken already.
     #[must_use]
     pub fn issued(begun: Epoch) -> Self {
-        let wall = crate::history::now_ms();
-        let given = LAST_GIVEN
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
-                Some(wall.max(last + 1))
-            })
-            .map_or(wall, |last| wall.max(last + 1));
-        Self {
-            begun,
-            at_ms: given,
+        loop {
+            let wall = crate::history::now_ms();
+            let last = LAST_GIVEN.load(Ordering::SeqCst);
+            if wall <= last && last - wall <= STEPPED_BACK_MS {
+                std::thread::yield_now();
+                continue;
+            }
+            if LAST_GIVEN
+                .compare_exchange(last, wall, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                return Self { begun, at_ms: wall };
+            }
         }
     }
 
     /// A watch the renderer asked for at `at_ms`, a request on the
     /// history at `path` beginning now. A moment later than now is
-    /// taken for now: no watch is asked for in the future.
+    /// taken for now: no watch is asked for in the future. So is one
+    /// before the moments the history reads
+    /// (from 2020, `WATCHED_AT_FLOOR_MS` in the history module), which
+    /// a row could not hold.
     #[must_use]
     pub fn asked(path: &Path, at_ms: i64) -> Self {
+        let now = crate::history::now_ms();
         Self {
             begun: super::epoch(path),
-            at_ms: at_ms.min(crate::history::now_ms()),
+            at_ms: if (crate::history::WATCHED_AT_FLOOR_MS..=now).contains(&at_ms) {
+                at_ms
+            } else {
+                now
+            },
         }
     }
 }
@@ -68,10 +88,9 @@ impl WatchAsked {
 /// after it.
 #[must_use]
 pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64, now_ms: i64) -> bool {
-    let _ = now_ms;
     entries
         .iter()
-        .any(|e| e.id == id && e.watched_at.is_some_and(|at| at > at_ms))
+        .any(|e| e.id == id && e.watched_at.is_some_and(|at| at > at_ms && at <= now_ms))
 }
 
 impl Held<'_> {

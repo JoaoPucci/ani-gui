@@ -135,7 +135,7 @@ pub(crate) async fn try_record_watch_requested_at(
     // The watch's moment travels with the row, in the same write, so
     // the recency the resume and the strip rank by is not left to a
     // store the row was not written to; the cache's copy follows.
-    let entry = crate::history::HistoryEntry {
+    let mut entry = crate::history::HistoryEntry {
         ep_no: watch.ep_no.clone(),
         id: watch.show_id.clone(),
         title: watch.title.clone(),
@@ -161,6 +161,13 @@ pub(crate) async fn try_record_watch_requested_at(
         // a read that fails fails the write, and is never taken for a
         // row without one.
         let previous = recorded_id(held, &watch.show_id)?;
+        // A link the viewer saved since the request began names the
+        // row's show: the watch records its episode and moment, and
+        // leaves the row's id, and the mapping, as the link left them.
+        let linked = held.linked_since(asked.begun, &watch.show_id);
+        if linked {
+            entry.kitsu_id.clone_from(&previous);
+        }
         held.upsert(entry)?;
         // The row records the page only once the guard accepts it; a
         // removal before then still has to know it.
@@ -169,9 +176,9 @@ pub(crate) async fn try_record_watch_requested_at(
         // The card note goes with the row it is about: a watch the
         // guard turned away settles none.
         crate::commands::guessed_from::record(state, card, &watch.show_id);
-        Ok::<_, crate::error::AniError>(Some((held.epoch(), previous)))
+        Ok::<_, crate::error::AniError>(Some((held.epoch(), previous, linked)))
     });
-    let (begun, previous) = match recorded {
+    let (begun, previous, linked) = match recorded {
         Ok(Some(recorded)) => recorded,
         Ok(None) => return Ok(()),
         Err(e) => {
@@ -183,7 +190,7 @@ pub(crate) async fn try_record_watch_requested_at(
             return Err(e);
         }
     };
-    let Some(kid) = given else {
+    let Some(kid) = given.filter(|_| !linked) else {
         return Ok(());
     };
     let accepted = crate::commands::kitsu::try_put_allmanga_kitsu_mapping(
