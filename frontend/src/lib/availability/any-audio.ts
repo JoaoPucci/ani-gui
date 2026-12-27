@@ -38,8 +38,10 @@ export function anyAudio(sub: boolean | undefined, dub: boolean | undefined): bo
  *  verdict. */
 export function nextAudio(
 	sub: boolean | undefined,
-	dub: boolean | undefined
+	dub: boolean | undefined,
+	_dubMatters = true
 ): 'sub' | 'dub' | null {
+	void _dubMatters;
 	if (anyAudio(sub, dub) !== undefined) return null;
 	return sub === undefined ? 'sub' : 'dub';
 }
