@@ -262,6 +262,7 @@
 	import {
 		createLookBook,
 		lookKey,
+		rememberedEpisode,
 		sessionLooks,
 		type CardLookState
 	} from '$lib/history/look-book';
@@ -406,7 +407,12 @@
 	// $lib/history/card-look, kept per card by look-book; the page holds
 	// the two inputs only it can observe: a card's episode wait running
 	// out, and an image failing.
-	const lookBook = createLookBook(imageProxyUrl, sessionLooks);
+	// A card whose pin is dropped stops being drawn: its show's floor
+	// then stands where its pages prove. Told after the render that
+	// dropped it, which may not write the page's state.
+	const lookBook = createLookBook(imageProxyUrl, sessionLooks, (_id, matchId) => {
+		if (matchId !== null) queueMicrotask(() => continueAiring.released(matchId));
+	});
 	let capReached = $state<Record<string, true>>({});
 	let failedImages = $state<Record<string, true>>({});
 	// The strip warms Home has sent, so a card whose show's warm is
@@ -473,7 +479,10 @@
 		drawn: (kitsuId) =>
 			rowsOfShow(historyMatches, kitsuId, history ?? []).some(
 				([id]) => lookBook.kept(id, kitsuId) !== null
-			)
+			),
+		// A card remembered from an earlier visit is drawn at once on what
+		// it offered then: its show's floor starts as far as that.
+		rememberedEpisode: (kitsuId) => rememberedEpisode(sessionLooks, history ?? [], kitsuId)
 	});
 	// With the switch on, what the backend kept for a row, held until its
 	// wait is given up: the row is then checked from it rather than drawn

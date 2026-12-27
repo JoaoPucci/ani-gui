@@ -49,6 +49,20 @@ export function addNote(pages: FloorPages, note: NotedPage): void {
 	if (!pages.notes.some((kept) => keyOf(kept) === key)) pages.notes.push(note);
 }
 
+/** Where a later visit's floor starts: what the pages prove
+ *  (`proved`), raised as far as the highest episode a card remembered
+ *  from the last visit offers (`remembered`) — drawn on it at once, it
+ *  keeps offering it — and no further than the floor the last visit
+ *  stood on (`last`), which is all such a card's offer stood on. */
+export function visitStart(
+	proved: number,
+	last: number | undefined,
+	remembered: number | null
+): number {
+	if (last === undefined || remembered === null) return proved;
+	return Math.max(proved, Math.min(remembered, last));
+}
+
 /** What a show's floor is kept in and told to, for {@link createFloorNotes}. */
 export interface FloorNoteDeps {
 	/** The pages read for each show, and their count, for the session. */
@@ -88,6 +102,11 @@ export function createFloorNotes(deps: FloorNoteDeps) {
 		return pages;
 	}
 	return {
+		/** What the show's pages prove against the count. */
+		proved(kitsuId: string): number {
+			const pages = pageMemory.get(kitsuId);
+			return pages ? notedFloor(pages, now()) : (floorMemory.get(kitsuId) ?? 0);
+		},
 		notePage(kitsuId: string, eps: readonly DatedEpisode[], page?: number): void {
 			const pages = pagesOf(kitsuId);
 			const note = { page: page ?? null, rows: eps };

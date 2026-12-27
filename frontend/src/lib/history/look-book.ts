@@ -53,12 +53,17 @@ export function lookKey(entry: { id: string; ep_no: string }): string {
 /** The highest episode a card of the show `kitsuId`, among `entries`,
  *  offers in the look remembered for it; null for none. */
 export function rememberedEpisode(
-	_remembered: ReadonlyMap<string, RememberedCard>,
-	_entries: readonly { id: string; ep_no: string }[],
-	_kitsuId: string
+	remembered: ReadonlyMap<string, RememberedCard>,
+	entries: readonly { id: string; ep_no: string }[],
+	kitsuId: string
 ): number | null {
-	void [_remembered, _entries, _kitsuId];
-	return null;
+	let highest: number | null = null;
+	for (const entry of entries) {
+		const look = remembered.get(lookKey(entry))?.look;
+		if (look?.matchId !== kitsuId || look.episode === null) continue;
+		if (highest === null || look.episode > highest) highest = look.episode;
+	}
+	return highest;
 }
 
 /**
@@ -75,9 +80,8 @@ export function createLookBook(
 	proxy: ProxyUrl,
 	remembered: Map<string, RememberedCard>,
 	/** A card's pin was dropped: it no longer draws the show `matchId`. */
-	_onRelease?: (entryId: string, matchId: string | null) => void
+	onRelease?: (entryId: string, matchId: string | null) => void
 ) {
-	void _onRelease;
 	const pins = new Map<string, Pin>();
 	const landings = createStillLandings();
 	// Cards this page has drawn. Only a card's first draw may take its
@@ -96,6 +100,7 @@ export function createLookBook(
 		if (pin && (pinOverridden(pin, inputs) || matchedAway(pin, inputs))) {
 			pins.delete(entryId);
 			remembered.delete(key);
+			onRelease?.(entryId, pin.look.matchId);
 			return undefined;
 		}
 		return pin;
