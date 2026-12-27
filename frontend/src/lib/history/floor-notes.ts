@@ -10,9 +10,8 @@
  * it changes, as the show page reads its own.
  */
 
-import { datedAired } from '$lib/detail/aired-evidence';
+import { datedAired, type DatedEpisode } from '$lib/detail/aired-evidence';
 import { pageByNumber } from '$lib/detail/listed-reach';
-import type { DatedEpisode } from '$lib/detail/aired-evidence';
 import type { FloorPages, NotedPage } from './airing-answers';
 
 /** The rows of `note` that stand for the episodes of their numbers
