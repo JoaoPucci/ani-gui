@@ -1435,14 +1435,12 @@ export interface HandedOff {
 	unsaved_watch?: string;
 }
 
-/** A handoff of `args` that started, as it `answer`ed: noted played,
- *  and — its watch recorded — an older watch of the show still being
- *  sent let go of, as it would put the row back. */
+/** A handoff of `args` that started, as it `answer`ed: noted played.
+ *  The handoff that names the show lets go of its older watches once
+ *  this one is recorded ($lib/history/handoff-watch). */
 function handedOff(args: PlayArgs, answer: HandedOff | undefined): HandedOff {
 	notePlayed(args);
-	const handed = answer ?? {};
-	if (handed.unsaved_watch === undefined && args.kitsu_id) watchesReplaced(args.kitsu_id);
-	return handed;
+	return answer ?? {};
 }
 
 /** Try again a handoff's watch the history refused, by the token the
