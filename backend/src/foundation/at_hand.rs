@@ -10,19 +10,21 @@ use crate::commands::kitsu::EPISODES_PAGE_LIMIT;
 use crate::meta::anilist_airing::AiringStatus;
 use crate::meta::kitsu::KitsuEpisode;
 
-use super::episodes::{listed, Listed, Page};
+use super::episodes::{listed_by_number, Listed, Page};
 use super::page_fact;
 
-/// What the kept pages of Kitsu's episodes for `kitsu_id` say. A
+/// What the kept pages of Kitsu's episodes for `kitsu_id`, a show
+/// counting `count`, say of its episodes by their numbers
+/// ([`super::episodes::listed_by_number`]). A
 /// page past its lifetime is not read, and neither is one that does
 /// not parse, nor any while Kitsu's answer that the show is gone
 /// stands ([`forget`]: one beside it landed after it). A cache that
 /// cannot be read holds nothing. Each page comes with the count of
 /// rows Kitsu served on it where the catalogue's read recorded one for
 /// the page as it is kept ([`page_fact`]).
-pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
+pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str, count: Option<u32>) -> Listed {
     if crate::commands::kitsu_gone::is_gone_in(pool, kitsu_id).unwrap_or(true) {
-        return listed(&BTreeMap::new(), usize::from(EPISODES_PAGE_LIMIT));
+        return Listed::default();
     }
     let prefix = pages_prefix(kitsu_id);
     let rows = meta_cache_list_prefix(pool, &prefix).unwrap_or_default();
@@ -34,7 +36,7 @@ pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
             Some((place, Page { kept, served }))
         })
         .collect();
-    listed(&pages, usize::from(EPISODES_PAGE_LIMIT))
+    listed_by_number(&pages, usize::from(EPISODES_PAGE_LIMIT), count)
 }
 
 /// Forget the kept pages of `kitsu_id`'s episodes, and the count of
@@ -67,7 +69,9 @@ fn page_of(prefix: &str, key: &str, body: &str) -> Option<(u32, Vec<KitsuEpisode
 }
 
 /// Kitsu's length of `kitsu_id`'s episode `episode`, in minutes, as
-/// the kept pages of its episodes say it, read as `reading` reads them:
+/// the kept pages of its episodes say it against `count`, the count the
+/// page draws, which tells a list numbered on from an earlier season
+/// ([`super::episodes::numbered_on`]), read as `reading` reads them:
 /// the end of each page that parses is noted in `reading`
 /// ([`crate::cache::as_of`]). `None` when no page at hand lists the
 /// episode, or it carries no length, and while Kitsu's answer that the
@@ -78,6 +82,7 @@ pub(crate) fn length_minutes_in(
     reading: &Reading<'_>,
     kitsu_id: &str,
     episode: u32,
+    count: Option<u32>,
 ) -> Option<u32> {
     let mark = format!("{}{kitsu_id}", crate::commands::kitsu_gone::GONE_PREFIX);
     if reading.get(&mark).is_some() {
@@ -99,7 +104,7 @@ pub(crate) fn length_minutes_in(
             ))
         })
         .collect();
-    listed(&pages, usize::from(EPISODES_PAGE_LIMIT))
+    listed_by_number(&pages, usize::from(EPISODES_PAGE_LIMIT), count)
         .episodes
         .iter()
         .find(|facts| facts.number == episode)?

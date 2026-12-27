@@ -5,6 +5,7 @@
 
 import { listedEpisodes, type ListedRow } from './listed-episodes';
 import { wholeNumbers, type ReadList } from './listed-rows';
+import { EPISODES_KITSU_PAGE_SIZE } from '$lib/history/resolve';
 
 /** What the pager knows of a show. */
 export interface PagerList extends ReadList {
@@ -29,10 +30,28 @@ export function lastOut(list: PagerList): number {
 
 /** Whether the list is numbered on from an earlier season: it starts on
  *  the count's last episode or past it, and not on 1. Its episodes are
- *  the ones the count draws from 1, so its numbers are not the grid's. */
-export function numberedOn({ read, cap }: Pick<PagerList, 'read' | 'cap'>): boolean {
-	const starts = wholeNumbers(read.get(1) ?? [])[0] ?? 1;
-	return !!cap && starts > 1 && starts >= cap;
+ *  the ones the count draws from 1, so its numbers are not the grid's.
+ *
+ *  Where it starts is read off the first page read with a row on it:
+ *  its first number, less a full page of Kitsu's for each page before
+ *  it. That is exact on Kitsu's first page. On a later one, rows left
+ *  out before it (Kitsu's, or ones the app drops for want of a title
+ *  and a date) only make the list seem to start later. A list from 1
+ *  with none left out at the head of that page seems to start at 1,
+ *  whatever its count. */
+export function numberedOn({
+	read,
+	cap,
+	kitsuPageSize = EPISODES_KITSU_PAGE_SIZE
+}: Pick<PagerList, 'read' | 'cap'> & { kitsuPageSize?: number }): boolean {
+	const first = [...read]
+		.sort(([a], [b]) => a - b)
+		.map(([at, rows]) => [at, wholeNumbers(rows)[0]] as const)
+		.find(([, n]) => n !== undefined);
+	if (!cap || !first) return false;
+	const [at, n] = first;
+	const starts = (n ?? 0) - kitsuPageSize * (at - 1);
+	return starts > 1 && starts >= cap;
 }
 
 /** The pages read whose rows stand for the episodes of their numbers, to
@@ -42,6 +61,17 @@ export function pagesByNumber<E extends ListedRow>(list: {
 	cap: number | null;
 }): Iterable<readonly E[]> {
 	return numberedOn(list) ? [] : list.read.values();
+}
+
+/** The rows of `page`, one of Kitsu's pages read alone, that stand for
+ *  the episodes of their numbers against `cap`: none of a list numbered
+ *  on ({@link numberedOn}). */
+export function pageByNumber<E extends ListedRow>(
+	page: number,
+	rows: readonly E[],
+	cap: number | null
+): readonly E[] {
+	return numberedOn({ read: new Map([[page, rows]]), cap }) ? [] : rows;
 }
 
 /** The last episode listed that takes the grid on, 0 for none, as for a

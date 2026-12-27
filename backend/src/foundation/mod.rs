@@ -259,7 +259,8 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
         detail,
         filing,
     } = placed;
-    let listed = at_hand::episodes(&state.cache_pool, ask.kitsu_id);
+    let count = detail.as_ref().and_then(|d| d.episode_count);
+    let listed = at_hand::episodes(&state.cache_pool, ask.kitsu_id, count);
     let ceiling = ceiling::ceiling(&ceiling::Evidence {
         finished: detail
             .as_ref()

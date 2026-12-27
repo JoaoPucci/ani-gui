@@ -24,7 +24,8 @@
 
 import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
-import { pickEpisode, type RowTarget } from './row-target';
+import { pickEpisode, pickInSeason, type RowTarget } from './row-target';
+import { pageByNumber } from '$lib/detail/listed-reach';
 
 export interface EpisodeReadDeps {
 	fetchKitsuEpisodes: (
@@ -55,6 +56,21 @@ export interface EpisodeReads {
 	leave: (entryId: string, matchId: string | null) => void;
 }
 
+/** Hand `eps`, Kitsu's page `page` of `kitsuId`, to the aired floor,
+ *  unless it is of a list numbered on from an earlier season against
+ *  `listCap`: dated, its rows say nothing of the episodes of their
+ *  numbers ($lib/detail/listed-reach `pageByNumber`). */
+export function noteByNumber(
+	deps: Pick<EpisodeReadDeps, 'notePage'>,
+	kitsuId: string,
+	page: number,
+	eps: KitsuEpisode[],
+	listCap: number | null
+): void {
+	if (pageByNumber(page, eps, listCap) !== eps) return;
+	deps.notePage?.(kitsuId, eps);
+}
+
 export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	const inFlight = new Map<string, { target: string; token: object }>();
 	// The target each row's card shows, once its read settled: a refill
@@ -63,7 +79,13 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	// The show each card's episode was last read for.
 	const showOf = new Map<string, string>();
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
-		const { nextEpisode, kitsuPage, target } = t;
+		const { nextEpisode, kitsuPage, listCap, target } = t;
+		// A list numbered on from an earlier season names no episode by
+		// the number of a row of it.
+		const pick = (eps: KitsuEpisode[]) =>
+			pageByNumber(kitsuPage, eps, listCap) === eps
+				? pickEpisode(eps, nextEpisode)
+				: pickInSeason(eps, nextEpisode);
 		if (inFlight.get(entryId)?.target === target) return;
 		const token = {};
 		inFlight.set(entryId, { target, token });
@@ -79,7 +101,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		// read has replaced it.
 		const onRefill = (eps: KitsuEpisode[]) => {
 			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
-			const ep = pickEpisode(eps, nextEpisode);
+			const ep = pick(eps);
 			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
 		};
 		// Nobody holds the read: a step that throws as it lands or fails is
@@ -100,11 +122,11 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
 				shown.set(entryId, target);
-				deps.setEpisode(entryId, pickEpisode(eps, nextEpisode), nextEpisode);
+				deps.setEpisode(entryId, pick(eps), nextEpisode);
 			});
 			// The page's dated episodes are evidence of what has aired
 			// whichever card asked for it.
-			deps.notePage?.(match.id, eps);
+			noteByNumber(deps, match.id, kitsuPage, eps, listCap);
 		});
 	};
 	return {
