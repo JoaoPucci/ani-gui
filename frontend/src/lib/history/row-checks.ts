@@ -26,9 +26,10 @@ export interface RowJob {
 	checked: boolean;
 	/** Its kept read is out. */
 	keptOut: boolean;
-	/** Tells the page its probe got no answer, held while its kept read
-	 *  is out. */
-	unanswered?: () => void;
+	/** What the page is told once its kept read answers, held while it
+	 *  is out: that its probe got no answer, or a step of the page's that
+	 *  threw, which gives the row up ($lib/history/row-kept `runHeld`). */
+	held: (() => void)[];
 	/** Ends a probe made needless by what was kept. */
 	stop: AbortController;
 }
@@ -42,6 +43,7 @@ export function rowJob(entry: HistoryEntry, match: KitsuAnimeRef, at: number): R
 		settled: false,
 		checked: false,
 		keptOut: false,
+		held: [],
 		stop: new AbortController()
 	};
 }
@@ -95,11 +97,22 @@ export function landProbe(
 	if (probe.answered !== 'yes' && unanswered) {
 		const tell = () => unanswered(job.entry.id, probe.answered === 'failed');
 		if (!job.keptOut) return tell();
-		job.unanswered = tell;
+		job.held.push(tell);
 		// Back, though its verdict waits for what was kept: its stall stops.
 		deps.onRowBack?.(job.entry.id);
 		return;
 	}
 	job.checked = true;
 	deps.onRowChecked?.(job.entry.id, job.match);
+}
+
+/** A step of the page's threw for the row (`thrown`): with its kept read
+ *  out, the throw is held until the read answers, so what was kept
+ *  checks the row before the throw gives it up. Whether it was held. */
+export function heldThrow(job: RowJob, thrown: unknown): boolean {
+	if (!job.keptOut) return false;
+	job.held.push(() => {
+		throw thrown;
+	});
+	return true;
 }

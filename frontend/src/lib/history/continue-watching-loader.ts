@@ -12,7 +12,7 @@ import {
 } from './row-probe';
 import { releaseRow } from './continue-watching-release';
 import { landProbe, rowJob, wanted, type RowCheckLoad, type RowJob } from './row-checks';
-import { checkKept } from './row-kept';
+import { checkKept, probeHolding } from './row-kept';
 import { createDrain } from './load-drain';
 import { matchInTurns } from './match-turns';
 
@@ -144,7 +144,10 @@ export interface ContinueWatchingLoaderDeps {
 	onRowBack?: (entryId: string) => void;
 	/** Fired for a row whose probe threw before its check was said to
 	 *  land, and for one whose `onRowWaiting` threw: its card waits for
-	 *  that check no longer. Not fired for a probe that threw once the
+	 *  that check no longer. With the row's kept read out, fired once it
+	 *  has answered, after what was kept checked the row, if anything
+	 *  was (and `onRowBack` fired at once for a probe that threw). Not
+	 *  fired for a probe that threw once the
 	 *  load's signal aborted, nor for a row `shouldProbe` turns away by
 	 *  then. */
 	onRowFailed?: (entryId: string) => void;
@@ -219,8 +222,9 @@ export interface ContinueWatchingLoaderDeps {
  *   - getMode rejects → defaults to `sub`, same fallback the page
  *     uses today.
  *   - one of the page's callbacks throws while a row is probed → the
- *     throw is logged, the row is given up (onRowFailed), and the
- *     other rows go on.
+ *     throw is logged, the row is given up (onRowFailed: with its
+ *     kept read out, once that has answered and what was kept checked
+ *     the row), and the other rows go on.
  *   - probe rejects or returns null/null-count → no second
  *     onRowReady; onRowUnanswered when the page gives it (a probe
  *     that got no answer), else onRowChecked; per-card cap keeps the
@@ -293,7 +297,7 @@ export async function loadContinueWatchingState(
 			// A probe that throws costs the row its probe, and gives it up
 			// ($lib/history/row-probe): the row is counted done all the
 			// same, so the load still settles.
-			await settledProbe(job.entry.id, () => checkRow(job), deps, signal);
+			await settledProbe(job.entry.id, () => probeHolding(job, checkRow, load), deps, signal);
 			drain.done();
 		}
 	};
@@ -333,6 +337,7 @@ export async function loadContinueWatchingState(
 		void settledProbe(entry.id, () => checkKept(job, deps.readKept, load), deps, signal).finally(
 			() => drain.done()
 		);
+		return job;
 	};
 
 	let workersActive = 0;
@@ -364,10 +369,10 @@ export async function loadContinueWatchingState(
 				// Release-time: no probe has run, so there is no
 				// count and therefore nothing approximate about it.
 				finalizeRow(entry.id, match, null, false);
-				admit(entry, match, at);
+				const job = admit(entry, match, at);
 				// After the pool is pumped, so the probe is sent later
 				// than this returns whatever the page does.
-				rowWaiting(deps, entry.id);
+				rowWaiting(deps, job);
 			},
 			unmatched: () => finalizeRow(entry.id, null, null, false),
 			done: () => {

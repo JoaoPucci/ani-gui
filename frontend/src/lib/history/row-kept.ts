@@ -7,7 +7,7 @@
 
 import type { ContinueWatchingLoaderDeps } from './continue-watching-loader';
 import type { KeptCount } from './kept-counts';
-import { stillProbed, wanted, type RowCheckLoad, type RowJob } from './row-checks';
+import { heldThrow, stillProbed, wanted, type RowCheckLoad, type RowJob } from './row-checks';
 
 /** What the backend kept for the row, read beside its probe: a row with
  *  a count or a miss kept is checked from it, its probe taken out of
@@ -27,19 +27,21 @@ export async function checkKept(
 	try {
 		kept = await readKept(job.match, await load.mode(job.match)).catch(() => null);
 	} catch (thrown) {
-		// The read could not be asked: a probe the site gave no answer
-		// says so now, or as it comes back.
+		// The read could not be asked: what was held is told now, and
+		// what comes after is told as it comes.
 		job.keptOut = false;
-		const tell = job.unanswered;
-		job.unanswered = undefined;
-		tell?.();
+		try {
+			runHeld(job);
+		} catch (also) {
+			console.error('continue watching: a row could not be probed:', also);
+		}
 		throw thrown;
 	}
 	job.keptOut = false;
 	if (load.signal.aborted) return;
-	// Its probe got no answer first: what was kept checks it before the
-	// page hears so.
-	if (job.unanswered) return keptThenUnanswered(job, kept, load, job.unanswered);
+	// Its probe got no answer first, or a step of the page's threw: what
+	// was kept checks it before the page hears so.
+	if (job.held.length > 0) return keptThenHeld(job, kept, load);
 	// Its probe answered first, or the row is another show's now:
 	// nothing more to say about it.
 	if (!wanted(job, load)) return;
@@ -50,13 +52,47 @@ export async function checkKept(
 	load.deps.onRowQueued?.(job.entry.id);
 }
 
-/** The row's probe got no answer before its kept read did: checked from
- *  what was kept, if anything was and it is still the row's, and then
- *  the page hears the site gave no answer (`tell`). */
-function keptThenUnanswered(job: RowJob, kept: KeptCount, load: RowCheckLoad, tell: () => void) {
-	job.unanswered = undefined;
-	if (kept !== null && stillProbed(job, load)) landKept(job, kept, load);
-	tell();
+/** The row's probe got no answer before its kept read did, or a step of
+ *  the page's threw: checked from what was kept, if anything was, the
+ *  probe did not check it, and it is still the row's; then the page is
+ *  told what was held, whether or not that check threw. */
+function keptThenHeld(job: RowJob, kept: KeptCount, load: RowCheckLoad) {
+	try {
+		if (kept !== null && !job.checked && stillProbed(job, load)) landKept(job, kept, load);
+	} finally {
+		runHeld(job);
+	}
+}
+
+/** What was held for the row's kept read, told in order: a step that
+ *  throws stops none after it, and the first throw is thrown once all
+ *  have run. */
+function runHeld(job: RowJob): void {
+	const thrown: unknown[] = [];
+	for (const step of job.held.splice(0)) {
+		try {
+			step();
+		} catch (error) {
+			thrown.push(error);
+		}
+	}
+	if (thrown.length > 0) throw thrown[0];
+}
+
+/** The row's probe, `check` of `job`: a step of the page's that throws in it
+ *  while the row's kept read is out is held for the read
+ *  (`heldThrow`), the page told the probe is back. */
+export async function probeHolding(
+	job: RowJob,
+	check: (job: RowJob) => Promise<void>,
+	load: RowCheckLoad
+) {
+	try {
+		await check(job);
+	} catch (thrown) {
+		if (!heldThrow(job, thrown)) throw thrown;
+		load.deps.onRowBack?.(job.entry.id);
+	}
 }
 
 /** The row is checked from what was kept, unless it was checked

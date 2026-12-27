@@ -7,6 +7,7 @@ import type { KitsuAnimeRef } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import { establishesNothing } from '$lib/availability/verdict';
 import type { ContinueWatchingLoaderDeps } from './continue-watching-loader';
+import { heldThrow, type RowJob } from './row-checks';
 
 /** Whether a probe got an answer from the site: one (`yes`, a count
  *  or none), one that settled nothing (`unsettled`,
@@ -87,17 +88,22 @@ export function inStripOrder<J extends { at: number }>(queue: J[], job: J): void
 	else queue.splice(after, 0, job);
 }
 
-/** Tell the page that `row` begins to wait for its check. A handler
- *  that throws leaves the row with no bound to give it up: it is given
- *  up now (`onRowFailed`), keeping its card, the throw logged, and its
- *  check landing takes it back. */
+/** Tell the page that `job`'s row begins to wait for its check. A
+ *  handler that throws leaves the row with no bound to give it up: it
+ *  is given up (`onRowFailed`), keeping its card, the throw logged, and
+ *  its check landing takes it back. With its kept read out, that waits
+ *  for the read, so what was kept checks the row first
+ *  ($lib/history/row-checks `heldThrow`). */
 export function rowWaiting(
 	deps: Pick<ContinueWatchingLoaderDeps, 'onRowWaiting' | 'onRowFailed'>,
-	row: string
+	job: RowJob
 ): void {
+	const row = job.entry.id;
 	try {
 		deps.onRowWaiting?.(row);
 	} catch (thrown) {
+		// With its kept read out, given up once the read has answered.
+		if (heldThrow(job, thrown)) return;
 		console.error('continue-watching: a row could not begin to wait', thrown);
 		deps.onRowFailed?.(row);
 	}
