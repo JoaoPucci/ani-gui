@@ -321,4 +321,17 @@ describe('play route — auto-play at the end of the episode before one past the
 		expect(said()).toEqual([]);
 		expect(stepped(before, HELD)).toBe(false);
 	});
+
+	it('says nothing even where the steps answer it is handed says the next episode is held', async () => {
+		switchState(false, 'handed-held');
+		// A backend in this state writes no hole, and the episode is within
+		// the count, so nothing refuses the step to it: the switch alone
+		// keeps the end from naming it.
+		const seen = useHandlers({ check: offer(12), hole: true });
+		await mountPlaying();
+		const before = await endBeforeTheHeld(seen);
+		await new Promise((r) => setTimeout(r, 300));
+		expect(said()).toEqual([]);
+		expect(stepped(before, HELD)).toBe(false);
+	});
 });

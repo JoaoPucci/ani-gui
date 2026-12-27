@@ -261,20 +261,20 @@ for (const on of [false, true]) {
 				settings: { ...settings, auto_play_next: true },
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 			});
-			// The check: six play, and seven on exist and are held back (on);
-			// six play (off). Either way Next is shut at seven.
+			// The check: six play, and seven on exist and are held back, in
+			// the sources' shape in both states. Either way Next is shut at
+			// seven.
 			await page.route('**/api/availability', async (r) => {
-				const released = { available: true, episode_count: 6, extra_episodes: [] };
-				const body = on
-					? {
-							...released,
-							known_upto: 12,
-							also_playable: [],
-							withheld: [{ from: 7, to: 12, reason: 'not_hosted_yet' }],
-							pending: false,
-							revision: 'r6'
-						}
-					: released;
+				const body = {
+					available: true,
+					episode_count: 6,
+					extra_episodes: [],
+					known_upto: 12,
+					also_playable: [],
+					withheld: [{ from: 7, to: 12, reason: 'not_hosted_yet' }],
+					pending: false,
+					revision: 'r6'
+				};
 				return answer(r, {
 					status: 200,
 					contentType: 'application/json',
@@ -323,9 +323,10 @@ for (const on of [false, true]) {
 			if (on) {
 				await expect(notice).toBeVisible({ timeout: 15_000 });
 			} else {
-				// Past the end's wait for the settings, it has said nothing.
+				// Past the end's wait for the settings, it has said nothing at
+				// all.
 				await page.waitForTimeout(6_000);
-				await expect(notice).toHaveCount(0);
+				await expect(page.locator('.toast')).toHaveCount(0);
 			}
 			expect(asked).not.toContain('7');
 			expect(page.url()).toMatch(/[?&]episode=6(&|$)/);
