@@ -73,10 +73,12 @@ describe('decideAtEnd', () => {
 		}
 	});
 
-	it('stays at a closed step, and where Next turned shut once the answer is in', () => {
+	it('stays, saying nothing, at a step shut for anything but a held episode, and where Next turned shut once the answer is in', () => {
 		const closed = page(answer(4, false));
 		decideAtEnd(closed);
 		expect(closed.advance).not.toHaveBeenCalled();
+		expect(closed.unchecked).not.toHaveBeenCalled();
+		expect(closed.held).not.toHaveBeenCalled();
 		let open = true;
 		const shut = page(answer(), {
 			stepOpen: () => open,
@@ -88,6 +90,32 @@ describe('decideAtEnd', () => {
 		decideAtEnd(shut);
 		expect(shut.advance).not.toHaveBeenCalled();
 		expect(shut.unchecked).not.toHaveBeenCalled();
+		expect(shut.held).not.toHaveBeenCalled();
+	});
+
+	it('stays at a step shut before a held episode, and says so', () => {
+		// Next already stands shut before episode 4, held: nothing is
+		// asked again.
+		const before = page(answer(4, false), { stepOpen: () => false, heldStep: () => 4 });
+		decideAtEnd(before);
+		expect(before.withSteps).not.toHaveBeenCalled();
+		expect(before.advance).not.toHaveBeenCalled();
+		expect(before.unchecked).not.toHaveBeenCalled();
+		expect(before.held).toHaveBeenCalledExactlyOnceWith(4);
+		// The answer the end waited for shuts Next before it.
+		let open = true;
+		const landed = page(answer(4, false), {
+			stepOpen: () => open,
+			heldStep: () => (open ? null : 4),
+			withSteps: vi.fn((act: (s: Steps | undefined) => void) => {
+				open = false;
+				act(answer(4, false));
+			})
+		});
+		decideAtEnd(landed);
+		expect(landed.advance).not.toHaveBeenCalled();
+		expect(landed.unchecked).not.toHaveBeenCalled();
+		expect(landed.held).toHaveBeenCalledExactlyOnceWith(4);
 	});
 });
 
