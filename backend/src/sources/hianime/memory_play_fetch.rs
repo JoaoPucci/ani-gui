@@ -22,13 +22,15 @@ impl Remembered {
     /// addresses may be asked once these are, and are windowed for
     /// alike: the last of `urls` is then not the last address. The
     /// stream is named for the server `server_of` says its address was
-    /// listed under.
+    /// listed under. A stream `wanted` turns down is passed by, as
+    /// neither gone nor kept.
     pub(super) async fn tried(
         &self,
         urls: &[String],
         quality: &str,
         (by, after): (Instant, usize),
         server_of: &(dyn Fn(&str) -> Option<String> + Sync),
+        wanted: &(dyn Fn(&ResolvedStream) -> bool + Sync),
     ) -> (Option<ResolvedStream>, Vec<String>) {
         let mut gone = Vec::new();
         // Asked as hianime's own play asks the pages its rows name.
@@ -55,6 +57,7 @@ impl Remembered {
                     error: AniError::Timeout,
                 }));
             match answer {
+                Ok(Some(stream)) if !wanted(&stream) => {}
                 Ok(Some(mut stream)) => {
                     stream.read_from.server = server_of(url);
                     let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
@@ -102,7 +105,9 @@ impl Remembered {
                 .find(|row| row.mode == mode && row.embed_url == url)
                 .map(|row| row.name.clone())
         };
-        let (served, gone) = self.tried(&urls, quality, (by, after), &server_of).await;
+        let (served, gone) = self
+            .tried(&urls, quality, (by, after), &server_of, &|_| true)
+            .await;
         memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
         served
     }
@@ -129,7 +134,9 @@ impl Remembered {
         let pool = &self.state.cache_pool;
         let counts = |row: &memory::Row| listing.counts_by_row(row);
         // An address guessed by its row was listed under no server.
-        let (served, gone) = self.tried(&urls, quality, (by, 0), &|_| None).await;
+        let (served, gone) = self
+            .tried(&urls, quality, (by, 0), &|_| None, &|_| true)
+            .await;
         if served.is_none() && gone.len() == urls.len() {
             // Gone at every guess: with rows of its own that play, or a
             // guess still to ask in another audio, the extra stays for

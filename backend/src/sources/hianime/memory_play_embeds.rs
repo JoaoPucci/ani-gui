@@ -69,7 +69,7 @@ impl Remembered {
     /// row `slot`, none when its rows hold none in the audio: from the
     /// rows kept, or asked of the site while `may_ask`, which one ask
     /// spends. `None` when no row is read.
-    async fn copy_pages(
+    pub(super) async fn copy_pages(
         &self,
         cx: &Cx,
         (show, audio): (&ShowQuery, Audio),
@@ -101,7 +101,7 @@ impl Remembered {
 }
 
 /// The listing row at which `copy` lists the episode `label`.
-fn slot_of(copy: &Copy, label: &str) -> Option<u32> {
+pub(super) fn slot_of(copy: &Copy, label: &str) -> Option<u32> {
     copy.listed
         .iter()
         .find(|(_, listed)| listed == label)

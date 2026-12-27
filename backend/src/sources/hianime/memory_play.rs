@@ -77,10 +77,9 @@ mod captioned;
 use crate::app::AppState;
 #[cfg(test)]
 use crate::commands::play_native_versions::VersionKind;
-use crate::sources::contract::ListedRow;
 use crate::sources::listing::Memory;
 use crate::sources::registry::memory::Readers;
-use crate::sources::{Audio, Cx, EpisodeAsk, KeptPlayable, Served, ShowQuery};
+use crate::sources::{Audio, Captioned, Cx, EpisodeAsk, KeptPlayable, Passed, Served, ShowQuery};
 
 /// How many streams served from memory are kept to measure: the play
 /// measures the stream it was just served.
@@ -195,26 +194,18 @@ impl Memory for Remembered {
         };
         self.stamp_numbering(copy, asked);
         // As the released play says: an episode past a count no
-        // reading reached may be an extra, and is not verified. With no
-        // count from the catalogue now, the count the copy's listing
-        // was read to stands.
-        let unverified = copy.unread_past.is_some_and(|read_to| {
-            label
-                .parse::<u32>()
-                .is_ok_and(|n| n > show.episode_count.unwrap_or(read_to))
-        });
-        Some(Served {
-            stream,
-            length_secs: None,
-            audio_languages: Vec::new(),
-            listed: Some(ListedRow {
-                title: copy.title.clone(),
-                episode: label.to_string(),
-                former: listing.former(&copy.key, label).map(str::to_string),
-                unverified,
-                copy: kind_of(copy.label.as_deref()),
-            }),
-        })
+        // reading reached may be an extra, and is not verified.
+        Some(captioned::served_as(show, &listing, copy, label, stream))
+    }
+
+    async fn captioned(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        ask: &EpisodeAsk,
+        passed: &Passed,
+    ) -> Captioned {
+        self.captioned_rows(cx, show, ask, passed).await
     }
 }
 

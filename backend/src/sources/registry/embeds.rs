@@ -46,8 +46,8 @@ pub fn stands_on_lack(pages: &[String], audio: Audio, lacking: &[Lacking]) -> bo
 /// new one to try.
 #[must_use]
 pub fn passed_over(page: &str, audio: Audio, at: (u32, u32), sources: &[SourceId]) -> bool {
-    let _ = (page, audio, at, sources);
-    false
+    by_number(page, audio)
+        .is_some_and(|(source, entry, episode)| sources.contains(&source) && (entry, episode) == at)
 }
 
 /// The source, entry and episode `page` is by number in `audio`: a

@@ -36,6 +36,16 @@ impl Walk<'_, '_> {
         if let Some(kept) = self.kept_length(i) {
             return Some(kept);
         }
+        let measured = self.measured(i, served).await?;
+        if let Some(spot) = self.spot(i) {
+            notes::note_length(self.pool, &spot, measured);
+        }
+        Some(measured)
+    }
+
+    /// The length of `served`, step `i`'s file, measured by its source
+    /// and noted nowhere.
+    pub(super) async fn measured(&mut self, i: usize, served: &Served) -> Option<f64> {
         let seat = self.seat(i).clone();
         let id = self.steps[i].source;
         let cx = crate::sources::Cx {
@@ -43,16 +53,11 @@ impl Walk<'_, '_> {
             ..self.asked.cx
         };
         let measuring = seat.source.measure(&cx, served);
-        let measured = self
-            .watch
+        self.watch
             .over(id, tokio::time::timeout(MEASURE, measuring))
             .await
             .ok()
-            .flatten()?;
-        if let Some(spot) = self.spot(i) {
-            notes::note_length(self.pool, &spot, measured);
-        }
-        Some(measured)
+            .flatten()
     }
 
     /// The file a play gets once `first`, step `i`'s, has been checked

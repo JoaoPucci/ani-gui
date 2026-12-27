@@ -5,6 +5,10 @@ use super::Served;
 
 /// The answer to [`super::Source::captioned`].
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one answer per ask, at most one ask per play, moved once into the walk"
+)]
 pub enum Captioned {
     /// The source cannot say which server rows it has for the episode:
     /// nothing kept, and nothing it could ask. The play asks it the
