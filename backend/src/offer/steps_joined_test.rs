@@ -263,6 +263,28 @@ fn an_answer_a_hole_closed_is_asked_again_within_the_minute() {
     assert!(plain.get("recheck_in").is_none(), "{plain}");
 }
 
+#[test]
+fn an_answer_a_hole_closed_says_the_step_on_is_held() {
+    let stopped = stopped_at_hole(steps_across(&playing(1.0), &[]), |e| e == 2);
+    assert!(stopped.next_held);
+    let written = serde_json::to_value(stopped).expect("written");
+    assert_eq!(written["next_held"], true);
+    let open = stopped_at_hole(steps_across(&playing(1.0), &[]), |_| false);
+    assert!(!open.next_held);
+    let plain = serde_json::to_value(open).expect("written");
+    assert!(plain.get("next_held").is_none(), "{plain}");
+    // A step on the cap closed is not held, whatever a hole there says:
+    // the show's last episode, playing, steps nowhere.
+    let last = ask(Ask {
+        cap: Some(12),
+        playing: Some(12.0),
+        ..Ask::default()
+    });
+    let at_end = stopped_at_hole(steps_across(&last, &[]), |e| e == 13);
+    assert!(!at_end.steps.around.expect("around").next.open);
+    assert!(!at_end.next_held);
+}
+
 /// Playing `episode`, among the extras `extras`, in a show capped at
 /// `cap`.
 fn playing_among(episode: f64, extras: &[&str], cap: u32) -> ShowAsk {

@@ -104,6 +104,7 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
                     steps: steps(&asked.ask),
                     resume_at: None,
                     recheck_in: None,
+                    next_held: false,
                 },
             })
             .collect(),
@@ -135,7 +136,7 @@ fn lapsing(
 ) -> ShowSteps {
     let now = Reading::now(&state.cache_pool);
     let answer = answer_at(&now, seated, asked);
-    let said = |answer: &ShowSteps| (answer.steps, answer.resume_at);
+    let said = |answer: &ShowSteps| (answer.steps, answer.resume_at, answer.next_held);
     let changes = crate::cache::as_of::first_change(&now, &said(&answer), |later| {
         said(&answer_at(later, seated, asked))
     });
@@ -155,14 +156,15 @@ pub fn held_until(mut answer: ShowSteps, lapse: Option<u64>) -> ShowSteps {
 }
 
 /// `answer` with Next and auto-play stopped at a plain hole: the step
-/// on is closed when it is a whole episode `hole` says nobody has, and
-/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
-/// stops; nothing is skipped.
+/// on is closed when it is a whole episode `hole` says nobody has, the
+/// answer says it is held there, and holds for [`HOLE_RECHECK_SECS`].
+/// Only the step on stops; nothing is skipped.
 #[must_use]
 pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
     if let Some(around) = answer.steps.around.as_mut() {
         if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
             around.next.open = false;
+            answer.next_held = true;
             answer.recheck_in = Some(HOLE_RECHECK_SECS);
         }
     }
