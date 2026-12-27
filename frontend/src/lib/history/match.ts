@@ -34,8 +34,19 @@ import { NewestSaves, saveQuietly } from '$lib/account/quiet-save';
 
 export { kitsuEntryGone };
 
-/** The title-match writes still being sent, by the title they store. */
+/** The title-match writes still being tried, by the title they store. */
 const titleMatches = new NewestSaves();
+
+/** What a title-match write is numbered by among the others: its title,
+ *  less a trailing year, and its cour. The backend files the match by
+ *  the provider, the title with its year and the cour
+ *  (`title_match_store`), so every two writes it stores in one place
+ *  share this; two it stores apart may share it too, and then a newer
+ *  one lets go of an older one's retries, which costs that write a try
+ *  and never stores a stale match. */
+function titleMatchKey(searchTitle: string, cour: number | null): string {
+	return JSON.stringify([searchTitle.replace(/\s*\(\d{4}\)$/, ''), cour]);
+}
 
 /** Resolve a Continue row to its Kitsu entry. */
 export async function resolveKitsuMatch(
@@ -262,14 +273,14 @@ async function guessKitsuMatch(
 	//    match is stored.
 	//    A failed write is tried again quietly ($lib/account/quiet-save),
 	//    and such a card waits for its first try only. A newer match of
-	//    the same title lets go of an older one still being tried.
+	//    the same title lets go of an older one at its next look.
 	if (match && !check.failed && !opts.signal?.aborted) {
 		const id = match.id;
 		const { searchTitle, cour, allmangaShowId, year } = preliminary;
 		const stored = saveQuietly(
 			'continue: a title match',
 			() => kitsuTitleMatchPut(searchTitle, cour, id, allmangaShowId, year),
-			{ stillWanted: titleMatches.begin(JSON.stringify([searchTitle, cour, allmangaShowId, year])) }
+			{ stillWanted: titleMatches.begin(titleMatchKey(searchTitle, cour)) }
 		);
 		if (preliminary.recordedKitsuId) await stored.first;
 	}
