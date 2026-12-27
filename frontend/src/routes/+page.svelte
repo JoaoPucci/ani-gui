@@ -158,7 +158,7 @@
 	import { dedupeHistoryByKitsuId } from '$lib/history/dedupe';
 	import { CardLines } from '$lib/history/card-lines.svelte';
 	import { cardOf } from '$lib/history/focus-return';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { executeKitsuGroupDelete } from '$lib/history/delete-controller';
 	import { createConfirmRun } from '$lib/history/confirm-run';
 	import { toastStore } from '$lib/toasts/store.svelte';
@@ -545,13 +545,22 @@
 	/** The rows being read again: a card neither asks without the count
 	 *  nor is drawn without a number while its row may still move the
 	 *  episode or position its answer turns on ($lib/history/card-gate). */
-	const rowsReading = new SvelteSet<string>();
+	const rowsReading = new SvelteMap<string, number>();
 	/** Home holds no promise of the read: a step that throws is logged,
 	 *  and the card keeps what it has ($lib/settle-on-throw). */
 	function readRowAgain(id: string) {
-		rowsReading.add(id);
-		return settleOnThrow('home: a row could not be read again', () => readRowOnce(id)).finally(() =>
-			rowsReading.delete(id)
+		rowsReading.set(id, (rowsReading.get(id) ?? 0) + 1);
+		return settleOnThrow('home: a row could not be read again', () => readRowOnce(id)).finally(
+			() => {
+				const left = (rowsReading.get(id) ?? 1) - 1;
+				if (left > 0) return void rowsReading.set(id, left);
+				rowsReading.delete(id);
+				// The card may ask now, its row read: where it goes, and its
+				// episode's details, are read for it ($lib/history/row-ready
+				// `retarget`).
+				const m = historyMatches[id];
+				if (m) rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
+			}
 		);
 	}
 	async function readRowOnce(id: string) {

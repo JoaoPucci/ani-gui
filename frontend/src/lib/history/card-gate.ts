@@ -34,8 +34,10 @@
  *
  * A card keeps the gate it was first drawn by on the page (`latched`,
  * $lib/history/site-wait.svelte `pin`): one that named an episode never
- * goes back to waiting or to "Next episode", and one drawn without a
- * number stays so, whatever lands after.
+ * goes back to waiting, and one drawn without a number stays so,
+ * whatever lands after. One exception: a card asked without the count
+ * whose row was read again so that the count can move it now asks with
+ * the count once its check landed, and until then names no number.
  */
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
@@ -68,6 +70,11 @@ export interface GateFacts {
 
 /** The gate for a row with the facts `f`. */
 export function cardGate(f: GateFacts): CardGate {
+	// Asked without the count, its row read again so that the count can
+	// move it now: asked without it, the card would name an episode its
+	// click does not play.
+	if (f.latched === 'asks-uncounted' && (f.sourcesOn || !f.independent))
+		return f.landed ? 'asks' : 'unsure';
 	if (f.latched !== undefined) return f.latched;
 	if (f.held) return 'waits';
 	if (!f.sourcesOn && f.independent && f.read) return 'asks-uncounted';
