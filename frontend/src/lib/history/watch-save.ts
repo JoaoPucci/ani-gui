@@ -40,7 +40,9 @@ import {
 	end,
 	gaveUp,
 	isNewest,
+	askedFrom,
 	landed,
+	landedLate,
 	retryingNotice,
 	takeDownRetrying
 } from './watch-ledger';
@@ -78,7 +80,9 @@ const wallClock = (): number => Date.now();
  * is told `null` on the first try and, on every try after it, the
  * moment the first was asked: the backend's guard compares only from
  * a try's own request on, and a watch of the row recorded between the
- * tries — a handoff, a show sharing the row — must stand. The
+ * tries — a handoff, a show sharing the row — must stand. An older
+ * watch of the show landing after this one first asked is no such
+ * watch: the tries then ask from when it landed. The
  * first failure puts up the notice `words.retrying`, once: a viewer who
  * closes it is not shown it again. Resolves with the answer of the try
  * that lands, its notice gone. Rejects with {@link UnsavedWatchError}
@@ -95,13 +99,15 @@ export async function saveWatch<T>(
 	const seq = begin(key);
 	const wanted = () => isNewest(key, seq);
 	const gaps = deps.gaps ?? DROP_RETRY_GAPS_S;
-	const firstAsked = (deps.clock ?? wallClock)();
+	const clock = deps.clock ?? wallClock;
+	const firstAsked = clock();
 	try {
 		for (let tries = 0; ; tries++) {
 			let failure: unknown;
 			try {
-				const answer = await send(tries === 0 ? null : firstAsked);
+				const answer = await send(tries === 0 ? null : askedFrom(key, firstAsked));
 				if (wanted()) takeDownRetrying(key);
+				else landedLate(key, clock());
 				landed(key, seq);
 				if (tries > 0) console.info(`history: a watch was saved on try ${tries + 1}`);
 				return answer;
