@@ -1618,6 +1618,31 @@ describe('a title-match write that failed', () => {
 		expect(mockedPutMatch.mock.calls.map((c) => c[2])).toEqual(['old-id', 'new-id']);
 	});
 
+	it('is let go once a newer match is stored for another row the backend files under the same title', async () => {
+		// The backend keys a title match by the provider, the title with
+		// its year and the cour, not by the row's show id: two rows of one
+		// title write the same stored match.
+		const first = resolveHistoryEntry(
+			{ ...entry('Demon Slayer (26 episodes)', '5'), id: 'listing:demon-slayer-1' },
+			null
+		);
+		const second = resolveHistoryEntry(
+			{ ...entry('Demon Slayer (26 episodes)', '5'), id: 'listing:demon-slayer-2' },
+			null
+		);
+		mockedSearch.mockResolvedValueOnce([stubKitsu('old-id', 'Demon Slayer')]);
+		mockedSearch.mockResolvedValue([stubKitsu('new-id', 'Demon Slayer')]);
+		mockedPutMatch.mockImplementation(async (_t, _c, id) => {
+			if (id === 'old-id') throw refused();
+		});
+
+		await resolveKitsuMatch(first);
+		await resolveKitsuMatch(second);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+
+		expect(mockedPutMatch.mock.calls.map((c) => c[2])).toEqual(['old-id', 'new-id']);
+	});
+
 	it('holds a row whose recorded entry is gone only for its first try', async () => {
 		mockedDetail.mockImplementation(async (id) => {
 			if (id === '999')
