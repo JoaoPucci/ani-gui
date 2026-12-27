@@ -3,14 +3,16 @@
  *
  * The backend decides them within two seconds of starting its refresh
  * and never changes them in the session (backend/src/flags). The Electron main
- * process asks for them before it opens the window and hands them to
- * the preload, so they are on `window.aniGui.flags` before the first
- * page renders — this module only reads them.
+ * process asks for them before it opens the window, until the backend
+ * answers, and hands them to the preload, so they are on
+ * `window.aniGui.flags` before the first page renders and are the ones
+ * the backend runs on (electron/lib/launch-flags.cjs) — this module
+ * only reads them.
  *
  * Flags are default OFF, and any read failure means OFF. A feature
  * reads its flag through `flagOn`, which is on only for exactly `true`:
- * a window opened without flags, a browser-only dev run, a backend
- * that never answered and a flag the set does not hold all read off.
+ * a flag the set does not hold reads off, and so does every flag in a
+ * window with no set at all, as in a browser-only dev run.
  */
 
 /** Every flag the window was opened with, by name. */

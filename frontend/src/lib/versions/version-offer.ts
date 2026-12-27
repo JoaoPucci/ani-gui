@@ -56,8 +56,9 @@ export function selectedVersion(
  *  the copy the episode's number plays, which is the standard one
  *  where a show has both (docs/sources.md, "A play"). The switch is
  *  read from the window's launch flags, the ones the backend decided
- *  for the launch, except in a window that opened before the backend
- *  answered for them, which reads every flag as off. */
+ *  for the launch: the window opens only with the backend's answer
+ *  (electron/lib/launch-flags.cjs), so this is the copy the backend
+ *  plays. */
 export function unnamedCopy(win: Parameters<typeof flagOn>[1] = globalThis.window): VersionKind {
 	return flagOn('video_sources', win) ? 'standard' : 'uncensored';
 }
