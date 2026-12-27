@@ -251,6 +251,90 @@ for (const on of [false, true]) {
 		}
 	});
 
+	test(`${FLAG} ${state}: auto-play stops before an episode the check holds back${on ? ', and says so' : ''}`, async () => {
+		test.setTimeout(120_000);
+		const host = await clipServer();
+		const { app, page, profile } = await launch(on);
+		try {
+			const play = await routeRealPlay(page, {
+				profile,
+				settings: { ...settings, auto_play_next: true },
+				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
+			});
+			// The check: six play, and seven on exist and are held back (on);
+			// six play (off). Either way Next is shut at seven.
+			await page.route('**/api/availability', async (r) => {
+				const released = { available: true, episode_count: 6, extra_episodes: [] };
+				const body = on
+					? {
+							...released,
+							known_upto: 12,
+							also_playable: [],
+							withheld: [{ from: 7, to: 12, reason: 'not_hosted_yet' }],
+							pending: false,
+							revision: 'r6'
+						}
+					: released;
+				return answer(r, {
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify(body)
+				});
+			});
+			// Any play past the card's is recorded and refused: none is asked.
+			const asked: string[] = [];
+			await page.route('**/api/play**', async (r) => {
+				const u = new URL(r.request().url());
+				if (u.pathname !== '/api/play' && u.pathname !== '/api/play/stream') return r.fallback();
+				const episode =
+					u.pathname === '/api/play/stream'
+						? u.searchParams.get('episode')
+						: String((JSON.parse(r.request().postData() ?? '{}') as { episode?: unknown }).episode ?? '');
+				if (episode === String(play.episode)) return r.fallback();
+				asked.push(episode ?? '');
+				return answer(r, {
+					status: 503,
+					contentType: 'application/json',
+					body: JSON.stringify({ key: 'error.network.unreachable', kind: 'network' })
+				});
+			});
+			await playFromContinue(page, play);
+			const next = page
+				.getByRole('group', { name: 'Episode navigation' })
+				.getByRole('button', { name: 'Next episode' });
+			await expect(next).toHaveText(/Ep 7/, { timeout: 30_000 });
+			await expect(next).toBeDisabled();
+			// The episode plays to its end.
+			await page.evaluate(async () => {
+				const v = document.querySelector<HTMLVideoElement>('.player-video-slot video');
+				if (!v) throw new Error('no video in the player slot');
+				if (v.readyState < 1) {
+					await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
+				}
+				v.currentTime = Math.max(0, v.duration - 0.2);
+				await v.play();
+			});
+			const ended = () =>
+				page.evaluate(
+					() => document.querySelector<HTMLVideoElement>('.player-video-slot video')?.ended
+				);
+			await expect.poll(ended, { timeout: 30_000 }).toBe(true);
+			const notice = page.getByText("Episode 7 can't be played right now. Try again in a few minutes.");
+			if (on) {
+				await expect(notice).toBeVisible({ timeout: 15_000 });
+			} else {
+				// Past the end's wait for the settings, it has said nothing.
+				await page.waitForTimeout(6_000);
+				await expect(notice).toHaveCount(0);
+			}
+			expect(asked).not.toContain('7');
+			expect(page.url()).toMatch(/[?&]episode=6(&|$)/);
+		} finally {
+			host.close();
+			await stopApp(app);
+		}
+	});
+
 	test(`${FLAG} ${state}: the show page's Play says it could not check, and a click says so`, async () => {
 		test.setTimeout(120_000);
 		const host = await clipServer();
