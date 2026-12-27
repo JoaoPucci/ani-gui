@@ -661,3 +661,28 @@ test("the give-up: a splash that stands in leaves the wait unbounded, until it i
   t.mock.timers.tick(1);
   assert.equal(await settledWithin(giveUp), loss);
 });
+
+test("failures that differ only by their cause are each logged, as Node's fetch reports them", async () => {
+  // Node's fetch rejects every network failure as TypeError("fetch
+  // failed"), with what went wrong on `cause`.
+  const failed = (code) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) });
+  const refused = failed("ECONNREFUSED");
+  const refusedAgain = failed("ECONNREFUSED");
+  const reset = failed("ECONNRESET");
+  const script = [refused, refusedAgain, reset].map((err) => async () => {
+    throw err;
+  });
+  const backend = scripted(script, { origin: "file", flags: {} });
+  const logged = [];
+  await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: backend.fetch,
+    retryMs: 0,
+    logError: (...parts) => logged.push(parts),
+    log: () => {},
+  });
+  const line = "[main] the launch's flags: the request failed, or its answer could not be read; asking again";
+  assert.deepEqual(logged, [
+    [line, refused],
+    [line, reset],
+  ]);
+});
