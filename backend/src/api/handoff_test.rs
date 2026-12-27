@@ -92,6 +92,38 @@ async fn a_kept_watch_of_a_show_removed_since_its_handoff_is_not_written_back() 
 }
 
 #[tokio::test]
+async fn a_kept_watch_of_a_kitsu_page_removed_since_its_handoff_is_not_written_back() {
+    let td = TempDir::new().expect("tempdir");
+    let state = Arc::new(test_app_state(&td));
+    std::fs::write(&state.history_path, "1\tkitsu:77\tThe Show\tkitsu:77\n").expect("the row");
+    // The play resolved under another key than the row's, asked from
+    // the page of Kitsu entry 77, its id as a request may pad it.
+    let token = keep(
+        &state.history_path,
+        Unsaved {
+            watch: Watch {
+                show_id: "prov:the-show".into(),
+                title: "The Show".into(),
+                ep_no: "2".into(),
+            },
+            kitsu_id: Some(" 77 ".into()),
+            card: None,
+            requested: crate::history::guard::epoch(&state.history_path),
+            first_asked: crate::history::now_ms(),
+        },
+    );
+    let (status, _) = ask(&state, "DELETE", "/api/history/kitsu%3A77").await;
+    assert!(status.is_success(), "{status}");
+
+    let (status, body) = ask(&state, "POST", &format!("/api/play/unsaved-watch/{token}")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        crate::history::read_all(&state.history_path).expect("history"),
+        []
+    );
+}
+
+#[tokio::test]
 async fn a_kept_watch_of_a_history_cleared_since_its_handoff_is_not_written_back() {
     let td = TempDir::new().expect("tempdir");
     let state = Arc::new(test_app_state(&td));
