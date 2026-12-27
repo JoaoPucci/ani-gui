@@ -21,6 +21,7 @@
 	"strip_continue_loaded": "Historial cargado",
 	"resume_ep_key": "EP",
 	"resume_episode_label": "Episodio {episode}",
+	"resume_next_episode": "Próximo episodio",
 	"resume_episodes_label": "Episodios {range}",
 	"error_resume_headline": "No se pudo retomar {title}",
 	"strip_trending_eyebrow": "En tendencia",

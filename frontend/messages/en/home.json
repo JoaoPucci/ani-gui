@@ -21,6 +21,7 @@
 	"strip_continue_loaded": "Watch history loaded",
 	"resume_ep_key": "EP",
 	"resume_episode_label": "Episode {episode}",
+	"resume_next_episode": "Next episode",
 	"resume_episodes_label": "Episodes {range}",
 	"error_resume_headline": "Couldn't resume {title}",
 	"strip_trending_eyebrow": "Trending now",
