@@ -19,9 +19,10 @@
 // put the show back at the older episode. So does a handoff of the show
 // whose player started, and the viewer removing the show or clearing
 // the history ($lib/history/watch-supersede). A handoff whose watch the
-// history refused hands it back, and it is sent like any other. While a
-// handoff of the show opens, the show's watches being tried again wait
-// for it ($lib/history/handoff-watch). The log says what failed, and
+// history refused hands it back, and it is sent like any other. Every
+// try names the moment the viewer asked for the watch: the history
+// orders a show's watches by it, so a try of an older watch landing
+// late never stands over a newer one. The log says what failed, and
 // nothing of the show or the episode.
 
 import { after, monotonic } from '$lib/account/busy-notice';
@@ -42,13 +43,10 @@ import {
 	end,
 	gaveUp,
 	isNewest,
-	askedFrom,
 	landed,
-	landedLate,
 	retryingNotice,
 	takeDownRetrying
 } from './watch-ledger';
-import { whileHeld } from './watch-hold';
 
 export { trackedWatchKeys } from './watch-ledger';
 
@@ -80,12 +78,9 @@ const wallClock = (): number => Date.now();
 /**
  * Send a watch of the show `key` with `send`, trying it again while it
  * fails and is worth trying ({@link retriesWatch}), over `gaps`. `send`
- * is told `null` on the first try and, on every try after it, the
- * moment the first was asked: the backend's guard compares only from
- * a try's own request on, and a watch of the row recorded between the
- * tries — a handoff, a show sharing the row — must stand. An older
- * watch of the show landing after this one first asked is no such
- * watch: the tries then ask from when it landed. The
+ * is told, on every try, the moment the viewer asked for the watch —
+ * the history records it and orders the show's watches by it — and
+ * whether the try is the first. The
  * first failure puts up the notice `words.retrying`, once: a viewer who
  * closes it is not shown it again. Resolves with the answer of the try
  * that lands, its notice gone. Rejects with {@link UnsavedWatchError}
@@ -103,14 +98,13 @@ export async function saveWatch<T>(
 	const wanted = () => isNewest(key, seq);
 	const gaps = deps.gaps ?? DROP_RETRY_GAPS_S;
 	const clock = deps.clock ?? wallClock;
-	const firstAsked = clock();
+	const askedAt = clock();
 	try {
 		for (let tries = 0; ; tries++) {
 			let failure: unknown;
 			try {
-				const answer = await send(askedFrom(key, firstAsked), tries === 0);
+				const answer = await send(askedAt, tries === 0);
 				if (wanted()) takeDownRetrying(key);
-				else landedLate(key, clock());
 				landed(key, seq);
 				if (tries > 0) console.info(`history: a watch was saved on try ${tries + 1}`);
 				return answer;
@@ -129,8 +123,6 @@ export async function saveWatch<T>(
 				retryingNotice(key, seq, words);
 			}
 			await waitWhileWanted(gap * 1000, { after: deps.after, now: deps.now, stillWanted: wanted });
-			// A handoff of the show opening: its write goes first.
-			await whileHeld(key, wanted, deps.after);
 			if (!wanted()) throw new UnsavedWatchError(failure);
 		}
 	} finally {
@@ -148,15 +140,10 @@ export function recordWatch(args: PlayArgs, named: WatchNamed): Promise<void> {
 
 /** Record a handoff's watch `named` that the history refused once its
  *  program started, by the `token` the handoff answered, tried again
- *  and told as {@link saveWatch} does. */
+ *  and told as {@link saveWatch} does. The backend keeps the moment the
+ *  handoff was asked for, and the token names nothing else. */
 export function recordHandoffWatch(token: string, named: WatchNamed): Promise<void> {
-	// Its first try too: the backend's own moment is from before the
-	// renderer took the watch, and an older watch landing between would
-	// stand over it.
-	const taken = wallClock();
-	return saveWatch(named.key, watchWords(named.show, named.episode), (askedAt, firstTry) =>
-		saveUnsavedWatch(token, firstTry ? taken : askedAt)
-	);
+	return saveWatch(named.key, watchWords(named.show, named.episode), () => saveUnsavedWatch(token));
 }
 
 /** Tell the backend the file `args` played was watched to its end
@@ -166,7 +153,7 @@ export function recordFinished(
 	args: PlayArgs & { covers?: number },
 	named: WatchNamed
 ): Promise<PlayFinished> {
-	return saveWatch(named.key, watchWords(named.show, named.episode), (askedAt, firstTry) =>
-		playFinished(args, firstTry ? null : askedAt)
+	return saveWatch(named.key, watchWords(named.show, named.episode), (askedAt) =>
+		playFinished(args, askedAt)
 	);
 }

@@ -14,9 +14,6 @@ let started = 0;
 const newest = new Map<string, number>();
 /** Per show, the notice of its newest watch being tried again. */
 const retrying = new Map<string, { id: string; seq: number }>();
-/** Per show, when an older watch of it was seen to land while a newer
- *  one was being sent, in the history's milliseconds. */
-const lateLanding = new Map<string, number>();
 /** Per show, the notice saying a watch of it could not be saved. */
 const unsaved = new Map<string, { id: string; seq: number }>();
 
@@ -38,7 +35,6 @@ function letGo(key: string | null): void {
 	const keys = key === null ? [...newest.keys(), ...retrying.keys(), ...unsaved.keys()] : [key];
 	for (const k of new Set(keys)) {
 		newest.delete(k);
-		lateLanding.delete(k);
 		takeDownRetrying(k);
 		const failed = unsaved.get(k);
 		if (failed !== undefined) toastStore.dismiss(failed.id);
@@ -98,23 +94,8 @@ export function retryingNotice(key: string, seq: number, words: SaveWords): void
 	retrying.set(key, { id: noticeRetrying(words.retrying, words.spoken?.retrying), seq });
 }
 
-/** An older watch of `key` was seen to land, at `at`, while a newer one
- *  is being sent: its row is on the history now. */
-export function landedLate(key: string, at: number): void {
-	if (newest.has(key)) lateLanding.set(key, at);
-}
-
-/** The moment the newest watch of `key` asks its tries from: when it
- *  first asked, `firstAsked`, or later, when an older watch of the show
- *  landed after it — that row is not a newer watch, and must not stand
- *  over this one. */
-export function askedFrom(key: string, firstAsked: number): number {
-	return Math.max(firstAsked, lateLanding.get(key) ?? firstAsked);
-}
-
 /** Watch `seq` of `key` is no longer being sent. */
 export function end(key: string, seq: number): void {
 	if (!isNewest(key, seq)) return;
 	newest.delete(key);
-	lateLanding.delete(key);
 }

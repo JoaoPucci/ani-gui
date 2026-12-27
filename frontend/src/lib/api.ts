@@ -1442,15 +1442,11 @@ function handedOff(args: PlayArgs, answer: HandedOff | undefined): HandedOff {
 }
 
 /** Try again a handoff's watch the history refused, by the token the
- *  handoff answered, its tries asking from `askedAt` when there is a
- *  moment to name (`saveWatch`), or else from the handoff's. Rejects as
+ *  handoff answered: the watch as its handoff was asked for. Rejects as
  *  mark-watched does: send it through `recordHandoffWatch`
  *  ($lib/history/watch-save), never on its own. */
-export function saveUnsavedWatch(token: string, askedAt: number | null = null): Promise<void> {
-	return postJson<void>(
-		`/api/play/unsaved-watch/${encodeURIComponent(token)}`,
-		askedAt === null ? {} : { asked_at: askedAt }
-	);
+export function saveUnsavedWatch(token: string): Promise<void> {
+	return postJson<void>(`/api/play/unsaved-watch/${encodeURIComponent(token)}`, {});
 }
 
 /** Play an episode in the user's external media player (default mpv).
@@ -1499,17 +1495,17 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
  *  last of them and answers it; otherwise it records nothing. */
 export function playFinished(
 	args: PlayArgs & { covers?: number },
-	firstAsked: number | null = null
+	askedAt: number | null = null
 ): Promise<PlayFinished> {
-	return postJson<PlayFinished>('/api/play/finished', withFirstAsked(args, firstAsked));
+	return postJson<PlayFinished>('/api/play/finished', withAskedAt(args, askedAt));
 }
 
-/** `args` as a watch tried again sends them: with `asked_at`, the
- *  moment its first try was asked, so the backend records nothing over
- *  a watch of the row since ($lib/history/watch-save). The first try
- *  sends none. */
-function withFirstAsked<A extends object>(args: A, firstAsked: number | null): A {
-	return firstAsked === null ? args : { ...args, asked_at: firstAsked };
+/** `args` as a watch sends them: with `asked_at`, the moment the viewer
+ *  asked for it, the same on every try ($lib/history/watch-save). The
+ *  history records it, and orders the show's watches by it. With none,
+ *  the backend takes the moment the request arrives. */
+function withAskedAt<A extends object>(args: A, askedAt: number | null): A {
+	return askedAt === null ? args : { ...args, asked_at: askedAt };
 }
 
 /** Record the watch of a play the player opened on: its history row,
@@ -1521,16 +1517,16 @@ function withFirstAsked<A extends object>(args: A, firstAsked: number | null): A
  *  resolution was kept under ($lib/play/marked-episode). Rejects when
  *  the watch did not reach the history: send it through
  *  `recordWatch` ($lib/history/watch-save), which tries it again and
- *  tells the viewer, never on its own. `firstAsked` is the moment the
- *  first try was asked, for every try after it: those note nothing the
- *  first did not. */
+ *  tells the viewer, never on its own. `askedAt` is the moment the
+ *  viewer asked for the watch, sent on every try; only the first try,
+ *  `firstTry`, notes the play. */
 export function markWatched(
 	args: PlayArgs,
 	askedAt: number | null = null,
-	firstTry = askedAt === null
+	firstTry = true
 ): Promise<void> {
 	if (firstTry) notePlayed(args);
-	return postJson<void>('/api/play/mark-watched', withFirstAsked(args, firstTry ? null : askedAt));
+	return postJson<void>('/api/play/mark-watched', withAskedAt(args, askedAt));
 }
 
 /** One incremental progress event surfaced by `playStream`. Mirrors the
