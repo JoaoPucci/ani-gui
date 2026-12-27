@@ -221,6 +221,7 @@
 		type GateReads
 	} from '$lib/history/continue-gates';
 	import { SiteWait } from '$lib/history/site-wait.svelte';
+	import { createKeptLands } from '$lib/history/kept-lands';
 	import { createRowReads } from '$lib/history/row-reads';
 	import { createKeptCounts } from '$lib/history/kept-counts';
 	import { pillRead } from '$lib/history/pill-read';
@@ -470,26 +471,14 @@
 	});
 	// With the switch on, what the backend kept for a row, held until its
 	// wait is given up: the row is then checked from it rather than drawn
-	// without a number ($lib/history/row-checks `keptLands`). Never
-	// rendered from.
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	const keptLands = new Map<string, () => boolean>();
-	/** Whether `row` was checked from what was kept for it, held. */
-	function landKept(row: string): boolean {
-		const land = keptLands.get(row);
-		keptLands.delete(row);
-		return land?.() === true;
-	}
-	/** `row`'s wait is given up: checked from what was kept, if anything
-	 *  was, else its card is drawn without a number. */
-	function giveUpRow(row: string) {
-		if (!landKept(row)) checkedRows.giveUp(row);
-	}
+	// without a number ($lib/history/kept-lands).
+	const keptLands = createKeptLands((row) => checkedRows.giveUp(row));
+	const giveUpRow = keptLands.giveUp;
 	// The rows whose check has landed: a card asks where it goes, and
 	// names an episode, only from then on, with the count its check
 	// found ($lib/history/checked-rows.svelte). Past its bound, a row is
 	// checked from what was kept, held.
-	const checkedRows = new CheckedRows(undefined, landKept);
+	const checkedRows = new CheckedRows(undefined, keptLands.land);
 	// Until when the cards wait on the video site: once a check failed,
 	// or one has been out a few seconds, every card still waiting is
 	// given up, its row's check no longer waited for, and so is every
@@ -1176,7 +1165,7 @@
 					// site answers: what was kept is held, and checks the row
 					// once its wait is given up.
 					readKept: keptCountsOf(continueProbes.signal),
-					holdKept: sourcesOn ? (id, land) => void keptLands.set(id, land) : undefined,
+					holdKept: sourcesOn ? keptLands.hold : undefined,
 					// The site gave a row's check no answer: the card names no
 					// number, and a failed request says the site is down
 					// ($lib/history/site-wait.svelte).

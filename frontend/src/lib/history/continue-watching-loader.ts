@@ -137,6 +137,9 @@ export interface ContinueWatchingLoaderDeps {
 	 *  settled nothing. Omitted, such a row is said to be checked, as any
 	 *  other. Not fired once the load's signal has aborted. */
 	onRowUnanswered?: (entryId: string, failed: boolean) => void;
+	/** Fired as a row's probe comes back unanswered while what was kept
+	 *  for it is still being read. Not fired yet. */
+	onRowBack?: (entryId: string) => void;
 	/** Fired for a row whose probe threw before its check was said to
 	 *  land, and for one whose `onRowWaiting` threw: its card waits for
 	 *  that check no longer. Not fired for a probe that threw once the
