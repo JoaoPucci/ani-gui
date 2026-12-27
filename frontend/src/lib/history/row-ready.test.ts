@@ -1985,6 +1985,43 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		expect(counts).toEqual([6, 24, 24]);
 	});
 
+	it("lets go of a row's count once the row asks nothing", async () => {
+		// Unmatched now (relinked, or gone), the second row's 24 no longer
+		// reads the show's pages.
+		const a = makeEntry('hist-a', '13', 'Show A');
+		const b = makeEntry('hist-b', '13', 'Show A');
+		const counts: (number | null)[] = [];
+		const spy = makeSpy([a, b], () => Promise.resolve(from(13, 32, 12)), partWay);
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			noteCount: (_id, cap) => counts.push(cap)
+		});
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, 6);
+		handle('hist-b', match, 24);
+		handle('hist-b', null, null);
+		handle.retarget('hist-a', match, 6);
+		await vi.waitFor(() => expect(counts).toHaveLength(3));
+		expect(counts.at(-1)).toBe(6);
+	});
+
+	it('names an episode it moves to by the count it knows when the fire hands none', async () => {
+		const entry = makeEntry('hist-a', '13', 'Show A');
+		const spy = makeSpy(
+			[entry],
+			() => Promise.resolve(from(13, 27, 12)),
+			(_id, ep) => ep === 13 || ep === 14
+		);
+		const handle = makeContinueRowReadyHandler(spy.deps);
+		const match = makeMatch('k-a', null);
+		handle('hist-a', match, 13);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		spy.deps.historyById.set('hist-a', makeEntry('hist-a', '14', 'Show A'));
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(2));
+		expect(spy.calls.setEpisode.at(-1)).toEqual(['hist-a', makeKitsuEpisode(26, 14)]);
+	});
+
 	it("hands the floor each count the card is read against, the retarget's too", async () => {
 		const entry = makeEntry('hist-a', '13', 'Show A');
 		const counts: (number | null)[] = [];
