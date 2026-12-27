@@ -20,6 +20,14 @@
  * The entry is dropped once its read settles, so this shares work
  * that is out without becoming a cache: a later fire for the same
  * target reads again.
+ *
+ * A card names its episode by the count its page is read against
+ * (`RowTarget.listCap`), which tells a list numbered on from an earlier
+ * season. A count that comes or changes while the card's read is out
+ * reaches what the card names, since nothing is named yet. Once the
+ * card shows its episode's details, it is drawn: a read of the same
+ * episode again names it by the count it was named by, so a count that
+ * comes later changes nothing the card shows.
  */
 
 import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
@@ -49,6 +57,9 @@ export interface EpisodeReads {
 	place: (entryId: string, match: KitsuAnimeRef, t: RowTarget) => void;
 	/** The target the card's read is out for, else the one it shows. */
 	current: (entryId: string) => string | undefined;
+	/** The card's read for `t`'s target, while it is out, names the
+	 *  episode by `t`'s count when it lands. */
+	follow: (entryId: string, t: RowTarget) => void;
 	/** The row is matched to `matchId` now (null: nothing). Matched to
 	 *  another show than its card's episode was read for, what was read,
 	 *  or is still out, is the former show's: none of it is taken, and the
@@ -56,39 +67,56 @@ export interface EpisodeReads {
 	leave: (entryId: string, matchId: string | null) => void;
 }
 
-/** Hand `eps`, Kitsu's page `page` of `kitsuId`, to the aired floor,
- *  unless it is of a list numbered on from an earlier season against
- *  `listCap`: dated, its rows say nothing of the episodes of their
- *  numbers ($lib/detail/listed-reach `pageByNumber`). */
-export function noteByNumber(
-	deps: Pick<EpisodeReadDeps, 'notePage'>,
-	kitsuId: string,
-	page: number,
+/** The episode a card shows for `n` among `eps`, Kitsu's page `page`,
+ *  read against `listCap`: a list numbered on from an earlier season
+ *  names no episode by the number of a row of it
+ *  ($lib/detail/listed-reach `pageByNumber`). */
+export function pickOnPage(
 	eps: KitsuEpisode[],
+	n: number,
+	page: number,
 	listCap: number | null
-): void {
-	if (pageByNumber(page, eps, listCap) !== eps) return;
-	deps.notePage?.(kitsuId, eps, page);
+): KitsuEpisode | null {
+	return pageByNumber(page, eps, listCap) === eps ? pickEpisode(eps, n) : pickInSeason(eps, n);
+}
+
+/** A card's read that is out: the count it will name the episode by
+ *  when it lands, which follows the card's latest count unless the card
+ *  already names this episode (`named`). */
+interface Out {
+	target: string;
+	token: object;
+	listCap: number | null;
+	named: boolean;
 }
 
 export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
-	const inFlight = new Map<string, { target: string; token: object }>();
+	const inFlight = new Map<string, Out>();
+	const follow = (entryId: string, t: RowTarget): void => {
+		const out = inFlight.get(entryId);
+		if (out?.target === t.target && !out.named) out.listCap = t.listCap;
+	};
 	// The target each row's card shows, once its read settled: a refill
 	// applies only to the card still showing its target.
 	const shown = new Map<string, string>();
+	// The count each card named the episode it shows by: a read of the
+	// same episode again names it by the same count, so a drawn card
+	// keeps what it names whatever count comes after.
+	const namedBy = new Map<string, number | null>();
 	// The show each card's episode was last read for.
 	const showOf = new Map<string, string>();
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
-		const { nextEpisode, kitsuPage, listCap, target } = t;
-		// A list numbered on from an earlier season names no episode by
-		// the number of a row of it.
-		const pick = (eps: KitsuEpisode[]) =>
-			pageByNumber(kitsuPage, eps, listCap) === eps
-				? pickEpisode(eps, nextEpisode)
-				: pickInSeason(eps, nextEpisode);
-		if (inFlight.get(entryId)?.target === target) return;
+		const { nextEpisode, kitsuPage, target } = t;
+		const pick = (eps: KitsuEpisode[], listCap: number | null) =>
+			pickOnPage(eps, nextEpisode, kitsuPage, listCap);
+		// Shared while out, and named by the count as it stands when it
+		// lands.
+		if (inFlight.get(entryId)?.target === target) return follow(entryId, t);
 		const token = {};
-		inFlight.set(entryId, { target, token });
+		const named = shown.get(entryId) === target && namedBy.has(entryId);
+		const listCap = named ? (namedBy.get(entryId) ?? null) : t.listCap;
+		const entry: Out = { target, token, listCap, named };
+		inFlight.set(entryId, entry);
 		showOf.set(entryId, match.id);
 		// A settled read clears its own entry, but only while it is
 		// still the current one: a superseded read leaves the newer
@@ -101,7 +129,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		// read has replaced it.
 		const onRefill = (eps: KitsuEpisode[]) => {
 			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
-			const ep = pick(eps);
+			const ep = pick(eps, namedBy.get(entryId) ?? null);
 			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
 		};
 		// Nobody holds the read: a step that throws as it lands or fails is
@@ -115,6 +143,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
 				shown.delete(entryId);
+				namedBy.delete(entryId);
 				deps.setEpisode(entryId, null, nextEpisode);
 				return;
 			}
@@ -122,21 +151,25 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
 				shown.set(entryId, target);
-				deps.setEpisode(entryId, pick(eps), nextEpisode);
+				namedBy.set(entryId, entry.listCap);
+				deps.setEpisode(entryId, pick(eps, entry.listCap), nextEpisode);
 			});
 			// The page's dated episodes are evidence of what has aired
-			// whichever card asked for it.
-			noteByNumber(deps, match.id, kitsuPage, eps, listCap);
+			// whichever card asked for it; the floor reads them against the
+			// count ($lib/history/continue-airing.svelte).
+			deps.notePage?.(match.id, eps, kitsuPage);
 		});
 	};
 	return {
 		place,
 		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId),
+		follow,
 		leave: (entryId, matchId) => {
 			if (!showOf.has(entryId) || showOf.get(entryId) === matchId) return;
 			showOf.delete(entryId);
 			inFlight.delete(entryId);
 			shown.delete(entryId);
+			namedBy.delete(entryId);
 			deps.forgetEpisode?.(entryId);
 		}
 	};

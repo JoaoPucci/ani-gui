@@ -467,7 +467,13 @@
 		onChange: (kitsuId) => {
 			for (const [id, m] of rowsOfShow(historyMatches, kitsuId, history ?? []))
 				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
-		}
+		},
+		// A card drawn of the show keeps its floor when the count changes
+		// ($lib/history/look-book `kept`).
+		drawn: (kitsuId) =>
+			rowsOfShow(historyMatches, kitsuId, history ?? []).some(
+				([id]) => lookBook.kept(id, kitsuId) !== null
+			)
 	});
 	// With the switch on, what the backend kept for a row, held until its
 	// wait is given up: the row is then checked from it rather than drawn
@@ -518,6 +524,7 @@
 		// ($lib/history/card-gate).
 		checked: (id) => cardAsksNow(id),
 		notePage: (kitsuId, eps, page) => continueAiring.notePage(kitsuId, eps, page),
+		noteCount: (kitsuId, count) => continueAiring.noteCount(kitsuId, count),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
 		},

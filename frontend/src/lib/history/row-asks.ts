@@ -50,6 +50,9 @@ export interface RowAskDeps {
 	 *  another show (`kitsu_id`) than when it was asked. Omitted, the row
 	 *  as it was asked. */
 	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>>;
+	/** The count the card's pages are read against, handed as the card
+	 *  asks where it goes ($lib/history/row-ready `noteCount`). */
+	noteCount?: (kitsuId: string, listCap: number | null) => void;
 	/** Whether the row `entryId` is still in the history the page reads,
 	 *  which its map of rows does not say for a row removed or cleared.
 	 *  A row folded into another card of its show is still in it.
@@ -101,6 +104,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		// numbered on from an earlier season ($lib/detail/episode-caps).
 		const airing = deps.airingFor?.(match.id) ?? null;
 		const listCap = raise(displayCap(playableCount, match.episode_count ?? null, airing));
+		deps.noteCount?.(match.id, listCap);
 		const cap = resumeCap(
 			playableCount,
 			match.episode_count ?? null,

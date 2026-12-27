@@ -2,7 +2,7 @@ import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$l
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import { cardWaits } from './checked-rows.svelte';
-import { createEpisodeReads, noteByNumber } from './row-episode';
+import { createEpisodeReads } from './row-episode';
 import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
 
@@ -78,7 +78,8 @@ export interface ContinueRowReadyDeps {
 	 *  under the aired count. */
 	notePage?: (kitsuId: string, eps: KitsuEpisode[], page: number) => void;
 	/** The count a card's pages are read against (`RowTarget.listCap`),
-	 *  under the show it is of. Not handed yet. */
+	 *  under the show it is of, handed as the card asks where it goes:
+	 *  the floor reads the show's pages against it. */
 	noteCount?: (kitsuId: string, listCap: number | null) => void;
 	/** Whether the card waits for its show's airing before it offers an
 	 *  episode ($lib/history/continue-airing.svelte `held`): nothing is
@@ -166,20 +167,20 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read
 	// is tried again the next time the card is re-asked.
-	const readFloor = createFloorReads((kitsuId, page, listCap) =>
+	const readFloor = createFloorReads((kitsuId, page) =>
 		deps
 			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })
 			// A note that throws is logged: the read itself did not fail,
 			// so it is not tried again.
 			.then((eps) =>
 				settleOnThrow('continue watching: aired episodes could not be noted', () =>
-					noteByNumber(deps, kitsuId, page, eps, listCap)
+					deps.notePage?.(kitsuId, eps, page)
 				)
 			)
 	);
 	// Read the card's episode, unless that read is already out.
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
-		readFloor(match.id, t.floorPage, t.listCap);
+		readFloor(match.id, t.floorPage);
 		reads.place(entryId, match, t);
 	};
 	// Whether the card waits before it asks where it goes: for its show's
@@ -218,7 +219,10 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		targetOf(entryId, entry, match, playableCount, (t) => {
-			readFloor(match.id, t.floorPage, t.listCap);
+			readFloor(match.id, t.floorPage);
+			// The card's read still out names its episode by the count as it
+			// reads now; one that landed is drawn, and keeps what it names.
+			reads.follow(entryId, t);
 			if (t.target === reads.current(entryId)) return;
 			place(entryId, match, t);
 		});

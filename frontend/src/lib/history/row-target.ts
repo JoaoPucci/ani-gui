@@ -27,7 +27,10 @@ export interface RowTarget {
 	/** The count the card's pages are read against, the one the show
 	 *  page draws its list with: a list starting on it or past it is
 	 *  numbered on from an earlier season, and none of its rows stands for
-	 *  the episode of its number ($lib/detail/listed-reach `pageByNumber`). */
+	 *  the episode of its number ($lib/detail/listed-reach `pageByNumber`).
+	 *  It names the card's episode while its read is out
+	 *  ($lib/history/row-episode), and the floor reads the show's pages
+	 *  against it ($lib/history/continue-airing.svelte). */
 	listCap: number | null;
 	/** The request key the episode and its page make. */
 	target: string;
@@ -48,10 +51,10 @@ export function rowTarget(
 	const stopped = cap !== null && cap !== counted && nextEpisode >= cap;
 	const after = pageOf(nextEpisode + 1);
 	const floorPage = stopped && after !== kitsuPage ? after : null;
-	// With no count, nothing tells a list numbered on: once one comes,
-	// the card reads its page again against it.
-	const uncounted = listCap === null ? '|?' : '';
-	const target = `${kitsuId}|${kitsuPage}|${nextEpisode}${uncounted}`;
+	// Keyed without the count: a count that comes or changes reads
+	// nothing again. It reaches a read still out, never a card already
+	// drawn ($lib/history/row-episode).
+	const target = `${kitsuId}|${kitsuPage}|${nextEpisode}`;
 	return { nextEpisode, kitsuPage, floorPage, listCap, target };
 }
 
@@ -61,15 +64,15 @@ export function rowTarget(
  * fire asked — and again after one that failed.
  */
 export function createFloorReads(
-	read: (kitsuId: string, page: number, listCap: number | null) => Promise<void>
-): (kitsuId: string, page: number | null, listCap: number | null) => void {
+	read: (kitsuId: string, page: number) => Promise<void>
+): (kitsuId: string, page: number | null) => void {
 	const asked = new Set<string>();
-	return (kitsuId, page, listCap) => {
+	return (kitsuId, page) => {
 		if (page === null) return;
 		const key = `${kitsuId}|${page}`;
 		if (asked.has(key)) return;
 		asked.add(key);
-		read(kitsuId, page, listCap).catch(() => asked.delete(key));
+		read(kitsuId, page).catch(() => asked.delete(key));
 	};
 }
 
