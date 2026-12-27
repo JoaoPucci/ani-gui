@@ -60,13 +60,15 @@ impl Held<'_> {
     }
 
     /// Whether the show `id`'s row took a link the user saved since the
-    /// watch was `asked` for.
+    /// watch was `asked` for: since its request began, or after the
+    /// moment it was asked, which a watch tried again names from its
+    /// first try.
     #[must_use]
     pub fn linked_since(&self, asked: super::WatchAsked, id: &str) -> bool {
         self.removals
             .link_saved
             .get(id)
-            .is_some_and(|&(saved, _)| saved > asked.begun.0)
+            .is_some_and(|&(saved, at_ms)| saved > asked.begun.0 || at_ms > asked.at_ms)
     }
 
     /// Whether the link with `ticket` was overtaken on the show `id`'s

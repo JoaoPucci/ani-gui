@@ -26,12 +26,14 @@ static LAST_GIVEN: AtomicI64 = AtomicI64::new(0);
 const STEPPED_BACK_MS: i64 = 50;
 
 /// Whether the moment `wall` may be given, the last given being `last`,
-/// after waiting `waited` for the clock to pass it: later than it, or
-/// behind it by more than [`STEPPED_BACK_MS`], a clock stepped back.
+/// after waiting `waited` for the clock to pass it: later than it,
+/// behind it by more than [`STEPPED_BACK_MS`], a clock stepped back, or
+/// once the wait has lasted longer than that, a clock that does not
+/// move. Given then, it may equal the last, a tie the later write wins.
 #[must_use]
 pub fn gives(last: i64, wall: i64, waited: std::time::Duration) -> bool {
-    let _ = waited;
-    wall > last || last - wall > STEPPED_BACK_MS
+    let bound = std::time::Duration::from_millis(STEPPED_BACK_MS.unsigned_abs());
+    wall > last || last - wall > STEPPED_BACK_MS || waited > bound
 }
 
 impl WatchAsked {
@@ -40,8 +42,10 @@ impl WatchAsked {
     /// after the other in this process never share a moment, and never
     /// ahead of the clock, which a row dated after now would be
     /// ([`watched_after`]). A second watch in the same millisecond
-    /// waits for the next. A clock stepped back further than
-    /// [`STEPPED_BACK_MS`] is taken as it is.
+    /// waits for the next ([`gives`]). A clock stepped back further
+    /// than [`STEPPED_BACK_MS`] is taken as it is, and so, after waiting
+    /// that long, is one that does not move: the moments then may
+    /// repeat, or come before ones given earlier.
     #[must_use]
     pub fn now(path: &Path) -> Self {
         Self::issued(super::epoch(path))
