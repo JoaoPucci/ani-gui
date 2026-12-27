@@ -114,6 +114,9 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	// once it failed.
 	const latest = new Map<string, number>();
 	const again = new Map<string, () => void>();
+	// The show each row was last asked for: an earlier ask's answer for
+	// another show, landing first, is for the row as it no longer reads.
+	const shownFor = new Map<string, string>();
 	// The failed asks are asked again together, on one set of pauses:
 	// each pause asks every row then failed, in one request.
 	const together = askedTogether(deps.steps, () => [...again.values()], deps.signal);
@@ -144,6 +147,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		const made = continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf);
 		const call = ++calls;
 		latest.set(entryId, call);
+		shownFor.set(entryId, match.id);
 		// Asks the row again, as the page reads it now. A row whose ask
 		// this no longer is leaves the rows asked again.
 		const retry = (): void => {
@@ -157,7 +161,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 			if (again.get(entryId) === retry) again.delete(entryId);
 		};
 		void together.send(made).then((nextEpisode) => {
-			if ((answered.get(entryId) ?? 0) > call) return;
+			if ((answered.get(entryId) ?? 0) > call || shownFor.get(entryId) !== match.id) return;
 			answered.set(entryId, call);
 			// A card that throws as it takes its answer has not taken it:
 			// the ask failed.
