@@ -11,7 +11,8 @@
 // no bound runs for its card starts one at the press; on Home the
 // card's bound now runs from when it begins to wait, and the press
 // keeps that one. Past either, the picker opens naming no episode, the
-// card saying it could not check, as for a check out past its bound.
+// card drawn without a number ("Next episode"), as for a check out past
+// its bound.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -133,7 +134,7 @@ function serveQueue() {
 }
 
 describe("a guessed card's pill, its card's check not sent", () => {
-	it('opens the picker naming no episode once the bound passes, the card saying it could not check', async () => {
+	it('opens the picker naming no episode once the bound passes, the card drawn without a number', async () => {
 		const probed = serveQueue();
 		app = mount(HomePage, { target });
 		await until(() => pillOf(LAST) != null, "the last card's pill");
@@ -144,7 +145,8 @@ describe("a guessed card's pill, its card's check not sent", () => {
 		await until(() => document.querySelector('dialog')?.open === true, 'the picker', 4000);
 		const text = document.querySelector('dialog')!.textContent ?? '';
 		expect(text).toContain(m.detail_link_dialog_body_no_episode({ title: LAST }));
-		expect(cardOf(LAST)?.textContent).toContain(m.detail_play_unchecked());
+		expect(cardOf(LAST)?.textContent).toContain(m.home_resume_next_episode());
+		expect(cardOf(LAST)?.textContent).not.toContain(m.detail_play_unchecked());
 		expect(probed, "the card's check is still not sent").not.toContain(LAST);
 	});
 });

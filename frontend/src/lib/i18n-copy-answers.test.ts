@@ -23,6 +23,8 @@
 //   «Источник видео».
 // - Spanish says "stream", never "transmisión". Russian writes «в
 //   настройках» in lower case, as its other messages do.
+// - A Continue card that cannot know its next episode says "Next
+//   episode", in the four wordings the maintainer approved.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -265,6 +267,22 @@ describe('Russian headings end without a full stop', () => {
 	];
 	it('no ru heading ends with "."', () => {
 		expect(offenders('ru', (s) => s.endsWith('.'), HEADING_KEYS)).toEqual([]);
+	});
+});
+
+describe('a Continue card that cannot know its next episode', () => {
+	it('says "Next episode" in each locale as the maintainer approved it', () => {
+		const next = message('home_resume_next_episode');
+		expect(next).toBeDefined();
+		const said = Object.fromEntries(
+			['en', 'es-419', 'pt-BR', 'ru'].map((locale) => [locale, next!({}, { locale })])
+		);
+		expect(said).toEqual({
+			en: 'Next episode',
+			'es-419': 'Próximo episodio',
+			'pt-BR': 'Próximo episódio',
+			ru: 'Следующий эпизод'
+		});
 	});
 });
 

@@ -10,15 +10,20 @@
  * the background lane, cache-first on the backend. The card waits for
  * it from the link, its bound running from then, as a card of the
  * load's does from when its probe is queued. Once it lands the
- * card is drawn at its count (at the catalogue's when it found none, or
- * failed) and the row counts as checked. A probe that lands after the
- * row was linked again, or after the page was left, does neither.
+ * card is drawn at its count (at the catalogue's when it found none)
+ * and the row counts as checked. A probe the site gave no answer to
+ * (it failed, threw, or settled nothing,
+ * $lib/availability/verdict `establishesNothing`) gives the row up
+ * instead: nothing says how many episodes the site carries, so its card
+ * names no number ($lib/history/card-gate). A probe that lands after
+ * the row was linked again, or after the page was left, does neither.
  *
  * Home is an adapter: it hands in the probe, the audio, the drawing and
  * the bookkeeping.
  */
 
-import type { KitsuAnimeRef } from '$lib/api';
+import type { KitsuAnimeRef, UnsettledReason } from '$lib/api';
+import { establishesNothing } from '$lib/availability/verdict';
 
 export interface LinkedCheckDeps {
 	/** The same probe Home's load sends for a row. */
@@ -26,7 +31,11 @@ export interface LinkedCheckDeps {
 		match: KitsuAnimeRef,
 		mode: 'sub' | 'dub',
 		signal: AbortSignal
-	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
+	) => Promise<{
+		episode_count: number | null;
+		episode_count_approximate?: boolean;
+		unsettled?: UnsettledReason;
+	} | null>;
 	/** The audio the show is probed in. */
 	mode: (kitsuId: string) => Promise<'sub' | 'dub'>;
 	/** The page's: aborted once it is left. */
@@ -80,12 +89,26 @@ async function check(deps: LinkedCheckDeps, row: string, match: KitsuAnimeRef | 
 	// checks before it is sent.
 	markWaiting(deps, row, match);
 	const mode = (await orNull(() => deps.mode(match.id))) ?? 'sub';
-	const probed = await orNull(() => deps.fetch(match, mode, deps.signal));
+	const answer = await answered(() => deps.fetch(match, mode, deps.signal));
 	if (deps.signal.aborted || !deps.current(row, match)) return;
+	// The site gave no answer: the row is given up, its card naming no
+	// number.
+	if (!answer || (answer.probed && establishesNothing(answer.probed))) {
+		deps.failed(row);
+		return;
+	}
+	const { probed } = answer;
 	const count = probed?.episode_count ?? null;
 	if (typeof count === 'number')
 		deps.publish(row, match, count, probed?.episode_count_approximate === true);
 	deps.checked(row, match);
+}
+
+/** What the probe `read` answered, kept apart from its failing: null
+ *  when it rejects or throws, a throw before it hands back a promise
+ *  logged as {@link orNull} logs it. */
+function answered<T>(read: () => Promise<T>): Promise<{ probed: T } | null> {
+	return orNull(() => read().then((probed) => ({ probed })));
 }
 
 /** What `read` answers, or null when it rejects or throws; a throw

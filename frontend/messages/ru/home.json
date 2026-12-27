@@ -21,6 +21,7 @@
 	"strip_continue_loaded": "История просмотров загружена",
 	"resume_ep_key": "ЭП",
 	"resume_episode_label": "Эпизод {episode}",
+	"resume_next_episode": "Следующий эпизод",
 	"resume_episodes_label": "Эпизоды {range}",
 	"error_resume_headline": "Не удалось продолжить «{title}»",
 	"strip_trending_eyebrow": "В тренде",
