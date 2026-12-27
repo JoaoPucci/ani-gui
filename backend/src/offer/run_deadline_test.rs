@@ -1,6 +1,9 @@
 //! The play's one minute ([`DEADLINE`]): a play that would run past it
 //! ends at it, "not now", with every source still being asked cut and
-//! nothing recorded against it, and what was learned before kept.
+//! nothing recorded against it, and what was learned before kept. A
+//! viewer's play holding a checked file stops searching for a better
+//! one with the viewer's subtitle language [`CAPTIONS_MARGIN`] before
+//! it, and plays the file in hand.
 
 use std::time::Duration;
 
@@ -189,6 +192,16 @@ async fn wanting_portuguese(
     seats: &[Seat],
     before: Duration,
 ) -> (Result<Played, Unserved>, tokio::time::Instant) {
+    wanting_portuguese_as(pool, seats, before, PLAY).await
+}
+
+/// [`wanting_portuguese`], for a play of the class `cx` names.
+async fn wanting_portuguese_as(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    before: Duration,
+    cx: Cx,
+) -> (Result<Played, Unserved>, tokio::time::Instant) {
     let show = show();
     let ask = EpisodeAsk {
         captions: crate::sources::Captions {
@@ -200,7 +213,7 @@ async fn wanting_portuguese(
     let asked = Asked {
         show: &show,
         ask: &ask,
-        cx: PLAY,
+        cx,
         copies: Copies::FallBack,
     };
     let began = tokio::time::Instant::now();
@@ -288,4 +301,54 @@ async fn a_file_whose_own_checks_run_to_the_minute_is_still_dropped_with_the_pla
     assert_eq!(played, Err(Unserved::NotNow));
     assert_eq!(began.elapsed(), DEADLINE);
     assert!(super::fake::captioned(&log).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_checked_inside_the_margin_plays_with_no_search_begun() {
+    // The first file passes its checks one second before the minute,
+    // past the margin: no search for the language begins, nobody else
+    // is asked, and it plays.
+    let (pool, log) = (pool(), log());
+    let seats = vec![
+        Fake::new(by_number(0), langs(&["en"]), &log)
+            .measuring(Duration::from_secs(5))
+            .seat(),
+        Fake::new(by_number(1), langs(&["pt-BR"]), &log).seat(),
+        Fake::new(listing(), Answer::Hang, &log)
+            .captioned(Some(langs(&["pt-BR"])))
+            .seat(),
+    ];
+    let (played, began) = wanting_portuguese(&pool, &seats, Duration::from_secs(6)).await;
+    let played = played.expect("the file in hand");
+    assert_eq!(played.source, by_number(0));
+    assert_eq!(began.elapsed(), DEADLINE - Duration::from_secs(1));
+    assert_eq!(super::fake::asked(&log), vec![by_number(0)]);
+    assert!(super::fake::captioned(&log).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_the_app_prepares_has_no_margin_and_ends_at_the_minute() {
+    // Nobody waits on a prepared play, and what it serves is kept for
+    // the viewer's click: one still searching at the minute ends there,
+    // not now, so the click plays afresh rather than taking a file
+    // without the language.
+    let (pool, log) = (pool(), log());
+    let seats = vec![
+        Fake::new(by_number(0), langs(&["en"]), &log).seat(),
+        Fake::new(by_number(1), langs(&["es"]), &log).seat(),
+        Fake::new(listing(), Answer::Hang, &log)
+            .captioned(Some(Answer::After(
+                Duration::from_secs(15),
+                Box::new(langs(&["pt-BR"])),
+            )))
+            .seat(),
+    ];
+    let preparing = Cx {
+        class: crate::sources::RequestClass::Preparing,
+        site: crate::sources::SiteAccess::Open,
+    };
+    let (played, began) =
+        wanting_portuguese_as(&pool, &seats, Duration::from_secs(10), preparing).await;
+    assert_eq!(played, Err(Unserved::NotNow));
+    assert_eq!(began.elapsed(), DEADLINE);
 }
