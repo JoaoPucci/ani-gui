@@ -233,6 +233,134 @@ describe('a row whose source count is kept', () => {
 	});
 });
 
+describe('with the switch on, a row whose source count is kept', () => {
+	/** A probe that never answers on its own, and ends when aborted. */
+	const hanging =
+		(seen: AbortSignal[]) => (_m: KitsuAnimeRef, _mode: 'sub' | 'dub', signal: AbortSignal) => {
+			seen.push(signal);
+			return new Promise<{ episode_count: number }>((_r, reject) =>
+				signal.addEventListener('abort', () => reject(new Error('aborted')))
+			);
+		};
+
+	it('is not checked from it at once: it waits for its probe, and the page is handed a way to check it from what was kept', async () => {
+		const log: string[] = [];
+		const lands = new Map<string, () => boolean>();
+		const ready: [string, number | null][] = [];
+		const signals: AbortSignal[] = [];
+		void loadContinueWatchingState(
+			[entry('kept'), entry('none')],
+			deps({
+				fetchAvailability: hanging(signals),
+				readKept: async (m): Promise<KeptCount> => (m.id === 'k-kept' ? { count: 10 } : null),
+				holdKept: (id, land) => lands.set(id, land),
+				onRowReady: (id, _m, count) => ready.push([id, count]),
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				onRowQueued: (id) => log.push(`queued:${id}`)
+			})
+		);
+		await vi.waitFor(() => expect(log).toContain('queued:kept'));
+		await vi.waitFor(() => expect(log).toContain('queued:none'));
+		expect([...lands.keys()]).toEqual(['kept']);
+		expect(log.filter((l) => l.startsWith('checked'))).toEqual([]);
+		expect(ready.filter(([, c]) => c !== null)).toEqual([]);
+		// The page lands it: checked from what was kept, its probe ended.
+		expect(lands.get('kept')!()).toBe(true);
+		expect(ready).toContainEqual(['kept', 10]);
+		expect(log).toContain('checked:kept');
+		await vi.waitFor(() => expect(signals.length).toBe(2));
+		expect(signals.filter((s) => s.aborted)).toHaveLength(1);
+		// Once is all.
+		expect(lands.get('kept')!()).toBe(false);
+		expect(log.filter((l) => l === 'checked:kept')).toHaveLength(1);
+	});
+
+	it('a kept miss lands with no count', async () => {
+		const lands = new Map<string, () => boolean>();
+		const ready: [string, number | null][] = [];
+		const checked: string[] = [];
+		void loadContinueWatchingState(
+			[entry('miss')],
+			deps({
+				fetchAvailability: hanging([]),
+				readKept: async () => ({ count: null }),
+				holdKept: (id, land) => lands.set(id, land),
+				onRowReady: (id, _m, count) => ready.push([id, count]),
+				onRowChecked: (id) => checked.push(id)
+			})
+		);
+		await vi.waitFor(() => expect(lands.has('miss')).toBe(true));
+		expect(lands.get('miss')!()).toBe(true);
+		expect(checked).toEqual(['miss']);
+		expect(ready.filter(([, c]) => c !== null)).toEqual([]);
+	});
+
+	it('lands nothing once its probe answered', async () => {
+		const lands = new Map<string, () => boolean>();
+		const ready: [string, number | null][] = [];
+		const checked: string[] = [];
+		await loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				// The probe answers a turn after the read.
+				fetchAvailability: () => new Promise((r) => setTimeout(() => r({ episode_count: 12 }), 5)),
+				readKept: async () => ({ count: 10 }),
+				holdKept: (id, land) => lands.set(id, land),
+				onRowReady: (id, _m, count) => ready.push([id, count]),
+				onRowChecked: (id) => checked.push(id)
+			})
+		);
+		expect(lands.get('a')!()).toBe(false);
+		expect(checked).toEqual(['a']);
+		expect(ready.filter(([, c]) => c !== null)).toEqual([['a', 12]]);
+	});
+
+	it('lands from what was kept when its probe gets no answer from the site', async () => {
+		const lands = new Map<string, () => boolean>();
+		const ready: [string, number | null][] = [];
+		const log: string[] = [];
+		await loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: () =>
+					new Promise((_r, reject) => setTimeout(() => reject(new Error('503')), 5)),
+				readKept: async () => ({ count: 10 }),
+				holdKept: (id, land) => lands.set(id, land),
+				onRowReady: (id, _m, count) => ready.push([id, count]),
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				// As the page does: a row the site gave no answer is checked
+				// from what was kept, if anything was.
+				onRowUnanswered: (id, failed) => {
+					log.push(`unanswered:${id}:${failed}`);
+					log.push(`landed:${lands.get(id)?.()}`);
+				}
+			})
+		);
+		expect(log).toEqual(['unanswered:a:true', 'checked:a', 'landed:true']);
+		expect(ready).toContainEqual(['a', 10]);
+	});
+
+	it('lands nothing once the page is gone', async () => {
+		const controller = new AbortController();
+		const lands = new Map<string, () => boolean>();
+		const checked: string[] = [];
+		void loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				signal: controller.signal,
+				fetchAvailability: hanging([]),
+				readKept: async () => ({ count: 10 }),
+				holdKept: (id, land) => lands.set(id, land),
+				onRowChecked: (id) => checked.push(id)
+			})
+		);
+		await vi.waitFor(() => expect(lands.has('a')).toBe(true));
+		controller.abort();
+		expect(lands.get('a')!()).toBe(false);
+		expect(checked).toEqual([]);
+	});
+});
+
 describe('a row queued for its probe', () => {
 	it('is said as it queues, with no kept read', async () => {
 		const queued: string[] = [];

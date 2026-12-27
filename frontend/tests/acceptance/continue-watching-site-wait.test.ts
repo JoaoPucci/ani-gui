@@ -49,6 +49,7 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 import { savePosition } from '../../src/lib/play/watch-position';
+import { launchSite } from '../../src/lib/history/site-wait.svelte';
 
 import type {
 	AiringStatus,
@@ -444,7 +445,87 @@ describe('Continue cards on a slow or down video site, with the switch off', () 
 });
 
 describe('Continue cards on a slow or down video site, with the switch on', () => {
-	it('a kept count does not stand in for the check: the card waits for it', async () => {
+	/** Watches a card from now on: whether it was ever drawn without a
+	 *  number. */
+	function watchUnsure(id: string, title: string) {
+		let seen = false;
+		const timer = setInterval(() => {
+			if (unsure(id, title)) seen = true;
+		}, 5);
+		return {
+			seen: () => seen,
+			stop: () => clearInterval(timer)
+		};
+	}
+
+	it('once the site is found down, a card whose count was kept names its episode from it, never "Next episode" first, its check ended', async () => {
+		switchState(true, 'site-wait-kept-down-on');
+		const watch = watchUnsure(ROW.id, SHOW.canonical_title);
+		try {
+			const { checked, ended } = mountHome({
+				rows: [ROW],
+				shows: { a: SHOW },
+				kept: { '101': 10 },
+				check: never
+			});
+			await until(() => names(ROW.id, 10), 'the card naming episode 10, from what was kept');
+			expect(watch.seen()).toBe(false);
+			await until(
+				() => checked.includes('101') && ended.includes('101'),
+				'the check sent for the row ended'
+			);
+		} finally {
+			watch.stop();
+		}
+	});
+
+	it('a refused check: a card whose count was kept names it, and one with nothing kept says "Next episode"', async () => {
+		switchState(true, 'site-wait-kept-refused-on');
+		stall.ms = 60_000;
+		const second = show('102', 'Second Show', 24);
+		mountHome({
+			rows: [ROW, { id: 'row-2', ep_no: '4', title: 'Second Show' }],
+			shows: { a: SHOW, b: second },
+			kept: { '101': 10 },
+			check: (id) => (id === '102' ? Promise.resolve(errorAnswer(503) as Response) : never())
+		});
+		await until(
+			() => names(ROW.id, 10) && unsure('row-2', 'Second Show'),
+			'the kept card naming 10, the other drawn without a number'
+		);
+	});
+
+	it('a card named from what was kept keeps that episode when its check answers late', async () => {
+		switchState(true, 'site-wait-kept-late-on');
+		let release!: () => void;
+		const late = new Promise<void>((r) => (release = r));
+		mountHome({
+			rows: [ROW],
+			shows: { a: SHOW },
+			kept: { '101': 10 },
+			check: () => late.then(() => counted(8))
+		});
+		await until(() => names(ROW.id, 10), 'the card naming episode 10, from what was kept');
+		release();
+		await sleep(400);
+		expect(names(ROW.id, 10)).toBe(true);
+	});
+
+	it('with the site found down earlier in the launch, a card whose count was kept names it at once', async () => {
+		switchState(true, 'site-wait-kept-launch-down-on');
+		stall.ms = 60_000;
+		launchSite.down = true;
+		const watch = watchUnsure(ROW.id, SHOW.canonical_title);
+		try {
+			mountHome({ rows: [ROW], shows: { a: SHOW }, kept: { '101': 10 }, check: never });
+			await until(() => names(ROW.id, 10), 'the card naming episode 10, from what was kept');
+			expect(watch.seen()).toBe(false);
+		} finally {
+			watch.stop();
+		}
+	});
+
+	it('a kept count does not stand in for the check while the site answers: the card waits for it', async () => {
 		switchState(true, 'site-wait-kept-on');
 		stall.ms = 60_000;
 		const { checked } = mountHome({
