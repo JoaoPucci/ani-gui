@@ -64,11 +64,20 @@ describe('rowTarget', () => {
 		expect(rowTarget('k1', 20, { counted: 20, cap: 20 }).floorPage).toBeNull();
 	});
 
-	it('goes on to the next episode, on its page, keyed by show, page and episode', () => {
+	it('goes on to the next episode, on its page, keyed by show, page and episode, read against its count', () => {
 		expect(cardTarget('5', show(12), null, { airing: null })).toEqual({
 			nextEpisode: 6,
 			kitsuPage: 1,
 			floorPage: null,
+			listCap: 12,
+			target: 'k1|1|6'
+		});
+	});
+
+	it('reads its pages again once a count comes, with which to tell a list numbered on', () => {
+		expect(rowTarget('k1', 6, { counted: null, cap: null }).target).toBe('k1|1|6|?');
+		expect(rowTarget('k1', 6, { counted: 12, cap: 12, listCap: 24 })).toMatchObject({
+			listCap: 24,
 			target: 'k1|1|6'
 		});
 	});

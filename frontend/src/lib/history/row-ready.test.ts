@@ -1425,6 +1425,88 @@ describe('makeContinueRowReadyHandler — the floor past a page boundary', () =>
 	});
 });
 
+describe('makeContinueRowReadyHandler — a season the database numbers on from the one before', () => {
+	const TWENTY_OUT: AiringStatus = {
+		aired: 20,
+		next_episode: 21,
+		next_airing_at: null,
+		upcoming: []
+	};
+	/** Kitsu's rows `a` to `b`, numbered within their season from
+	 *  `a - on`: a list numbered on `on` past its season's start. */
+	const from = (a: number, b: number, on = 0) =>
+		Array.from({ length: b - a + 1 }, (_, i) => makeKitsuEpisode(a + i, a + i - on));
+
+	it("names the card's episode by its number within the season, and notes none of the dates", async () => {
+		// 13 to 25 for 13 announced: Kitsu's 13 is the season's first, its
+		// 25 the season's thirteenth.
+		const entry = makeEntry('hist-a', '12', 'Show A');
+		const noted: string[] = [];
+		const spy = makeSpy([entry], (_id, page) =>
+			Promise.resolve(page === 1 ? from(13, 25, 12) : [])
+		);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, notePage: (id) => noted.push(id) });
+		handle('hist-a', makeMatch('k-a', 13), 13);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(25, 13)]]);
+		expect(noted).toEqual([]);
+	});
+
+	it('notes no date from a later page of it, read for the floor', async () => {
+		// 24 announced, numbered on from 25; the card stops at the 20 out.
+		const entry = makeEntry('hist-a', '20', 'Show A');
+		const pages: Record<number, KitsuEpisode[]> = { 1: from(25, 44, 24), 2: from(45, 48, 24) };
+		const noted: [string, KitsuEpisode[]][] = [];
+		const spy = makeSpy([entry], (_id, page) => Promise.resolve(pages[page] ?? []));
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			airingFor: () => TWENTY_OUT,
+			notePage: (id, eps) => noted.push([id, eps])
+		});
+		handle('hist-a', makeMatch('k-a', 24), null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		await vi.waitFor(() => expect(spy.fetchKitsuEpisodes.mock.calls.map((c) => c[1])).toContain(2));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(noted).toEqual([]);
+	});
+
+	it('reads its rows against the count the show page draws with, as the show page does', async () => {
+		// Twenty-four announced, six out, listed 13 to 36: starting before
+		// the count, the show page reads it by number, a list that leaves
+		// out its first twelve. So does the card, whose own count is the 6
+		// out.
+		const SIX_OUT: AiringStatus = { aired: 6, next_episode: 7, next_airing_at: null, upcoming: [] };
+		const entry = makeEntry('hist-a', '6', 'Show A');
+		const noted: string[] = [];
+		const spy = makeSpy([entry], (_id, page) =>
+			Promise.resolve(page === 1 ? from(13, 32, 12) : [])
+		);
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			airingFor: () => SIX_OUT,
+			notePage: (id) => noted.push(id)
+		});
+		handle('hist-a', makeMatch('k-a', 24), 6);
+		await vi.waitFor(() => expect(noted).toEqual(['k-a']));
+	});
+
+	it('notes a later page of a list numbered from 1 without reading another', async () => {
+		const entry = makeEntry('hist-a', '20', 'Show A');
+		const pages: Record<number, KitsuEpisode[]> = { 1: from(1, 20), 2: from(21, 24) };
+		const noted: [string, KitsuEpisode[]][] = [];
+		const spy = makeSpy([entry], (_id, page) => Promise.resolve(pages[page] ?? []));
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			airingFor: () => TWENTY_OUT,
+			notePage: (id, eps) => noted.push([id, eps])
+		});
+		handle('hist-a', makeMatch('k-a', 24), null);
+		await vi.waitFor(() => expect(noted).toHaveLength(2));
+		expect(spy.fetchKitsuEpisodes.mock.calls.map((c) => c[1]).sort()).toEqual([1, 2]);
+	});
+});
+
 describe('makeContinueRowReadyHandler — the floor page, whatever the episode read did', () => {
 	const out = (n: number): AiringStatus => ({
 		aired: n,

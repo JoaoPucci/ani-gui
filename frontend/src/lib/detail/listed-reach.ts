@@ -5,6 +5,9 @@
 
 import { listedEpisodes, type ListedRow } from './listed-episodes';
 import { wholeNumbers, type ReadList } from './listed-rows';
+import { numberedOn } from './numbered-on';
+
+export { numberedOn, pagesByNumber, pageByNumber } from './numbered-on';
 
 /** What the pager knows of a show. */
 export interface PagerList extends ReadList {
@@ -27,12 +30,10 @@ export function lastOut(list: PagerList): number {
 	return out !== null && (cap || short(list)) ? Math.max(cap ?? 0, out) : Infinity;
 }
 
-/** The last episode listed that takes the grid on, 0 for none. A list
- *  that starts past the count is numbered on from an earlier season: its
- *  episodes are the ones the count draws from 1. */
+/** The last episode listed that takes the grid on, 0 for none, as for a
+ *  list numbered on. */
 export function lastListedOut(list: PagerList): number {
-	const starts = wholeNumbers(list.read.get(1) ?? [])[0] ?? 1;
-	if (list.cap && starts > list.cap) return 0;
+	if (numberedOn(list)) return 0;
 	const all = wholeNumbers([...list.read.values()].flat());
 	return Math.max(0, ...all.filter((n) => n <= lastOut(list)));
 }

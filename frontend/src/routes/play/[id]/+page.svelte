@@ -265,6 +265,7 @@
 		pageBefore,
 		type PagerList
 	} from '$lib/detail/episode-pager';
+	import { pagesByNumber } from '$lib/detail/listed-reach';
 	import { pageOf, wholeNumbers } from '$lib/detail/listed-rows';
 	import { stripRows } from '$lib/detail/strip-rows';
 	import { pageBeyond } from '$lib/detail/beyond-page';
@@ -2138,12 +2139,35 @@
 	// and every play path (tiles, arrows, auto-next) clamps to the
 	// aired count. null = unknown → nothing gates.
 	let airingSchedule = $state<AiringStatus | null>(null);
+	// How far the strip renders tiles: with airing data present it
+	// extends past the provider's count to the announced total, so the
+	// unaired tail shows as greyed dated tiles (same treatment as the
+	// detail page) instead of being absent, and reaches the episodes the
+	// answer holds back, drawn dimmed past the playable count, and the
+	// runs that play past a gap, which the catalogue may not list yet.
+	const stripCap = $derived(
+		heldCap(
+			// The schedule as read: the aired floor moves its count, never
+			// whether it has one, which is all the cap reads of it; and the
+			// floor reads the cap.
+			displayCap(
+				playableTop(playableEpisodeCount, offered),
+				detail?.episode_count ?? null,
+				airingSchedule
+			),
+			knownRow.heldUpto
+		)
+	);
+
 	// The schedule can map to a different entry than this one (a
 	// premiere split off as its own finished entry), so the episode
 	// rows' own air dates are a floor under its aired count — every
 	// gate below reads this, never the schedule alone.
 	const airing = $derived(
-		withAiredFloor(airingSchedule, datedAired(kitsuPageCache.values(), Date.now()))
+		withAiredFloor(
+			airingSchedule,
+			datedAired(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), Date.now())
+		)
 	);
 	let airingResolved = $state(false);
 	$effect(() => {
@@ -2205,19 +2229,6 @@
 		if (!end || !playerError) return;
 		return watchDeadEndOtherAudio(end, q, (answer) => (deadEndOtherAudio = answer));
 	});
-
-	// How far the strip renders tiles: with airing data present it
-	// extends past the provider's count to the announced total, so the
-	// unaired tail shows as greyed dated tiles (same treatment as the
-	// detail page) instead of being absent, and reaches the episodes the
-	// answer holds back, drawn dimmed past the playable count, and the
-	// runs that play past a gap, which the catalogue may not list yet.
-	const stripCap = $derived(
-		heldCap(
-			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
-			knownRow.heldUpto
-		)
-	);
 
 	/** Tile label for an unaired episode: air date when the schedule
 	 *  has one, the generic "Unaired" otherwise. */
@@ -2498,8 +2509,12 @@
 	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : episodeNum);
 	// The last episode the video it shows holds, named with it as one.
 	const veilLast = $derived(switchBusy && switchTarget !== null ? null : unit.last);
-	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
-	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), episodeNum));
+	const veilEpisodeMeta = $derived(
+		episodeInPages(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), veilEpisode)
+	);
+	const currentEpisodeMeta = $derived(
+		episodeInPages(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), episodeNum)
+	);
 	// The episode's own title, where the video is that episode's alone:
 	// one that holds several is named for all of them.
 	const currentEpisodeTitle = $derived(
@@ -2517,7 +2532,8 @@
 		read: kitsuPageCache,
 		cap: stripCap,
 		out: asksAiring(detail?.status)
-			? (airing?.aired ?? datedAired(kitsuPageCache.values(), Date.now()))
+			? (airing?.aired ??
+				datedAired(pagesByNumber({ read: kitsuPageCache, cap: stripCap }), Date.now()))
 			: null,
 		pageSize: UI_PAGE_SIZE,
 		kitsuPageSize: KITSU_PAGE_SIZE,
