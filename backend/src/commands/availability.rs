@@ -771,9 +771,9 @@ pub struct AvailabilityBatchResponse {
 
 /// The version of the verdicts this build reads; see the history
 /// above [`cache_key`]. A verdict is the picker's choice, so a change
-/// to the picker's recorded answers moves this with the play schema
-/// and the reverse mappings' version, and appends the stamp
-/// `tests/arch/picker_cache_stamp.sh` prints to
+/// to the picker's recorded answers moves this with the play schema,
+/// the reverse mappings' version and the hianime memory's, and appends
+/// the stamp `tests/arch/picker_cache_stamp.sh` prints to
 /// `tests/picker-oracle/cache-stamp.tsv`.
 pub(crate) const CACHE_VERSION: u32 = 26;
 
