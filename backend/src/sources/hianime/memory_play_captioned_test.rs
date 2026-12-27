@@ -1,0 +1,237 @@
+//! A play wanting a subtitle language the file it found lacks asks
+//! hianime for it: hianime's rows for the episode, kept or asked of its
+//! site once, are tried in their order, a row the play passes over left
+//! out, and the first whose file has the language plays. Rows the
+//! memory cannot find leave hianime unable to say.
+
+use super::*;
+use crate::scraper::table_provider::Answer as Table;
+use crate::sources::Captioned;
+
+/// The first site asked by number's own copy of episode 1, in a form
+/// that names no MyAnimeList number.
+fn english() -> String {
+    page_on(0, "stream/s-2/6001/sub")
+}
+
+/// The second site's own copy of episode 1.
+fn portuguese() -> String {
+    page_on(1, "stream/s-2/6002/sub")
+}
+
+/// Episode 1 of the standard copy listed with `rows`.
+async fn listed_with(state: &Arc<AppState>, rows: Vec<ServerEmbed>) {
+    taught_with(state, &twelve(100), vec![(101, rows)], false).await;
+}
+
+/// A play of episode 1 in subtitles by a viewer whose app runs in
+/// Brazilian Portuguese.
+fn wanting() -> EpisodeAsk {
+    EpisodeAsk {
+        captions: Captions {
+            remembered: None,
+            locale: "pt-BR".to_string(),
+        },
+        ..ask("1", None)
+    }
+}
+
+async fn captioned(stood: &Stood, cx: &Cx, passed: &crate::sources::Passed) -> Captioned {
+    registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .captioned(cx, &show(), &wanting(), passed)
+        .await
+}
+
+fn served(answer: Captioned) -> crate::sources::Served {
+    match answer {
+        Captioned::Served(served) => served,
+        other => panic!("expected a file, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_first_row_with_the_language_plays_and_a_row_passed_over_is_not_asked() {
+    let stood = stood(
+        Addresses::default()
+            .says(&numbered_1(), Says::PlaysIn(&["pt-BR"]))
+            .says(&english(), Says::PlaysIn(&["en"]))
+            .says(&portuguese(), Says::PlaysIn(&["en", "pt-BR"])),
+    );
+    listed_with(
+        &stood.state,
+        vec![
+            server(&numbered_1()),
+            server(&english()),
+            server(&portuguese()),
+        ],
+    )
+    .await;
+    let numbered = numbered_1();
+    let served = served(captioned(&stood, &OPEN, &move |page| page == numbered).await);
+    assert_eq!(served.stream.url, master_of(&portuguese()));
+    assert_eq!(served.subtitle_languages(), vec!["en", "pt-BR"]);
+    let listed = served.listed.expect("the row hianime listed");
+    assert_eq!(listed.title, "A Show");
+    assert_eq!(listed.episode, "1");
+    // The row passed over is never asked; the one without the language
+    // is asked and passed by.
+    assert_eq!(stood.sites.asked(), [english(), portuguese()]);
+    assert!(
+        stood.hianime.asked().is_empty(),
+        "{:?}",
+        stood.hianime.asked()
+    );
+}
+
+#[tokio::test]
+async fn the_file_served_is_measured_by_the_site_of_its_row() {
+    let stood = stood(Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])));
+    listed_with(&stood.state, vec![server(&portuguese())]).await;
+    let served = served(captioned(&stood, &OPEN, &|_| false).await);
+    let hianime = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    assert_eq!(hianime.measure(&OPEN, &served).await, Some(LENGTH));
+    assert_eq!(
+        stood.sites.asked(),
+        [
+            portuguese(),
+            format!("length of {}", master_of(&portuguese()))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn with_no_row_holding_the_language_none_has_it() {
+    let stood = stood(
+        Addresses::default()
+            .says(&english(), Says::PlaysIn(&["en"]))
+            .says(&portuguese(), Says::Fails),
+    );
+    listed_with(
+        &stood.state,
+        vec![server(&english()), server(&portuguese())],
+    )
+    .await;
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::NoneHas
+    );
+    assert_eq!(stood.sites.asked(), [english(), portuguese()]);
+}
+
+#[tokio::test]
+async fn with_every_row_passed_over_none_has_it_and_nothing_is_asked() {
+    let stood = stood(Addresses::default().says(&numbered_1(), Says::PlaysIn(&["pt-BR"])));
+    listed_with(&stood.state, vec![server(&numbered_1())]).await;
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| true).await,
+        Captioned::NoneHas
+    );
+    assert!(stood.sites.asked().is_empty());
+}
+
+#[tokio::test]
+async fn with_no_listing_kept_hianime_cannot_say() {
+    let stood = stood(Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])));
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::Unknown
+    );
+    assert!(stood.sites.asked().is_empty());
+    assert!(stood.hianime.asked().is_empty());
+}
+
+#[tokio::test]
+async fn rows_not_kept_are_asked_of_hianimes_site_once() {
+    let table = TableProvider::new()
+        .mode(101, "sub", Table::Ok(true))
+        .rows(101, vec![server(&english()), server(&portuguese())]);
+    let stood = stood_with(
+        Addresses::default()
+            .says(&english(), Says::PlaysIn(&["en"]))
+            .says(&portuguese(), Says::PlaysIn(&["pt-BR"])),
+        None,
+        table,
+    );
+    listed_with(&stood.state, Vec::new()).await;
+    let served = served(captioned(&stood, &OPEN, &|_| false).await);
+    assert_eq!(served.stream.url, master_of(&portuguese()));
+    assert_eq!(
+        stood.hianime.asked().len(),
+        1,
+        "{:?}",
+        stood.hianime.asked()
+    );
+}
+
+#[tokio::test]
+async fn rows_not_kept_with_hianime_closed_leave_it_unable_to_say() {
+    let table = TableProvider::new()
+        .mode(101, "sub", Table::Ok(true))
+        .rows(101, vec![server(&portuguese())]);
+    let stood = stood_with(
+        Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])),
+        None,
+        table,
+    );
+    listed_with(&stood.state, Vec::new()).await;
+    assert_eq!(
+        captioned(&stood, &CLOSED, &|_| false).await,
+        Captioned::Unknown
+    );
+    assert!(stood.hianime.asked().is_empty());
+    assert!(stood.sites.asked().is_empty());
+}
+
+#[tokio::test]
+async fn rows_kept_play_with_hianime_closed() {
+    let stood = stood(Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])));
+    listed_with(&stood.state, vec![server(&portuguese())]).await;
+    let served = served(captioned(&stood, &CLOSED, &|_| false).await);
+    assert_eq!(served.stream.url, master_of(&portuguese()));
+}
+
+#[tokio::test]
+async fn with_the_video_sources_switched_off_hianime_cannot_say() {
+    let sites = Arc::new(Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])));
+    let hianime = Arc::new(TableProvider::new().answering_as(ProviderId::Hianime));
+    let set = ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(Arc::clone(&hianime));
+    let state = state_providing(
+        NOWHERE,
+        decided(false),
+        standing_in(set, &(Arc::clone(&sites) as Arc<dyn Pages>)),
+    );
+    let stood = Stood {
+        state,
+        hianime,
+        sites,
+    };
+    // What a read with the switch on kept, before it went off.
+    let crate::offer::Mode::Sources(on) = crate::offer::mode::mode(&decided(true).current()) else {
+        panic!("the switch is on");
+    };
+    let standard = twelve(100);
+    memory::learn(
+        &stood.state.cache_pool,
+        on,
+        KITSU,
+        &Picked {
+            provider: ProviderId::Hianime,
+            copies: vec![CopyRead {
+                kind: Some(VersionKind::Standard),
+                key: STANDARD.to_string(),
+                title: "A Show",
+                episodes: &standard,
+                unread_past: None,
+            }],
+            unread_past: None,
+            rows: vec![(101, vec![server(&portuguese())])],
+        },
+        None,
+    );
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::Unknown
+    );
+    assert!(stood.sites.asked().is_empty());
+}

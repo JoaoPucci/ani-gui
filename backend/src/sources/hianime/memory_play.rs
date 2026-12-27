@@ -71,6 +71,9 @@ mod kept;
 
 #[path = "memory_play_embeds.rs"]
 mod embeds;
+
+#[path = "memory_play_captioned.rs"]
+mod captioned;
 use crate::app::AppState;
 #[cfg(test)]
 use crate::commands::play_native_versions::VersionKind;

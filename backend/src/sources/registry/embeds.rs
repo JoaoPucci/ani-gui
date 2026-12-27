@@ -40,6 +40,16 @@ pub fn stands_on_lack(pages: &[String], audio: Audio, lacking: &[Lacking]) -> bo
         })
 }
 
+/// Whether `page` is the page by number in `audio`, on its own host,
+/// of one of `sources` for its entry's episode `at` (entry, episode):
+/// a copy a play has already had, or knows lacks what it wants, and no
+/// new one to try.
+#[must_use]
+pub fn passed_over(page: &str, audio: Audio, at: (u32, u32), sources: &[SourceId]) -> bool {
+    let _ = (page, audio, at, sources);
+    false
+}
+
 /// The source, entry and episode `page` is by number in `audio`: a
 /// page at `/stream/mal/<entry>/<episode>/<audio>` on the own host of a
 /// source asked by number. `None` for any other page.

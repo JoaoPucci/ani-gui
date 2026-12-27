@@ -134,3 +134,29 @@ proptest! {
         prop_assert!(!stands_on_lack(&pages, audio, &lacking));
     }
 }
+
+proptest! {
+    /// A page by number is passed over exactly when its site is named
+    /// and it is the episode asked, in the audio asked; a page in any
+    /// other form never is.
+    #[test]
+    fn a_page_is_passed_over_only_as_the_named_sites_page_for_the_episode(
+        (source, entry, episode, backup) in numbered(),
+        elsewhere in prop::option::of((1u32..50, 1u32..30)),
+        named in prop::collection::vec(site(), 0..3),
+        audio in audio(),
+        other_page in other(),
+    ) {
+        // The episode asked: the page's own, or another drawn.
+        let at = elsewhere.unwrap_or((entry, episode));
+        let page = page(source, entry, episode, audio, backup);
+        let expected = named.contains(&source) && (entry, episode) == at;
+        prop_assert_eq!(passed_over(&page, audio, at, &named), expected);
+        let other_audio = match audio {
+            Audio::Sub => Audio::Dub,
+            Audio::Dub => Audio::Sub,
+        };
+        prop_assert!(!passed_over(&page, other_audio, at, &named));
+        prop_assert!(!passed_over(&other_page, audio, at, &[SourceId::Megaplay, SourceId::Zokoanime]));
+    }
+}

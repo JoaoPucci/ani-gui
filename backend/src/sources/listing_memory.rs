@@ -14,6 +14,7 @@
 use async_trait::async_trait;
 
 use super::{Audio, Cx, EpisodeAsk, Served, ShowQuery};
+use crate::sources::Captioned;
 use crate::sources::KeptPlayable;
 
 /// What a source remembers of the shows its list taught it.
@@ -46,6 +47,22 @@ pub trait Memory: Send + Sync {
     ) -> Option<Vec<String>> {
         let _ = (cx, show, audio, episode);
         None
+    }
+
+    /// `ask` of `show`, from the first of the rows the memory kept for
+    /// the episode, or the site answers for it as [`Self::embeds`]
+    /// reads them, whose file has the viewer's subtitle language, every
+    /// row whose page `passed` names left out
+    /// ([`crate::sources::Source::captioned`]).
+    async fn captioned(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        ask: &EpisodeAsk,
+        passed: &crate::sources::Passed,
+    ) -> Captioned {
+        let _ = (cx, show, ask, passed);
+        Captioned::Unknown
     }
 
     /// How long `served` plays, when the memory served it: measured by

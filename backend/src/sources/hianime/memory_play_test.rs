@@ -58,6 +58,8 @@ enum Says {
     FailsAfter(std::time::Duration),
     /// Plays after the time given.
     PlaysAfter(std::time::Duration),
+    /// Plays, with subtitles in the languages given.
+    PlaysIn(&'static [&'static str]),
 }
 
 /// The sites asked by number, stood in by address, logging what they
@@ -143,6 +145,20 @@ impl Pages for Addresses {
                 url: master_of(url),
                 referer: None,
                 subtitles: Vec::new(),
+                read_from: Default::default(),
+            })),
+            Some(Says::PlaysIn(langs)) => Ok(Some(ResolvedStream {
+                url: master_of(url),
+                referer: None,
+                subtitles: langs
+                    .iter()
+                    .map(|lang| crate::scraper::provider::SubtitleTrack {
+                        lang: (*lang).to_string(),
+                        label: (*lang).to_string(),
+                        default: false,
+                        url: format!("{url}/{lang}.vtt"),
+                    })
+                    .collect(),
                 read_from: Default::default(),
             })),
             Some(Says::Gone) => Ok(None),
@@ -1711,3 +1727,7 @@ async fn a_stream_played_from_memory_names_its_rows_server() {
         .expect("guessed by its row");
     assert_eq!(guessed.stream.read_from.server, None);
 }
+
+#[cfg(test)]
+#[path = "memory_play_captioned_test.rs"]
+mod captioned_tests;

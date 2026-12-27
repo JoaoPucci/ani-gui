@@ -1,9 +1,12 @@
 //! The subtitle rule of a play (section 4.6): the first source plays
-//! unless it lacks the viewer's language and the next source has it.
+//! unless it lacks the viewer's language and the next source asked by
+//! number, or else hianime, has it.
 
 use std::sync::{Arc, Mutex};
 
-use super::fake::{ask, asked, log, pool, serve, show, Answer, Fake, Log, PLAY};
+use super::fake::{
+    ask, asked, captioned, captioned_url_of, log, pool, serve, show, Answer, Fake, Log, PLAY,
+};
 use super::*;
 use crate::sources::notes;
 use crate::sources::registry::ORDER;
@@ -160,7 +163,11 @@ async fn a_next_source_noted_without_the_language_is_not_asked() {
 }
 
 #[tokio::test]
-async fn the_source_with_a_list_is_never_asked_for_subtitles() {
+async fn the_source_with_a_list_that_cannot_say_its_rows_is_asked_the_ordinary_way() {
+    // The second source asked by number served a file without the
+    // language, and none follows it: hianime is asked, and with no rows
+    // to choose among it is asked as any play asks it. Its file has the
+    // language and passes its length check.
     let (pool, log) = (pool(), log());
     let seats = seats(
         &log,
@@ -170,8 +177,11 @@ async fn the_source_with_a_list_is_never_asked_for_subtitles() {
             langs(NEAR, &["pt-BR"]),
         ],
     );
-    assert_eq!(play(&pool, &seats).await.source, ORDER[1]);
-    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[2]);
+    assert!(played.alone);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1], ORDER[2]]);
+    assert_eq!(captioned(&log), vec![ORDER[2]]);
 }
 
 #[tokio::test]
@@ -312,5 +322,249 @@ async fn a_sub_play_with_a_language_switches_for_it() {
             .await
             .source,
         ORDER[1]
+    );
+}
+
+// hianime, asked for the language when neither source asked by number
+// gave it. Its rows are chosen among by the language; a row whose page
+// is the page by number of a site the play already asked, or knows
+// lacks the language, is passed over. One ask, and only then.
+
+/// The three sources answering `answers`, hianime answering an ask for
+/// the language with `rows` ([`Fake::captioned`]).
+fn seats_rows(log: &Arc<Mutex<Log>>, answers: [Answer; 3], rows: Option<Answer>) -> Vec<Seat> {
+    ORDER
+        .iter()
+        .zip(answers)
+        .map(|(id, answer)| {
+            let fake = Fake::new(*id, answer, log);
+            if *id == SourceId::Hianime {
+                fake.captioned(rows.clone()).seat()
+            } else {
+                fake.seat()
+            }
+        })
+        .collect()
+}
+
+/// What hianime was told to pass over in its one ask for the language.
+fn told(log: &Arc<Mutex<Log>>) -> Vec<SourceId> {
+    let log = log.lock().expect("the log");
+    assert_eq!(log.captioned.len(), 1, "{:?}", log.captioned);
+    log.captioned[0].2.clone()
+}
+
+#[tokio::test]
+async fn with_neither_site_asked_by_number_having_the_language_hianimes_row_with_it_plays() {
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        Some(langs(NEAR, &["en", "pt-BR"])),
+    );
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[2]);
+    assert_eq!(played.served.stream.url, captioned_url_of(ORDER[2], "1"));
+    assert_eq!(played.served.subtitle_languages(), vec!["en", "pt-BR"]);
+    assert!(played.alone, "it passed its own length check");
+    // hianime was asked once, for the language, and not the ordinary
+    // way; both sites asked by number had their copy, so their pages by
+    // number are passed over.
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
+    assert_eq!(told(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn a_site_noted_without_the_language_is_not_asked_and_its_page_is_passed_over() {
+    let (pool, log) = (pool(), log());
+    notes::note_subtitles(
+        &pool,
+        &spot_of(ORDER[1]),
+        vec!["es".into()],
+        crate::sources::facts::now(),
+    );
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+    assert_eq!(told(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn a_next_site_with_the_language_that_fails_its_length_check_leaves_hianime_to_ask() {
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(FAR, &["pt-BR"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    assert_eq!(told(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn a_page_of_a_site_the_play_did_not_ask_is_not_passed_over() {
+    // The second site asked by number cannot be asked now: the play
+    // never had its copy, so hianime's row embedding it is a candidate.
+    let (pool, log) = (pool(), log());
+    let mut seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    seats[1].usable = false;
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+    assert_eq!(told(&log), vec![ORDER[0]]);
+}
+
+#[tokio::test]
+async fn when_no_source_has_the_language_the_first_file_plays_as_it_is() {
+    // hianime's rows hold none: the first file plays, its subtitles as
+    // they are, and the player starts them by its own rule.
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        None,
+    );
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[0]);
+    assert_eq!(played.served.subtitle_languages(), vec!["en"]);
+    assert!(played.alone);
+    assert_eq!(captioned(&log), vec![ORDER[2]]);
+}
+
+#[tokio::test]
+async fn when_hianime_asked_the_ordinary_way_lacks_the_language_too_the_first_file_plays() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [
+            langs(NEAR, &["en"]),
+            langs(NEAR, &["es"]),
+            langs(NEAR, &["fr"]),
+        ],
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1], ORDER[2]]);
+}
+
+#[tokio::test]
+async fn hianimes_file_with_the_language_plays_only_under_its_own_length_check() {
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        Some(langs(FAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    // The file measured far is not hianime's file of the episode as an
+    // ordinary play would have it: its length is not noted as hianime's.
+    assert_eq!(notes::read(&pool, &spot_of(ORDER[2])).length(), None);
+}
+
+#[tokio::test]
+async fn hianime_serving_the_first_file_is_not_asked_again() {
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [
+            Answer::Fail(SourceError::NoSuchEpisode),
+            Answer::Fail(SourceError::NoSuchEpisode),
+            langs(NEAR, &["en"]),
+        ],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1], ORDER[2]]);
+    assert!(captioned(&log).is_empty());
+}
+
+#[tokio::test]
+async fn hianime_asked_earlier_in_the_play_is_not_asked_again() {
+    // The first file measured far, the second site had nothing, and
+    // hianime's file, asked to confirm the length, measured far too:
+    // the first file stands. hianime's answer then stands for the
+    // language as well, with no second ask.
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [
+            langs(FAR, &["en"]),
+            Answer::Fail(SourceError::NoSuchEpisode),
+            langs(FAR, &["pt-BR"]),
+        ],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1], ORDER[2]]);
+    assert!(captioned(&log).is_empty());
+}
+
+#[tokio::test]
+async fn with_no_hianime_seated_the_first_file_plays() {
+    let (pool, log) = (pool(), log());
+    let seats: Vec<Seat> = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    )
+    .into_iter()
+    .take(2)
+    .collect();
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    assert!(captioned(&log).is_empty());
+}
+
+#[tokio::test]
+async fn hianime_that_cannot_be_asked_now_is_asked_with_its_site_closed() {
+    let (pool, log) = (pool(), log());
+    let mut seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        Some(langs(NEAR, &["pt-BR"])),
+    );
+    seats[2].usable = false;
+    assert_eq!(play(&pool, &seats).await.source, ORDER[2]);
+    let log = log.lock().expect("the log");
+    assert_eq!(log.captioned.len(), 1);
+    assert_eq!(log.captioned[0].1, crate::sources::SiteAccess::Closed);
+}
+
+#[tokio::test]
+async fn captions_off_ask_hianime_nothing_in_either_audio() {
+    for mode in ["sub", "dub"] {
+        let (pool, log) = (pool(), log());
+        let seats = seats_rows(
+            &log,
+            [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+            Some(langs(NEAR, &["pt-BR"])),
+        );
+        assert_eq!(
+            play_asked(&pool, &seats, mode, Some("off")).await.source,
+            ORDER[0]
+        );
+        assert_eq!(asked(&log), vec![ORDER[0]], "{mode}");
+        assert!(captioned(&log).is_empty(), "{mode}");
+    }
+}
+
+#[tokio::test]
+async fn a_dub_play_with_a_language_turned_on_asks_hianime_for_it() {
+    let (pool, log) = (pool(), log());
+    let seats = seats_rows(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["en"]), serve(None)],
+        Some(langs(NEAR, &["es-419"])),
+    );
+    assert_eq!(
+        play_asked(&pool, &seats, "dub", Some("es-419"))
+            .await
+            .source,
+        ORDER[2]
     );
 }
