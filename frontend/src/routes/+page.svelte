@@ -158,7 +158,7 @@
 	import { dedupeHistoryByKitsuId } from '$lib/history/dedupe';
 	import { CardLines } from '$lib/history/card-lines.svelte';
 	import { cardOf } from '$lib/history/focus-return';
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { executeKitsuGroupDelete } from '$lib/history/delete-controller';
 	import { createConfirmRun } from '$lib/history/confirm-run';
 	import { toastStore } from '$lib/toasts/store.svelte';
@@ -220,6 +220,7 @@
 		type GateReads
 	} from '$lib/history/continue-gates';
 	import { SiteWait } from '$lib/history/site-wait.svelte';
+	import { createRowReads } from '$lib/history/row-reads';
 	import { createKeptCounts } from '$lib/history/kept-counts';
 	import { pillRead } from '$lib/history/pill-read';
 	import { makeLinkedCheck } from '$lib/history/linked-check';
@@ -541,29 +542,27 @@
 	// its match, its probe, a retried probe. Those reads can answer out
 	// of order: the latest asked counts.
 	const rowNumberNow = latestReads((id: string) => historyNumber(id, { signal: pageReads.signal }));
-	/** The rows being read again: a card neither asks without the count
-	 *  nor is drawn without a number while its row may still move the
-	 *  episode or position its answer turns on ($lib/history/card-gate). */
-	const rowsReading = new SvelteMap<string, number>();
+	// The rows being read again, and their cards asked again once a
+	// row's last read is in ($lib/history/row-reads).
+	const rowReads = createRowReads((id, again) => {
+		const m = historyMatches[id];
+		if (again && m) rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
+	});
 	/** Home holds no promise of the read: a step that throws is logged,
 	 *  and the card keeps what it has ($lib/settle-on-throw). */
 	function readRowAgain(id: string) {
-		rowsReading.set(id, (rowsReading.get(id) ?? 0) + 1);
-		return settleOnThrow('home: a row could not be read again', () => readRowOnce(id)).finally(
-			() => {
-				const left = (rowsReading.get(id) ?? 1) - 1;
-				if (left > 0) return void rowsReading.set(id, left);
-				rowsReading.delete(id);
-				// The card may ask now, its row read: where it goes, and its
-				// episode's details, are read for it ($lib/history/row-ready
-				// `retarget`).
-				const m = historyMatches[id];
-				if (m) rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
-			}
-		);
+		return rowReads.read(id, cardAsksNow(id), async () => {
+			let moved = false;
+			await settleOnThrow('home: a row could not be read again', async () => {
+				moved = await readRowOnce(id);
+			});
+			return moved;
+		});
 	}
-	async function readRowOnce(id: string) {
+	/** Whether the read moved the row: its number, or its position. */
+	async function readRowOnce(id: string): Promise<boolean> {
 		const kitsuId = historyMatches[id]?.id;
+		let positionMoved = false;
 		const next = await refreshedRows(
 			id,
 			() => history,
@@ -572,16 +571,18 @@
 				? (from, to) => {
 						const moved = movePosition(kitsuId, from, to);
 						if (moved) positionsMoved += 1;
+						positionMoved ||= moved;
 						return moved;
 					}
 				: undefined
 		);
-		if (!next) return;
+		if (!next) return positionMoved;
 		history = next;
 		for (const h of next) historyById.set(h.id, h);
 		// The card's episode metadata follows the number it offers now.
 		const m = historyMatches[id];
 		if (m) rowReady(id, m, historyPlayableCounts[id] ?? null);
+		return true;
 	}
 	/**
 	 * Publishes a cap the background side learned — the loader's first
@@ -1581,7 +1582,7 @@
 		landed: (id) => checkedRows.has(id),
 		givenUp: (id) => checkedRows.givenUp(id),
 		latched: (id) => siteWait.latched(id),
-		read: (id) => !rowsReading.has(id)
+		read: (id) => !rowReads.reading(id)
 	};
 	const cardGates: Record<string, CardGate> = $derived.by(() => {
 		void positionsMoved;
