@@ -421,3 +421,40 @@ async fn a_rows_ask_slower_than_the_budget_is_cut_at_it() {
         begun.elapsed()
     );
 }
+
+#[tokio::test]
+async fn rows_tried_while_the_show_left_the_history_are_not_kept_without_the_language() {
+    // The show's history row is removed while its rows are being
+    // tried: the removal takes what hianime remembers of the show, and
+    // the rows tried are not written back as holding no file with the
+    // language.
+    let stood = stood(Addresses::default().says(&english(), Says::PlaysIn(&["en"])));
+    listed_with(&stood.state, vec![server(&english())]).await;
+    crate::history::upsert_and_write(
+        &stood.state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: STANDARD.into(),
+            title: "A Show".into(),
+            watched_at: None,
+            kitsu_id: Some(KITSU.to_string()),
+            own_number: false,
+        },
+    )
+    .expect("a row from before");
+    *stood.sites.removing.lock().expect("hook") =
+        Some((Arc::downgrade(&stood.state), STANDARD.to_string()));
+    assert_eq!(
+        captioned(&stood, &OPEN, &|_| false).await,
+        Captioned::NoneHas
+    );
+    assert_eq!(stood.sites.asked(), [english()]);
+    let kept = format!(
+        "{}hianime:{KITSU}|{STANDARD}|1|sub||pt-BR",
+        crate::cache::families::SOURCE_CAPTIONS_NONE
+    );
+    assert_eq!(
+        crate::cache::meta_cache_get(&stood.state.cache_pool, &kept).expect("read"),
+        None
+    );
+}
