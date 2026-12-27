@@ -43,11 +43,25 @@ describe('cardGate, over its whole input space', () => {
 		expect(all).toHaveLength(256);
 	});
 
+	/** Whether a row asked without the count still is one the count
+	 *  cannot move. */
+	const stillUncounted = (f: GateFacts) => !f.sourcesOn && f.independent;
+
 	it('a card keeps the gate it was first drawn by, whatever lands after', () => {
-		// Named an episode, it never goes back to waiting or to "Next
-		// episode"; drawn without a number, it stays so.
-		for (const f of all.filter((f) => f.latched !== undefined))
+		// Named an episode, it never goes back to waiting; drawn without a
+		// number, it stays so.
+		for (const f of all.filter(
+			(f) => f.latched !== undefined && (f.latched !== 'asks-uncounted' || stillUncounted(f))
+		))
 			expect(cardGate(f), JSON.stringify(f)).toBe(f.latched);
+	});
+
+	it('a card asked without the count whose row the count can now move asks with the count once its check landed, else names no number', () => {
+		// Its row read again (renumbered, or its position moved), the
+		// answer turns on the count now: asked without it, the card would
+		// name an episode its click does not play.
+		for (const f of all.filter((f) => f.latched === 'asks-uncounted' && !stillUncounted(f)))
+			expect(cardGate(f), JSON.stringify(f)).toBe(f.landed ? 'asks' : 'unsure');
 	});
 
 	it('a show waiting for its first airing answer waits, never drawn without a number', () => {
@@ -99,8 +113,10 @@ describe('cardGate, over its whole input space', () => {
 
 	it('every combination falls under exactly one rule', () => {
 		const uncounted = (f: GateFacts) => !f.sourcesOn && f.independent && f.read;
+		const moved = (f: GateFacts) => f.latched === 'asks-uncounted' && !stillUncounted(f);
 		const rules: ((f: GateFacts) => boolean)[] = [
-			(f) => f.latched !== undefined,
+			(f) => f.latched !== undefined && !moved(f),
+			(f) => moved(f),
 			(f) => f.latched === undefined && f.held,
 			(f) => f.latched === undefined && !f.held && uncounted(f),
 			(f) => f.latched === undefined && !f.held && !uncounted(f) && f.landed,
@@ -247,6 +263,7 @@ describe('continueGates', () => {
 			rows,
 			{ a: match('A'), b: match('B'), c: match('C') },
 			read({
+				leftPartWay: (k) => k === 'A',
 				latched: (row) => (row === 'a' ? 'asks-uncounted' : undefined),
 				read: (row) => row !== 'b',
 				givenUp: () => true
