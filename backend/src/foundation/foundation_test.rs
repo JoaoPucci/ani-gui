@@ -1196,6 +1196,102 @@ async fn with_no_dated_episode_the_hint_is_anilists_kept_count_and_anilist_is_no
     assert_eq!(requests(&anilist).await, 0);
 }
 
+/// Kitsu's entry `id`, counting `count`, alone on MyAnimeList's entry
+/// `mal`, its kept page listing the season's episodes from `first` on:
+/// `rows`, each `(minutes, air date)`, numbered from `first`.
+async fn numbered_from(
+    kitsu: &MockServer,
+    s: &AppState,
+    (id, mal, count, status): (&str, u32, u32, &str),
+    first: u32,
+    rows: &[(Option<u32>, Option<&'static str>)],
+) {
+    kitsu_entry(
+        kitsu,
+        id,
+        anime(id, Some(count), "2026-10-05", Some(mal), status),
+    )
+    .await;
+    kitsu_mapped(kitsu, mal, mapped(&[(id, count, "2026-10-05")])).await;
+    anilist_records(s, mal, &[]);
+    let episodes: Vec<_> = (first..)
+        .zip(rows)
+        .map(|(number, (minutes, airdate))| (number, *minutes, *airdate))
+        .collect();
+    kept_page(s, id, 1, &episodes);
+}
+
+/// The weekly air dates of twelve episodes, the sixth of them aired
+/// today ([`TODAY`]).
+const SIX_OUT: [Option<&str>; 12] = [
+    Some("2026-11-02"),
+    Some("2026-11-09"),
+    Some("2026-11-16"),
+    Some("2026-11-23"),
+    Some("2026-11-30"),
+    Some("2026-12-07"),
+    Some("2026-12-14"),
+    Some("2026-12-21"),
+    Some("2026-12-28"),
+    Some("2027-01-04"),
+    Some("2027-01-11"),
+    Some("2027-01-18"),
+];
+
+#[tokio::test]
+async fn a_season_kitsu_numbers_on_is_not_hinted_by_the_numbers_of_its_dated_rows() {
+    // Twelve counted, six out, and Kitsu lists them 13 to 24: its 13
+    // to 18, aired, are the season's first six, not its thirteenth to
+    // eighteenth. The hint is AniList's six.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    let rows: Vec<_> = SIX_OUT.iter().map(|day| (Some(24), *day)).collect();
+    numbered_from(&kitsu, &s, ("78", 780, 12, "current"), 13, &rows).await;
+    airing_row(&s, "78", 6);
+    let show = read(&s, &ask("78"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(6));
+    assert!(show.query.episodes.is_empty(), "{:?}", show.query.episodes);
+    assert_eq!(requests(&anilist).await, 0);
+}
+
+#[tokio::test]
+async fn the_same_season_listed_from_one_is_hinted_by_its_dated_rows() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    let rows: Vec<_> = SIX_OUT.iter().map(|day| (Some(24), *day)).collect();
+    numbered_from(&kitsu, &s, ("78", 780, 12, "current"), 1, &rows).await;
+    airing_row(&s, "78", 4);
+    let show = read(&s, &ask("78"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(6));
+}
+
+#[tokio::test]
+async fn a_season_kitsu_numbers_on_gives_no_length_by_the_numbers_of_its_rows() {
+    // Thirteen counted, listed 13 to 25. Kitsu's 13 is the season's
+    // first episode, 24 minutes; the season's thirteenth, a double, is
+    // its 25. Neither the play nor the steps take 13's length for the
+    // thirteenth.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let s = state_switched(&kitsu.uri(), true);
+    let mut rows = vec![(Some(24), None); 12];
+    rows.push((Some(48), None));
+    numbered_from(&kitsu, &s, ("79", 790, 13, "finished"), 13, &rows).await;
+    let show = read(&s, &ask("79"), &[], &anilist).await;
+    assert_eq!(show.query.length_minutes(13), None);
+    assert!(show.query.episodes.is_empty(), "{:?}", show.query.episodes);
+    // The steps read the same pages against the count the page draws.
+    let reading = crate::cache::as_of::Reading::now(&s.cache_pool);
+    let steps =
+        |episode, count| crate::foundation::kept_length_minutes_in(&reading, "79", episode, count);
+    assert_eq!(steps(13, Some(13)), None);
+    // A count well past the list's start: a list numbered from 1 that
+    // lacks its first twelve, read by number.
+    assert_eq!(steps(13, Some(26)), Some(24));
+}
+
 #[tokio::test]
 async fn with_no_kept_count_there_is_no_hint_and_anilist_is_still_not_asked() {
     // AniList would refuse: nothing asks it, so nothing fails.

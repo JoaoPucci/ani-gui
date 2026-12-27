@@ -403,3 +403,77 @@ proptest! {
         }
     }
 }
+
+/// Kitsu's pages of a list numbered `first` on, `length` rows long,
+/// `PAGE` to a page: the rows `bare` says (by place, from 0) have
+/// neither a title nor a date, and only the pages `read` are at hand,
+/// each as `held` says.
+fn numbered_from(
+    first: u32,
+    length: u32,
+    bare: &[bool],
+    read: &BTreeMap<u32, bool>,
+) -> BTreeMap<u32, Page> {
+    let rows: Vec<Row> = (first..first + length)
+        .zip(bare.iter().chain(std::iter::repeat(&false)))
+        .map(|(number, bare)| Row {
+            title: !bare,
+            ..Row::titled(number)
+        })
+        .collect();
+    read.iter()
+        .filter_map(|(&place, &counted)| {
+            let from = (at(place) - 1) * PAGE;
+            let page: Vec<Row> = rows.iter().skip(from).take(PAGE).copied().collect();
+            (!page.is_empty()).then(|| (place, if counted { fetched(&page) } else { kept(&page) }))
+        })
+        .collect()
+}
+
+/// A list's length, which of its rows are bare, and which of its first
+/// six pages are at hand, each fetched or kept.
+fn numbered_shape() -> impl Strategy<Value = (u32, Vec<bool>, BTreeMap<u32, bool>)> {
+    (
+        1u32..30,
+        proptest::collection::vec(prop_oneof![4 => Just(false), 1 => Just(true)], 30),
+        proptest::collection::btree_map(1u32..7, any::<bool>(), 1..5),
+    )
+}
+
+proptest! {
+    /// A list from 1 whose count runs past its numbers is read by
+    /// number, whichever of its pages are at hand.
+    #[test]
+    fn a_list_from_one_is_read_by_number(
+        (length, bare, read) in numbered_shape(),
+        more in 1u32..20,
+    ) {
+        let pages = numbered_from(1, length, &bare, &read);
+        let count = Some(length + more);
+        prop_assert!(!numbered_on(&pages, PAGE, count));
+        prop_assert_eq!(listed_by_number(&pages, PAGE, count), listed(&pages, PAGE));
+    }
+
+    /// A list numbered on from an earlier season, starting on its count
+    /// or past it, has no episode read by number, whichever of its
+    /// pages are at hand, and no end said.
+    #[test]
+    fn a_list_numbered_on_has_no_episode_read_by_number(
+        (length, bare, read) in numbered_shape(),
+        past in 0u32..20,
+    ) {
+        let first = (length + past).max(2);
+        let pages = numbered_from(first, length, &bare, &read);
+        let by_number = listed_by_number(&pages, PAGE, Some(length));
+        prop_assert!(by_number.episodes.is_empty(), "{:?}", by_number.episodes);
+        prop_assert_eq!(by_number.end, None);
+    }
+
+    /// With no count there is no list numbered on: the pages are read
+    /// as they are.
+    #[test]
+    fn with_no_count_every_list_is_read_by_number(pages in any_pages()) {
+        prop_assert!(!numbered_on(&pages, PAGE, None));
+        prop_assert_eq!(listed_by_number(&pages, PAGE, None), listed(&pages, PAGE));
+    }
+}

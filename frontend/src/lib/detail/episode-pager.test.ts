@@ -38,6 +38,7 @@ describe('episodePages', () => {
 		['the count, where the list ends before it', seq(1, 12), 24, 2],
 		['the count, for a list numbered on from an earlier season', seq(13, 24), 12, 1],
 		['the count, for one numbered on whose source is behind', seq(13, 24), 10, 1],
+		['the count, for one numbered on from a season one shorter', seq(13, 25), 13, 2],
 		['the list, for one with a gap on its first page', [1, ...seq(3, 20)], null, 2],
 		['one page, for a short list', seq(1, 8), null, 1],
 		['one page, for a list that holds nothing', [], null, 1]
@@ -71,6 +72,24 @@ describe('episodePages', () => {
 });
 
 describe('lastListedOut', () => {
+	it('adds nothing for a list whose first episode is the last one counted, or after it (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 2, max: 120 }),
+				fc.integer({ min: 0, max: 60 }),
+				fc.integer({ min: 1, max: 60 }),
+				fc.option(fc.integer({ min: 1, max: 200 }), { nil: null }),
+				(cap, past, length, out) => {
+					const listed = seq(cap + past, cap + past + length - 1);
+					const pages = seq(1, Math.ceil(length / KITSU));
+					const show = list(listed, pages, { cap, out });
+					expect(lastListedOut(show)).toBe(0);
+					expect(episodePages(show)).toBe(Math.ceil(cap / GRID));
+				}
+			)
+		);
+	});
+
 	it('stops past a count at the last episode that is out', () => {
 		const listed = seq(1, 40);
 		const last = (cap: number | null, out: number | null) =>

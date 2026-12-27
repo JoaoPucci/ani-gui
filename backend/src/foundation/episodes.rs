@@ -146,6 +146,13 @@ pub fn listed(pages: &BTreeMap<u32, Page>, page_size: usize) -> Listed {
     }
 }
 
+// The rule for a list Kitsu numbers on from an earlier season, split
+// from this file so each stays inside the complexity ratchet's per-file
+// bar.
+#[path = "episodes_numbered.rs"]
+mod numbered;
+pub use numbered::{listed_by_number, numbered_on, page_numbered_on};
+
 /// The page that holds the show's episode `episode` when Kitsu lists
 /// its episodes from 1 with none missing, `page_size` to a page.
 /// `None` for episode zero, which is no episode, and for a page size
