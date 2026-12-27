@@ -8,7 +8,7 @@
 	import { beginVisit } from '$lib/navigation/visit';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { Snapshot } from '@sveltejs/kit';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
@@ -17,8 +17,6 @@
 		kitsuSearchPage,
 		kitsuTopRated,
 		kitsuTrendingAnilist,
-		settingsGet,
-		type Config,
 		type KitsuAnimeRef,
 		type SearchOrder
 	} from '$lib/api';
@@ -32,7 +30,6 @@
 	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
 	import { cardLine, noVideo } from '$lib/search/no-video';
 	import { flagOn } from '$lib/flags';
-	import { pickAvailabilityMode } from '$lib/availability/mode';
 	import { createSearchRunner } from '$lib/search/run-search';
 	import {
 		measured,
@@ -94,13 +91,6 @@
 	const topRatedSlot = $derived(discovery.slots[1]);
 	// Both rows loading or shown: what the page caption names is there.
 	const bothRowsThere = $derived(discovery.slots.every((slot) => slot.kind !== 'absent'));
-
-	// User settings — only `mode` matters here, used to scope the
-	// availability filter to the user's sub/dub preference. Settings
-	// are loaded once on mount; navigating back to /search re-mounts
-	// the page so any changes the user made on settings or detail
-	// pages get picked up.
-	let config = $state<Config | null>(null);
 
 	// The order comes from Kitsu: choosing one starts the search over
 	// in it, and each page that loads continues it below what is shown.
@@ -187,7 +177,7 @@
 		};
 	}
 
-	// The page's own reads (the settings and the two discovery rows),
+	// The page's own reads (the two discovery rows),
 	// cancelled when it goes, with the search the runner has out; what
 	// they answer after reaches nothing ($lib/navigation/visit).
 	const pageReads = beginVisit();
@@ -205,20 +195,13 @@
 	function loadDiscovery() {
 		rowLoads = [LOADING, LOADING];
 		const signal = pageReads.signal;
-		return loadDiscoveryRows<KitsuAnimeRef, Config>({
-			config: () => config,
-			readConfig: () => pageReads.keep(settingsGet({ signal })),
-			keepConfig: (read) => (config = read),
-			pickMode: pickAvailabilityMode,
+		return loadDiscoveryRows<KitsuAnimeRef>({
 			rows: [
-				(mode) =>
+				() =>
 					pageReads.keep(
-						kitsuTrendingAnilist({ signal }).then((t) => filterAvailable(t, mode, { signal }))
+						kitsuTrendingAnilist({ signal }).then((t) => filterAvailable(t, { signal }))
 					),
-				(mode) =>
-					pageReads.keep(
-						kitsuTopRated({ signal }).then((t) => filterAvailable(t, mode, { signal }))
-					)
+				() => pageReads.keep(kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal })))
 			],
 			onRow: (index, row) => (rowLoads[index] = row)
 		});
@@ -230,13 +213,16 @@
 	// links work for free. A back or forward press is the exception:
 	// the entry it lands on may have a snapshot to restore, which
 	// SvelteKit hands over only after the page has updated, so the
-	// address is followed from `afterNavigate` instead (below).
+	// address is followed from `afterNavigate` instead (below). That
+	// holds for a page the press opens as well, which saw no
+	// `beforeNavigate` of its own: SvelteKit reports the press as under
+	// way until its `afterNavigate` callbacks have run.
 	const urlQuery = () => page.url.searchParams.get('q')?.trim() ?? '';
 	$effect(() => {
 		const q = urlQuery();
 		const href = page.url.href;
 		untrack(() => {
-			if (href !== arriving) follow(q);
+			if (href !== arriving && navigating.type !== 'popstate') follow(q);
 		});
 	});
 
@@ -329,15 +315,6 @@
 	const cardVerdicts = createCardVerdicts();
 	const searchRunner = createSearchRunner({
 		searchPage: (q, offset, order, signal) => kitsuSearchPage(q, offset, order, { signal }),
-		getConfig: async () => {
-			// Same race as loadDiscoveryRows: a fast ?q= deeplink can fire before
-			// settingsGet has resolved on first load. The runner caches
-			// the result so DUB users never search under the 'sub'
-			// fallback twice.
-			if (!config) config = await settingsGet({ signal: pageReads.signal });
-			return config;
-		},
-		pickMode: pickAvailabilityMode,
 		filter: searchPageFilter(flagOn('video_sources'), cardVerdicts),
 		onRestored: restoredVerdicts(flagOn('video_sources'), cardVerdicts),
 		onResults: (visible) => {
@@ -619,7 +596,7 @@
 				{@const artHover = posterHoverFor(hit)}
 				{@const posterHover = imageProxyUrl(artHover)}
 				{@const accent = accentFor(hit.id)}
-				{@const marked = noVideo($cardVerdicts, hit.id)}
+				{@const marked = noVideo($cardVerdicts, hit)}
 				{@const line = cardLine(marked, {
 					type: subtypeLabel(hit.subtype),
 					year: yearOf(hit),

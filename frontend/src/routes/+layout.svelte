@@ -341,12 +341,12 @@
 		// streaming source. Cache-only variant — no warm, no upstream
 		// probes — since this path fires per settled keystroke and the
 		// warm should originate from lower-frequency surfaces (home rows,
-		// detail page). Match the home filter's mode source: per-user
-		// config with 'sub' fallback. The dropdown can briefly show fewer
+		// detail page). A hit is dropped as the home filter drops one:
+		// only when no audio has it. The dropdown can briefly show fewer
 		// than LIVE_MAX_HITS rows when filtering trims hits; over-fetching
 		// to backfill is deliberately not done — the dropdown is a
 		// quick-jump, not a complete listing.
-		filter: (hits, signal) => liveFilter(hits, config?.mode === 'dub' ? 'dub' : 'sub', signal),
+		filter: liveFilter,
 		currentQuery: () => topbarQuery.trim(),
 		changed: (view) => {
 			liveResults = view.results;
@@ -696,7 +696,7 @@
 								<a
 									class="topbar-hit"
 									class:selected={i === selectedIdx}
-									class:topbar-hit-no-video={noVideo($liveVerdicts, hit.id)}
+									class:topbar-hit-no-video={noVideo($liveVerdicts, hit)}
 									data-verdict={verdictAttr($liveVerdicts, hit.id)}
 									href={resolve('/anime/[id]', { id: hit.id })}
 									role="option"
@@ -715,9 +715,7 @@
 									</span>
 									<span class="topbar-hit-text">
 										<span class="topbar-hit-title">{hit.canonical_title}</span>
-										<span class="topbar-hit-meta"
-											>{hitMeta(hit, noVideo($liveVerdicts, hit.id))}</span
-										>
+										<span class="topbar-hit-meta">{hitMeta(hit, noVideo($liveVerdicts, hit))}</span>
 									</span>
 								</a>
 							{/each}

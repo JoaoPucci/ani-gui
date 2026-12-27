@@ -21,7 +21,6 @@ describe('checkpointAt', () => {
 		fc.assert(
 			fc.property(phaseArb, fc.nat(3), (kind, streak) => {
 				const search = {
-					mode: 'dub' as const,
 					fetchedAt: 7,
 					seen: new Set(['1']),
 					next: 20,
@@ -33,7 +32,7 @@ describe('checkpointAt', () => {
 					advance: false
 				});
 				expect(cp.phase).toBe(kind === 'end' || kind === 'held' ? kind : 'idle');
-				expect(cp).toMatchObject({ mode: 'dub', fetchedAt: 7, seen: ['1'], next: 20, pages: 2 });
+				expect(cp).toMatchObject({ fetchedAt: 7, seen: ['1'], next: 20, pages: 2 });
 				expect(cp.emptyStreak).toBe(streak);
 			})
 		);
@@ -48,7 +47,6 @@ describe('checkpointOf', () => {
 
 	it('carries the results every page shows, in order', () => {
 		const settled = {
-			mode: 'sub' as const,
 			seen: [],
 			next: null,
 			emptyStreak: 0,
@@ -63,7 +61,6 @@ describe('checkpointOf', () => {
 describe('restoredState', () => {
 	it('brings back a checkpoint as the search it was', () => {
 		const kept = {
-			mode: 'sub' as const,
 			hits: [ref('1')],
 			seen: ['1', '2'],
 			next: 40,
@@ -106,7 +103,6 @@ describe('resumePlan', () => {
 		order: 'year',
 		subtypes: [],
 		checkpoint: {
-			mode: 'sub',
 			fetchedAt: 0,
 			hits: [ref('1')],
 			seen: ['1'],
@@ -120,14 +116,14 @@ describe('resumePlan', () => {
 	});
 
 	it('keeps the results when they may be reused, and aims for the card otherwise', () => {
-		expect(resumePlan(saved, { now: 1, reload: false, mode: 'sub' })).toEqual({
+		expect(resumePlan(saved, { now: 1, reload: false })).toEqual({
 			kept: saved.results
 		});
-		expect(resumePlan(saved, { now: FRESH_FOR_MS, reload: false, mode: 'sub' })).toEqual({
+		expect(resumePlan(saved, { now: FRESH_FOR_MS, reload: false })).toEqual({
 			target: { id: '1', pages: 1 }
 		});
-		expect(resumePlan({ ...saved, results: null }, { now: 1, reload: false, mode: 'sub' })).toEqual(
-			{ target: { id: '1', pages: 1 } }
-		);
+		expect(resumePlan({ ...saved, results: null }, { now: 1, reload: false })).toEqual({
+			target: { id: '1', pages: 1 }
+		});
 	});
 });

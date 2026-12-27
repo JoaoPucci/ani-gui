@@ -51,7 +51,6 @@ function ref(id: string, overrides: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef 
 
 function checkpoint(hits: KitsuAnimeRef[], overrides: Partial<SearchCheckpoint> = {}) {
 	return {
-		mode: 'sub' as const,
 		fetchedAt: 1_000_000,
 		hits,
 		seen: hits.map((h) => h.id),
@@ -99,7 +98,6 @@ describe('captureSearch', () => {
 			pages: 1
 		});
 		expect(snap.results).toMatchObject({
-			mode: 'sub',
 			seen: ['1', '2'],
 			next: 20,
 			emptyStreak: 0,
@@ -240,7 +238,6 @@ const inputArb = fc.record({
 	subtypes: fc.uniqueArray(fc.constantFrom('TV', 'movie', 'special', 'OVA', 'ONA', 'music')),
 	checkpoint: fc.option(
 		fc.record({
-			mode: fc.constantFrom<'sub' | 'dub'>('sub', 'dub'),
 			hits: fc.array(hitArb, { maxLength: 8 }),
 			seen: fc.array(fc.string({ maxLength: 6 }), { maxLength: 10 }),
 			next: fc.option(fc.nat(10_000), { nil: null }),
@@ -298,7 +295,6 @@ describe('readSnapshot', () => {
 		const raw = JSON.parse(JSON.stringify(snap));
 		for (const results of [
 			'x',
-			{ ...raw.results, mode: 'raw' },
 			{ ...raw.results, hits: [{ id: 3 }] },
 			{ ...raw.results, seen: [1] },
 			{ ...raw.results, next: 'x' },
@@ -312,6 +308,13 @@ describe('readSnapshot', () => {
 		}
 		expect(readSnapshot({ ...raw, anchor: { id: 1, top: 0 } })?.anchor).toBeNull();
 		expect(readSnapshot({ ...raw, anchor: { id: '1' } })?.anchor).toBeNull();
+	});
+
+	it('leaves out the audio an earlier version saved the results for', () => {
+		const raw = JSON.parse(JSON.stringify(captureSearch(input())));
+		const out = readSnapshot({ ...raw, results: { ...raw.results, mode: 'dub' } });
+		expect(out?.results).not.toBeNull();
+		expect(out?.results).not.toHaveProperty('mode');
 	});
 
 	it('takes only the filters it knows the shape of', () => {
@@ -341,9 +344,9 @@ describe('canReuse', () => {
 		...captureSearch(input({ now: 1_000_000 })),
 		...over
 	});
-	const at = { now: 1_000_000 + 60_000, mode: 'sub' as const, reload: false };
+	const at = { now: 1_000_000 + 60_000, reload: false };
 
-	it('reuses results saved a moment ago, for the same audio, on a back press', () => {
+	it('reuses results saved a moment ago on a back press', () => {
 		expect(canReuse(saved(), at)).toBe(true);
 	});
 
@@ -384,8 +387,14 @@ describe('canReuse', () => {
 		expect(canReuse(saved(), { ...at, now: 999_999 })).toBe(false);
 	});
 
-	it('asks again when the audio setting changed since', () => {
-		expect(canReuse(saved(), { ...at, mode: 'dub' })).toBe(false);
+	it('reuses results whatever audio an earlier version saved them for', () => {
+		// No search result depends on the audio setting, the audio a
+		// play starts in.
+		const raw = JSON.parse(JSON.stringify(saved()));
+		for (const mode of ['sub', 'dub']) {
+			const back = readSnapshot({ ...raw, results: { ...raw.results, mode } })!;
+			expect(canReuse(back, at)).toBe(true);
+		}
 	});
 
 	it('asks again on a reload', () => {
