@@ -40,7 +40,7 @@
  * prove. A later visit starts from what the pages prove against the
  * last count, raised as far as a card remembered from the visit before
  * offers — drawn on it at once, it keeps offering it — never past the
- * floor that visit stood on ($lib/history/floor-notes `visitStart`). The floor is not waited for — only
+ * floor that visit stood on ($lib/history/visit-start). The floor is not waited for — only
  * the pages prove it — so on a first visit such a card can stop where
  * the schedule leaves it (Replay of its last episode, at the schedule's
  * count or past it) and move on when its page lands. A later visit
@@ -59,10 +59,10 @@ import {
 	sessionAnswers,
 	sessionFloors,
 	sessionPages,
-	sessionVisitFloors,
 	type FloorPages
 } from './airing-answers';
-import { createFloorNotes, visitStart } from './floor-notes';
+import { createFloorNotes } from './floor-notes';
+import { createVisitStarts } from './visit-start';
 import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueAiringDeps {
@@ -131,8 +131,6 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	const floorMemory = deps.floorMemory ?? sessionFloors;
 	const pageMemory = deps.pageMemory ?? sessionPages;
 	const drawn = deps.drawn ?? (() => false);
-	const visitMemory = deps.visitMemory ?? sessionVisitFloors;
-	const rememberedEpisode = deps.rememberedEpisode ?? (() => null);
 	const schedule = deps.schedule ?? ((fn: () => void, ms: number) => void setTimeout(fn, ms));
 	/** Shows whose cards wait for a first answer. */
 	const holding = new SvelteSet<string>();
@@ -150,30 +148,14 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	/** The highest episode each show's pages date as out. */
 	const floors = new SvelteMap<string, number>();
 
-	/** Where each show's floor started this visit, once first read: kept
-	 *  for the visit, as the cards drawn on it are. Plumbing, read
-	 *  through the floor. */
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	const starts = new Map<string, number>();
-	/** What the pages prove, raised as far as a card remembered from an
-	 *  earlier visit offers — it is drawn on it at once — and no further
-	 *  than the floor that visit stood on ($lib/history/floor-notes
-	 *  `visitStart`). */
-	function startOf(kitsuId: string): number {
-		let start = starts.get(kitsuId);
-		if (start === undefined) {
-			start = visitStart(
-				floorMemory.get(kitsuId) ?? 0,
-				visitMemory.get(kitsuId),
-				rememberedEpisode(kitsuId)
-			);
-			starts.set(kitsuId, start);
-			visitMemory.set(kitsuId, start);
-		}
-		return start;
-	}
+	/** Where each show's floor started this visit ($lib/history/visit-start). */
+	const visits = createVisitStarts({
+		floorMemory,
+		visitMemory: deps.visitMemory,
+		rememberedEpisode: deps.rememberedEpisode
+	});
 	/** The show's floor: this visit's pages, else where it started. */
-	const floorOf = (kitsuId: string) => floors.get(kitsuId) ?? startOf(kitsuId);
+	const floorOf = (kitsuId: string) => floors.get(kitsuId) ?? visits.startOf(kitsuId);
 	const airing = (kitsuId: string): AiringStatus | null =>
 		withAiredFloor(schedules.get(kitsuId) ?? null, floorOf(kitsuId));
 	/** The visit's floor for the show is `floor` now; the cards hear of
@@ -181,7 +163,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	function settle(kitsuId: string, floor: number) {
 		const before = airing(kitsuId)?.aired ?? null;
 		floors.set(kitsuId, floor);
-		visitMemory.set(kitsuId, floor);
+		visits.record(kitsuId, floor);
 		if ((airing(kitsuId)?.aired ?? null) !== before) changed(kitsuId);
 	}
 	const notes = createFloorNotes({
@@ -194,7 +176,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		hold: (kitsuId) => {
 			const floor = floorOf(kitsuId);
 			floors.set(kitsuId, floor);
-			visitMemory.set(kitsuId, floor);
+			visits.record(kitsuId, floor);
 		}
 	});
 
@@ -267,10 +249,6 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 		// ($lib/history/floor-notes `createFloorNotes`).
 		notePage: notes.notePage,
 		noteCount: notes.noteCount,
-		// With no card of the show drawn, its floor stands where its pages
-		// prove.
-		released: (kitsuId) => {
-			if (!drawn(kitsuId)) settle(kitsuId, notes.proved(kitsuId));
-		}
+		released: notes.released
 	};
 }

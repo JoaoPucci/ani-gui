@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 
 import type { FloorPages, NotedPage } from './airing-answers';
-import { addNote, notedFloor, pageFloor, visitStart } from './floor-notes';
+import { addNote, notedFloor, pageFloor } from './floor-notes';
+import { visitStart } from './visit-start';
 
 // The floor Home's Continue cards' pages prove, read against the count
 // the show page draws its list with ($lib/history/continue-airing.svelte).
