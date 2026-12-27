@@ -427,8 +427,8 @@ Once the finale of an entry that has finished airing has been played through, it
 | What a video source was seen doing with one episode: that it has nothing there, the length of the file it served, that the file is the wrong one, the subtitle languages it was served with ([`sources.md`](./sources.md#the-sources-asked-by-number); per source + Kitsu id + audio + episode, and for a source asked by number the MyAnimeList number and the show's place on it; `source-note:v1:`). Written only with the `video_sources` flag on | SQLite `meta_cache` | 30 days; "nothing there" answers for 1 hour, the wrong file for 30 days, the subtitle languages for 7 days |
 | A video source's health: up with its misses in a row, or down with its strikes and its next trial ([`sources.md`](./sources.md#a-sources-health); per source; `source-health:v1:`). Written only with the `video_sources` flag on: for the sources asked by number, and for hianime from the plays and the checks it is asked in | SQLite `meta_cache` | 30 days |
 | That a video source's file holds two of Kitsu's episodes: the file's first and last episode, its length, and where the last begins ([`sources.md`](./sources.md#a-file-that-holds-two-episodes); per source + Kitsu id + audio; `source-joined:v1:`). Beside it, per source + Kitsu id + audio, the files found holding their own episode alone, so a play does not ask about them again (`source-joined:v1:<source>:<audio>:alone:<kitsu id>`). Written only with the `video_sources` flag on, by a play that finds such a file; a join is forgotten by a play that finds the file near Kitsu's length or the wrong one | SQLite `meta_cache` | 30 days |
-| What hianime's list taught the app of a show: each copy's key, label, title, listed episodes with hianime's id for each, extras and numbering shift, and the count past which its listing was left unread, if it was; the number an earlier version gave a recap; and how the numbered copy's numbered address counts past an extra listed mid-season, on each host and in each audio a row showed it for; and when the listing was heard ([`sources.md`](./sources.md#what-hianime-remembers); per Kitsu id; `source-memory:v1:`). Written only with the `video_sources` flag on, from reads hianime already makes | SQLite `meta_cache` | No time limit: replaced on each read of hianime's listing of the show but one heard wholly before it; removed with the show's history, or for a show never played when the history is cleared |
-| The server rows hianime listed for one episode of one copy of a show ([`sources.md`](./sources.md#what-hianime-remembers); per Kitsu id + copy + episode; `source-memory-rows:v1:`). Written only with the `video_sources` flag on, from reads hianime already makes, and from a check's one ask of a first episode's rows when the listing is kept without them | SQLite `meta_cache` | No time limit: replaced when the episode's rows are read again, by a read whose listing is kept, or by an older one only where the kept listing still gives them their row; an address dropped when its own page answers that it is gone; removed with the show's history, or for a show never played when the history is cleared |
+| What hianime's list taught the app of a show: each copy's key, label, title, listed episodes with hianime's id for each, extras and numbering shift, and the count past which its listing was left unread, if it was; the number an earlier version gave a recap; and how the numbered copy's numbered address counts past an extra listed mid-season, on each host and in each audio a row showed it for; and when the listing was heard ([`sources.md`](./sources.md#what-hianime-remembers); per Kitsu id; `source-memory:v2:`). Written only with the `video_sources` flag on, from reads hianime already makes | SQLite `meta_cache` | No time limit: replaced on each read of hianime's listing of the show but one heard wholly before it; re-keyed with the picker, so a change to which listing the picker matches a title to drops it; removed with the show's history, or for a show never played when the history is cleared |
+| The server rows hianime listed for one episode of one copy of a show ([`sources.md`](./sources.md#what-hianime-remembers); per Kitsu id + copy + episode; `source-memory-rows:v2:`). Written only with the `video_sources` flag on, from reads hianime already makes, and from a check's one ask of a first episode's rows when the listing is kept without them | SQLite `meta_cache` | No time limit: re-keyed with the listing above; replaced when the episode's rows are read again, by a read whose listing is kept, or by an older one only where the kept listing still gives them their row; an address dropped when its own page answers that it is gone; removed with the show's history, or for a show never played when the history is cleared |
 | That a check asked hianime for the server rows of a show's first episode, in one audio, and the site answered with none ([`sources.md`](./sources.md#a-yes-that-stands-on-another-sources-no); per Kitsu id + copy + episode + audio; `source-embeds-asked:v1:`). Written only with the `video_sources` flag on | SQLite `meta_cache` | An hour, so the next check within it does not ask again |
 | What the length check found of a video source's files, counted: near Kitsu's length, far and confirmed by another source, far and replaced, far with nobody to compare, no length from Kitsu ([`sources.md`](./sources.md#a-play); per source; `source-count:v1:`). Beside it, what the dub check found of the source's dubs, counted per check (`source-count:v1:dub:`) and what card checks heard from it (`source-count:v1:card:`), for Diagnostics ([`sources.md`](./sources.md#settings-and-diagnostics)). Written only with the `video_sources` flag on | SQLite `meta_cache` | 1 year from the last count |
 | A show a play could not ask the sources asked by number about, and why: the show's Kitsu id and title, the reason, the episode when that is the reason, and when ([`sources.md`](./sources.md#settings-and-diagnostics); per show; `source-unasked:v1:`). Dropped when a later play finds a MyAnimeList number for the episode it plays, whether or not a source asked by number is on to ask. Written only with the `video_sources` flag on | SQLite `meta_cache` | 30 days |
@@ -446,7 +446,7 @@ Once the finale of an entry that has finished airing has been played through, it
 
 Only the probe passes the show's status when it writes an availability row, so a negative row's lifetime, like a positive one's, depends on what wrote it last. A play, a download, a hand-off or a page's warm whose walk ended in a clean miss stamps that miss through the resolve path, which writes without a status, so the negative row it writes — over a probe's row, or where none stood — gets the window of an ongoing show whatever the show's status: 24 hours at most, dated from that operation, a finished show's seven days and an unreleased show's premiere-sized window included. The row is served as any negative row is, under the read rule above, for as long as it lasts, and the status-sized window comes back only when a probe runs and writes the row again.
 
-Image bytes never live in SQLite; they're filesystem-keyed by `sha256(url)[..16]`, sharded two-deep to avoid huge flat directories. The play-resolution cache lives in `meta_cache` as its own `play:` rows — it stores fully-resolved stream URLs keyed by the request tuple `(title, mode, episode, year, episode count, subtype)` so a repeat visit to an episode skips the whole provider walk. Four things retire a row. A cached URL that fails on use is dropped there and then — upstream URLs rotate, so the layer self-heals through a HEAD check before every hit and through the player's own error feedback. A seven-day absolute bound sits on top, which reads do not renew. And the key carries a schema version: when what a row holds changes meaning — a new field its readers depend on, or an existing one that no longer says what it used to — the version moves, no request builds the old keys any more, and those shows resolve afresh. A change to which listing the picker matches a title to is such a change: a row holds the stream of the listing an earlier picker chose, and nothing in it says which picker that was. So every such change moves this version together with the availability verdicts' and the reverse mappings' (below), and `tests/arch/picker_cache_stamp.sh` holds the three to the picker's recorded answers. No row is carried across a version: v29 once took the quality out of the key and opening the cache copied each v28 row asked at `best` to its v29 key, but v30 re-keyed for the picker, and carried forward those rows would serve an older picker's choice, so the carry retired with it. Removing a show from the history deletes its rows too, as [Watch history and removing it](#watch-history-and-removing-it) describes.
+Image bytes never live in SQLite; they're filesystem-keyed by `sha256(url)[..16]`, sharded two-deep to avoid huge flat directories. The play-resolution cache lives in `meta_cache` as its own `play:` rows — it stores fully-resolved stream URLs keyed by the request tuple `(title, mode, episode, year, episode count, subtype)` so a repeat visit to an episode skips the whole provider walk. Four things retire a row. A cached URL that fails on use is dropped there and then — upstream URLs rotate, so the layer self-heals through a HEAD check before every hit and through the player's own error feedback. A seven-day absolute bound sits on top, which reads do not renew. And the key carries a schema version: when what a row holds changes meaning — a new field its readers depend on, or an existing one that no longer says what it used to — the version moves, no request builds the old keys any more, and those shows resolve afresh. A change to which listing the picker matches a title to is such a change: a row holds the stream of the listing an earlier picker chose, and nothing in it says which picker that was. So every such change moves this version together with the availability verdicts', the reverse mappings' (below) and the hianime memory's ([`sources.md`](./sources.md#what-hianime-remembers)), and `tests/arch/picker_cache_stamp.sh` holds them to the picker's recorded answers. No row is carried across a version: v29 once took the quality out of the key and opening the cache copied each v28 row asked at `best` to its v29 key, but v30 re-keyed for the picker, and carried forward those rows would serve an older picker's choice, so the carry retired with it. Removing a show from the history deletes its rows too, as [Watch history and removing it](#watch-history-and-removing-it) describes.
 
 Every key family the cache keeps is declared once, in `backend/src/cache/families.rs`, with the version this build reads, and every key builder takes its prefix from there. Opening the cache at launch deletes, under the migration lock and in one transaction, every row whose key no declared family holds — a family re-keyed or retired, whose old rows no reader of this build asks for — and every row past its lifetime, except in the families a reader takes past it: the availability verdicts (whose window a reschedule rewrites in place), AniList's trending list (served stale while AniList is down), and the current versions of the reverse mappings and title matches (which a history removal and the detail page's lookup for a deleted Kitsu entry read whatever their age; the removal also reads the versions before by prefix, and finds them only until the first launch after each version bump reclaims them, while the lookup reads the current version alone. A removal then finds fewer Kitsu ids for a show known only by an old mapping or match: skip times and stream addresses under those ids wait out their own lifetimes, a note that Kitsu answered such an id gone stays for its year, and the numbering of a key a page of the show resolved under another key stays until the history is cleared, as a rowless key's does. A row whose recorded entry Kitsu answered gone, matched only under an old version, is matched again only if the home page's next load matches it under the current rules; one it cannot match stays unmatched, and the detail page no longer resumes it under the old match). Before, nothing deleted a row once it expired and a re-key only moved the readers to new keys, so both stayed in the file for good. The reclaim keeps no marker — it finds its work in the rows — so a launch with nothing to reclaim reads the keys and deletes nothing, and the diagnostics page counts what a launch deleted. A version bump needs no step of its own: the old version stops being declared when the bump lands, and its rows go at the next launch. Going back to an earlier version after that finds its own families' rows gone; it rebuilds them by use, except the mappings and title matches of history rows from a provider no longer walked, which nothing plays again. In test builds every read and write the app's own code makes of a cache row by its exact key is checked against the registry, so a family that is kept without being declared fails the suite rather than losing its rows at launch. The check covers what the suite exercises; reads by prefix and deletes are not checked, and the registry's own cases cover a builder no case reaches.
 
@@ -524,9 +524,11 @@ build also declares the probe the end-to-end suite drives.
 flag through its declaration (`Resolved::enabled`), never through a name
 typed out again, so a misspelt or undeclared flag reads off. The
 renderer reads one through `flagOn(name)` (`frontend/src/lib/flags.ts`),
-which is on only when the window was opened with exactly `true` for it:
-a window opened without flags, a backend that never answered and a flag
-the set does not hold all read off. Whether a feature is safe to turn
+which is on only when the window was opened with exactly `true` for it,
+so a flag the set does not hold reads off. The app's window is opened
+only with the backend's answer (step 3 below), so the renderer reads
+each flag as the backend decided it; a window with no flags at all, as
+in a browser-only dev run, reads every flag off. Whether a feature is safe to turn
 on from a signed file is not something a type can see, so each
 declaration states its case in `safe_because`, and a test refuses a
 declaration that leaves it empty.
@@ -592,18 +594,27 @@ three-second limit below.
 3. Once the backend has announced itself, the main process asks
    `GET /api/flags`, which answers when the flags are decided. It opens
    the app's window with them, so the preload puts them on
-   `window.aniGui.flags` before the first page renders. The main process
-   waits at most four seconds for that answer, and opens the window
-   without flags if none comes. Whichever way it comes to open the
-   window without flags (no answer within the four seconds, an error
+   `window.aniGui.flags` before the first page renders. The window
+   opens only with that answer: the backend's decision cannot be taken
+   back, and a window opened on the defaults while the backend decided a
+   flag on would run the whole session the other way from it (with the
+   video sources on, the show page selecting Uncensored while Standard
+   played). Each ask waits at most four seconds, and an ask that comes
+   back without flags (no answer within the four seconds, an error
    status, an answer that is not a flags answer, a request that fails or
-   an answer it cannot read, the last two with their error), it logs
-   why, once, before the window opens; a log that cannot be written
-   loses that line and nothing else. The renderer then runs on every
-   flag's default while the backend may have decided otherwise, for the
-   whole session. The preload marks that case with
-   `window.aniGui.flagsOrigin` set to null, so a renderer consumer that
-   must agree with the backend can ask `GET /api/flags` itself.
+   an answer it cannot read, the last two with their error) is made
+   again half a second later, until one answers
+   (`electron/lib/launch-flags.cjs`). Each of those reasons is logged
+   once however often it recurs, and an answer that ends a run of
+   failures is logged with the ask it came on; a log that cannot be
+   written loses that line and nothing else. A failed request and an
+   answer it cannot read share one reason line; each distinct error
+   under it is logged, told apart by its text and its cause. While no ask answers, the splash stays on its
+   flags step and goes stuck as any late start does (below); a quit,
+   from the splash or from outside, stops the asks and opens no window.
+   Where the splash cannot offer its way out, or the backend exits
+   before answering, the wait is given up and the boot fails with its
+   dialog (step 5); the window never opens on the defaults.
 4. The splash is on screen first and alone. The app's window, like the
    splash, is made on the app's own dark background (`--ink-000`), so
    nothing white shows before a stylesheet loads. It loads and paints
@@ -698,7 +709,11 @@ three-second limit below.
    window's creation if that came later: if it renders within them, the
    window is revealed as usual; if not, the boot fails with the same
    dialog rather than waiting for ever or revealing a window that may
-   be empty. The log has a
+   be empty. The wait for the launch's flags (step 3) is bounded the
+   same way: 15 seconds without an answer after the loss, or from the
+   wait's start when the loss came first or no splash was made, and the
+   boot fails with that dialog, as it does at once when the backend
+   exits before answering. The log has a
    line for each: the stuck state (which step, how long after the
    paint), the choice, and a page rendering after it (how long after).
 
@@ -721,9 +736,10 @@ replaces it. A line under the rail, in the app's language, appears only
 once the pending step has taken longer than 700 ms, and then stays until
 the splash closes; only its words change, when the reason does. While
 the flags step stalls it says "Network is slow — starting in a moment…":
-the app is waiting on the flags fetch, for at most its two-second cap,
-and what it starts with (the file if it lands in time, else the saved
-copy or the defaults) is not decided yet. A slow read of the saved copy
+the app is waiting on the flags fetch, for its two-second cap unless the
+backend itself is slow to answer, and what it starts with (the file if
+it lands in time, else the saved copy or the defaults) is not decided
+yet. A slow read of the saved copy
 can hold that step too, rarely. Any other stalled step says "Starting
 up…", and once the flags land the network line gives way to it at once.
 The splash's motion starts only when the main process tells it to, once
