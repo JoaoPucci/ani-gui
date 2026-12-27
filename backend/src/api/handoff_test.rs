@@ -108,6 +108,44 @@ async fn a_kept_watch_of_a_history_cleared_since_its_handoff_is_not_written_back
     );
 }
 
+#[tokio::test]
+async fn an_older_watch_landing_after_the_handoff_does_not_stand_over_its_retry() {
+    let td = TempDir::new().expect("tempdir");
+    let state = Arc::new(test_app_state(&td));
+    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
+    // An older watch of the show, its try still out when the handoff's
+    // write failed, lands after it.
+    let landed_at = crate::history::now_ms() + 5;
+    crate::history::guard::hold(&state.history_path, |held| {
+        held.upsert(crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: "kitsu:77".into(),
+            title: "The Show".into(),
+            watched_at: Some(landed_at),
+            kitsu_id: Some("77".into()),
+            own_number: true,
+        })
+    })
+    .expect("the older row");
+
+    // The renderer saw it land, and its tries ask from then.
+    let response = test_router(Arc::clone(&state))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/play/unsaved-watch/{token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(format!(r#"{{"asked_at":{landed_at}}}"#)))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let rows = crate::history::read_all(&state.history_path).expect("history");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].ep_no, "2", "{rows:?}");
+}
+
 #[test]
 fn a_handoff_answers_its_token_or_an_empty_object() {
     let body = |unsaved| serde_json::to_string(&handoff::handed_off(unsaved).1 .0).expect("json");
