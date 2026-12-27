@@ -52,7 +52,8 @@ pub fn alone_for(
     kept.iter()
         .flat_map(|join| join.first + 1..=join.last)
         .filter(|&episode| {
-            let minutes = crate::foundation::kept_length_minutes_in(reading, kitsu, episode);
+            let minutes =
+                crate::foundation::kept_length_minutes_in(reading, kitsu, episode, asked.ask.cap);
             seated.iter().any(|seat| {
                 let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio);
                 // A source that noted since, within the hour such a

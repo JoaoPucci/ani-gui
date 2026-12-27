@@ -2,7 +2,7 @@ import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$l
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import { cardWaits } from './checked-rows.svelte';
-import { createEpisodeReads } from './row-episode';
+import { createEpisodeReads, noteByNumber } from './row-episode';
 import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
 
@@ -136,7 +136,11 @@ export interface ContinueRowReadyHandler {
  *   3. Stream the episode metadata in via fetchKitsuEpisodes. The
  *      `number` field wins when present; `relative_number` is the
  *      last-resort fallback (Kitsu returns absolute episode numbers
- *      for some multi-cour shows). Either fetch path that doesn't
+ *      for some multi-cour shows). On a page of a list numbered on from
+ *      an earlier season, against the count the show page draws its list
+ *      with (`RowTarget.listCap`), `relative_number` alone names the
+ *      episode and the page's dates raise no floor
+ *      ($lib/detail/listed-reach `pageByNumber`). Either fetch path that doesn't
  *      surface a usable episode degrades to `null`, which the
  *      template renders as the show poster instead of an episode
  *      thumbnail.
@@ -158,20 +162,20 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read
 	// is tried again the next time the card is re-asked.
-	const readFloor = createFloorReads((kitsuId, page) =>
+	const readFloor = createFloorReads((kitsuId, page, listCap) =>
 		deps
 			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })
 			// A note that throws is logged: the read itself did not fail,
 			// so it is not tried again.
 			.then((eps) =>
 				settleOnThrow('continue watching: aired episodes could not be noted', () =>
-					deps.notePage?.(kitsuId, eps)
+					noteByNumber(deps, kitsuId, page, eps, listCap)
 				)
 			)
 	);
 	// Read the card's episode, unless that read is already out.
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
-		readFloor(match.id, t.floorPage);
+		readFloor(match.id, t.floorPage, t.listCap);
 		reads.place(entryId, match, t);
 	};
 	// Whether the card waits before it asks where it goes: for its show's
@@ -210,7 +214,7 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		targetOf(entryId, entry, match, playableCount, (t) => {
-			readFloor(match.id, t.floorPage);
+			readFloor(match.id, t.floorPage, t.listCap);
 			if (t.target === reads.current(entryId)) return;
 			place(entryId, match, t);
 		});

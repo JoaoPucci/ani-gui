@@ -201,7 +201,7 @@ pub async fn kitsu_episodes_with(
             return Ok(eps);
         }
     };
-    Ok(anilist_eps_thumbs::merge_thumbs(eps, &anilist))
+    Ok(anilist_eps_thumbs::merge_thumbs_on(eps, p, &anilist))
 }
 
 /// Wall-clock budget the `/api/kitsu/episodes` route gives the AniList

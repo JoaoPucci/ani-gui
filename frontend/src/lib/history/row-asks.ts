@@ -18,7 +18,7 @@
 
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
-import { resumeCap } from '$lib/detail/episode-caps';
+import { displayCap, resumeCap } from '$lib/detail/episode-caps';
 import { askedTogether } from './asked-together';
 import { continueAsk } from './continue-ask';
 import { stepsCapOf } from './resume-asks';
@@ -97,6 +97,10 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	): void => {
 		const raise = (cap: number | null) => stepsCapOf(deps.stepsCap, match.id, cap);
 		const counted = raise(playableCount ?? match.episode_count ?? null);
+		// The count the show page draws its list with, which tells a list
+		// numbered on from an earlier season ($lib/detail/episode-caps).
+		const airing = deps.airingFor?.(match.id) ?? null;
+		const listCap = raise(displayCap(playableCount, match.episode_count ?? null, airing));
 		const cap = resumeCap(
 			playableCount,
 			match.episode_count ?? null,
@@ -127,7 +131,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 			// the ask failed.
 			const failed =
 				nextEpisode === undefined ||
-				!took(() => then(rowTarget(match.id, nextEpisode, { counted, cap })));
+				!took(() => then(rowTarget(match.id, nextEpisode, { counted, cap, listCap })));
 			// Failed, it is asked again later while it stays the row's
 			// latest ask; answered, nothing is.
 			if (failed) again.set(entryId, retry);

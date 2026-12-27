@@ -45,7 +45,8 @@ pub(super) async fn gather(
         // unclaimed chain that Kitsu's start and end dates leave outside.
         let needed = chain_dates_needed(&evidence);
         if !needed.is_empty() {
-            evidence.kitsu_airdates = kitsu_airdates(ask, &evidence.kitsu.id, &needed).await?;
+            let (id, count) = (&evidence.kitsu.id, evidence.kitsu.episodes);
+            evidence.kitsu_airdates = kitsu_airdates(ask, id, count, &needed).await?;
         }
         return Ok(evidence);
     }
