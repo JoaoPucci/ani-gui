@@ -108,6 +108,27 @@ describe("startingTrack — the show's remembered choice", () => {
 	});
 });
 
+// With the video sources on, a play whose file lacks the wanted
+// language asks the other sites for it, hianime last
+// (docs/sources.md, Subtitles). When none has it, the first file plays
+// as it is, and the player starts its captions by this same rule.
+describe('startingTrack — a file no site could better for the wanted language', () => {
+	const firstFile = [t('en', true), t('es-419')];
+
+	it("starts on the site's default track when the wanted language is missing", () => {
+		expect(startingTrack(firstFile, 'pt-BR')).toBe(0);
+		expect(startingTrack(firstFile, 'ru', 'pt-BR')).toBe(0);
+	});
+
+	it('falls back to the app language before the default when only the remembered one is missing', () => {
+		expect(startingTrack(firstFile, 'es-419', 'pt-BR')).toBe(1);
+	});
+
+	it('starts on nothing when the site flags no default', () => {
+		expect(startingTrack([t('en'), t('es-419')], 'pt-BR')).toBeNull();
+	});
+});
+
 const TAGS = [
 	'en',
 	'en-US',
