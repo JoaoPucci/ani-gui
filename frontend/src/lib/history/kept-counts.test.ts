@@ -4,8 +4,8 @@ import type { AvailabilityBatchResponse } from '$lib/api';
 import { createKeptCounts, type KeptBatch } from './kept-counts';
 
 // The source counts the backend kept for Home's Continue rows, read
-// before any row's check is queued, asking no site: a row whose count
-// is kept is checked from it at once, whatever the site is doing.
+// beside each row's check, asking no site: a row whose count is kept is
+// checked from it at once, whatever the site is doing.
 
 /** A scheduler the test flushes by hand. */
 function flusher() {
@@ -89,6 +89,16 @@ describe('createKeptCounts', () => {
 		f.flush();
 		await r;
 		expect(batch.mock.calls[0]?.[2]).toBe(signal);
+	});
+
+	it('with no scheduler given, flushes the reads asked in one turn on the next task', async () => {
+		const batch = vi.fn<KeptBatch>(async () => answer({ a: true, b: true }, { a: 4, b: 9 }));
+		const read = createKeptCounts(batch);
+		const reads = Promise.all([read('a', 'sub'), read('b', 'sub')]);
+		expect(batch).not.toHaveBeenCalled();
+		expect(await reads).toEqual([{ count: 4 }, { count: 9 }]);
+		expect(batch).toHaveBeenCalledTimes(1);
+		expect(batch.mock.calls[0][0]).toEqual(['a', 'b']);
 	});
 
 	it('a read after a flush goes in the next batch', async () => {
