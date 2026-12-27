@@ -57,6 +57,9 @@ use super::memory_listing::numbered;
 #[path = "memory_play_fetch.rs"]
 mod fetch;
 
+#[path = "memory_play_tried.rs"]
+mod tried;
+
 #[path = "memory_play_asked.rs"]
 mod asked;
 

@@ -71,3 +71,18 @@ pub trait Memory: Send + Sync {
     /// one it served whose length could not be read.
     async fn measure(&self, served: &Served) -> Option<Option<f64>>;
 }
+
+/// What `memory` serves of the rows its list names for `ask` of `show`
+/// ([`Memory::captioned`]); a source that remembers nothing cannot say.
+pub(super) async fn captioned_by(
+    memory: Option<&dyn Memory>,
+    cx: &Cx,
+    show: &ShowQuery,
+    ask: &EpisodeAsk,
+    passed: &crate::sources::Passed,
+) -> Captioned {
+    match memory {
+        Some(memory) => memory.captioned(cx, show, ask, passed).await,
+        None => Captioned::Unknown,
+    }
+}

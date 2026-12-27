@@ -149,10 +149,7 @@ impl Source for ListingSource {
         ask: &EpisodeAsk,
         passed: &crate::sources::Passed,
     ) -> crate::sources::Captioned {
-        match &self.memory {
-            Some(memory) => memory.captioned(cx, show, ask, passed).await,
-            None => crate::sources::Captioned::Unknown,
-        }
+        memory::captioned_by(self.memory.as_deref(), cx, show, ask, passed).await
     }
 
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
