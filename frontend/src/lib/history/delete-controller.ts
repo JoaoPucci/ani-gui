@@ -1,7 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { kitsuGroupSiblingIds } from './delete-group';
 import { rowShow, rowShowIds, type RowShowDeps } from './row-show';
-import type { QuietWaitDeps } from '$lib/account/quiet-save';
+import { saveQuietly, type QuietWaitDeps } from '$lib/account/quiet-save';
 
 /**
  * Inputs the controller needs to execute a confirmed Continue
@@ -51,7 +51,8 @@ export interface ConfirmDeleteResult {
 	 *  deletes have landed. */
 	remainingHistory: HistoryEntry[];
 	/** Settles once the removed shows' kept positions are forgotten,
-	 *  or found to stay. Never rejects. */
+	 *  or found to stay — after the tries `retryForgetting` allows.
+	 *  Never rejects. */
 	forgetting: Promise<void>;
 }
 
@@ -135,10 +136,32 @@ async function forgetLeftWithoutRows(
 	since: [] | [number]
 ): Promise<void> {
 	if (shows.size === 0 && !deps.forgetRowPositions) return;
-	const still = await remainingShows(remaining, deps);
+	const still = await toldShows(remaining, deps);
 	if (still === null) return;
 	for (const kitsuId of shows) if (!still.has(kitsuId)) deps.forgetPositions?.(kitsuId, ...since);
 	deps.forgetRowPositions?.(rowIds, still, ...since);
+}
+
+/** The shows the remaining rows are cards of ({@link remainingShows}),
+ *  asked again quietly while a row's cannot be told, when the cleanup
+ *  has a way to wait (`retryForgetting`, $lib/account/quiet-save); null
+ *  when no ask told them all. What is forgotten once they are told is
+ *  only what was kept before the removal, so a late answer forgets
+ *  nothing the viewer kept since. */
+async function toldShows(
+	remaining: HistoryEntry[],
+	deps: ConfirmDeleteDeps
+): Promise<Set<string> | null> {
+	let told = null as Set<string> | null;
+	await saveQuietly(
+		"continue: a removed card's positions",
+		async () => {
+			told = await remainingShows(remaining, deps);
+			if (told === null) throw new Error("a remaining card's show could not be told");
+		},
+		{ wait: deps.retryForgetting ?? null }
+	).settled;
+	return told;
 }
 
 /** The shows the remaining rows are cards of (row-show.ts), or null
