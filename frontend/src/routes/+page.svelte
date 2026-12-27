@@ -1595,8 +1595,14 @@
 		for (const [id, gate] of Object.entries(cardGates))
 			if (gate !== 'waits') siteWait.pin(id, gate);
 	});
+	// Home gone, what lands after for its rows (a row's read Home aborted
+	// as it went) asks no card anything: the gates are the page's, and
+	// reading them then would compute them for a page that is no more.
+	let homeGone = false;
+	onDestroy(() => (homeGone = true));
 	/** Whether the card of row `id` asks where it goes now. */
 	function cardAsksNow(id: string): boolean {
+		if (homeGone) return false;
 		const gate = Object.hasOwn(cardGates, id) ? cardGates[id] : undefined;
 		return gate !== undefined && gateAsks(gate);
 	}
