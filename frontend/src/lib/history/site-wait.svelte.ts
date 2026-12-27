@@ -125,9 +125,13 @@ export class SiteWait {
 	}
 
 	/** `row`'s card was drawn by `gate`: it stays so. The first gate
-	 *  kept stands. */
+	 *  kept stands, but for a card asked without the count, which may be
+	 *  kept anew as asking with it or as drawn without a number
+	 *  ($lib/history/card-gate `cardGate`). */
 	pin(row: string, gate: CardGate): void {
-		if (!this.#latched.has(row)) this.#latched.set(row, gate);
+		const kept = this.#latched.get(row);
+		if (kept === undefined || (kept === 'asks-uncounted' && gate !== kept))
+			this.#latched.set(row, gate);
 	}
 
 	/** The gate `row`'s card was first drawn by on this page, if kept. */

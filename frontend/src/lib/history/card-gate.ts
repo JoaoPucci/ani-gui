@@ -37,7 +37,8 @@
  * goes back to waiting, and one drawn without a number stays so,
  * whatever lands after. One exception: a card asked without the count
  * whose row was read again so that the count can move it now asks with
- * the count once its check landed, and until then names no number.
+ * the count if its check has landed, and otherwise names no number for
+ * the rest of the page.
  */
 
 /** What a matched card does about where it goes: asks with the count
@@ -69,9 +70,13 @@ export interface GateFacts {
 export function cardGate(f: GateFacts): CardGate {
 	// Asked without the count, its row read again so that the count can
 	// move it now: asked without it, the card would name an episode its
-	// click does not play.
-	if (f.latched === 'asks-uncounted' && (f.sourcesOn || !f.independent))
-		return f.landed ? 'asks' : 'unsure';
+	// click does not play. It asks with the count if its check landed,
+	// else names no number once its row's reads are in (kept so for the
+	// page, $lib/history/site-wait.svelte `pin`), waiting until then.
+	if (f.latched === 'asks-uncounted' && (f.sourcesOn || !f.independent)) {
+		if (f.landed) return 'asks';
+		return f.read ? 'unsure' : 'waits';
+	}
 	if (f.latched !== undefined) return f.latched;
 	if (f.held) return 'waits';
 	if (!f.sourcesOn && f.independent && f.read) return 'asks-uncounted';

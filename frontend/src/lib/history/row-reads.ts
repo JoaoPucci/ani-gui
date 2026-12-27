@@ -10,8 +10,10 @@
  * without the count nor is drawn without a number
  * ($lib/history/card-gate `read`), since a read can renumber the row or
  * move the position it was left at. Once the last ends, Home re-asks
- * where the card goes (`settled`), so a card that may ask only now
- * reads its episode's details too.
+ * where the card goes (`settled`) when a read moved the row, or when
+ * the card did not ask as the first began, so a card that may ask only
+ * now reads its episode's details too; a read that moved nothing of a
+ * card already asking asks nothing again.
  */
 
 import { SvelteMap } from 'svelte/reactivity';
@@ -48,7 +50,7 @@ export function createRowReads(settled: (row: string, again: boolean) => void) {
 				if (left.out > 0) reading.set(row, left);
 				else {
 					reading.delete(row);
-					settled(row, true);
+					settled(row, left.moved || !left.asked);
 				}
 			}
 		}
