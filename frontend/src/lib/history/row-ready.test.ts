@@ -718,6 +718,33 @@ describe("makeContinueRowReadyHandler — a row's earlier ask, failed or still o
 		expect(spy.calls.setEpisode).toEqual([]);
 	});
 
+	it('takes no answer for the show it was linked away from while the new show is still asked', async () => {
+		// The earlier ask, for the show the row was linked away from, is
+		// answered first: the card reads nothing of that show.
+		const entry = makeEntry('h1', '5', 'Show');
+		const spy = makeSpy([entry], (k) =>
+			Promise.resolve([{ ...makeKitsuEpisode(6), id: `${k}-6` }])
+		);
+		const lands: (() => void)[] = [];
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			steps: (asks) =>
+				new Promise<Steps[]>((r) =>
+					lands.push(() =>
+						r(asks.map(() => ({ resume: { episode: 6 }, download: { from: 1, to: 10 } })))
+					)
+				)
+		});
+		handle('h1', makeMatch('k1', 24), 12);
+		handle('h1', makeMatch('k2', 24), 12);
+		lands[0]();
+		await flush();
+		expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		lands[1]();
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(spy.fetchKitsuEpisodes.mock.calls.map((c) => c[0])).toEqual(['k2']);
+	});
+
 	it('asks a failed ask no more once a later ask for the row is out', async () => {
 		vi.useFakeTimers();
 		try {
