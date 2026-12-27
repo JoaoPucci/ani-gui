@@ -40,6 +40,9 @@ vi.mock('$app/navigation', () => ({
 }));
 // The steps reader is the app's own, asked again after waits shortened
 // for the cases where the steps route fails (the same three waits).
+// A check out this long finds the site down: long enough that no case's
+// own setup, however slow its run, reaches it unless it moves the clock.
+vi.mock('$lib/history/site-stall', () => ({ STALL_MS: 60_000 }));
 vi.mock('$lib/availability/steps-ask', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/availability/steps-ask')>();
 	const { availabilitySteps } = await import('$lib/api');
@@ -54,6 +57,7 @@ import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { isModalOpen } from '../../src/lib/components/modal-layer';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
 import { CHECK_BOUND_MS } from '../../src/lib/availability/check-bound';
+import { STALL_MS } from '../../src/lib/history/site-stall';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
@@ -653,7 +657,7 @@ describe('a card linked on Home, its check queued behind checks that never answe
 	});
 
 	for (const on of [false, true]) {
-		it(`says it could not check past the bound from the link, its probe never sent, with the switch ${on ? 'on' : 'off'}`, async () => {
+		it(`is drawn without a number past the bound from the link, its probe never sent, with the switch ${on ? 'on' : 'off'}`, async () => {
 			factsSeen(`linked-queued-${on}-before`);
 			factsSeen(`linked-queued-${on}`);
 			if (on) {
@@ -679,15 +683,99 @@ describe('a card linked on Home, its check queued behind checks that never answe
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 			await settle(hung);
 			expect(probesSent(JOJO_RIGHT)).toBe(0);
-			expect(card().textContent).not.toContain(m.detail_play_unchecked());
+			expect(card().textContent).not.toContain(m.home_resume_next_episode());
 			await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS + 100);
 			await until(
-				() => (card().textContent ?? '').includes(m.detail_play_unchecked()),
-				'the linked card to say it could not check'
+				() => (card().textContent ?? '').includes(m.home_resume_next_episode()),
+				'the linked card drawn without a number'
 			);
+			expect(card().textContent).not.toContain(m.detail_play_unchecked());
 			expect(probesSent(JOJO_RIGHT)).toBe(0);
 		});
 	}
+});
+
+describe("a card linked on Home while its former show's check was out", () => {
+	it("is given up at once when the former show's check fails: the site is down", async () => {
+		factsSeen('linked-former-failed');
+		let releaseFormer!: () => void;
+		const former = new Promise<void>((r) => (releaseFormer = r));
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { background, kitsu_id } = (await request.json()) as {
+					background?: boolean;
+					kitsu_id?: string;
+				};
+				if (background === false) return errorAnswer(500);
+				if (kitsu_id === JOJO_GUESS) {
+					await former;
+					return new HttpResponse(null, { status: 503 });
+				}
+				// The linked show's check hangs; the other rows' answer, so
+				// no check of theirs stalls and finds the site down first.
+				if (kitsu_id === JOJO_RIGHT) return new Promise<never>(() => {});
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: 26 })
+				);
+			})
+		);
+		const card = () => cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('button.resume-card')!;
+		await openHome(probeFor(JOJO_GUESS), JOJO_CARD);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+		await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+		expect(card().textContent).not.toContain(m.home_resume_next_episode());
+		// The former show's check fails: what it says of the site stands,
+		// and the linked card, waiting on the site, is given up.
+		releaseFormer();
+		await until(
+			() => (card().textContent ?? '').includes(m.home_resume_next_episode()),
+			'the linked card drawn without a number',
+			2000
+		);
+	});
+
+	it("is given up with the rest once the site is found down, after the former show's check landed", async () => {
+		factsSeen('linked-former-landed');
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		// The guessed show's check is held, then answers; every other
+		// background check hangs, the linked show's included, and the
+		// guess's click reads no count.
+		let releaseFormer!: () => void;
+		const former = new Promise<void>((r) => (releaseFormer = r));
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const { background, kitsu_id } = (await request.json()) as {
+					background?: boolean;
+					kitsu_id?: string;
+				};
+				if (background === false) return errorAnswer(500);
+				if (kitsu_id === JOJO_GUESS) {
+					await former;
+					return HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: true, episode_count: 26 })
+					);
+				}
+				return new Promise<never>(() => {});
+			})
+		);
+		const card = () => cell(JOJO_CARD)!.querySelector<HTMLButtonElement>('button.resume-card')!;
+		await openHome(probeFor(BC_GUESS, JOJO_GUESS, KNOWN_ID), [BC_CARD, JOJO_CARD, KNOWN]);
+		await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
+		await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
+		// The former show's check lands: it counts for nothing, and the
+		// linked card still waits on the site.
+		releaseFormer();
+		await settle(probeFor(BC_GUESS, KNOWN_ID, JOJO_RIGHT));
+		expect(card().textContent).not.toContain(m.home_resume_next_episode());
+		// The checks still out stall: the site is found down, and the
+		// linked card, waiting on it, is given up with the rest.
+		await vi.advanceTimersByTimeAsync(STALL_MS + 100);
+		await until(
+			() => (card().textContent ?? '').includes(m.home_resume_next_episode()),
+			'the linked card drawn without a number',
+			2000
+		);
+	});
 });
 
 describe("a card linked on Home, its former show's episode read", () => {

@@ -22,9 +22,13 @@
  * is joined again, with a minute of its own. With it on, the minute does
  * not apply: a card's check asks the sources one after another, each
  * waiting its turn behind its site's pacer, which cuts no request for
- * waiting. Past this bound the page says it could not check, which is
- * true by then, and names the episode once the check lands, having named
- * none before. The check again a click on a held Continue card or on an
+ * waiting. Past this bound the show page says it could not check, which
+ * is true by then, and names the episode once the check lands, having
+ * named none before; a Continue card whose episode turns on the count
+ * is drawn without a number ("Next episode") and stays so
+ * ($lib/history/card-gate), and Home stops
+ * waiting on a site found down well before it
+ * ($lib/history/site-wait.svelte). The check again a click on a held Continue card or on an
  * episode past the count makes, and the count a Continue click looks up
  * ($lib/history/resume-asks), are given up here instead, their requests
  * ended ($lib/availability/check-in-time).

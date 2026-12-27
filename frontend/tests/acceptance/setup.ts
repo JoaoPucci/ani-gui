@@ -21,6 +21,7 @@ import { forgetAnswers } from '../../src/lib/watch-order/session-memo';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
 import { sessionLooks } from '../../src/lib/history/look-book';
+import { __resetLaunchSiteForTests } from '../../src/lib/history/site-wait.svelte';
 import { sessionAnswers, sessionFloors } from '../../src/lib/history/airing-answers';
 import { __resetSettingsWritesForTests } from '../../src/lib/settings/write-chain';
 import { __resetPendingWritesForTests } from '../../src/lib/settings/pending-writes';
@@ -637,6 +638,11 @@ beforeEach(() => {
 	sessionAnswers.clear();
 	sessionFloors.clear();
 });
+
+// The launch's word on the video site ($lib/history/site-wait.svelte
+// `launchSite`) is a scenario's own: a site an earlier scenario found
+// down would draw this one's cards without a number at once.
+beforeEach(() => __resetLaunchSiteForTests());
 
 // The Settings pages' writes are one chain for the run
 // ($lib/settings/write-chain): a write an earlier scenario left out
