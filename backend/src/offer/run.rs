@@ -58,7 +58,11 @@ pub const GRACE: Duration = Duration::from_secs(1);
 
 /// How long before the play's minute the search for a file with the
 /// viewer's subtitle language ends, when a file the play may take is
-/// already in hand and checked.
+/// already in hand and checked: the file in hand then plays without the
+/// language. What is left of the play past it is the dub self-check's
+/// sample and the answer, neither of which asks a site; two of the
+/// executor's [`GRACE`] seconds, the slack it already gives a source
+/// past its own budget, keep that tail clear of the minute.
 pub const CAPTIONS_MARGIN: Duration = Duration::from_secs(2);
 
 /// How long a whole play has, counted from its start ([`Since`]): the
@@ -186,6 +190,10 @@ async fn run_on(
         no_dub: dub::passed_over(pool, seats, asked, &plan),
         judged: None,
         skipped: plan.skipped_for_a_note(),
+        cut: since
+            .deadline()
+            .checked_sub(CAPTIONS_MARGIN)
+            .unwrap_or_else(|| since.deadline()),
         now,
         install,
         watch: Watch {
@@ -233,6 +241,10 @@ struct Walk<'a, 'f> {
     /// The sources the plan did not ask for a note of theirs: the
     /// episode is not there, or their file of it is the wrong one.
     skipped: Vec<SourceId>,
+    /// When the search for a file with the viewer's subtitle language
+    /// ends, a file in hand checked: [`CAPTIONS_MARGIN`] before the
+    /// play's minute.
+    cut: tokio::time::Instant,
     now: u64,
     /// Where the dub self-check keeps its record, and whether the play
     /// may be sampled.

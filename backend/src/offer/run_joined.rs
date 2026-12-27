@@ -30,16 +30,31 @@ impl Walk<'_, '_> {
     /// The step whose file the play takes, from step `i`'s file
     /// `served`, and that file: past the length check and the subtitle
     /// rule, each file either takes checked for the next episode.
+    ///
+    /// The file in hand, checked, is bettered for the viewer's subtitle
+    /// language only until [`super::CAPTIONS_MARGIN`] before the play's
+    /// minute: a search still at work then, a file it found still being
+    /// checked included, ends there, and the file in hand plays.
     pub(super) async fn taken(&mut self, i: usize, served: Served) -> (usize, Served) {
         let (i, served) = self.length_checked(i, served).await;
         self.joined_checked(i).await;
-        let (taken, served) = self.captions_checked(i, served).await;
-        // A file the subtitle rule took in its place is checked as the
-        // one the length check took was.
-        if taken != i {
-            self.joined_checked(taken).await;
-        }
-        (taken, served)
+        let in_hand = served.clone();
+        let cut = self.cut;
+        let bettered = async {
+            let (taken, served) = self.captions_checked(i, served).await;
+            // A file the subtitle rule took in its place is checked as
+            // the one the length check took was.
+            if taken != i {
+                self.joined_checked(taken).await;
+            }
+            (taken, served)
+        };
+        tokio::time::timeout_at(cut, bettered)
+            .await
+            .unwrap_or_else(|_| {
+                tracing::debug!("sources: the search for a subtitle language ran to the margin");
+                (i, in_hand)
+            })
     }
 
     /// Check step `i`'s file, the one the play takes, for the next
