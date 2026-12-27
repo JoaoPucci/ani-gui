@@ -30,8 +30,12 @@ import { storedBinding } from './match-stored';
 import { admitted } from './guess-rules';
 import { readOpts } from './read-opts';
 import { kitsuEntryGone } from './entry-gone';
+import { NewestSaves, saveQuietly } from '$lib/account/quiet-save';
 
 export { kitsuEntryGone };
+
+/** The title-match writes still being sent, by the title they store. */
+const titleMatches = new NewestSaves();
 
 /** Resolve a Continue row to its Kitsu entry. */
 export async function resolveKitsuMatch(
@@ -256,16 +260,18 @@ async function guessKitsuMatch(
 	//    only through this stored match (history_claim.rs `names`), so
 	//    its card waits for the write: a click finds the row once the
 	//    match is stored.
-	//    A failed write is non-fatal.
+	//    A failed write is tried again quietly ($lib/account/quiet-save),
+	//    and such a card waits for its first try only. A newer match of
+	//    the same title lets go of an older one still being tried.
 	if (match && !check.failed && !opts.signal?.aborted) {
-		const stored = kitsuTitleMatchPut(
-			preliminary.searchTitle,
-			preliminary.cour,
-			match.id,
-			preliminary.allmangaShowId,
-			preliminary.year
-		).catch(() => {});
-		if (preliminary.recordedKitsuId) await stored;
+		const id = match.id;
+		const { searchTitle, cour, allmangaShowId, year } = preliminary;
+		const stored = saveQuietly(
+			'continue: a title match',
+			() => kitsuTitleMatchPut(searchTitle, cour, id, allmangaShowId, year),
+			{ stillWanted: titleMatches.begin(JSON.stringify([searchTitle, cour, allmangaShowId, year])) }
+		);
+		if (preliminary.recordedKitsuId) await stored.first;
 	}
 
 	return match;
