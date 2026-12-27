@@ -243,6 +243,29 @@ describe('a watch the history did not take', () => {
 		});
 	});
 
+	it("landing after the newer one's first try failed, has the newer one's tries ask from when it landed", async () => {
+		// The older watch's row lands after the newer watch first asked:
+		// a try asking from that first moment would take the older row
+		// for a newer watch of the show, stand back, and leave the
+		// history at the older episode.
+		vi.setSystemTime(1_800_000_000_000);
+		let land!: () => void;
+		const older = vi.fn(() => new Promise<void>((resolve) => (land = resolve)));
+		const first = saveWatch('27', words(5), older);
+		await vi.advanceTimersByTimeAsync(0);
+		const newer = vi
+			.fn<(firstAsked: number | null) => Promise<void>>()
+			.mockRejectedValueOnce(refused())
+			.mockResolvedValue(undefined);
+		const pending = saveWatch('27', words(6), newer);
+		await vi.advanceTimersByTimeAsync(1000);
+		land();
+		await first;
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await pending;
+		expect(newer.mock.calls.map(([at]) => at)).toEqual([null, 1_800_000_001_000]);
+	});
+
 	it("is let go of when the show's watches are replaced, its notices with it", async () => {
 		await saveWatch('23', words(4), vi.fn().mockRejectedValue(unknown())).catch(() => {});
 		const send = vi.fn<() => Promise<void>>().mockRejectedValue(refused());
