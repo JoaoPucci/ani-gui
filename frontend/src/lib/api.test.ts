@@ -646,6 +646,16 @@ describe('saveUnsavedWatch', () => {
 		const { url, init } = lastCall(fetchMock);
 		expect(url).toBe(`${BASE}/api/play/unsaved-watch/a%20b-1`);
 		expect(init?.method).toBe('POST');
+		expect(JSON.parse(String(init?.body))).toEqual({});
+	});
+
+	it('names the moment its tries ask from, when there is one', async () => {
+		const fetchMock = mockFetchEmpty(204);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await saveUnsavedWatch('t-2', 1_800_000_000_000);
+		expect(JSON.parse(String(lastCall(fetchMock).init?.body))).toEqual({
+			asked_at: 1_800_000_000_000
+		});
 	});
 });
 

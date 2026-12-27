@@ -65,10 +65,13 @@ describe('the writes a watch is sent by', () => {
 		]);
 	});
 
-	it("sends a handoff's watch back by its token until the history takes it", async () => {
+	it("sends a handoff's watch back by its token, with the first moment on a try after the first", async () => {
 		const pending = recordHandoffWatch('p-1', named('33'));
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 		await pending;
-		expect(saveUnsavedWatch.mock.calls.map(([token]) => token)).toEqual(['p-1', 'p-1']);
+		expect(saveUnsavedWatch.mock.calls).toEqual([
+			['p-1', null],
+			['p-1', T0]
+		]);
 	});
 });
