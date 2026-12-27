@@ -74,12 +74,19 @@ impl Remembered {
             // forgotten so fresh rows are asked for.
             let turned = turned.into_inner();
             if turned > 0 && turned + gone.len() == urls.len() {
-                if let Err(error) = meta_cache_put(pool, &none_key, "1", SUBTITLES_SECS) {
-                    tracing::warn!(
-                        ?error,
-                        "hianime memory: rows without the language were not kept"
-                    );
-                }
+                // A removal of the show from the history since the ask
+                // began took what is kept of it: nothing is written back.
+                crate::history::guard::hold(&self.state.history_path, |held| {
+                    if held.removed_since(asked, &copy.key) {
+                        return;
+                    }
+                    if let Err(error) = meta_cache_put(pool, &none_key, "1", SUBTITLES_SECS) {
+                        tracing::warn!(
+                            ?error,
+                            "hianime memory: rows without the language were not kept"
+                        );
+                    }
+                });
             }
             return Tried::NoneHas;
         };
