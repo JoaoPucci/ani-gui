@@ -135,17 +135,18 @@ async fn an_extra_or_a_play_naming_no_entry_records_nothing() {
 }
 
 #[tokio::test]
-async fn a_finish_with_nothing_to_record_from_names_nothing() {
+async fn a_finish_with_nothing_to_record_from_is_not_on_record() {
     // A source keeps the file as joined, but no play of it left the
-    // row a watch is recorded from: nothing is recorded, and the
-    // trackers are told nothing.
+    // row a watch is recorded from: nothing is recorded, the trackers
+    // are told nothing, and the renderer is told the watch is lost, as
+    // mark-watched tells it.
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
     joined(&seated.state, Audio::Sub);
     let app = test_router(Arc::clone(&seated.state));
-    let (status, finished) = post(&app, "/api/play/finished", PLAY).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(finished, json!({ "marked": null }));
+    let (status, finished) = post(&app, "/api/play/finished", FINISHED).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{finished}");
+    assert_eq!(finished["key"], "error.play.not_on_record", "{finished}");
     assert!(std::fs::read_to_string(&seated.state.history_path)
         .unwrap_or_default()
         .is_empty());
@@ -186,4 +187,68 @@ async fn finishing_records_only_the_last_episode_a_kept_file_of_the_episode_hold
     let (_, finished) = post(&app, "/api/play/finished", &three).await;
     assert_eq!(finished, json!({ "marked": null }));
     assert_eq!(history(&seated.state), before);
+}
+
+#[tokio::test]
+async fn a_finish_the_history_could_not_take_is_an_error_and_names_nothing() {
+    // The watch at the file's last episode does not reach the history:
+    // the renderer is told, so it can try again and tell the viewer,
+    // rather than a `null` that reads as a file of one episode.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joined(&seated.state, Audio::Sub);
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, played) = post(&app, "/api/play", PLAY).await;
+    assert_eq!(status, StatusCode::OK, "{played}");
+    let before = history(&seated.state);
+    let sidecar = seated.state.history_path.with_file_name("history.new");
+    std::fs::create_dir_all(sidecar.join("inside")).expect("the folder");
+    let (status, finished) = post(&app, "/api/play/finished", FINISHED).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{finished}");
+    assert_eq!(finished["key"], "error.io.generic", "{finished}");
+    assert_eq!(history(&seated.state), before);
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_mark_of_a_play_with_no_record_is_not_on_record() {
+    // The video sources' key for the play holds no row: no play of it
+    // was resolved, or its row is gone.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, marked) = post(&app, "/api/play/mark-watched", PLAY).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{marked}");
+    assert_eq!(marked["key"], "error.play.not_on_record", "{marked}");
+    assert!(std::fs::read_to_string(&seated.state.history_path)
+        .unwrap_or_default()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn a_finish_tried_again_leaves_a_watch_recorded_since_its_first_try() {
+    // The play's own watch went down at episode 1; the finish's first
+    // try failed, and a watch of the row asked for since — a handoff, a
+    // sibling entry's play — moved it on. The retry, naming the moment
+    // the finish was asked, does not put the row back.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joined(&seated.state, Audio::Sub);
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, played) = post(&app, "/api/play", PLAY).await;
+    assert_eq!(status, StatusCode::OK, "{played}");
+    let first_asked = crate::history::now_ms() - 60_000;
+    let mut rows = history(&seated.state);
+    rows[0].ep_no = "5".into();
+    rows[0].watched_at = Some(first_asked + 30_000);
+    crate::history::write_atomic(&seated.state.history_path, &rows).expect("the newer watch");
+    let retried = FINISHED.replace(
+        r#""covers":2"#,
+        &format!(r#""covers":2,"asked_at":{first_asked}"#),
+    );
+    let (status, _) = post(&app, "/api/play/finished", &retried).await;
+    assert_eq!(status, StatusCode::OK);
+    let after = history(&seated.state);
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0].ep_no, "5", "{after:?}");
+    assert_eq!(after[0].watched_at, Some(first_asked + 30_000));
 }

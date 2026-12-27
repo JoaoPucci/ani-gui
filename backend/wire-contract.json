@@ -178,6 +178,10 @@
       "kind": "not_playable_now"
     },
     {
+      "key": "error.play.not_on_record",
+      "kind": "play_not_on_record"
+    },
+    {
       "key": "error.settings.sources_all_off",
       "kind": "sources_all_off"
     },

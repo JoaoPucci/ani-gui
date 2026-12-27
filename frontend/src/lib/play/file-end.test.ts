@@ -56,7 +56,8 @@ describe('fileFinished', () => {
 		const end = fileFinished(1, 3, () => ({ sessionId: 's1', file: atEnd() }), deps);
 		end?.();
 		expect(deps.finished).toHaveBeenCalledWith(
-			expect.objectContaining({ title: 'Gintama', episode: '1', covers: 3 })
+			expect.objectContaining({ title: 'Gintama', episode: '1', covers: 3 }),
+			{ key: '7', show: { title: 'Gintama', single: false }, episode: 3 }
 		);
 		expect(deps.note).toHaveBeenCalledTimes(1);
 		const [session, recorded] = deps.note.mock.calls[0];
@@ -236,7 +237,8 @@ describe('recordSettled', () => {
 		expect(deps.record).not.toHaveBeenCalled();
 		// The guess stands for the card's row now: recorded as the show.
 		expect(deps.finished).toHaveBeenCalledWith(
-			expect.objectContaining({ episode: '1', covers: 2, kitsu_id: '42', guess_row: 'show-1-9' })
+			expect.objectContaining({ episode: '1', covers: 2, kitsu_id: '42', guess_row: 'show-1-9' }),
+			expect.objectContaining({ key: '7', episode: 2 })
 		);
 		await answered();
 		// Settled, it writes the trackers its last episode.
