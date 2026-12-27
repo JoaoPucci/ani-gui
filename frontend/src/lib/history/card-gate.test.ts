@@ -20,82 +20,94 @@ import {
 // change: it asks only once the answer cannot move, and a card drawn
 // without a number stays so.
 
-const FACTS = ['sourcesOn', 'independent', 'held', 'landed', 'givenUp', 'pinned'] as const;
+const FACTS = ['sourcesOn', 'independent', 'held', 'landed', 'givenUp', 'read'] as const;
+const LATCHED = [undefined, 'asks', 'asks-uncounted', 'unsure'] as const;
 
-/** A fact set, with `pinned` standing for a card first drawn without a
- *  number (`latched: 'unsure'`). */
-type Facts = Omit<GateFacts, 'latched' | 'read'> & { pinned: boolean };
-const gateOf = (f: Facts): CardGate =>
-	cardGate({ ...f, latched: f.pinned ? 'unsure' : undefined, read: true });
-
-/** Every combination of the facts: the gate's whole input space. */
-function everyFacts(): Facts[] {
-	const all: Facts[] = [];
-	for (let bits = 0; bits < 1 << FACTS.length; bits++) {
-		const f = Object.fromEntries(FACTS.map((k, i) => [k, (bits & (1 << i)) !== 0]));
-		all.push(f as unknown as Facts);
-	}
+/** Every combination of the facts, and of the gate a card was first
+ *  drawn by: the gate's whole input space. */
+function everyFacts(): GateFacts[] {
+	const all: GateFacts[] = [];
+	for (const latched of LATCHED)
+		for (let bits = 0; bits < 1 << FACTS.length; bits++) {
+			const f = Object.fromEntries(FACTS.map((k, i) => [k, (bits & (1 << i)) !== 0]));
+			all.push({ ...(f as unknown as GateFacts), latched });
+		}
 	return all;
 }
 
 describe('cardGate, over its whole input space', () => {
 	const all = everyFacts();
+	const fresh = all.filter((f) => f.latched === undefined);
 
-	it('covers sixty-four combinations', () => {
-		expect(all).toHaveLength(64);
+	it('covers two hundred and fifty-six combinations', () => {
+		expect(all).toHaveLength(256);
 	});
 
-	it('a card drawn without a number stays so, whatever lands after', () => {
-		for (const f of all.filter((f) => f.pinned))
-			expect(gateOf(f), JSON.stringify(f)).toBe('unsure');
+	it('a card keeps the gate it was first drawn by, whatever lands after', () => {
+		// Named an episode, it never goes back to waiting or to "Next
+		// episode"; drawn without a number, it stays so.
+		for (const f of all.filter((f) => f.latched !== undefined))
+			expect(cardGate(f), JSON.stringify(f)).toBe(f.latched);
 	});
 
 	it('a show waiting for its first airing answer waits, never drawn without a number', () => {
-		for (const f of all.filter((f) => !f.pinned && f.held))
-			expect(gateOf(f), JSON.stringify(f)).toBe('waits');
+		for (const f of fresh.filter((f) => f.held))
+			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
 	});
 
-	it('with the switch off, a row the source count cannot move asks at once, without the count', () => {
-		for (const f of all.filter((f) => !f.pinned && !f.held && !f.sourcesOn && f.independent))
-			expect(gateOf(f), JSON.stringify(f)).toBe('asks-uncounted');
+	it('with the switch off, a row the source count cannot move asks at once, without the count, once its row was read', () => {
+		for (const f of fresh.filter((f) => !f.held && !f.sourcesOn && f.independent && f.read))
+			expect(cardGate(f), JSON.stringify(f)).toBe('asks-uncounted');
+	});
+
+	it('a row whose own read is still out is not taken as one the count cannot move', () => {
+		for (const f of fresh.filter((f) => !f.held && f.independent && !f.read && !f.landed))
+			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
 	});
 
 	it('with the switch on, a row the count cannot move still waits for its check', () => {
-		for (const f of all.filter(
-			(f) => !f.pinned && !f.held && f.sourcesOn && f.independent && !f.landed && !f.givenUp
+		for (const f of fresh.filter(
+			(f) => !f.held && f.sourcesOn && f.independent && !f.landed && !f.givenUp
 		))
-			expect(gateOf(f), JSON.stringify(f)).toBe('waits');
+			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
 	});
 
-	it('a row whose check landed asks with the count it found', () => {
-		for (const f of all.filter(
-			(f) => !f.pinned && !f.held && f.landed && (f.sourcesOn || !f.independent)
-		))
-			expect(gateOf(f), JSON.stringify(f)).toBe('asks');
+	it('a card whose check landed asks with its count', () => {
+		const counted = (f: GateFacts) => f.sourcesOn || !f.independent || !f.read;
+		for (const f of fresh.filter((f) => !f.held && f.landed && counted(f)))
+			expect(cardGate(f), JSON.stringify(f)).toBe('asks');
 	});
 
-	it('a row whose check was given up before it landed is drawn without a number', () => {
-		for (const f of all.filter(
-			(f) => !f.pinned && !f.held && !f.landed && f.givenUp && (f.sourcesOn || !f.independent)
+	it('a card whose check is given up is drawn without a number once its row was read', () => {
+		for (const f of fresh.filter(
+			(f) => !f.held && !f.landed && f.givenUp && f.read && (f.sourcesOn || !f.independent)
 		))
-			expect(gateOf(f), JSON.stringify(f)).toBe('unsure');
+			expect(cardGate(f), JSON.stringify(f)).toBe('unsure');
 	});
 
-	it('anything else waits for its check', () => {
-		for (const f of all.filter(
-			(f) => !f.pinned && !f.held && !f.landed && !f.givenUp && (f.sourcesOn || !f.independent)
-		))
-			expect(gateOf(f), JSON.stringify(f)).toBe('waits');
+	it('a card given up while its row is read again waits for that read', () => {
+		for (const f of fresh.filter((f) => !f.held && !f.landed && f.givenUp && !f.read))
+			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
 	});
 
-	it('every combination falls under exactly one rule above', () => {
-		const rules: ((f: Facts) => boolean)[] = [
-			(f) => f.pinned,
-			(f) => !f.pinned && f.held,
-			(f) => !f.pinned && !f.held && !f.sourcesOn && f.independent,
-			(f) => !f.pinned && !f.held && f.landed && (f.sourcesOn || !f.independent),
-			(f) => !f.pinned && !f.held && !f.landed && f.givenUp && (f.sourcesOn || !f.independent),
-			(f) => !f.pinned && !f.held && !f.landed && !f.givenUp && (f.sourcesOn || !f.independent)
+	it('a card waiting for its check, not given up, waits', () => {
+		for (const f of fresh.filter(
+			(f) => !f.held && !f.landed && !f.givenUp && (f.sourcesOn || !f.independent || !f.read)
+		))
+			expect(cardGate(f), JSON.stringify(f)).toBe('waits');
+	});
+
+	it('every combination falls under exactly one rule', () => {
+		const uncounted = (f: GateFacts) => !f.sourcesOn && f.independent && f.read;
+		const rules: ((f: GateFacts) => boolean)[] = [
+			(f) => f.latched !== undefined,
+			(f) => f.latched === undefined && f.held,
+			(f) => f.latched === undefined && !f.held && uncounted(f),
+			(f) => f.latched === undefined && !f.held && !uncounted(f) && f.landed,
+			(f) =>
+				f.latched === undefined && !f.held && !uncounted(f) && !f.landed && f.givenUp && f.read,
+			(f) =>
+				f.latched === undefined && !f.held && !uncounted(f) && !f.landed && (!f.givenUp || !f.read)
 		];
 		for (const f of all)
 			expect(
@@ -202,7 +214,10 @@ describe('continueGates', () => {
 		expect(gates).toEqual({ a: 'waits', b: 'asks-uncounted', c: 'asks' });
 	});
 
-	it('reads part-way and the aired count for the row and show it is about', () => {
+	it('reads part-way for the row and show it is about; a row watched to the aired count waits', () => {
+		// Watched to the aired count, the card reads the episodes past it,
+		// which can raise what has aired: its answer is not known until
+		// its check.
 		const rows = [
 			{ id: 'a', ep_no: '5' },
 			{ id: 'b', ep_no: '11' }
@@ -215,12 +230,29 @@ describe('continueGates', () => {
 				leftPartWay: (k, ep) => {
 					asked.push([k, ep]);
 					return k === 'A';
-				},
-				aired: (k) => (k === 'B' ? 11 : null)
+				}
 			})
 		);
-		expect(gates).toEqual({ a: 'asks-uncounted', b: 'asks-uncounted' });
+		expect(gates).toEqual({ a: 'asks-uncounted', b: 'waits' });
 		expect(asked).toContainEqual(['A', 5]);
+	});
+
+	it("reads each row's latched gate and whether its row was read", () => {
+		const rows = [
+			{ id: 'a', ep_no: '5' },
+			{ id: 'b', ep_no: 'special' },
+			{ id: 'c', ep_no: '4' }
+		];
+		const gates = continueGates(
+			rows,
+			{ a: match('A'), b: match('B'), c: match('C') },
+			read({
+				latched: (row) => (row === 'a' ? 'asks-uncounted' : undefined),
+				read: (row) => row !== 'b',
+				givenUp: () => true
+			})
+		);
+		expect(gates).toEqual({ a: 'asks-uncounted', b: 'waits', c: 'unsure' });
 	});
 
 	it('takes a row id as the row its own, whatever it reads as', () => {

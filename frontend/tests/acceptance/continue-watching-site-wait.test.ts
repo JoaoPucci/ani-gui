@@ -48,6 +48,7 @@ import HomePage from '../../src/routes/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { m } from '../../src/lib/paraglide/messages';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
+import { savePosition } from '../../src/lib/play/watch-position';
 
 import type {
 	AiringStatus,
@@ -322,8 +323,9 @@ describe('Continue cards on a slow or down video site, with the switch off', () 
 	it('a card whose episode the count cannot move names it at once while its check never answers', async () => {
 		switchState(false, 'site-wait-independent');
 		stall.ms = 60_000;
-		// Airing, 10 aired, watched to 10: episode 10 again whatever the
-		// site lists.
+		// Left part-way through 10: episode 10 again whatever the site
+		// lists.
+		savePosition('103', 10, 600, 1420);
 		const airing = show('103', 'Airing Show', 12, 'current');
 		mountHome({
 			rows: [{ id: 'row-3', ep_no: '10', title: 'Airing Show' }],
@@ -334,6 +336,36 @@ describe('Continue cards on a slow or down video site, with the switch off', () 
 			}
 		});
 		await until(() => names('row-3', 10), 'the card naming episode 10');
+	});
+
+	it('a card watched to the aired count waits for its check, never naming an episode first, since what has aired can still move', async () => {
+		switchState(false, 'site-wait-aired-edge');
+		// Airing, 10 aired, watched to 10: the card reads the episodes
+		// after 10 too, which can raise what has aired, so episode 10
+		// again is not known until then.
+		const airing = show('103', 'Airing Show', 12, 'current');
+		mountHome({
+			rows: [{ id: 'row-3', ep_no: '10', title: 'Airing Show' }],
+			shows: { a: airing },
+			check: never,
+			airing: {
+				'103': { aired: 10, next_episode: 11, next_airing_at: null, upcoming: [] }
+			}
+		});
+		let named = false;
+		const watch = setInterval(() => {
+			if (
+				tag('row-3') !== null ||
+				text('row-3').includes(m.home_resume_episode_label({ episode: 10 }))
+			)
+				named = true;
+		}, 5);
+		try {
+			await until(() => unsure('row-3', 'Airing Show'), 'the card drawn without a number');
+		} finally {
+			clearInterval(watch);
+		}
+		expect(named).toBe(false);
 	});
 });
 
