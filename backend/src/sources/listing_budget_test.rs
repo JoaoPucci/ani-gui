@@ -148,7 +148,7 @@ async fn a_site_that_does_not_answer_is_recorded_down() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_site_silent_past_the_whole_budget_is_cut_and_recorded_down() {
+async fn a_site_silent_past_the_whole_budget_twice_in_a_row_is_cut_and_recorded_down() {
     let table = Arc::new(table().stalling());
     let state = state(&table);
     let started = tokio::time::Instant::now();
@@ -162,6 +162,13 @@ async fn a_site_silent_past_the_whole_budget_is_cut_and_recorded_down() {
         "{:?}",
         started.elapsed()
     );
+    // One slow answer: counted, not yet a rest.
+    assert!(matches!(
+        health::kept(&state.cache_pool, id()),
+        Health::Up { slow: 1, .. }
+    ));
+    let again = settled(source(&state).resolve(&PLAY, &show(), &ask("1", HEARD))).await;
+    assert!(again.is_err(), "{again:?}");
     assert!(matches!(
         health::kept(&state.cache_pool, id()),
         Health::Down { .. }
@@ -222,6 +229,14 @@ async fn a_site_not_heard_this_launch_must_answer_first_within_five_seconds() {
         "{failed:?}"
     );
     assert_eq!(started.elapsed(), Duration::from_secs(5));
+    // A first answer missed is a slow answer: counted, and a second in
+    // a row rests the site.
+    assert!(matches!(
+        health::kept(&state.cache_pool, id()),
+        Health::Up { slow: 1, .. }
+    ));
+    let again = settled(source(&state).resolve(&PLAY, &show(), &ask("1", UNHEARD))).await;
+    assert!(again.is_err(), "{again:?}");
     assert!(matches!(
         health::kept(&state.cache_pool, id()),
         Health::Down { .. }

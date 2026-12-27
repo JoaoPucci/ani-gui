@@ -34,9 +34,7 @@ function harness(over: Partial<SearchRunnerDeps> = {}) {
 			hits: [ref(`h${offset}`)],
 			next_offset: offset === 0 ? 1 : null
 		}),
-		getConfig: async () => null,
-		pickMode: () => 'sub',
-		filter: async (items, _mode, emit) => emit(items),
+		filter: async (items, emit) => emit(items),
 		onResults: () => {},
 		onError: (e) => errors.push(e),
 		onBusy: (b) => busy.push(b),

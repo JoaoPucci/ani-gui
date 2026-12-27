@@ -25,6 +25,22 @@ const route = $state<{ id: string | null }>({ id: null });
  *  while the route's own page is on screen. */
 let error = $state<App.Error | null>(null);
 
+/** The navigation in flight, as `$app/state`'s `navigating`: its
+ *  `type` is null while none is. */
+const nav = $state<{ type: string | null }>({ type: null });
+
+export const navigating = {
+	get type() {
+		return nav.type;
+	}
+};
+
+/** Start (a type) or end (null) a navigation, as SvelteKit does from
+ *  the moment it starts one until its `afterNavigate` callbacks ran. */
+export function setNavigating(type: string | null): void {
+	nav.type = type;
+}
+
 export const page = {
 	get url() {
 		return url;

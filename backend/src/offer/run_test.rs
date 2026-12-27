@@ -356,13 +356,29 @@ async fn a_source_due_a_trial_must_answer_first_within_five_seconds() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_source_past_its_budget_is_cut_recorded_as_not_answering_and_passed_over() {
+async fn a_source_past_its_budget_is_cut_counted_as_one_slow_answer_and_passed_over() {
     let (pool, log) = (pool(), log());
     let seats = three(&log, [Answer::Hang, serve(Some(1_440.0)), serve(None)]);
     let started = tokio::time::Instant::now();
     let played = play(&pool, &seats, &ask("3")).await.expect("served");
     assert_eq!(played.source, by_number(1));
     assert_eq!(started.elapsed(), Duration::from_secs(6) + GRACE);
+    assert_eq!(
+        health::kept(&pool, by_number(0)),
+        health::Health::Up {
+            since: 0,
+            misses: 0,
+            slow: 1
+        }
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_source_cut_past_its_budget_on_two_plays_in_a_row_is_rested() {
+    let (pool, log) = (pool(), log());
+    let seats = three(&log, [Answer::Hang, serve(Some(1_440.0)), serve(None)]);
+    play(&pool, &seats, &ask("3")).await.expect("served");
+    play(&pool, &seats, &ask("4")).await.expect("served");
     assert!(matches!(
         health::kept(&pool, by_number(0)),
         health::Health::Down { .. }
