@@ -109,7 +109,7 @@ describe("startingTrack — the show's remembered choice", () => {
 });
 
 // With the video sources on, a play whose file lacks the wanted
-// language asks the other sites for it, hianime last
+// language asks the other sites for it, the one with a list last
 // (docs/sources.md, Subtitles). When none has it, the first file plays
 // as it is, and the player starts its captions by this same rule.
 describe('startingTrack — a file no site could better for the wanted language', () => {

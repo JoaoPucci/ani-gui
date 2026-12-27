@@ -1,6 +1,6 @@
 //! The subtitle rule of a play (section 4.6): the first source plays
 //! unless it lacks the viewer's language and the next source asked by
-//! number, or else hianime, has it.
+//! number, or else the source with a list of its own, has it.
 
 use std::sync::{Arc, Mutex};
 
@@ -136,7 +136,7 @@ async fn the_next_source_that_plays_near_kitsus_length_keeps_no_join_for_its_fil
 
 #[tokio::test]
 async fn a_next_source_without_the_language_leaves_the_first_playing() {
-    // hianime's rows hold none with it either.
+    // The source with a list holds no row with it either.
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
         &log,
@@ -156,7 +156,7 @@ async fn a_next_source_noted_without_the_language_is_not_asked() {
         vec!["es".into()],
         crate::sources::facts::now(),
     );
-    // hianime's rows hold none with it either.
+    // The source with a list holds no row with it either.
     let seats = seats_rows(
         &log,
         [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
@@ -169,9 +169,9 @@ async fn a_next_source_noted_without_the_language_is_not_asked() {
 #[tokio::test]
 async fn the_source_with_a_list_that_cannot_say_its_rows_is_asked_the_ordinary_way() {
     // The second source asked by number served a file without the
-    // language, and none follows it: hianime is asked, and with no rows
-    // to choose among it is asked as any play asks it. Its file has the
-    // language and passes its length check.
+    // language, and none follows it: the source with a list is asked,
+    // and with no rows to choose among it is asked as any play asks it.
+    // Its file has the language and passes its length check.
     let (pool, log) = (pool(), log());
     let seats = seats(
         &log,
@@ -330,12 +330,13 @@ async fn a_sub_play_with_a_language_switches_for_it() {
     );
 }
 
-// hianime, asked for the language when neither source asked by number
-// gave it. Its rows are chosen among by the language; a row whose page
-// is the page by number of a site the play already asked, or knows
-// lacks the language, is passed over. One ask, and only then.
+// The source with a list of its own, asked for the language when
+// neither source asked by number gave it. Its rows are chosen among by
+// the language; a row whose page is the page by number of a site the
+// play already asked, or knows lacks the language, is passed over. One
+// ask, and only then.
 
-/// The three sources answering `answers`, hianime answering an ask for
+/// The three sources answering `answers`, the source with a list answering an ask for
 /// the language with `rows` ([`Fake::captioned`]).
 fn seats_rows(log: &Arc<Mutex<Log>>, answers: [Answer; 3], rows: Option<Answer>) -> Vec<Seat> {
     ORDER
@@ -343,7 +344,7 @@ fn seats_rows(log: &Arc<Mutex<Log>>, answers: [Answer; 3], rows: Option<Answer>)
         .zip(answers)
         .map(|(id, answer)| {
             let fake = Fake::new(*id, answer, log);
-            if *id == SourceId::Hianime {
+            if id.descriptor().addressing == crate::sources::Addressing::ByOwnListing {
                 fake.captioned(rows.clone()).seat()
             } else {
                 fake.seat()
@@ -352,7 +353,7 @@ fn seats_rows(log: &Arc<Mutex<Log>>, answers: [Answer; 3], rows: Option<Answer>)
         .collect()
 }
 
-/// What hianime was told to pass over in its one ask for the language.
+/// What the source with a list was told to pass over in its one ask for the language.
 fn told(log: &Arc<Mutex<Log>>) -> Vec<SourceId> {
     let log = log.lock().expect("the log");
     assert_eq!(log.captioned.len(), 1, "{:?}", log.captioned);
@@ -360,7 +361,7 @@ fn told(log: &Arc<Mutex<Log>>) -> Vec<SourceId> {
 }
 
 #[tokio::test]
-async fn with_neither_site_asked_by_number_having_the_language_hianimes_row_with_it_plays() {
+async fn with_neither_site_asked_by_number_having_the_language_the_listed_row_with_it_plays() {
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
         &log,
@@ -372,7 +373,7 @@ async fn with_neither_site_asked_by_number_having_the_language_hianimes_row_with
     assert_eq!(played.served.stream.url, captioned_url_of(ORDER[2], "1"));
     assert_eq!(played.served.subtitle_languages(), vec!["en", "pt-BR"]);
     assert!(played.alone, "it passed its own length check");
-    // hianime was asked once, for the language, and not the ordinary
+    // The source with a list was asked once, for the language, and not the ordinary
     // way; both sites asked by number had their copy, so their pages by
     // number are passed over.
     assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
@@ -399,7 +400,7 @@ async fn a_site_noted_without_the_language_is_not_asked_and_its_page_is_passed_o
 }
 
 #[tokio::test]
-async fn a_next_site_with_the_language_that_fails_its_length_check_leaves_hianime_to_ask() {
+async fn a_next_site_failing_its_length_check_leaves_the_listed_source_to_ask() {
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
         &log,
@@ -413,7 +414,7 @@ async fn a_next_site_with_the_language_that_fails_its_length_check_leaves_hianim
 #[tokio::test]
 async fn a_page_of_a_site_the_play_did_not_ask_is_not_passed_over() {
     // The second site asked by number cannot be asked now: the play
-    // never had its copy, so hianime's row embedding it is a candidate.
+    // never had its copy, so a listed row embedding it is a candidate.
     let (pool, log) = (pool(), log());
     let mut seats = seats_rows(
         &log,
@@ -428,7 +429,7 @@ async fn a_page_of_a_site_the_play_did_not_ask_is_not_passed_over() {
 
 #[tokio::test]
 async fn when_no_source_has_the_language_the_first_file_plays_as_it_is() {
-    // hianime's rows hold none: the first file plays, its subtitles as
+    // The listed rows hold none: the first file plays, its subtitles as
     // they are, and the player starts them by its own rule.
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
@@ -444,7 +445,7 @@ async fn when_no_source_has_the_language_the_first_file_plays_as_it_is() {
 }
 
 #[tokio::test]
-async fn when_hianime_asked_the_ordinary_way_lacks_the_language_too_the_first_file_plays() {
+async fn when_the_listed_source_asked_plainly_lacks_it_too_the_first_file_plays() {
     let (pool, log) = (pool(), log());
     let seats = seats(
         &log,
@@ -459,7 +460,7 @@ async fn when_hianime_asked_the_ordinary_way_lacks_the_language_too_the_first_fi
 }
 
 #[tokio::test]
-async fn hianimes_file_with_the_language_plays_only_under_its_own_length_check() {
+async fn the_listed_file_with_the_language_plays_only_under_its_own_length_check() {
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
         &log,
@@ -467,13 +468,14 @@ async fn hianimes_file_with_the_language_plays_only_under_its_own_length_check()
         Some(langs(FAR, &["pt-BR"])),
     );
     assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
-    // The file measured far is not hianime's file of the episode as an
-    // ordinary play would have it: its length is not noted as hianime's.
+    // The file measured far is not the listed source's file of the
+    // episode as an ordinary play would have it: its length is not
+    // noted as that source's.
     assert_eq!(notes::read(&pool, &spot_of(ORDER[2])).length(), None);
 }
 
 #[tokio::test]
-async fn hianime_serving_the_first_file_is_not_asked_again() {
+async fn the_listed_source_serving_the_first_file_is_not_asked_again() {
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
         &log,
@@ -490,10 +492,10 @@ async fn hianime_serving_the_first_file_is_not_asked_again() {
 }
 
 #[tokio::test]
-async fn hianime_asked_earlier_in_the_play_is_not_asked_again() {
+async fn the_listed_source_asked_earlier_in_the_play_is_not_asked_again() {
     // The first file measured far, the second site had nothing, and
-    // hianime's file, asked to confirm the length, measured far too:
-    // the first file stands. hianime's answer then stands for the
+    // the listed source's file, asked to confirm the length, measured
+    // far too: the first file stands. Its answer then stands for the
     // language as well, with no second ask.
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
@@ -511,7 +513,7 @@ async fn hianime_asked_earlier_in_the_play_is_not_asked_again() {
 }
 
 #[tokio::test]
-async fn with_no_hianime_seated_the_first_file_plays() {
+async fn with_no_listed_source_seated_the_first_file_plays() {
     let (pool, log) = (pool(), log());
     let seats: Vec<Seat> = seats_rows(
         &log,
@@ -526,7 +528,7 @@ async fn with_no_hianime_seated_the_first_file_plays() {
 }
 
 #[tokio::test]
-async fn hianime_that_cannot_be_asked_now_is_asked_with_its_site_closed() {
+async fn the_listed_source_that_cannot_be_asked_now_is_asked_with_its_site_closed() {
     let (pool, log) = (pool(), log());
     let mut seats = seats_rows(
         &log,
@@ -541,7 +543,7 @@ async fn hianime_that_cannot_be_asked_now_is_asked_with_its_site_closed() {
 }
 
 #[tokio::test]
-async fn captions_off_ask_hianime_nothing_in_either_audio() {
+async fn captions_off_ask_the_listed_source_nothing_in_either_audio() {
     for mode in ["sub", "dub"] {
         let (pool, log) = (pool(), log());
         let seats = seats_rows(
@@ -559,7 +561,7 @@ async fn captions_off_ask_hianime_nothing_in_either_audio() {
 }
 
 #[tokio::test]
-async fn a_dub_play_with_a_language_turned_on_asks_hianime_for_it() {
+async fn a_dub_play_with_a_language_turned_on_asks_the_listed_source_for_it() {
     let (pool, log) = (pool(), log());
     let seats = seats_rows(
         &log,
