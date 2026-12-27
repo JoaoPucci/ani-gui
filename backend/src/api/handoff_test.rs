@@ -15,7 +15,7 @@ use crate::commands::unsaved_watch::{keep, Unsaved};
 
 /// The watch of The Show's episode 2 under its Kitsu entry, kept as a
 /// handoff that began at `requested` keeps it.
-fn kept(state: &AppState, requested: crate::history::guard::Epoch) -> String {
+fn kept(state: &AppState, asked: crate::history::guard::WatchAsked) -> String {
     keep(
         &state.history_path,
         Unsaved {
@@ -26,8 +26,7 @@ fn kept(state: &AppState, requested: crate::history::guard::Epoch) -> String {
             },
             kitsu_id: None,
             card: None,
-            requested,
-            first_asked: crate::history::now_ms(),
+            asked,
         },
     )
 }
@@ -50,7 +49,10 @@ async fn ask(state: &Arc<AppState>, method: &str, uri: &str) -> (StatusCode, Str
 async fn a_kept_watch_is_tried_until_the_history_takes_it_and_then_answers_saved() {
     let td = TempDir::new().expect("tempdir");
     let state = Arc::new(test_app_state(&td));
-    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
+    let token = kept(
+        &state,
+        crate::history::guard::WatchAsked::now(&state.history_path),
+    );
     let uri = format!("/api/play/unsaved-watch/{token}");
     // Every write of the history refused: a folder at the name its new
     // copy is written under, on every system.
@@ -79,7 +81,10 @@ async fn a_kept_watch_of_a_show_removed_since_its_handoff_is_not_written_back() 
     let td = TempDir::new().expect("tempdir");
     let state = Arc::new(test_app_state(&td));
     std::fs::write(&state.history_path, "1\tkitsu:77\tThe Show\tkitsu:77\n").expect("the row");
-    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
+    let token = kept(
+        &state,
+        crate::history::guard::WatchAsked::now(&state.history_path),
+    );
     let (status, _) = ask(&state, "DELETE", "/api/history/kitsu%3A77").await;
     assert!(status.is_success(), "{status}");
 
@@ -108,8 +113,7 @@ async fn a_kept_watch_of_a_kitsu_page_removed_since_its_handoff_is_not_written_b
             },
             kitsu_id: Some(" 77 ".into()),
             card: None,
-            requested: crate::history::guard::epoch(&state.history_path),
-            first_asked: crate::history::now_ms(),
+            asked: crate::history::guard::WatchAsked::now(&state.history_path),
         },
     );
     let (status, _) = ask(&state, "DELETE", "/api/history/kitsu%3A77").await;
@@ -128,7 +132,10 @@ async fn a_kept_watch_of_a_history_cleared_since_its_handoff_is_not_written_back
     let td = TempDir::new().expect("tempdir");
     let state = Arc::new(test_app_state(&td));
     std::fs::write(&state.history_path, "1\tkitsu:77\tThe Show\tkitsu:77\n").expect("the row");
-    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
+    let token = kept(
+        &state,
+        crate::history::guard::WatchAsked::now(&state.history_path),
+    );
     let (status, _) = ask(&state, "DELETE", "/api/history").await;
     assert!(status.is_success(), "{status}");
 
@@ -141,80 +148,48 @@ async fn a_kept_watch_of_a_history_cleared_since_its_handoff_is_not_written_back
 }
 
 #[tokio::test]
-async fn an_older_watch_landing_after_the_handoff_does_not_stand_over_its_retry() {
+async fn a_kept_watch_is_recorded_over_an_older_watch_landing_after_its_handoff() {
     let td = TempDir::new().expect("tempdir");
     let state = Arc::new(test_app_state(&td));
-    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
-    // An older watch of the show, its try still out when the handoff's
-    // write failed, lands after it.
-    let landed_at = crate::history::now_ms() + 5;
-    crate::history::guard::hold(&state.history_path, |held| {
-        held.upsert(crate::history::HistoryEntry {
+    let handoff = crate::history::guard::WatchAsked::now(&state.history_path);
+    // The handoff's write refused: its watch is kept.
+    let refused = state.history_path.with_file_name("history.new");
+    std::fs::create_dir_all(refused.join("inside")).expect("the folder");
+    let watch = Watch {
+        show_id: crate::history::neutral::key("77"),
+        title: "The Show".into(),
+        ep_no: "2".into(),
+    };
+    let token = crate::commands::play_native_record::record_watch_requested_at(
+        &state, &watch, None, handoff, None,
+    )
+    .await
+    .expect("kept");
+    std::fs::remove_dir_all(&refused).expect("writes allowed");
+    // An older watch of the show, asked for before the handoff, lands
+    // after the handoff's write was refused.
+    crate::commands::play_native_record::try_record_watch_requested_at(
+        &state,
+        &Watch {
             ep_no: "1".into(),
-            id: "kitsu:77".into(),
-            title: "The Show".into(),
-            watched_at: Some(landed_at),
-            kitsu_id: Some("77".into()),
-            own_number: true,
-        })
-    })
-    .expect("the older row");
+            ..watch.clone()
+        },
+        None,
+        crate::history::guard::WatchAsked {
+            begun: crate::history::guard::epoch(&state.history_path),
+            at_ms: handoff.at_ms - 5_000,
+        },
+        None,
+    )
+    .await
+    .expect("the older watch");
 
-    // The renderer saw it land, and its tries ask from then.
-    let response = test_router(Arc::clone(&state))
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/api/play/unsaved-watch/{token}"))
-                .header("content-type", "application/json")
-                .body(Body::from(format!(r#"{{"asked_at":{landed_at}}}"#)))
-                .expect("req"),
-        )
-        .await
-        .expect("oneshot");
-    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let (status, body) = ask(&state, "POST", &format!("/api/play/unsaved-watch/{token}")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let rows = crate::history::read_all(&state.history_path).expect("history");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0].ep_no, "2", "{rows:?}");
-}
-
-#[tokio::test]
-async fn a_retry_whose_body_cannot_be_read_is_refused_and_its_watch_kept() {
-    let td = TempDir::new().expect("tempdir");
-    let state = Arc::new(test_app_state(&td));
-    let token = kept(&state, crate::history::guard::epoch(&state.history_path));
-    let uri = format!("/api/play/unsaved-watch/{token}");
-    // A moment the backend cannot read is not taken for no moment: the
-    // try would ask from the handoff's, and an older watch landed since
-    // would stand over it.
-    let response = test_router(Arc::clone(&state))
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(&uri)
-                .header("content-type", "application/json")
-                .body(Body::from(r#"{"asked_at":"#))
-                .expect("req"),
-        )
-        .await
-        .expect("oneshot");
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(body_string(response)
-        .await
-        .contains(crate::i18n::keys::REQUEST_INVALID_BODY));
-    assert_eq!(
-        crate::history::read_all(&state.history_path).expect("history"),
-        []
-    );
-
-    let (status, body) = ask(&state, "POST", &uri).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    assert_eq!(
-        crate::history::read_all(&state.history_path)
-            .expect("history")
-            .len(),
-        1
-    );
+    assert_eq!(rows[0].ep_no, "2", "the handoff's episode");
+    assert_eq!(rows[0].watched_at, Some(handoff.at_ms));
 }
 
 #[test]

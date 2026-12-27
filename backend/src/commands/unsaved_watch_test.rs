@@ -11,8 +11,10 @@ fn unsaved(ep: &str) -> Unsaved {
         },
         kitsu_id: None,
         card: None,
-        requested: crate::history::guard::epoch(std::path::Path::new("/nowhere")),
-        first_asked: 0,
+        asked: crate::history::guard::WatchAsked {
+            begun: crate::history::guard::epoch(std::path::Path::new("/nowhere")),
+            at_ms: 0,
+        },
     }
 }
 

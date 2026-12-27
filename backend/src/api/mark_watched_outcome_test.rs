@@ -179,9 +179,6 @@ async fn a_retry_asked_after_its_row_was_last_watched_records_the_watch() {
         let rows = crate::history::read_all(&path).expect("the history");
         assert_eq!(rows.len(), 1, "{show_id}: {rows:?}");
         assert_eq!(rows[0].ep_no, "4", "{show_id}: {rows:?}");
-        assert!(
-            rows[0].watched_at > Some(first_asked),
-            "{show_id}: {rows:?}"
-        );
+        assert_eq!(rows[0].watched_at, Some(first_asked), "{show_id}: {rows:?}");
     }
 }

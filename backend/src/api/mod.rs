@@ -958,7 +958,10 @@ async fn record_marked(
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let asked = first_asked.map_or_else(
+        || crate::history::guard::WatchAsked::now(&state.history_path),
+        |at| crate::history::guard::WatchAsked::asked(&state.history_path, at),
+    );
     let key = crate::commands::play_sources::marked_key(state, args).await;
     let cached = crate::commands::play_resolution_cache::get(&state.cache_pool, &key)
         .inspect_err(|e| tracing::warn!(error = ?e, "mark-watched: the play's resolution could not be read; the watch is not recorded"))?;
@@ -1010,8 +1013,7 @@ async fn record_marked(
             &cached.show_id,
             args.recordable_kitsu_id(&cached.show_id),
         ),
-        begun,
-        first_asked,
+        asked,
         // Which card the row's play came from, when a card's play
         // landed on another listing; none otherwise.
         args.card(),

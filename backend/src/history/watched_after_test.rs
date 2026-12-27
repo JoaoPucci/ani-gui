@@ -1,5 +1,5 @@
-//! Whether a row was watched after a moment: what a watch tried again
-//! asks of the history before writing over the row.
+//! Whether a row was watched after a moment: what a watch asks of the
+//! history before writing over the row, and the moments it is asked at.
 
 use proptest::prelude::*;
 
@@ -77,5 +77,37 @@ proptest! {
             .max()
             .unwrap_or(0);
         prop_assert!(!watched_after(&entries, "a", latest));
+    }
+}
+
+#[test]
+fn watches_the_backend_is_asked_for_one_after_another_never_share_a_moment() {
+    let path = std::path::Path::new("/nowhere/history");
+    let mut last = super::guard::WatchAsked::now(path).at_ms;
+    for _ in 0..1_000 {
+        let next = super::guard::WatchAsked::now(path).at_ms;
+        assert!(next > last, "{next} after {last}");
+        last = next;
+    }
+}
+
+#[test]
+fn a_watch_asked_for_in_the_future_is_taken_for_now() {
+    let path = std::path::Path::new("/nowhere/history");
+    let before = crate::history::now_ms();
+    let asked = super::guard::WatchAsked::asked(path, i64::MAX).at_ms;
+    assert!(
+        asked >= before && asked <= crate::history::now_ms(),
+        "{asked}"
+    );
+}
+
+proptest! {
+    #[test]
+    fn a_watch_asked_for_in_the_past_keeps_its_moment(
+        at in 0_i64..1_577_836_800_000,
+    ) {
+        let path = std::path::Path::new("/nowhere/history");
+        prop_assert_eq!(super::guard::WatchAsked::asked(path, at).at_ms, at);
     }
 }

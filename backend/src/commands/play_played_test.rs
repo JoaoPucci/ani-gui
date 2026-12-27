@@ -265,7 +265,7 @@ async fn a_cached_watch_overtaken_by_another_leaves_that_watchs_row() {
     // row stays the one that watch left.
     let td = tempfile::tempdir().expect("td");
     let state = state(&td);
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let begun = crate::history::guard::WatchAsked::now(&state.history_path);
     let later = crate::commands::play_native_record::Watch {
         show_id: stitched_key(),
         title: "Stitched Show".into(),

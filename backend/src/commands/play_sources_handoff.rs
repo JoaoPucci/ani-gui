@@ -36,7 +36,7 @@ pub async fn external(
     on: SourcesOn,
     args: &PlayArgs,
 ) -> Result<Option<String>> {
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let asked = crate::history::guard::WatchAsked::now(&state.history_path);
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let (launch, watch, id) = launch(state, on, args, &cfg).await?;
     crate::commands::external_player::open_external_player_off_workers(launch).await?;
@@ -45,7 +45,7 @@ pub async fn external(
         state,
         &watch,
         id.as_deref(),
-        begun,
+        asked,
         args.card(),
     )
     .await)
@@ -62,7 +62,7 @@ pub async fn syncplay(
     on: SourcesOn,
     args: &PlayArgs,
 ) -> Result<Option<String>> {
-    let begun = crate::history::guard::epoch(&state.history_path);
+    let asked = crate::history::guard::WatchAsked::now(&state.history_path);
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let (launch, watch, id) = launch(state, on, args, &cfg).await?;
     super::play_syncplay::open_for(launch, &cfg).await?;
@@ -71,7 +71,7 @@ pub async fn syncplay(
         state,
         &watch,
         id.as_deref(),
-        begun,
+        asked,
         args.card(),
     )
     .await)

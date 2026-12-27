@@ -11,7 +11,7 @@
 //! came from is settled with the row.
 
 use crate::app::AppState;
-use crate::history::guard::{Asked, Epoch};
+use crate::history::guard::{Asked, WatchAsked};
 use crate::history::HistoryEntry;
 
 use super::play_native_record::Watch;
@@ -46,18 +46,17 @@ pub(crate) fn write_resolved(
 
 /// Record a watch of a neutral row: the row with the moment, then the
 /// watched-at stamp beside it, unless the show was removed or watched
-/// since `requested` — or, for a watch tried again, its row watched
-/// after `first_asked`, the moment its first try was asked in the
-/// history's milliseconds ([`crate::history::guard::watched_after`]) —
-/// which is no failure. A failed write is logged and answered.
+/// since the watch was `asked` for — or its row watched after the
+/// moment it was asked, in the history's milliseconds
+/// ([`crate::history::guard::watched_after`]) — which is no failure. A
+/// failed write is logged and answered.
 ///
 /// # Errors
 /// The history's read or write failing.
 pub(crate) fn record_watch(
     state: &AppState,
     watch: &Watch,
-    requested: Epoch,
-    first_asked: Option<i64>,
+    asked: WatchAsked,
     card: Option<&str>,
 ) -> crate::error::Result<()> {
     let Some(kitsu) = crate::history::neutral::kitsu_of(&watch.show_id) else {
@@ -65,13 +64,13 @@ pub(crate) fn record_watch(
     };
     let now = crate::history::now_ms();
     let entry = row(watch, kitsu, Some(now));
-    let asked = Asked {
-        begun: requested,
+    let since = Asked {
+        begun: asked.begun,
         page: Some(kitsu),
     };
     let recorded = crate::history::guard::hold(&state.history_path, |held| {
-        if held.overtaken_since(asked, &watch.show_id)
-            || overtaken_on_file(held, &watch.show_id, first_asked)?
+        if held.overtaken_since(since, &watch.show_id)
+            || held.watched_after(&watch.show_id, asked.at_ms)?
         {
             return Ok(());
         }
@@ -87,19 +86,6 @@ pub(crate) fn record_watch(
         tracing::warn!(show_id = %watch.show_id, error = ?e, "history write failed; the watch is not stamped");
     }
     recorded
-}
-
-/// Whether the row `id` was watched after `first_asked`, when a watch
-/// tried again names the moment its first try was asked.
-///
-/// # Errors
-/// The history cannot be read.
-pub(crate) fn overtaken_on_file(
-    held: &crate::history::guard::Held<'_>,
-    id: &str,
-    first_asked: Option<i64>,
-) -> crate::error::Result<bool> {
-    first_asked.map_or(Ok(false), |at| held.watched_after(id, at))
 }
 
 fn row(watch: &Watch, kitsu: &str, watched_at: Option<i64>) -> HistoryEntry {

@@ -34,6 +34,9 @@ pub async fn play_external(state: &AppState, args: &PlayArgs) -> Result<Option<S
     // while its stream is checked or resolved is not stamped by the
     // resolve, nor recorded by the launch that follows.
     let asked = crate::history::guard::Asked::now(&state.history_path, args.kitsu_id.as_deref());
+    // When the viewer asked for the watch, which orders it among the
+    // show's watches: before the stream is checked or resolved.
+    let watch_asked = crate::history::guard::WatchAsked::issued(asked.begun);
     let cfg = read_config(&state.config_path).unwrap_or_default();
 
     // Long-term cache reuse — same shape as play_with_progress. The
@@ -48,7 +51,7 @@ pub async fn play_external(state: &AppState, args: &PlayArgs) -> Result<Option<S
             state,
             args,
             &watch,
-            asked.begun,
+            watch_asked,
         )
         .await);
     }
@@ -57,7 +60,7 @@ pub async fn play_external(state: &AppState, args: &PlayArgs) -> Result<Option<S
         crate::commands::play_handoff::resolve_launch_args(state, args, asked).await?;
     external_player::open_external_player_off_workers(launch).await?;
     // The spawn is the watch: recorded once the player has started.
-    Ok(crate::commands::play_handoff::record_handoff_watch(state, args, &watch, asked.begun).await)
+    Ok(crate::commands::play_handoff::record_handoff_watch(state, args, &watch, watch_asked).await)
 }
 
 #[cfg(all(test, unix))]

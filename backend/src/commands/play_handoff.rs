@@ -177,7 +177,7 @@ pub(crate) async fn record_handoff_watch(
     state: &AppState,
     args: &PlayArgs,
     watch: &crate::commands::play_native_record::Watch,
-    begun: crate::history::guard::Epoch,
+    asked: crate::history::guard::WatchAsked,
 ) -> Option<String> {
     let kitsu_id = crate::commands::guess_guard::guarded(
         state,
@@ -189,7 +189,7 @@ pub(crate) async fn record_handoff_watch(
         state,
         watch,
         kitsu_id,
-        begun,
+        asked,
         args.card(),
     )
     .await

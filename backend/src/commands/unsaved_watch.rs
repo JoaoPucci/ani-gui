@@ -41,9 +41,8 @@ pub(crate) struct Unsaved {
     pub(crate) watch: Watch,
     pub(crate) kitsu_id: Option<String>,
     pub(crate) card: Option<String>,
-    /// The moment the handoff's request began, in the history's guard.
-    pub(crate) requested: crate::history::guard::Epoch,
-    pub(crate) first_asked: i64,
+    /// When the watch was asked for.
+    pub(crate) asked: crate::history::guard::WatchAsked,
 }
 
 /// One history's unsaved watches, oldest first, the tokens of those
@@ -133,7 +132,7 @@ pub(crate) async fn retry(state: &AppState, token: &str, asked_at: Option<i64>) 
     // a removal after the look still stands over the write.
     let begun = crate::history::guard::epoch(path);
     let since_handoff = crate::history::guard::Asked {
-        begun: unsaved.requested,
+        begun: unsaved.asked.begun,
         page: unsaved
             .kitsu_id
             .as_deref()
@@ -147,8 +146,10 @@ pub(crate) async fn retry(state: &AppState, token: &str, asked_at: Option<i64>) 
             state,
             &unsaved.watch,
             unsaved.kitsu_id.as_deref(),
-            begun,
-            Some(asked_at.map_or(unsaved.first_asked, |at| at.max(unsaved.first_asked))),
+            crate::history::guard::WatchAsked {
+                begun,
+                at_ms: asked_at.map_or(unsaved.asked.at_ms, |at| at.max(unsaved.asked.at_ms)),
+            },
             unsaved.card.as_deref(),
         )
         .await?;

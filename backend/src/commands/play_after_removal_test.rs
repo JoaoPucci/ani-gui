@@ -1173,7 +1173,7 @@ mod card_note_follows_the_row {
 
     /// The newer play: the guessed card's, its watch recorded on `SHOW`.
     async fn newer_guessed_watch(state: &AppState) {
-        let now = epoch(&state.history_path);
+        let now = crate::history::guard::WatchAsked::now(&state.history_path);
         record_watch_requested_at(state, &watch(), None, now, Some(CARD)).await;
         assert_eq!(note(state).as_deref(), Some(CARD));
     }
@@ -1202,7 +1202,7 @@ mod card_note_follows_the_row {
     async fn an_older_watch_turned_away_keeps_the_newer_note() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        let older = epoch(&state.history_path);
+        let older = crate::history::guard::WatchAsked::now(&state.history_path);
         newer_guessed_watch(&state).await;
         record_watch_requested_at(&state, &watch(), None, older, None).await;
         assert_eq!(note(&state).as_deref(), Some(CARD));
@@ -1213,7 +1213,7 @@ mod card_note_follows_the_row {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let older = no_page(&state);
-        let now = epoch(&state.history_path);
+        let now = crate::history::guard::WatchAsked::now(&state.history_path);
         record_watch_requested_at(&state, &watch(), None, now, None).await;
         record_fresh_watch(&state, &native(), "2", older, None, Some(CARD));
         assert_eq!(note(&state), None);
@@ -1234,8 +1234,8 @@ mod card_note_follows_the_row {
     async fn an_older_guessed_watch_turned_away_sets_no_note() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        let older = epoch(&state.history_path);
-        let now = epoch(&state.history_path);
+        let older = crate::history::guard::WatchAsked::now(&state.history_path);
+        let now = crate::history::guard::WatchAsked::now(&state.history_path);
         record_watch_requested_at(&state, &watch(), None, now, None).await;
         record_watch_requested_at(&state, &watch(), None, older, Some(CARD)).await;
         assert_eq!(note(&state), None);
@@ -1246,7 +1246,7 @@ mod card_note_follows_the_row {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         seed_row(&state, SHOW);
-        let older = epoch(&state.history_path);
+        let older = crate::history::guard::WatchAsked::now(&state.history_path);
         delete_show(&state);
         record_watch_requested_at(&state, &watch(), None, older, Some(CARD)).await;
         assert_eq!(note(&state), None);

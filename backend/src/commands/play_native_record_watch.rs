@@ -4,7 +4,7 @@
 //! write ([`super`]).
 
 use crate::app::AppState;
-use crate::history::guard::{Asked, Epoch};
+use crate::history::guard::{Asked, WatchAsked};
 
 use super::{
     add_accepted_id, judged_by_cache, recorded_id, settle_refused_id, stamp_watched_at, Watch,
@@ -68,12 +68,12 @@ pub(crate) async fn record_watch_requested_at(
     state: &AppState,
     watch: &Watch,
     kitsu_id: Option<&str>,
-    requested: Epoch,
+    asked: WatchAsked,
     card: Option<&str>,
 ) -> Option<String> {
     // A handoff's player has started: the route cannot answer that the
     // handoff failed, so it hands the renderer the watch to try again.
-    try_record_watch_requested_at(state, watch, kitsu_id, requested, None, card)
+    try_record_watch_requested_at(state, watch, kitsu_id, asked, card)
         .await
         .err()
         .map(|_logged| {
@@ -83,8 +83,10 @@ pub(crate) async fn record_watch_requested_at(
                     watch: watch.clone(),
                     kitsu_id: kitsu_id.map(str::to_owned),
                     card: card.map(str::to_owned),
-                    requested,
-                    first_asked: crate::history::now_ms(),
+                    asked: WatchAsked {
+                        begun: asked.begun,
+                        at_ms: crate::history::now_ms(),
+                    },
                 },
             )
         })
@@ -98,10 +100,9 @@ pub(crate) async fn record_watch_requested_at(
 /// from a recorded one. What follows the row (the mapping, the row's
 /// Kitsu id) is no part of the answer: the watch is on the history.
 ///
-/// `first_asked` is the moment a watch tried again was first asked, in
-/// the history's milliseconds: nor is it recorded over a row watched
-/// after that ([`crate::history::guard::watched_after`]), since the
-/// guard's moments reach back only to `requested`, this try's.
+/// `asked` is when the watch was asked for: nor is it recorded over a
+/// row watched after its moment
+/// ([`crate::history::guard::watched_after`]).
 ///
 /// # Errors
 /// The history's read or write failing: the file, or the drive it is
@@ -110,8 +111,7 @@ pub(crate) async fn try_record_watch_requested_at(
     state: &AppState,
     watch: &Watch,
     kitsu_id: Option<&str>,
-    requested: Epoch,
-    first_asked: Option<i64>,
+    asked: WatchAsked,
     card: Option<&str>,
 ) -> crate::error::Result<()> {
     let found;
@@ -127,13 +127,7 @@ pub(crate) async fn try_record_watch_requested_at(
     // A row keyed by its Kitsu entry is that entry's: nothing to guard
     // or map ([`crate::commands::play_sources_record`]).
     if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
-        return crate::commands::play_sources_record::record_watch(
-            state,
-            watch,
-            requested,
-            first_asked,
-            card,
-        );
+        return crate::commands::play_sources_record::record_watch(state, watch, asked, card);
     }
     // Only a Kitsu id is one: anything else the page sent is no id, and
     // reaches neither the row nor the mapping and its played mark.
@@ -157,17 +151,13 @@ pub(crate) async fn try_record_watch_requested_at(
     // removal, when nothing is recorded — or wholly after it, and
     // takes the row and the stamp together. A watch recorded since the
     // request began is newer than this one, and keeps the row too.
-    let asked = Asked {
-        begun: requested,
+    let since = Asked {
+        begun: asked.begun,
         page: given,
     };
     let recorded = crate::history::guard::hold(&state.history_path, |held| {
-        if held.overtaken_since(asked, &watch.show_id)
-            || crate::commands::play_sources_record::overtaken_on_file(
-                held,
-                &watch.show_id,
-                first_asked,
-            )?
+        if held.overtaken_since(since, &watch.show_id)
+            || held.watched_after(&watch.show_id, asked.at_ms)?
         {
             return Ok(None);
         }
