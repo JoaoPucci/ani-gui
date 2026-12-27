@@ -108,6 +108,14 @@ pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64, now_ms: i64
         .any(|e| e.id == id && e.watched_at.is_some_and(|at| at > at_ms && at <= now_ms))
 }
 
+/// Whether a link the user saved at `saved_ms` on the wall clock was
+/// saved after a watch asked for at `asked_ms`, read at `now_ms`.
+// Red stub: the moments compared as they were.
+#[must_use]
+pub fn linked_after(saved_ms: i64, asked_ms: i64, _now_ms: i64) -> bool {
+    saved_ms > asked_ms
+}
+
 impl Held<'_> {
     /// Whether the show `id`'s row was given a watch moment after
     /// `at_ms` ([`watched_after`]), read from the file.

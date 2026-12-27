@@ -305,4 +305,4 @@ mod removals;
 
 #[path = "guard_watched.rs"]
 mod watched;
-pub use watched::{gives, watched_after, WatchAsked};
+pub use watched::{gives, linked_after, watched_after, WatchAsked};
