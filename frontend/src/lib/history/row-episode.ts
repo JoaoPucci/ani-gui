@@ -58,7 +58,7 @@ export interface EpisodeReads {
 	/** The target the card's read is out for, else the one it shows. */
 	current: (entryId: string) => string | undefined;
 	/** The card's read for `t`'s target, while it is out, names the
-	 *  episode by `t`'s count when it lands. */
+	 *  episode by `t`'s count when it lands, unless `t` has none. */
 	follow: (entryId: string, t: RowTarget) => void;
 	/** The row is matched to `matchId` now (null: nothing). Matched to
 	 *  another show than its card's episode was read for, what was read,
@@ -94,7 +94,9 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	const inFlight = new Map<string, Out>();
 	const follow = (entryId: string, t: RowTarget): void => {
 		const out = inFlight.get(entryId);
-		if (out?.target === t.target && !out.named) out.listCap = t.listCap;
+		// A count once known stands against a fire that hands none, as it
+		// does for the floor.
+		if (out?.target === t.target && !out.named && t.listCap !== null) out.listCap = t.listCap;
 	};
 	// The target each row's card shows, once its read settled: a refill
 	// applies only to the card still showing its target.

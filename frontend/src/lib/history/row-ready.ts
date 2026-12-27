@@ -77,9 +77,10 @@ export interface ContinueRowReadyDeps {
 	 *  its page of Kitsu's list: the dated episodes on it are a floor
 	 *  under the aired count. */
 	notePage?: (kitsuId: string, eps: KitsuEpisode[], page: number) => void;
-	/** The count a card's pages are read against (`RowTarget.listCap`),
-	 *  under the show it is of, handed as the card asks where it goes:
-	 *  the floor reads the show's pages against it. */
+	/** The count the floor reads a show's pages against, handed as a
+	 *  card of it asks where it goes: the highest count
+	 *  (`RowTarget.listCap`) any of the show's rows is read against
+	 *  ($lib/history/row-asks). */
 	noteCount?: (kitsuId: string, listCap: number | null) => void;
 	/** Whether the card waits for its show's airing before it offers an
 	 *  episode ($lib/history/continue-airing.svelte `held`): nothing is

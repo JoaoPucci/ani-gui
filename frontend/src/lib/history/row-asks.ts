@@ -71,6 +71,24 @@ type RowAsk = ((
 	then: (t: RowTarget) => void
 ) => void) & { drop: (entryId: string) => void };
 
+/** Hands `note` the count the floor reads a show's pages against as
+ *  each row of it asks: the highest any of its rows is read against, so
+ *  it does not turn on which row asked last. A row asked with no count
+ *  keeps the one it had. */
+function createShowCounts(
+	note?: (kitsuId: string, count: number | null) => void
+): (entryId: string, kitsuId: string, count: number | null) => void {
+	const rows = new Map<string, { kitsuId: string; count: number }>();
+	return (entryId, kitsuId, count) => {
+		if (count !== null) rows.set(entryId, { kitsuId, count });
+		else if (rows.get(entryId)?.kitsuId !== kitsuId) rows.delete(entryId);
+		let top: number | null = null;
+		for (const row of rows.values())
+			if (row.kitsuId === kitsuId && (top === null || row.count > top)) top = row.count;
+		note?.(kitsuId, top);
+	};
+}
+
 /** Asks where a row's card goes, and hands `then` the pages for it.
  *  `then` is not called when the backend could not answer (the ask is
  *  then asked again later, given a `signal`), nor for an answer that
@@ -91,6 +109,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	// The failed asks are asked again together, on one set of pauses:
 	// each pause asks every row then failed, in one request.
 	const together = askedTogether(deps.steps, () => [...again.values()], deps.signal);
+	const noteCount = createShowCounts(deps.noteCount);
 	const ask = (
 		entryId: string,
 		entry: Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>,
@@ -104,7 +123,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		// numbered on from an earlier season ($lib/detail/episode-caps).
 		const airing = deps.airingFor?.(match.id) ?? null;
 		const listCap = raise(displayCap(playableCount, match.episode_count ?? null, airing));
-		deps.noteCount?.(match.id, listCap);
+		noteCount(entryId, match.id, listCap);
 		const cap = resumeCap(
 			playableCount,
 			match.episode_count ?? null,
