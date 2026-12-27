@@ -136,10 +136,12 @@ async fn the_next_source_that_plays_near_kitsus_length_keeps_no_join_for_its_fil
 
 #[tokio::test]
 async fn a_next_source_without_the_language_leaves_the_first_playing() {
+    // hianime's rows hold none with it either.
     let (pool, log) = (pool(), log());
-    let seats = seats(
+    let seats = seats_rows(
         &log,
         [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+        None,
     );
     assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
     assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
@@ -154,9 +156,11 @@ async fn a_next_source_noted_without_the_language_is_not_asked() {
         vec!["es".into()],
         crate::sources::facts::now(),
     );
-    let seats = seats(
+    // hianime's rows hold none with it either.
+    let seats = seats_rows(
         &log,
         [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+        None,
     );
     assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
     assert_eq!(asked(&log), vec![ORDER[0]]);
@@ -197,7 +201,8 @@ async fn the_next_source_plays_only_under_its_own_length_check() {
 #[tokio::test]
 async fn a_file_that_won_the_length_check_is_held_to_the_subtitle_rule_after_it() {
     // The first file is far, the second near and lacking the language,
-    // the third is the source with a list: the second plays.
+    // and no site asked by number follows it: the third, the source
+    // with a list, is asked for the language, and has it near.
     let (pool, log) = (pool(), log());
     let seats = seats(
         &log,
@@ -208,8 +213,8 @@ async fn a_file_that_won_the_length_check_is_held_to_the_subtitle_rule_after_it(
         ],
     );
     let played = play(&pool, &seats).await;
-    assert_eq!(played.source, ORDER[1]);
-    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
+    assert_eq!(played.source, ORDER[2]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1], ORDER[2]]);
 }
 
 #[tokio::test]

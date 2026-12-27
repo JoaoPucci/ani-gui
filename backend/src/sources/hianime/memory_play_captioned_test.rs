@@ -88,8 +88,14 @@ async fn the_first_row_with_the_language_plays_and_a_row_passed_over_is_not_aske
 async fn the_file_served_is_measured_by_the_site_of_its_row() {
     let stood = stood(Addresses::default().says(&portuguese(), Says::PlaysIn(&["pt-BR"])));
     listed_with(&stood.state, vec![server(&portuguese())]).await;
-    let served = served(captioned(&stood, &OPEN, &|_| false).await);
+    // One source, as a play's seat holds it: the one that served the
+    // file is the one asked to measure it.
     let hianime = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let served = served(
+        hianime
+            .captioned(&OPEN, &show(), &wanting(), &|_| false)
+            .await,
+    );
     assert_eq!(hianime.measure(&OPEN, &served).await, Some(LENGTH));
     assert_eq!(
         stood.sites.asked(),
