@@ -318,6 +318,40 @@ for (const on of [false, true]) {
 	});
 }
 
+for (const on of [false, true]) {
+	describe(`what was kept, read after a refused check, with the switch ${on ? 'on' : 'off'}`, () => {
+		it('still names the episode it keeps, rather than "Next episode"', async () => {
+			switchState(on, 'site-wait-kept-after-refused');
+			stall.ms = 60_000;
+			let drawnUnsure = false;
+			const watch = setInterval(() => {
+				if (unsure(ROW.id, SHOW.canonical_title)) drawnUnsure = true;
+			}, 5);
+			try {
+				mountHome({
+					rows: [ROW],
+					shows: { a: SHOW },
+					check: () => Promise.resolve(errorAnswer(503) as Response),
+					extra: [
+						// What was kept answers well after the refusal.
+						http.post(`${API_BASE}/api/availability/batch`, async () => {
+							await sleep(150);
+							return HttpResponse.json<AvailabilityBatchResponse>({
+								cached: { '101': true },
+								playable_episode_counts: { '101': 10 }
+							});
+						})
+					]
+				});
+				await until(() => names(ROW.id, 10), 'the card naming episode 10, from what was kept');
+				expect(drawnUnsure).toBe(false);
+			} finally {
+				clearInterval(watch);
+			}
+		});
+	});
+}
+
 describe('Continue cards on a slow or down video site, with the switch off', () => {
 	it('a card whose count the backend kept is complete at once, its check ended if it was sent', async () => {
 		switchState(false, 'site-wait-kept');

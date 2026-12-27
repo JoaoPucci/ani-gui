@@ -361,6 +361,58 @@ describe('with the switch on, a row whose source count is kept', () => {
 	});
 });
 
+describe('a row whose probe gets no answer before its kept read does', () => {
+	for (const on of [false, true]) {
+		it(`is checked from what was kept, the page still told the site gave no answer, with the switch ${on ? 'on' : 'off'}`, async () => {
+			let release!: (k: KeptCount) => void;
+			const lands = new Map<string, () => boolean>();
+			const ready: [string, number | null][] = [];
+			const log: string[] = [];
+			const done = loadContinueWatchingState(
+				[entry('a')],
+				deps({
+					fetchAvailability: () => Promise.reject(new Error('503')),
+					readKept: () => new Promise((r) => (release = r)),
+					holdKept: on ? (id, land) => void lands.set(id, land) : undefined,
+					onRowReady: (id, _m, count) => ready.push([id, count]),
+					onRowChecked: (id) => log.push(`checked:${id}`),
+					onRowUnanswered: (id, failed) => {
+						log.push(`unanswered:${id}:${failed}`);
+						// As the page does: checked from what was kept, held.
+						lands.get(id)?.();
+					}
+				})
+			);
+			// The probe has failed by now; what was kept has not answered.
+			await new Promise((r) => setTimeout(r, 20));
+			expect(log).toEqual([]);
+			release({ count: 10 });
+			await done;
+			expect(log).toEqual(['checked:a', 'unanswered:a:true']);
+			expect(ready).toContainEqual(['a', 10]);
+		});
+	}
+
+	it('with nothing kept, is unanswered once the read finds nothing', async () => {
+		let release!: (k: KeptCount) => void;
+		const log: string[] = [];
+		const done = loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: () => Promise.reject(new Error('503')),
+				readKept: () => new Promise((r) => (release = r)),
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				onRowUnanswered: (id, failed) => log.push(`unanswered:${id}:${failed}`)
+			})
+		);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(log).toEqual([]);
+		release(null);
+		await done;
+		expect(log).toEqual(['unanswered:a:true']);
+	});
+});
+
 describe('a row queued for its probe', () => {
 	it('is said as it queues, with no kept read', async () => {
 		const queued: string[] = [];
