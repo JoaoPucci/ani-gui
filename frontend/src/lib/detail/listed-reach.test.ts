@@ -43,6 +43,15 @@ describe('listed-reach', () => {
 		expect(ends(57, null)).toBe(false);
 	});
 
+	it('takes a list that starts at its count as numbered on, and one within it as listed', () => {
+		const from = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+		expect(lastListedOut(list(from(13, 25), { cap: 13 }))).toBe(0);
+		expect(lastListedOut(list(from(13, 24), { cap: 12 }))).toBe(0);
+		expect(lastListedOut(list(from(2, 13), { cap: 12 }))).toBe(13);
+		// A single episode counted, listed from 1, is the list itself.
+		expect(lastListedOut(list(from(1, 5), { cap: 1 }))).toBe(5);
+	});
+
 	it('names an episode listed and in reach, or none, and the last for a list from 1', () => {
 		const count = fc.option(fc.integer({ min: 1, max: 30 }), { nil: null });
 		fc.assert(

@@ -291,6 +291,19 @@ for (const on of [false, true]) {
 			expect(new Set(asks).size).toBe(asks.length);
 		});
 
+		it('brings them where the count draws the page', async () => {
+			const listed = [...seq(1, 12), ...seq(60, 100)];
+			await open(on, { listed, announced: 84, count: 84, playing: 73 });
+			await pause(300);
+			expect(titled()).toEqual(seq(71, 75));
+		});
+
+		it('adds no page for a list numbered on from a season one shorter', async () => {
+			await open(on, { listed: seq(13, 25), announced: 13, count: 13 });
+			expect(await everyPage()).toEqual([seq(1, 5), seq(6, 10), seq(11, 13)]);
+			expect(titled()).toEqual([]);
+		});
+
 		it('has no page of episodes that are not out past a count', async () => {
 			await open(on, { listed: seq(1, 24), count: 8, aired: 9 });
 			expect((await everyPage()).map((p) => p[0])).toEqual([1, 6]);

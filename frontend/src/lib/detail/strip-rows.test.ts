@@ -56,6 +56,18 @@ describe('stripRows', () => {
 		expect(extras).not.toHaveBeenCalled();
 	});
 
+	it("draws none of a list numbered on from an earlier season: its numbers are not the tiles'", () => {
+		// 13 to 25 for 13 counted: Kitsu's 13 is the season's first.
+		const listed = Array.from({ length: 13 }, (_, i) => row(13 + i));
+		const read = new Map([[1, listed]]);
+		const rows = stripRows(listed.slice(0, 3), strip({ read, page: 3, cap: 13 }));
+		expect(ids(rows)).toEqual(['__placeholder__11', '__placeholder__12', '__placeholder__13']);
+		// One that starts within the count is drawn as it is listed.
+		const from2 = new Map([[1, Array.from({ length: 12 }, (_, i) => row(2 + i))]]);
+		const kept = stripRows([row(11), row(12), row(13)], strip({ read: from2, page: 3, cap: 12 }));
+		expect(ids(kept)).toEqual(['k11', 'k12', 'k13']);
+	});
+
 	it('puts the rows read elsewhere in the list that belong here in their place', () => {
 		const read = new Map([[2, [row(3, 'late3'), row(9, 'late9')]]]);
 		expect(ids(stripRows([row(1), row(4)], strip({ read })))).toEqual(['k1', 'late3', 'k4']);

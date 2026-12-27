@@ -378,6 +378,14 @@ for (const on of [false, true]) {
 			expect(await everyPage()).toEqual([seq(1, 12)]);
 		});
 
+		it.each([13, null])(
+			'adds none for one numbered on from a season one shorter, the source having %s',
+			async (count) => {
+				await open(on, { listed: seq(13, 25), announced: 13, count });
+				expect(await everyPage()).toEqual([seq(1, 12), [13]]);
+			}
+		);
+
 		it.each([
 			[12, 10],
 			[null, 10],
@@ -740,6 +748,20 @@ for (const on of [false, true]) {
 			expect(titled()).toEqual(seq(73, 84));
 		});
 
+		it('brings them where the count draws the page', async () => {
+			await openAt(7, { listed: [...seq(1, 12), ...seq(60, 100)], announced: 84, count: 84 });
+			expect(tiles()).toEqual(seq(73, 84));
+			expect(titled()).toEqual(seq(73, 84));
+		});
+
+		it('brings them where the count ends on the page, with none of its own listed', async () => {
+			await openAt(9, { listed: [...seq(1, 20), ...seq(100, 120)], announced: 100, count: 100 });
+			// Past the count a tile is drawn only for a row read, and says it
+			// is not listed yet in place of its length.
+			expect(tiles()).toEqual(seq(97, 108));
+			expect(titled()).toEqual([100]);
+		});
+
 		it('adds them to the ones drawn, on the page opened', async () => {
 			let land!: () => void;
 			const late = { page: 2, until: new Promise<void>((r) => (land = r)) };
@@ -792,12 +814,18 @@ for (const on of [false, true]) {
 			expect(new Set(asks).size).toBe(asks.length);
 		});
 
-		it.each([
-			['a list without gaps', 9, { listed: seq(1, 200) }, [5, 6]],
-			['one its count goes past', 14, { listed: seq(1, 106), count: 161 }, [8, 9]]
-		])('asks for nothing more for %s', async (_what, p, show, own) => {
-			await openAt(p, show);
-			expect(inOrder(asks)).toEqual(own);
+		it('asks for nothing more for a list without gaps', async () => {
+			await openAt(9, { listed: seq(1, 200) });
+			expect(inOrder(asks)).toEqual([5, 6]);
+		});
+
+		it('finds nothing past the end of a list its count goes past, each page asked once', async () => {
+			await openAt(14, { listed: seq(1, 106), count: 161 });
+			expect(tiles()).toEqual(seq(157, 161));
+			expect(titled()).toEqual([]);
+			// The page's own two and no more than eight, each asked once.
+			expect(asks.length).toBeLessThanOrEqual(10);
+			expect(new Set(asks).size).toBe(asks.length);
 		});
 	});
 }
