@@ -145,7 +145,9 @@ export function recordWatch(args: PlayArgs, named: WatchNamed): Promise<void> {
  *  program started, by the `token` the handoff answered, tried again
  *  and told as {@link saveWatch} does. */
 export function recordHandoffWatch(token: string, named: WatchNamed): Promise<void> {
-	return saveWatch(named.key, watchWords(named.show, named.episode), () => saveUnsavedWatch(token));
+	return saveWatch(named.key, watchWords(named.show, named.episode), (firstAsked) =>
+		saveUnsavedWatch(token, firstAsked)
+	);
 }
 
 /** Tell the backend the file `args` played was watched to its end

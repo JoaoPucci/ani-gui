@@ -1446,11 +1446,15 @@ function handedOff(args: PlayArgs, answer: HandedOff | undefined): HandedOff {
 }
 
 /** Try again a handoff's watch the history refused, by the token the
- *  handoff answered. Rejects as mark-watched does: send it through
- *  `recordHandoffWatch` ($lib/history/watch-save), never on its own. */
+ *  handoff answered, its tries asking from `askedAt` when there is a
+ *  moment to name (`saveWatch`), or else from the handoff's. Rejects as
+ *  mark-watched does: send it through `recordHandoffWatch`
+ *  ($lib/history/watch-save), never on its own. */
 export function saveUnsavedWatch(token: string, askedAt: number | null = null): Promise<void> {
-	void askedAt;
-	return postJson<void>(`/api/play/unsaved-watch/${encodeURIComponent(token)}`, {});
+	return postJson<void>(
+		`/api/play/unsaved-watch/${encodeURIComponent(token)}`,
+		askedAt === null ? {} : { asked_at: askedAt }
+	);
 }
 
 export function playExternal(args: PlayArgs): Promise<HandedOff> {
