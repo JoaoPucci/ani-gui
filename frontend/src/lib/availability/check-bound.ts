@@ -9,7 +9,9 @@
  * With the video sources switch off, the backend bounds each walk of
  * the providers behind a check at a minute (`RESOLVE_DEADLINE`,
  * backend/src/commands/play_native_resolve.rs) and answers once that
- * passes. That minute starts later than this bound does: once the
+ * passes. The backend publishes that minute, and the wait for the flags
+ * below, in its wire contract, and ./check-bound.test.ts holds this
+ * bound to them. That minute starts later than this bound does: once the
  * request reaches the backend, which may first wait up to three seconds
  * for the launch's flags (`SETTLE_LIMIT`, backend/src/flags/store.rs),
  * and the backend's own test lets its answer land a second past the
@@ -19,10 +21,10 @@
  *
  * A check can still outlast this bound and be answered. With the switch
  * off, a walk displaced by another caller's (a click on the same card)
- * is joined again, with a minute of its own. With it on, the minute does
- * not apply: a card's check asks the sources one after another, each
- * waiting its turn behind its site's pacer, which cuts no request for
- * waiting. Past this bound the page says it could not check, which is
+ * is joined again, with a minute of its own. With it on, a play has the
+ * same minute, but a check does not: a card's check asks the sources one
+ * after another, each waiting its turn behind its site's pacer, which
+ * cuts no request for waiting. Past this bound the page says it could not check, which is
  * true by then, and names the episode once the check lands, having named
  * none before. The check again a click on a held Continue card or on an
  * episode past the count makes, and the count a Continue click looks up

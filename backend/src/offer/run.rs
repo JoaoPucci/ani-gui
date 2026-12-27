@@ -10,7 +10,8 @@
 //! says it does not have the episode is noted as not having it, and the
 //! plan moves on. A source that did not answer is recorded in its own
 //! health by the source itself; one the executor had to cut is recorded
-//! here, as a site that did not answer, unless the request is paced
+//! here, as a slow answer of its site
+//! ([`crate::sources::health::Failure::Slow`]), unless the request is paced
 //! ([`crate::sources::RequestClass::paced`]): the app's own pacing may
 //! have spent its budget. A refusal by the app's own gate is never
 //! recorded.
@@ -26,7 +27,15 @@
 //! After [`WATCHDOG`] with nothing served, counted from the play's
 //! start ([`Since`]), the page is told the play is still working, and
 //! told again at each source asked after that. A wait before the plan
-//! runs counts too ([`before`]). The play is never cancelled for it.
+//! runs counts too ([`before`]). Telling the page cancels nothing.
+//!
+//! The whole play has [`DEADLINE`], counted from the same start: the
+//! catalogue's read ([`super::play`]), every source asked and every
+//! check of a file served. Past it the walk is dropped where it
+//! stands, a source still being asked with it, and the play is
+//! [`Unserved::NotNow`]. Nothing is recorded of a source cut so: it did
+//! not get its own budget. What the walk noted before stays, since each
+//! note is written as it is learned.
 
 use std::sync::Arc;
 use std::time::Duration;
