@@ -64,6 +64,8 @@ pub(crate) struct Fake {
     captioned: Option<Option<Answer>>,
     heard: bool,
     files: Option<Arc<dyn crate::sources::dub::StreamFiles>>,
+    /// How long a measure of its file takes.
+    measuring: Duration,
     log: Arc<Mutex<Log>>,
 }
 
@@ -76,6 +78,7 @@ impl Fake {
             captioned: None,
             heard: true,
             files: None,
+            measuring: Duration::ZERO,
             log: Arc::clone(log),
         }
     }
@@ -93,6 +96,14 @@ impl Fake {
     pub(crate) fn captioned(self, answer: Option<Answer>) -> Self {
         Self {
             captioned: Some(answer),
+            ..self
+        }
+    }
+
+    /// A measure of its file takes `wait`.
+    pub(crate) fn measuring(self, wait: Duration) -> Self {
+        Self {
+            measuring: wait,
             ..self
         }
     }
@@ -270,6 +281,7 @@ impl Source for Fake {
     /// file so that only a measure reads it.
     async fn measure(&self, _: &Cx, served: &Served) -> Option<f64> {
         self.log.lock().expect("the log").measured.push(self.id);
+        tokio::time::sleep(self.measuring).await;
         served.length_secs.map(|l| -l)
     }
 }

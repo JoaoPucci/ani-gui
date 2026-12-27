@@ -56,6 +56,11 @@ pub const WATCHDOG: Duration = Duration::from_secs(5);
 /// it.
 pub const GRACE: Duration = Duration::from_secs(1);
 
+/// How long before the play's minute the search for a file with the
+/// viewer's subtitle language ends, when a file the play may take is
+/// already in hand and checked.
+pub const CAPTIONS_MARGIN: Duration = Duration::from_secs(2);
+
 /// How long a whole play has, counted from its start ([`Since`]): the
 /// minute a play with the video sources switched off has
 /// ([`crate::commands::play_native_resolve::RESOLVE_DEADLINE`]).

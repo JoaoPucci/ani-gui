@@ -349,6 +349,9 @@ async fn with_the_switch_off_every_route_is_the_released_handler_byte_for_byte()
         with(&json!({ "kitsu_id": null })),
         with(&json!({ "guess_row": "show-1-7", "guess_id": "1" })),
         with(&json!({ "place": "2" })),
+        // A viewer wanting a subtitle language no source may carry: the
+        // released play, with no search for it and no margin.
+        with(&json!({ "locale": "pt-BR" })),
         with(
             &json!({ "kitsu_id": null, "guess_row": "show-1-7", "guess_id": "2", "shown_id": "1" }),
         ),
