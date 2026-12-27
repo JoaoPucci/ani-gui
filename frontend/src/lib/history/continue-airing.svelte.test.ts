@@ -564,18 +564,23 @@ describe('the count the floor reads its pages against', () => {
 		);
 	});
 
-	it('never falls under a drawn card, and leaves the next visit what the last count gives (property)', async () => {
+	it('moves under a drawn card only by a page that lands, read against the count, and leaves the next visit what the last count gives (property)', () => {
 		fc.assert(
 			fc.property(steps, (made) => {
 				const floorMemory = new Map<string, number>();
 				const { airing } = knownShow({ floorMemory, drawn: () => true });
-				let last = airing.airing('k1')?.aired ?? 0;
+				let floor = 0;
+				let count: number | null = null;
 				for (const step of made) {
-					if ('note' in step) airing.notePage('k1', rowsOf(step.note), step.note.page);
-					else airing.noteCount('k1', step.count);
-					const now = airing.airing('k1')?.aired ?? 0;
-					expect(now).toBeGreaterThanOrEqual(last);
-					last = now;
+					if ('note' in step) {
+						airing.notePage('k1', rowsOf(step.note), step.note.page);
+						const page = pageByNumber(step.note.page, rowsOf(step.note), count);
+						floor = Math.max(floor, datedAired([page], NOW));
+					} else {
+						airing.noteCount('k1', step.count);
+						count = step.count ?? count;
+					}
+					expect(airing.airing('k1')?.aired).toBe(Math.max(6, floor));
 				}
 				expect(Math.max(6, floorMemory.get('k1') ?? 0)).toBe(expected(made));
 			}),

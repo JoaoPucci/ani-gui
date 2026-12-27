@@ -572,7 +572,7 @@ for (const on of [false, true])
 		it('names its episode as the show page does when the schedule lands while its details are out', async () => {
 			// The card's wait for the schedule runs out at a second; its page
 			// is out when the schedule lands at a second and a half.
-			await mountRow({ ...lateSchedule, episodesMs: 900 });
+			await mountRow({ ...lateSchedule, episodesMs: 1500 });
 			await until(() => offers(13), 'the card to offer episode 13');
 			await until(
 				() => card()?.textContent?.includes("Kitsu's row 13") ?? false,
@@ -583,9 +583,13 @@ for (const on of [false, true])
 		it('keeps what it named when the schedule lands after its details', async () => {
 			// Its page in before the schedule, read against the 13, the card
 			// names no title. Drawn, it keeps that once the schedule lands.
+			// A positive control: it held before the fix too, since a known
+			// count's change read nothing again.
 			await mountRow(lateSchedule);
 			await until(() => offers(13), 'the card to offer episode 13');
-			await new Promise((r) => setTimeout(r, 500));
+			// What the schedule's landing asks again is answered.
+			await new Promise((r) => setTimeout(r, 300));
+			await fetches.settled('the asks the schedule moved');
 			expect(card()?.textContent).not.toContain("Kitsu's row");
 			expect(offers(13)).toBe(true);
 		});
