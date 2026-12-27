@@ -20,11 +20,11 @@ import { probeInline } from './progressive';
  *  every check has settled. */
 export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
 	emit: (visible: T[]) => void,
 	onVerdicts: (verdicts: Record<string, boolean>) => void,
 	concurrency = 4,
-	run?: AbortSignal
+	run?: AbortSignal,
+	mode: 'sub' | 'dub' = 'sub'
 ): Promise<void> {
 	if (items.length === 0) {
 		emit(items);

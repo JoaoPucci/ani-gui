@@ -213,11 +213,11 @@
 			rows: [
 				(mode) =>
 					pageReads.keep(
-						kitsuTrendingAnilist({ signal }).then((t) => filterAvailable(t, mode, { signal }))
+						kitsuTrendingAnilist({ signal }).then((t) => filterAvailable(t, { signal, mode }))
 					),
 				(mode) =>
 					pageReads.keep(
-						kitsuTopRated({ signal }).then((t) => filterAvailable(t, mode, { signal }))
+						kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal, mode }))
 					)
 			],
 			onRow: (index, row) => (rowLoads[index] = row)
@@ -619,7 +619,7 @@
 				{@const artHover = posterHoverFor(hit)}
 				{@const posterHover = imageProxyUrl(artHover)}
 				{@const accent = accentFor(hit.id)}
-				{@const marked = noVideo($cardVerdicts, hit.id)}
+				{@const marked = noVideo($cardVerdicts, hit)}
 				{@const line = cardLine(marked, {
 					type: subtypeLabel(hit.subtype),
 					year: yearOf(hit),

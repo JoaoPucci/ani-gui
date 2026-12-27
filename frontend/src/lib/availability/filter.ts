@@ -22,7 +22,7 @@ import { warmLedger } from './warm-ledger';
  *  user can open the page and plan them — the detail page's play
  *  surfaces gate themselves on availability + airing separately.
  *  Unknown status keeps the card: hide only on confident evidence. */
-function unavailableMayHide(status: string | null | undefined): boolean {
+export function unavailableMayHide(status: string | null | undefined): boolean {
 	return status === 'finished';
 }
 
@@ -37,8 +37,7 @@ export function keepCard(cached: Record<string, boolean>, item: KitsuAnimeRef): 
  *  the warm Promise is intentionally swallowed (fire-and-forget). */
 export async function filterAvailable<T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
-	opts: ReadOptions = {}
+	{ mode = 'sub', ...opts }: ReadOptions & { mode?: 'sub' | 'dub' } = {}
 ): Promise<T[]> {
 	if (items.length === 0) return items;
 	const ids = items.map((i) => i.id);
@@ -93,8 +92,7 @@ export async function filterAvailable<T extends KitsuAnimeRef>(
  *  prime the cache. */
 export async function filterAvailableCacheOnly<T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
-	opts: ReadOptions = {}
+	{ mode = 'sub', ...opts }: ReadOptions & { mode?: 'sub' | 'dub' } = {}
 ): Promise<T[]> {
 	if (items.length === 0) return items;
 	const ids = items.map((i) => i.id);

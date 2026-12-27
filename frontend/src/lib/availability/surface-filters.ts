@@ -23,21 +23,21 @@ export function searchPageFilter(
 ) => Promise<void> {
 	if (!sourcesOn) {
 		return (items, mode, emit, signal) =>
-			filterAvailableProgressive(items, mode, emit, undefined, undefined, signal);
+			filterAvailableProgressive(items, emit, undefined, undefined, signal, mode);
 	}
 	return (items, mode, emit, signal) =>
 		filterAvailableInPlace(
 			items,
-			mode,
 			emit,
 			(known) =>
 				verdicts.record(
-					mode,
 					known,
-					items.map((i) => i.id)
+					items.map((i) => i.id),
+					mode
 				),
 			undefined,
-			signal
+			signal,
+			mode
 		);
 }
 
@@ -48,18 +48,18 @@ export function liveResultsFilter(
 	verdicts: CardVerdicts
 ): <T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	mode?: 'sub' | 'dub'
 ) => Promise<T[]> {
 	if (!sourcesOn) {
-		return (items, mode, signal) => filterAvailableCacheOnly(items, mode, { signal });
+		return (items, signal, mode = 'sub') => filterAvailableCacheOnly(items, { signal, mode });
 	}
-	return async (items, mode, signal) => {
+	return async (items, signal, mode = 'sub') => {
 		if (items.length === 0) return items;
 		try {
 			const asked = items.map((i) => i.id);
 			const r = await availabilityBatch(asked, mode, { signal });
-			verdicts.record(mode, r.cached, asked);
+			verdicts.record(r.cached, asked, mode);
 		} catch (e) {
 			// The search that asked has moved on: no list for it.
 			if (signal?.aborted) throw e;
@@ -86,7 +86,7 @@ export function restoredVerdicts(
 		try {
 			const r = await availabilityBatch(asked, mode, { signal });
 			// A page that moved on has nobody to mark.
-			if (!signal?.aborted) verdicts.record(mode, r.cached, asked);
+			if (!signal?.aborted) verdicts.record(r.cached, asked, mode);
 		} catch {
 			// Nothing read: the cards are drawn as any other.
 		}

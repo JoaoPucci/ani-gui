@@ -50,7 +50,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 	afterEach(() => vi.useRealTimers());
 
 	it('returns empty list unchanged without hitting the API', async () => {
-		const out = await filterAvailable([], 'sub');
+		const out = await filterAvailable([], { mode: 'sub' });
 		expect(out).toEqual([]);
 		expect(apiMock.availabilityBatch).not.toHaveBeenCalled();
 	});
@@ -62,7 +62,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 			playable_episode_counts: {}
 		});
 		apiMock.availabilityWarm.mockResolvedValueOnce(undefined);
-		const out = await filterAvailable(items, 'sub');
+		const out = await filterAvailable(items, { mode: 'sub' });
 		// b drops; a (true) and c (uncached, unknown) survive — the
 		// home strip's "render now, prune later" UX requirement.
 		expect(out.map((r) => r.id)).toEqual(['a', 'c']);
@@ -84,7 +84,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 			playable_episode_counts: {}
 		});
 		apiMock.availabilityWarm.mockResolvedValueOnce(undefined);
-		const out = await filterAvailable(items, 'sub');
+		const out = await filterAvailable(items, { mode: 'sub' });
 		expect(out.map((i) => i.id)).toEqual(['up', 'air', 'tba']);
 	});
 
@@ -95,7 +95,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 			playable_episode_counts: {}
 		});
 		apiMock.availabilityWarm.mockResolvedValueOnce(undefined);
-		await filterAvailable(items, 'dub');
+		await filterAvailable(items, { mode: 'dub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(1);
 		const warmArg = apiMock.availabilityWarm.mock.calls[0][0];
 		expect(warmArg).toHaveLength(1);
@@ -116,7 +116,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 		const items = [ref('wing', { start_date: '1995-04-07', episode_count: 49 })];
 		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
 		apiMock.availabilityWarm.mockResolvedValueOnce(undefined);
-		await filterAvailable(items, 'sub');
+		await filterAvailable(items, { mode: 'sub' });
 		expect(apiMock.availabilityWarm.mock.calls[0][0][0]).toMatchObject({
 			kitsu_id: 'wing',
 			year: 1995
@@ -128,7 +128,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 			cached: { a: true, b: false },
 			playable_episode_counts: {}
 		});
-		await filterAvailable([ref('a'), ref('b')], 'sub');
+		await filterAvailable([ref('a'), ref('b')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
 	});
 
@@ -138,7 +138,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 		// picks a show.
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('offline'));
 		const items = [ref('a'), ref('b')];
-		const out = await filterAvailable(items, 'sub');
+		const out = await filterAvailable(items, { mode: 'sub' });
 		expect(out).toEqual(items);
 		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
 	});
@@ -149,7 +149,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 			playable_episode_counts: {}
 		});
 		const visit = new AbortController();
-		await filterAvailable([ref('a')], 'sub', { signal: visit.signal });
+		await filterAvailable([ref('a')], { signal: visit.signal, mode: 'sub' });
 		expect(apiMock.availabilityBatch).toHaveBeenLastCalledWith(['a'], 'sub', {
 			signal: visit.signal
 		});
@@ -160,7 +160,9 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 		visit.abort();
 		const abort = new DOMException('The operation was aborted.', 'AbortError');
 		apiMock.availabilityBatch.mockRejectedValueOnce(abort);
-		await expect(filterAvailable([ref('a')], 'sub', { signal: visit.signal })).rejects.toBe(abort);
+		await expect(filterAvailable([ref('a')], { signal: visit.signal, mode: 'sub' })).rejects.toBe(
+			abort
+		);
 		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
 	});
 
@@ -169,7 +171,7 @@ describe('filterAvailable (lazy / fire-and-forget warm)', () => {
 		apiMock.availabilityWarm.mockRejectedValueOnce(new Error('warm failed'));
 		// The function awaits the batch call, then kicks off warm
 		// without await. The rejection must not propagate.
-		await expect(filterAvailable([ref('a')], 'sub')).resolves.toBeDefined();
+		await expect(filterAvailable([ref('a')], { mode: 'sub' })).resolves.toBeDefined();
 	});
 });
 
@@ -188,16 +190,16 @@ describe('filterAvailable across mounts (one warm per id per session)', () => {
 	it('a second mount does not warm an id the first already handed in', async () => {
 		apiMock.availabilityBatch.mockResolvedValue({ cached: {}, playable_episode_counts: {} });
 		apiMock.availabilityWarm.mockResolvedValue(undefined);
-		await filterAvailable([ref('mount-1')], 'sub');
-		await filterAvailable([ref('mount-1')], 'sub');
+		await filterAvailable([ref('mount-1')], { mode: 'sub' });
+		await filterAvailable([ref('mount-1')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(1);
 	});
 
 	it('warms only the ids of a mount not already handed in', async () => {
 		apiMock.availabilityBatch.mockResolvedValue({ cached: {}, playable_episode_counts: {} });
 		apiMock.availabilityWarm.mockResolvedValue(undefined);
-		await filterAvailable([ref('mount-2a')], 'sub');
-		await filterAvailable([ref('mount-2a'), ref('mount-2b')], 'sub');
+		await filterAvailable([ref('mount-2a')], { mode: 'sub' });
+		await filterAvailable([ref('mount-2a'), ref('mount-2b')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(2);
 		expect(apiMock.availabilityWarm.mock.calls[1][0].map((a) => a.kitsu_id)).toEqual(['mount-2b']);
 	});
@@ -207,30 +209,30 @@ describe('filterAvailable across mounts (one warm per id per session)', () => {
 		// never got to it — so it is asked again, once a retry is due.
 		apiMock.availabilityBatch.mockResolvedValue({ cached: {}, playable_episode_counts: {} });
 		apiMock.availabilityWarm.mockResolvedValue(undefined);
-		await filterAvailable([ref('mount-3')], 'sub');
+		await filterAvailable([ref('mount-3')], { mode: 'sub' });
 		vi.setSystemTime(1_000_000 + WARM_RETRY_MS - 1);
-		await filterAvailable([ref('mount-3')], 'sub');
+		await filterAvailable([ref('mount-3')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(1);
 		vi.setSystemTime(1_000_000 + WARM_RETRY_MS);
-		await filterAvailable([ref('mount-3')], 'sub');
+		await filterAvailable([ref('mount-3')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(2);
 	});
 
 	it('a warm that never reached the backend is handed in on the next mount', async () => {
 		apiMock.availabilityBatch.mockResolvedValue({ cached: {}, playable_episode_counts: {} });
 		apiMock.availabilityWarm.mockRejectedValueOnce(new Error('offline'));
-		await filterAvailable([ref('mount-4')], 'sub');
+		await filterAvailable([ref('mount-4')], { mode: 'sub' });
 		await flush();
 		apiMock.availabilityWarm.mockResolvedValue(undefined);
-		await filterAvailable([ref('mount-4')], 'sub');
+		await filterAvailable([ref('mount-4')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(2);
 	});
 
 	it('the other mode of an id is its own warm', async () => {
 		apiMock.availabilityBatch.mockResolvedValue({ cached: {}, playable_episode_counts: {} });
 		apiMock.availabilityWarm.mockResolvedValue(undefined);
-		await filterAvailable([ref('mount-5')], 'sub');
-		await filterAvailable([ref('mount-5')], 'dub');
+		await filterAvailable([ref('mount-5')], { mode: 'sub' });
+		await filterAvailable([ref('mount-5')], { mode: 'dub' });
 		expect(apiMock.availabilityWarm).toHaveBeenCalledTimes(2);
 	});
 });
@@ -248,7 +250,7 @@ describe('filterAvailableCacheOnly (high-frequency surfaces)', () => {
 			cached: { a: true },
 			playable_episode_counts: {}
 		});
-		await filterAvailableCacheOnly([ref('a')], 'sub', { signal: search.signal });
+		await filterAvailableCacheOnly([ref('a')], { signal: search.signal, mode: 'sub' });
 		expect(apiMock.availabilityBatch).toHaveBeenLastCalledWith(['a'], 'sub', {
 			signal: search.signal
 		});
@@ -256,12 +258,12 @@ describe('filterAvailableCacheOnly (high-frequency surfaces)', () => {
 		const abort = new DOMException('The operation was aborted.', 'AbortError');
 		apiMock.availabilityBatch.mockRejectedValueOnce(abort);
 		await expect(
-			filterAvailableCacheOnly([ref('a')], 'sub', { signal: search.signal })
+			filterAvailableCacheOnly([ref('a')], { signal: search.signal, mode: 'sub' })
 		).rejects.toBe(abort);
 	});
 
 	it('returns empty list unchanged without hitting the API', async () => {
-		const out = await filterAvailableCacheOnly([], 'sub');
+		const out = await filterAvailableCacheOnly([], { mode: 'sub' });
 		expect(out).toEqual([]);
 		expect(apiMock.availabilityBatch).not.toHaveBeenCalled();
 		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
@@ -273,7 +275,7 @@ describe('filterAvailableCacheOnly (high-frequency surfaces)', () => {
 			cached: { a: true, b: false /* c uncached */ },
 			playable_episode_counts: {}
 		});
-		const out = await filterAvailableCacheOnly(items, 'sub');
+		const out = await filterAvailableCacheOnly(items, { mode: 'sub' });
 		expect(out.map((r) => r.id)).toEqual(['a', 'c']);
 	});
 
@@ -284,7 +286,7 @@ describe('filterAvailableCacheOnly (high-frequency surfaces)', () => {
 		});
 		const out = await filterAvailableCacheOnly(
 			[ref('up', { status: 'unreleased' }), ref('gone', { status: 'finished' })],
-			'sub'
+			{ mode: 'sub' }
 		);
 		expect(out.map((r) => r.id)).toEqual(['up']);
 	});
@@ -298,14 +300,14 @@ describe('filterAvailableCacheOnly (high-frequency surfaces)', () => {
 			cached: { a: true },
 			playable_episode_counts: {}
 		});
-		await filterAvailableCacheOnly([ref('a'), ref('b')], 'sub');
+		await filterAvailableCacheOnly([ref('a'), ref('b')], { mode: 'sub' });
 		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
 	});
 
 	it('falls back to rendering all items when the batch call throws', async () => {
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('offline'));
 		const items = [ref('a'), ref('b')];
-		const out = await filterAvailableCacheOnly(items, 'sub');
+		const out = await filterAvailableCacheOnly(items, { mode: 'sub' });
 		expect(out).toEqual(items);
 		expect(apiMock.availabilityWarm).not.toHaveBeenCalled();
 	});

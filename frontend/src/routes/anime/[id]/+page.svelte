@@ -1681,7 +1681,7 @@
 								// it draws nothing it then takes back.
 								await settingsSettled;
 								const mode: 'sub' | 'dub' = playMode(config);
-								return filterAvailable(trimmed, mode, { signal: reads.signal });
+								return filterAvailable(trimmed, { signal: reads.signal, mode });
 							})
 						)
 						.then((filtered) => {

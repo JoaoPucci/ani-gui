@@ -12,9 +12,9 @@
 
 import { verdictAttr, type Verdicts } from '$lib/availability/card-verdicts';
 
-/** Whether the card for `id` is drawn as having no video. */
-export function noVideo(verdicts: Verdicts, id: string): boolean {
-	return verdictAttr(verdicts, id) === 'no';
+/** Whether the card for `show` is drawn as having no video. */
+export function noVideo(verdicts: Verdicts, show: { id: string; status?: string | null }): boolean {
+	return verdictAttr(verdicts, show.id) === 'no';
 }
 
 /** What a search card's line under its title holds. */

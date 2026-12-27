@@ -80,15 +80,17 @@ export function discoveryView<T>(rows: readonly RowLoad<T>[]): DiscoveryView<T> 
 }
 
 /** What {@link loadDiscoveryRows} needs from the page. */
-export interface DiscoveryLoad<T, C> {
-	/** The settings the page already holds, or null when it has none. */
-	config: () => C | null;
+export interface DiscoveryLoad<T, C = unknown> {
+	/** The settings the page already holds, or null when it has none.
+	 *  Without it, and without `readConfig`, none are read. */
+	config?: () => C | null;
 	/** Read the settings from the backend. */
-	readConfig: () => Promise<C>;
+	readConfig?: () => Promise<C>;
 	/** Keep settings that were read, for this load and the next. */
-	keepConfig: (config: C) => void;
-	/** The sub/dub mode to filter for, given the settings or null. */
-	pickMode: (config: C | null) => 'sub' | 'dub';
+	keepConfig?: (config: C) => void;
+	/** The sub/dub mode to filter for, given the settings or null;
+	 *  `sub` without it. */
+	pickMode?: (config: C | null) => 'sub' | 'dub';
 	/** One request per row, in drawing order, filtered for `mode`. */
 	rows: readonly ((mode: 'sub' | 'dub') => Promise<readonly T[]>)[];
 	/** Called once per row as it settles, with the row's index. */
@@ -108,17 +110,17 @@ export interface DiscoveryLoad<T, C> {
  * lost them too. A request that fails settles as a failed row, and
  * the promise resolves once every row has settled.
  */
-export async function loadDiscoveryRows<T, C>(load: DiscoveryLoad<T, C>): Promise<void> {
-	let config = load.config();
-	if (config === null) {
+export async function loadDiscoveryRows<T, C = unknown>(load: DiscoveryLoad<T, C>): Promise<void> {
+	let config: C | null = load.config ? load.config() : null;
+	if (config === null && load.readConfig) {
 		try {
 			config = await load.readConfig();
-			load.keepConfig(config);
+			load.keepConfig?.(config);
 		} catch {
 			// Still unreadable: pickMode falls back to its default.
 		}
 	}
-	const mode = load.pickMode(config);
+	const mode = load.pickMode?.(config) ?? 'sub';
 	await Promise.all(
 		load.rows.map((request, index) =>
 			settleRow(request(mode)).then((row) => load.onRow(index, row))

@@ -92,11 +92,11 @@ export async function probeInline<T extends KitsuAnimeRef>(
  *  Resolves once every probe has settled. */
 export async function filterAvailableProgressive<T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
 	emit: (visible: T[]) => void,
 	graceMs = 2000,
 	concurrency = 4,
-	run?: AbortSignal
+	run?: AbortSignal,
+	mode: 'sub' | 'dub' = 'sub'
 ): Promise<void> {
 	if (items.length === 0) {
 		emit(items);

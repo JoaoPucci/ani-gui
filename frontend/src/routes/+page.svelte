@@ -947,7 +947,7 @@
 				(mode) =>
 					pageReads.keep(
 						kitsuTrendingAnilist({ signal })
-							.then((t) => filterAvailable(t, mode, { signal }))
+							.then((t) => filterAvailable(t, { signal, mode }))
 							.then(async (t) => {
 								// A pick that fails fails the row, as a failed fetch does.
 								trendingSplit = await pickTrending(t, { signal });
@@ -956,7 +956,7 @@
 					),
 				(mode) =>
 					pageReads.keep(
-						kitsuTopRated({ signal }).then((t) => filterAvailable(t, mode, { signal }))
+						kitsuTopRated({ signal }).then((t) => filterAvailable(t, { signal, mode }))
 					)
 			],
 			onRow: (index, row) => {
@@ -1223,7 +1223,9 @@
 			checksFreshness: how.opening,
 			read: async () => {
 				const refs = await pageReads.keep(loadWatchLater(deps));
-				return pageReads.keep(filterAvailable(refs, filterMode, { signal: pageReads.signal }));
+				return pageReads.keep(
+					filterAvailable(refs, { signal: pageReads.signal, mode: filterMode })
+				);
 			},
 			land: (filtered) => {
 				if (how.moved && watchLater) {

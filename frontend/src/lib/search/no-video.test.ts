@@ -4,9 +4,9 @@ import { cardLine, liveHitLine, noVideo } from './no-video';
 
 describe('noVideo', () => {
 	it('marks a card only on a "no" verdict', () => {
-		expect(noVideo({ a: false }, 'a')).toBe(true);
-		expect(noVideo({ a: true }, 'a')).toBe(false);
-		expect(noVideo({}, 'a')).toBe(false);
+		expect(noVideo({ a: false }, { id: 'a' })).toBe(true);
+		expect(noVideo({ a: true }, { id: 'a' })).toBe(false);
+		expect(noVideo({}, { id: 'a' })).toBe(false);
 	});
 });
 

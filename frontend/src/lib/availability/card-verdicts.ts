@@ -17,7 +17,7 @@ export type Verdicts = Readonly<Record<string, boolean>>;
 export interface CardVerdicts extends Readable<Verdicts> {
 	/** Record `verdicts`, answered for the audio `mode`. A show in
 	 *  `asked` with no verdict among them is no longer known. */
-	record(mode: 'sub' | 'dub', verdicts: Verdicts, asked?: readonly string[]): void;
+	record(verdicts: Verdicts, asked?: readonly string[], mode?: 'sub' | 'dub'): void;
 }
 
 export function createCardVerdicts(): CardVerdicts {
@@ -26,7 +26,7 @@ export function createCardVerdicts(): CardVerdicts {
 	let answeredFor: 'sub' | 'dub' | null = null;
 	return {
 		subscribe,
-		record(mode, verdicts, asked = []) {
+		record(verdicts, asked = [], mode = 'sub') {
 			const same = answeredFor === mode;
 			answeredFor = mode;
 			update((known) => {

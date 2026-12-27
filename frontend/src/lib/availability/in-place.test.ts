@@ -56,7 +56,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 			order.push('emit');
 		});
 		const items = [ref('a'), ref('gone', { status: 'finished' }), ref('c')];
-		void filterAvailableInPlace(items, 'sub', emit, onVerdicts);
+		void filterAvailableInPlace(items, emit, onVerdicts);
 		await vi.advanceTimersByTimeAsync(0);
 		// No hold: the page paints before any check answers, and a
 		// finished show known not to play stays, in its place.
@@ -73,7 +73,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		const emit = vi.fn();
 		const onVerdicts = vi.fn();
 		const items = [ref('a'), ref('gone', { status: 'finished' })];
-		const done = filterAvailableInPlace(items, 'sub', emit, onVerdicts);
+		const done = filterAvailableInPlace(items, emit, onVerdicts);
 		await vi.advanceTimersByTimeAsync(5000);
 		resolvers.get('gone')!({ available: false });
 		await vi.advanceTimersByTimeAsync(0);
@@ -91,7 +91,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		});
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
 		const items = [ref('a'), ref('b'), ref('c'), ref('d')];
-		await filterAvailableInPlace(items, 'dub', vi.fn(), vi.fn(), 1);
+		await filterAvailableInPlace(items, vi.fn(), vi.fn(), 1, undefined, 'dub');
 		const asked = apiMock.checkAvailability.mock.calls.map(([args]) => args);
 		expect(asked.map((args) => args.kitsu_id)).toEqual(['a', 'c', 'd']);
 		// A card's check: the backend asks each source at its pace for
@@ -109,7 +109,6 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		const emit = vi.fn();
 		await filterAvailableInPlace(
 			[ref('a', { status: 'finished' }), ref('b', { status: 'finished' })],
-			'sub',
 			emit,
 			onVerdicts
 		);
@@ -124,14 +123,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 			run.abort();
 			return availabilityAnswer({ available: true });
 		});
-		await filterAvailableInPlace(
-			[ref('a'), ref('b'), ref('c')],
-			'sub',
-			vi.fn(),
-			vi.fn(),
-			1,
-			run.signal
-		);
+		await filterAvailableInPlace([ref('a'), ref('b'), ref('c')], vi.fn(), vi.fn(), 1, run.signal);
 		expect(apiMock.checkAvailability).toHaveBeenCalledTimes(1);
 	});
 
@@ -143,7 +135,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		});
 		const emit = vi.fn();
 		const onVerdicts = vi.fn();
-		await filterAvailableInPlace([ref('a'), ref('b')], 'sub', emit, onVerdicts, 1, run.signal);
+		await filterAvailableInPlace([ref('a'), ref('b')], emit, onVerdicts, 1, run.signal);
 		expect(onVerdicts).not.toHaveBeenCalled();
 		expect(emit).not.toHaveBeenCalled();
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
@@ -157,7 +149,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 			return availabilityAnswer({ available: true });
 		});
 		const onVerdicts = vi.fn();
-		await filterAvailableInPlace([ref('a')], 'sub', vi.fn(), onVerdicts, 1, run.signal);
+		await filterAvailableInPlace([ref('a')], vi.fn(), onVerdicts, 1, run.signal);
 		// The kept verdicts, read before the run ended, and nothing since.
 		expect(onVerdicts.mock.calls).toEqual([[{}]]);
 	});
@@ -166,7 +158,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('down'));
 		const emit = vi.fn();
 		const onVerdicts = vi.fn();
-		await filterAvailableInPlace([ref('a')], 'sub', emit, onVerdicts);
+		await filterAvailableInPlace([ref('a')], emit, onVerdicts);
 		expect(ids(emit.mock.calls[0][0])).toEqual(['a']);
 		expect(onVerdicts).not.toHaveBeenCalled();
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
@@ -175,7 +167,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		run.abort();
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('aborted'));
 		const late = vi.fn();
-		await filterAvailableInPlace([ref('a')], 'sub', late, vi.fn(), 4, run.signal);
+		await filterAvailableInPlace([ref('a')], late, vi.fn(), 4, run.signal);
 		expect(late).not.toHaveBeenCalled();
 	});
 
@@ -194,14 +186,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 			return availabilityAnswer({ available: true });
 		});
 		const run = new AbortController();
-		await filterAvailableInPlace(
-			[ref('a'), ref('b'), ref('c')],
-			'sub',
-			vi.fn(),
-			vi.fn(),
-			4,
-			run.signal
-		);
+		await filterAvailableInPlace([ref('a'), ref('b'), ref('c')], vi.fn(), vi.fn(), 4, run.signal);
 		expect(order[0]).toBe('seed b,c');
 		expect(order.slice(1).sort()).toEqual(['check b', 'check c']);
 		expect(apiMock.availabilitySeed).toHaveBeenCalledTimes(1);
@@ -217,7 +202,7 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		const note = (e: unknown) => escaped.push(e);
 		process.on('unhandledRejection', note);
 		try {
-			await filterAvailableInPlace([ref('b')], 'sub', vi.fn(), vi.fn());
+			await filterAvailableInPlace([ref('b')], vi.fn(), vi.fn());
 			await new Promise((r) => setTimeout(r, 0));
 			expect(apiMock.checkAvailability).toHaveBeenCalledTimes(1);
 			expect(escaped).toEqual([]);
@@ -232,13 +217,13 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 			cached: { a: true },
 			playable_episode_counts: {}
 		});
-		await filterAvailableInPlace([ref('a')], 'sub', vi.fn(), vi.fn());
+		await filterAvailableInPlace([ref('a')], vi.fn(), vi.fn());
 		expect(apiMock.availabilitySeed).not.toHaveBeenCalled();
 	});
 
 	it('paints an empty page at once', async () => {
 		const emit = vi.fn();
-		await filterAvailableInPlace([], 'sub', emit, vi.fn());
+		await filterAvailableInPlace([], emit, vi.fn());
 		expect(emit).toHaveBeenCalledWith([]);
 		expect(apiMock.availabilityBatch).not.toHaveBeenCalled();
 	});

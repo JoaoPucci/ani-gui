@@ -281,7 +281,8 @@ describe('acceptance: progressive search rendering (runner + real filter)', () =
 			searchPage: vi
 				.fn<NonNullable<SearchRunnerDeps['searchPage']>>()
 				.mockResolvedValue(lastPage(hits)),
-			filter: (items, mode, emit) => filterAvailableProgressive(items, mode, emit)
+			filter: (items, mode, emit) =>
+				filterAvailableProgressive(items, emit, undefined, undefined, undefined, mode)
 		});
 		return { ...h, runner: createSearchRunner(h.deps) };
 	}

@@ -53,7 +53,7 @@ describe('the search surfaces, by the rollout switch', () => {
 
 	it('forgets, with the switch on, a verdict a later search no longer knows', async () => {
 		const verdicts = createCardVerdicts();
-		verdicts.record('sub', { kept: true, late: true, other: true });
+		verdicts.record({ kept: true, late: true, other: true });
 		apiMock.checkAvailability.mockResolvedValue(
 			availabilityAnswer({ available: false, unsettled: 'unanswered' })
 		);
@@ -89,17 +89,18 @@ describe('the search surfaces, by the rollout switch', () => {
 
 	it('runs the released live results with the switch off: what is kept as no is left out', async () => {
 		const verdicts = createCardVerdicts();
-		const shown = await liveResultsFilter(false, verdicts)(
-			[finished('kept'), finished('x')],
-			'sub'
-		);
+		const shown = await liveResultsFilter(false, verdicts)([finished('kept'), finished('x')]);
 		expect(ids(shown)).toEqual(['x']);
 		expect(get(verdicts)).toEqual({});
 	});
 
 	it('keeps every live result with the switch on, marked by what is kept, and checks none', async () => {
 		const verdicts = createCardVerdicts();
-		const shown = await liveResultsFilter(true, verdicts)([finished('kept'), finished('x')], 'dub');
+		const shown = await liveResultsFilter(true, verdicts)(
+			[finished('kept'), finished('x')],
+			undefined,
+			'dub'
+		);
 		expect(ids(shown)).toEqual(['kept', 'x']);
 		expect(get(verdicts)).toEqual({ kept: false });
 		expect(apiMock.availabilityBatch).toHaveBeenCalledWith(['kept', 'x'], 'dub', expect.anything());
@@ -108,23 +109,21 @@ describe('the search surfaces, by the rollout switch', () => {
 
 	it('forgets a live result whose verdict is no longer kept', async () => {
 		const verdicts = createCardVerdicts();
-		verdicts.record('sub', { x: true, other: true });
-		await liveResultsFilter(true, verdicts)([finished('kept'), finished('x')], 'sub');
+		verdicts.record({ x: true, other: true });
+		await liveResultsFilter(true, verdicts)([finished('kept'), finished('x')]);
 		expect(get(verdicts)).toEqual({ kept: false, other: true });
 	});
 
 	it('shows every live result when the kept verdicts cannot be read, unless the search moved on', async () => {
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('down'));
 		const verdicts = createCardVerdicts();
-		const shown = await liveResultsFilter(true, verdicts)([finished('a')], 'sub');
+		const shown = await liveResultsFilter(true, verdicts)([finished('a')]);
 		expect(ids(shown)).toEqual(['a']);
 
 		const run = new AbortController();
 		run.abort();
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('aborted'));
-		await expect(
-			liveResultsFilter(true, verdicts)([finished('a')], 'sub', run.signal)
-		).rejects.toThrow();
+		await expect(liveResultsFilter(true, verdicts)([finished('a')], run.signal)).rejects.toThrow();
 	});
 });
 
