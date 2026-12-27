@@ -10,8 +10,9 @@ import type { DatedEpisode } from '$lib/detail/aired-evidence';
 /** What this session's visits to Home learned, by Kitsu id. */
 export const sessionAnswers = new Map<string, AiringStatus>();
 
-/** The floors this session's visits to Home proved, by Kitsu id. Dated
- *  episodes do not un-air, so a floor never goes stale. */
+/** The floors this session's visits to Home proved, by Kitsu id, read
+ *  against the count each show's cards last asked with: a visit starts
+ *  from it. */
 export const sessionFloors = new Map<string, number>();
 
 /** A page of Kitsu's episodes a visit read for a show's cards: its

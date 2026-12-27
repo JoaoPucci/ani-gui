@@ -27,8 +27,17 @@
  * its page, the page after the card's episode. On a show the schedule
  * source maps to a stale entry, both go on past the schedule as far as
  * the pages they read date episodes as out — the same pages only when
- * the show page is on the card's. Home keeps the floor for the session
- * too: dated episodes do not un-air. The floor is not waited for — only
+ * the show page is on the card's. Each surface reads its pages against
+ * the count the show page draws its list with, since a page of a list
+ * numbered on from an earlier season dates none of the episodes of its
+ * numbers ($lib/detail/listed-reach `pageByNumber`). Home keeps the
+ * pages for the session, with the count its cards last asked with
+ * (`noteCount`), and reads them again when that count changes: in full
+ * while no card of the show is drawn, so that the floor stands where
+ * the pages prove it now. A drawn card's floor rises only by a page
+ * that lands, so the card keeps the episode it offers, and a later visit
+ * starts from what the pages prove against the last count
+ * ($lib/history/floor-notes). The floor is not waited for — only
  * the pages prove it — so on a first visit such a card can stop where
  * the schedule leaves it (Replay of its last episode, at the schedule's
  * count or past it) and move on when its page lands. A later visit

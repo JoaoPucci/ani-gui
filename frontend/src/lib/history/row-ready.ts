@@ -144,8 +144,12 @@ export interface ContinueRowReadyHandler {
  *      for some multi-cour shows). On a page of a list numbered on from
  *      an earlier season, against the count the show page draws its list
  *      with (`RowTarget.listCap`), `relative_number` alone names the
- *      episode and the page's dates raise no floor
- *      ($lib/detail/listed-reach `pageByNumber`). Either fetch path that doesn't
+ *      episode ($lib/detail/listed-reach `pageByNumber`): the count as
+ *      it stands when the page lands, and the one the card was named by
+ *      for a card already drawn ($lib/history/row-episode). Every page
+ *      read goes to the floor (`notePage`), which reads it against the
+ *      count the card asks with (`noteCount`) and takes no date from
+ *      such a list. Either fetch path that doesn't
  *      surface a usable episode degrades to `null`, which the
  *      template renders as the show poster instead of an episode
  *      thumbnail.
