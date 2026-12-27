@@ -132,7 +132,10 @@ pub(crate) async fn retry(state: &AppState, token: &str, asked_at: Option<i64>) 
     let begun = crate::history::guard::epoch(path);
     let since_handoff = crate::history::guard::Asked {
         begun: unsaved.requested,
-        page: unsaved.kitsu_id.as_deref(),
+        page: unsaved
+            .kitsu_id
+            .as_deref()
+            .and_then(crate::history::kitsu_id_in),
     };
     let removed = crate::history::guard::hold(path, |held| {
         held.removed_since(since_handoff, &unsaved.watch.show_id)
