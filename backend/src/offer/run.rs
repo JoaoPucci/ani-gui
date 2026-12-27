@@ -333,7 +333,7 @@ impl Walk<'_, '_> {
             Err(_) => {
                 tracing::debug!(source = id.label(), "sources: cut past its budget");
                 if health::cut_is_failure(cx) {
-                    health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
+                    health::record(self.pool, id, Outcome::Failed(Failure::Slow), self.now);
                 }
                 self.not_now = true;
                 None
