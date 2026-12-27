@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createKeptLands } from './kept-lands';
 
 // What was kept for Home's Continue rows, held with the switch on until
@@ -28,6 +28,26 @@ describe('createKeptLands', () => {
 		lands.hold('a', () => false);
 		lands.giveUp('a');
 		expect(given).toEqual(['a']);
+	});
+
+	it('gives up a row whose held land throws, logging the throw, and goes on', () => {
+		const given: string[] = [];
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const lands = createKeptLands((row) => given.push(row));
+			lands.hold('a', () => {
+				throw new Error('page');
+			});
+			expect(() => lands.giveUp('a')).not.toThrow();
+			expect(given).toEqual(['a']);
+			expect(errors).toHaveBeenCalledTimes(1);
+			lands.hold('b', () => {
+				throw new Error('page');
+			});
+			expect(lands.land('b')).toBe(false);
+		} finally {
+			errors.mockRestore();
+		}
 	});
 
 	it('says whether a row was landed, without giving it up', () => {

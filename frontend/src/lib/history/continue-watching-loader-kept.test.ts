@@ -393,6 +393,43 @@ describe('a row whose probe gets no answer before its kept read does', () => {
 		});
 	}
 
+	it('tells the page at once that its probe came back, so its stall stops, while the verdict waits for the read', async () => {
+		let release!: (k: KeptCount) => void;
+		const log: string[] = [];
+		const done = loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: () =>
+					Promise.resolve({ episode_count: null, unsettled: 'unanswered' as const }),
+				readKept: () => new Promise((r) => (release = r)),
+				onRowBack: (id) => log.push(`back:${id}`),
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				onRowUnanswered: (id, failed) => log.push(`unanswered:${id}:${failed}`)
+			})
+		);
+		await vi.waitFor(() => expect(log).toEqual(['back:a']));
+		release(null);
+		await done;
+		expect(log).toEqual(['back:a', 'unanswered:a:false']);
+	});
+
+	it('a kept read that throws as it is asked leaves the probe to say the site gave no answer', async () => {
+		const log: string[] = [];
+		await loadContinueWatchingState(
+			[entry('a')],
+			deps({
+				fetchAvailability: () =>
+					new Promise((_r, reject) => setTimeout(() => reject(new Error('503')), 5)),
+				readKept: () => {
+					throw new Error('read');
+				},
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				onRowUnanswered: (id, failed) => log.push(`unanswered:${id}:${failed}`)
+			})
+		);
+		expect(log).toEqual(['unanswered:a:true']);
+	});
+
 	it('with nothing kept, is unanswered once the read finds nothing', async () => {
 		let release!: (k: KeptCount) => void;
 		const log: string[] = [];
