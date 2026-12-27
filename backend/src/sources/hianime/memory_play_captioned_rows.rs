@@ -20,17 +20,13 @@ impl Remembered {
     /// read none leaves none with the language, as rows that held none
     /// do; rows that were all tried and all answered, some without the
     /// language and the rest gone, are kept as such for
-    /// [`SUBTITLES_SECS`].
+    /// [`SUBTITLES_SECS`], for as long as hianime lists the same rows.
     pub(super) async fn rows_tried(&self, cx: &Cx, at: &At<'_>, passed: &Passed) -> Tried {
         let pool = &self.state.cache_pool;
         let (kitsu_id, copy, label) = (at.show.kitsu_id.as_str(), at.copy, at.label);
         let Some(slot) = super::super::embeds::slot_of(copy, label) else {
             return Tried::Unread;
         };
-        let none_key = none_key(kitsu_id, (&copy.key, label), at.ask);
-        if meta_cache_get(pool, &none_key).ok().flatten().is_some() {
-            return Tried::NoneHas;
-        }
         let asked = crate::history::guard::Asked::now(&self.state.history_path, Some(kitsu_id));
         // The rows can be asked for only of an episode whose id the
         // listing names, which one an earlier version kept does not.
@@ -46,6 +42,11 @@ impl Remembered {
                 Tried::Unread
             };
         };
+        // Kept for these rows: a read listing others since tries them.
+        let none_key = none_key(kitsu_id, (&copy.key, label), at.ask, &pages);
+        if meta_cache_get(pool, &none_key).ok().flatten().is_some() {
+            return Tried::NoneHas;
+        }
         let readers = self.readers();
         let urls = to_try(&pages, passed, &|url| readers.read(url));
         // Every row's page is tried: none passed over, none on a site
@@ -118,12 +119,24 @@ pub(super) enum Tried {
     Unread,
 }
 
-/// Where rows of copy `key`'s episode `label` of the Kitsu entry
-/// `kitsu_id`, in `ask`'s audio, are kept as holding no file with the
-/// language `ask` wants.
-fn none_key(kitsu_id: &str, (key, label): (&str, &str), ask: &EpisodeAsk) -> String {
+/// Where the rows whose pages are `pages`, of copy `key`'s episode
+/// `label` of the Kitsu entry `kitsu_id`, in `ask`'s audio, are kept as
+/// holding no file with the language `ask` wants. The pages are named
+/// by a digest of them in their order, so other rows are kept apart.
+fn none_key(
+    kitsu_id: &str,
+    (key, label): (&str, &str),
+    ask: &EpisodeAsk,
+    pages: &[String],
+) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(pages.join("\n").as_bytes());
+    let rows: String = digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     format!(
-        "{}{}:{kitsu_id}|{key}|{label}|{}|{}|{}",
+        "{}{}:{kitsu_id}|{key}|{label}|{}|{}|{}|{rows}",
         crate::cache::families::SOURCE_CAPTIONS_NONE,
         super::super::super::DESCRIPTOR.id.label(),
         ask.audio.mode(),
