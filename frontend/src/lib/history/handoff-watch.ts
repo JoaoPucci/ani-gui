@@ -11,6 +11,7 @@ import { recordHandoffWatch } from './watch-save';
 import type { WatchNamed } from './watch-copy';
 import { watchesReplaced } from './watch-supersede';
 import { hold } from './watch-hold';
+import { watchFailure } from './watch-retry';
 
 /** Run the handoff `open`; a watch it hands back, `named` for its
  *  notice, is sent with `record` and nobody waits on it. A watch it
@@ -37,7 +38,14 @@ export async function handOff(
 		return;
 	}
 	// Its notice says what came of it. Started, it is the show's newest
-	// watch, and the older one stops at its next look.
-	void record(handed.unsaved_watch, named).catch(() => {});
-	release();
+	// watch, and the older one stops at its next look. One that cannot
+	// even start leaves the older one to go on; the program is open all
+	// the same, and the hold goes whatever came of it.
+	try {
+		void record(handed.unsaved_watch, named).catch(() => {});
+	} catch (e) {
+		console.warn(`history: a handoff's watch could not be sent: ${watchFailure(e)}`);
+	} finally {
+		release();
+	}
 }

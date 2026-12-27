@@ -130,7 +130,7 @@ export async function saveWatch<T>(
 			}
 			await waitWhileWanted(gap * 1000, { after: deps.after, now: deps.now, stillWanted: wanted });
 			// A handoff of the show opening: its write goes first.
-			await whileHeld(key);
+			await whileHeld(key, wanted, deps.after);
 			if (!wanted()) throw new UnsavedWatchError(failure);
 		}
 	} finally {
