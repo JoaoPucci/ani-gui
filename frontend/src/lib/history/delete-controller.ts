@@ -33,6 +33,9 @@ export interface ConfirmDeleteDeps extends RowShowDeps {
 	 *  under `keepShows`, the shows remaining rows are cards of — as of
 	 *  `since`. */
 	forgetRowPositions?: (rowIds: string[], keepShows: ReadonlySet<string>, since?: number) => void;
+	/** Lets go of a removed show's watches still being sent
+	 *  ($lib/history/watch-supersede). Signature only so far. */
+	letGoWatches?: (kitsuId: string) => void;
 }
 
 export interface ConfirmDeleteResult {

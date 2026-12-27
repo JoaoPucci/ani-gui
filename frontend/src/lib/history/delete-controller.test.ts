@@ -733,3 +733,53 @@ describe('executeKitsuGroupDelete (applying what it leaves)', () => {
 		expect(events.slice(0, 2)).toEqual(['read', 'apply a']);
 	});
 });
+
+describe("executeKitsuGroupDelete — the removed show's watches still being sent", () => {
+	// A watch of the removed show tried again would find its resolution
+	// rows gone with it, and tell the viewer it could not be saved: the
+	// watches go with the card, whatever is kept of its positions.
+	const deleted = () =>
+		vi.fn<NonNullable<ConfirmDeleteDeps['historyDelete']>>().mockResolvedValue(undefined);
+
+	test("are let go of once the rows are gone, while a remaining row's show cannot be told", async () => {
+		const letGoWatches = vi.fn<NonNullable<ConfirmDeleteDeps['letGoWatches']>>();
+		await deleteAndForget('aa-1', {
+			history: [h('aa-1'), h('bb-1')],
+			matches: { 'aa-1': m('k-9'), 'bb-1': undefined },
+			historyDelete: deleted(),
+			letGoWatches,
+			kitsuIdOf: async (id) => {
+				if (id === 'bb-1') throw new Error('down');
+				return null;
+			}
+		});
+		expect(letGoWatches.mock.calls).toEqual([['k-9']]);
+	});
+
+	test('are let go of while another row of the show remains', async () => {
+		const letGoWatches = vi.fn<NonNullable<ConfirmDeleteDeps['letGoWatches']>>();
+		await deleteAndForget('aa-1', {
+			history: [h('aa-1'), h('bb-1')],
+			matches: { 'aa-1': m('k-3'), 'bb-1': m('k-3') },
+			// The dedupe groups by match: only the clicked row goes.
+			historyDelete: deleted(),
+			letGoWatches
+		});
+		expect(letGoWatches).toHaveBeenCalledWith('k-3');
+	});
+
+	test('are kept when the delete failed', async () => {
+		const letGoWatches = vi.fn<NonNullable<ConfirmDeleteDeps['letGoWatches']>>();
+		await expect(
+			executeKitsuGroupDelete('aa-1', {
+				history: [h('aa-1')],
+				matches: { 'aa-1': m('k-1') },
+				historyDelete: vi
+					.fn<NonNullable<ConfirmDeleteDeps['historyDelete']>>()
+					.mockRejectedValue(new Error('down')),
+				letGoWatches
+			})
+		).rejects.toThrow('down');
+		expect(letGoWatches).not.toHaveBeenCalled();
+	});
+});
