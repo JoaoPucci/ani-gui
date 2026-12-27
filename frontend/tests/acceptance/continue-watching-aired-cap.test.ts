@@ -643,6 +643,34 @@ for (const on of [false, true])
 			expect(await playedEpisode()).toBe('7');
 			expect(offers(7)).toBe(true);
 		});
+
+		it('draws a later visit on the episode it named, which the count its click learned reads past the aired count', async () => {
+			// As above: drawn naming 7, the card keeps its floor once the
+			// click counts 8. Back to Home with nothing watched since, the
+			// card is drawn from memory naming 7, and keeps it: the count
+			// does not move a card drawn once, on this visit or the next.
+			const show = {
+				watched: 6,
+				aired: 6,
+				probed: null,
+				lookedUp: 8,
+				lookupMs: 300,
+				episodeCount: null,
+				rows: (page: number) => episodeRows(8, 12, page, 13)
+			};
+			await mountRow(show);
+			await until(() => offers(7), 'the card to offer episode 7');
+			expect(await playedEpisode()).toBe('7');
+			stopWatching();
+			unmount(app!);
+			app = null;
+			FakeEventSource.instances.length = 0;
+			offered = new Set();
+			await mountRow(show);
+			await until(() => offers(7), 'the card to offer episode 7 again');
+			await new Promise((r) => setTimeout(r, 300));
+			expect(offeredSoFar()).toEqual([7]);
+		});
 	});
 
 describe('a Continue card asked without the count, whose count comes or changes, with the switch off', () => {

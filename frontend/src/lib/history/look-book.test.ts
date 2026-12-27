@@ -8,7 +8,13 @@ import {
 	type LookInputs,
 	type SettledLook
 } from './card-look';
-import { createLookBook, lookKey, unansweredLook, type RememberedCard } from './look-book';
+import {
+	createLookBook,
+	lookKey,
+	rememberedEpisode,
+	unansweredLook,
+	type RememberedCard
+} from './look-book';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 const proxy = (u: string | null) => (u ? `proxy:${u}` : null);
@@ -1056,5 +1062,43 @@ describe('LookBook.kept', () => {
 		book.look('b', 'b|1', inputs());
 		expect(book.kept('a', '2')).toBeNull();
 		expect(book.kept('b', '1')).toBeNull();
+	});
+});
+
+describe('rememberedEpisode and a dropped pin', () => {
+	it('names the highest episode the cards of a show offer in the looks remembered for them', () => {
+		const remembered = new Map<string, RememberedCard>([
+			['a|3', { look: { image: null, matchId: '1', episode: 4 }, text: null }],
+			['b|5', { look: { image: null, matchId: '1', episode: 6 }, text: null }],
+			['c|9', { look: { image: null, matchId: '2', episode: 10 }, text: null }],
+			['d|2', { look: { image: null, matchId: '1', episode: 12 }, text: null }]
+		]);
+		const entries = [
+			{ id: 'a', ep_no: '3' },
+			{ id: 'b', ep_no: '5' },
+			{ id: 'c', ep_no: '9' },
+			// Its row records another episode now: what was remembered for
+			// it is not drawn.
+			{ id: 'd', ep_no: '3' }
+		];
+		expect(rememberedEpisode(remembered, entries, '1')).toBe(6);
+		expect(rememberedEpisode(remembered, entries, '2')).toBe(10);
+		expect(rememberedEpisode(remembered, entries, '3')).toBeNull();
+	});
+
+	it('tells when a card no longer draws the show it was pinned to', () => {
+		const released: [string, string | null][] = [];
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|3',
+			inputs({ match: ref('1'), offered: 3, episode: ep('https://t/3.jpg', 'Three', 3), text })
+		);
+		const book = createLookBook(proxy, remembered, (id, matchId) => released.push([id, matchId]));
+		book.look('a', 'a|3', inputs());
+		expect(released).toEqual([]);
+		// Episode 3 was finished since: the card offers 4 now.
+		book.look('a', 'a|3', inputs({ match: ref('1'), offered: 4 }));
+		expect(released).toEqual([['a', '1']]);
 	});
 });
