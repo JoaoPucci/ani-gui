@@ -31,7 +31,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::plan::{plan, Copies, Skip, Step, View, Which};
+use super::plan::{plan, Copies, Step, View, Which};
 use crate::cache::SqlitePool;
 use crate::sources::health::{self, Failure, Outcome};
 use crate::sources::notes::{self, Spot};
@@ -166,12 +166,7 @@ async fn run_on(
         not_now: plan.skipped_unusable() || seats.is_empty(),
         no_dub: dub::passed_over(pool, seats, asked, &plan),
         judged: None,
-        skipped: plan
-            .steps
-            .iter()
-            .filter(|step| matches!(step.skip, Some(Skip::NotThere | Skip::KnownBad)))
-            .map(|step| step.source)
-            .collect(),
+        skipped: plan.skipped_for_a_note(),
         now,
         install,
         watch: Watch {
