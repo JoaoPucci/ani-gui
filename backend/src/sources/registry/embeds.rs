@@ -41,13 +41,17 @@ pub fn stands_on_lack(pages: &[String], audio: Audio, lacking: &[Lacking]) -> bo
 }
 
 /// Whether `page` is the page by number in `audio`, on its own host,
-/// of one of `sources` for its entry's episode `at` (entry, episode):
-/// a copy a play has already had, or knows lacks what it wants, and no
-/// new one to try.
+/// of one of `sources` for its entry's episode `at` (entry, episode),
+/// as the site asked by number asks it, naming no server of its own
+/// (a `?s=backup` is another server): a copy a play has already had,
+/// or knows offers nothing, and no new one to try.
 #[must_use]
 pub fn passed_over(page: &str, audio: Audio, at: (u32, u32), sources: &[SourceId]) -> bool {
-    by_number(page, audio)
-        .is_some_and(|(source, entry, episode)| sources.contains(&source) && (entry, episode) == at)
+    let plain = url::Url::parse(page).is_ok_and(|url| url.query().is_none());
+    plain
+        && by_number(page, audio).is_some_and(|(source, entry, episode)| {
+            sources.contains(&source) && (entry, episode) == at
+        })
 }
 
 /// The source, entry and episode `page` is by number in `audio`: a

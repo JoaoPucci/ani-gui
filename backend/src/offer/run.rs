@@ -31,7 +31,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::plan::{plan, Copies, Step, View, Which};
+use super::plan::{plan, Copies, Skip, Step, View, Which};
 use crate::cache::SqlitePool;
 use crate::sources::health::{self, Failure, Outcome};
 use crate::sources::notes::{self, Spot};
@@ -166,6 +166,12 @@ async fn run_on(
         not_now: plan.skipped_unusable() || seats.is_empty(),
         no_dub: dub::passed_over(pool, seats, asked, &plan),
         judged: None,
+        skipped: plan
+            .steps
+            .iter()
+            .filter(|step| matches!(step.skip, Some(Skip::NotThere | Skip::KnownBad)))
+            .map(|step| step.source)
+            .collect(),
         now,
         install,
         watch: Watch {
@@ -217,6 +223,9 @@ struct Walk<'a, 'f> {
     /// judged one ([`length`]): the step, and whether the file was near
     /// Kitsu's length (`true`) or a real long file (`false`).
     judged: Option<(usize, bool)>,
+    /// The sources the plan did not ask for a note of theirs: the
+    /// episode is not there, or their file of it is the wrong one.
+    skipped: Vec<SourceId>,
     now: u64,
     /// Where the dub self-check keeps its record, and whether the play
     /// may be sampled.

@@ -16,19 +16,25 @@ impl Walk<'_, '_> {
     /// asked again. Otherwise it is asked once to choose among its rows
     /// by the language ([`crate::sources::Source::captioned`]), told to
     /// pass over the page by number of every source asked by number
-    /// whose copy offers nothing new ([`Self::passed_sources`]); a file
-    /// it serves so is judged as any dub is, and measured without being
-    /// noted as its file of the episode, which an ordinary ask may not
-    /// serve. When it cannot say which rows it has, it is asked the
-    /// ordinary way.
+    /// whose copy offers nothing new ([`Self::passed_sources`]). A file
+    /// it serves so is another row's than the one an ordinary ask
+    /// serves, so nothing of it is written where the source's notes of
+    /// its own file are kept: it is judged as any dub is, and measured
+    /// against Kitsu's length still, with neither noted. When it cannot
+    /// say which rows it has, it is asked the ordinary way.
     pub(super) async fn listed(&mut self, i: usize) -> Option<(usize, Served)> {
         let which = self.steps[i].which;
         let k =
             (0..self.steps.len()).find(|k| self.steps[*k].which == which && !self.by_number(*k))?;
+        let kitsu = self.kitsu_minutes(k);
         let (served, noted) = match self.answers[k].clone() {
             Some(answer) => (answer?, true),
             None => match self.captioned(k).await {
-                Captioned::Served(served) => (self.judged(k, served).await?, false),
+                Captioned::Served(served) => {
+                    // No note of the source describes it.
+                    self.unnoted[k] = true;
+                    (self.judged(k, served).await?, false)
+                }
                 Captioned::NoneHas => return None,
                 Captioned::Unknown => (self.served(k).await?, true),
             },
@@ -36,7 +42,9 @@ impl Walk<'_, '_> {
         if !self.asked.ask.captions.found_in(&served.stream.subtitles) {
             return None;
         }
-        self.near(k, &served, noted).await.then_some((k, served))
+        self.near(k, &served, kitsu, noted)
+            .await
+            .then_some((k, served))
     }
 
     /// Step `k`'s source asked for the language, within its budget. One
@@ -65,14 +73,20 @@ impl Walk<'_, '_> {
     }
 
     /// The sources asked by number whose copy of the episode offers
-    /// nothing new: asked in this play, whatever they answered, or
-    /// noted lacking the language.
+    /// nothing new: asked in this play, whatever they answered, noted
+    /// lacking the language, or not asked for a note that the episode
+    /// is not there or that their file of it is the wrong one.
     fn passed_sources(&self) -> Vec<SourceId> {
+        let skipped =
+            self.skipped.iter().copied().filter(|id| {
+                id.descriptor().addressing == crate::sources::Addressing::ByTrackerNumber
+            });
         (0..self.steps.len())
             .filter(|m| {
                 self.by_number(*m) && (self.answers[*m].is_some() || self.noted_lacking(*m))
             })
             .map(|m| self.steps[m].source)
+            .chain(skipped)
             .collect()
     }
 }

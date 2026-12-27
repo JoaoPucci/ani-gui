@@ -44,7 +44,8 @@ impl Walk<'_, '_> {
         if !self.asked.ask.captions.found_in(&next.stream.subtitles) {
             return None;
         }
-        self.near(j, &next, true).await.then_some((j, next))
+        let kitsu = self.kitsu_minutes(j);
+        self.near(j, &next, kitsu, true).await.then_some((j, next))
     }
 
     /// Whether step `j`'s source noted its file's subtitles, without
@@ -60,11 +61,11 @@ impl Walk<'_, '_> {
     }
 
     /// Whether `served`, step `j`'s file, passes its own length check
-    /// against Kitsu's length, measured as noted when `noted` (else
-    /// measured afresh and not noted): one Kitsu has no length for
-    /// passes. A file that passes holds its episode alone.
-    async fn near(&mut self, j: usize, served: &Served, noted: bool) -> bool {
-        let Some(kitsu) = self.kitsu_minutes(j) else {
+    /// against `kitsu`, Kitsu's length of its episode, measured as noted
+    /// when `noted` (else measured afresh and not noted): one Kitsu has
+    /// no length for passes. A file that passes holds its episode alone.
+    async fn near(&mut self, j: usize, served: &Served, kitsu: Option<u32>, noted: bool) -> bool {
+        let Some(kitsu) = kitsu else {
             return true;
         };
         let secs = if noted {

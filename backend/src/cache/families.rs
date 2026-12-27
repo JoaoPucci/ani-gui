@@ -265,6 +265,13 @@ pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v2:";
 /// the next check does not ask again. Written only in the video
 /// sources' mode.
 pub(crate) const SOURCE_EMBEDS_ASKED: &str = "source-embeds-asked:v1:";
+/// That every server row a video source with a list of its own named
+/// for one episode of one copy of a show, in one audio, was played for
+/// a play wanting a caption language and none had it, per source,
+/// Kitsu entry, copy, episode, audio and the language wanted: kept a
+/// week, as a noted subtitle list is, so the next play does not try the
+/// rows again. Written only in the video sources' mode.
+pub(crate) const SOURCE_CAPTIONS_NONE: &str = "source-captions-none:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -349,6 +356,7 @@ pub fn live() -> Vec<Family> {
         SOURCE_MEMORY,
         SOURCE_MEMORY_ROWS,
         SOURCE_EMBEDS_ASKED,
+        SOURCE_CAPTIONS_NONE,
         LISTING_TAGS,
     ]
     .into_iter()
