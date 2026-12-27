@@ -1,4 +1,5 @@
-import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { HistoryEntry, KitsuAnimeRef, UnsettledReason } from '$lib/api';
+import type { KeptCount } from './kept-counts';
 import { createApproximateCollector, type ApproximateRow } from './approximate-retry';
 import { probeScope } from '$lib/availability/probe-scope';
 import {
@@ -47,7 +48,11 @@ export interface ContinueWatchingLoaderDeps {
 		signal: AbortSignal,
 		/** Told when the check's request is sent. */
 		onSent?: () => void
-	) => Promise<{ episode_count: number | null; episode_count_approximate?: boolean } | null>;
+	) => Promise<{
+		episode_count: number | null;
+		episode_count_approximate?: boolean;
+		unsettled?: UnsettledReason;
+	} | null>;
 	/**
 	 * Resolves to the configured availability mode, the default for a
 	 * show with no audio of its own (`modeFor`). Async because the home
@@ -104,6 +109,14 @@ export interface ContinueWatchingLoaderDeps {
 	onMatchesSettled?: (matches: Readonly<Record<string, KitsuAnimeRef | null>>) => void;
 	/** Fired when a row's check is sent: from then on it is out. */
 	onRowSent?: (entryId: string) => void;
+	/** The source count kept for a row's show, read before its probe is
+	 *  queued. Not read yet. */
+	readKept?: (match: KitsuAnimeRef, mode: 'sub' | 'dub') => Promise<KeptCount>;
+	/** Fired when a row's probe is queued. Not fired yet. */
+	onRowQueued?: (entryId: string) => void;
+	/** Fired for a row whose probe got no answer from the site. Not
+	 *  fired yet. */
+	onRowUnanswered?: (entryId: string, failed: boolean) => void;
 	/** Fired for a row whose probe threw before its check was said to
 	 *  land, and for one whose `onRowWaiting` threw: its card waits for
 	 *  that check no longer. Not fired for a probe that threw once the
