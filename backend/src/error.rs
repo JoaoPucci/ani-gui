@@ -89,7 +89,7 @@ pub enum AniError {
     /// Nothing was recorded. Asking again finds no row either: only a
     /// new resolve of the episode keeps one. Distinct from a history
     /// write that failed ([`Self::Io`]), which may land when asked
-    /// again. A row that names no show is this too when no guessed card
+    /// again. A row that names no show is this too when no card
     /// asked the play: nothing says which show was played.
     #[error("play not on record")]
     PlayNotOnRecord,

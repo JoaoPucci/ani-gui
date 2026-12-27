@@ -1037,11 +1037,13 @@ struct MarkAsk {
 }
 
 /// The play's resolution row with the show the watch goes onto: its
-/// own, or — a guessed card's play whose card row was not in the
-/// history as it resolved ([`crate::commands::play_sources_guess::Guess::watch`])
-/// — the card's row as the history holds it now. A card row still
-/// missing was removed: nothing to record. A row naming no show for a
-/// play no card asked is from before the field: no record of the show.
+/// own, or, for a row naming no show, the row of the card that asked
+/// the play as the history holds it now — a guessed card's play whose
+/// card row was not in the history as it resolved
+/// ([`crate::commands::play_sources_guess::Guess::watch`]), or a row
+/// from before the show was captured — as a handoff's watch naming no
+/// show goes onto it. A card row missing was removed: nothing to
+/// record. With no card, nothing says which show was played.
 ///
 /// # Errors
 /// The history cannot be read, for a guessed card's play to find its
@@ -1054,7 +1056,7 @@ fn showing(
     if !cached.show_id.is_empty() {
         return Ok(Ok(cached));
     }
-    let Some(card) = args.guess_row.as_deref() else {
+    let Some(card) = args.card() else {
         return Ok(Err(Marked::NotOnRecord));
     };
     let rows = crate::history::read_all(&state.history_path).inspect_err(|e| {
@@ -1074,8 +1076,9 @@ enum Marked {
     /// The watch is on the history, or a removal of the show or a newer
     /// watch since the play began stands over it.
     Recorded,
-    /// A guessed card's play whose card row is not in the history: the
-    /// viewer removed the card, and nothing records the watch.
+    /// A play whose row names no show, asked from a card whose row is
+    /// not in the history: the viewer removed the card, and nothing
+    /// records the watch.
     NothingToRecord,
     /// No row under the play's key, or one that names no show for a
     /// play no card asked: the backend has no record of the play, and
