@@ -128,6 +128,11 @@ export interface ContinueWatchingLoaderDeps {
 	 *  taken out of the queue, or ended if it was sent. With nothing
 	 *  kept, or a read that fails, its probe answers for it. */
 	readKept?: (match: KitsuAnimeRef, mode: 'sub' | 'dub') => Promise<KeptCount>;
+	/** With the switch on, what was kept for a row is handed to the page
+	 *  rather than checking the row at once: `land` checks the row from
+	 *  it, while its check is still wanted, and says whether it did. Not
+	 *  read yet. */
+	holdKept?: (entryId: string, land: () => boolean) => void;
 	/** Fired once a row waits for the site: its probe is queued, and,
 	 *  with `readKept`, the read found nothing kept before the probe
 	 *  answered. */
