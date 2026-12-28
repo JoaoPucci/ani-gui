@@ -122,7 +122,11 @@ function checksAnswered(page: Page): Promise<Answer>[] {
 	const answers: Promise<Answer>[] = [];
 	page.on('response', (resp) => {
 		if (new URL(resp.url()).pathname !== '/api/availability') return;
-		answers.push(resp.text().then((t) => JSON.parse(t) as Answer));
+		const answer = resp.text().then((t) => JSON.parse(t) as Answer);
+		// A body still unread when the app stops or the page moves on is
+		// never read: only an answer a test awaits may fail it.
+		answer.catch(() => {});
+		answers.push(answer);
 	});
 	return answers;
 }

@@ -199,10 +199,11 @@ function checksAnswered(page: Page): { kitsu: string; body: Promise<Record<strin
 	page.on('response', (resp) => {
 		if (new URL(resp.url()).pathname !== '/api/availability') return;
 		const asked = JSON.parse(resp.request().postData() ?? '{}') as { kitsu_id?: string };
-		answered.push({
-			kitsu: asked.kitsu_id ?? '',
-			body: resp.text().then((t) => JSON.parse(t) as Record<string, unknown>)
-		});
+		const body = resp.text().then((t) => JSON.parse(t) as Record<string, unknown>);
+		// A body still unread when the app stops or the page moves on is
+		// never read: only an answer a test awaits may fail it.
+		body.catch(() => {});
+		answered.push({ kitsu: asked.kitsu_id ?? '', body });
 	});
 	return answered;
 }
