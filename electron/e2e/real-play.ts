@@ -110,7 +110,10 @@ export async function routeRealPlay(
 	}: {
 		profile: string;
 		settings: Record<string, unknown>;
-		stream: ReplayStream;
+		/** The stream the card's play replays; none for a play that
+		 *  replays nothing (with the video sources switched on, a play
+		 *  naming a Kitsu entry is theirs: sources-play.ts). */
+		stream?: ReplayStream;
 		show?: ContinueShow;
 		/** Let the player's source label ask the backend. */
 		source?: boolean;
@@ -136,7 +139,7 @@ export async function routeRealPlay(
 					: (JSON.parse(r.request().postData() ?? '{}') as Record<string, unknown>);
 			const episode =
 				asked instanceof URLSearchParams ? asked.get('episode') : String(asked.episode ?? '');
-			if (episode === String(playEpisode)) {
+			if (stream && episode === String(playEpisode)) {
 				const key = replayKey(asked);
 				seedReplay(db, key, replayRow({ ...stream, episode: playEpisode }));
 				seeded.push(key);
