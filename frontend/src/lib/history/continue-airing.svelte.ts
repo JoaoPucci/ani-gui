@@ -35,11 +35,11 @@
  * against (`noteCount`), and reads them again when that count changes: in full
  * while no card of the show is drawn, so that the floor stands where
  * the pages prove it now. A drawn card's floor rises only by a page
- * that lands, so the card keeps the episode it offers, and once no card
+ * that lands, so no count moves the card through it, and once no card
  * of the show is drawn (`released`) the floor stands where the pages
  * prove. A later visit starts from what the pages prove against the
  * last count, raised as far as a card remembered from the visit before
- * offers — drawn on it at once, it keeps offering it — never past the
+ * offers — drawn on it at once, the floor does not take it off it — never past the
  * floor that visit stood on ($lib/history/visit-start). The floor is not waited for — only
  * the pages prove it — so on a first visit such a card can stop where
  * the schedule leaves it (Replay of its last episode, at the schedule's

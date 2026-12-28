@@ -73,7 +73,7 @@ export interface FloorNoteDeps {
  * prove against the count. With no card of the show drawn, the visit's
  * floor is that too. A drawn card's floor rises by a page that lands,
  * read against the count, and a changed count leaves it where it is, so
- * the card keeps the episode it offers.
+ * no count moves the card through the floor.
  */
 export function createFloorNotes(deps: FloorNoteDeps) {
 	const { pageMemory, floorMemory, drawn, now, floorOf, settle } = deps;
