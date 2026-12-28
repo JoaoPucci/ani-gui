@@ -78,3 +78,7 @@ mod released_rows_tests;
 #[cfg(test)]
 #[path = "memory_embeds_test.rs"]
 mod memory_embeds_tests;
+
+#[cfg(test)]
+#[path = "e2e_memory_test.rs"]
+mod e2e_memory_tests;

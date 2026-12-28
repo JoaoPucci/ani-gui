@@ -1,0 +1,188 @@
+{
+  "_comment": "What hianime's memory keeps of a show it listed with a recap after its last episode, as an e2e spec seeds it: the listing, one copy of twelve episodes and the recap 12.5 at row 13, and the server row read for the recap, a megaplay player page. Keys take the show's Kitsu id; the sample is what electron/lib/e2e-catalogue.cjs writes for Kitsu 9001. backend/src/sources/hianime/e2e_memory_test.rs holds the sample to what the backend reads.",
+  "listing": {
+    "key": "source-memory:v2:hianime:{kitsu}",
+    "body": {
+      "copies": [
+        {
+          "label": null,
+          "key": "hianime:stand-in-show-19001",
+          "title": "Stand-in Show",
+          "listed": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ],
+            [
+              7,
+              "7"
+            ],
+            [
+              8,
+              "8"
+            ],
+            [
+              9,
+              "9"
+            ],
+            [
+              10,
+              "10"
+            ],
+            [
+              11,
+              "11"
+            ],
+            [
+              12,
+              "12"
+            ],
+            [
+              13,
+              "12.5"
+            ]
+          ],
+          "offset": 0,
+          "unread_past": null,
+          "extras": [
+            {
+              "label": "12.5",
+              "slot": 13,
+              "appended": true
+            }
+          ],
+          "ids": []
+        }
+      ],
+      "alignment": "Plain"
+    }
+  },
+  "rows": {
+    "key": "source-memory-rows:v2:hianime:{kitsu}|hianime:stand-in-show-19001|12.5",
+    "body": {
+      "slot": 13,
+      "rows": [
+        {
+          "mode": "sub",
+          "name": "HD-1",
+          "embed_url": "https://megaplay.buzz/stream/s-2/19013/sub"
+        }
+      ]
+    }
+  },
+  "sample": {
+    "kitsu": "9001",
+    "rows": [
+      {
+        "key": "source-memory:v2:hianime:9001",
+        "body": {
+          "copies": [
+            {
+              "label": null,
+              "key": "hianime:stand-in-show-19001",
+              "title": "Stand-in Show",
+              "listed": [
+                [
+                  1,
+                  "1"
+                ],
+                [
+                  2,
+                  "2"
+                ],
+                [
+                  3,
+                  "3"
+                ],
+                [
+                  4,
+                  "4"
+                ],
+                [
+                  5,
+                  "5"
+                ],
+                [
+                  6,
+                  "6"
+                ],
+                [
+                  7,
+                  "7"
+                ],
+                [
+                  8,
+                  "8"
+                ],
+                [
+                  9,
+                  "9"
+                ],
+                [
+                  10,
+                  "10"
+                ],
+                [
+                  11,
+                  "11"
+                ],
+                [
+                  12,
+                  "12"
+                ],
+                [
+                  13,
+                  "12.5"
+                ]
+              ],
+              "offset": 0,
+              "unread_past": null,
+              "extras": [
+                {
+                  "label": "12.5",
+                  "slot": 13,
+                  "appended": true
+                }
+              ],
+              "ids": []
+            }
+          ],
+          "alignment": "Plain"
+        }
+      },
+      {
+        "key": "source-memory-rows:v2:hianime:9001|hianime:stand-in-show-19001|12.5",
+        "body": {
+          "slot": 13,
+          "rows": [
+            {
+              "mode": "sub",
+              "name": "HD-1",
+              "embed_url": "https://megaplay.buzz/stream/s-2/19013/sub"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

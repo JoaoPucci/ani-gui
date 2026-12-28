@@ -21,9 +21,17 @@
 // (backend/src/foundation/e2e_rows_test.rs); its sample is what this
 // file writes for the sample's show, which this file's tests hold.
 //
+// Beside them, what hianime's memory keeps of a show it listed with a
+// recap after its last episode (hianimeMemoryRows, seedHianimeMemory):
+// e2e/fixtures/hianime-memory.json's rows, held to what the backend
+// reads by backend/src/sources/hianime/e2e_memory_test.rs. A spec
+// that shows the recap while hianime cannot be asked seeds them, since
+// hianime's stand-in serves no listing to learn them from.
+//
 // Test infrastructure only; nothing in the app requires it.
 
 const ROWS = require("../e2e/fixtures/catalogue-rows.json");
+const MEMORY = require("../e2e/fixtures/hianime-memory.json");
 const { metadataDb, seedReplay } = require("./e2e-replay.cjs");
 
 /**
@@ -49,4 +57,21 @@ function seedCatalogue(cacheHome, show) {
   for (const { key, body } of catalogueRows(show)) seedReplay(db, key, body);
 }
 
-module.exports = { catalogueRows, seedCatalogue };
+/** hianime's memory of Kitsu's `kitsu` show: its listing, twelve
+ *  episodes and the recap 12.5, and the server row read for the recap.
+ *  `[{ key, body }]`, as catalogueRows. */
+function hianimeMemoryRows(kitsu) {
+  return [MEMORY.listing, MEMORY.rows].map(({ key, body }) => ({
+    key: key.replace("{kitsu}", kitsu),
+    body,
+  }));
+}
+
+/** Writes hianimeMemoryRows(kitsu) into the cache under the profile's
+ *  `XDG_CACHE_HOME` (`cacheHome`), fresh as of now. */
+function seedHianimeMemory(cacheHome, kitsu) {
+  const db = metadataDb(cacheHome);
+  for (const { key, body } of hianimeMemoryRows(kitsu)) seedReplay(db, key, body);
+}
+
+module.exports = { catalogueRows, seedCatalogue, hianimeMemoryRows, seedHianimeMemory };
