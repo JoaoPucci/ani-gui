@@ -6,14 +6,21 @@
  * stays the recap instead of turning into the episode below it.
  */
 
+/** The episode a listed extra's tag names, or `null` when it names
+ *  none: missing, blank, not a number, or not positive. */
+export function tagEpisode(tag: string | null | undefined): number | null {
+	const text = (tag ?? '').trim();
+	if (text === '') return null;
+	const n = Number(text);
+	return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /** The episode `raw` names, or `null` when it names none: missing,
  *  blank, not a number, or not positive. */
 export function parseEpisodeNumber(raw: string | null | undefined): number | null {
-	const text = (raw ?? '').trim();
-	if (text === '') return null;
-	const n = Number(text);
+	const n = tagEpisode(raw);
 	// Past the safe integers the strip's page math stops counting.
-	return Number.isFinite(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER ? n : null;
+	return n !== null && n <= Number.MAX_SAFE_INTEGER ? n : null;
 }
 
 /** The whole episode a fractional extra follows, for placing it in a
