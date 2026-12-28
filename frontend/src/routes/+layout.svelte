@@ -1008,6 +1008,16 @@
 			padding-block: var(--space-2);
 		}
 	}
+	/* A short window: a label on two lines (CONFIGU-/RAÇÕES) makes its
+	   link a line taller, and at the smallest window the app opens
+	   (600px) two of them pushed the version chip out of the rail. The
+	   links give back a little of their padding there. A media query
+	   has no logical height feature, hence max-height. */
+	@media (max-height: 680px) {
+		.nav-link {
+			padding-block: var(--space-2);
+		}
+	}
 	/* Inside the link's box: the rail starts at the window's edge. The
 	   active link's rule steps inside the ring rather than over it. */
 	.nav-link:focus-visible {
@@ -1113,6 +1123,8 @@
 		color: inherit;
 		line-height: 0;
 	}
+	/* A label wider than the 88px rail breaks where its message puts a
+	   soft hyphen (CONFIGU-/RAÇÕES), its lines centred under the icon. */
 	.nav-label {
 		position: relative;
 		z-index: 1;
@@ -1120,6 +1132,7 @@
 		font-size: var(--type-micro);
 		letter-spacing: var(--tracking-micro);
 		text-transform: uppercase;
+		text-align: center;
 	}
 
 	.rail-foot {
