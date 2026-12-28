@@ -54,7 +54,8 @@ import type {
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
-import type { StepsAsks } from '../../src/lib/availability/steps';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import { fakeSteps } from '../../src/test/steps-fake';
 import { availabilityAnswer, episodeAnswer } from '../answers';
 import { savePosition } from '../../src/lib/play/watch-position';
 
@@ -220,6 +221,14 @@ async function mountRow(opts: {
 	partWay?: number;
 	/** The count the click's own lookup finds, where it is not `probed`. */
 	lookedUp?: number | null;
+	/** How long each episode page read after Home's first takes to answer. */
+	laterReadsMs?: number;
+	/** The episode the backend sends the card to at `cap`, where it
+	 *  answers otherwise than by its rule: undefined for its rule. */
+	resumeAt?: (cap: number | null) => number | undefined;
+	/** How long the backend takes to answer a question asked at `cap`,
+	 *  with `resumeAt`. */
+	stepsMs?: (cap: number | null) => number;
 }) {
 	let probeAnswered = false;
 	const show: KitsuAnimeRef = {
@@ -230,6 +239,7 @@ async function mountRow(opts: {
 	if (opts.partWay !== undefined) savePosition(KITSU_ID, opts.partWay, 600, 1420);
 	const history = [{ ep_no: String(opts.watched), id: 'listing:frieren-1', title: SHOW }];
 	let historyReads = 0;
+	let episodeReads = 0;
 	server.use(
 		...homeHandlers({ history }, [
 			http.get(`${API_BASE}/api/history`, async () => {
@@ -240,13 +250,28 @@ async function mountRow(opts: {
 			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
 			http.get(`${API_BASE}/api/kitsu/episodes/${KITSU_ID}`, async ({ request }) => {
 				const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
-				const ms = page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs;
+				const later = episodeReads++ > 0 ? opts.laterReadsMs : undefined;
+				const ms = later ?? (page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs);
 				if (ms) await new Promise((r) => setTimeout(r, ms));
 				return HttpResponse.json<KitsuEpisode[]>(
 					opts.rows?.(page) ??
 						episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page, opts.numberedFrom)
 				);
 			}),
+			...(opts.resumeAt
+				? [
+						http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+							const { asks } = (await request.json()) as StepsAsks;
+							const ms = Math.max(0, ...asks.map((a) => opts.stepsMs?.(a.cap ?? null) ?? 0));
+							if (ms) await new Promise((r) => setTimeout(r, ms));
+							const steps = fakeSteps(asks).map((step, i) => {
+								const at = opts.resumeAt?.(asks[i].cap ?? null);
+								return at === undefined ? step : { ...step, resume: { episode: at } };
+							});
+							return HttpResponse.json<{ steps: Steps[] }>({ steps });
+						})
+					]
+				: []),
 			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
 				if (opts.airingMs) await new Promise((r) => setTimeout(r, opts.airingMs));
 				return HttpResponse.json<AiringStatus>({
@@ -670,6 +695,63 @@ for (const on of [false, true])
 			await until(() => offers(7), 'the card to offer episode 7 again');
 			await new Promise((r) => setTimeout(r, 300));
 			expect(offeredSoFar()).toEqual([7]);
+		});
+
+		it('never names the episode a floor it lets go of takes back', async () => {
+			// Drawn on 9 before the schedule, which is slower than the
+			// card's wait: with no count, Kitsu's dated 13 to 20 read as
+			// aired, and the schedule's 6 then stops nothing. Nothing has
+			// been asked at the cap of 6. The click's lookup counts 7, which
+			// reads that list as numbered on from an earlier season. The
+			// drawn card's floor holds, and the backend sends the card to 7
+			// at the cap of 7. The card moves, so it lets go of the floor,
+			// whose pages prove only the schedule's 6: asked again at 6, the
+			// card goes to 8. The backend's own rule answers 8 at both caps;
+			// this one answers 7 at the first, so the card is taken off an
+			// episode before it draws it. It never names it, though 7's page
+			// lands while the question at 6 is out.
+			let clicked = false;
+			await mountRow({
+				watched: 8,
+				aired: 6,
+				probed: null,
+				lookedUp: 7,
+				lookupMs: 300,
+				airingMs: 1500,
+				episodeCount: null,
+				rows: (page) => episodeRows(8, 12, page, 13),
+				laterReadsMs: 300,
+				resumeAt: (cap) => (cap === 7 ? 7 : undefined),
+				stepsMs: (cap) => (clicked && cap === 6 ? 800 : 0)
+			});
+			await until(() => offers(9), 'the card to offer episode 9');
+			const before = fetches.sent.length;
+			const askedBefore = (cap: number) =>
+				fetches.sent
+					.slice(0, before)
+					.some(
+						(f) =>
+							f.method === 'POST' &&
+							f.path === '/api/availability/steps' &&
+							(f.body as unknown as StepsAsks).asks.some((a) => a.cap === cap)
+					);
+			expect(askedBefore(6)).toBe(false);
+			const askedAt = (cap: number) =>
+				fetches.sent
+					.slice(before)
+					.some(
+						(f) =>
+							f.method === 'POST' &&
+							f.path === '/api/availability/steps' &&
+							(f.body as unknown as StepsAsks).asks.some((a) => a.cap === cap)
+					);
+			clicked = true;
+			card()!.click();
+			await until(() => askedAt(6), 'the card to be asked again at the floor it let go of');
+			await until(() => offers(8), 'the card to offer episode 8');
+			await new Promise((r) => setTimeout(r, 300));
+			expect(askedAt(7)).toBe(true);
+			expect(offeredSoFar()).toEqual([9, 8]);
 		});
 	});
 
