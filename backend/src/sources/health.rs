@@ -16,6 +16,9 @@
 //! not the one asked for, or a server error, after [`MISSES_TO_DOWN`]
 //! in a row. Only an answer breaks a run; a failure of another kind
 //! in between does not, so a site that fails every request goes down.
+//! Once down, only a failed trial is a strike: a failure before the
+//! trial is due came of a request sent while the source was up, and is
+//! the same outage as the failure that took it down.
 //! Settings' Check, a trial the viewer asked for, records a slow answer
 //! as down at once ([`crate::sources::registry::check::outcome_of`]).
 //! An answer about the one thing asked for, a request the site
@@ -210,6 +213,13 @@ pub const fn after(health: Health, outcome: Outcome, now: u64) -> Health {
             strikes: 1,
             next_trial_at: now.saturating_add(backoff(1)),
         },
+        // A failure before the trial is due came of a request sent
+        // before the source went down: the same outage, and no trial.
+        (Health::Down { .. }, Outcome::Failed(_))
+            if !matches!(standing(false, health, now), Standing::TrialDue) =>
+        {
+            health
+        }
         (Health::Down { since, strikes, .. }, Outcome::Failed(_)) => {
             let strikes = strikes.saturating_add(1);
             Health::Down {
@@ -268,7 +278,8 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 }
 
 /// One read and write of a record at a time in this process, so two
-/// requests that fail together count as two.
+/// requests that fail together are each read against the record the
+/// other left.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Whether a request cut past its budget is a slow answer of the
