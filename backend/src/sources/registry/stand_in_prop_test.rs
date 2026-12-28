@@ -32,12 +32,15 @@ fn written(named: &[(SourceId, String)]) -> String {
 
 proptest! {
     /// Every source named once at a loopback origin is stood in at
-    /// that origin, whatever order they are named in.
+    /// that origin, whatever order they are named in. HTTP's own port
+    /// is left out of an origin, so a source named at port 80 is stood
+    /// in at the bare host.
     #[test]
     fn each_source_reads_back_its_own_origin(named in named()) {
         let stand_ins = parse(&written(&named)).expect("reads");
         for (id, origin) in &named {
-            prop_assert_eq!(stand_ins.origin(*id), Some(origin.as_str()));
+            let expected = origin.strip_suffix(":80").unwrap_or(origin);
+            prop_assert_eq!(stand_ins.origin(*id), Some(expected));
         }
     }
 

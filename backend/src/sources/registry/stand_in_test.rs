@@ -49,6 +49,24 @@ fn the_sources_may_be_named_in_any_order_with_spaces_and_a_trailing_slash() {
 }
 
 #[test]
+fn the_default_http_port_is_left_out_of_a_stand_ins_origin() {
+    // An origin is written without the scheme's default port: a site
+    // named at port 80 is asked at the bare host, the same server.
+    let stand_ins =
+        parse("megaplay=http://127.0.0.1:80,zokoanime=http://localhost:80,hianime=http://[::1]:80")
+            .expect("three loopback origins");
+    assert_eq!(
+        stand_ins.origin(SourceId::Megaplay),
+        Some("http://127.0.0.1")
+    );
+    assert_eq!(
+        stand_ins.origin(SourceId::Zokoanime),
+        Some("http://localhost")
+    );
+    assert_eq!(stand_ins.origin(SourceId::Hianime), Some("http://[::1]"));
+}
+
+#[test]
 fn a_value_that_leaves_a_source_on_its_real_site_is_refused() {
     // A source left out would be asked at its real site: a test run
     // stands in every one or none.
