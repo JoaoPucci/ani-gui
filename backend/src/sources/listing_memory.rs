@@ -14,6 +14,7 @@
 use async_trait::async_trait;
 
 use super::{Audio, Cx, EpisodeAsk, Served, ShowQuery};
+use crate::sources::Captioned;
 use crate::sources::KeptPlayable;
 
 /// What a source remembers of the shows its list taught it.
@@ -48,9 +49,40 @@ pub trait Memory: Send + Sync {
         None
     }
 
+    /// `ask` of `show`, from the first of the rows the memory kept for
+    /// the episode, or the site answers for it as [`Self::embeds`]
+    /// reads them, whose file has the viewer's subtitle language, every
+    /// row whose page `passed` names left out
+    /// ([`crate::sources::Source::captioned`]).
+    async fn captioned(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        ask: &EpisodeAsk,
+        passed: &crate::sources::Passed,
+    ) -> Captioned {
+        let _ = (cx, show, ask, passed);
+        Captioned::Unknown
+    }
+
     /// How long `served` plays, when the memory served it: measured by
     /// the site whose address served it, not the source's own.
     /// `None` for a stream the memory did not serve; `Some(None)` for
     /// one it served whose length could not be read.
     async fn measure(&self, served: &Served) -> Option<Option<f64>>;
+}
+
+/// What `memory` serves of the rows its list names for `ask` of `show`
+/// ([`Memory::captioned`]); a source that remembers nothing cannot say.
+pub(super) async fn captioned_by(
+    memory: Option<&dyn Memory>,
+    cx: &Cx,
+    show: &ShowQuery,
+    ask: &EpisodeAsk,
+    passed: &crate::sources::Passed,
+) -> Captioned {
+    match memory {
+        Some(memory) => memory.captioned(cx, show, ask, passed).await,
+        None => Captioned::Unknown,
+    }
 }
