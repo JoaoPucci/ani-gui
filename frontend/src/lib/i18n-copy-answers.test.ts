@@ -430,5 +430,26 @@ describe('Portuguese and Spanish call the Settings page what other apps call it'
 			}
 			expect(message('app_page_title_settings')?.({}, { locale })).toBe(`${name} · ani-gui`);
 		});
+
+		it(`every ${locale} message English names "Settings" in says "${name}"`, () => {
+			// The English catalogue says which messages name the page: a
+			// capital "Settings" ("those settings" is the DNS's, not the
+			// page). Another word for the page in one of them fails here.
+			const en = bundle('en');
+			const naming = [...en.keys()].filter((key) =>
+				en.get(key)!.some((s) => /(?<!\p{L})Settings(?!\p{L})/u.test(s))
+			);
+			expect(naming.length).toBeGreaterThan(0);
+			expect(offenders(locale, (s) => !shown(s).includes(name), naming)).toEqual([]);
+		});
 	}
+
+	it("the page's eyebrow agrees with its name", () => {
+		// "CONFIGURAÇÕES — salvas em config.toml": feminine plural in
+		// Portuguese, feminine singular in Spanish ("guardada en").
+		expect(message('settings_eyebrow_value_prefix')?.({}, { locale: 'pt-BR' })).toBe('salvas em ');
+		expect(message('settings_eyebrow_value_prefix')?.({}, { locale: 'es-419' })).toBe(
+			'guardada en '
+		);
+	});
 });
