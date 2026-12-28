@@ -752,6 +752,14 @@ Targets:
 - **Rust**: `select_quality` invariants, m3u8 rewriter idempotency, URL token roundtrip, history file parse/serialize roundtrip, cache TTL monotonicity.
 - **TypeScript**: episode range parser (`"5-7"`, `"-1"`, `"5 6"`), search query sanitizer idempotency, Paraglide message-key existence in every locale.
 
+Three small state machines are held to a reference model written from their documentation, compared after every step:
+
+- a video source's health, `backend/src/sources/health_model_test.rs`: every sequence of up to eleven events (answers, each kind of failure, time up to or short of the trial, the clock set back, a restart) walked exhaustively, then longer sampled runs through the cache, a restart reopening it, with the outcomes a source asked by number, a play's cut and Settings' Check make of what the site did;
+- a sign-in whose bearer a tracker refused, `frontend/src/lib/account/refused-bearer-model.test.ts`: refusals, renewals landing or failing, a new sign-in, a disconnect and the clock, against the real account store;
+- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept.
+
+The two frontend ones are fast-check `fc.commands` runs.
+
 ## Architectural invariants
 
 Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries erode.
