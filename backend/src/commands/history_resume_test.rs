@@ -13,6 +13,19 @@ fn a_fraction_is_more_progress_than_its_floor_and_a_malformed_row_is_below_any()
     assert!(!resumes_over((None, "5"), (None, "5")));
 }
 
+/// The space the renderer's `parseFloat` (`parseEpForProgress`,
+/// frontend/src/lib/history/dedupe.ts) skips before a row's number:
+/// JavaScript's, which holds the byte-order mark and not U+0085, as
+/// `history_episode` reads a row.
+#[test]
+fn a_row_is_read_past_the_space_javascript_skips_and_no_other() {
+    for space in ['\u{feff}', '\u{a0}', '\u{2028}', '\u{3000}', '\t'] {
+        assert_eq!(progress_of(&format!("{space}12")), 12.0, "{space:?}");
+    }
+    // U+0085 is no space to JavaScript: the row opens with no number.
+    assert_eq!(progress_of("\u{85}12"), -1.0);
+}
+
 mod moment_props {
     use super::latest_of;
     use proptest::prelude::*;
