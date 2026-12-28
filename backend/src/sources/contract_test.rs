@@ -171,7 +171,7 @@ fn a_list_that_names_nothing_for_the_show_denies_it_as_not_carrying_it_does() {
 }
 
 #[test]
-fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
+fn a_check_again_viewers_or_quiet_is_the_only_request_kept_facts_do_not_answer() {
     // The released check takes it as a flag on the show page's
     // request: the viewer pressed an episode the count says is not
     // there, and replaying the count back confirms it without anyone
