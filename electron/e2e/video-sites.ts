@@ -88,7 +88,17 @@ export interface VideoSites {
 /** How hianime's stand-in answers a request: a status and a body. */
 export type HianimeAnswer = (url: URL) => { status: number; body?: string };
 
-const DOWN: HianimeAnswer = () => ({ status: 503 });
+/** hianime down: every request answered 503. The stand-in's default. */
+export const HIANIME_DOWN: HianimeAnswer = () => ({ status: 503 });
+
+/** hianime up and carrying nothing: its search answers the notice the
+ *  site renders an empty search with, "No animes found.", which the
+ *  backend reads as the site's absence
+ *  (backend/src/scraper/hianime/parse.rs), and anything else 404. */
+export const HIANIME_HAS_NOTHING: HianimeAnswer = (url) =>
+	url.pathname === '/search'
+		? { status: 200, body: '<html><body><p>No animes found.</p></body></html>' }
+		: { status: 404 };
 
 function fixture(...parts: string[]): string {
 	return fs.readFileSync(path.join(repoFixtures, ...parts), 'utf8');
@@ -146,7 +156,7 @@ function numbered(pathname: string): { mal: number; episode: number; mode: strin
 export async function videoSites({
 	megaplay = [],
 	zokoanime = [],
-	hianime = DOWN
+	hianime = HIANIME_DOWN
 }: {
 	megaplay?: Listed[];
 	zokoanime?: Listed[];
