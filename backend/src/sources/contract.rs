@@ -82,7 +82,9 @@ impl RequestClass {
     /// have held it. A card's
     /// request to a source asked by number is cut by its site's pacer
     /// only once sent ([`crate::sources::by_number::pacer`]), and that
-    /// cut is the site not answering.
+    /// cut is the site not answering. It is also what says nobody waits
+    /// on the request, so that its failures rest no site
+    /// ([`crate::sources::health::failure_counts`]).
     #[must_use]
     pub const fn paced(self) -> bool {
         matches!(self, Self::CardCheck | Self::Preparing)

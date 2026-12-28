@@ -30,13 +30,11 @@ pub(super) fn served(native: NativeResolved, ask: &EpisodeAsk) -> Served {
 
 /// What the failure `failed` of a request from `cx` tells the source's
 /// health: that its site answered (`Some(None)`), how it failed, or
-/// nothing. A paced request out of time may never have left the app's
-/// own pacing, a request no viewer waits on rests nothing whatever met
-/// it, and an answer that settles nothing says nothing.
+/// nothing. A request no viewer waits on, which the app paces, rests
+/// nothing whatever met it (out of time, it may never have left the
+/// app's own pacing), and an answer that settles nothing says nothing.
 pub(super) fn told(cx: &Cx, failed: &SourceError) -> Option<Option<Failure>> {
     match failed {
-        SourceError::Unreachable(AniError::Timeout) if cx.class.paced() => None,
-        // Nobody waits on it ([`crate::sources::health::failure_counts`]).
         SourceError::Unreachable(_) if !crate::sources::health::failure_counts(cx.class) => None,
         SourceError::Unreachable(error) => Some(crate::sources::health::failure_of(error)),
         SourceError::Inconclusive => None,
