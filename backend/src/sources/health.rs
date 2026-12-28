@@ -312,3 +312,7 @@ mod tests;
 #[cfg(test)]
 #[path = "health_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "health_model_test.rs"]
+mod model_tests;
