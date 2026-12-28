@@ -1981,7 +1981,8 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 	it('names its episode by no count of the show its row was linked away from before any page was read', async () => {
 		// Asked for k-old with a count of 13, the row is linked to k-new,
 		// which has none, before either ask is answered: k-new's list,
-		// 13 to 25, is read by its numbers, as with no count at all.
+		// 13 to 25, is read with no count, as with no count at all, and
+		// may be numbered on: it names no row.
 		const entry = makeEntry('hist-a', '13', 'Show A');
 		const spy = makeSpy([entry], () => Promise.resolve(from(13, 25, 12)), partWay);
 		const lands: (() => void)[] = [];
@@ -1996,7 +1997,7 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
 		lands[0]();
 		await flush();
-		expect(spy.calls.setEpisode).toEqual([['hist-a', makeKitsuEpisode(13, 1)]]);
+		expect(spy.calls.setEpisode).toEqual([['hist-a', null]]);
 	});
 
 	it('names its episode by the first count that comes while its details are out, in one read', async () => {
@@ -2016,10 +2017,11 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
 	});
 
-	it('keeps the episode it named when a first count comes after its details', async () => {
-		// Read with no count, nothing told the list numbered on, and the
-		// card named Kitsu's 13. It is drawn: a count that comes later does
-		// not change what it names.
+	it('names no row with no count, and keeps that when a first count comes after its details', async () => {
+		// Read with no count, nothing tells whether the list, 13 to 25, is
+		// numbered on, and the card names no row: Kitsu's 13 may be the
+		// season's first. It is drawn: a count that comes later does not
+		// change what it names.
 		const entry = makeEntry('hist-a', '13', 'Show A');
 		const spy = makeSpy([entry], () => Promise.resolve(from(13, 25, 12)), partWay);
 		const handle = makeContinueRowReadyHandler(spy.deps);
@@ -2030,9 +2032,9 @@ describe('makeContinueRowReadyHandler — a count that comes or changes', () => 
 		handle.retarget('hist-a', match, 13);
 		await new Promise((r) => setTimeout(r, 20));
 		// A fire reads its page again ('a settled target is re-fetched
-		// when the row fires again'); what it names stays Kitsu's 13.
+		// when the row fires again'); it still names no row.
 		expect(spy.calls.setEpisode.length).toBeGreaterThan(0);
-		for (const [, ep] of spy.calls.setEpisode) expect(ep).toEqual(makeKitsuEpisode(13, 1));
+		for (const [, ep] of spy.calls.setEpisode) expect(ep).toBeNull();
 	});
 
 	it('keeps the episode it named when the count changes after its details', async () => {
