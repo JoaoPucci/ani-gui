@@ -6,8 +6,11 @@
 //! case of its grid with what v0.19.0 answered; this puts every ask to
 //! the route a page asks (`POST /api/availability/steps`), in both
 //! states of the video sources' switch, and fails on any answer that
-//! differs. Where the switch on answers otherwise by design (a plain
-//! hole), the case carries the approved answer for that state.
+//! differs in what the case is about: the arrows, Continue's episode,
+//! and whether the answer says a step is held, when to ask again, or
+//! where Continue's file opens. Where the switch on answers otherwise
+//! by design (a plain hole), the case carries the approved answer for
+//! that state.
 //!
 //! ```sh
 //! python3 -I tests/steps-oracle/oracle.py gen /tmp/steps-cases.jsonl
@@ -166,29 +169,42 @@ async fn run(path: &str, on: bool, seeds: &[Seed]) -> (usize, Vec<String>) {
     (asked, differ)
 }
 
-#[tokio::test]
-#[ignore = "runs the oracle's grid: STEPS_ORACLE_CASES names the file oracle.py gen wrote"]
-async fn run_the_steps_oracle_cases() {
-    let path = std::env::var("STEPS_ORACLE_CASES").expect("STEPS_ORACLE_CASES names the cases");
+/// The shows the cases in `path` need kept, each once.
+fn seeds_of(path: &str) -> Vec<Seed> {
     let mut seeds: Vec<Seed> = Vec::new();
-    for seed in cases(&path).filter_map(|case| case.seed) {
+    for seed in cases(path).filter_map(|case| case.seed) {
         if !seeds.contains(&seed) {
             seeds.push(seed);
         }
     }
-    let mut failures = Vec::new();
+    seeds
+}
+
+/// Every case in `path` put to the route in each switch state: the
+/// state, how many were asked, and the ones answered otherwise.
+async fn verdicts(path: &str) -> Vec<(bool, usize, Vec<String>)> {
+    let seeds = seeds_of(path);
+    let mut out = Vec::new();
     for on in [false, true] {
-        let (asked, differ) = run(&path, on, &seeds).await;
+        let (asked, differ) = run(path, on, &seeds).await;
+        out.push((on, asked, differ));
+    }
+    out
+}
+
+#[tokio::test]
+#[ignore = "runs the oracle's grid: STEPS_ORACLE_CASES names the file oracle.py gen wrote"]
+async fn run_the_steps_oracle_cases() {
+    let path = std::env::var("STEPS_ORACLE_CASES").expect("STEPS_ORACLE_CASES names the cases");
+    let mut failures = Vec::new();
+    for (on, asked, differ) in verdicts(&path).await {
+        let state = if on { "on" } else { "off" };
         assert!(asked > 0, "no case was asked: {path} is empty");
-        eprintln!(
-            "switch {}: {asked} cases, {} differ",
-            if on { "on" } else { "off" },
-            differ.len()
-        );
+        // On a line of its own, whatever the test harness printed before.
+        eprintln!("\nswitch {state}: {asked} cases, {} differ", differ.len());
         if !differ.is_empty() {
             failures.push(format!(
-                "switch {}: {} of {asked} cases differ from v0.19.0, the first {}:\n{}",
-                if on { "on" } else { "off" },
+                "switch {state}: {} of {asked} cases differ, the first {}:\n{}",
                 differ.len(),
                 differ.len().min(NAMED),
                 differ
@@ -201,4 +217,70 @@ async fn run_the_steps_oracle_cases() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// A finished show with a plain hole at 2, as the held family seeds one.
+const HOLE: &str = r#""seed":{"kitsu_id":"101","status":"finished","hole":2}"#;
+
+/// Cases as the oracle writes them, in a file of their own.
+fn written(lines: &[String]) -> (tempfile::TempDir, String) {
+    let dir = tempfile::TempDir::new().expect("a scratch directory");
+    let path = dir.path().join("cases.jsonl");
+    std::fs::write(&path, lines.join("\n") + "\n").expect("cases written");
+    let path = path.to_str().expect("a path").to_owned();
+    (dir, path)
+}
+
+/// Three cases as v0.19.0 answered them: the arrows at a finale, a
+/// Continue, and the step onto a hole, closed with the switch on.
+fn answered_as_before() -> Vec<String> {
+    vec![
+        r#"{"id":"steps/0","ask":{"kitsu_id":"1","mode":"sub","cap":12,"extras":[],"playing":12.0},"expect":{"around":{"previous":{"episode":11,"open":true},"next":{"episode":13,"open":false}}}}"#.to_owned(),
+        r#"{"id":"resume/1","ask":{"kitsu_id":"1","mode":"sub","cap":12,"last_watched":12.0,"left_part_way":false},"expect":{"resume":12}}"#.to_owned(),
+        format!(
+            r#"{{"id":"held/2","ask":{{"kitsu_id":"101","mode":"sub","cap":12,"extras":[],"playing":1.0}},"expect":{{"around":{{"previous":{{"episode":0,"open":false}},"next":{{"episode":2,"open":true}}}},"on":{{"around":{{"previous":{{"episode":0,"open":false}},"next":{{"episode":2,"open":false}}}},"next_held":true,"recheck_in":60}}}},{HOLE}}}"#
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn the_driver_passes_the_answers_v0190_gave_in_both_states() {
+    let (_dir, path) = written(&answered_as_before());
+    for (on, asked, differ) in verdicts(&path).await {
+        assert_eq!(asked, 3, "switch on: {on}");
+        assert!(differ.is_empty(), "switch on: {on}: {differ:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_driver_names_every_case_answered_otherwise() {
+    let mut lines = answered_as_before();
+    // Next said open at the finale, where the route shuts it.
+    lines[0] = lines[0].replace(
+        r#""episode":13,"open":false"#,
+        r#""episode":13,"open":true"#,
+    );
+    // Continue said to go on past the last episode.
+    lines[1] = lines[1].replace(r#""resume":12"#, r#""resume":13"#);
+    // The hole's case without the switch's answer: v0.19.0's alone.
+    let mut held: Value = serde_json::from_str(&lines[2]).expect("a case");
+    held["expect"]
+        .as_object_mut()
+        .expect("an expectation")
+        .remove("on");
+    lines[2] = held.to_string();
+    let (_dir, path) = written(&lines);
+    for (on, asked, differ) in verdicts(&path).await {
+        assert_eq!(asked, 3);
+        let named: Vec<&str> = differ
+            .iter()
+            .map(|d| d.split(':').next().unwrap_or_default())
+            .collect();
+        let expected = if on {
+            vec!["steps/0", "resume/1", "held/2"]
+        } else {
+            vec!["steps/0", "resume/1"]
+        };
+        assert_eq!(named, expected, "switch on: {on}");
+    }
 }
