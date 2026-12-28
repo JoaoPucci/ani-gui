@@ -376,10 +376,13 @@ fn model_after(model: Model, put: &Put, now: u64) -> Model {
         Put::Site(Ok(())) => model.answered(now),
         Put::Site(Err(error)) => model_failure(error).map_or(model, failed),
         // Only a viewer's own wait out of time is the site's: a request
-        // the app paced, or one closed to the site, is not.
+        // nobody waits on, or one closed to the site, is not.
         Put::Cut(cx) => {
-            let paced = matches!(cx.class, RequestClass::CardCheck | RequestClass::Preparing);
-            if !paced && cx.site == SiteAccess::Open {
+            let unwaited = matches!(
+                cx.class,
+                RequestClass::CardCheck | RequestClass::Preparing | RequestClass::QuietRecheck
+            );
+            if !unwaited && cx.site == SiteAccess::Open {
                 failed(Failure::Slow)
             } else {
                 model

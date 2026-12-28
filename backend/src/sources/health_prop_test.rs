@@ -55,12 +55,15 @@ fn site() -> impl Strategy<Value = crate::sources::SiteAccess> {
 
 proptest! {
     /// A cut says the site failed only for a request sent to the site
-    /// and not paced behind what a viewer waits on: a closed request
-    /// asked no site, and a paced one may have waited on the app.
+    /// that a viewer waits on: a closed request asked no site, a paced
+    /// one may have waited on the app, and one nobody waits on rests no
+    /// site whatever met it.
     #[test]
-    fn a_cut_fails_only_an_unpaced_request_to_the_site(class in class(), site in site()) {
+    fn a_cut_fails_only_a_request_a_viewer_waits_on_to_the_site(class in class(), site in site()) {
+        use crate::sources::RequestClass::{Recheck, ShowPage, ViewerPlay};
         let cx = crate::sources::Cx { class, site };
-        if site == crate::sources::SiteAccess::Closed || class.paced() {
+        let waited = matches!(class, ViewerPlay | ShowPage | Recheck);
+        if site == crate::sources::SiteAccess::Closed || !waited {
             prop_assert!(!cut_is_failure(cx));
         } else {
             prop_assert!(cut_is_failure(cx));
