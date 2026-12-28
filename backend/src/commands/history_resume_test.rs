@@ -65,6 +65,17 @@ mod resume_props {
         prop::option::of(0i64..10_000)
     }
 
+    /// The space the renderer's `parseFloat` skips before a number:
+    /// ECMAScript's WhiteSpace and LineTerminator, listed from the
+    /// grammar rather than read from the code under test. It holds the
+    /// byte-order mark and not U+0085.
+    const JS_SPACE: &[char] = &[
+        '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{a0}', '\u{1680}', '\u{2000}', '\u{2001}',
+        '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
+        '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}',
+        '\u{feff}',
+    ];
+
     proptest! {
         /// A number the text begins with is the progress, exactly;
         /// text that begins with none is below every real episode.
@@ -76,6 +87,19 @@ mod resume_props {
             prop_assert_eq!(progress_of(&frac), format!("{n}.{f}").parse::<f64>().unwrap());
             prop_assert!(progress_of(&tail) < 1.0);
             prop_assert!(progress_of(&tail) < progress_of(&whole));
+        }
+
+        /// A row reads the same past any of JavaScript's space before
+        /// it, and U+0085, no space to JavaScript, leaves it opening
+        /// with no number.
+        #[test]
+        fn a_row_reads_alike_past_javascripts_space_and_not_past_u0085(
+            raw in ep_no(),
+            lead in prop::collection::vec(prop::sample::select(JS_SPACE), 0..4),
+        ) {
+            let lead: String = lead.into_iter().collect();
+            prop_assert_eq!(progress_of(&format!("{lead}{raw}")), progress_of(&raw));
+            prop_assert_eq!(progress_of(&format!("{lead}\u{85}{raw}")), -1.0);
         }
 
         /// The rule, as an order: a stamp beats none, a later stamp
