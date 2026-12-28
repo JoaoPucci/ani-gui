@@ -72,10 +72,9 @@ pub enum RequestClass {
     /// is the claim being questioned, and is no answer to it.
     Recheck,
     /// The app checks a show again beside a viewer's play, to settle
-    /// whether a guessed Continue card is that show
-    /// ([`crate::sources::registry::hianime::guess_settle`]). The play
-    /// never waits on it, and what a source has kept is no answer to
-    /// it, as to a viewer's ask to check again.
+    /// whether a guessed Continue card is that show. The play never
+    /// waits on it, and what a source has kept is no answer to it, as
+    /// to a viewer's ask to check again.
     QuietRecheck,
 }
 
