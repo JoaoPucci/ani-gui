@@ -1,6 +1,6 @@
 {
 	"eyebrow_key": "Configuración",
-	"eyebrow_value_prefix": "guardados en ",
+	"eyebrow_value_prefix": "guardada en ",
 	"eyebrow_value_path": "config.toml",
 	"saved_label": "Guardado",
 	"title": "Reglas de la casa.",
