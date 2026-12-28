@@ -90,13 +90,15 @@ function named(inputs: LookInputs): boolean {
 /** Whether the look a card's details settled on (`truth`) is what the
  *  next visit draws, over what an earlier visit left (`prior`): not
  *  when they name no row for want of a count and the earlier visit's
- *  look is of the same episode, whose line that visit named. */
+ *  look is of the same episode of the same show, whose line that visit
+ *  named. */
 export function remembers(
 	prior: { look: SettledLook } | undefined,
 	truth: SettledLook,
 	inputs: LookInputs
 ): boolean {
-	return inputs.noRowForWantOfCount !== true || prior?.look.episode !== truth.episode;
+	if (inputs.noRowForWantOfCount !== true || !prior) return true;
+	return prior.look.matchId !== truth.matchId || prior.look.episode !== truth.episode;
 }
 
 /** The text a card pinned to `pin` draws. Waiting for where it goes it
