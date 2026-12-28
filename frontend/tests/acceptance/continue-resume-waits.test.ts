@@ -234,47 +234,67 @@ for (const sourcesOn of [false, true]) {
 	});
 }
 
-describe('home — a Continue click whose history row never answers', () => {
-	/** Home, its card on episode 4, clicked with the row's read held. */
-	async function clickHeld(hold: Promise<void>) {
-		serve();
-		app = mount(HomePage, { target });
-		await until(
-			() => resumeButton(TITLE)?.textContent?.includes('Episode 4') === true,
-			'the Continue card on its episode'
-		);
-		await fetches.settled('the cards to have read what they read');
-		holdRow = hold;
-		resumeButton(TITLE)!.click();
-		await until(() => heldRows.length > 0, 'the click to read its row');
-	}
+// The row a click reads is the same history row in either state of
+// the video sources' switch, but the wait sits beside code that
+// branches on it (when a card draws, how a failure is worded), so it
+// is held in both. The show's check is answered in the released shape
+// in both states: the click reads the settings and the row, not the
+// check.
+for (const sourcesOn of [false, true]) {
+	describe(`home — a Continue click whose history row never answers, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
+		let bridge: FlagsBridge['aniGui'] | null = null;
+		beforeEach(() => {
+			if (!sourcesOn) return;
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		});
+		afterEach(() => {
+			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+			bridge = null;
+		});
 
-	it('plays the episode the card shows after five seconds, and a late answer changes nothing', async () => {
-		const row = gate();
-		holdTimers();
-		await clickHeld(row.opened);
-		expect(plays()).toEqual([]);
+		/** Home, its card on episode 4, clicked with the row's read held. */
+		async function clickHeld(hold: Promise<void>) {
+			serve();
+			app = mount(HomePage, { target });
+			await until(
+				() => resumeButton(TITLE)?.textContent?.includes('Episode 4') === true,
+				'the Continue card on its episode'
+			);
+			await fetches.settled('the cards to have read what they read');
+			holdRow = hold;
+			resumeButton(TITLE)!.click();
+			await until(() => heldRows.length > 0, 'the click to read its row');
+		}
 
-		await vi.advanceTimersByTimeAsync(WAIT_MS);
-		await until(() => plays().length > 0, 'the play');
-		expect(plays()).toHaveLength(1);
-		expect(new URL(plays()[0]).searchParams.get('episode')).toBe('4');
-		expect(failure()).toBeNull();
+		it('plays the episode the card shows after five seconds, and a late answer changes nothing', async () => {
+			const row = gate();
+			holdTimers();
+			await clickHeld(row.opened);
+			expect(plays()).toEqual([]);
 
-		// The row answers late, with another number.
-		row.open();
-		await vi.advanceTimersByTimeAsync(WAIT_MS);
-		await fetches.settled('the late answer to land');
-		expect(plays()).toHaveLength(1);
-		expect(failure()).toBeNull();
+			await vi.advanceTimersByTimeAsync(WAIT_MS);
+			await until(() => plays().length > 0, 'the play');
+			expect(plays()).toHaveLength(1);
+			expect(new URL(plays()[0]).searchParams.get('episode')).toBe('4');
+			expect(failure()).toBeNull();
+
+			// The row answers late, with another number.
+			row.open();
+			await vi.advanceTimersByTimeAsync(WAIT_MS);
+			await fetches.settled('the late answer to land');
+			expect(plays()).toHaveLength(1);
+			expect(failure()).toBeNull();
+		});
+
+		it('drops the read when Home is left', async () => {
+			await clickHeld(new Promise<void>(() => {}));
+			expect(heldRows[0].aborted).toBe(false);
+			unmount(app!);
+			app = null;
+			await until(() => heldRows[0].aborted, 'the read dropped');
+			expect(plays()).toEqual([]);
+		});
 	});
-
-	it('drops the read when Home is left', async () => {
-		await clickHeld(new Promise<void>(() => {}));
-		expect(heldRows[0].aborted).toBe(false);
-		unmount(app!);
-		app = null;
-		await until(() => heldRows[0].aborted, 'the read dropped');
-		expect(plays()).toEqual([]);
-	});
-});
+}

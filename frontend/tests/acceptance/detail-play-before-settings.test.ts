@@ -235,225 +235,249 @@ async function open(show: Show) {
 
 const BOTH = { sub: 12, dub: 12 };
 
-describe('show page — pressed before the settings arrive, the default Dub', () => {
-	const presses = [
-		['Play', () => play()!, '1'],
-		['an episode tile', () => tile(7)!, '7']
-	] as const;
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 
-	for (const [what, button, episode] of presses) {
-		it(`${what} waits, busy, and plays in Dub once they are in`, async () => {
-			await open({ listed: BOTH });
-			button().click();
-			await until(() => overlay() !== null || plays().length > 0, 'the press to do something');
-			await fetches.settled('the press to settle', { except: isSettings });
+/** The video sources' rollout switch in the state `on` names, for the
+ *  describe it is called in. */
+function switchedFor(on: boolean) {
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	beforeEach(() => {
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+	});
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+}
+
+// The guard sits in front of code that branches on the video sources'
+// switch, so every case runs in both of its states. The listing is
+// answered in the released shape in both: what is under test is the
+// audio the press waits for, which both shapes leave to the settings.
+for (const sourcesOn of [false, true]) {
+	describe(`show page — pressed before the settings arrive, the default Dub, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
+		switchedFor(sourcesOn);
+
+		const presses = [
+			['Play', () => play()!, '1'],
+			['an episode tile', () => tile(7)!, '7']
+		] as const;
+
+		for (const [what, button, episode] of presses) {
+			it(`${what} waits, busy, and plays in Dub once they are in`, async () => {
+				await open({ listed: BOTH });
+				button().click();
+				await until(() => overlay() !== null || plays().length > 0, 'the press to do something');
+				await fetches.settled('the press to settle', { except: isSettings });
+				expect(plays()).toEqual([]);
+				expect(overlay()).not.toBeNull();
+				answer();
+				await until(() => played().length > 0, 'the play');
+				expect(played()).toEqual([`${episode} dub`]);
+				expect(plays().filter((p) => p.endsWith('sub'))).toEqual([]);
+			});
+
+			it(`${what} gives up after five seconds, and settings that come later do not bring it back`, async () => {
+				vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+				await open({ listed: BOTH });
+				const before = started();
+				button().click();
+				await until(() => overlay() !== null, 'the busy look');
+				await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+				expect(overlay()).toBeNull();
+				expect(gaveUp()).toBe(true);
+				expect(checkFailed()).toBe(false);
+				answer();
+				await fetches.settled('the settings to land');
+				expect(plays()).toEqual([]);
+				expect(started()).toBe(before);
+				expect(goto).not.toHaveBeenCalled();
+				// Pressed again, with the settings in, it plays.
+				await until(() => play() !== null, 'Play');
+				button().click();
+				await until(() => played().length > 0, 'the play');
+				expect(played()).toEqual([`${episode} dub`]);
+			});
+
+			it(`${what} plays at once in the show's own audio`, async () => {
+				rememberAudio(KITSU_ID, 'dub');
+				await open({ listed: BOTH });
+				button().click();
+				await until(() => played().length > 0, 'the play');
+				expect(played()).toEqual([`${episode} dub`]);
+				expect(gaveUp()).toBe(false);
+			});
+
+			it(`${what} plays in Sub once the settings read has failed`, async () => {
+				await open({ listed: BOTH, settings: 'fails' });
+				button().click();
+				await until(() => overlay() !== null, 'the busy look');
+				answer();
+				await until(() => played().length > 0, 'the play');
+				expect(played()).toEqual([`${episode} sub`]);
+			});
+
+			it(`${what} does nothing, and says nothing, for a viewer who left`, async () => {
+				vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+				await open({ listed: BOTH });
+				button().click();
+				await until(() => overlay() !== null, 'the busy look');
+				startNavigation();
+				await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+				expect(gaveUp()).toBe(false);
+				answer();
+				await fetches.settled('the settings to land');
+				expect(plays()).toEqual([]);
+			});
+		}
+
+		it('asks where Play goes only once they are in, never in Sub', async () => {
+			// Play names its episode, and Change opens on it, from the
+			// backend's answer for the audio the page plays in: Sub, before
+			// the settings, is no one's choice.
+			await open({ listed: BOTH, watched: '5' });
+			expect(stepsAsked()).toEqual([]);
+			expect(play()?.textContent).not.toContain(m.detail_play_button_resume({ episode: '6' }));
+			answer();
+			await until(
+				() => play()?.textContent?.includes(m.detail_play_button_resume({ episode: '6' })) === true,
+				'Play to name its episode'
+			);
+			await fetches.settled('the page to settle');
+			expect(stepsAsked().filter((mode) => mode !== 'dub')).toEqual([]);
+		});
+
+		it("asks where Play goes at once in the show's own audio", async () => {
+			rememberAudio(KITSU_ID, 'dub');
+			await open({ listed: BOTH, watched: '5' });
+			// With the settings still out, Play names the episode after the
+			// fifth.
+			await until(
+				() => play()?.textContent?.includes(m.detail_play_button_resume({ episode: '6' })) === true,
+				'Play to name its episode'
+			);
+			expect(stepsAsked().filter((mode) => mode !== 'dub')).toEqual([]);
+		});
+
+		it('asks where Play goes in Sub once the settings read has failed', async () => {
+			await open({ listed: BOTH, watched: '5', settings: 'fails' });
+			expect(stepsAsked()).toEqual([]);
+			answer();
+			await until(() => stepsAsked().includes('sub'), 'Play asked in Sub');
+		});
+
+		it('Play names its episode by the Dub listing, which has fewer', async () => {
+			// Five of the twelve are dubbed and the fifth was watched last:
+			// Play replays it, where the Sub listing would go on to the sixth.
+			let list!: () => void;
+			const dubListing = new Promise<void>((resolve) => (list = resolve));
+			await open({ listed: { sub: 12, dub: 5 }, watched: '5', dubListing });
+			play()!.click();
+			await until(() => overlay() !== null, 'the busy look');
+			answer();
+			await until(() => listings().includes('dub'), 'the Dub listing asked');
 			expect(plays()).toEqual([]);
 			expect(overlay()).not.toBeNull();
-			answer();
+			list();
 			await until(() => played().length > 0, 'the play');
-			expect(played()).toEqual([`${episode} dub`]);
-			expect(plays().filter((p) => p.endsWith('sub'))).toEqual([]);
+			expect(played()).toEqual(['5 dub']);
 		});
 
-		it(`${what} gives up after five seconds, and settings that come later do not bring it back`, async () => {
-			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-			await open({ listed: BOTH });
-			const before = started();
-			button().click();
+		it('Play plays nothing when the source has no such show in Dub', async () => {
+			await open({ listed: { sub: 12, dub: 'none' } });
+			play()!.click();
 			await until(() => overlay() !== null, 'the busy look');
-			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
-			expect(overlay()).toBeNull();
-			expect(gaveUp()).toBe(true);
-			expect(checkFailed()).toBe(false);
 			answer();
-			await fetches.settled('the settings to land');
+			await until(() => listings().includes('dub'), 'the Dub listing asked');
+			await until(() => overlay() === null, 'the press to end');
+			await fetches.settled('the press to settle');
+			expect(plays()).toEqual([]);
+			expect(goto).not.toHaveBeenCalled();
+			// The page's own notice has replaced Play, with no other.
+			expect(play()).toBeNull();
+			expect(gaveUp()).toBe(false);
+		});
+
+		it('a press waiting on one show does not hold the next one the page moves to', async () => {
+			await open({ listed: BOTH });
+			play()!.click();
+			await until(() => overlay() !== null, 'the busy look');
+			setParams({ id: '43' });
+			await until(() => (target.textContent ?? '').includes('Other Show'), 'the other show');
+			await until(() => overlay() === null, 'the page let go', 1000);
+		});
+
+		it('a tile plays nothing when the listing, in after the press, has no such show', async () => {
+			let list!: () => void;
+			const subListing = new Promise<void>((resolve) => (list = resolve));
+			serve({ listed: { sub: 'none', dub: 12 }, settings: 'fails', subListing });
+			app = mount(DetailPage, { target });
+			await until(() => tile(7)?.getAttribute('aria-disabled') === 'false', 'the tiles');
+			const before = started();
+			tile(7)!.click();
+			await until(() => overlay() !== null, 'the busy look');
+			list();
+			await until(() => tile(7)!.getAttribute('aria-disabled') === 'true', 'the listing');
+			answer();
+			await until(() => overlay() === null, 'the press to end');
+			await fetches.settled('the press to settle');
 			expect(plays()).toEqual([]);
 			expect(started()).toBe(before);
-			expect(goto).not.toHaveBeenCalled();
-			// Pressed again, with the settings in, it plays.
-			await until(() => play() !== null, 'Play');
-			button().click();
-			await until(() => played().length > 0, 'the play');
-			expect(played()).toEqual([`${episode} dub`]);
 		});
 
-		it(`${what} plays at once in the show's own audio`, async () => {
-			rememberAudio(KITSU_ID, 'dub');
-			await open({ listed: BOTH });
-			button().click();
-			await until(() => played().length > 0, 'the play');
-			expect(played()).toEqual([`${episode} dub`]);
-			expect(gaveUp()).toBe(false);
-		});
+		/** The warms sent, as `plays` words them. */
+		const warms = () =>
+			fetches.sent
+				.filter((f) => f.path === '/api/play' && f.body.prefetch === true)
+				.map((f) => `${String(f.body.episode)} ${String(f.body.mode)}`);
 
-		it(`${what} plays in Sub once the settings read has failed`, async () => {
-			await open({ listed: BOTH, settings: 'fails' });
-			button().click();
-			await until(() => overlay() !== null, 'the busy look');
-			answer();
-			await until(() => played().length > 0, 'the play');
-			expect(played()).toEqual([`${episode} sub`]);
-		});
-
-		it(`${what} does nothing, and says nothing, for a viewer who left`, async () => {
+		it('warms the episode it resumes from in Sub, however late the settings read fails', async () => {
 			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-			await open({ listed: BOTH });
-			button().click();
-			await until(() => overlay() !== null, 'the busy look');
-			startNavigation();
+			await open({ listed: { sub: null, dub: null }, watched: '3.5', settings: 'fails' });
 			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
-			expect(gaveUp()).toBe(false);
+			expect(warms()).toEqual([]);
 			answer();
-			await fetches.settled('the settings to land');
-			expect(plays()).toEqual([]);
+			await until(() => warms().includes('3.5 sub'), 'the warm');
 		});
-	}
 
-	it('asks where Play goes only once they are in, never in Sub', async () => {
-		// Play names its episode, and Change opens on it, from the
-		// backend's answer for the audio the page plays in: Sub, before
-		// the settings, is no one's choice.
-		await open({ listed: BOTH, watched: '5' });
-		expect(stepsAsked()).toEqual([]);
-		expect(play()?.textContent).not.toContain(m.detail_play_button_resume({ episode: '6' }));
-		answer();
-		await until(
-			() => play()?.textContent?.includes(m.detail_play_button_resume({ episode: '6' })) === true,
-			'Play to name its episode'
-		);
-		await fetches.settled('the page to settle');
-		expect(stepsAsked().filter((mode) => mode !== 'dub')).toEqual([]);
+		it('warms the episode it resumes from at once when the viewer picks an audio', async () => {
+			await open({ listed: { sub: null, dub: null }, watched: '3.5' });
+			// The audio the page goes by already, so no lookup follows it.
+			Array.from(target.querySelectorAll<HTMLButtonElement>('.seg-group button'))
+				.find((b) => (b.textContent ?? '').trim().toLowerCase() === 'sub')!
+				.click();
+			await until(() => warms().includes('3.5 sub'), 'the warm');
+		});
+
+		it('warms the episode it resumes from in Dub, once that is known', async () => {
+			// A row an earlier version numbered otherwise, and a source that
+			// counts nothing: the page resolves the episode to put it right.
+			await open({ listed: { sub: null, dub: null }, watched: '3.5' });
+			expect(warms()).toEqual([]);
+			answer();
+			await until(() => warms().length > 0, 'the warm');
+			await fetches.settled('the warms to settle');
+			expect(warms()).toContain('3.5 dub');
+			expect(warms().filter((w) => w.endsWith('sub'))).toEqual([]);
+		});
+
+		it('a tile past the Sub listing asks the source about Dub', async () => {
+			await open({ listed: { sub: 5, dub: 12 } });
+			const asked = listings().length;
+			tile(9)!.click();
+			await until(() => overlay() !== null, 'the busy look');
+			await fetches.settled('the press to settle', { except: isSettings });
+			expect(listings().length).toBe(asked);
+			answer();
+			await until(() => played().length > 0, 'the play');
+			expect(played()).toEqual(['9 dub']);
+			expect(new Set(listings().slice(asked))).toEqual(new Set(['dub']));
+		});
 	});
-
-	it("asks where Play goes at once in the show's own audio", async () => {
-		rememberAudio(KITSU_ID, 'dub');
-		await open({ listed: BOTH, watched: '5' });
-		// With the settings still out, Play names the episode after the
-		// fifth.
-		await until(
-			() => play()?.textContent?.includes(m.detail_play_button_resume({ episode: '6' })) === true,
-			'Play to name its episode'
-		);
-		expect(stepsAsked().filter((mode) => mode !== 'dub')).toEqual([]);
-	});
-
-	it('asks where Play goes in Sub once the settings read has failed', async () => {
-		await open({ listed: BOTH, watched: '5', settings: 'fails' });
-		expect(stepsAsked()).toEqual([]);
-		answer();
-		await until(() => stepsAsked().includes('sub'), 'Play asked in Sub');
-	});
-
-	it('Play names its episode by the Dub listing, which has fewer', async () => {
-		// Five of the twelve are dubbed and the fifth was watched last:
-		// Play replays it, where the Sub listing would go on to the sixth.
-		let list!: () => void;
-		const dubListing = new Promise<void>((resolve) => (list = resolve));
-		await open({ listed: { sub: 12, dub: 5 }, watched: '5', dubListing });
-		play()!.click();
-		await until(() => overlay() !== null, 'the busy look');
-		answer();
-		await until(() => listings().includes('dub'), 'the Dub listing asked');
-		expect(plays()).toEqual([]);
-		expect(overlay()).not.toBeNull();
-		list();
-		await until(() => played().length > 0, 'the play');
-		expect(played()).toEqual(['5 dub']);
-	});
-
-	it('Play plays nothing when the source has no such show in Dub', async () => {
-		await open({ listed: { sub: 12, dub: 'none' } });
-		play()!.click();
-		await until(() => overlay() !== null, 'the busy look');
-		answer();
-		await until(() => listings().includes('dub'), 'the Dub listing asked');
-		await until(() => overlay() === null, 'the press to end');
-		await fetches.settled('the press to settle');
-		expect(plays()).toEqual([]);
-		expect(goto).not.toHaveBeenCalled();
-		// The page's own notice has replaced Play, with no other.
-		expect(play()).toBeNull();
-		expect(gaveUp()).toBe(false);
-	});
-
-	it('a press waiting on one show does not hold the next one the page moves to', async () => {
-		await open({ listed: BOTH });
-		play()!.click();
-		await until(() => overlay() !== null, 'the busy look');
-		setParams({ id: '43' });
-		await until(() => (target.textContent ?? '').includes('Other Show'), 'the other show');
-		await until(() => overlay() === null, 'the page let go', 1000);
-	});
-
-	it('a tile plays nothing when the listing, in after the press, has no such show', async () => {
-		let list!: () => void;
-		const subListing = new Promise<void>((resolve) => (list = resolve));
-		serve({ listed: { sub: 'none', dub: 12 }, settings: 'fails', subListing });
-		app = mount(DetailPage, { target });
-		await until(() => tile(7)?.getAttribute('aria-disabled') === 'false', 'the tiles');
-		const before = started();
-		tile(7)!.click();
-		await until(() => overlay() !== null, 'the busy look');
-		list();
-		await until(() => tile(7)!.getAttribute('aria-disabled') === 'true', 'the listing');
-		answer();
-		await until(() => overlay() === null, 'the press to end');
-		await fetches.settled('the press to settle');
-		expect(plays()).toEqual([]);
-		expect(started()).toBe(before);
-	});
-
-	/** The warms sent, as `plays` words them. */
-	const warms = () =>
-		fetches.sent
-			.filter((f) => f.path === '/api/play' && f.body.prefetch === true)
-			.map((f) => `${String(f.body.episode)} ${String(f.body.mode)}`);
-
-	it('warms the episode it resumes from in Sub, however late the settings read fails', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-		await open({ listed: { sub: null, dub: null }, watched: '3.5', settings: 'fails' });
-		await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
-		expect(warms()).toEqual([]);
-		answer();
-		await until(() => warms().includes('3.5 sub'), 'the warm');
-	});
-
-	it('warms the episode it resumes from at once when the viewer picks an audio', async () => {
-		await open({ listed: { sub: null, dub: null }, watched: '3.5' });
-		// The audio the page goes by already, so no lookup follows it.
-		Array.from(target.querySelectorAll<HTMLButtonElement>('.seg-group button'))
-			.find((b) => (b.textContent ?? '').trim().toLowerCase() === 'sub')!
-			.click();
-		await until(() => warms().includes('3.5 sub'), 'the warm');
-	});
-
-	it('warms the episode it resumes from in Dub, once that is known', async () => {
-		// A row an earlier version numbered otherwise, and a source that
-		// counts nothing: the page resolves the episode to put it right.
-		await open({ listed: { sub: null, dub: null }, watched: '3.5' });
-		expect(warms()).toEqual([]);
-		answer();
-		await until(() => warms().length > 0, 'the warm');
-		await fetches.settled('the warms to settle');
-		expect(warms()).toContain('3.5 dub');
-		expect(warms().filter((w) => w.endsWith('sub'))).toEqual([]);
-	});
-
-	it('a tile past the Sub listing asks the source about Dub', async () => {
-		await open({ listed: { sub: 5, dub: 12 } });
-		const asked = listings().length;
-		tile(9)!.click();
-		await until(() => overlay() !== null, 'the busy look');
-		await fetches.settled('the press to settle', { except: isSettings });
-		expect(listings().length).toBe(asked);
-		answer();
-		await until(() => played().length > 0, 'the play');
-		expect(played()).toEqual(['9 dub']);
-		expect(new Set(listings().slice(asked))).toEqual(new Set(['dub']));
-	});
-});
-
-type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+}
 
 for (const sourcesOn of [false, true]) {
 	describe(`show page — settings that never come are named, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
@@ -461,17 +485,7 @@ for (const sourcesOn of [false, true]) {
 		// now", as a check that failed does. It names the settings, in
 		// either state of the video sources' switch, and says nothing of a
 		// check.
-		let bridge: FlagsBridge['aniGui'] | null = null;
-		beforeEach(() => {
-			if (!sourcesOn) return;
-			const w = window as unknown as FlagsBridge;
-			bridge = w.aniGui;
-			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
-		});
-		afterEach(() => {
-			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
-			bridge = null;
-		});
+		switchedFor(sourcesOn);
 
 		for (const [what, button] of [
 			['Play', () => play()!],
