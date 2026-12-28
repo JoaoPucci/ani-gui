@@ -68,7 +68,7 @@ impl ByNumber {
             Err(Staged {
                 stage: Stage::Page,
                 error,
-            }) => Err(self.failed(error)),
+            }) => Err(self.failed(cx, error)),
             Err(Staged {
                 stage: Stage::Stream,
                 error,
@@ -110,7 +110,7 @@ impl ByNumber {
             Some(carried) => carried,
             None => {
                 let (_, first) = at(show, 1)?;
-                let has = self.heard(self.pages.has_by(entry, first, scope.audio, by).await)?;
+                let has = self.heard(cx, self.pages.has_by(entry, first, scope.audio, by).await)?;
                 self.learned_first(scope, show, entry, has);
                 has
             }

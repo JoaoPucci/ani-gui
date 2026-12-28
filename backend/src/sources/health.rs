@@ -282,6 +282,17 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 /// other left.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Whether a failure of a request made for `class` may count against
+/// the site it asked: not one a card's check met. A card's check runs
+/// in the background (Home's rows, the search page, a show page's
+/// related list, Continue's check), and only what a viewer waits on
+/// rests a site. A card's check the site answers still counts as an
+/// answer.
+#[must_use]
+pub const fn failure_counts(class: crate::sources::RequestClass) -> bool {
+    !matches!(class, crate::sources::RequestClass::CardCheck)
+}
+
 /// Whether a request cut past its budget is a slow answer of the
 /// source's site ([`Failure::Slow`]): only a request that may ask the site
 /// ([`crate::sources::SiteAccess::Open`]) and is not paced behind what

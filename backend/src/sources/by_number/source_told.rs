@@ -9,18 +9,18 @@ use crate::sources::by_number::kept;
 use crate::sources::by_number::reach::Reach;
 use crate::sources::facts::ShowScope;
 use crate::sources::health::{self, Outcome};
-use crate::sources::{notes, RequestClass, ShowQuery, SourceError, Survey};
+use crate::sources::{notes, Cx, RequestClass, ShowQuery, SourceError, Survey};
 
 impl ByNumber {
-    /// `answer`, from one request to the site, as the source gives
-    /// it, with its outcome recorded as the source's health.
-    pub(super) fn heard<T>(&self, answer: Result<T, AniError>) -> Result<T, SourceError> {
+    /// `answer`, from one request to the site for `cx`, as the source
+    /// gives it, with its outcome recorded as the source's health.
+    pub(super) fn heard<T>(&self, cx: &Cx, answer: Result<T, AniError>) -> Result<T, SourceError> {
         match answer {
             Ok(value) => {
                 self.answered();
                 Ok(value)
             }
-            Err(error) => Err(self.failed(error)),
+            Err(error) => Err(self.failed(cx, error)),
         }
     }
 
@@ -34,20 +34,22 @@ impl ByNumber {
         );
     }
 
-    /// `error`, from a request to the site, as the source gives it: a
-    /// failure of the site's counts against the source and is
-    /// [`SourceError::Unreachable`]; anything else settles nothing and
-    /// counts for nothing.
-    pub(super) fn failed(&self, error: AniError) -> SourceError {
+    /// `error`, from a request to the site for `cx`, as the source
+    /// gives it: a failure of the site's is
+    /// [`SourceError::Unreachable`], and counts against the source
+    /// unless a card's check met it ([`health::failure_counts`]);
+    /// anything else settles nothing and counts for nothing.
+    pub(super) fn failed(&self, cx: &Cx, error: AniError) -> SourceError {
         match health::failure_of(&error) {
             Some(failure) => {
-                let now = self.now();
-                health::record(
-                    &self.pool,
-                    self.descriptor.id,
-                    Outcome::Failed(failure),
-                    now,
-                );
+                if health::failure_counts(cx.class) {
+                    health::record(
+                        &self.pool,
+                        self.descriptor.id,
+                        Outcome::Failed(failure),
+                        self.now(),
+                    );
+                }
                 SourceError::Unreachable(error)
             }
             None => SourceError::Inconclusive,

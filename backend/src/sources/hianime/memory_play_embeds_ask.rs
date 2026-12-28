@@ -116,6 +116,13 @@ impl Remembered {
             Ok(_) => Outcome::Answered,
             Err(AniError::GateRefused) => return Asked::CutOff,
             Err(AniError::Timeout) if cx.class.paced() => return Asked::CutOff,
+            // A failure of the site's met by a card's check rests nothing,
+            // and is no answer either.
+            Err(error)
+                if health::failure_of(error).is_some() && !health::failure_counts(cx.class) =>
+            {
+                return Asked::CutOff
+            }
             Err(error) => health::failure_of(error).map_or(Outcome::Answered, Outcome::Failed),
         };
         health::record(&self.state.cache_pool, SourceId::Hianime, outcome, now());

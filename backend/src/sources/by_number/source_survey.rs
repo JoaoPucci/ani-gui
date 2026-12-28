@@ -52,12 +52,12 @@ impl ByNumber {
         // and for each episode it noted missing ([`Self::reasked`]).
         let held = reach.map_or(0, |reach| reach.through);
         let heard = if kept_answers(cx) {
-            self.walked(show, audio, Walk::from(held, cap)).await?
+            self.walked(cx, show, audio, Walk::from(held, cap)).await?
         } else {
             let heard = self
-                .walked(show, audio, Walk::rechecking(held, cap))
+                .walked(cx, show, audio, Walk::rechecking(held, cap))
                 .await?;
-            self.reasked(show, audio, &scope, heard).await
+            self.reasked(cx, show, audio, &scope, heard).await
         };
         self.kept_walk(&scope, show, entry, cap, &heard)
     }
@@ -66,6 +66,7 @@ impl ByNumber {
     /// failure stops it, and nothing it heard is kept.
     async fn walked(
         &self,
+        cx: &Cx,
         show: &ShowQuery,
         audio: Audio,
         mut walk: Walk,
@@ -79,7 +80,7 @@ impl ByNumber {
             };
             let has = match show.numbered(episode) {
                 Numbered::At { entry, episode } => {
-                    self.heard(self.pages.has(entry, episode, audio).await)?
+                    self.heard(cx, self.pages.has(entry, episode, audio).await)?
                 }
                 // Not the show's on its entry: nothing to ask.
                 _ => false,

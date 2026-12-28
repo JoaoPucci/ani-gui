@@ -161,7 +161,7 @@ impl Source for ByNumber {
         if cx.site == SiteAccess::Closed {
             return Err(SourceError::Inconclusive);
         }
-        let has = self.heard(self.pages.has(entry, first, audio).await)?;
+        let has = self.heard(cx, self.pages.has(entry, first, audio).await)?;
         self.learned_first(&scope, show, entry, has);
         Ok(has)
     }
@@ -207,7 +207,7 @@ impl Witness for ByNumber {
         if cx.site == SiteAccess::Closed {
             return Err(SourceError::Inconclusive);
         }
-        self.heard(self.pages.has(entry, episode, Audio::Sub).await)
+        self.heard(cx, self.pages.has(entry, episode, Audio::Sub).await)
     }
 }
 
