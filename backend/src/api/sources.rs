@@ -101,7 +101,8 @@ pub struct SourceLine {
 pub struct CheckAnswer {
     /// Every source, in the order they are asked.
     pub sources: Vec<SourceRow>,
-    /// The site answered or failed, and its health records which.
+    /// The site answered or failed, and its health was read against
+    /// which ([`crate::sources::health::after`]).
     pub checked: bool,
 }
 

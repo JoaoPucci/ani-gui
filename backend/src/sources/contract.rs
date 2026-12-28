@@ -409,9 +409,10 @@ pub enum SourceError {
 }
 
 impl SourceError {
-    /// Whether the failure counts against the source's health. Only
-    /// [`Self::Unreachable`] does: a source that answered "not here"
-    /// answered.
+    /// Whether the failure may count against the source's health.
+    /// Only [`Self::Unreachable`] may: a source that answered "not
+    /// here" answered. Whether it does is the request's
+    /// ([`crate::sources::health::failure_counts`]).
     #[must_use]
     pub const fn feeds_health(&self) -> bool {
         matches!(self, Self::Unreachable(_))

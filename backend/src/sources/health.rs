@@ -17,10 +17,13 @@
 //! in a row. Only an answer breaks a run; a failure of another kind
 //! in between does not, so a site that fails every request goes down.
 //! Once down, only a failed trial is a strike: a failure before the
-//! trial is due came of a request sent while the source was up, and is
-//! the same outage as the failure that took it down.
-//! Settings' Check, a trial the viewer asked for, records a slow answer
-//! as down at once ([`crate::sources::registry::check::outcome_of`]).
+//! trial is due is the same outage as the failure that took it down,
+//! mostly of a request sent while the source was up, and changes
+//! nothing. Settings' Check, which the viewer may press whether or not
+//! a trial is due, is read the same way: its answer brings the source
+//! up, its failure strikes only when the trial was due, and a slow
+//! answer to it is down at once
+//! ([`crate::sources::registry::check::outcome_of`]).
 //! An answer about the one thing asked for, a request the site
 //! rejected and every failure of the app's own say nothing of the
 //! site. So only [`crate::sources::SourceError::Unreachable`] carries
@@ -213,8 +216,8 @@ pub const fn after(health: Health, outcome: Outcome, now: u64) -> Health {
             strikes: 1,
             next_trial_at: now.saturating_add(backoff(1)),
         },
-        // A failure before the trial is due came of a request sent
-        // before the source went down: the same outage, and no trial.
+        // A failure before the trial is due is the same outage, and no
+        // trial: mostly of a request sent before the source went down.
         (Health::Down { .. }, Outcome::Failed(_))
             if !matches!(standing(false, health, now), Standing::TrialDue) =>
         {

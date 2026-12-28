@@ -2,7 +2,9 @@
 //! asked, and its health recorded from the answer. It is a trial
 //! (`docs/sources.md`, "When a source does not answer"), run whether
 //! or not one is due and whether or not the source is switched on:
-//! the viewer pressed the button for that source.
+//! the viewer pressed the button for that source. An answer brings it
+//! up; a failure before its trial is due changes nothing
+//! ([`crate::sources::health::after`]).
 //!
 //! What is asked is the cheapest question each kind of source
 //! answers, about a show every catalogue carries, and the answer

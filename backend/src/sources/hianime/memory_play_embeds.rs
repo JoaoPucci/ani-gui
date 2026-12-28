@@ -20,8 +20,8 @@
 //! again by the next check. Two checks asking for the same rows at once
 //! ask once: the second reads nothing, and the next check reads what
 //! the first kept. What the site answers counts in hianime's health as
-//! any check's does; a refused ask, a cut-off one and a paced one out
-//! of time count nothing. Nothing is asked or kept with the rollout
+//! any check's does; a refused ask, a cut-off one, a paced one out of
+//! time and a card's the site failed count nothing. Nothing is asked or kept with the rollout
 //! switch off.
 
 #[path = "memory_play_embeds_ask.rs"]
