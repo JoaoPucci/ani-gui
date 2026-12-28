@@ -17,6 +17,7 @@ import {
 import {
 	pinnedText,
 	pinOverridden,
+	remembers,
 	unansweredLook,
 	untoldDraw,
 	type CardLookState,
@@ -123,7 +124,8 @@ export function createLookBook(
 			// The final look the details settle on, cap or no cap, is
 			// what the next visit should draw.
 			const truth = decideLook({ ...inputs, capReached: false }, proxy);
-			if (truth) remembered.set(key, { look: truth, text: inputs.text });
+			if (truth && remembers(remembered.get(key), truth, inputs))
+				remembered.set(key, { look: truth, text: inputs.text });
 			const poster = proxy(posterSource(inputs.match));
 			const still = landings.observe(entryId, truth, pin?.look ?? null, poster);
 			if (pin && still) {

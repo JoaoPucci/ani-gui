@@ -24,3 +24,31 @@ export function pickOnPage(
 	if (listCap === null && !byNumberWithoutCount(page, eps)) return null;
 	return pageByNumber(page, eps, listCap) === eps ? pickEpisode(eps, n) : pickInSeason(eps, n);
 }
+
+/** Whether `ep`, named among `rows` of Kitsu's page `page` read against
+ *  `listCap`, is no row for want of a count: with none, the page may be
+ *  numbered on and names no row ({@link pickOnPage}). */
+export function noRowForWantOfCount(
+	ep: KitsuEpisode | null,
+	listCap: number | null,
+	page: number,
+	rows: KitsuEpisode[]
+): boolean {
+	return ep === null && listCap === null && !byNumberWithoutCount(page, rows);
+}
+
+/** Hands the card `entryId` its episode `ep` for `forEpisode`, saying
+ *  first whether it is no row for want of a count (`noRow`). */
+export function nameEpisode(
+	deps: {
+		setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+		noRowForWantOfCount?: (entryId: string, noRow: boolean) => void;
+	},
+	entryId: string,
+	ep: KitsuEpisode | null,
+	forEpisode: number,
+	noRow: boolean
+): void {
+	deps.noRowForWantOfCount?.(entryId, noRow);
+	deps.setEpisode(entryId, ep, forEpisode);
+}

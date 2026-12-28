@@ -93,6 +93,11 @@ export interface LookInputs {
 	episodeFor?: number;
 	/** Whether the episode wait has run out for this card. */
 	capReached: boolean;
+	/** The details are in and name no row for want of a count: the page
+	 *  may be numbered on, and no count came ($lib/history/row-pick). A
+	 *  card remembered from an earlier visit keeps the line that visit
+	 *  named it by. */
+	noRowForWantOfCount?: boolean;
 	/** The card's text from live data; null while the row is unmatched. */
 	text: CardText | null;
 	/** The id of the show the row is matched to, whether or not `match`

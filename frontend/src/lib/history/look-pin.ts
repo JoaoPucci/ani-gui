@@ -80,14 +80,34 @@ function detailsIn(inputs: LookInputs): boolean {
 	);
 }
 
+/** Whether the live details name the offered episode: in, and not
+ *  naming no row for want of a count, which tells nothing a remembered
+ *  line could be wrong about. */
+function named(inputs: LookInputs): boolean {
+	return detailsIn(inputs) && inputs.noRowForWantOfCount !== true;
+}
+
+/** Whether the look a card's details settled on (`truth`) is what the
+ *  next visit draws, over what an earlier visit left (`prior`): not
+ *  when they name no row for want of a count and the earlier visit's
+ *  look is of the same episode, whose line that visit named. */
+export function remembers(
+	prior: { look: SettledLook } | undefined,
+	truth: SettledLook,
+	inputs: LookInputs
+): boolean {
+	return inputs.noRowForWantOfCount !== true || prior?.look.episode !== truth.episode;
+}
+
 /** The text a card pinned to `pin` draws. Waiting for where it goes it
  *  names no episode, a card drawn from memory included: it keeps the
  *  show it names. Past that, a card drawn from memory keeps the text it
  *  was drawn with until the live details catch up, so the line does not
- *  step back to "Episode N" in between. */
+ *  step back to "Episode N" in between, and for good if they name no
+ *  row for want of a count. */
 export function pinnedText(pin: Pin, inputs: LookInputs): CardText | null {
 	if (inputs.match === undefined) return showOnly(pin.text);
-	if (pin.instant && !detailsIn(inputs)) return rememberedLine(pin.text, inputs.text);
+	if (pin.instant && !named(inputs)) return rememberedLine(pin.text, inputs.text);
 	return inputs.text ?? pin.text;
 }
 

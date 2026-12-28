@@ -41,7 +41,7 @@ import { settleOnThrow } from '$lib/settle-on-throw';
 import type { RowTarget } from './row-target';
 import { createHeldReads, waitsForCount, type HeldReadDeps } from './held-reads';
 import { createKnownCounts } from './known-counts';
-import { pickOnPage } from './row-pick';
+import { nameEpisode, noRowForWantOfCount, pickOnPage } from './row-pick';
 
 export { pickOnPage };
 
@@ -58,6 +58,10 @@ export interface EpisodeReadDeps extends HeldReadDeps {
 		thumbnail: { original: string | null }
 	) => void;
 	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+	/** Told before each `setEpisode` whether the episode handed is no row
+	 *  for want of a count: the page may be numbered on and no count came
+	 *  ($lib/history/row-pick `noRowForWantOfCount`). */
+	noRowForWantOfCount?: (entryId: string, noRow: boolean) => void;
 	forgetEpisode?: (entryId: string) => void;
 	notePage?: (kitsuId: string, eps: KitsuEpisode[], page: number) => void;
 }
@@ -157,7 +161,7 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 				settle();
 				shown.delete(entryId);
 				namedBy.delete(entryId);
-				deps.setEpisode(entryId, null, nextEpisode);
+				nameEpisode(deps, entryId, null, nextEpisode, false);
 				return;
 			}
 			await settleOnThrow('continue watching: a card episode could not be shown', () => {
@@ -166,7 +170,14 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 				const show = (listCap: number | null, rows: KitsuEpisode[]) => {
 					shown.set(entryId, target);
 					namedBy.set(entryId, listCap);
-					deps.setEpisode(entryId, pick(rows, listCap), nextEpisode);
+					const ep = pick(rows, listCap);
+					nameEpisode(
+						deps,
+						entryId,
+						ep,
+						nextEpisode,
+						noRowForWantOfCount(ep, listCap, kitsuPage, rows)
+					);
 				};
 				// Read with no count, a page that may be numbered on waits
 				// for it; one drawn already names by the count it was named by.

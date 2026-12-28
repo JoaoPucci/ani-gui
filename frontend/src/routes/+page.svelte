@@ -419,6 +419,9 @@
 	// episode wait's cap draws none of them, since what each would draw
 	// is not known yet.
 	const countHeld = new SvelteSet<string>();
+	// The cards whose page named no row for want of a count
+	// ($lib/history/row-pick `noRowForWantOfCount`).
+	const noRowRows = new SvelteSet<string>();
 	let failedImages = $state<Record<string, true>>({});
 	// The strip warms Home has sent, so a card whose show's warm is
 	// still out waits for it rather than the plain cap.
@@ -543,6 +546,10 @@
 		// for its count as long as a card that waits for its check
 		// ($lib/history/held-reads), and draws nothing meanwhile.
 		countWait: (id) => checkedRows.when(id),
+		// A card whose page named no row for want of a count: one
+		// remembered from an earlier visit keeps that visit's line
+		// ($lib/history/look-pin `pinnedText`).
+		noRowForWantOfCount: (id, noRow) => (noRow ? noRowRows.add(id) : noRowRows.delete(id)),
 		holding: (id, held) => (held ? countHeld.add(id) : countHeld.delete(id)),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
@@ -552,6 +559,7 @@
 			historyEpisodeFor = { ...historyEpisodeFor, [id]: forEpisode };
 		},
 		forgetEpisode: (id) => {
+			noRowRows.delete(id);
 			const { [id]: _episode, ...episodes } = historyEpisodes;
 			const { [id]: _for, ...fors } = historyEpisodeFor;
 			void _episode;
@@ -2378,6 +2386,7 @@
 							episode: ep,
 							episodeFor: historyEpisodeFor[entry.id],
 							offered,
+							noRowForWantOfCount: noRowRows.has(entry.id),
 							capReached:
 								offered !== null &&
 								capTimers.arm(capKey, match?.id) &&

@@ -45,6 +45,9 @@ export interface ContinueRowReadyDeps extends HeldReadDeps {
 	 *  whose offered episode has moved on can then tell an answer
 	 *  (including "nothing found") that is not its own. */
 	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+	/** Told before each `setEpisode` whether the episode handed is no row
+	 *  for want of a count ($lib/history/row-episode). */
+	noRowForWantOfCount?: (entryId: string, noRow: boolean) => void;
 	/** Drop the episode details the page holds for the card: none is
 	 *  known for it. */
 	forgetEpisode?: (entryId: string) => void;
