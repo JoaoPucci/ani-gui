@@ -8,8 +8,8 @@
  * `ANI_GUI_TEST_VIDEO_SITES` names in place of their real sites
  * (backend/src/sources/registry/stand_in.rs), and a launch names them
  * through launchPackagedApp's `videoSites` alone. A release is built
- * without the feature and asks no stand-in (flag-overrides-release
- * spec, and the release-shaped jobs' search of its backend).
+ * without the feature and asks no stand-in (video-sites-release.spec.ts,
+ * and the release-shaped jobs' search of its backend).
  *
  * Each site is a server of its own, answering what the real one was
  * recorded answering:

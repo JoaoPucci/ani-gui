@@ -140,7 +140,10 @@ runs, so a flags file signed by the fixture test-run key can turn a
 flag on. Every declared flag has a spec under `electron/e2e/flags/`
 that runs it off and on ([Remote flags](./development.md#remote-flags)).
 The e2e workflow also builds the release-shaped package in a job of
-its own and checks its backend, but no spec drives that one. Every
+its own, checks its backend, and drives it with the two specs that
+hold what a release must not have (`flag-overrides-release.spec.ts`,
+`video-sites-release.spec.ts`), and those alone; in the e2e job they
+skip, saying so. Every
 spec launches the e2e package through
 `electron/e2e/launch.ts`, which mutes it and refuses to open it on a
 display someone may be looking at (`electron/lib/e2e-display.cjs`).
@@ -166,6 +169,25 @@ with `appWindow` before setting any route, sets `refuseUnstubbed`
 `smoke.spec.ts` and `keyring-unresponsive.spec.ts` do. The window comes
 first because when every route is set while the window is still being
 attached, none of them reaches it.
+
+With the video sources switched on, a play asks megaplay, zokoanime
+and hianime, which that proxy refuses. A spec that wants such a play to
+succeed stands the three sites in on this machine
+(`electron/e2e/video-sites.ts`): a server per site, megaplay's and
+zokoanime's serving the pages recorded in `tests/fixtures/direct/`
+over the suite's own media, and hianime's answering as the spec says,
+named to the launch through `launchPackagedApp`'s `videoSites`, which
+sets `ANI_GUI_TEST_VIDEO_SITES`. Only a test run of the e2e package's
+backend reads that variable (`backend/src/sources/registry/stand_in.rs`);
+a release's backend is built without the code, which the release-shaped
+jobs check by searching it for the name and by running
+`video-sites-release.spec.ts`. The catalogue's rows that place a show
+for such a play, and hianime's memory of a show with a recap, are
+seeded from fixtures the backend's tests hold to what it reads
+(`electron/lib/e2e-catalogue.cjs`). `electron/e2e/sources-play.ts`
+launches and plays that way, and the specs under `electron/e2e/flags/`
+named `video_sources_*` that use it run plays, checks, the show page
+and a range download against the stand-ins.
 
 `appWindow` hands the window over only once the app's router is
 listening for link clicks. SvelteKit starts its router only after a
