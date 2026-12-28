@@ -344,8 +344,7 @@ describe('resolveKitsuMatch', () => {
 			preliminary.searchTitle,
 			preliminary.cour,
 			preliminary.allmangaShowId,
-			null,
-			decision
+			null
 		);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			preliminary.searchTitle,
@@ -379,8 +378,7 @@ describe('resolveKitsuMatch', () => {
 			"JoJo's Bizarre Adventure",
 			1,
 			preliminary.allmangaShowId,
-			2000,
-			decision
+			2000
 		);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			"JoJo's Bizarre Adventure",
@@ -472,8 +470,7 @@ describe('resolveKitsuMatch', () => {
 			preliminary.searchTitle,
 			2,
 			preliminary.allmangaShowId,
-			null,
-			decision
+			null
 		);
 	});
 
