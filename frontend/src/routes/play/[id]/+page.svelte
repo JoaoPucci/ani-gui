@@ -672,8 +672,13 @@
 			if (busy) switchProgress = null;
 		},
 		claim: claimVisit,
-		gaveUp: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		gaveUp: notifySettingsLate
 	});
+	/** A press that waited for the settings, which did not come in time:
+	 *  it says so. */
+	function notifySettingsLate() {
+		toastStore.push({ kind: 'error', message: m.settings_load_failed() });
+	}
 	/** Whether an action starting now still belongs to this visit: a
 	 *  navigation away started since leaves it behind too. */
 	function claimVisit(): () => boolean {
@@ -4300,7 +4305,7 @@
 	 *  The press shows its value at once; its save is not waited for, so
 	 *  an end that waited on it goes by the value it shows. */
 	function toggleAutoPlayNext() {
-		autoPlayWait.press(() => void pressAutoPlay(autoPlayNext), notifyUnchecked);
+		autoPlayWait.press(() => void pressAutoPlay(autoPlayNext), notifySettingsLate);
 	}
 
 	/** Wired to <video onended>. The episode ending is no choice of the

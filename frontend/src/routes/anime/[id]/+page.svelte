@@ -1386,7 +1386,7 @@
 		busy: () => actionBusy || resumeWaiting,
 		hold: (busy) => (resumeWaiting = busy),
 		claim: claimVisit,
-		gaveUp: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
+		gaveUp: () => toastStore.push({ kind: 'error', message: m.settings_load_failed() })
 	});
 	/** Whether an action starting now still belongs to this visit: a
 	 *  navigation away started since leaves it behind too. */

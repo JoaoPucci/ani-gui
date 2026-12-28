@@ -13,6 +13,7 @@ import {
 import { cachedBindingVerdict, onlyTitleInDoubt, type ResumeTarget } from './resolve';
 import { readOpts } from './read-opts';
 import { kitsuEntryGone } from './entry-gone';
+import { saveQuietly } from '$lib/account/quiet-save';
 
 /** The stored mapping for the row's show id when it can stand as the
  *  answer, and whether a real play stored it, else null and the row
@@ -60,9 +61,15 @@ export async function storedBinding(
 		// Provably wrong (a music entry). Awaited: the enrichment step
 		// reads this same reverse cache first, so the delete must commit
 		// before the row falls through to it. A failing delete is
-		// tolerated. It names the id judged: a mapping a play stored
-		// while the detail was in flight is not this one, and stays.
-		await allmangaKitsuMapDelete(preliminary.allmangaShowId, kitsuId).catch(() => {});
+		// tolerated, and tried again quietly while the card goes on
+		// ($lib/account/quiet-save). It names the id judged: a mapping a
+		// play stored while the detail was in flight, or since, is not
+		// this one, and stays.
+		const showId = preliminary.allmangaShowId;
+		const judged = kitsuId;
+		await saveQuietly('continue: a wrong mapping removal', () =>
+			allmangaKitsuMapDelete(showId, judged)
+		).first;
 		return null;
 	}
 	// A provider title Kitsu does not use doubts the right binding on

@@ -11,6 +11,8 @@
  * choice.
  */
 
+import { storeLocally } from '$lib/local-store';
+
 export type AudioMode = 'sub' | 'dub';
 
 export type AudioChoiceStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -59,12 +61,7 @@ export function rememberAudio(
 ): boolean {
 	if (!kitsuId || !storage) return false;
 	const next: Choices = [...load(storage).filter(([id]) => id !== kitsuId), [kitsuId, mode]];
-	try {
-		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_AUDIO_CHOICES)));
-		return true;
-	} catch {
-		return false;
-	}
+	return storeLocally(storage, KEY, JSON.stringify(next.slice(-MAX_AUDIO_CHOICES)));
 }
 
 /** Pick `mode` for the show, and answer what is in force after: the

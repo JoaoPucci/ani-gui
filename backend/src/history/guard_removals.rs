@@ -51,24 +51,32 @@ impl Held<'_> {
 
     /// Record that the link with `ticket` linked the show `id`'s row.
     pub fn linked(&mut self, ticket: Epoch, id: &str) {
+        self.linked_at(ticket, id, crate::history::now_ms());
+    }
+
+    /// [`Self::linked`], the link saved at `at_ms` on the wall clock.
+    pub fn linked_at(&mut self, ticket: Epoch, id: &str, at_ms: i64) {
         self.removals.linked.insert(id.to_owned(), ticket.0);
         self.removals.moment += 1;
         let saved = self.removals.moment;
         self.removals
             .link_saved
-            .insert(id.to_owned(), (saved, crate::history::now_ms()));
+            .insert(id.to_owned(), (saved, at_ms));
     }
 
     /// Whether the show `id`'s row took a link the user saved since the
     /// watch was `asked` for: since its request began, or after the
     /// moment it was asked, which a watch tried again names from its
-    /// first try.
+    /// first try ([`super::linked_after`]).
     #[must_use]
     pub fn linked_since(&self, asked: super::WatchAsked, id: &str) -> bool {
+        let now = crate::history::now_ms();
         self.removals
             .link_saved
             .get(id)
-            .is_some_and(|&(saved, at_ms)| saved > asked.begun.0 || at_ms > asked.at_ms)
+            .is_some_and(|&(saved, at_ms)| {
+                saved > asked.begun.0 || super::linked_after(at_ms, asked.at_ms, now)
+            })
     }
 
     /// Whether the link with `ticket` was overtaken on the show `id`'s

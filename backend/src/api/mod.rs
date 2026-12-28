@@ -613,6 +613,10 @@ struct TitleMatchBody {
     /// The year the row names ([`TitleMatchQuery::year`]).
     #[serde(default)]
     year: Option<u32>,
+    /// Which window decided the match, and when among its decisions
+    /// ([`crate::commands::title_match_store::Decided`]).
+    #[serde(default)]
+    decided: Option<crate::commands::title_match_store::Decided>,
 }
 
 async fn put_title_match(
@@ -628,6 +632,7 @@ async fn put_title_match(
         body.year,
         body.cour,
         kitsu_id,
+        body.decided.as_ref(),
     )?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1194,6 +1199,10 @@ mod history_key_year_tests;
 #[cfg(test)]
 #[path = "title_match_year_test.rs"]
 mod title_match_year_tests;
+
+#[cfg(test)]
+#[path = "title_match_decided_test.rs"]
+mod title_match_decided_tests;
 
 #[cfg(test)]
 #[path = "mark_watched_guess_test.rs"]

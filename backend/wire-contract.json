@@ -740,6 +740,7 @@
     "TitleMatchBody": {
       "accepts": [
         "cour",
+        "decided",
         "kitsu_id",
         "show_id",
         "title",
@@ -749,6 +750,16 @@
         "cour",
         "kitsu_id",
         "title"
+      ]
+    },
+    "TitleMatchDecided": {
+      "accepts": [
+        "by",
+        "n"
+      ],
+      "requires": [
+        "by",
+        "n"
       ]
     },
     "UpdateProgressRequest": {
