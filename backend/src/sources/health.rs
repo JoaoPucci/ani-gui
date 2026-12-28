@@ -6,7 +6,8 @@
 //! source's site, and [`standing`] reads it into whether the source
 //! can be asked now. Both are pure: nothing here reads a clock, and
 //! nothing runs on a timer. A trial happens when something a viewer
-//! does asks a source whose trial is due, and only then.
+//! does asks a source whose trial is due, and only then; Settings'
+//! Check asks whether or not one is due (below).
 //!
 //! What counts against a source is its site failing, and nothing
 //! else ([`failure_of`]). Some failures take it down at once: the

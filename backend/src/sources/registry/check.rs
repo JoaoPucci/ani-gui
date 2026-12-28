@@ -1,9 +1,9 @@
 //! "Check now": one request to a source's site, because a viewer
-//! asked, and its health recorded from the answer. It is a trial
-//! (`docs/sources.md`, "When a source does not answer"), run whether
-//! or not one is due and whether or not the source is switched on:
-//! the viewer pressed the button for that source. An answer brings it
-//! up; a failure before its trial is due changes nothing
+//! asked, and its health recorded from the answer. It is read as a
+//! trial (`docs/sources.md`, "A source's health"), run whether or not
+//! one is due and whether or not the source is switched on: the viewer
+//! pressed the button for that source. Before a resting source's trial
+//! is due, an answer brings it up and a failure changes nothing
 //! ([`crate::sources::health::after`]).
 //!
 //! What is asked is the cheapest question each kind of source
@@ -32,10 +32,10 @@ use crate::sources::health::{self, failure_of, Failure, Outcome};
 use crate::sources::{Audio, SourceId};
 
 /// Ask `id`'s site the check's one question and record in its health
-/// what the answer says of the site; whether anything was recorded.
-/// Nothing is where the source cannot be built on this build, or the
-/// answer says nothing of the site (the app's own gate held the
-/// request, say).
+/// what the answer says of the site; whether the answer said anything
+/// of it. Nothing is said where the source cannot be built on this
+/// build, or the answer says nothing of the site (the app's own gate
+/// held the request, say).
 pub async fn check_now(state: &Arc<AppState>, id: SourceId) -> bool {
     let Some(answer) = asked(state, id).await else {
         return false;
