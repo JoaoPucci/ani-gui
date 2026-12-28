@@ -3032,6 +3032,15 @@ export interface TitleMatchBody {
 	/** The history row the title is from, by its key. */
 	show_id?: string;
 	year?: number;
+	decided?: TitleMatchDecided;
+}
+
+/** Which window decided a title match, and where it falls among that
+ *  window's decisions: `by` names the window while it lives, and `n`
+ *  grows with each match it decides. */
+export interface TitleMatchDecided {
+	by: string;
+	n: number;
 }
 
 /**
@@ -3047,8 +3056,11 @@ export function kitsuTitleMatchPut(
 	cour: number,
 	kitsuId: string,
 	showId: string,
-	year: number | null = null
+	year: number | null = null,
+	decided: TitleMatchDecided | null = null
 ): Promise<void> {
+	// Red stub: the decision is not sent.
+	void decided;
 	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, show_id: showId };
 	if (year !== null) body.year = year;
 	return putJson<void>('/api/title-match', body);

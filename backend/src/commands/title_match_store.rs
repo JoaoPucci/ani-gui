@@ -22,7 +22,26 @@ pub(crate) fn store_title_match(
     cour: u32,
     kitsu_id: &str,
 ) -> Result<()> {
-    store_title_match_for_year(state, provider, title, None, cour, kitsu_id)
+    store_title_match_for_year(state, provider, title, None, cour, kitsu_id, None)
+}
+
+/// Which window of the app decided a title match, and where the match
+/// falls among that window's decisions: `by` names the window for as
+/// long as it lives, and `n` grows with each match it decides. A
+/// window tries a write that failed again later, and a write decided
+/// earlier can land after one decided since.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct Decided {
+    pub by: String,
+    pub n: u64,
+}
+
+/// Whether a title match decided as `incoming` is stored where the
+/// last one stored was decided as `stored`.
+// Red stub: every decision is stored.
+#[must_use]
+pub(crate) fn stores_over(_stored: Option<&Decided>, _incoming: &Decided) -> bool {
+    true
 }
 
 /// Store a title-match row, with the history held — for a title a
@@ -43,6 +62,7 @@ pub(crate) fn store_title_match_for_year(
     year: Option<u32>,
     cour: u32,
     kitsu_id: &str,
+    _decided: Option<&Decided>,
 ) -> Result<()> {
     let Some(kitsu_id) = crate::history::kitsu_id_in(kitsu_id) else {
         return Ok(());

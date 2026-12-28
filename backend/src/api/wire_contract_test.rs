@@ -876,6 +876,9 @@ fn requests() -> Value {
         "TitleMatchBody": request::<TitleMatchBody>(&json!({
             "title": "Frieren", "cour": 1, "kitsu_id": "46474"
         })),
+        "TitleMatchDecided": request::<crate::commands::title_match_store::Decided>(&json!({
+            "by": "w", "n": 1
+        })),
         "SearchBody": request::<SearchBody>(&json!({ "query": "frieren" })),
         "KitsuByMalIdsBody": request::<KitsuByMalIdsBody>(&json!({ "mal_ids": [52991] })),
         "HistoryByKitsuBody": request::<ByKitsuEachArgs>(&json!({ "ids": ["7158"] })),

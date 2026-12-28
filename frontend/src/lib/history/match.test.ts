@@ -99,6 +99,10 @@ beforeEach(() => {
 	mockedPutMatch.mockResolvedValue(undefined);
 });
 
+/** The decision a title-match write names: the window, and where among
+ *  its decisions the match falls. */
+const decision = expect.objectContaining({ by: expect.any(String), n: expect.any(Number) });
+
 /** A failing write is tried again in the background
  *  ($lib/account/quiet-save): its retries run on fake timers, which end
  *  with the test, and its log lines are muted. */
@@ -320,7 +324,8 @@ describe('resolveKitsuMatch', () => {
 			preliminary.cour,
 			'fresh-id',
 			preliminary.allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -339,14 +344,16 @@ describe('resolveKitsuMatch', () => {
 			preliminary.searchTitle,
 			preliminary.cour,
 			preliminary.allmangaShowId,
-			null
+			null,
+			decision
 		);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			preliminary.searchTitle,
 			preliminary.cour,
 			'fresh-id',
 			preliminary.allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -372,14 +379,16 @@ describe('resolveKitsuMatch', () => {
 			"JoJo's Bizarre Adventure",
 			1,
 			preliminary.allmangaShowId,
-			2000
+			2000,
+			decision
 		);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			"JoJo's Bizarre Adventure",
 			1,
 			'7730',
 			preliminary.allmangaShowId,
-			2000
+			2000,
+			decision
 		);
 	});
 
@@ -463,7 +472,8 @@ describe('resolveKitsuMatch', () => {
 			preliminary.searchTitle,
 			2,
 			preliminary.allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -1190,7 +1200,8 @@ describe('the hits a row rules out', () => {
 			1,
 			'42765',
 			jjk().allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -1589,12 +1600,11 @@ describe('a row with no recorded show', () => {
 });
 
 // A title match Home stores is a save nobody waits on: one that failed
-// is tried again quietly ($lib/account/quiet-save), and a newer match of
-// the same title lets go of an older one still being tried, which would
-// otherwise land late over it.
+// is tried again quietly ($lib/account/quiet-save). Each names where it
+// falls among this window's decisions, and the backend stores none over
+// a newer one it filed in the same place.
 describe('a title-match write that failed', () => {
 	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
-	const WINDOW_MS = DROP_RETRY_GAPS_S.reduce((a, b) => a + b, 0) * 1000 + 1000;
 
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -1618,7 +1628,7 @@ describe('a title-match write that failed', () => {
 		expect(mockedPutMatch.mock.calls[1]).toEqual(mockedPutMatch.mock.calls[0]);
 	});
 
-	it('is let go once a newer match of the same title is stored', async () => {
+	it('names a later place among the decisions for a later match, and the same on its retries', async () => {
 		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
 		mockedSearch.mockResolvedValueOnce([stubKitsu('old-id', 'Demon Slayer')]);
 		mockedSearch.mockResolvedValue([stubKitsu('new-id', 'Demon Slayer')]);
@@ -1628,34 +1638,32 @@ describe('a title-match write that failed', () => {
 
 		await resolveKitsuMatch(preliminary);
 		await resolveKitsuMatch(preliminary);
-		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
 
-		expect(mockedPutMatch.mock.calls.map((c) => c[2])).toEqual(['old-id', 'new-id']);
+		const [oldFirst, newer, oldAgain] = mockedPutMatch.mock.calls;
+		expect([oldFirst[2], newer[2], oldAgain[2]]).toEqual(['old-id', 'new-id', 'old-id']);
+		expect(newer[5]?.by).toBe(oldFirst[5]?.by);
+		expect(newer[5]!.n).toBeGreaterThan(oldFirst[5]!.n);
+		expect(oldAgain[5]).toEqual(oldFirst[5]);
 	});
 
-	it('is let go once a newer match is stored for another row the backend files under the same title', async () => {
-		// The backend keys a title match by the provider, the title with
-		// its year and the cour, not by the row's show id: two rows of one
-		// title write the same stored match.
+	it('names one window for every row, so the backend orders them wherever it files them', async () => {
 		const first = resolveHistoryEntry(
 			{ ...entry('Demon Slayer (26 episodes)', '5'), id: 'listing:demon-slayer-1' },
 			null
 		);
 		const second = resolveHistoryEntry(
-			{ ...entry('Demon Slayer (26 episodes)', '5'), id: 'listing:demon-slayer-2' },
+			{ ...entry('DEMON SLAYER (26 episodes)', '5'), id: 'listing:demon-slayer-2' },
 			null
 		);
-		mockedSearch.mockResolvedValueOnce([stubKitsu('old-id', 'Demon Slayer')]);
-		mockedSearch.mockResolvedValue([stubKitsu('new-id', 'Demon Slayer')]);
-		mockedPutMatch.mockImplementation(async (_t, _c, id) => {
-			if (id === 'old-id') throw refused();
-		});
+		mockedSearch.mockResolvedValue([stubKitsu('id-1', 'Demon Slayer')]);
 
 		await resolveKitsuMatch(first);
 		await resolveKitsuMatch(second);
-		await vi.advanceTimersByTimeAsync(WINDOW_MS);
 
-		expect(mockedPutMatch.mock.calls.map((c) => c[2])).toEqual(['old-id', 'new-id']);
+		const [a, b] = mockedPutMatch.mock.calls.map((c) => c[5]);
+		expect(b?.by).toBe(a?.by);
+		expect(b!.n).toBeGreaterThan(a!.n);
 	});
 
 	it('holds a row whose recorded entry is gone only for its first try', async () => {

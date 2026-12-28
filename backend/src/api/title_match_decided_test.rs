@@ -1,0 +1,187 @@
+//! Title matches decided in one order and landing in another: a window
+//! tries a write that failed again later, so a match it decided first
+//! can arrive after one it decided since. The backend keeps the newest
+//! decision under each stored key, whichever row's write it was.
+
+use super::tests::{body_string, test_app_state};
+use super::*;
+use crate::commands::title_match_store::{stores_over, Decided};
+use axum::body::Body;
+use axum::http::Request;
+use proptest::prelude::*;
+use std::sync::Arc;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+/// Two rows of one show on one source, titled in different cases: the
+/// backend files both titles' matches under one key (`title_match_key`
+/// folds case and trims).
+const ROW_A: &str = "hianime:demon-slayer-1";
+const ROW_B: &str = "hianime:demon-slayer-2";
+
+fn row(id: &str, title: &str) -> HistoryEntry {
+    HistoryEntry {
+        ep_no: "1".into(),
+        id: id.into(),
+        title: title.into(),
+        watched_at: None,
+        kitsu_id: None,
+        own_number: false,
+    }
+}
+
+fn router(td: &TempDir) -> Router {
+    let state = test_app_state(td);
+    crate::history::write_atomic(
+        &state.history_path,
+        &[row(ROW_A, "Demon Slayer"), row(ROW_B, "DEMON SLAYER")],
+    )
+    .expect("history");
+    test_router(Arc::new(state))
+}
+
+async fn put(router: &Router, body: serde_json::Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/title-match")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+fn decided_put(show_id: &str, title: &str, kitsu_id: &str, by: &str, n: u64) -> serde_json::Value {
+    serde_json::json!({
+        "title": title, "cour": 1, "kitsu_id": kitsu_id, "show_id": show_id,
+        "decided": { "by": by, "n": n },
+    })
+}
+
+async fn stored(router: &Router) -> String {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/title-match?title=Demon+Slayer&cour=1&show_id=hianime%3Ademon-slayer-1")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::OK);
+    body_string(response).await.trim().to_owned()
+}
+
+#[tokio::test]
+async fn a_match_decided_before_the_stored_one_is_answered_and_not_stored() {
+    let td = TempDir::new().expect("tempdir");
+    let router = router(&td);
+
+    put(
+        &router,
+        decided_put(ROW_B, "DEMON SLAYER", "41370", "w1", 2),
+    )
+    .await;
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 1)).await;
+
+    assert_eq!(stored(&router).await, r#""41370""#);
+}
+
+#[tokio::test]
+async fn the_stored_decision_tried_again_is_stored() {
+    let td = TempDir::new().expect("tempdir");
+    let router = router(&td);
+
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 3)).await;
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 3)).await;
+
+    assert_eq!(stored(&router).await, r#""7442""#);
+}
+
+#[tokio::test]
+async fn a_match_another_window_decided_is_stored_over_this_ones() {
+    let td = TempDir::new().expect("tempdir");
+    let router = router(&td);
+
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 9)).await;
+    put(
+        &router,
+        decided_put(ROW_B, "DEMON SLAYER", "41370", "w2", 1),
+    )
+    .await;
+
+    assert_eq!(stored(&router).await, r#""41370""#);
+}
+
+#[tokio::test]
+async fn a_match_that_names_no_decision_is_stored_as_before() {
+    let td = TempDir::new().expect("tempdir");
+    let router = router(&td);
+
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 9)).await;
+    put(
+        &router,
+        serde_json::json!({
+            "title": "DEMON SLAYER", "cour": 1, "kitsu_id": "41370", "show_id": ROW_B,
+        }),
+    )
+    .await;
+
+    assert_eq!(stored(&router).await, r#""41370""#);
+}
+
+#[tokio::test]
+async fn a_decision_is_kept_apart_from_another_key() {
+    let td = TempDir::new().expect("tempdir");
+    let router = router(&td);
+
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 5)).await;
+    put(
+        &router,
+        serde_json::json!({
+            "title": "Demon Slayer", "cour": 2, "kitsu_id": "41370", "show_id": ROW_A,
+            "decided": { "by": "w1", "n": 1 },
+        }),
+    )
+    .await;
+
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/title-match?title=Demon+Slayer&cour=2&show_id=hianime%3Ademon-slayer-1")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(body_string(response).await.trim(), r#""41370""#);
+}
+
+fn decided() -> impl Strategy<Value = Decided> {
+    ("w[12]", 0u64..6).prop_map(|(by, n)| Decided { by, n })
+}
+
+proptest! {
+    #[test]
+    fn nothing_stored_takes_any_decision(incoming in decided()) {
+        prop_assert!(stores_over(None, &incoming));
+    }
+
+    #[test]
+    fn a_window_stores_over_its_own_decisions_only_from_the_same_place_on(
+        stored in decided(),
+        incoming in decided(),
+    ) {
+        let expected = stored.by != incoming.by || incoming.n >= stored.n;
+        prop_assert_eq!(stores_over(Some(&stored), &incoming), expected);
+    }
+}
