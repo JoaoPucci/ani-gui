@@ -3,74 +3,17 @@
 //! Every address but the last is asked in a window of its own, so one
 //! that never answers leaves the rest their time.
 
-use tokio::time::Instant;
-
+// The windows the addresses are asked in, where the properties read
+// them ([`super::tried`] asks by them).
+#[cfg(test)]
 pub(super) use super::asked::{window, windows_for};
 use super::asked::{Guesses, Wanted};
 use super::guess::guessable_elsewhere;
 use super::memory::{self, Copy, Listing};
-use super::{Remembered, SERVED_KEPT};
-use crate::error::AniError;
-use crate::scraper::direct::{Stage, Staged};
+use super::Remembered;
 use crate::scraper::provider::ResolvedStream;
 
 impl Remembered {
-    /// The first of `urls` that plays at `quality` by `by`, with every
-    /// one asked before it that answered gone. An address no site here
-    /// reads is passed over; one cut off at its window ([`window`]) is
-    /// stepped over like one that failed, and kept. `after` more
-    /// addresses may be asked once these are, and are windowed for
-    /// alike: the last of `urls` is then not the last address. The
-    /// stream is named for the server `server_of` says its address was
-    /// listed under.
-    pub(super) async fn tried(
-        &self,
-        urls: &[String],
-        quality: &str,
-        (by, after): (Instant, usize),
-        server_of: &(dyn Fn(&str) -> Option<String> + Sync),
-    ) -> (Option<ResolvedStream>, Vec<String>) {
-        let mut gone = Vec::new();
-        // Asked as hianime's own play asks the pages its rows name.
-        let listed_by = crate::scraper::hianime::page_referer(
-            self.state
-                .providers
-                .origin(crate::scraper::provider::ProviderId::Hianime),
-        );
-        let read: Vec<_> = urls
-            .iter()
-            .filter_map(|url| {
-                crate::sources::registry::memory::pages_at(&self.state, url).map(|p| (url, p))
-            })
-            .collect();
-        let left = || by.saturating_duration_since(Instant::now());
-        let n = read.len() + after;
-        let caps = windows_for(n, left());
-        for (i, (url, pages)) in read.iter().enumerate() {
-            let within = window(&caps, i, n, left());
-            let answer = tokio::time::timeout(within, pages.resolve_at(url, quality, &listed_by))
-                .await
-                .unwrap_or(Err(Staged {
-                    stage: Stage::Page,
-                    error: AniError::Timeout,
-                }));
-            match answer {
-                Ok(Some(mut stream)) => {
-                    stream.read_from.server = server_of(url);
-                    let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
-                    served.push_front((stream.url.clone(), (*url).clone()));
-                    served.truncate(SERVED_KEPT);
-                    return (Some(stream), gone);
-                }
-                Ok(None) => gone.push((*url).clone()),
-                Err(failed) => {
-                    tracing::debug!(error = ?failed.error, "hianime memory: an address did not play");
-                }
-            }
-        }
-        (None, gone)
-    }
-
     /// Episode `label` of `copy`, from its own remembered rows in
     /// the mode `wanted`, holding back time for `after` addresses to
     /// ask once they are ([`Self::tried`]).
@@ -102,7 +45,9 @@ impl Remembered {
                 .find(|row| row.mode == mode && row.embed_url == url)
                 .map(|row| row.name.clone())
         };
-        let (served, gone) = self.tried(&urls, quality, (by, after), &server_of).await;
+        let (served, gone) = self
+            .tried(&urls, quality, (by, after), &server_of, &|_| true)
+            .await;
         memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
         served
     }
@@ -129,7 +74,9 @@ impl Remembered {
         let pool = &self.state.cache_pool;
         let counts = |row: &memory::Row| listing.counts_by_row(row);
         // An address guessed by its row was listed under no server.
-        let (served, gone) = self.tried(&urls, quality, (by, 0), &|_| None).await;
+        let (served, gone) = self
+            .tried(&urls, quality, (by, 0), &|_| None, &|_| true)
+            .await;
         if served.is_none() && gone.len() == urls.len() {
             // Gone at every guess: with rows of its own that play, or a
             // guess still to ask in another audio, the extra stays for

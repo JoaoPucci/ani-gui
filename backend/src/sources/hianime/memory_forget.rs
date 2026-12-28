@@ -1,6 +1,8 @@
 //! What hianime's memory forgets: an address its own page says is
 //! gone, an extra or its guesses gone the same way, and everything of
-//! a show, or of every show, when the history goes.
+//! a show, or of every show, when the history goes: its listing, its
+//! rows, and the rows a play's caption ask kept as holding no file with
+//! a language.
 
 use super::{get, label, listing, listing_key, put, rows_key, rows_prefix, Episode, WRITE};
 use super::{Extra, Listing};
@@ -85,7 +87,18 @@ pub fn forget(pool: &SqlitePool, kitsu_id: &str) -> crate::error::Result<()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     meta_cache_delete_prefix(pool, &rows_prefix(kitsu_id))?;
+    meta_cache_delete_prefix(pool, &captions_none_prefix(kitsu_id))?;
     meta_cache_delete(pool, &listing_key(kitsu_id))
+}
+
+/// Where a play's caption ask keeps the rows of the Kitsu entry
+/// `kitsu_id` that held no file with a language.
+fn captions_none_prefix(kitsu_id: &str) -> String {
+    format!(
+        "{}{}:{kitsu_id}|",
+        crate::cache::families::SOURCE_CAPTIONS_NONE,
+        label()
+    )
 }
 
 /// Forget everything kept of every show: the history was cleared.
@@ -98,6 +111,7 @@ pub fn forget_all(pool: &SqlitePool) -> crate::error::Result<()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let own = |family: &str| format!("{family}{}:", label());
     meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_MEMORY_ROWS))?;
+    meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_CAPTIONS_NONE))?;
     meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_MEMORY))
 }
 
