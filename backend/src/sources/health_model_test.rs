@@ -14,9 +14,11 @@
 //! recorded of is walked, and after each event the record and the
 //! source's standing are compared with the model's. The sampled check
 //! after it runs longer sequences through the cache itself, a restart
-//! reopening the database the way a launch does, with the outcomes a
-//! source asked by number makes of a site's errors, a play of a request
-//! cut past its budget, and Settings' Check of its answer.
+//! reopening the database the way a launch does, with the outcomes the
+//! app reads of a site's errors ([`failure_of`]), of a play's
+//! request cut past its budget, and of Settings' Check's answer. It
+//! records through this module, not through a source: that a card's
+//! check records nothing is the sources' own tests'.
 
 use std::collections::HashSet;
 
@@ -73,8 +75,8 @@ impl Model {
 
     fn failed(self, failure: Failure, now: u64) -> Self {
         // Down, only a failed trial is one more. A failure before the
-        // trial is due came of a request sent before the source went
-        // down: the same outage, which changes nothing.
+        // trial is due is the same outage, mostly of a request sent
+        // before the source went down, and changes nothing.
         if let Some((since, failures, _)) = self.down {
             if self.standing(now) != Standing::TrialDue {
                 return self;
@@ -395,8 +397,8 @@ fn model_after(model: Model, put: &Put, now: u64) -> Model {
     }
 }
 
-/// What is recorded of `put`: a site's answer as a source asked
-/// by number takes it, a cut as a play does, a check as Settings does.
+/// What is recorded of `put`: a site's answer read as any request's
+/// is, a cut as a play does, a check as Settings does.
 fn put_to(pool: &crate::cache::SqlitePool, put: &Put, now: u64) {
     let id = ORDER[0];
     match put {
@@ -423,13 +425,12 @@ fn put_to(pool: &crate::cache::SqlitePool, put: &Put, now: u64) {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// Through the cache, over a restart, with what a source asked by
-    /// number, a play's cut and Settings' Check make of
-    /// each request, the kept record and the standing read from it are
-    /// the model's.
+    /// Through the cache, over a restart, with what the app reads of a
+    /// site's errors, a play's cut and Settings' Check, the kept record
+    /// and the standing read from it are the model's.
     #[test]
-    fn the_kept_record_follows_the_model_through_a_source_asked_by_number_and_restarts(
-        puts in proptest::collection::vec(put(), 0..40),
+    fn the_kept_record_follows_the_model_through_the_cache_and_restarts(
+        puts in proptest::collection::vec(put(), 0..=40),
     ) {
         let dir = tempfile::TempDir::new().expect("scratch");
         let path = dir.path().join("cache.db");

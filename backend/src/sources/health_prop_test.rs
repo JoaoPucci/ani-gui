@@ -131,8 +131,8 @@ proptest! {
     }
 
     /// A failure while a source rests and no trial is due changes
-    /// nothing: it came of a request sent before the source went down,
-    /// one outage with the failure that took it down, and is no trial.
+    /// nothing: one outage with the failure that took it down, mostly
+    /// of a request sent before the source went down, and no trial.
     #[test]
     fn a_failure_while_resting_before_the_trial_changes_nothing(
         since in any::<u64>(),
