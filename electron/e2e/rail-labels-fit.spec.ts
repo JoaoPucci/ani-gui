@@ -4,18 +4,21 @@
  * The rail down the window's side is 5.5rem wide (88px, --rail-width),
  * and each link in it shows its label under its icon in the mono face,
  * in capitals, at 12px with the eyebrows' letter spacing: about 8.6px
- * a letter, so a word of more than ten letters is wider than the rail.
- * A word cannot break where it has no break, so such a label ran out
- * past both of the rail's edges, cut at the window's and over the page
- * at the other. "Configurações" and "Configuración", the Settings
- * page's name in Portuguese and Spanish, are thirteen letters, 113px.
+ * a letter. The label starts after the link's 8px padding, which leaves
+ * it 80px to the rail's far edge, so a word of ten letters or more runs
+ * past it. A word cannot break where it has no break, so such a label
+ * ran out past the rail's inline-end edge, over the page: "Depuración",
+ * ten letters, by 7px, and "Configurações" and "Configuración", the
+ * Settings page's name in Portuguese and Spanish, thirteen letters and
+ * 113px, by 33px.
  * They carry a soft hyphen where the word breaks, which draws nothing
  * where the word fits and a hyphen where it wraps to a second line.
  *
- * A mono face's letters are about six tenths of its size wide in every
- * face the chain names (IBM Plex Mono, JetBrains Mono, Cascadia Mono,
- * Consolas, DejaVu Sans Mono, Liberation Mono), so the widths read on
- * this machine are the widths on the others, to a pixel or two.
+ * A mono face's letters are about six tenths of its size wide in the
+ * faces the chain names (IBM Plex Mono, JetBrains Mono, DejaVu Sans
+ * Mono, Liberation Mono), so the widths read on this machine are the
+ * widths on the others within a pixel or two; Cascadia Mono and
+ * Consolas are a little narrower, which only leaves more room.
  *
  * Layout is the subject, so this runs the packaged app in each locale
  * it ships (read from the frontend's inlang project, so a locale added
@@ -272,7 +275,6 @@ for (const locale of LOCALES) {
         // Nothing in the rail pushed out of it.
         expect(g.overflowX, at).toBeLessThanOrEqual(0);
         expect(g.overflowY, at).toBeLessThanOrEqual(0);
-
       }
     } finally {
       await stopApp(app);
