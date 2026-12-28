@@ -10,10 +10,10 @@ impl ListingSource {
     /// The source's kept row for `show` in `audio`, read as what the
     /// source says to a request of `class`. No request is made.
     ///
-    /// A viewer's ask to check again is told the row that says the
-    /// show is there past its window: it reaches a source closed to it
-    /// only when the source cannot be asked or its site has just
-    /// failed the ask, and what it is told then is read for what
+    /// A check again, a viewer's or the quiet one, is told the row
+    /// that says the show is there past its window: it reaches a source
+    /// closed to it only when the source cannot be asked or its site
+    /// has just failed the ask, and what it is told then is read for what
     /// exists and cannot be played now, never for what plays.
     pub(super) fn kept(
         &self,

@@ -114,7 +114,8 @@ fn finished(show: &ShowQuery) -> bool {
 }
 
 /// Whether kept facts may answer `cx`: always for a site closed to
-/// requests, and otherwise unless a viewer asked to check again.
+/// requests, and otherwise unless it is a check again
+/// ([`crate::sources::RequestClass::kept_answers`]).
 const fn kept_answers(cx: &Cx) -> bool {
     matches!(cx.site, SiteAccess::Closed) || cx.class.kept_answers()
 }
