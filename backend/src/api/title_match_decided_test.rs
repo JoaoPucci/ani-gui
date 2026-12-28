@@ -13,9 +13,9 @@ use std::sync::Arc;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-/// Two rows of one show on one source, titled in different cases: the
-/// backend files both titles' matches under one key (`title_match_key`
-/// folds case and trims).
+// Two rows of one show on one source, titled in different cases: the
+// backend files both titles' matches under one key (`title_match_key`
+// folds case and trims).
 const ROW_A: &str = "hianime:demon-slayer-1";
 const ROW_B: &str = "hianime:demon-slayer-2";
 
@@ -100,6 +100,15 @@ async fn the_stored_decision_tried_again_is_stored() {
     let router = router(&td);
 
     put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 3)).await;
+    // Something else stored in between, by a write naming no decision,
+    // which leaves the decision kept as it was.
+    put(
+        &router,
+        serde_json::json!({
+            "title": "Demon Slayer", "cour": 1, "kitsu_id": "41370", "show_id": ROW_A,
+        }),
+    )
+    .await;
     put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 3)).await;
 
     assert_eq!(stored(&router).await, r#""7442""#);
@@ -158,6 +167,42 @@ async fn a_decision_is_kept_apart_from_another_key() {
             Request::builder()
                 .method("GET")
                 .uri("/api/title-match?title=Demon+Slayer&cour=2&show_id=hianime%3Ademon-slayer-1")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(body_string(response).await.trim(), r#""41370""#);
+}
+
+#[tokio::test]
+async fn a_match_for_a_title_no_row_carries_holds_no_decision_back() {
+    let td = TempDir::new().expect("tempdir");
+    let state = test_app_state(&td);
+    let path = state.history_path.clone();
+    crate::history::write_atomic(&path, &[row(ROW_A, "Demon Slayer")]).expect("history");
+    let router = test_router(Arc::new(state));
+
+    // No row carries "Kimetsu no Yaiba" yet: nothing is stored, and the
+    // decision is not kept either.
+    put(
+        &router,
+        decided_put(ROW_A, "Kimetsu no Yaiba", "7442", "w1", 5),
+    )
+    .await;
+    crate::history::write_atomic(&path, &[row(ROW_A, "Kimetsu no Yaiba")]).expect("history");
+    put(
+        &router,
+        decided_put(ROW_A, "Kimetsu no Yaiba", "41370", "w1", 3),
+    )
+    .await;
+
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/title-match?title=Kimetsu+no+Yaiba&cour=1&show_id=hianime%3Ademon-slayer-1")
                 .body(Body::empty())
                 .expect("req"),
         )
