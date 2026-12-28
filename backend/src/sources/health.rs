@@ -287,18 +287,19 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Whether a failure of a request made for `class` may count against
-/// the site it asked: only one a viewer waits on. A card's check
-/// (Home's rows, the search page, a show page's related list,
-/// Continue's check) and a play the app prepares (the player's next
-/// episode, an episode a page warms ahead of a click, the dub's
-/// sampled check) have nobody waiting on them, and rest no site; they
-/// are the requests the app paces ([`RequestClass::paced`]). A site
-/// answering one still counts as an answer.
+/// the site it asked: only one a viewer waits on
+/// ([`RequestClass::waited_on`]). A card's check (Home's rows, the
+/// search page, a show page's related list, Continue's check), a play
+/// the app prepares (the player's next episode, an episode a page
+/// warms ahead of a click, the dub's sampled check) and the quiet
+/// check that settles a guessed Continue card have nobody waiting on
+/// them, and rest no site. A site answering one still counts as an
+/// answer.
 ///
-/// [`RequestClass::paced`]: crate::sources::RequestClass::paced
+/// [`RequestClass::waited_on`]: crate::sources::RequestClass::waited_on
 #[must_use]
 pub const fn failure_counts(class: crate::sources::RequestClass) -> bool {
-    !class.paced()
+    class.waited_on()
 }
 
 /// Whether a request cut past its budget is a slow answer of the

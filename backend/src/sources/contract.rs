@@ -71,6 +71,12 @@ pub enum RequestClass {
     /// episode the app says cannot be played. What a source has kept
     /// is the claim being questioned, and is no answer to it.
     Recheck,
+    /// The app checks a show again beside a viewer's play, to settle
+    /// whether a guessed Continue card is that show
+    /// ([`crate::sources::registry::hianime::guess_settle`]). The play
+    /// never waits on it, and what a source has kept is no answer to
+    /// it, as to a viewer's ask to check again.
+    QuietRecheck,
 }
 
 impl RequestClass {
@@ -82,19 +88,26 @@ impl RequestClass {
     /// have held it. A card's
     /// request to a source asked by number is cut by its site's pacer
     /// only once sent ([`crate::sources::by_number::pacer`]), and that
-    /// cut is the site not answering. It is also what says nobody waits
-    /// on the request, so that its failures rest no site
-    /// ([`crate::sources::health::failure_counts`]).
+    /// cut is the site not answering.
     #[must_use]
     pub const fn paced(self) -> bool {
         matches!(self, Self::CardCheck | Self::Preparing)
     }
 
-    /// Whether what a source has kept may answer the request. Only a
-    /// viewer's ask to check again is refused it.
+    /// Whether a viewer waits on the request: not on a card's check, a
+    /// play the app prepares, or the quiet check beside a play. Only a
+    /// request a viewer waits on may rest a site
+    /// ([`crate::sources::health::failure_counts`]).
+    #[must_use]
+    pub const fn waited_on(self) -> bool {
+        !matches!(self, Self::CardCheck | Self::Preparing | Self::QuietRecheck)
+    }
+
+    /// Whether what a source has kept may answer the request. A check
+    /// again, a viewer's or the quiet one beside a play, is refused it.
     #[must_use]
     pub const fn kept_answers(self) -> bool {
-        !matches!(self, Self::Recheck)
+        !matches!(self, Self::Recheck | Self::QuietRecheck)
     }
 }
 

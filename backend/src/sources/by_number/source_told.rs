@@ -121,7 +121,7 @@ pub(super) fn from_kept(
     if carried == Some(false) {
         return Err(SourceError::NotCarried);
     }
-    let seen = |reach: Reach| class == RequestClass::Recheck && reach.through > 0;
+    let seen = |reach: Reach| !class.kept_answers() && reach.through > 0;
     match reach {
         Some(reach) if reach.vouches(cap, now) || seen(reach) => Ok(reaching(Some(reach.through))),
         Some(reach) if reach.through > 0 => Ok(reaching(None)),

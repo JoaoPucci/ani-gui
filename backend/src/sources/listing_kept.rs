@@ -23,7 +23,7 @@ impl ListingSource {
     ) -> Result<Survey, SourceError> {
         let row = |id: &str| {
             availability::kept_row(&self.state, id, audio.mode()).or_else(|| {
-                (class == RequestClass::Recheck)
+                (!class.kept_answers())
                     .then(|| availability::seen_row(&self.state, id, audio.mode()))
                     .flatten()
             })
