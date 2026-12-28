@@ -10,7 +10,7 @@
 	"error_download_tool_spawn_failed": "Não foi possível iniciar o programa de download. Se você instalou o yt-dlp ou o ffmpeg por conta própria, verifique se ele funciona. Se não instalou, reinstale o ani-gui.",
 	"error_download_transfer_timeout": "O download demorou demais e foi interrompido. Tente de novo mais tarde.",
 	"error_io_generic": "Não foi possível ler ou gravar um arquivo neste computador. Verifique o espaço livre e as permissões e tente de novo.",
-	"error_metadata_source": "O serviço da conta não conseguiu concluir este pedido. Tente de novo ou reconecte a conta em Ajustes.",
+	"error_metadata_source": "O serviço da conta não conseguiu concluir este pedido. Tente de novo ou reconecte a conta em Configurações.",
 	"error_network_dns_failed": "Não foi possível encontrar o endereço de {host}. Seu DNS ou sua VPN pode estar bloqueando esse endereço. Confira essas configurações e tente de novo.",
 	"error_network_rate_limited": "O serviço está ocupado agora. Aguarde alguns segundos e tente de novo.",
 	"error_network_unreachable": "Não foi possível acessar o serviço. Verifique sua conexão e tente de novo.",
@@ -20,7 +20,7 @@
 	"error_play_not_on_record": "O app não tem mais registro desta reprodução. Comece o episódio de novo.",
 	"error_play_not_playable_now": "Não dá para assistir a este episódio agora. Tente de novo em alguns minutos.",
 	"error_play_stream_server_failed": "A fonte lista este anime, mas o servidor de vídeo dela não entregou um stream que dê para assistir deste episódio. Tente de novo mais tarde ou escolha outro episódio.",
-	"error_player_spawn_failed": "Não foi possível iniciar {binary}. Verifique o player externo em Ajustes.",
+	"error_player_spawn_failed": "Não foi possível iniciar {binary}. Verifique o player externo em Configurações.",
 	"error_request_invalid_body": "O app enviou uma solicitação que não pôde ser lida. Reinicie o app e tente de novo.",
 	"error_request_invalid_kitsu_id": "O app pediu um anime com um id inválido. Volte e abra de novo.",
 	"error_request_invalid_search_offset": "O app pediu uma página de resultados que não existe. Busque de novo.",
@@ -28,6 +28,6 @@
 	"error_scraper_timeout": "O serviço demorou demais para responder. Tente de novo em instantes.",
 	"error_search_no_results": "Não foi possível encontrar este anime na fonte de streaming.",
 	"error_settings_sources_all_off": "Pelo menos uma fonte fica ligada.",
-	"error_stream_invalid_token": "Esta sessão não vale mais. Um link do vídeo expirou ou o login de uma conta foi recusado. Inicie o episódio de novo ou reconecte a conta em Ajustes.",
-	"error_syncplay_spawn_failed": "Não foi possível iniciar o Syncplay ({binary}). Verifique se ele está instalado e o caminho dele em Ajustes."
+	"error_stream_invalid_token": "Esta sessão não vale mais. Um link do vídeo expirou ou o login de uma conta foi recusado. Inicie o episódio de novo ou reconecte a conta em Configurações.",
+	"error_syncplay_spawn_failed": "Não foi possível iniciar o Syncplay ({binary}). Verifique se ele está instalado e o caminho dele em Configurações."
 }

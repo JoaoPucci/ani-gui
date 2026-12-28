@@ -25,6 +25,10 @@
 //   настройках» in lower case, as its other messages do.
 // - A Continue card that cannot know its next episode says "Next
 //   episode", in the four wordings the maintainer approved.
+// - Portuguese calls the Settings page "Configurações", as Android,
+//   VS Code and Firefox do, and Spanish "Configuración", as Android's
+//   Latin American Spanish and VS Code do, never "Ajustes". "Un
+//   ajuste" (one override) is not the page and stays.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -405,5 +409,47 @@ describe("Russian sets a show's name in guillemets", () => {
 	it('every listed name is quoted', () => {
 		const bare = /(^|[^«])\{(title|finished|name)\}|\{(title|finished|name)\}([^»]|$)/;
 		expect(offenders('ru', (s) => bare.test(s), TITLE_KEYS)).toEqual([]);
+	});
+});
+
+describe('Portuguese and Spanish call the Settings page what other apps call it', () => {
+	// A soft hyphen only marks where a word may break on screen, so the
+	// words are read without it.
+	const shown = (s: string) => s.replaceAll('\u00ad', '');
+	const names = { 'pt-BR': 'Configurações', 'es-419': 'Configuración' };
+	/** The messages that are the page's name, whole. */
+	const NAME_KEYS = ['app_settings_link_label', 'breadcrumb_settings', 'settings_eyebrow_key'];
+	for (const [locale, name] of Object.entries(names)) {
+		it(`no ${locale} message says "ajustes"`, () => {
+			expect(offenders(locale, (s) => /(?<!\p{L})ajustes(?!\p{L})/iu.test(shown(s)))).toEqual([]);
+		});
+
+		it(`${locale} names the page "${name}"`, () => {
+			for (const key of NAME_KEYS) {
+				expect(shown(message(key)?.({}, { locale }) ?? ''), key).toBe(name);
+			}
+			expect(message('app_page_title_settings')?.({}, { locale })).toBe(`${name} · ani-gui`);
+		});
+
+		it(`every ${locale} message English names "Settings" in says "${name}"`, () => {
+			// The English catalogue says which messages name the page: a
+			// capital "Settings" ("those settings" is the DNS's, not the
+			// page). Another word for the page in one of them fails here.
+			const en = bundle('en');
+			const naming = [...en.keys()].filter((key) =>
+				en.get(key)!.some((s) => /(?<!\p{L})Settings(?!\p{L})/u.test(s))
+			);
+			expect(naming.length).toBeGreaterThan(0);
+			expect(offenders(locale, (s) => !shown(s).includes(name), naming)).toEqual([]);
+		});
+	}
+
+	it("the page's eyebrow agrees with its name", () => {
+		// "CONFIGURAÇÕES — salvas em config.toml": feminine plural in
+		// Portuguese, feminine singular in Spanish ("guardada en").
+		expect(message('settings_eyebrow_value_prefix')?.({}, { locale: 'pt-BR' })).toBe('salvas em ');
+		expect(message('settings_eyebrow_value_prefix')?.({}, { locale: 'es-419' })).toBe(
+			'guardada en '
+		);
 	});
 });
