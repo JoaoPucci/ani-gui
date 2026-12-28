@@ -143,3 +143,85 @@ fn a_site_that_lacks_one_episode_covers_that_episode_alone() {
         &lacking
     ));
 }
+
+// A play that found a file lacking the viewer's subtitle language asks
+// hianime's rows for one with it, and passes over a row whose page is
+// a copy the play already had, or knows lacks it: the page by number
+// of a site asked by number it names, for the episode it asked.
+
+#[test]
+fn the_page_by_number_of_a_site_named_for_the_episode_is_passed_over() {
+    let page = megaplay("stream/mal/99/1/sub");
+    assert!(passed_over(
+        &page,
+        Audio::Sub,
+        (99, 1),
+        &[SourceId::Megaplay]
+    ));
+    let page = zokoanime("stream/mal/99/1/sub");
+    assert!(passed_over(
+        &page,
+        Audio::Sub,
+        (99, 1),
+        &[SourceId::Megaplay, SourceId::Zokoanime]
+    ));
+}
+
+#[test]
+fn a_backup_server_of_a_page_by_number_is_tried() {
+    // Another server of the site, which may carry other subtitles: the
+    // site asked by number asked the page itself.
+    let backup = zokoanime("stream/mal/99/1/sub?s=backup");
+    assert!(!passed_over(
+        &backup,
+        Audio::Sub,
+        (99, 1),
+        &[SourceId::Megaplay, SourceId::Zokoanime]
+    ));
+}
+
+#[test]
+fn a_page_of_a_site_not_named_another_episode_or_audio_or_another_form_is_tried() {
+    let named = [SourceId::Megaplay];
+    // The same page on the other site, which the play has not had.
+    assert!(!passed_over(
+        &zokoanime("stream/mal/99/1/sub"),
+        Audio::Sub,
+        (99, 1),
+        &named
+    ));
+    // Another episode, another entry, the other audio.
+    assert!(!passed_over(
+        &megaplay("stream/mal/99/2/sub"),
+        Audio::Sub,
+        (99, 1),
+        &named
+    ));
+    assert!(!passed_over(
+        &megaplay("stream/mal/98/1/sub"),
+        Audio::Sub,
+        (99, 1),
+        &named
+    ));
+    assert!(!passed_over(
+        &megaplay("stream/mal/99/1/dub"),
+        Audio::Sub,
+        (99, 1),
+        &named
+    ));
+    // A site's own numbering: another copy, which may carry other
+    // subtitles.
+    assert!(!passed_over(
+        &megaplay("stream/s-2/5001/sub"),
+        Audio::Sub,
+        (99, 1),
+        &named
+    ));
+    // Nothing named.
+    assert!(!passed_over(
+        &megaplay("stream/mal/99/1/sub"),
+        Audio::Sub,
+        (99, 1),
+        &[]
+    ));
+}
