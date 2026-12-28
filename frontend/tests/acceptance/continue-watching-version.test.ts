@@ -202,6 +202,26 @@ describe('a Continue card and the versions of its show, with the video sources s
 		expect(watched[0].version).toBe('standard');
 	});
 
+	it('a card a switch-off play recorded, with nothing chosen, plays Standard', async () => {
+		// Decided 2026-12-23: Standard stays the default with the switch
+		// on, for a viewer who never picked a version, though the plays
+		// before it, with the switch off, were of the uncensored copy.
+		// The card names the show's Kitsu entry and no version, which
+		// the sources play as the copy the episode's number plays: the
+		// standard one (backend/src/offer/run_copies_test.rs).
+		const watched: Record<string, unknown>[] = [];
+		useRecordedShow(watched);
+		app = mount(HomePage, { target });
+
+		const asked = await clickCard();
+		expect(asked.searchParams.get('kitsu_id')).toBe('2');
+		expect(asked.searchParams.get('episode')).toBe('4');
+		expect(asked.searchParams.has('guess_row')).toBe(false);
+		expect(asked.searchParams.has('version')).toBe(false);
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect('version' in watched[0]).toBe(false);
+	});
+
 	it('a card that recorded its show plays the Uncensored version chosen for it', async () => {
 		applyChoice('2', 'uncensored');
 		const watched: Record<string, unknown>[] = [];

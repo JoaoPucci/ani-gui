@@ -45,6 +45,7 @@ import type {
 	AvailabilityResponse,
 	Config,
 	CreateSessionResponse,
+	HistoryNumber,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode
@@ -470,6 +471,43 @@ describe('detail route — the versions of a show listed twice, with the video s
 		expect(checked(m.detail_version_standard())).toBe('true');
 		expect(checked(m.detail_version_uncensored())).toBe('false');
 		expect(versionRadio(m.detail_version_standard())!.tabIndex).toBe(0);
+	});
+
+	it('plays Standard at the next episode of a show watched with the switch off, nothing chosen', async () => {
+		// Decided 2026-12-23: Standard stays the default with the switch
+		// on, for a viewer who never picked a version, though the plays
+		// before it, with the switch off, were of the uncensored copy.
+		// The page shows Standard selected, and its Play names the next
+		// episode and no version: a request naming none plays the copy
+		// the episode's number plays through the sources, the standard one.
+		useShowHandlers(TWO_VERSIONS);
+		server.use(
+			http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>({
+					id: 'listing:jojos-bizarre-adventure-uncensored-1',
+					ep_no: '3',
+					title: TITLE,
+					kitsu_id: KITSU_ID
+				})
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '3' })
+			)
+		);
+		app = mount(DetailPage, { target });
+		await until(() => versionGroup() !== null, 'the version choice');
+		expect(checked(m.detail_version_standard())).toBe('true');
+
+		await until(
+			() => (playAction()?.textContent ?? '').includes('4'),
+			'the play action naming the next episode'
+		);
+		playAction()!.click();
+		await until(() => clickStreams().length > 0, 'the click to resolve the episode');
+		const click = new URL(clickStreams()[0].url);
+		expect(click.searchParams.get('episode')).toBe('4');
+		expect(click.searchParams.get('kitsu_id')).toBe(KITSU_ID);
+		expect(click.searchParams.has('version')).toBe(false);
 	});
 
 	it('plays the uncensored version when it is chosen, and remembers it for the show', async () => {
