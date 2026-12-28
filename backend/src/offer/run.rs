@@ -13,8 +13,8 @@
 //! here, as a slow answer of its site
 //! ([`crate::sources::health::Failure::Slow`]), unless nobody waits on
 //! the request ([`crate::sources::health::cut_is_failure`]): a paced
-//! one's budget may have been spent by the app's own pacing. A refusal by the app's own gate is never
-//! recorded.
+//! one's budget may have been spent by the app's own pacing. A refusal
+//! by the app's own gate is never recorded.
 //!
 //! A file served for a dub is judged before it is taken
 //! ([`crate::sources::dub`]): one that holds no dub is passed over, as

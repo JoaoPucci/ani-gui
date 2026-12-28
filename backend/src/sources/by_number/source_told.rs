@@ -108,9 +108,9 @@ pub(super) const fn reaching(reach: Option<u32>) -> Survey {
 /// A check again, a viewer's or the quiet one, is told how far the
 /// source was seen, however long ago that walk was, for as long as the
 /// reach is kept (thirty days after it was last written). It reaches a
-/// source closed to it only when the source cannot be asked or its site has just failed the ask, and
-/// what it is told then is read for what exists and cannot be played
-/// now, never for what plays.
+/// source closed to it only when the source cannot be asked or its site
+/// has just failed the ask, and what it is told then is read for what
+/// exists and cannot be played now, never for what plays.
 pub(super) fn from_kept(
     reach: Option<Reach>,
     carried: Option<bool>,
