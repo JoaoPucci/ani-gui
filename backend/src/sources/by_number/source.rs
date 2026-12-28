@@ -245,3 +245,7 @@ mod has_tests;
 #[cfg(test)]
 #[path = "source_card_health_test.rs"]
 mod card_health_tests;
+
+#[cfg(test)]
+#[path = "source_prepared_health_test.rs"]
+mod prepared_health_tests;

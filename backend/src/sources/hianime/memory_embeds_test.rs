@@ -346,20 +346,33 @@ async fn two_checks_at_once_ask_once() {
 
 /// What the site answers counts in hianime's health when a viewer
 /// waits on the ask: a site that does not answer it is down. A card's
-/// check runs in the background and rests nothing.
+/// check and a play the app prepares have nobody waiting on them, and
+/// rest nothing.
 #[tokio::test]
-async fn a_site_that_does_not_answer_the_ask_is_down_for_a_viewer_and_rests_nothing_for_a_card() {
+async fn a_site_that_does_not_answer_the_ask_is_down_for_a_viewer_and_rests_nothing_for_a_card_or_a_prepared_play(
+) {
     let table = site(Answer::fails(|| AniError::Network), false);
     let state = state(&table);
     listing_kept(&state).await;
     assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
     let health = crate::sources::health::kept(&state.cache_pool, SourceId::Hianime);
     assert_eq!(health, crate::sources::health::Health::default());
+    // A play the app prepares has nobody waiting on it either.
+    let prepared = Cx {
+        class: RequestClass::Preparing,
+        site: SiteAccess::Open,
+    };
+    let hianime = registry::source(SourceId::Hianime, &state).expect("hianime");
+    assert_eq!(
+        hianime.embeds(&prepared, &show(), Audio::Sub, 1).await,
+        None
+    );
+    let health = crate::sources::health::kept(&state.cache_pool, SourceId::Hianime);
+    assert_eq!(health, crate::sources::health::Health::default());
     let viewer = Cx {
         class: RequestClass::ShowPage,
         site: SiteAccess::Open,
     };
-    let hianime = registry::source(SourceId::Hianime, &state).expect("hianime");
     let named = hianime.embeds(&viewer, &show(), Audio::Sub, 1).await;
     assert_eq!(named, None);
     let health = crate::sources::health::kept(&state.cache_pool, SourceId::Hianime);
