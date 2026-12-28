@@ -184,10 +184,10 @@ fn failed() -> impl Strategy<Value = crate::commands::play_native_resolve::Nativ
 
 proptest! {
     /// The question put to the released check is the show's own,
-    /// field for field. Only a card's check is paced in the
-    /// background, only a viewer's ask to check again passes the kept
-    /// row by, and a show that names no Kitsu entry is asked as one
-    /// the check keeps nothing for.
+    /// field for field. Only a card's check and a play the app prepares
+    /// are paced in the background, only a check again, a viewer's or
+    /// the quiet one, passes the kept row by, and a show that names no
+    /// Kitsu entry is asked as one the check keeps nothing for.
     #[test]
     fn the_question_put_to_the_check_is_the_shows_own(
         show in shown(),
