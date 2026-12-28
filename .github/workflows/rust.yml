@@ -467,23 +467,28 @@ jobs:
         run: python3 -I -m unittest discover -s tests/steps-oracle -p 'test_*.py'
       - if: needs.filter.outputs.relevant == 'true'
         name: Generate the cases
-        run: python3 -I tests/steps-oracle/oracle.py gen "$RUNNER_TEMP/steps-cases.jsonl"
+        run: |
+          set -o pipefail
+          python3 -I tests/steps-oracle/oracle.py gen "$RUNNER_TEMP/steps-cases.jsonl" |
+            tee "$RUNNER_TEMP/steps-gen.log"
       - if: needs.filter.outputs.relevant == 'true'
         name: Ask the route
         working-directory: backend
         env:
           STEPS_ORACLE_CASES: ${{ runner.temp }}/steps-cases.jsonl
         # The exact test name: a filter that matches no test exits 0
-        # having run nothing, so the run has to say it asked, in both
-        # states.
+        # having run nothing, so the run has to say it asked every case
+        # the model wrote, in both states.
         run: |
           set -o pipefail
+          total=$(sed -n 's/^\([0-9][0-9]*\) cases:.*/\1/p' "$RUNNER_TEMP/steps-gen.log")
+          test -n "$total" || { echo "the model reported no case count"; exit 1; }
           cargo test --lib -- --ignored --exact --nocapture \
             api::availability::steps_oracle_tests::run_the_steps_oracle_cases 2>&1 |
             tee "$RUNNER_TEMP/steps-oracle.log"
           for state in off on; do
-            grep -q "^switch $state: [1-9][0-9]* cases, 0 differ\$" "$RUNNER_TEMP/steps-oracle.log" || {
-              echo "run_the_steps_oracle_cases did not ask its cases with the switch $state"
+            grep -q "^switch $state: $total cases, 0 differ\$" "$RUNNER_TEMP/steps-oracle.log" || {
+              echo "run_the_steps_oracle_cases did not ask all $total cases with the switch $state"
               exit 1
             }
           done

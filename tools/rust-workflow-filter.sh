@@ -38,7 +38,7 @@ changed=$(git diff --name-only --no-renames "$base" "$head")
 # The Rust pipeline: the sources, every fixture the tests read, the
 # toolchain pin, the two goldens the fixture tests compare against,
 # the picker oracle's hand-written pools (the threaded-walk test walks
-# them), the steps oracle's model (its job runs with the pipeline), the
+# them), the steps oracle's directory (its job runs with the pipeline), the
 # e2e specs' replay row (the cache test holds it to what the
 # cache reads), the tool that makes the temporary directory the tests
 # run under, the offline guard the tests run under, the script the
