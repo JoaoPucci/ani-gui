@@ -112,7 +112,7 @@ impl Remembered {
         // as any check's does. An ask the gate refused reached no site,
         // and a failure of the site's no viewer waits on rests nothing
         // (a paced one out of time may never have left the app's own
-        // pacing): neither is an answer either.
+        // pacing): neither is an answer.
         let outcome = match &answered {
             Ok(_) => Outcome::Answered,
             Err(AniError::GateRefused) => return Asked::CutOff,
