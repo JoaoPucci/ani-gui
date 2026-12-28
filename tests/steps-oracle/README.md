@@ -26,8 +26,8 @@ tests of those functions.
 
 ## The grid
 
-`oracle.py gen` writes every case of five families, each with the ask a
-page sends and what v0.19.0 answered:
+`oracle.py gen` writes every case of six families, each with the ask a
+page sends and what v0.19.0 answered (save the last, below):
 
 - **steps** — the arrows on every episode in {0.5, 1 to 30, k.1 to k.5
   beside each}, under every cap in {none, 0 to 30}, beside every subset
@@ -44,6 +44,9 @@ page sends and what v0.19.0 answered:
   cap, left part-way or not.
 - **held** — the arrows beside a plain hole (below), on a finished show
   and on one still airing.
+- **spellings** — the arrows beside a tag JavaScript's `Number` reads
+  otherwise than the backend does (below). These expect the backend's
+  reading and record v0.19.0's answer beside it.
 
 The ends of a show and the places between all fall inside it: the
 first episode, the middle, the last of a finished show (`cap` = 12,
@@ -76,7 +79,7 @@ python3 -I tests/steps-oracle/oracle.py gen /tmp/steps-cases.jsonl
 ```
 
 The generated set is a deterministic function of `oracle.py`, so it is
-not committed; it is large (about 750,000 cases, one a line).
+not committed; it is large (about 751,000 cases, one a line).
 
 ## Where the switch differs
 
@@ -116,11 +119,26 @@ and two things answer otherwise by design:
   where the page's counts belong to another show at a finale
   (`stepOpen` in `frontend/src/lib/play/up-next-window.ts`), as in
   v0.19.0.
-- **Tag spellings no check writes.** The model reads tags as decimal
-  ASCII numerals. Outside those, JavaScript's `Number` and the
-  backend's parse disagree both ways: `Number` reads `0x10` as 16 (and
-  `0b…`, `0o…` likewise) and trims a byte-order mark, which the backend
-  does not; the backend trims U+0085, which `Number` does not. A tag
-  spelled so would be read differently than v0.19.0 read it. The
-  renderer's fake of the route (`frontend/src/test/steps-fake.ts`)
-  reads tags with `Number`, so it shares v0.19.0's reading there.
+
+## Tags read otherwise, by decision
+
+v0.19.0 read a tag with JavaScript's `Number`; the backend reads it as
+a decimal numeral past the space Unicode names (`named_episode`,
+`backend/src/offer/resume_number.rs`). The two disagree on a few
+spellings, and the backend's reading is the intended one:
+
+- `0x10`, `0b1` and `0o7` (either case) name no episode. `Number` read
+  them as 16, 1 and 7, so beside the tag `0x10` v0.19.0 opened Next from
+  15 onto 16 past a cap of 12. That was JavaScript's leniency, not a
+  rule: a provider writing a tag so does not mean an episode by it.
+- A number wrapped in a byte-order mark (U+FEFF) names no episode.
+  `Number` trims the mark; Unicode does not count it as space.
+- A number beside U+0085, a line break, names that number, as one
+  beside a newline does. `Number` does not trim it and dropped the tag.
+
+The **spellings** family holds the route to that decision in both states
+of the switch, and `tags_javascript_read_otherwise_are_read_as_decided`
+in `backend/src/offer/resume_test.rs` names each spelling. Every other
+tag the grid writes is read the same both ways. The renderer's fake of
+the route (`frontend/src/test/steps-fake.ts`) reads tags with `Number`,
+so it keeps v0.19.0's reading of these spellings.

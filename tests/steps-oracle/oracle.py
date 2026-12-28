@@ -21,7 +21,9 @@ v0.19.0's rules transcribed from its own source, read at 84d1877fc:
   Continue's episode.
 
 `gen` writes every case of a closed grid (below), each with what the
-backend is asked and what v0.19.0 answered. The Rust driver
+backend is asked and what v0.19.0 answered, save the tag spellings the
+backend reads otherwise by decision, which expect the decided answer
+and record v0.19.0's beside it. The Rust driver
 (`run_the_steps_oracle_cases`, backend/src/api/availability_steps_oracle_test.rs)
 puts every ask to the real route, in both states of the video sources'
 switch, and fails on any answer that differs. Standard library only;
@@ -77,26 +79,38 @@ def step_allowed(target, cap, extras):
     return cap is None or target <= cap or target in extras
 
 
+# The space `Number` trims: ECMAScript's WhiteSpace and LineTerminator,
+# which take in the byte-order mark (U+FEFF) and leave out U+0085.
+JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+# A decimal numeral in ASCII digits, as `Number` and the backend both
+# read one.
+DECIMAL = r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?"
+
+
 def js_number(text):
-    """`Number(text)` for the tags a check writes: a decimal numeral,
-    perhaps signed, with the space around it JavaScript trims. Anything
-    else is NaN here; the model's tags are decimal (see README)."""
-    t = text.strip(" \t\n\r\v\f\u00a0")
+    """`Number(text)`: past the space JavaScript trims, a decimal
+    numeral, perhaps signed, a signed `Infinity`, or an unsigned
+    `0x`, `0b` or `0o` integer; anything else is NaN."""
+    t = text.strip(JS_SPACE)
     if t == "":
         return 0.0
     if re.fullmatch(r"[+-]?Infinity", t):
         return -math.inf if t.startswith("-") else math.inf
-    if not re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", t):
+    for prefix, digits, base in (("0x", "0-9a-fA-F", 16), ("0b", "01", 2), ("0o", "0-7", 8)):
+        if re.fullmatch(f"(?i:{prefix})[{digits}]+", t):
+            return float(int(t[2:], base))
+    if not re.fullmatch(DECIMAL, t):
         return math.nan
     return float(t)
 
 
-def extra_numbers(tags):
+def extra_numbers(tags, read=js_number):
     """`extraNumbers`: the tags as numbers, dropping any that is not a
     number past zero."""
     out = []
     for tag in tags:
-        n = js_number(tag)
+        n = read(tag)
         if math.isfinite(n) and n > 0:
             out.append(n)
     return out
@@ -117,10 +131,11 @@ def page_cap(playable, announced, aired):
     return aired_cap(playable if playable is not None else announced, aired)
 
 
-def around(playing, cap, tags):
+def around(playing, cap, tags, read=js_number):
     """The player's arrows on `playing`: the episodes they name, and
-    whether each takes a step (`hasPrev`, `hasNext`)."""
-    extras = extra_numbers(tags)
+    whether each takes a step (`hasPrev`, `hasNext`), the tags read by
+    `read`."""
+    extras = extra_numbers(tags, read)
     previous = previous_episode(playing, extras)
     nxt = next_episode(playing, extras)
     return {
@@ -293,7 +308,67 @@ def held_family():
                     yield "held", ask, expect, seed
 
 
-FAMILIES = [steps_family, tags_family, page_family, resume_family, held_family]
+# --- tag spellings the backend reads otherwise, by decision -------------
+
+# The space the backend trims from a tag: Unicode's White_Space (Rust's
+# `str::trim`), which takes in U+0085 and leaves out the byte-order mark.
+BACKEND_SPACE = "\t\n\v\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+
+
+def backend_number(text):
+    """A tag as the backend reads it (`named_episode`,
+    backend/src/offer/resume_number.rs): past the space it trims, a
+    decimal numeral and nothing else names an episode. NaN stands for
+    every tag that names none."""
+    t = text.strip(BACKEND_SPACE)
+    return float(t) if re.fullmatch(DECIMAL, t) else math.nan
+
+
+# Tags `Number` and the backend read differently, each read the
+# backend's way on purpose: a tag a provider writes as `0x10`, `0b1` or
+# `0o7`, or wrapped in a byte-order mark, is not an episode number, and
+# v0.19.0 reading `0x10` as episode 16 was JavaScript's leniency, not a
+# rule. A tag ending or starting in U+0085 (a line break) still means
+# the number it carries, as one ending in a newline does; v0.19.0
+# dropped it.
+SPELLINGS_READ_OTHERWISE = [
+    "0x10",
+    "0X10",
+    "0b1",
+    "0B1",
+    "0o7",
+    "0O7",
+    "\ufeff7.5",
+    "7.5\ufeff",
+    "\u00857.5",
+    "7.5\u0085",
+]
+
+SPELLINGS_DECISION = (
+    "a tag reads as an episode only as a decimal numeral, past the space "
+    "Unicode names: 0x/0b/0o forms and a byte-order mark name none; "
+    "U+0085 is space"
+)
+
+
+def spellings_family():
+    """The arrows beside a tag `Number` read otherwise than the backend
+    does: the case expects the backend's reading, and records the answer
+    v0.19.0 gave beside it as an approved difference, in both states of
+    the switch."""
+    for tag in SPELLINGS_READ_OTHERWISE:
+        for playing in [0.5, 1.0, 6.0, 7.0, 7.2, 7.5, 7.8, 8.0, 15.0, 16.0]:
+            for cap in [None, 0, 7, 8, 12]:
+                ask = {"cap": cap, "extras": [tag], "playing": playing}
+                expect = {
+                    "around": around(playing, cap, [tag], read=backend_number),
+                    "v0190": {"around": around(playing, cap, [tag])},
+                    "decision": SPELLINGS_DECISION,
+                }
+                yield "spellings", ask, expect
+
+
+FAMILIES = [steps_family, tags_family, page_family, resume_family, held_family, spellings_family]
 
 # The show the player names in every ask, and the audio it plays in, as
 # it asks: with the switch on, the route reads what the show's sources

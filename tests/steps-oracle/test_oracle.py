@@ -1,7 +1,8 @@
 """The model's own tests: the rows of v0.19.0's unit tests about the
 rules it transcribes answer as they did; the grid is the closed
 set the README names; the switch's one approved difference is drawn
-where it applies and nowhere else."""
+where it applies and nowhere else, and so is the decision on the tag
+spellings the backend reads otherwise."""
 
 import math
 import os
@@ -212,7 +213,7 @@ class TheGrid(unittest.TestCase):
         caps = 2 + oracle.TOP
         subsets = 2 ** len(oracle.EXTRA_POOL)
         self.assertEqual(self.families()["steps"], playing * caps * subsets)
-        self.assertEqual(set(self.families()), {"steps", "tags", "page", "resume", "held"})
+        self.assertEqual(set(self.families()), {"steps", "tags", "page", "resume", "held", "spellings"})
 
     def test_is_reproducible_and_named_once(self):
         self.assertEqual([c["id"] for c in self.cases], [c["id"] for c in oracle.gen()])
@@ -235,6 +236,69 @@ class TheGrid(unittest.TestCase):
         self.assertTrue(differing)
         self.assertTrue(all(c["id"].startswith("held/") for c in differing))
         self.assertTrue(all(c["seed"]["status"] == "finished" for c in differing))
+
+    def test_records_the_spellings_decision_on_spellings_cases_alone(self):
+        recorded = [c for c in self.cases if "v0190" in c["expect"]]
+        self.assertTrue(all(c["id"].startswith("spellings/") for c in recorded))
+        self.assertEqual(len(recorded), self.families()["spellings"])
+        self.assertTrue(all(c["expect"]["decision"] == oracle.SPELLINGS_DECISION for c in recorded))
+
+    def test_every_spelling_read_otherwise_moves_an_arrow(self):
+        moved = {
+            c["ask"]["extras"][0]
+            for c in self.cases
+            if c["id"].startswith("spellings/") and c["expect"]["around"] != c["expect"]["v0190"]["around"]
+        }
+        self.assertEqual(moved, set(oracle.SPELLINGS_READ_OTHERWISE))
+
+
+class TheSpellings(unittest.TestCase):
+    """The tag spellings `Number` and the backend read differently, and
+    the decision on them: the backend's reading stands."""
+
+    # What `Number` gave each in v0.19.0's runtime (node), NaN as None.
+    V0190 = {
+        "0x10": 16.0,
+        "0X10": 16.0,
+        "0b1": 1.0,
+        "0B1": 1.0,
+        "0o7": 7.0,
+        "0O7": 7.0,
+        "\ufeff7.5": 7.5,
+        "7.5\ufeff": 7.5,
+        "\u00857.5": None,
+        "7.5\u0085": None,
+    }
+
+    # The decision: no 0x/0b/0o form and no byte-order mark names an
+    # episode; U+0085 is space around the number.
+    DECIDED = {**{t: None for t in V0190 if "\u0085" not in t}, "\u00857.5": 7.5, "7.5\u0085": 7.5}
+
+    @staticmethod
+    def read(reader, tag):
+        n = reader(tag)
+        return n if math.isfinite(n) else None
+
+    def test_are_the_spellings_read_otherwise(self):
+        self.assertEqual(set(self.V0190), set(oracle.SPELLINGS_READ_OTHERWISE))
+
+    def test_number_reads_them_as_v0190_did(self):
+        for tag, n in self.V0190.items():
+            self.assertEqual(self.read(oracle.js_number, tag), n, repr(tag))
+
+    def test_the_backend_reads_them_as_decided(self):
+        for tag, n in self.DECIDED.items():
+            self.assertEqual(self.read(oracle.backend_number, tag), n, repr(tag))
+
+    def test_every_other_tag_the_grid_writes_reads_alike_both_ways(self):
+        for tag in oracle.TAG_SPELLINGS + oracle.EXTRA_POOL:
+            self.assertEqual(
+                extra_numbers([tag]), extra_numbers([tag], oracle.backend_number), repr(tag)
+            )
+
+    def test_a_hex_tag_no_longer_opens_next_past_the_cap(self):
+        self.assertTrue(around(15.0, 12, ["0x10"])["next"]["open"])
+        self.assertFalse(around(15.0, 12, ["0x10"], read=oracle.backend_number)["next"]["open"])
 
 
 if __name__ == "__main__":

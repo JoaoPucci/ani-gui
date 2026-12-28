@@ -2,15 +2,17 @@
 //! over the closed grid `tests/steps-oracle/oracle.py` writes.
 //!
 //! The renderer worked out where a viewer goes until those rules moved
-//! here. The oracle transcribes v0.19.0's own source and writes every
-//! case of its grid with what v0.19.0 answered; this puts every ask to
+//! here. The oracle transcribes v0.19.0's own source and writes the
+//! cases of its grid with what v0.19.0 answered; this puts every ask to
 //! the route a page asks (`POST /api/availability/steps`), in both
 //! states of the video sources' switch, and fails on any answer that
 //! differs in what the case is about: the arrows, Continue's episode,
 //! and whether the answer says a step is held, when to ask again, or
 //! where Continue's file opens. Where the switch on answers otherwise
 //! by design (a plain hole), the case carries the approved answer for
-//! that state.
+//! that state; where the backend reads a tag otherwise than v0.19.0 by
+//! decision (the oracle's spellings family), the case expects the
+//! decided answer in both states and records v0.19.0's beside it.
 //!
 //! ```sh
 //! python3 -I tests/steps-oracle/oracle.py gen /tmp/steps-cases.jsonl
