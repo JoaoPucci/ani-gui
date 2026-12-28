@@ -110,14 +110,32 @@ const json = (body: unknown) => ({
 /** The pages' requests: the search finds `found[query]`, Home's rows
  *  list `home`, and every availability request goes to the backend.
  *  Then the first page is mounted again behind the routes. */
-async function routePages(page: Page, { found, home }: { found: Record<string, Show[]>; home: Show[] }) {
+async function routePages(
+	page: Page,
+	{
+		found,
+		home,
+		watched = () => null
+	}: { found: Record<string, Show[]>; home: Show[]; watched?: () => Show | null }
+) {
 	let homeAsked: (() => void) | null = null;
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		if (p.startsWith('/api/availability')) return r.continue();
 		if (p === '/api/app-info') return answer(r, json(appInfo));
 		if (p === '/api/settings') return answer(r, json({ ...defaultSettings, ...SETTINGS }));
-		if (p === '/api/history') return answer(r, json(emptyHistory));
+		if (p === '/api/history') {
+			const show = watched();
+			return answer(r, json(show ? [{ id: 'row-1', ep_no: '1', title: show.title }] : emptyHistory));
+		}
+		if (p === '/api/watched-at') return answer(r, json(watched() ? { 'row-1': 1_700_000_000 } : {}));
+		if (p.startsWith('/api/allmanga-kitsu-map/')) return answer(r, json(watched()?.kitsu ?? null));
+		if (p.startsWith('/api/history/by-kitsu/')) return answer(r, json(null));
+		if (p.startsWith('/api/kitsu/anime/')) {
+			const id = p.split('/').pop();
+			const show = [...Object.values(found).flat(), ...home].find((s) => s.kitsu === id);
+			return answer(r, show ? json(entry(show)) : { status: 404 });
+		}
 		if (p === '/api/history/card-lines') {
 			return answer(r, json(cardLinesAnswer(r.request().postDataJSON())));
 		}
@@ -132,7 +150,10 @@ async function routePages(page: Page, { found, home }: { found: Record<string, S
 			const { query } = r.request().postDataJSON() as { query?: string };
 			return answer(r, json({ hits: (found[query ?? ''] ?? []).map(entry), next_offset: null }));
 		}
-		if (p === '/api/kitsu/search') return answer(r, json([]));
+		if (p === '/api/kitsu/search') {
+			const { query } = r.request().postDataJSON() as { query?: string };
+			return answer(r, json((found[query ?? ''] ?? []).map(entry)));
+		}
 		// The rest, the show page's reads among them, the backend
 		// answers; what it would send on beyond this machine the
 		// launch's proxy refuses.
@@ -168,6 +189,22 @@ const card = (page: Page, show: Show) => page.locator(`li.card[data-card-id="${s
 const order = (page: Page) =>
 	page.locator('li.card').evaluateAll((cards) => cards.map((el) => (el as HTMLElement).dataset.cardId));
 
+/** Every answer the backend gave a check, by the show it named, in the
+ *  order the responses came: recorded as each response arrives, its
+ *  body read after. */
+function checksAnswered(page: Page): { kitsu: string; body: Promise<Record<string, unknown>> }[] {
+	const answered: { kitsu: string; body: Promise<Record<string, unknown>> }[] = [];
+	page.on('response', (resp) => {
+		if (new URL(resp.url()).pathname !== '/api/availability') return;
+		const asked = JSON.parse(resp.request().postData() ?? '{}') as { kitsu_id?: string };
+		answered.push({
+			kitsu: asked.kitsu_id ?? '',
+			body: resp.text().then((t) => JSON.parse(t) as Record<string, unknown>)
+		});
+	});
+	return answered;
+}
+
 /** The MyAnimeList entries `site` was asked about, in the order asked. */
 function entriesAsked(sites: VideoSites, site: 'megaplay' | 'zokoanime'): number[] {
 	return sites
@@ -186,6 +223,7 @@ test("a search draws every card at once and keeps it in place, marking the show 
 	});
 	const { app, page } = await launchWith(sites, [A, B, C, D]);
 	try {
+		const answered = checksAnswered(page);
 		await routePages(page, { found: { four: [A, B, C, D] }, home: [] });
 		await search(page, 'four');
 		const ids = [A, B, C, D].map((s) => s.kitsu);
@@ -197,6 +235,17 @@ test("a search draws every card at once and keeps it in place, marking the show 
 		expect(entriesAsked(sites, 'zokoanime')).toContain(B.mal);
 		expect(sites.askedOf('hianime').map((a) => a.url)).toContain('/search?keyword=Show+B');
 		expect(await order(page)).toEqual(ids);
+		// The other three cards are read once the backend has answered
+		// each: A and D carried, C not known, hianime being down for it.
+		const verdict = async (show: Show) => {
+			await expect
+				.poll(() => answered.some((a) => a.kitsu === show.kitsu), { timeout: 60_000 })
+				.toBe(true);
+			return answered.find((a) => a.kitsu === show.kitsu)!.body;
+		};
+		expect(await verdict(A)).toMatchObject({ available: true });
+		expect(await verdict(C)).toMatchObject({ available: false, unsettled: 'unanswered' });
+		expect(await verdict(D)).toMatchObject({ available: true });
 		for (const show of [A, C, D]) await expect(card(page, show)).not.toContainText('No video');
 		// A dimmed card still opens its show page.
 		await card(page, B).getByRole('link').first().click();
@@ -246,10 +295,17 @@ test("a cold search asks megaplay, zokoanime and hianime in turn at each site's 
 	const sites = await videoSites({ hianime: hianimeLacking(...first, ...again) });
 	const { app, page } = await launchWith(sites, [...first, ...again]);
 	try {
-		await routePages(page, { found: { cold: first, again }, home: [] });
+		let leftForHome = false;
+		await routePages(page, {
+			found: { cold: first, again },
+			home: [],
+			watched: () => (leftForHome ? again[0] : null)
+		});
 		await search(page, 'cold');
 		// Three of the first search's shows asked of megaplay, then the
-		// page left for Home, and a search from there. Its check is
+		// page left for Home, whose Continue row is now a show the viewer
+		// watched: Home checks it in the background, a card's check, from
+		// Home, which leaves the first search's checks as they are. It is
 		// paced behind whatever the first search still has waiting, so
 		// once megaplay is asked about its show, nothing of the first is
 		// left to ask.
@@ -257,16 +313,20 @@ test("a cold search asks megaplay, zokoanime and hianime in turn at each site's 
 			.poll(() => entriesAsked(sites, 'megaplay').length, { timeout: 60_000 })
 			.toBeGreaterThanOrEqual(3);
 		const left = Date.now();
+		leftForHome = true;
 		await page.getByRole('link', { name: /^home$/i }).first().click();
 		await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-		await search(page, 'again');
 		await expect.poll(() => entriesAsked(sites, 'megaplay'), { timeout: 60_000 }).toContain(6301);
+		expect(new URL(page.url()).pathname).toBe('/');
 		const megaplay = sites.askedOf('megaplay').filter((a) => a.url.startsWith('/stream/mal/'));
 		const zokoanime = sites.askedOf('zokoanime').filter((a) => a.url.startsWith('/stream/mal/'));
-		// Each site's card requests start at least a second apart.
+		// Each site's card requests start at least a second apart. They
+		// are seen here as they arrive, each after its transport started,
+		// so the floor leaves room for that start to vary; unpaced, they
+		// would arrive milliseconds apart.
 		for (const asked of [megaplay, zokoanime]) {
 			for (let i = 1; i < asked.length; i++) {
-				expect(asked[i].at - asked[i - 1].at, asked[i].url).toBeGreaterThanOrEqual(990);
+				expect(asked[i].at - asked[i - 1].at, asked[i].url).toBeGreaterThanOrEqual(900);
 			}
 		}
 		// Each show was asked of megaplay before zokoanime, and of

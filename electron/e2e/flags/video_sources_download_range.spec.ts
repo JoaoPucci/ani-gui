@@ -9,9 +9,11 @@
  * backend, which places the show from the catalogue's kept rows
  * (lib/e2e-catalogue.cjs) and asks the sites' stand-ins
  * (video-sites.ts). A download of episodes 4 to 6 fetches 4 from
- * megaplay with the bundled yt-dlp, finds 5 on no site, every site
- * having answered (zokoanime already, when the show's page was checked,
- * that it does not carry the show), and goes on to 6. The downloads popover's row then
+ * megaplay with the bundled yt-dlp, skips 5, which megaplay has
+ * nothing of and hianime has nothing of the show, and goes on to 6.
+ * zokoanime is not asked for 5: while the show's page was open, before
+ * the download began, it was asked for the show and answered that it
+ * has nothing there. The downloads popover's row then
  * says episode 5 was skipped because it isn't available for this
  * download, and the folder holds 4 and 6.
  *
@@ -122,6 +124,13 @@ test('a range download skips the episode no site has, says so, and fetches the r
 		}, `/anime/${SHOW.kitsu}`);
 		const download = page.getByRole('button', { name: 'Download', exact: true });
 		await expect(download).toBeEnabled({ timeout: 30_000 });
+		// zokoanime was asked for the show while its page was open, and
+		// had nothing.
+		await expect
+			.poll(() => sites.askedOf('zokoanime').map((a) => a.url), { timeout: 30_000 })
+			.toContain(`/stream/mal/${SHOW.mal}/1/sub`);
+		const zokoanimeBefore = sites.askedOf('zokoanime').length;
+		const hianimeBefore = sites.askedOf('hianime').length;
 		await download.click();
 		const dialog = page.getByRole('dialog');
 		await expect(dialog).toBeVisible();
@@ -143,17 +152,15 @@ test('a range download skips the episode no site has, says so, and fetches the r
 			`${TITLE}/${TITLE} Episode 6.mp4`
 		]);
 		for (const f of files) expect(fs.statSync(path.join(folder, f)).size).toBeGreaterThan(0);
-		// 5 was asked of megaplay, which has nothing there, and of
-		// hianime, which has nothing of the show; zokoanime had said it
-		// does not carry the show. Then 6 was fetched.
+		// 5 was asked of megaplay, which has nothing there, before 6 was;
+		// zokoanime was asked nothing more once the download began.
 		const megaplay = sites.askedOf('megaplay').map((a) => a.url);
 		expect(megaplay).toContain(`/stream/mal/${SHOW.mal}/5/sub`);
 		expect(megaplay.indexOf(`/stream/mal/${SHOW.mal}/5/sub`)).toBeLessThan(
 			megaplay.indexOf(`/stream/mal/${SHOW.mal}/6/sub`)
 		);
-		expect(sites.askedOf('zokoanime').map((a) => a.url)).not.toContain(
-			`/stream/mal/${SHOW.mal}/5/sub`
-		);
+		expect(sites.askedOf('zokoanime')).toHaveLength(zokoanimeBefore);
+		expect(sites.askedOf('hianime').length).toBeGreaterThan(hianimeBefore);
 	} finally {
 		await stopApp(app);
 		sites.close();

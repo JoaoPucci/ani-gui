@@ -114,15 +114,21 @@ async function routePages(page: Page) {
 	await remountFirstPage(page, () => new Promise<void>((resolve) => (homeAsked = resolve)));
 }
 
-/** Every answer the backend gave the show page's check, in order. */
-function checksAnswered(page: Page): Record<string, unknown>[] {
-	const answers: Record<string, unknown>[] = [];
-	page.on('response', async (resp) => {
+type Answer = Record<string, unknown>;
+
+/** Every answer the backend gave the show page's check, in the order
+ *  the responses came: recorded as each arrives, its body read after. */
+function checksAnswered(page: Page): Promise<Answer>[] {
+	const answers: Promise<Answer>[] = [];
+	page.on('response', (resp) => {
 		if (new URL(resp.url()).pathname !== '/api/availability') return;
-		answers.push(JSON.parse(await resp.text()) as Record<string, unknown>);
+		answers.push(resp.text().then((t) => JSON.parse(t) as Answer));
 	});
 	return answers;
 }
+
+/** The answers from the `from`th on, read. */
+const read = (answers: Promise<Answer>[], from = 0) => Promise.all(answers.slice(from));
 
 /** Navigates inside the app, as a link the viewer follows would. */
 async function follow(page: Page, href: string) {
@@ -156,12 +162,10 @@ test("the show page holds back the episodes the backend found on no site, once i
 		// The page's first answer offered 1–8 and held nothing back while
 		// hianime was read behind it; the one it read again, unasked,
 		// holds 9–12 back.
-		expect(answers[0]).toMatchObject({ episode_count: 8, withheld: [], pending: true });
-		expect(answers.at(-1)).toMatchObject({
-			episode_count: 8,
-			withheld: [{ from: 9, to: 12, reason: 'not_hosted_yet' }],
-			pending: false
-		});
+		expect(await answers[0]).toMatchObject({ episode_count: 8, withheld: [], pending: true });
+		await expect
+			.poll(async () => (await read(answers, 1)).map((a) => [a.withheld, a.pending]))
+			.toContainEqual([[{ from: 9, to: 12, reason: 'not_hosted_yet' }], false]);
 		expect(sites.askedOf('hianime').map((a) => a.url)).toContain('/search?keyword=Stand-in+Show');
 		expect(new URL(page.url()).pathname).toBe(`/anime/${SHOW.kitsu}`);
 	} finally {
@@ -190,12 +194,14 @@ test("with hianime cut off, the show page offers the recap hianime's memory keep
 		const tried = sites.askedOf('hianime').length;
 		// Opened again.
 		await follow(page, '/');
-		const read = answers.length;
+		const before = answers.length;
 		await follow(page, `/anime/${SHOW.kitsu}`);
 		await expect(tile(page, 12)).toBeVisible({ timeout: 30_000 });
 		await expect(tile(page, '12.5')).toBeVisible({ timeout: 30_000 });
-		await expect.poll(() => answers.length).toBeGreaterThan(read);
-		expect(answers.slice(read).at(-1)).toMatchObject({ extra_episodes: ['12.5'], pending: false });
+		// The recap is the backend's answer to the page opened again.
+		await expect
+			.poll(async () => (await read(answers, before)).map((a) => [a.extra_episodes, a.pending]))
+			.toContainEqual([['12.5'], false]);
 		expect(sites.askedOf('hianime')).toHaveLength(tried);
 		// Every tile is Kitsu's, in order, and the recap after them.
 		const tiles = await page

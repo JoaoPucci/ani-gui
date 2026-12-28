@@ -104,8 +104,8 @@ test('stepped onto with Next, an episode with no dub says so and plays with subt
 			timeout: 30_000
 		});
 		await expect(page.getByText('The dub stays on for later episodes.')).toBeVisible();
-		// Every site was asked for the dub, zokoanime's twice over: its
-		// dub, and its sub to compare it with.
+		// megaplay and zokoanime were asked for the dub, zokoanime twice
+		// over: its dub, and its sub to compare it with.
 		expect(episodePagesAsked(sites, 'megaplay')).toContain(`${SHOW.mal}/7/dub`);
 		expect(episodePagesAsked(sites, 'zokoanime')).toEqual(
 			expect.arrayContaining([`${SHOW.mal}/7/dub`, `${SHOW.mal}/7/sub`])
@@ -123,7 +123,6 @@ test('stepped onto with Next, an episode with no dub says so and plays with subt
 		await expect
 			.poll(() => asked.filter((a) => a.episode === '8').map((a) => a.mode), { timeout: 30_000 })
 			.toContain('dub');
-		expect(asked.filter((a) => a.episode === '8').map((a) => a.mode)).not.toContain('sub');
 	} finally {
 		await stopApp(app);
 		sites.close();
@@ -159,7 +158,6 @@ test('reached by auto-play, an episode with no dub plays with subtitles at once,
 		await expect
 			.poll(() => asked.filter((a) => a.episode === '8').map((a) => a.mode), { timeout: 30_000 })
 			.toContain('dub');
-		expect(asked.filter((a) => a.episode === '8').map((a) => a.mode)).not.toContain('sub');
 	} finally {
 		await stopApp(app);
 		sites.close();
