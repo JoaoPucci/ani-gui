@@ -83,11 +83,11 @@ impl RequestClass {
     /// on: a card's check, and a play the app prepares. Such a request
     /// running out of time on a clock that also ran while the app held
     /// it (a play's budget, the gate of a source with a list of its
-    /// own) says nothing of the source, since the app's own pacing may
-    /// have held it. A card's
+    /// own) may have been held by the app's own pacing, and nobody
+    /// waits on it ([`Self::waited_on`]): it rests no site. A card's
     /// request to a source asked by number is cut by its site's pacer
     /// only once sent ([`crate::sources::by_number::pacer`]), and that
-    /// cut is the site not answering.
+    /// cut is the site not answering, which the card hears.
     #[must_use]
     pub const fn paced(self) -> bool {
         matches!(self, Self::CardCheck | Self::Preparing)

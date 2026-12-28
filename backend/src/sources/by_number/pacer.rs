@@ -19,8 +19,8 @@
 //!
 //! A request waiting its turn has not reached the site, and nothing
 //! here cuts it but a deadline of its own (below): it waits until its
-//! turn, or until whoever asked stops waiting and drops it, which leaves nothing said of the site
-//! and nothing kept. So a request cut by its budget is always one the
+//! turn, or until whoever asked stops waiting and drops it, which
+//! leaves nothing said of the site and nothing kept. So a request cut by its budget is always one the
 //! site was sent, whatever other requests are waiting at that moment:
 //! each request's cut is read from its own state, never from a flag
 //! another request shares.
