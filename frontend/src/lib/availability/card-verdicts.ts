@@ -3,8 +3,9 @@
  * played, in the video sources' mode, where a card the sources say
  * cannot be played stays where it is instead of leaving the list.
  *
- * A verdict is `true` (playable) or `false` (no source has it); a
- * show with no verdict is absent, and its card is drawn as any other.
+ * A verdict is `true` (playable in some audio) or `false` (no source
+ * has it in any audio, $lib/availability/any-audio); a show with no
+ * verdict is absent, and its card is drawn as any other.
  * The page reads a card's verdict through {@link verdictAttr}. How a
  * "no" is drawn is the page's to decide.
  */
@@ -15,22 +16,18 @@ import { writable, type Readable } from 'svelte/store';
 export type Verdicts = Readonly<Record<string, boolean>>;
 
 export interface CardVerdicts extends Readable<Verdicts> {
-	/** Record `verdicts`, answered for the audio `mode`. A show in
-	 *  `asked` with no verdict among them is no longer known. */
-	record(mode: 'sub' | 'dub', verdicts: Verdicts, asked?: readonly string[]): void;
+	/** Record `verdicts`. A show in `asked` with no verdict among them
+	 *  is no longer known. */
+	record(verdicts: Verdicts, asked?: readonly string[]): void;
 }
 
 export function createCardVerdicts(): CardVerdicts {
 	const { subscribe, update } = writable<Verdicts>({});
-	// What is known of one audio says nothing of the other's.
-	let answeredFor: 'sub' | 'dub' | null = null;
 	return {
 		subscribe,
-		record(mode, verdicts, asked = []) {
-			const same = answeredFor === mode;
-			answeredFor = mode;
+		record(verdicts, asked = []) {
 			update((known) => {
-				const next: Record<string, boolean> = { ...(same ? known : {}) };
+				const next: Record<string, boolean> = { ...known };
 				for (const id of asked) delete next[id];
 				return { ...next, ...verdicts };
 			});

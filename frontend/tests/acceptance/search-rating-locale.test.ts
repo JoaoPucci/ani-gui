@@ -14,6 +14,9 @@ const pageState = { url: new URL(`${API_BASE}/search?q=rated`) };
 vi.mock('$app/state', () => ({
 	get page() {
 		return pageState;
+	},
+	get navigating() {
+		return { type: null };
 	}
 }));
 

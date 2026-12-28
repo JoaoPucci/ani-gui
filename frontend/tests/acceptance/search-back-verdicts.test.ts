@@ -15,12 +15,15 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setQuery, setUrl } from './page-state.svelte';
+import { navigating, page, setQuery, setUrl } from './page-state.svelte';
 import { afterRead, watchPageFetches } from './page-fetches';
 
 vi.mock('$app/state', () => ({
 	get page() {
 		return page;
+	},
+	get navigating() {
+		return navigating;
 	}
 }));
 vi.mock('$app/navigation', () => ({
@@ -186,7 +189,9 @@ describe("back to a search, its cards' verdicts", () => {
 			{ id: '1', verdict: 'yes' },
 			{ id: '2', verdict: 'no' }
 		]);
-		expect(asked.batch, 'what is kept, read once').toBe(1);
+		// What is kept, read once per audio: the subtitles, then the dub
+		// of the show they do not show.
+		expect(asked.batch, 'what is kept, read once per audio').toBe(2);
 		expect(asked.check, 'no card was checked').toBe(0);
 		expect(asked.search, 'Kitsu was asked once, before leaving').toBe(1);
 	});

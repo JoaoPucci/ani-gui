@@ -7,11 +7,10 @@
  * these.
  */
 
-import type { Config, KitsuAnimeRef, KitsuSearchPage, SearchOrder } from '$lib/api';
+import type { KitsuAnimeRef, KitsuSearchPage, SearchOrder } from '$lib/api';
 import { afterPage, freshHits, type PagingPhase } from './paging';
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
 import { resumeStep, type ResumeTarget } from './snapshot';
-import { configOnce } from './config-once';
 import { checkpointAt, type Settled } from './resume';
 import { searchTurns } from './turns';
 import { settleOnThrow } from '$lib/settle-on-throw';
@@ -28,15 +27,10 @@ export interface SearchRunnerDeps {
 		order: SearchOrder,
 		signal: AbortSignal
 	) => Promise<KitsuSearchPage>;
-	/** Settings fetch; rejections fall back to a null config (the
-	 *  mode picker defaults to 'sub'), never to the error state. */
-	getConfig: () => Promise<Config | null>;
-	pickMode: (config: Config | null) => 'sub' | 'dub';
 	/** The progressive availability filter: emits the visible list at
 	 *  the grace deadline and again on each late prune. */
 	filter: (
 		items: KitsuAnimeRef[],
-		mode: 'sub' | 'dub',
 		emit: (visible: KitsuAnimeRef[]) => void,
 		/** Aborts the page's probes; the run's own, so a run that is
 		 *  superseded can stop them. */
@@ -51,10 +45,9 @@ export interface SearchRunnerDeps {
 	 *  left at the top of the screen is among them. */
 	onReached?: (found: boolean) => void;
 	/** A saved search was brought back as it was, its results shown
-	 *  without the `filter`: the results, the audio they were judged
-	 *  for, and the run's signal, which aborts once the search is
-	 *  replaced or the runner stops. */
-	onRestored?: (hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal: AbortSignal) => void;
+	 *  without the `filter`: the results, and the run's signal, which
+	 *  aborts once the search is replaced or the runner stops. */
+	onRestored?: (hits: KitsuAnimeRef[], signal: AbortSignal) => void;
 	/** The clock; `Date.now` unless a test gives one. */
 	now?: () => number;
 }
@@ -66,7 +59,6 @@ export interface Search {
 	fetchedAt: number;
 	q: string;
 	order: SearchOrder;
-	mode: 'sub' | 'dub';
 	/** Each page's visible hits, in page order. */
 	pages: KitsuAnimeRef[][];
 	/** Every id a page has carried, shown or not. */
@@ -96,8 +88,6 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 	// Each search takes a turn; the one it replaces stops asking
 	// ($lib/search/turns).
 	const turns = searchTurns(() => probeScope.begin());
-	// Loaded once and shared across runs ($lib/search/config-once).
-	const settings = configOnce(deps.getConfig);
 
 	const setPhase = (next: PagingPhase) => {
 		state.phase = next;
@@ -116,7 +106,6 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 		let settled = false;
 		await deps.filter(
 			freshHits(s.seen, page.hits),
-			s.mode,
 			(visible) => {
 				if (s !== state.search) return;
 				s.pages[index] = visible;
@@ -171,10 +160,9 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 
 	/**
 	 * Start a new search, replacing the current one: its probes, phase
-	 * and busy state end, the config loads if it has not, and `body`
-	 * runs with the probes for its pages — unless another search has
-	 * replaced this one while the config loaded, in which case nothing
-	 * is sent: the search that replaced it owns the page now.
+	 * and busy state end, and `body` runs with the probes for its
+	 * pages. No setting is read first: none changes what a search
+	 * shows.
 	 */
 	const launch = (body: (probes: ProbeRun) => Promise<void> | void) => {
 		// Nobody holds a search's promise: a step that throws is logged. One
@@ -191,8 +179,7 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 				deps.onBusy(true);
 				started = true;
 				try {
-					await settings.ready();
-					if (current()) await body(probes);
+					await body(probes);
 				} catch (e) {
 					if (current()) deps.onError(e);
 				} finally {
@@ -208,7 +195,6 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 		(state.search = {
 			q,
 			order,
-			mode: deps.pickMode(settings.config),
 			pages: [],
 			seen: new Set(),
 			next: 0,
@@ -220,5 +206,5 @@ export function createSearchCore(deps: SearchRunnerDeps) {
 			target
 		});
 
-	return { state, settings, turns, setPhase, fetchPage, fetchMore, launch, begin };
+	return { state, turns, setPhase, fetchPage, fetchMore, launch, begin };
 }

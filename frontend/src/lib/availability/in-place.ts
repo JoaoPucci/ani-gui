@@ -5,22 +5,25 @@
  * stays under the complexity ratchet's high-risk line.
  */
 
-import { availabilityBatch, availabilitySeed } from '$lib/api';
+import { availabilitySeed } from '$lib/api';
 import type { KitsuAnimeRef } from '$lib/api';
+import { keptAudios, listVerdicts, type KnownAudios } from './any-audio';
 import { probeScope } from './probe-scope';
-import { probeInline } from './progressive';
+import { probeInline, stillAsked } from './progressive';
 
 /** The search page's filter in the video sources' mode: nothing
  *  leaves the list and nothing is held back. Every card is handed to
  *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
- *  before it; each show with none is then checked as a card is, in
- *  the list's order, and each verdict that lands is handed to
- *  `onVerdicts` and moves no card. The backend is handed those shows
- *  first, in one seed ($lib/api `availabilitySeed`). Resolves once
- *  every check has settled. */
+ *  before it. A show's verdict is whether any audio has it
+ *  ($lib/availability/any-audio). Each show with none, unless it has
+ *  nothing left to ask ($lib/availability/progressive `stillAsked`),
+ *  is then checked as a card is, in the list's order, and each verdict
+ *  that lands is handed to `onVerdicts` and moves no card. The backend
+ *  is handed the shows checked first, in one seed ($lib/api
+ *  `availabilitySeed`).
+ *  Resolves once every check has settled. */
 export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	items: T[],
-	mode: 'sub' | 'dub',
 	emit: (visible: T[]) => void,
 	onVerdicts: (verdicts: Record<string, boolean>) => void,
 	concurrency = 4,
@@ -30,14 +33,10 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 		emit(items);
 		return;
 	}
-	let cached: Record<string, boolean> = {};
+	const ids = items.map((i) => i.id);
+	let known: KnownAudios;
 	try {
-		const r = await availabilityBatch(
-			items.map((i) => i.id),
-			mode,
-			{ signal: run }
-		);
-		cached = r.cached;
+		known = await keptAudios(ids, { signal: run });
 	} catch {
 		// A run that ended has nobody to show the list to.
 		if (!run?.aborted) emit(items);
@@ -46,9 +45,12 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	// A run that ended while the batch was read has nobody to show
 	// the list to, and no verdict to hand over.
 	if (run?.aborted) return;
+	const cached = listVerdicts(ids, known);
 	onVerdicts({ ...cached });
 	emit(items);
-	const unknown = items.filter((i) => !(i.id in cached));
+	// A show with no verdict and nothing left to ask (one on air whose
+	// subtitles are known missing) is neither seeded nor checked.
+	const unknown = items.filter((i) => !(i.id in cached) && stillAsked(i, known));
 	if (unknown.length === 0) return;
 	// Taken once, when the page asks: every check this pool sends
 	// belongs to the page that started it.
@@ -63,7 +65,7 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	).catch(() => {});
 	await probeInline(
 		unknown,
-		mode,
+		known,
 		cached,
 		concurrency,
 		signal,

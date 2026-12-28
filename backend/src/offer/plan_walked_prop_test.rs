@@ -73,3 +73,45 @@ proptest! {
         prop_assert_eq!(walked.len(), plan.asked().count() + closed.count());
     }
 }
+
+proptest! {
+    /// The sources a plan skipped for a note of theirs are exactly
+    /// those of its steps skipped because the episode is not there or
+    /// their file of it is the wrong one, in the plan's order: a step
+    /// asked, one the source cannot be put, and one that cannot be
+    /// asked now add nothing.
+    #[test]
+    fn the_sources_skipped_for_a_note_are_those_not_there_or_known_bad(
+        steps in proptest::collection::vec(
+            (
+                0..ORDER.len(),
+                any::<bool>(),
+                proptest::option::of(prop_oneof![
+                    Just(Skip::CannotAddress),
+                    Just(Skip::NotThere),
+                    Just(Skip::KnownBad),
+                    Just(Skip::Unusable),
+                ]),
+            ),
+            0..8,
+        ),
+    ) {
+        let plan = Plan {
+            steps: steps
+                .iter()
+                .map(|(n, default, skip)| Step {
+                    source: ORDER[*n],
+                    which: if *default { Which::Default } else { Which::AsAsked },
+                    skip: *skip,
+                })
+                .collect(),
+        };
+        let mut expected = Vec::new();
+        for (n, _, skip) in &steps {
+            if matches!(skip, Some(Skip::NotThere) | Some(Skip::KnownBad)) {
+                expected.push(ORDER[*n]);
+            }
+        }
+        prop_assert_eq!(plan.skipped_for_a_note(), expected);
+    }
+}

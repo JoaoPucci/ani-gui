@@ -21,6 +21,17 @@ impl Plan {
         })
     }
 
+    /// The sources the plan does not ask for a note of theirs: the
+    /// episode is not there, or their file of it is the wrong one.
+    #[must_use]
+    pub fn skipped_for_a_note(&self) -> Vec<crate::sources::SourceId> {
+        self.steps
+            .iter()
+            .filter(|step| matches!(step.skip, Some(Skip::NotThere | Skip::KnownBad)))
+            .map(|step| step.source)
+            .collect()
+    }
+
     /// [`Self::walked`], as the steps and, beside them, each one's
     /// access to its source's site.
     #[must_use]

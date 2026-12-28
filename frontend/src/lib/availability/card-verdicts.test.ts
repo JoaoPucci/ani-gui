@@ -7,25 +7,25 @@ describe('card verdicts', () => {
 	it('gathers each verdict as it lands, the later answer for a show winning', () => {
 		const verdicts = createCardVerdicts();
 		expect(get(verdicts)).toEqual({});
-		verdicts.record('sub', { a: true });
-		verdicts.record('sub', { b: false });
-		verdicts.record('sub', { a: false });
+		verdicts.record({ a: true });
+		verdicts.record({ b: false });
+		verdicts.record({ a: false });
 		expect(get(verdicts)).toEqual({ a: false, b: false });
 	});
 
-	it('forgets what was answered for the other audio', () => {
+	it('keeps what it was told whatever audio the Settings name: no verdict depends on it', () => {
 		const verdicts = createCardVerdicts();
-		verdicts.record('sub', { a: true, b: false });
-		verdicts.record('dub', { c: true });
-		expect(get(verdicts)).toEqual({ c: true });
+		verdicts.record({ a: true, b: false });
+		verdicts.record({ c: true });
+		expect(get(verdicts)).toEqual({ a: true, b: false, c: true });
 	});
 
 	it('forgets a show asked again whose verdict is no longer known', () => {
 		const verdicts = createCardVerdicts();
-		verdicts.record('sub', { a: true, b: false, c: true });
+		verdicts.record({ a: true, b: false, c: true });
 		// a and b were asked again: a is still known, b is not; c was
 		// not asked and stands.
-		verdicts.record('sub', { a: false }, ['a', 'b']);
+		verdicts.record({ a: false }, ['a', 'b']);
 		expect(get(verdicts)).toEqual({ a: false, c: true });
 	});
 

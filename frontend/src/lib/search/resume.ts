@@ -20,7 +20,6 @@ export type Settled = Omit<SearchCheckpoint, 'hits'>;
  *  loading by itself after an empty one leaves the search idle. */
 export function checkpointAt(
 	s: {
-		mode: 'sub' | 'dub';
 		fetchedAt: number;
 		seen: Set<string>;
 		next: number | null;
@@ -30,7 +29,6 @@ export function checkpointAt(
 ): Settled {
 	const kind = r.phase.kind;
 	return {
-		mode: s.mode,
 		fetchedAt: s.fetchedAt,
 		seen: [...s.seen],
 		next: s.next,
@@ -78,7 +76,7 @@ export function checkpointOf(
  *  when `canReuse` allows, or run again aiming for `target`. */
 export function resumePlan(
 	saved: SearchSnapshot,
-	at: { now: number; reload: boolean; mode: 'sub' | 'dub' }
+	at: { now: number; reload: boolean }
 ): { kept: SearchCheckpoint } | { target: ResumeTarget } {
 	return saved.results && canReuse(saved, at)
 		? { kept: saved.results }

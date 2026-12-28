@@ -372,6 +372,10 @@ pub use kept::KeptPlayable;
 #[path = "contract_served.rs"]
 mod served;
 
+#[path = "contract_captioned.rs"]
+mod captioned;
+pub use captioned::{Captioned, Passed};
+
 /// How a source fails to answer.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum SourceError {
@@ -515,6 +519,25 @@ pub trait Source: Send + Sync {
     ) -> Option<Vec<String>> {
         let _ = (cx, show, audio, episode);
         None
+    }
+
+    /// `ask` of `show`, from the first of the server rows the source's
+    /// list names for the episode whose file has the subtitle language
+    /// the viewer wants (`ask.captions`), every row whose page `passed`
+    /// names left out: what a play asks of a source with a list of its
+    /// own when the file it found lacks that language
+    /// ([`crate::offer::run`]). The rows are read as [`Self::embeds`]
+    /// reads them. A source with no list of its own cannot say, which
+    /// is the default.
+    async fn captioned(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        ask: &EpisodeAsk,
+        passed: &crate::sources::Passed,
+    ) -> Captioned {
+        let _ = (cx, show, ask, passed);
+        Captioned::Unknown
     }
 
     /// Whether the source holds the show in `audio` at all: the

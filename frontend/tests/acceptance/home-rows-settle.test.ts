@@ -392,7 +392,7 @@ describe('Home: the rows below the hero', () => {
 		expect(screen()).toContain(m.account_watch_later_empty());
 	});
 
-	it("filters every row in the viewer's mode, reading the Watch later list once", async () => {
+	it('filters every row by what any audio has, the subtitles first, whatever the default, reading the Watch later list once', async () => {
 		accountStore.setConnected('anilist', SIGN_IN);
 		// Pulled from the tracker a moment ago: the row's freshness check
 		// does not pull it again, which reads the list a second time on
@@ -407,33 +407,39 @@ describe('Home: the rows below the hero', () => {
 		);
 		await settle();
 		expect(modes.length).toBeGreaterThan(0);
-		expect(new Set(modes)).toEqual(new Set(['dub']));
+		// Every show is there in Sub, so no Dub is read for any row.
+		expect(new Set(modes)).toEqual(new Set(['sub']));
 		expect(listReads).toBe(1);
 	});
 
-	it("leaves a list change before the settings answer to the first load, in the viewer's mode", async () => {
-		// A tracker write that settles while Home is still starting asks
-		// the row to read its list again. Read then, before the settings,
-		// it would be filtered for sub and read twice.
+	it('draws every row while the settings are out: no setting changes what a row leaves out', async () => {
+		// The rows used to wait for the settings, so they were filtered
+		// in the viewer's audio. They keep a show any audio has, so none
+		// waits, and a tracker write that settles meanwhile reads the
+		// Watch later list again as it would at any other time.
 		accountStore.setConnected('anilist', SIGN_IN);
 		markRefreshed('anilist', Date.now());
 		const settings = hold();
 		server.use(...handlers({ mode: 'dub', settings: settings.gate }));
 
 		app = mount(HomePage, { target });
+		await until(
+			() => screen().includes('Planned One') && screen().includes('Classic One'),
+			'every row, with the settings still out'
+		);
 		await settle();
+		expect(listReads).toBe(1);
 		listChanges.announce({
 			kitsuId: 'w1',
 			providers: ['anilist'],
 			landed: ['anilist'],
 			source: 'editor'
 		});
-		await settle();
+		await until(() => listReads === 2, 'the list read again');
 		settings.release();
-		await until(() => screen().includes('Planned One'), 'Watch later');
 		await settle();
-		expect(new Set(modes)).toEqual(new Set(['dub']));
-		expect(listReads).toBe(1);
+		expect(new Set(modes)).toEqual(new Set(['sub']));
+		expect(listReads).toBe(2);
 	});
 
 	it('draws the rows without Continue watching once a hung history read runs past its wait', async () => {

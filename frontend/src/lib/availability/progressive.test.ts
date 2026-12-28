@@ -42,6 +42,23 @@ function ref(id: string, overrides: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef 
 	};
 }
 
+/** The batch's answer in each audio: what `by` keeps of the ids asked. */
+function batch(by: { sub?: Record<string, boolean>; dub?: Record<string, boolean> }) {
+	apiMock.availabilityBatch.mockImplementation(async (ids, mode) => ({
+		cached: Object.fromEntries(
+			Object.entries(by[mode as 'sub' | 'dub'] ?? {}).filter(([id]) => ids.includes(id))
+		),
+		playable_episode_counts: {}
+	}));
+}
+
+/** Each probe's answer: whether the show `id` is there in `mode`. */
+function probesAnswer(has: (id: string, mode: string) => boolean) {
+	apiMock.checkAvailability.mockImplementation(async (args) =>
+		availabilityAnswer({ available: has(args.kitsu_id ?? '', args.mode) })
+	);
+}
+
 describe('filterAvailableProgressive (search / render-then-prune)', () => {
 	beforeEach(() => {
 		apiMock.availabilityBatch.mockReset();
@@ -57,7 +74,9 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 		apiMock.checkAvailability.mockImplementation(
 			(req) =>
 				new Promise<AvailabilityResponse>((res) =>
-					resolvers.set(req.kitsu_id ?? '', (r) => res(availabilityAnswer(r)))
+					resolvers.set(req.mode === 'dub' ? `dub:${req.kitsu_id}` : (req.kitsu_id ?? ''), (r) =>
+						res(availabilityAnswer(r))
+					)
 				)
 		);
 		return resolvers;
@@ -65,11 +84,11 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 
 	it('emits the kept list at the grace deadline while probes still hang', async () => {
 		vi.useFakeTimers();
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		hangingProbes();
 		const emit = vi.fn();
 		const items = [ref('a'), ref('b', { status: 'finished' }), ref('c')];
-		const done = filterAvailableProgressive(items, 'sub', emit, 2000);
+		const done = filterAvailableProgressive(items, emit, 2000);
 		await vi.advanceTimersByTimeAsync(1999);
 		expect(emit).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
@@ -82,14 +101,18 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 
 	it('prunes a finished show when its late probe reports unavailable', async () => {
 		vi.useFakeTimers();
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		const resolvers = hangingProbes();
 		const emit = vi.fn();
 		const items = [ref('a'), ref('gone', { status: 'finished' })];
-		const done = filterAvailableProgressive(items, 'sub', emit, 2000);
+		const done = filterAvailableProgressive(items, emit, 2000);
 		await vi.advanceTimersByTimeAsync(2000);
 		expect(emit).toHaveBeenCalledTimes(1);
 		resolvers.get('gone')!({ available: false });
+		await vi.advanceTimersByTimeAsync(0);
+		// No subtitles: the card stays until the dub says no too.
+		expect(emit).toHaveBeenCalledTimes(1);
+		resolvers.get('dub:gone')!({ available: false });
 		await vi.advanceTimersByTimeAsync(0);
 		expect(emit).toHaveBeenCalledTimes(2);
 		expect(emit.mock.calls[1][0].map((r: KitsuAnimeRef) => r.id)).toEqual(['a']);
@@ -100,10 +123,10 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 
 	it('does not re-emit for late verdicts that keep the card', async () => {
 		vi.useFakeTimers();
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		const resolvers = hangingProbes();
 		const emit = vi.fn();
-		const done = filterAvailableProgressive([ref('a'), ref('b')], 'sub', emit, 2000);
+		const done = filterAvailableProgressive([ref('a'), ref('b')], emit, 2000);
 		await vi.advanceTimersByTimeAsync(2000);
 		expect(emit).toHaveBeenCalledTimes(1);
 		resolvers.get('a')!({ available: true });
@@ -117,14 +140,11 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 
 	it('emits once without waiting when every probe settles before the grace', async () => {
 		vi.useFakeTimers();
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { a: true },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { a: true } });
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: false }));
 		const emit = vi.fn();
 		const items = [ref('a'), ref('gone', { status: 'finished' })];
-		await filterAvailableProgressive(items, 'sub', emit, 2000);
+		await filterAvailableProgressive(items, emit, 2000);
 		// The promise resolved with zero timer advancement — warm
 		// caches keep the exact single-render behavior of the strict
 		// variant, flicker-free.
@@ -133,12 +153,9 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 	});
 
 	it('emits once immediately when everything is already cached', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { a: true, b: false },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { a: true, b: false }, dub: { b: false } });
 		const emit = vi.fn();
-		await filterAvailableProgressive([ref('a'), ref('b', { status: 'finished' })], 'sub', emit);
+		await filterAvailableProgressive([ref('a'), ref('b', { status: 'finished' })], emit);
 		expect(emit).toHaveBeenCalledTimes(1);
 		expect(emit.mock.calls[0][0].map((r: KitsuAnimeRef) => r.id)).toEqual(['a']);
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
@@ -152,7 +169,7 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 		// `available: false` means nothing: the card stays, as it did
 		// when the request threw, and nothing is cached against the id.
 		for (const unsettled of [true, 'unanswered'] as const) {
-			apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+			batch({});
 			// `true` is the answer a backend from before the reasons sent;
 			// none sends it now.
 			apiMock.checkAvailability.mockResolvedValue(
@@ -161,7 +178,7 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 					: availabilityAnswer({ available: false, unsettled })
 			);
 			const emit = vi.fn();
-			await filterAvailableProgressive([ref('a', { status: 'finished' })], 'sub', emit);
+			await filterAvailableProgressive([ref('a', { status: 'finished' })], emit);
 			expect(
 				emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id),
 				String(unsettled)
@@ -170,12 +187,12 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 	});
 
 	it('drops a finished show the catalogue refused by name, as one it does not carry', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.checkAvailability.mockResolvedValue(
 			availabilityAnswer({ available: false, unsettled: 'refused' })
 		);
 		const emit = vi.fn();
-		await filterAvailableProgressive([ref('a', { status: 'finished' })], 'sub', emit);
+		await filterAvailableProgressive([ref('a', { status: 'finished' })], emit);
 		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual([]);
 	});
 
@@ -184,12 +201,12 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 		// a false hides: only a finished show is confidently gone — any
 		// other may simply not be listed yet.
 		for (const status of ['current', 'upcoming', 'tba', 'unreleased', undefined]) {
-			apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+			batch({});
 			apiMock.checkAvailability.mockResolvedValue(
 				availabilityAnswer({ available: false, unsettled: 'refused' })
 			);
 			const emit = vi.fn();
-			await filterAvailableProgressive([ref('a', { status })], 'sub', emit);
+			await filterAvailableProgressive([ref('a', { status })], emit);
 			expect(
 				emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id),
 				String(status)
@@ -198,10 +215,10 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 	});
 
 	it('keeps an item whose probe throws (defer to lazy path)', async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.checkAvailability.mockRejectedValue(new Error('upstream 520'));
 		const emit = vi.fn();
-		await filterAvailableProgressive([ref('a', { status: 'finished' })], 'sub', emit);
+		await filterAvailableProgressive([ref('a', { status: 'finished' })], emit);
 		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['a']);
 	});
 
@@ -209,18 +226,15 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('offline'));
 		const emit = vi.fn();
 		const items = [ref('a'), ref('b')];
-		await filterAvailableProgressive(items, 'sub', emit);
+		await filterAvailableProgressive(items, emit);
 		expect(emit).toHaveBeenCalledTimes(1);
 		expect(emit.mock.calls[0][0]).toEqual(items);
 	});
 
 	it("hands the run's signal to the batch, so a search replaced or left cancels it", async () => {
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { a: true },
-			playable_episode_counts: {}
-		});
+		batch({ sub: { a: true } });
 		const run = new AbortController();
-		await filterAvailableProgressive([ref('a')], 'sub', vi.fn(), 2000, 4, run.signal);
+		await filterAvailableProgressive([ref('a')], vi.fn(), 2000, 4, run.signal);
 		expect(apiMock.availabilityBatch).toHaveBeenLastCalledWith(['a'], 'sub', {
 			signal: run.signal
 		});
@@ -233,13 +247,13 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 			new DOMException('The operation was aborted.', 'AbortError')
 		);
 		const emit = vi.fn();
-		await filterAvailableProgressive([ref('a')], 'sub', emit, 2000, 4, run.signal);
+		await filterAvailableProgressive([ref('a')], emit, 2000, 4, run.signal);
 		expect(emit).not.toHaveBeenCalled();
 	});
 
 	it('emits an empty list without hitting the API', async () => {
 		const emit = vi.fn();
-		await filterAvailableProgressive([], 'sub', emit);
+		await filterAvailableProgressive([], emit);
 		expect(emit).toHaveBeenCalledWith([]);
 		expect(apiMock.availabilityBatch).not.toHaveBeenCalled();
 	});
@@ -249,57 +263,133 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 		// turns a cold ~20-hit search into a ~20-second wait (two
 		// admits per hit at 500 ms each). The user is actively
 		// waiting, so probes ride the interactive lane like a click.
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
-		await filterAvailableProgressive([ref('a')], 'sub', vi.fn());
+		await filterAvailableProgressive([ref('a')], vi.fn());
 		expect(apiMock.checkAvailability).not.toHaveBeenCalledWith(
 			expect.objectContaining({ background: true })
 		);
 	});
 
 	it('probes only uncached items and applies their verdicts', async () => {
-		// b is cached false → drops. a is cached true → kept. c is
-		// uncached → probed → kept. d is uncached → probed → dropped.
-		apiMock.availabilityBatch.mockResolvedValueOnce({
-			cached: { a: true, b: false },
-			playable_episode_counts: {}
-		});
-		apiMock.checkAvailability.mockImplementation(async (args) =>
-			availabilityAnswer({ available: args.kitsu_id === 'c' })
-		);
+		// b is cached false in both audios → drops. a is cached true →
+		// kept. c is uncached → probed → kept. d is uncached → probed in
+		// sub, then in dub → dropped.
+		batch({ sub: { a: true, b: false }, dub: { b: false } });
+		probesAnswer((id) => id === 'c');
 		const emit = vi.fn();
 		await filterAvailableProgressive(
 			[ref('a'), ref('b', { status: 'finished' }), ref('c'), ref('d', { status: 'finished' })],
-			'sub',
 			emit,
 			2000,
 			2
 		);
 		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['a', 'c']);
-		expect(apiMock.checkAvailability).toHaveBeenCalledTimes(2);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => [a.kitsu_id, a.mode])).toEqual([
+			['c', 'sub'],
+			['d', 'sub'],
+			['d', 'dub']
+		]);
 	});
 
 	it('keeps unaired shows visible even when the probe says unavailable', async () => {
 		// An upcoming season the provider hasn't catalogued yet still
 		// renders so the user can open and plan it.
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: false }));
 		const emit = vi.fn();
 		await filterAvailableProgressive(
 			[ref('up', { status: 'unreleased' }), ref('gone', { status: 'finished' })],
-			'sub',
 			emit
 		);
 		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['up']);
+	});
+
+	it('keeps a finished show the dub has when the subtitles do not', async () => {
+		batch({});
+		probesAnswer((_, mode) => mode === 'dub');
+		const emit = vi.fn();
+		await filterAvailableProgressive([ref('dubbed', { status: 'finished' })], emit);
+		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['dubbed']);
+	});
+
+	it('asks the subtitles first, and the dub only after a subtitles "no"', async () => {
+		batch({});
+		probesAnswer((id) => id === 'subbed');
+		const finished = { status: 'finished' };
+		await filterAvailableProgressive(
+			[ref('subbed', finished), ref('subless', finished)],
+			vi.fn(),
+			2000,
+			1
+		);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => [a.kitsu_id, a.mode])).toEqual([
+			['subbed', 'sub'],
+			['subless', 'sub'],
+			['subless', 'dub']
+		]);
+	});
+
+	it('asks no dub of a show on air, still to come or of no known status after a subtitles "no", and keeps it', async () => {
+		for (const status of ['current', 'upcoming', 'tba', 'unreleased', null]) {
+			apiMock.checkAvailability.mockReset();
+			batch({});
+			probesAnswer(() => false);
+			const emit = vi.fn();
+			await filterAvailableProgressive([ref('a', { status })], emit);
+			expect(
+				apiMock.checkAvailability.mock.calls.map(([a]) => a.mode),
+				String(status)
+			).toEqual(['sub']);
+			expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['a']);
+		}
+	});
+
+	it('asks no dub after a refusal by name, which answers both audios, and drops the finished show', async () => {
+		batch({});
+		apiMock.checkAvailability.mockResolvedValue(
+			availabilityAnswer({ available: false, unsettled: 'refused' })
+		);
+		const emit = vi.fn();
+		await filterAvailableProgressive([ref('a', { status: 'finished' })], emit);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => a.mode)).toEqual(['sub']);
+		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual([]);
+	});
+
+	it('asks no dub after a subtitles probe that answers nothing', async () => {
+		batch({});
+		apiMock.checkAvailability.mockResolvedValue(
+			availabilityAnswer({ available: false, unsettled: 'unanswered' })
+		);
+		await filterAvailableProgressive([ref('a', { status: 'finished' })], vi.fn());
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => a.mode)).toEqual(['sub']);
+		apiMock.checkAvailability.mockReset();
+		apiMock.checkAvailability.mockRejectedValue(new Error('upstream 520'));
+		await filterAvailableProgressive([ref('b', { status: 'finished' })], vi.fn());
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => a.mode)).toEqual(['sub']);
+	});
+
+	it('reuses what is kept of each audio: a kept dub "yes" asks nothing, a kept subtitles "no" asks the dub alone', async () => {
+		batch({ sub: { subless: false }, dub: { dubbed: true } });
+		probesAnswer(() => false);
+		const emit = vi.fn();
+		await filterAvailableProgressive(
+			[ref('dubbed', { status: 'finished' }), ref('subless', { status: 'finished' })],
+			emit
+		);
+		expect(apiMock.checkAvailability.mock.calls.map(([a]) => [a.kitsu_id, a.mode])).toEqual([
+			['subless', 'dub']
+		]);
+		expect(emit.mock.calls.at(-1)![0].map((r: KitsuAnimeRef) => r.id)).toEqual(['dubbed']);
 	});
 
 	it('forwards the Kitsu start year to inline probes', async () => {
 		// Same symmetry rule as the lazy warm path: the probe must
 		// hand the backend picker the year so list-view cards resolve
 		// to the same provider show as the detail page.
-		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		batch({});
 		apiMock.checkAvailability.mockResolvedValue(availabilityAnswer({ available: true }));
-		await filterAvailableProgressive([ref('wing', { start_date: '1995-04-07' })], 'sub', vi.fn());
+		await filterAvailableProgressive([ref('wing', { start_date: '1995-04-07' })], vi.fn());
 		expect(apiMock.checkAvailability.mock.calls[0][0]).toMatchObject({
 			kitsu_id: 'wing',
 			year: 1995
@@ -313,10 +403,10 @@ describe('filterAvailableProgressive (search / render-then-prune)', () => {
 		const g = globalThis as unknown as { location?: { pathname: string } };
 		g.location = { pathname: '/search' };
 		try {
-			apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+			batch({});
 			const resolvers = hangingProbes();
 			const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ref(id));
-			const done = filterAvailableProgressive(items, 'sub', () => {}, 2000, 2);
+			const done = filterAvailableProgressive(items, () => {}, 2000, 2);
 			await vi.waitFor(() => expect(apiMock.checkAvailability).toHaveBeenCalledTimes(2));
 			const signal = apiMock.checkAvailability.mock.calls[0][1]?.signal as AbortSignal;
 			expect(signal).toBeInstanceOf(AbortSignal);

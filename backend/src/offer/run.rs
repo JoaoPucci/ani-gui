@@ -35,7 +35,10 @@
 //! stands, a source still being asked with it, and the play is
 //! [`Unserved::NotNow`]. Nothing is recorded of a source cut so: it did
 //! not get its own budget. What the walk noted before stays, since each
-//! note is written as it is learned.
+//! note is written as it is learned. One exception: a play a viewer
+//! waits on that holds a file past its checks stops searching for a
+//! better one with the viewer's subtitle language [`CAPTIONS_MARGIN`]
+//! before the minute, and plays the file in hand.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,6 +58,17 @@ pub const WATCHDOG: Duration = Duration::from_secs(5);
 /// How long past its budget a source is left before the executor cuts
 /// it.
 pub const GRACE: Duration = Duration::from_secs(1);
+
+/// How long before the play's minute the search for a file with the
+/// viewer's subtitle language ends, in a play a viewer waits on, when a
+/// file the play may take is already in hand and checked: the file in
+/// hand then plays without the language. What is left of the play past
+/// it is the dub self-check's sample and the answer, synchronous work
+/// that asks no site and finishes as the cut fires. The margin is not
+/// that work's time but a guard against leaning on two timers firing
+/// in order: two of the executor's [`GRACE`] seconds, the slack it
+/// already gives a source past its own budget.
+pub const CAPTIONS_MARGIN: Duration = Duration::from_secs(2);
 
 /// How long a whole play has, counted from its start ([`Since`]): the
 /// minute a play with the video sources switched off has
@@ -180,6 +194,11 @@ async fn run_on(
         not_now: plan.skipped_unusable() || seats.is_empty(),
         no_dub: dub::passed_over(pool, seats, asked, &plan),
         judged: None,
+        skipped: plan.skipped_for_a_note(),
+        cut: since
+            .deadline()
+            .checked_sub(CAPTIONS_MARGIN)
+            .unwrap_or_else(|| since.deadline()),
         now,
         install,
         watch: Watch {
@@ -224,6 +243,13 @@ struct Walk<'a, 'f> {
     /// judged one ([`length`]): the step, and whether the file was near
     /// Kitsu's length (`true`) or a real long file (`false`).
     judged: Option<(usize, bool)>,
+    /// The sources the plan did not ask for a note of theirs: the
+    /// episode is not there, or their file of it is the wrong one.
+    skipped: Vec<SourceId>,
+    /// When the search for a file with the viewer's subtitle language
+    /// ends, a file in hand checked: [`CAPTIONS_MARGIN`] before the
+    /// play's minute.
+    cut: tokio::time::Instant,
     now: u64,
     /// Where the dub self-check keeps its record, and whether the play
     /// may be sampled.
