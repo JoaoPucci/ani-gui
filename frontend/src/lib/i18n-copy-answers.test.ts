@@ -25,9 +25,10 @@
 //   настройках» in lower case, as its other messages do.
 // - A Continue card that cannot know its next episode says "Next
 //   episode", in the four wordings the maintainer approved.
-// - Portuguese and Spanish call the Settings page "Configurações" and
-//   "Configuración", as Android, VS Code and Firefox do, never
-//   "Ajustes". "Un ajuste" (one override) is not the page and stays.
+// - Portuguese calls the Settings page "Configurações", as Android,
+//   VS Code and Firefox do, and Spanish "Configuración", as Android's
+//   Latin American Spanish and VS Code do, never "Ajustes". "Un
+//   ajuste" (one override) is not the page and stays.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

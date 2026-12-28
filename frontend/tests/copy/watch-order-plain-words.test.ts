@@ -5,8 +5,8 @@
 // keeps "ligado" out: next to "Por vínculo" it reads as "switched on".
 // Portuguese and Spanish call a show "anime", never "título" (a
 // title is its name, and no message here means the name), and they
-// call the Settings page "Configurações" and "Configuración", as
-// Android, VS Code and Firefox do, never "Ajustes".
+// call the Settings page "Configurações" and "Configuración", never
+// "Ajustes" (docs/i18n.md).
 //
 // The lists name the words known to have been used, with their
 // plurals; they are not a full vocabulary check, so a new synonym of
