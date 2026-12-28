@@ -21,8 +21,8 @@ rather than a handful of points.
 | `episode-step.ts` `extraNumbers` | The extras' tags read as numbers past zero. |
 | `frontend/src/lib/play/next-episode.ts` `pickResumeEpisode` | Continue's episode: 1 with no history, the last again when left part-way or when the next would pass the cap, else the next. |
 
-`test_oracle.py` holds the model to v0.19.0's own unit tests of those
-functions, row for row.
+`test_oracle.py` holds the model to the rows of v0.19.0's own unit
+tests of those functions.
 
 ## The grid
 
@@ -95,8 +95,9 @@ and two things answer otherwise by design:
   far as its play said, and Back onto an episode inside a kept joined
   file goes to the file (`backend/src/offer/steps_joined.rs`). The
   model has no joined files; the route's answers across them are held
-  by `backend/src/api/availability_joined_test.rs` and
-  `backend/src/offer/steps_joined_test.rs`, in both states.
+  by `backend/src/api/availability_joined_test.rs` in both states, and
+  the rules themselves by the pure tests in
+  `backend/src/offer/steps_joined_test.rs`.
 
 ## What the model does not reach
 
@@ -111,7 +112,15 @@ and two things answer otherwise by design:
   count, a show no longer listed) is turned away by the player itself
   (`frontend/src/lib/play/step-enabled.ts`); v0.19.0's episode switch
   refused those presses too, with the arrow drawn enabled.
+- **What the player shuts on top of the answer.** Next also stays shut
+  where the page's counts belong to another show at a finale
+  (`stepOpen` in `frontend/src/lib/play/up-next-window.ts`), as in
+  v0.19.0.
 - **Tag spellings no check writes.** The model reads tags as decimal
-  numerals. JavaScript's `Number` also reads `0x10` as 16 and trims a
-  byte-order mark, which Rust's parse does not, so a tag spelled so
-  would be read differently than v0.19.0 read it.
+  ASCII numerals. Outside those, JavaScript's `Number` and the
+  backend's parse disagree both ways: `Number` reads `0x10` as 16 (and
+  `0b…`, `0o…` likewise) and trims a byte-order mark, which the backend
+  does not; the backend trims U+0085, which `Number` does not. A tag
+  spelled so would be read differently than v0.19.0 read it. The
+  renderer's fake of the route (`frontend/src/test/steps-fake.ts`)
+  reads tags with `Number`, so it shares v0.19.0's reading there.

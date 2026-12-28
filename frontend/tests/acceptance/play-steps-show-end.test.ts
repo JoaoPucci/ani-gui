@@ -8,7 +8,8 @@
 // grid by tests/steps-oracle) cannot see whether the page asked with
 // the right cap. These cases can: at the last episode of a finished
 // show, at the last aired episode of an airing show whose source lists
-// further, and one before it, they read the cap the page asked with,
+// further, one before it, and at the last episode a source plays short
+// of Kitsu's count, they read the cap the page asked with,
 // the arrows it draws, what `n` does, and what auto-play does at the
 // end, as v0.19.0 answered each.
 //

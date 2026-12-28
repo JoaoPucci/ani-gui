@@ -81,14 +81,12 @@ def js_number(text):
     """`Number(text)` for the tags a check writes: a decimal numeral,
     perhaps signed, with the space around it JavaScript trims. Anything
     else is NaN here; the model's tags are decimal (see README)."""
-
-
     t = text.strip(" \t\n\r\v\f\u00a0")
     if t == "":
         return 0.0
     if re.fullmatch(r"[+-]?Infinity", t):
         return -math.inf if t.startswith("-") else math.inf
-    if not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", t):
+    if not re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", t):
         return math.nan
     return float(t)
 

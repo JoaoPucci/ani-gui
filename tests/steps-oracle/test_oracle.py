@@ -1,5 +1,5 @@
-"""The model's own tests: v0.19.0's unit tests of the rules it
-transcribes, row for row, answer as they did; the grid is the closed
+"""The model's own tests: the rows of v0.19.0's unit tests about the
+rules it transcribes answer as they did; the grid is the closed
 set the README names; the switch's one approved difference is drawn
 where it applies and nowhere else."""
 
@@ -131,7 +131,11 @@ class AiredCap(unittest.TestCase):
         self.assertEqual(aired_cap(12, 2), 2)
 
     def test_passes_the_cap_through_on_unknown_airing(self):
+        # No airing data, and airing data whose aired count is unknown.
         self.assertEqual(aired_cap(12, None), 12)
+
+    def test_collapses_to_zero_for_a_show_not_yet_premiered(self):
+        self.assertEqual(aired_cap(12, 0), 0)
 
     def test_takes_the_aired_count_with_no_cap(self):
         self.assertEqual(aired_cap(None, 2), 2)
@@ -163,7 +167,7 @@ class TheArrows(unittest.TestCase):
         self.assertEqual(around(1.0, 12, [])["previous"], {"episode": 0.0, "open": False})
         self.assertEqual(around(0.5, 12, ["0.5"])["previous"], {"episode": 0, "open": False})
 
-    def test_a_recap_listed_past_the_last_episode_is_stepped_onto(self):
+    def test_a_recap_past_the_last_episode_is_passed_from_it_and_a_run_of_extras_stepped_through(self):
         self.assertEqual(around(12.0, 12, ["12.5"])["next"], {"episode": 13.0, "open": False})
         self.assertEqual(around(12.1, 12, ["12.1", "12.2"])["next"], {"episode": 12.2, "open": True})
 

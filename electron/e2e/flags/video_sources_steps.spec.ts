@@ -215,8 +215,9 @@ function playerSteps(page: Page): Answered[] {
 	return seen;
 }
 
-/** The arrows the player draws once the backend has answered: Previous
- *  open onto `previous`, Next naming `next` and shut. */
+/** The arrows the player draws: Previous open onto `previous`, Next
+ *  naming `next` and shut. What the backend answered is read apart
+ *  ({@link answeredUnder}). */
 async function shutAt(page: Page, previous: number, next: number) {
 	const nav = page.getByRole('group', { name: 'Episode navigation' });
 	const back = nav.getByRole('button', { name: 'Previous episode' });
