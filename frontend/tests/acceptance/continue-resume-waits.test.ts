@@ -235,8 +235,11 @@ for (const sourcesOn of [false, true]) {
 }
 
 // The row a click reads is the same history row in either state of
-// the video sources' switch; with it on, the click also asks where the
-// card goes before it plays, so the row's wait is held in both.
+// the video sources' switch, but the wait sits beside code that
+// branches on it (when a card draws, how a failure is worded), so it
+// is held in both. The show's check is answered in the released shape
+// in both states: the click reads the settings and the row, not the
+// check.
 for (const sourcesOn of [false, true]) {
 	describe(`home — a Continue click whose history row never answers, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
 		let bridge: FlagsBridge['aniGui'] | null = null;

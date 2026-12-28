@@ -254,7 +254,9 @@ function switchedFor(on: boolean) {
 }
 
 // The guard sits in front of code that branches on the video sources'
-// switch, so every case runs in both of its states.
+// switch, so every case runs in both of its states. The listing is
+// answered in the released shape in both: what is under test is the
+// audio the press waits for, which both shapes leave to the settings.
 for (const sourcesOn of [false, true]) {
 	describe(`show page — pressed before the settings arrive, the default Dub, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
 		switchedFor(sourcesOn);

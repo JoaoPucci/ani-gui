@@ -36,10 +36,16 @@
  * site is reached: every play is the backend's replay of a row the spec
  * seeds, naming a clip the spec serves itself. The fixture show's id is
  * not a Kitsu number, so with the switch on too the play is the
- * released path's replay; the file holding 6 and 7 is read by the
- * steps route for a show named by a Kitsu number, whose play with the
- * switch on asks the sources' sites. The switched-on half of that case
- * waits for a stub video site the packaged app can be pointed at.
+ * released path's replay, and the show's check is answered in the
+ * released shape (real-play.ts) in both states: what the player asks
+ * the steps route with is the count and extras, which both shapes carry
+ * alike, as flags/video_sources_steps.spec.ts has it. The file holding
+ * 6 and 7 is read by the steps route only for a show named by a Kitsu
+ * number, whose play with the switch on is the sources', which would
+ * ask their sites, which the offline backend cannot; auto-play across
+ * such a file with the switch on is held by
+ * frontend/tests/acceptance/joined-episodes.test.ts, as
+ * flags/video_sources_joined.spec.ts says of Next.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
  * `dist-e2e/linux-unpacked/`.
@@ -108,15 +114,14 @@ function playedEpisode(url: URL, body: string | null): string | null {
 }
 
 /** Records every play the player asks for past the card's own, the
- *  warms of the next episode apart, and lets each through to the
- *  backend; with `seed`, the
- *  row it reads is written first, naming the same stream, so the
- *  backend replays it. Registered after routeRealPlay's, so it is
- *  asked first. */
+ *  warms of the next episode apart, writes the row each reads, naming
+ *  the same stream, so the backend replays it, and lets it through to
+ *  the backend. Registered after routeRealPlay's, so it is asked
+ *  first. */
 async function routeLaterPlays(
 	page: Page,
 	play: RealPlay,
-	{ profile, origin, seed }: { profile: string; origin: string; seed: boolean }
+	{ profile, origin }: { profile: string; origin: string }
 ): Promise<{ plays: string[]; warms: string[] }> {
 	const asked = { plays: [] as string[], warms: [] as string[] };
 	const db = metadataDb(path.join(profile, 'cache'));
@@ -128,13 +133,6 @@ async function routeLaterPlays(
 			u.searchParams.get('prefetch') === '1' ||
 			(JSON.parse(r.request().postData() ?? '{}') as { prefetch?: unknown }).prefetch === true;
 		(warm ? asked.warms : asked.plays).push(episode);
-		if (!seed) {
-			return answer(r, {
-				status: 503,
-				contentType: 'application/json',
-				body: JSON.stringify({ key: 'error.network.unreachable', kind: 'network' })
-			});
-		}
 		const query =
 			u.pathname === '/api/play/stream'
 				? u.searchParams
@@ -223,7 +221,7 @@ for (const on of [false, true]) {
 				settings: { ...settings, auto_play_next: true },
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 			});
-			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin, seed: true });
+			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin });
 			await playFromContinue(page, play);
 			await expect(autoPlaySwitch(page)).toHaveAttribute('aria-pressed', 'true');
 			await nextDrawn(page, 7, true);
@@ -271,7 +269,7 @@ for (const on of [false, true]) {
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' },
 				show: showWith({ episode_count: 6 })
 			});
-			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin, seed: true });
+			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin });
 			await playFromContinue(page, play);
 			await expect(autoPlaySwitch(page)).toHaveAttribute('aria-pressed', 'true');
 			await nextDrawn(page, 7, false);
@@ -308,7 +306,7 @@ for (const on of [false, true]) {
 					})
 				})
 			);
-			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin, seed: true });
+			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin });
 			await playFromContinue(page, play);
 			await expect(autoPlaySwitch(page)).toHaveAttribute('aria-pressed', 'true');
 			await nextDrawn(page, 7, false);
@@ -331,7 +329,7 @@ for (const on of [false, true]) {
 				settings: { ...settings, auto_play_next: false },
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 			});
-			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin, seed: true });
+			const asked = await routeLaterPlays(page, play, { profile, origin: host.origin });
 			await playFromContinue(page, play);
 			await expect(autoPlaySwitch(page)).toHaveAttribute('aria-pressed', 'false');
 			await nextDrawn(page, 7, true);
@@ -369,7 +367,7 @@ test(`${FLAG} off: beside a file the profile keeps as holding 6 and 7, auto-play
 			stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' },
 			show: showWith({ id: JOINED_SHOW })
 		});
-		const asked = await routeLaterPlays(page, play, { profile, origin: host.origin, seed: true });
+		const asked = await routeLaterPlays(page, play, { profile, origin: host.origin });
 		await playFromContinue(page, play);
 		await nextDrawn(page, 7, true);
 		expect(await playToEnd(page)).toBe(true);

@@ -75,13 +75,13 @@ const cells = () => Array.from(target.querySelectorAll('.resume-cell'));
 const named = (episode: number) =>
 	cells().some((c) => (c.textContent ?? '').includes(m.home_resume_episode_label({ episode })));
 
-/** Home over the two rows, `newer` watched last, both listed newest
- *  first as the backend sends them. */
-function mountHome(newer: HistoryEntry) {
+/** Home over the two rows, `newer` watched last by the stamps, listed
+ *  in the order `listed` names: the newer first, or the older. */
+function mountHome(newer: HistoryEntry, listed: 'newer first' | 'older first') {
 	const older = newer === SLUG_ROW ? KITSU_ROW : SLUG_ROW;
 	const mappings: string[] = [];
 	server.use(
-		...homeHandlers({ history: [newer, older] }, [
+		...homeHandlers({ history: listed === 'newer first' ? [newer, older] : [older, newer] }, [
 			http.get(`${API_BASE}/api/watched-at`, () =>
 				HttpResponse.json<Record<string, number>>({
 					[newer.id]: 1_700_000_200,
@@ -119,20 +119,24 @@ for (const sourcesOn of [false, true]) {
 			bridge = null;
 		});
 
+		// Listed older first too: the stamps decide, not the order the
+		// rows come in.
 		for (const [what, newer, next] of [
 			['the Kitsu row', KITSU_ROW, 8],
 			['the provider row', SLUG_ROW, 4]
 		] as const) {
-			it(`draws one card, on the episode after ${what}, watched last`, async () => {
-				const { mappings } = mountHome(newer);
-				await until(() => named(next), `the card to name episode ${next}`);
-				// The provider row was matched, so both rows are the one show.
-				expect(mappings).toContain(SLUG_ROW.id);
-				await until(() => cells().length === 1, 'the two rows to draw as one card');
-				expect(named(next)).toBe(true);
-				const other = next === 8 ? 4 : 8;
-				expect(named(other)).toBe(false);
-			});
+			for (const listed of ['newer first', 'older first'] as const) {
+				it(`draws one card, on the episode after ${what}, watched last, listed ${listed}`, async () => {
+					const { mappings } = mountHome(newer, listed);
+					await until(() => named(next), `the card to name episode ${next}`);
+					// The provider row was matched, so both rows are the one show.
+					expect(mappings).toContain(SLUG_ROW.id);
+					await until(() => cells().length === 1, 'the two rows to draw as one card');
+					expect(named(next)).toBe(true);
+					const other = next === 8 ? 4 : 8;
+					expect(named(other)).toBe(false);
+				});
+			}
 		}
 	});
 }
