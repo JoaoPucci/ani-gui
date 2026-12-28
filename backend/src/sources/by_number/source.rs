@@ -240,3 +240,7 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "source_has_test.rs"]
 mod has_tests;
+
+#[cfg(test)]
+#[path = "source_card_health_test.rs"]
+mod card_health_tests;
