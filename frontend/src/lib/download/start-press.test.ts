@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { SettingsWait } from '$lib/play/settings-press';
-import { startPress, type StartChoice } from './start-press';
+import { startPress, type StartChoice, type StartNotice } from './start-press';
 
 const choice = fc.record<StartChoice>({
 	mode: fc.constantFrom('this', 'range', 'all'),
@@ -18,7 +18,7 @@ const choice = fc.record<StartChoice>({
 function world(first: StartChoice, wait: SettingsWait | null, then: StartChoice = first) {
 	const log: string[] = [];
 	let now = first;
-	let said = false;
+	let said: StartNotice | null = null;
 	let busy = false;
 	let end!: () => void;
 	const waited = new Promise<SettingsWait>((resolve) => {
@@ -34,7 +34,7 @@ function world(first: StartChoice, wait: SettingsWait | null, then: StartChoice 
 			return wait === null ? null : waited;
 		},
 		hold: (on) => (busy = on),
-		unchecked: (say) => (said = say),
+		said: (notice) => (said = notice),
 		start: (episode) => log.push(`start ${episode}`)
 	});
 	return {
@@ -82,7 +82,7 @@ describe('startPress', () => {
 				void w.press.press();
 				const came = outcome(c, c);
 				expect(w.starts()).toEqual(startsOf(came));
-				expect(w.said).toBe(came === 'unchecked');
+				expect(w.said).toBe(came === 'unchecked' ? 'unchecked' : null);
 				expect(w.busy).toBe(false);
 			})
 		);
@@ -105,7 +105,11 @@ describe('startPress', () => {
 					expect(w.busy).toBe(false);
 					const came = ended === 'in' ? outcome(first, then) : null;
 					expect(w.starts()).toEqual(startsOf(came));
-					expect(w.said).toBe(ended === 'late' || came === 'unchecked');
+					// Settings that did not come in time are named as such: the
+					// count was never the question.
+					expect(w.said).toBe(
+						ended === 'late' ? 'settings' : came === 'unchecked' ? 'unchecked' : null
+					);
 				}
 			)
 		);
@@ -123,7 +127,7 @@ describe('startPress', () => {
 					expect(w.busy).toBe(false);
 					await w.end();
 					expect(w.starts()).toEqual([]);
-					expect(w.said).toBe(false);
+					expect(w.said).toBeNull();
 				}
 			)
 		);
@@ -140,8 +144,8 @@ describe('startPress', () => {
 		const w = world(c, 'late');
 		void w.press.press();
 		await w.end();
-		expect(w.said).toBe(true);
+		expect(w.said).toBe('settings');
 		w.press.drop();
-		expect(w.said).toBe(false);
+		expect(w.said).toBeNull();
 	});
 });
