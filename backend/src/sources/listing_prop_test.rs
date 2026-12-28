@@ -93,6 +93,7 @@ fn class() -> impl Strategy<Value = RequestClass> {
         Just(RequestClass::ShowPage),
         Just(RequestClass::CardCheck),
         Just(RequestClass::Recheck),
+        Just(RequestClass::QuietRecheck),
     ]
 }
 
@@ -204,7 +205,10 @@ proptest! {
         prop_assert_eq!(asked.year, show.year);
         prop_assert_eq!(&asked.subtype, &show.subtype);
         prop_assert_eq!(asked.background, class.paced());
-        prop_assert_eq!(asked.bypass_cache, class == RequestClass::Recheck);
+        prop_assert_eq!(
+            asked.bypass_cache,
+            matches!(class, RequestClass::Recheck | RequestClass::QuietRecheck)
+        );
         prop_assert_eq!(asked.kitsu_id.is_none(), show.kitsu_id.is_empty());
         prop_assert!(asked.kitsu_id.is_none() || asked.kitsu_id.as_deref() == Some(show.kitsu_id.as_str()));
         // Kitsu's word on the show stands whenever it came with one.

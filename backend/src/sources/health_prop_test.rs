@@ -33,13 +33,16 @@ fn health() -> impl Strategy<Value = Health> {
 }
 
 fn class() -> impl Strategy<Value = crate::sources::RequestClass> {
-    use crate::sources::RequestClass::{CardCheck, Preparing, Recheck, ShowPage, ViewerPlay};
+    use crate::sources::RequestClass::{
+        CardCheck, Preparing, QuietRecheck, Recheck, ShowPage, ViewerPlay,
+    };
     prop_oneof![
         Just(ViewerPlay),
         Just(Preparing),
         Just(ShowPage),
         Just(CardCheck),
-        Just(Recheck)
+        Just(Recheck),
+        Just(QuietRecheck)
     ]
 }
 
@@ -65,8 +68,9 @@ proptest! {
     }
 
     /// Only a request a viewer waits on may rest a site: a play they
-    /// pressed, a show page's check, a check again. A card's check and
-    /// a play the app prepares rest none.
+    /// pressed, a show page's check, a check again they asked for. A
+    /// card's check, a play the app prepares and the quiet check that
+    /// settles a guessed card rest none.
     #[test]
     fn only_a_request_a_viewer_waits_on_counts_a_failure(class in class()) {
         use crate::sources::RequestClass::{Recheck, ShowPage, ViewerPlay};

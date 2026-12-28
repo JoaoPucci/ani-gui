@@ -177,6 +177,7 @@ fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
     // there, and replaying the count back confirms it without anyone
     // having looked.
     assert!(!RequestClass::Recheck.kept_answers());
+    assert!(!RequestClass::QuietRecheck.kept_answers());
     for class in [
         RequestClass::ViewerPlay,
         RequestClass::Preparing,

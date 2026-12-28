@@ -336,6 +336,7 @@ fn cx() -> impl Strategy<Value = Cx> {
         Just(RequestClass::ShowPage),
         Just(RequestClass::CardCheck),
         Just(RequestClass::Recheck),
+        Just(RequestClass::QuietRecheck),
     ];
     let site = prop_oneof![Just(SiteAccess::Open), Just(SiteAccess::Closed)];
     (class, site).prop_map(|(class, site)| Cx { class, site })
