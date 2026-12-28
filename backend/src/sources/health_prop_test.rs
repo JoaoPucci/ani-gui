@@ -64,6 +64,18 @@ proptest! {
         }
     }
 
+    /// Only a request a viewer waits on may rest a site: a play they
+    /// pressed, a show page's check, a check again. A card's check and
+    /// a play the app prepares rest none.
+    #[test]
+    fn only_a_request_a_viewer_waits_on_counts_a_failure(class in class()) {
+        use crate::sources::RequestClass::{Recheck, ShowPage, ViewerPlay};
+        prop_assert_eq!(
+            failure_counts(class),
+            matches!(class, ViewerPlay | ShowPage | Recheck)
+        );
+    }
+
     /// Switched off, a source is never asked, whatever it was.
     #[test]
     fn off_is_unusable(health in health(), now in any::<u64>()) {
