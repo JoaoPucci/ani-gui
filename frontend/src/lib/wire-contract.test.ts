@@ -34,7 +34,8 @@
 // - Request bodies are held by field name and by which fields the
 //   backend requires, not by the kinds of their values. A body nested
 //   in another is held only by an entry of its own (`RowMatch`,
-//   `CardRow`, `TitleMatchDecided`); the guess's `hits` has none, and is not held.
+//   `CardRow`, `TitleMatchDecided`); the guess's `hits` has none, and
+//   is not held.
 // - The Debug page's flag overrides view (`FlagOverridesView`) and the
 //   player's source label (`PlaySource`) are not in the contract: only
 //   a backend built with its `flag-overrides` feature serves them. The
