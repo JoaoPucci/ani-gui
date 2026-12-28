@@ -285,7 +285,7 @@ async fn a_paced_survey_out_of_time_records_nothing_and_two_waited_ones_put_the_
 }
 
 #[tokio::test]
-async fn a_card_check_its_site_does_not_answer_rests_nothing_and_leaves_the_walk_to_a_viewer() {
+async fn a_card_check_its_site_does_not_answer_rests_nothing_and_a_viewers_survey_still_does() {
     // A card's check runs in the background: only what a viewer waits
     // on can rest a site.
     let table = Arc::new(TableProvider::unreachable());
