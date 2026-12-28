@@ -17,6 +17,7 @@ import {
 } from './look-book';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { remembers } from './look-pin';
 const proxy = (u: string | null) => (u ? `proxy:${u}` : null);
 
 function ref(id: string, poster: string | null = `https://img/${id}.jpg`): KitsuAnimeRef {
@@ -186,13 +187,27 @@ describe('createLookBook', () => {
 		expect(book.look('a', 'a|1', inputs(noRow)).text).toEqual(text);
 		expect(book.look('a', 'a|1', inputs({ ...noRow, capReached: true })).text).toEqual(text);
 		expect(remembered.get('a|1')?.text).toEqual(text);
-		// Named by a row after all (a count that comes after it is drawn),
-		// it draws the live text, as before.
+		// Details that name a row draw the live text, as before. On Home
+		// they come only from a count that came before the card was named:
+		// one that comes after reads the page by the count it was named by.
 		const live: CardText = { ...text, title: 'Renamed' };
 		expect(
 			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: live }))
 				.text
 		).toEqual(live);
+	});
+
+	it('remembers over an earlier visit only the same show and episode, for details that name no row for want of a count', () => {
+		const look = (matchId: string, episode: number) => ({ image: null, matchId, episode });
+		const noRow = inputs({ match: ref('1'), episode: null, noRowForWantOfCount: true });
+		// The earlier visit's line for this show and episode stands.
+		expect(remembers({ look: look('1', 4) }, look('1', 4), noRow)).toBe(false);
+		// One left for another episode, or another show, does not.
+		expect(remembers({ look: look('1', 3) }, look('1', 4), noRow)).toBe(true);
+		expect(remembers({ look: look('2', 4) }, look('1', 4), noRow)).toBe(true);
+		expect(remembers(undefined, look('1', 4), noRow)).toBe(true);
+		// Details that name a row are remembered as before.
+		expect(remembers({ look: look('1', 4) }, look('1', 4), inputs({ match: ref('1') }))).toBe(true);
 	});
 
 	it('never names the joined episodes it named last visit unless its answer names them too', () => {
