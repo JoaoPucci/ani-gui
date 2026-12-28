@@ -25,6 +25,9 @@
 //   настройках» in lower case, as its other messages do.
 // - A Continue card that cannot know its next episode says "Next
 //   episode", in the four wordings the maintainer approved.
+// - Portuguese and Spanish call the Settings page "Configurações" and
+//   "Configuración", as Android, VS Code and Firefox do, never
+//   "Ajustes". "Un ajuste" (one override) is not the page and stays.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -406,4 +409,25 @@ describe("Russian sets a show's name in guillemets", () => {
 		const bare = /(^|[^«])\{(title|finished|name)\}|\{(title|finished|name)\}([^»]|$)/;
 		expect(offenders('ru', (s) => bare.test(s), TITLE_KEYS)).toEqual([]);
 	});
+});
+
+describe('Portuguese and Spanish call the Settings page what other apps call it', () => {
+	// A soft hyphen only marks where a word may break on screen, so the
+	// words are read without it.
+	const shown = (s: string) => s.replaceAll('\u00ad', '');
+	const names = { 'pt-BR': 'Configurações', 'es-419': 'Configuración' };
+	/** The messages that are the page's name, whole. */
+	const NAME_KEYS = ['app_settings_link_label', 'breadcrumb_settings', 'settings_eyebrow_key'];
+	for (const [locale, name] of Object.entries(names)) {
+		it(`no ${locale} message says "ajustes"`, () => {
+			expect(offenders(locale, (s) => /(?<!\p{L})ajustes(?!\p{L})/iu.test(shown(s)))).toEqual([]);
+		});
+
+		it(`${locale} names the page "${name}"`, () => {
+			for (const key of NAME_KEYS) {
+				expect(shown(message(key)?.({}, { locale }) ?? ''), key).toBe(name);
+			}
+			expect(message('app_page_title_settings')?.({}, { locale })).toBe(`${name} · ani-gui`);
+		});
+	}
 });
