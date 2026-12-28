@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { executeKitsuGroupDelete, remainingOf } from './delete-controller';
 import {
@@ -789,5 +789,111 @@ describe("executeKitsuGroupDelete — the removed show's watches still being sen
 			})
 		).rejects.toThrow('down');
 		expect(letGoWatches).not.toHaveBeenCalled();
+	});
+});
+
+// A remaining row whose show cannot be told (its Kitsu read failed)
+// leaves the removed show's positions for this load. With a way to wait,
+// the cleanup asks again quietly ($lib/account/quiet-save), and forgets
+// them once it can tell: what was kept since the removal stays either
+// way.
+describe('executeKitsuGroupDelete — a remaining show told on a later try', () => {
+	const gaps = [1, 1];
+	const wait = {
+		after: (ms: number, tick: () => void) => {
+			const t = setTimeout(tick, ms);
+			return () => clearTimeout(t);
+		},
+		now: () => Date.now(),
+		gaps
+	};
+	const deps = (recordedGone: NonNullable<ConfirmDeleteDeps['recordedGone']>) => ({
+		history: [h('aa-1'), { ...h('bb-1'), kitsu_id: 'k-2' }],
+		matches: { 'aa-1': m('k-1'), 'bb-1': undefined },
+		historyDelete: vi
+			.fn<NonNullable<ConfirmDeleteDeps['historyDelete']>>()
+			.mockResolvedValue(undefined),
+		recordedGone,
+		retryForgetting: wait
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	test('forgets the removed show once the remaining row is told', async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		const forgetPositions = vi.fn<NonNullable<ConfirmDeleteDeps['forgetPositions']>>();
+		const recordedGone = vi
+			.fn<NonNullable<ConfirmDeleteDeps['recordedGone']>>()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValue(false);
+		const result = await executeKitsuGroupDelete('aa-1', {
+			...deps(recordedGone),
+			forgetPositions
+		});
+		await vi.advanceTimersByTimeAsync(gaps[0] * 1000);
+		await result.forgetting;
+		expect(recordedGone).toHaveBeenCalledTimes(2);
+		expect(forgetPositions).toHaveBeenCalledWith('k-1');
+	});
+
+	test('forgets nothing, and settles, when no try tells it', async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const forgetPositions = vi.fn<NonNullable<ConfirmDeleteDeps['forgetPositions']>>();
+		const recordedGone = vi
+			.fn<NonNullable<ConfirmDeleteDeps['recordedGone']>>()
+			.mockRejectedValue(new TypeError('Failed to fetch'));
+		const result = await executeKitsuGroupDelete('aa-1', {
+			...deps(recordedGone),
+			forgetPositions
+		});
+		await vi.advanceTimersByTimeAsync(10_000);
+		await expect(result.forgetting).resolves.toBeUndefined();
+		expect(recordedGone).toHaveBeenCalledTimes(gaps.length + 1);
+		expect(forgetPositions).not.toHaveBeenCalled();
+	});
+
+	test('asks once with no way to wait', async () => {
+		const forgetPositions = vi.fn<NonNullable<ConfirmDeleteDeps['forgetPositions']>>();
+		const recordedGone = vi
+			.fn<NonNullable<ConfirmDeleteDeps['recordedGone']>>()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValue(false);
+		await deleteAndForget('aa-1', {
+			...deps(recordedGone),
+			retryForgetting: undefined,
+			forgetPositions
+		});
+		expect(recordedGone).toHaveBeenCalledTimes(1);
+		expect(forgetPositions).not.toHaveBeenCalled();
+	});
+
+	test('keeps a position written since the removal', async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		const storage = memory();
+		savePosition('k-1', 2, 300, 1440, storage);
+		savePosition('k-1', 3, 400, 1440, storage);
+		const recordedGone = vi
+			.fn<NonNullable<ConfirmDeleteDeps['recordedGone']>>()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValue(false);
+		const result = await executeKitsuGroupDelete('aa-1', {
+			...deps(recordedGone),
+			snapshotPositions,
+			forgetPositions: (kitsuId, since) => clearShowPositions(kitsuId, storage, since)
+		});
+		// The viewer plays the show again while the cleanup waits.
+		savePosition('k-1', 3, 500, 1440, storage);
+		await vi.advanceTimersByTimeAsync(gaps[0] * 1000);
+		await result.forgetting;
+		expect(readPosition('k-1', 2, storage)).toBeNull();
+		expect(readPosition('k-1', 3, storage)).toBe(500);
 	});
 });

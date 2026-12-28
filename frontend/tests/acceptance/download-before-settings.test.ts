@@ -306,7 +306,7 @@ for (const [where, open, episodes] of surfaces) {
 			await until(() => waiting(), 'the busy look');
 			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
 			expect(waiting()).toBe(false);
-			expect(told()).toBe(m.detail_ep_recheck_failed());
+			expect(told()).toBe(m.settings_load_failed());
 			answer();
 			await fetches.settled('the settings to land');
 			expect(downloads()).toEqual([]);

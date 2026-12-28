@@ -12,6 +12,7 @@
  */
 
 import type { StorageLike } from '$lib/hero/prefs';
+import { storeLocally } from '$lib/local-store';
 
 export type StartLook = 'still' | 'card';
 
@@ -34,9 +35,5 @@ export function loadStartLook(storage: StorageLike | null): StartLook {
 
 /** Keeps the look; a storage that refuses keeps it for the session only. */
 export function saveStartLook(storage: StorageLike | null, look: StartLook): void {
-	try {
-		storage?.setItem(START_LOOK_STORAGE_KEY, look);
-	} catch {
-		// Nothing to keep it in.
-	}
+	storeLocally(storage, START_LOOK_STORAGE_KEY, look);
 }

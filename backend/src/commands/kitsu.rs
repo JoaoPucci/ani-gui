@@ -429,7 +429,8 @@ pub(crate) const FIRST_SEGMENTED_TITLE_MATCH_VERSION: u32 = 3;
 /// names ([`crate::commands::title_match_year`]).
 pub(crate) const FIRST_YEAR_KEYED_TITLE_MATCH_VERSION: u32 = 4;
 
-fn title_match_key(
+/// The key a title match for `title`'s `cour` is stored under.
+pub(crate) fn title_match_key(
     provider: Option<crate::scraper::provider::ProviderId>,
     title: &str,
     cour: u32,

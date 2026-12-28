@@ -22,6 +22,8 @@
  * these is `./framing`'s business.
  */
 
+import { storeLocally } from '$lib/local-store';
+
 export type HeroFraming = 'top' | 'contain' | 'pillar' | 'focus';
 export type HeroSource = 'kitsu' | 'anilist';
 
@@ -95,9 +97,5 @@ export function loadHeroPrefs(storage: StorageLike | null): HeroPrefs {
 /** Keep `prefs` for the next load. A refusal is not an error: the
  *  caller already holds the preferences for this session. */
 export function saveHeroPrefs(storage: StorageLike | null, prefs: HeroPrefs): void {
-	try {
-		storage?.setItem(HERO_PREFS_STORAGE_KEY, JSON.stringify(prefs));
-	} catch {
-		// Not persisted: this session still uses it.
-	}
+	storeLocally(storage, HERO_PREFS_STORAGE_KEY, JSON.stringify(prefs));
 }

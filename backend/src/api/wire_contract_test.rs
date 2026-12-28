@@ -43,9 +43,9 @@
 //! strings (the renderer builds them as text, with no type to compare);
 //! the search-page body (read through structs local to
 //! `commands::kitsu_search`'s readers); a body nested in another that
-//! has no entry of its own (the guess's `hits`: `RowMatch` and `CardRow`
-//! are held by their own entries); the value types of a map (`titles`,
-//! `cached`); the launch flags, and the copy of the secret header's
+//! has no entry of its own (the guess's `hits`: `RowMatch`, `CardRow`
+//! and `TitleMatchDecided` are held by their own entries); the value
+//! types of a map (`titles`, `cached`); the launch flags, and the copy of the secret header's
 //! name the Electron main process keeps (`electron/lib/secret-handoff.cjs`,
 //! held to this source by its own test; both the main process's, not
 //! the renderer's); the Debug page's flag overrides view
@@ -875,6 +875,9 @@ fn requests() -> Value {
         })),
         "TitleMatchBody": request::<TitleMatchBody>(&json!({
             "title": "Frieren", "cour": 1, "kitsu_id": "46474"
+        })),
+        "TitleMatchDecided": request::<crate::commands::title_match_store::Decided>(&json!({
+            "by": "w", "n": 1
         })),
         "SearchBody": request::<SearchBody>(&json!({ "query": "frieren" })),
         "KitsuByMalIdsBody": request::<KitsuByMalIdsBody>(&json!({ "mal_ids": [52991] })),

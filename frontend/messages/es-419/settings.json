@@ -5,6 +5,7 @@
 	"saved_label": "Guardado",
 	"title": "Reglas de la casa.",
 	"error_headline": "No se pudieron cargar los ajustes.",
+	"load_failed": "No se pudo cargar tu configuración. Inténtalo de nuevo en un momento.",
 	"loading": "Cargando…",
 	"section_playback_title": "Reproducción",
 	"section_playback_hint": "valores predeterminados para ver y descargar",

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';
 import { resolveKitsuMatch, resolveKitsuMatchWithTrust } from './match';
 import { resolveHistoryEntry } from './resolve';
 import {
@@ -96,6 +97,22 @@ beforeEach(() => {
 	mockedGetMatch.mockResolvedValue(null);
 	mockedPutMatch.mockReset();
 	mockedPutMatch.mockResolvedValue(undefined);
+});
+
+/** The decision a title-match write names: the window, and where among
+ *  its decisions the match falls. */
+const decision = expect.objectContaining({ by: expect.any(String), n: expect.any(Number) });
+
+/** A failing write is tried again in the background
+ *  ($lib/account/quiet-save): its retries run on fake timers, which end
+ *  with the test, and its log lines are muted. */
+function quietRetries(): void {
+	vi.useFakeTimers();
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+}
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 describe('resolveKitsuMatch', () => {
@@ -307,7 +324,8 @@ describe('resolveKitsuMatch', () => {
 			preliminary.cour,
 			'fresh-id',
 			preliminary.allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -333,7 +351,8 @@ describe('resolveKitsuMatch', () => {
 			preliminary.cour,
 			'fresh-id',
 			preliminary.allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -366,7 +385,8 @@ describe('resolveKitsuMatch', () => {
 			1,
 			'7730',
 			preliminary.allmangaShowId,
-			2000
+			2000,
+			decision
 		);
 	});
 
@@ -426,6 +446,7 @@ describe('resolveKitsuMatch', () => {
 	});
 
 	it('still returns the live match when the cache write fails (non-fatal)', async () => {
+		quietRetries();
 		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
 		mockedGetMatch.mockResolvedValue(null);
 		mockedSearch.mockResolvedValue([stubKitsu('id-1', 'Demon Slayer')]);
@@ -653,6 +674,7 @@ describe('resolveKitsuMatch', () => {
 	});
 
 	it('music-binding eviction tolerates a failing delete call', async () => {
+		quietRetries();
 		// Music is the one binding we delete, and that delete must not break
 		// the resolve if the cache-delete IPC rejects (transient backend
 		// hiccup, offline, etc.) — the resolver still falls through and heals.
@@ -1175,7 +1197,8 @@ describe('the hits a row rules out', () => {
 			1,
 			'42765',
 			jjk().allmangaShowId,
-			null
+			null,
+			decision
 		);
 	});
 
@@ -1561,6 +1584,7 @@ describe('a row with no recorded show', () => {
 	});
 
 	it('answers its match when the title-match write fails, and reports nothing of it', async () => {
+		quietRetries();
 		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
 		mockedGetMatch.mockResolvedValue(null);
 		mockedSearch.mockResolvedValue([stubKitsu('fresh-id', 'Demon Slayer')]);
@@ -1569,5 +1593,147 @@ describe('a row with no recorded show', () => {
 		const answer = await resolveKitsuMatchWithTrust(preliminary);
 		expect(answer.match?.id).toBe('fresh-id');
 		expect(answer.unread).toBeUndefined();
+	});
+});
+
+// A title match Home stores is a save nobody waits on: one that failed
+// is tried again quietly ($lib/account/quiet-save). Each names where it
+// falls among this window's decisions, and the backend stores none over
+// a newer one it filed in the same place.
+describe('a title-match write that failed', () => {
+	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('is tried again after the first gap, as it was asked', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		mockedSearch.mockResolvedValue([stubKitsu('fresh-id', 'Demon Slayer')]);
+		mockedPutMatch.mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+
+		expect((await resolveKitsuMatch(preliminary))?.id).toBe('fresh-id');
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+
+		expect(mockedPutMatch).toHaveBeenCalledTimes(2);
+		expect(mockedPutMatch.mock.calls[1]).toEqual(mockedPutMatch.mock.calls[0]);
+	});
+
+	it('names a later place among the decisions for a later match, and the same on its retries', async () => {
+		const preliminary = resolveHistoryEntry(entry('Demon Slayer (26 episodes)', '5'), null);
+		mockedSearch.mockResolvedValueOnce([stubKitsu('old-id', 'Demon Slayer')]);
+		mockedSearch.mockResolvedValue([stubKitsu('new-id', 'Demon Slayer')]);
+		mockedPutMatch.mockImplementation(async (_t, _c, id) => {
+			if (id === 'old-id') throw refused();
+		});
+
+		await resolveKitsuMatch(preliminary);
+		await resolveKitsuMatch(preliminary);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+
+		const [oldFirst, newer, oldAgain] = mockedPutMatch.mock.calls;
+		expect([oldFirst[2], newer[2], oldAgain[2]]).toEqual(['old-id', 'new-id', 'old-id']);
+		expect(newer[5]?.by).toBe(oldFirst[5]?.by);
+		expect(newer[5]!.n).toBeGreaterThan(oldFirst[5]!.n);
+		expect(oldAgain[5]).toEqual(oldFirst[5]);
+	});
+
+	it('names one window for every row, so the backend orders them wherever it files them', async () => {
+		const first = resolveHistoryEntry(
+			{ ...entry('Demon Slayer (26 episodes)', '5'), id: 'listing:demon-slayer-1' },
+			null
+		);
+		const second = resolveHistoryEntry(
+			{ ...entry('DEMON SLAYER (26 episodes)', '5'), id: 'listing:demon-slayer-2' },
+			null
+		);
+		mockedSearch.mockResolvedValue([stubKitsu('id-1', 'Demon Slayer')]);
+
+		await resolveKitsuMatch(first);
+		await resolveKitsuMatch(second);
+
+		const [a, b] = mockedPutMatch.mock.calls.map((c) => c[5]);
+		expect(b?.by).toBe(a?.by);
+		expect(b!.n).toBeGreaterThan(a!.n);
+	});
+
+	it('holds a row whose recorded entry is gone only for its first try', async () => {
+		mockedDetail.mockImplementation(async (id) => {
+			if (id === '999')
+				throw errorEnvelope({ kind: 'upstream', status: 404, key: 'error.network.upstream' });
+			return stubKitsu(id, 'Cowboy Bebop', 26);
+		});
+		mockedSearch.mockResolvedValue([stubKitsu('1', 'Cowboy Bebop', 26)]);
+		mockedPutMatch.mockRejectedValue(refused());
+		let answered: string | undefined;
+		void resolveKitsuMatch(
+			resolveHistoryEntry(
+				{ id: 'listing:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop', kitsu_id: '999' },
+				null
+			)
+		).then((m) => (answered = m?.id));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(answered).toBe('1');
+		expect(mockedPutMatch).toHaveBeenCalledTimes(1);
+	});
+});
+
+// A mapping Home judged wrong (a music entry) is taken away by a delete
+// nobody waits on past its first try: one that failed is tried again
+// quietly ($lib/account/quiet-save). It names the id judged, so a try
+// landing after a play stored another mapping leaves that one.
+describe('a wrong mapping delete that failed', () => {
+	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
+	const musicBound = () => {
+		mockedAllmangaMap.mockResolvedValue('music-id');
+		mockedDetail.mockResolvedValueOnce({
+			...stubKitsu('music-id', 'Some Show', 1),
+			subtype: 'music'
+		});
+		mockedSearch.mockResolvedValue([stubKitsu('real', 'Some Show', 12)]);
+		return resolveHistoryEntry(entry('Some Show (12 episodes)', '4'), null);
+	};
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('is tried again after the first gap, naming the id judged', async () => {
+		const preliminary = musicBound();
+		mockedAllmangaDelete.mockRejectedValueOnce(refused()).mockResolvedValue(undefined);
+
+		expect((await resolveKitsuMatch(preliminary))?.id).toBe('real');
+		await vi.advanceTimersByTimeAsync(4000);
+
+		expect(mockedAllmangaDelete.mock.calls).toEqual([
+			['allmanga-id', 'music-id'],
+			['allmanga-id', 'music-id']
+		]);
+	});
+
+	it('holds the card for its first try only', async () => {
+		const preliminary = musicBound();
+		mockedAllmangaDelete.mockRejectedValue(refused());
+		let answered: string | undefined;
+		void resolveKitsuMatch(preliminary).then((m) => (answered = m?.id));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(answered).toBe('real');
+		expect(mockedAllmangaDelete).toHaveBeenCalledTimes(1);
 	});
 });

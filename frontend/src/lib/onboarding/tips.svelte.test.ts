@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnboardingTip, OnboardingView } from '$lib/api';
 import { OnboardingTips, __resetOnboardingForTests, onboarding } from './tips.svelte';
 import { onboardingSeen, onboardingTips } from '$lib/api';
+import { DROP_RETRY_GAPS_S } from '$lib/account/connection-drop';
+import { toastStore } from '$lib/toasts/store.svelte';
 
 vi.mock('$lib/api', () => ({ onboardingTips: vi.fn(), onboardingSeen: vi.fn() }));
 
@@ -49,6 +51,9 @@ describe('OnboardingTips', () => {
 	});
 
 	it('keeps a close the backend refused for the session', async () => {
+		// Its retries run on fake timers that end with the test, muted.
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const store = new OnboardingTips(
 			async () => VIEW,
 			() => Promise.reject(new Error('io'))
@@ -57,6 +62,8 @@ describe('OnboardingTips', () => {
 		store.markSeen('a');
 		await Promise.resolve();
 		expect(store.tips.find((t) => t.id === 'a')?.pending).toBe(false);
+		vi.restoreAllMocks();
+		vi.useRealTimers();
 	});
 
 	it('arms a tip asked for on demand until it shows', () => {
@@ -154,5 +161,49 @@ describe('OnboardingTips', () => {
 		store.showGuide({ id: 'g', surface: 'franchise', places: ['x'] }, '/anime/1/franchise');
 		store.pageChanged('franchise', '/anime/2/franchise');
 		expect(store.armed).toBeNull();
+	});
+});
+
+// A close the backend did not take would bring the tip back next launch:
+// it is tried again quietly, as any save nobody waits on
+// ($lib/account/quiet-save).
+describe('OnboardingTips — a close the backend did not take', () => {
+	const refused = () => ({ kind: 'io', key: 'error.io.generic' });
+	const WINDOW_MS = DROP_RETRY_GAPS_S.reduce((a, b) => a + b, 0) * 1000 + 1000;
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('is tried again after the first gap, with no notice', async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		const sendSeen = vi
+			.fn<(id: string) => Promise<void>>()
+			.mockRejectedValueOnce(refused())
+			.mockResolvedValue(undefined);
+		const store = new OnboardingTips(async () => VIEW, sendSeen);
+		await store.load();
+		store.markSeen('a');
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(sendSeen).toHaveBeenCalledTimes(2);
+		expect(sendSeen).toHaveBeenLastCalledWith('a');
+		expect(toastStore.items).toEqual([]);
+	});
+
+	it('is let go once the Debug page sets the tip unseen', async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const sendSeen = vi.fn<(id: string) => Promise<void>>().mockRejectedValue(refused());
+		const store = new OnboardingTips(async () => VIEW, sendSeen);
+		await store.load();
+		store.markSeen('a');
+		await vi.advanceTimersByTimeAsync(0);
+		store.seenHere('a', false);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(sendSeen).toHaveBeenCalledTimes(1);
+		expect(store.tips.find((t) => t.id === 'a')?.pending).toBe(true);
 	});
 });

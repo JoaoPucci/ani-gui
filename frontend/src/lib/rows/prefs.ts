@@ -16,6 +16,7 @@
  */
 
 import type { StorageLike } from '$lib/hero/prefs';
+import { storeLocally } from '$lib/local-store';
 
 export type RowStyle = 'inline' | 'band';
 
@@ -63,11 +64,7 @@ export function loadRowPrefs(storage: StorageLike | null): RowPrefs {
 /** Keep `prefs` for the next load. A refusal is not an error: the
  *  caller already holds the preferences for this session. */
 export function saveRowPrefs(storage: StorageLike | null, prefs: RowPrefs): void {
-	try {
-		storage?.setItem(ROW_PREFS_STORAGE_KEY, JSON.stringify(prefs));
-	} catch {
-		// Not persisted: this session still uses it.
-	}
+	storeLocally(storage, ROW_PREFS_STORAGE_KEY, JSON.stringify(prefs));
 }
 
 /** How a row action is drawn in a row style:

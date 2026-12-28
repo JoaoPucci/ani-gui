@@ -4,7 +4,7 @@
 
 use crate::app::AppState;
 use crate::commands::history_title_tail::without_episode_tail;
-use crate::commands::kitsu::{title_match_put, RETIRED_TITLE_MATCH_SEGMENTS};
+use crate::commands::kitsu::{title_match_key, title_match_put, RETIRED_TITLE_MATCH_SEGMENTS};
 use crate::error::Result;
 use crate::history::HistoryEntry;
 use crate::scraper::provider::{ProviderId, ShowKey};
@@ -22,7 +22,29 @@ pub(crate) fn store_title_match(
     cour: u32,
     kitsu_id: &str,
 ) -> Result<()> {
-    store_title_match_for_year(state, provider, title, None, cour, kitsu_id)
+    store_title_match_for_year(state, provider, title, None, cour, kitsu_id, None)
+}
+
+/// Which window of the app decided a title match, and where the match
+/// falls among that window's decisions: `by` names the window for as
+/// long as it lives, and `n` grows with each match it decides. A
+/// window tries a write that failed again later, and a write decided
+/// earlier can land after one decided since.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct Decided {
+    pub by: String,
+    pub n: u64,
+}
+
+/// Whether a title match decided as `incoming` is stored where the
+/// last one taken was decided as `stored`: over nothing, over another
+/// window's, and over its own window's from the same place on — a
+/// retry of the stored decision is stored again. A window's places
+/// mean nothing to another's: a window gone takes its retries with it,
+/// and the newest window's decisions are the ones still coming.
+#[must_use]
+pub(crate) fn stores_over(stored: Option<&Decided>, incoming: &Decided) -> bool {
+    stored.is_none_or(|s| s.by != incoming.by || incoming.n >= s.n)
 }
 
 /// Store a title-match row, with the history held — for a title a
@@ -32,7 +54,11 @@ pub(crate) fn store_title_match(
 /// storing it would bring back what the removal took. Nor is one
 /// stored for something that is not a Kitsu id. A row that names
 /// `year` keeps its guess under the title keyed by it
-/// ([`crate::commands::title_match_year::keyed_title`]).
+/// ([`crate::commands::title_match_year::keyed_title`]). A match that
+/// names its decision is not stored where the same window took a newer
+/// decision under the same key, whichever row's it was and whether or
+/// not its write landed ([`stores_over`]): the renderer tries a failed
+/// write again later, and the request is answered all the same.
 ///
 /// # Errors
 /// History read and cache write failures propagate.
@@ -43,6 +69,7 @@ pub(crate) fn store_title_match_for_year(
     year: Option<u32>,
     cour: u32,
     kitsu_id: &str,
+    decided: Option<&Decided>,
 ) -> Result<()> {
     let Some(kitsu_id) = crate::history::kitsu_id_in(kitsu_id) else {
         return Ok(());
@@ -52,6 +79,20 @@ pub(crate) fn store_title_match_for_year(
             return Ok(());
         }
         let keyed = crate::commands::title_match_year::keyed_title(title, year);
+        let Some(decided) = decided else {
+            return title_match_put(state, provider, &keyed, cour, kitsu_id);
+        };
+        let key = title_match_key(provider, &keyed, cour);
+        let stored = held.title_match_decision(&key).map(|(by, n)| Decided {
+            by: by.to_owned(),
+            n,
+        });
+        if !stores_over(stored.as_ref(), decided) {
+            return Ok(());
+        }
+        // Kept before the write: one that fails is tried again later,
+        // and holds an older decision's retries back meanwhile.
+        held.title_match_decided(&key, &decided.by, decided.n);
         title_match_put(state, provider, &keyed, cour, kitsu_id)
     })
 }
