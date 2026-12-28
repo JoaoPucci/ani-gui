@@ -191,7 +191,11 @@ seeded from fixtures the backend's tests hold to what it reads
 (`electron/lib/e2e-catalogue.cjs`). `electron/e2e/sources-play.ts`
 launches and plays that way, and the specs under `electron/e2e/flags/`
 named `video_sources_*` that use it run plays, checks, the show page
-and a range download against the stand-ins.
+and a range download against the stand-ins. The download needs ffmpeg
+on PATH, as a Linux install has it: yt-dlp's own HLS download leaves the
+file's container repair to ffmpeg and warns without it, which the
+backend reads as ffmpeg missing, so the app asks for ffmpeg in place of
+downloading. The spec refuses to start without it.
 
 `appWindow` hands the window over only once the app's router is
 listening for link clicks. SvelteKit starts its router only after a

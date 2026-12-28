@@ -18,7 +18,10 @@
  * download, and the folder holds 4 and 6.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
- * `dist-e2e/linux-unpacked/`.
+ * `dist-e2e/linux-unpacked/`, and ffmpeg is on PATH, as the .deb
+ * recommends it be: yt-dlp's own HLS download leaves the file's container
+ * repair to ffmpeg and warns without it, which the backend reads as
+ * ffmpeg missing, so the app asks for ffmpeg in place of downloading.
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from '../policy-guard';
@@ -34,6 +37,10 @@ test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
 		throw new Error(`prereq missing: ${packagedBinary}\nrun: cd electron && pnpm run package:e2e`);
 	}
+	const onPath = (process.env.PATH ?? '')
+		.split(path.delimiter)
+		.some((dir) => dir && existsSync(path.join(dir, 'ffmpeg')));
+	if (!onPath) throw new Error('prereq missing: ffmpeg on PATH\ninstall it with the system package manager');
 });
 
 const TITLE = 'Stand-in Show';

@@ -123,7 +123,12 @@ jobs:
         # in it read from /usr/share/fonts/truetype/dejavu
         # (topbar-crowded, placeholders-land-in-place,
         # franchise-placeholder-wrap): installed here so they do not
-        # depend on the runner's image carrying it.
+        # depend on the runner's image carrying it. `ffmpeg`, which the
+        # .deb recommends: yt-dlp's own HLS download leaves the file's
+        # container repair to it and warns without it, which the backend
+        # reads as ffmpeg missing, so the app asks for ffmpeg in place
+        # of downloading. video_sources_download_range refuses to start
+        # without it.
         uses: ./.github/actions/apt-install
         with:
           packages: >-
@@ -132,6 +137,7 @@ jobs:
             dbus-daemon
             libsecret-1-0
             fonts-dejavu-core
+            ffmpeg
             libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64
             libcups2t64 libdrm2 libxkbcommon0 libxcomposite1
             libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0
