@@ -35,16 +35,16 @@
  *   the switch on keeps of its stream is not replayed by one.
  *
  * A switch-on play cannot be served here, so what one watched to its
- * end leaves is put in place by hand: no place kept for the episode, in
- * the second launch, and once it has stopped its watch in the history
- * file, filed under the show's Kitsu entry (`kitsu:<id>`,
- * as the backend's
+ * end leaves is put in place by hand. In the second launch, the place
+ * kept for the episode is dropped: the card's click marked it started
+ * before its play was refused, and a watch to its end leaves no such
+ * mark. Once that launch has stopped, its watch is written to the
+ * history file, filed under the show's Kitsu entry (`kitsu:<id>`, as
+ * the backend's
  * `with_the_switch_on_a_play_is_served_by_the_first_source_and_kept_under_its_kitsu_entry`
- * holds it). The card's click had marked the episode started before
- * its play was refused, and a watch to its end leaves no such mark. The rollback of the
- * history itself is held by the backend's
- * `api/play_routes_rollback_test.rs`; this file holds what the pages
- * show over it.
+ * holds it). The rollback of the history itself is held by the
+ * backend's `api/play_routes_rollback_test.rs`; this file holds what
+ * the pages show over it.
  *
  * The history, its watched-at stamps, the settings, the steps, the
  * show's page's resume and the plays a click starts go to the backend;

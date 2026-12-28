@@ -175,9 +175,9 @@ test('the Auto-play switch flipped in the player just before the window closes i
 			settings: { locale: 'en', use_custom_player_controls: true },
 			stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 		});
-		// The player reads and writes the backend's own settings, and the
-		// switch is pressed once the player has read them: a press before
-		// then waits for the read, outside the chain of writes.
+		// The player reads and writes the backend's own settings. The
+		// switch is pressed once the player has read them, so the write
+		// this case holds is the press's, not one racing that read.
 		await page.route('**/api/settings', (r) => r.continue());
 		const settingsRead = settingsReadBy(page, /\/play\//);
 		await playFromContinue(page, play);
@@ -232,8 +232,9 @@ test('the primary tracker picked just before the window closes is saved', async 
 			{ anilist, mal }
 		);
 		const page = await appWindow(app);
-		// The page writes its pick over the settings it read: pressed
-		// before they are in, Make primary writes nothing.
+		// Make primary is pressed once the page has read the settings,
+		// so the write this case holds is the press's, not one racing
+		// that read.
 		const settingsRead = settingsReadBy(page, /\/account/);
 		await page.evaluate(() => {
 			const a = document.createElement('a');
