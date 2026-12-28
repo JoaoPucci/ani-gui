@@ -99,6 +99,7 @@
       "fmt": "cargo fmt",
       "picker-oracle": "picker oracle agreement",
       "picker-oracle-fuzz": "picker oracle fuzz",
+      "steps-oracle": "steps oracle agreement",
       "test": "cargo test",
       "tracker-map-oracle": "episode map oracle agreement"
     },

@@ -441,6 +441,53 @@ jobs:
           "$RUNNER_TEMP/tracker-map-cases.json" "$RUNNER_TEMP/tracker-map-out.json"
           --allowlist tests/tracker-map-oracle/allowlist.json
 
+  steps-oracle:
+    needs: filter
+    name: steps oracle agreement
+    # The steps route against v0.19.0's Previous, Next and Continue rules
+    # as tests/steps-oracle/oracle.py transcribes them: every case of
+    # its closed grid is put to the route in both states of the video
+    # sources' switch and must answer as v0.19.0 did, or, where the
+    # switch on differs by design, as the case says it does.
+    runs-on: ubuntu-latest
+    steps:
+      - if: needs.filter.outputs.relevant != 'true'
+        run: 'echo "Not required: no Rust changes in this PR"'
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: actions/checkout@v4
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          workspaces: backend
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The model's own tests
+        run: python3 -I -m unittest discover -s tests/steps-oracle -p 'test_*.py'
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Generate the cases
+        run: python3 -I tests/steps-oracle/oracle.py gen "$RUNNER_TEMP/steps-cases.jsonl"
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Ask the route
+        working-directory: backend
+        env:
+          STEPS_ORACLE_CASES: ${{ runner.temp }}/steps-cases.jsonl
+        # The exact test name: a filter that matches no test exits 0
+        # having run nothing, so the run has to say it asked, in both
+        # states.
+        run: |
+          set -o pipefail
+          cargo test --lib -- --ignored --exact --nocapture \
+            api::availability::steps_oracle_tests::run_the_steps_oracle_cases 2>&1 |
+            tee "$RUNNER_TEMP/steps-oracle.log"
+          for state in off on; do
+            grep -q "^switch $state: [1-9][0-9]* cases, 0 differ\$" "$RUNNER_TEMP/steps-oracle.log" || {
+              echo "run_the_steps_oracle_cases did not ask its cases with the switch $state"
+              exit 1
+            }
+          done
+
   coverage:
     needs: filter
     name: cargo-llvm-cov + ratchet
