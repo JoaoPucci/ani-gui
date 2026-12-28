@@ -24,8 +24,8 @@
  * the search taught the backend, leaves B out of its rows, the finished
  * show every site said no to, and keeps A and C. A cold search of shows
  * no site has asks megaplay first, then zokoanime, then hianime, for
- * each, megaplay and zokoanime at most once a second each, and a
- * search started again stops the checks the first one had left.
+ * each, megaplay and zokoanime at most once a second each, and leaving
+ * the page stops the checks it had left.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
  * `dist-e2e/linux-unpacked/`.
@@ -235,7 +235,7 @@ test("Home's rows leave out the finished show every site said no to, and keep th
 	}
 });
 
-test('a cold search asks megaplay, zokoanime and hianime in turn at each site\'s pace, and a search again stops it', async () => {
+test("a cold search asks megaplay, zokoanime and hianime in turn at each site's pace, and leaving the page stops it", async () => {
 	test.setTimeout(180_000);
 	const first = Array.from({ length: 8 }, (_, i) => ({
 		kitsu: String(9201 + i),
@@ -248,10 +248,17 @@ test('a cold search asks megaplay, zokoanime and hianime in turn at each site\'s
 	try {
 		await routePages(page, { found: { cold: first, again }, home: [] });
 		await search(page, 'cold');
-		// Three of the first search's shows asked of megaplay, then a
-		// search again.
-		await expect.poll(() => entriesAsked(sites, 'megaplay').length, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
+		// Three of the first search's shows asked of megaplay, then the
+		// page left for Home, and a search from there. Its check is
+		// paced behind whatever the first search still has waiting, so
+		// once megaplay is asked about its show, nothing of the first is
+		// left to ask.
+		await expect
+			.poll(() => entriesAsked(sites, 'megaplay').length, { timeout: 60_000 })
+			.toBeGreaterThanOrEqual(3);
 		const left = Date.now();
+		await page.getByRole('link', { name: /^home$/i }).first().click();
+		await expect.poll(() => new URL(page.url()).pathname).toBe('/');
 		await search(page, 'again');
 		await expect.poll(() => entriesAsked(sites, 'megaplay'), { timeout: 60_000 }).toContain(6301);
 		const megaplay = sites.askedOf('megaplay').filter((a) => a.url.startsWith('/stream/mal/'));
@@ -279,9 +286,9 @@ test('a cold search asks megaplay, zokoanime and hianime in turn at each site\'s
 			expect(m).toBeLessThan(z!);
 			expect(z).toBeLessThan(h!);
 		}
-		// Once the search began again, megaplay, the site every card's
-		// check starts at, was asked about none of the first search's
-		// shows it had not yet been asked about.
+		// Once the page was left, megaplay, the site every card's check
+		// starts at, was asked about none of the first search's shows it
+		// had not yet been asked about.
 		const before = new Set(megaplay.filter((a) => a.at <= left).map((a) => a.url));
 		const later = megaplay.filter((a) => a.at > left && !before.has(a.url)).map((a) => a.url);
 		expect(later.filter((u) => !u.includes('/mal/6301/'))).toEqual([]);
