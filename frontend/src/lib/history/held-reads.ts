@@ -12,6 +12,7 @@
  * would draw is not known yet.
  */
 
+import type { KitsuEpisode } from '$lib/api';
 import type { ListedRow } from '$lib/detail/listed-episodes';
 import { byNumberWithoutCount } from '$lib/detail/listed-reach';
 
@@ -32,9 +33,11 @@ export interface HeldRead {
 	target: string;
 	/** The show the page is of: a count of another show tells nothing. */
 	kitsuId: string;
-	/** Name the card's episode on the page by `listCap` (null: the count
+	/** The page's rows, as read or as refilled since. */
+	rows: KitsuEpisode[];
+	/** Name the card's episode among `rows` by `listCap` (null: the count
 	 *  the card has, if any). */
-	name: (listCap: number | null) => void;
+	name: (listCap: number | null, rows: KitsuEpisode[]) => void;
 }
 
 export interface HeldReadDeps {
@@ -56,7 +59,7 @@ export function createHeldReads(deps: HeldReadDeps) {
 		if (held.get(entryId) !== h) return;
 		drop(entryId);
 		try {
-			h.name(listCap);
+			h.name(listCap, h.rows);
 		} catch (thrown) {
 			console.error('continue watching: a held card episode could not be shown', thrown);
 		}
@@ -66,7 +69,7 @@ export function createHeldReads(deps: HeldReadDeps) {
 		 *  its wait ends. Without a wait, it is named at once. */
 		hold(entryId: string, h: HeldRead): void {
 			const wait = deps.countWait;
-			if (!wait) return h.name(null);
+			if (!wait) return h.name(null, h.rows);
 			drop(entryId);
 			held.set(entryId, h);
 			deps.holding?.(entryId, true);
@@ -76,6 +79,15 @@ export function createHeldReads(deps: HeldReadDeps) {
 		heard(entryId: string, kitsuId: string, listCap: number): void {
 			const h = held.get(entryId);
 			if (h?.kitsuId === kitsuId) release(entryId, h, listCap);
+		},
+		/** The rows of `target`'s page refilled (a still AniList held back
+		 *  landing): whether the card `entryId` is held on it, and takes
+		 *  them for when it is named. */
+		refill(entryId: string, target: string, rows: KitsuEpisode[]): boolean {
+			const h = held.get(entryId);
+			if (h?.target !== target) return false;
+			h.rows = rows;
+			return true;
 		},
 		/** The target the card `entryId` is held on, if it is. */
 		target: (entryId: string): string | undefined => held.get(entryId)?.target,

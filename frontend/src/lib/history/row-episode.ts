@@ -137,8 +137,9 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		};
 		// A thumbnail AniList's pacing held back lands later: the card
 		// takes it while it still shows this episode and no newer
-		// read has replaced it.
+		// read has replaced it, or, held for its count, when it is named.
 		const onRefill = (eps: KitsuEpisode[]) => {
+			if (held.refill(entryId, target, eps)) return;
 			if (shown.get(entryId) !== target || inFlight.has(entryId)) return;
 			const ep = pick(eps, namedBy.get(entryId) ?? null);
 			if (ep?.thumbnail?.original) deps.fillThumbnail?.(entryId, ep.id, ep.thumbnail);
@@ -161,18 +162,19 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 			await settleOnThrow('continue watching: a card episode could not be shown', () => {
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
-				const show = (listCap: number | null) => {
+				const show = (listCap: number | null, rows: KitsuEpisode[]) => {
 					shown.set(entryId, target);
 					namedBy.set(entryId, listCap);
-					deps.setEpisode(entryId, pick(eps, listCap), nextEpisode);
+					deps.setEpisode(entryId, pick(rows, listCap), nextEpisode);
 				};
 				// Read with no count, a page that may be numbered on waits
 				// for it; one drawn already names by the count it was named by.
-				if (!waitsForCount(entry, kitsuPage, eps)) return show(entry.listCap);
+				if (!waitsForCount(entry, kitsuPage, eps)) return show(entry.listCap, eps);
 				held.hold(entryId, {
 					target,
 					kitsuId: match.id,
-					name: (listCap) => show(listCap ?? knownFor(entryId, match.id))
+					rows: eps,
+					name: (listCap, rows) => show(listCap ?? knownFor(entryId, match.id), rows)
 				});
 			});
 			// The page's dated episodes are evidence of what has aired
