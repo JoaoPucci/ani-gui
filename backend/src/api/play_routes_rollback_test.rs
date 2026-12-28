@@ -200,7 +200,8 @@ async fn with_the_switch_off_a_kitsu_filed_row_alone_resumes_and_plays_the_relea
     let kitsu = kitsu_of_twelve().await;
     let seated = seated_with(&kitsu, false, &all_twelve(), "Show 1", |table| table);
     let filed = kitsu_row("3");
-    crate::history::write_atomic(&seated.state.history_path, &[filed.clone()]).expect("history");
+    crate::history::write_atomic(&seated.state.history_path, std::slice::from_ref(&filed))
+        .expect("history");
     let app = test_router(Arc::clone(&seated.state));
 
     let resume = json_of(&app, "/api/history/by-kitsu/1").await;
