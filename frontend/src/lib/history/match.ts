@@ -30,23 +30,17 @@ import { storedBinding } from './match-stored';
 import { admitted } from './guess-rules';
 import { readOpts } from './read-opts';
 import { kitsuEntryGone } from './entry-gone';
-import { NewestSaves, saveQuietly } from '$lib/account/quiet-save';
+import { saveQuietly } from '$lib/account/quiet-save';
 
 export { kitsuEntryGone };
 
-/** The title-match writes still being tried, by the title they store. */
-const titleMatches = new NewestSaves();
-
-/** What a title-match write is numbered by among the others: its title,
- *  less a trailing year, and its cour. The backend files the match by
- *  the provider, the title with its year and the cour
- *  (`title_match_store`), so every two writes it stores in one place
- *  share this; two it stores apart may share it too, and then a newer
- *  one lets go of an older one's retries, which costs that write a try
- *  and never stores a stale match. */
-function titleMatchKey(searchTitle: string, cour: number | null): string {
-	return JSON.stringify([searchTitle.replace(/\s*\(\d{4}\)$/, ''), cour]);
-}
+/** This window, as the title-match writes it decides name it to the
+ *  backend, and the number of the last match it decided. The backend
+ *  stores no match over a newer one this window decided, filed in the
+ *  same place: a write that failed is tried again later, and can land
+ *  after one decided since. */
+const titleMatchWindow = `${performance.timeOrigin}:${Math.random().toString(36).slice(2)}`;
+let titleMatchDecisions = 0;
 
 /** Resolve a Continue row to its Kitsu entry. */
 export async function resolveKitsuMatch(
@@ -272,15 +266,16 @@ async function guessKitsuMatch(
 	//    its card waits for the write: a click finds the row once the
 	//    match is stored.
 	//    A failed write is tried again quietly ($lib/account/quiet-save),
-	//    and such a card waits for its first try only. A newer match of
-	//    the same title lets go of an older one at its next look.
+	//    and such a card waits for its first try only. Each write names
+	//    where it falls among this window's decisions: one decided earlier
+	//    and landing later stores nothing over a newer match the backend
+	//    filed in the same place.
 	if (match && !check.failed && !opts.signal?.aborted) {
 		const id = match.id;
 		const { searchTitle, cour, allmangaShowId, year } = preliminary;
-		const stored = saveQuietly(
-			'continue: a title match',
-			() => kitsuTitleMatchPut(searchTitle, cour, id, allmangaShowId, year),
-			{ stillWanted: titleMatches.begin(titleMatchKey(searchTitle, cour)) }
+		const decided = { by: titleMatchWindow, n: ++titleMatchDecisions };
+		const stored = saveQuietly('continue: a title match', () =>
+			kitsuTitleMatchPut(searchTitle, cour, id, allmangaShowId, year, decided)
 		);
 		if (preliminary.recordedKitsuId) await stored.first;
 	}

@@ -140,6 +140,10 @@ struct Removals {
     /// The moment each show's row last took a link the user saved,
     /// since the last clear: the guard's, and the wall clock's.
     link_saved: HashMap<String, (u64, i64)>,
+    /// The decision last stored under each title-match key, as far as
+    /// this process saw: the window that decided it and its place among
+    /// that window's decisions.
+    title_matches: HashMap<String, (String, u64)>,
 }
 
 /// Every history this process has held, by its file. One lock for all
@@ -302,6 +306,9 @@ mod kitsu;
 
 #[path = "guard_removals.rs"]
 mod removals;
+
+#[path = "guard_title_match.rs"]
+mod title_match;
 
 #[path = "guard_watched.rs"]
 mod watched;

@@ -4,7 +4,7 @@
 
 use crate::app::AppState;
 use crate::commands::history_title_tail::without_episode_tail;
-use crate::commands::kitsu::{title_match_put, RETIRED_TITLE_MATCH_SEGMENTS};
+use crate::commands::kitsu::{title_match_key, title_match_put, RETIRED_TITLE_MATCH_SEGMENTS};
 use crate::error::Result;
 use crate::history::HistoryEntry;
 use crate::scraper::provider::{ProviderId, ShowKey};
@@ -37,11 +37,14 @@ pub(crate) struct Decided {
 }
 
 /// Whether a title match decided as `incoming` is stored where the
-/// last one stored was decided as `stored`.
-// Red stub: every decision is stored.
+/// last one stored was decided as `stored`: over nothing, over another
+/// window's, and over its own window's from the same place on — a
+/// retry of the stored decision is stored again. A window's places
+/// mean nothing to another's: a window gone takes its retries with it,
+/// and the newest window's decisions are the ones still coming.
 #[must_use]
-pub(crate) fn stores_over(_stored: Option<&Decided>, _incoming: &Decided) -> bool {
-    true
+pub(crate) fn stores_over(stored: Option<&Decided>, incoming: &Decided) -> bool {
+    stored.is_none_or(|s| s.by != incoming.by || incoming.n >= s.n)
 }
 
 /// Store a title-match row, with the history held — for a title a
@@ -51,7 +54,11 @@ pub(crate) fn stores_over(_stored: Option<&Decided>, _incoming: &Decided) -> boo
 /// storing it would bring back what the removal took. Nor is one
 /// stored for something that is not a Kitsu id. A row that names
 /// `year` keeps its guess under the title keyed by it
-/// ([`crate::commands::title_match_year::keyed_title`]).
+/// ([`crate::commands::title_match_year::keyed_title`]). A match that
+/// names its decision is not stored over a newer one stored under the
+/// same key, whichever row's it was ([`stores_over`]): the renderer
+/// tries a failed write again later, and the request is answered all
+/// the same.
 ///
 /// # Errors
 /// History read and cache write failures propagate.
@@ -62,7 +69,7 @@ pub(crate) fn store_title_match_for_year(
     year: Option<u32>,
     cour: u32,
     kitsu_id: &str,
-    _decided: Option<&Decided>,
+    decided: Option<&Decided>,
 ) -> Result<()> {
     let Some(kitsu_id) = crate::history::kitsu_id_in(kitsu_id) else {
         return Ok(());
@@ -72,7 +79,20 @@ pub(crate) fn store_title_match_for_year(
             return Ok(());
         }
         let keyed = crate::commands::title_match_year::keyed_title(title, year);
-        title_match_put(state, provider, &keyed, cour, kitsu_id)
+        let Some(decided) = decided else {
+            return title_match_put(state, provider, &keyed, cour, kitsu_id);
+        };
+        let key = title_match_key(provider, &keyed, cour);
+        let stored = held.title_match_decision(&key).map(|(by, n)| Decided {
+            by: by.to_owned(),
+            n,
+        });
+        if !stores_over(stored.as_ref(), decided) {
+            return Ok(());
+        }
+        title_match_put(state, provider, &keyed, cour, kitsu_id)?;
+        held.title_match_stored(&key, &decided.by, decided.n);
+        Ok(())
     })
 }
 

@@ -3049,7 +3049,8 @@ export interface TitleMatchDecided {
  * The backend stores it only while a history row carries the title on
  * the source of the row `showId` (read from its key): a row removed
  * while its search was out leaves nothing to match, and the call still
- * succeeds.
+ * succeeds. A match that names its decision is not stored over a newer
+ * one stored in the same place, and the call succeeds all the same.
  */
 export function kitsuTitleMatchPut(
 	title: string,
@@ -3059,10 +3060,9 @@ export function kitsuTitleMatchPut(
 	year: number | null = null,
 	decided: TitleMatchDecided | null = null
 ): Promise<void> {
-	// Red stub: the decision is not sent.
-	void decided;
 	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, show_id: showId };
 	if (year !== null) body.year = year;
+	if (decided !== null) body.decided = decided;
 	return putJson<void>('/api/title-match', body);
 }
 
