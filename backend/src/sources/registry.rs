@@ -41,6 +41,11 @@ pub mod settings;
 #[cfg(any(test, feature = "test-run-key"))]
 pub mod stand_in;
 
+/// The providers a launch walks, stood in or not.
+#[path = "registry/launch.rs"]
+mod launch;
+pub use launch::{launch_providers, launch_providers_of};
+
 pub use cards::{card_source, card_witness};
 pub mod trusts;
 
@@ -167,49 +172,6 @@ pub fn legacy_walk() -> Vec<ProviderId> {
         .iter()
         .filter_map(|id| listing_provider(*id))
         .collect()
-}
-
-/// The providers a launch walks: the shipped set
-/// ([`crate::provider_set::ProviderSet::shipped`]), and, in a test
-/// run (`unattended` is `1`) of a backend built with the
-/// `test-run-key` feature, every source's site stood in at the
-/// loopback origin `named` gives it ([`stand_in`]). A release is built
-/// without the feature, and asks every source at its own site whatever
-/// it is handed.
-///
-/// # Panics
-/// In a test run of a `test-run-key` build, when `named` names
-/// stand-ins that do not read: such a run would otherwise test the
-/// real sites.
-#[must_use]
-pub fn launch_providers_of(
-    unattended: Option<&std::ffi::OsStr>,
-    named: Option<&std::ffi::OsStr>,
-) -> crate::provider_set::ProviderSet {
-    let shipped = crate::provider_set::ProviderSet::shipped();
-    #[cfg(feature = "test-run-key")]
-    if let Some(read) = stand_in::of_test_run(unattended, named) {
-        let stand_ins = read.unwrap_or_else(|e| panic!("{}: {e}", stand_in::ENV));
-        return stand_in::pointed(shipped, &stand_ins);
-    }
-    #[cfg(not(feature = "test-run-key"))]
-    let _ = (unattended, named);
-    shipped
-}
-
-/// The providers this launch walks ([`launch_providers_of`]), from
-/// its environment. Only a `test-run-key` build reads the stand-ins'
-/// variable.
-#[must_use]
-pub fn launch_providers() -> crate::provider_set::ProviderSet {
-    #[cfg(feature = "test-run-key")]
-    {
-        let unattended = std::env::var_os(crate::flags::launch::UNATTENDED_ENV);
-        let named = std::env::var_os(stand_in::ENV);
-        launch_providers_of(unattended.as_deref(), named.as_deref())
-    }
-    #[cfg(not(feature = "test-run-key"))]
-    launch_providers_of(None, None)
 }
 
 /// The registry's own trusts, each under the name the listing gives
