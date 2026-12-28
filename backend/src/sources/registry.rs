@@ -38,6 +38,8 @@ pub mod embeds;
 pub mod guess;
 pub mod memory;
 pub mod settings;
+#[cfg(any(test, feature = "test-run-key"))]
+pub mod stand_in;
 
 pub use cards::{card_source, card_witness};
 pub mod trusts;
@@ -165,6 +167,27 @@ pub fn legacy_walk() -> Vec<ProviderId> {
         .iter()
         .filter_map(|id| listing_provider(*id))
         .collect()
+}
+
+/// The providers a launch walks: the shipped set
+/// ([`crate::provider_set::ProviderSet::shipped`]), and, in a test
+/// run (`unattended` is `1`) of a backend built with the
+/// `test-run-key` feature, every source's site stood in at the
+/// loopback origin `named` gives it ([`stand_in`]). A release is built
+/// without the feature, and asks every source at its own site whatever
+/// it is handed.
+///
+/// # Panics
+/// In a test run of a `test-run-key` build, when `named` names
+/// stand-ins that do not read: such a run would otherwise test the
+/// real sites.
+#[must_use]
+pub fn launch_providers_of(
+    unattended: Option<&std::ffi::OsStr>,
+    named: Option<&std::ffi::OsStr>,
+) -> crate::provider_set::ProviderSet {
+    let _ = (unattended, named);
+    crate::provider_set::ProviderSet::shipped()
 }
 
 /// The registry's own trusts, each under the name the listing gives

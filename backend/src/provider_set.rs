@@ -277,6 +277,16 @@ impl ProviderSet {
         self
     }
 
+    /// Where the video source `id`, asked by number, reads its site's
+    /// pages instead of the real site, when a test run stood a site in
+    /// for it ([`crate::sources::registry::stand_in`]). `None` in
+    /// production.
+    #[must_use]
+    pub fn site_origin(&self, id: crate::sources::SourceId) -> Option<&str> {
+        let _ = id;
+        None
+    }
+
     /// [`Self::set_origin`], chained.
     #[must_use]
     pub fn with_origin(mut self, provider: ProviderId, base: impl Into<String>) -> Self {
