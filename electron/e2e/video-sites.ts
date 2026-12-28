@@ -26,6 +26,11 @@
  *   request: the site is down; or cut off, every connection dropped
  *   before an answer (HIANIME_UNREACHABLE).
  *
+ * megaplay and zokoanime can also hold their answers: a request
+ * `holding` names for its site is recorded as it comes and answered
+ * only once `release` is called, so a spec can keep a card's check in
+ * its turn at a site's pace while it does something else.
+ *
  * The media host serves the e2e suite's HLS fixtures by name: `video`
  * is fixtures/captions (two renditions of 24 s of video), and
  * `dual-audio` is fixtures/dual-audio's master over that video, with
@@ -82,6 +87,9 @@ export interface VideoSites {
 	askedOf(host: Asked['host']): Asked[];
 	/** Lists `listed` on `site` from now on. */
 	list(site: 'megaplay' | 'zokoanime', listed: Listed): void;
+	/** Answers every request held so far, and holds none from now on.
+	 *  A request whose asker has gone is not answered. */
+	release(): void;
 	close(): void;
 }
 
@@ -159,17 +167,36 @@ function numbered(pathname: string): { mal: number; episode: number; mode: strin
  * Starts the three sites' stand-ins and the media host. `megaplay` and
  * `zokoanime` list the episodes each has (more can be listed later
  * with `list`); `hianime` says how hianime answers, down by default.
+ * `holding` names the MyAnimeList entries whose episodes megaplay or
+ * zokoanime hold their answer to until `release`; by default, none.
  */
 export async function videoSites({
 	megaplay = [],
 	zokoanime = [],
-	hianime = HIANIME_DOWN
+	hianime = HIANIME_DOWN,
+	holding = () => false
 }: {
 	megaplay?: Listed[];
 	zokoanime?: Listed[];
 	hianime?: HianimeAnswer | typeof HIANIME_UNREACHABLE;
+	holding?: (site: 'megaplay' | 'zokoanime', mal: number) => boolean;
 } = {}): Promise<VideoSites> {
 	const asked: Asked[] = [];
+	const held: (() => void)[] = [];
+	let released = false;
+	/** Answers a request for an episode with `answer`, now, or once
+	 *  released if `holding` names its entry on `site`. */
+	const inTurn = (site: 'megaplay' | 'zokoanime', url: URL, res: http.ServerResponse, answer: () => void) => {
+		const want = numbered(url.pathname);
+		if (released || !want || !holding(site, want.mal)) return answer();
+		held.push(() => {
+			if (!res.destroyed && !res.writableEnded) answer();
+		});
+	};
+	const release = () => {
+		released = true;
+		for (const answer of held.splice(0)) answer();
+	};
 	const lists: Record<'megaplay' | 'zokoanime', Listed[]> = {
 		megaplay: [...megaplay],
 		zokoanime: [...zokoanime]
@@ -195,18 +222,22 @@ export async function videoSites({
 			const body = JSON.stringify({ sources: { file: master(listed.stream) }, tracks: [] });
 			return send(res, 200, body, 'application/json');
 		}
-		const want = numbered(url.pathname);
-		const listed = want ? find('megaplay', want) : undefined;
-		if (!listed) return send(res, 200, megaplayCard);
-		let id = mediaIds.indexOf(listed) + 1;
-		if (id === 0) id = mediaIds.push(listed);
-		send(res, 200, megaplayPlayer.replaceAll('data-id="41019"', `data-id="${id}"`));
+		inTurn('megaplay', url, res, () => {
+			const want = numbered(url.pathname);
+			const listed = want ? find('megaplay', want) : undefined;
+			if (!listed) return send(res, 200, megaplayCard);
+			let id = mediaIds.indexOf(listed) + 1;
+			if (id === 0) id = mediaIds.push(listed);
+			send(res, 200, megaplayPlayer.replaceAll('data-id="41019"', `data-id="${id}"`));
+		});
 	});
 	const zokoCard = fixture('direct', 'zokoanime-not-found.html');
 	const zoko = await listen('zokoanime', asked, (url, _req, res) => {
-		const want = numbered(url.pathname);
-		const listed = want ? find('zokoanime', want) : undefined;
-		send(res, 200, listed ? zokoanimePlayer(master(listed.stream)) : zokoCard);
+		inTurn('zokoanime', url, res, () => {
+			const want = numbered(url.pathname);
+			const listed = want ? find('zokoanime', want) : undefined;
+			send(res, 200, listed ? zokoanimePlayer(master(listed.stream)) : zokoCard);
+		});
 	});
 	const hi = await listen('hianime', asked, (url, _req, res) => {
 		if (hianime === HIANIME_UNREACHABLE) return;
@@ -225,7 +256,9 @@ export async function videoSites({
 		asked,
 		askedOf: (host) => asked.filter((a) => a.host === host),
 		list: (site, listed) => void lists[site].push(listed),
+		release,
 		close: () => {
+			release();
 			for (const s of servers) s.close();
 		}
 	};

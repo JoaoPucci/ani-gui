@@ -24,13 +24,15 @@
  * the search taught the backend, leaves B out of its rows, the finished
  * show every site said no to, and keeps A and C. A cold search of shows
  * no site has asks megaplay first, then zokoanime, then hianime, for
- * each, megaplay and zokoanime at most once a second each, and leaving
- * the page stops the checks it had left.
+ * each, megaplay and zokoanime at most once a second each. Leaving a
+ * search aborts the checks it still had open, and the backend drops
+ * those still waiting their turn at a site: the next show the site is
+ * asked about is the next page's.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
  * `dist-e2e/linux-unpacked/`.
  */
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { expect, test } from '../policy-guard';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -205,6 +207,31 @@ function checksAnswered(page: Page): { kitsu: string; body: Promise<Record<strin
 	return answered;
 }
 
+/** Every check the page sends for one of `shows`, in the order sent,
+ *  with how it has ended so far: still open, answered, or failed (an
+ *  aborted request fails). */
+function checksSent(page: Page, shows: Show[]): { kitsu: string; state: 'open' | 'finished' | 'failed' }[] {
+	const sent: { kitsu: string; state: 'open' | 'finished' | 'failed' }[] = [];
+	const of = new Map<Request, (typeof sent)[number]>();
+	page.on('request', (q) => {
+		if (new URL(q.url()).pathname !== '/api/availability') return;
+		const { kitsu_id: kitsu = '' } = JSON.parse(q.postData() ?? '{}') as { kitsu_id?: string };
+		if (!shows.some((show) => show.kitsu === kitsu)) return;
+		const check: (typeof sent)[number] = { kitsu, state: 'open' };
+		sent.push(check);
+		of.set(q, check);
+	});
+	page.on('requestfinished', (q) => {
+		const check = of.get(q);
+		if (check) check.state = 'finished';
+	});
+	page.on('requestfailed', (q) => {
+		const check = of.get(q);
+		if (check) check.state = 'failed';
+	});
+	return sent;
+}
+
 /** The MyAnimeList entries `site` was asked about, in the order asked. */
 function entriesAsked(sites: VideoSites, site: 'megaplay' | 'zokoanime'): number[] {
 	return sites
@@ -284,40 +311,28 @@ test("Home's rows leave out the finished show every site said no to, and keep th
 	}
 });
 
-test("a cold search asks megaplay, zokoanime and hianime in turn at each site's pace, and leaving the page stops it", async () => {
+/** Eight shows no site has, for a cold search. */
+const cold: Show[] = Array.from({ length: 8 }, (_, i) => ({
+	kitsu: String(9201 + i),
+	mal: 6201 + i,
+	title: `Cold ${i + 1}`
+}));
+
+test("a cold search asks megaplay, zokoanime and hianime in turn at each site's pace", async () => {
 	test.setTimeout(180_000);
-	const first = Array.from({ length: 8 }, (_, i) => ({
-		kitsu: String(9201 + i),
-		mal: 6201 + i,
-		title: `Cold ${i + 1}`
-	}));
-	const again = [{ kitsu: '9301', mal: 6301, title: 'Again 1' }];
-	const sites = await videoSites({ hianime: hianimeLacking(...first, ...again) });
-	const { app, page } = await launchWith(sites, [...first, ...again]);
+	const sites = await videoSites({ hianime: hianimeLacking(...cold) });
+	const { app, page } = await launchWith(sites, cold);
 	try {
-		let leftForHome = false;
-		await routePages(page, {
-			found: { cold: first, again },
-			home: [],
-			watched: () => (leftForHome ? again[0] : null)
-		});
+		await routePages(page, { found: { cold }, home: [] });
 		await search(page, 'cold');
-		// Three of the first search's shows asked of megaplay, then the
-		// page left for Home, whose Continue row is now a show the viewer
-		// watched: Home checks it in the background, a card's check, from
-		// Home, which leaves the first search's checks as they are. It is
-		// paced behind whatever the first search still has waiting, so
-		// once megaplay is asked about its show, nothing of the first is
-		// left to ask.
+		const hianimeAsked = (show: Show) =>
+			sites
+				.askedOf('hianime')
+				.find((a) => new URLSearchParams(a.url.split('?')[1]).get('keyword') === show.title)?.at;
+		// Three shows asked of every site: none carries them.
 		await expect
-			.poll(() => entriesAsked(sites, 'megaplay').length, { timeout: 60_000 })
+			.poll(() => cold.filter((show) => hianimeAsked(show) !== undefined).length, { timeout: 60_000 })
 			.toBeGreaterThanOrEqual(3);
-		const left = Date.now();
-		leftForHome = true;
-		await page.getByRole('link', { name: /^home$/i }).first().click();
-		await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-		await expect.poll(() => entriesAsked(sites, 'megaplay'), { timeout: 60_000 }).toContain(6301);
-		expect(new URL(page.url()).pathname).toBe('/');
 		const megaplay = sites.askedOf('megaplay').filter((a) => a.url.startsWith('/stream/mal/'));
 		const zokoanime = sites.askedOf('zokoanime').filter((a) => a.url.startsWith('/stream/mal/'));
 		// Each site's card requests start at least a second apart. They
@@ -329,30 +344,80 @@ test("a cold search asks megaplay, zokoanime and hianime in turn at each site's 
 				expect(asked[i].at - asked[i - 1].at, asked[i].url).toBeGreaterThanOrEqual(900);
 			}
 		}
-		// Each show was asked of megaplay before zokoanime, and of
-		// zokoanime before hianime.
+		// Each show hianime was asked about was asked of megaplay before
+		// zokoanime, and of zokoanime before hianime.
 		const firstAt = (list: { url: string; at: number }[], needle: string) =>
 			list.find((a) => a.url.includes(needle))?.at;
-		// None carries it, so every show megaplay was asked about went on
-		// to the next site, and the next.
-		const checked = first.filter((show) => entriesAsked(sites, 'megaplay').includes(show.mal));
-		expect(checked.length).toBeGreaterThanOrEqual(3);
-		for (const show of checked) {
+		for (const show of cold.filter((s) => hianimeAsked(s) !== undefined)) {
 			const m = firstAt(megaplay, `/mal/${show.mal}/`);
 			const z = firstAt(zokoanime, `/mal/${show.mal}/`);
-			const h = firstAt(sites.askedOf('hianime'), `keyword=${show.title.replace(/ /g, '+')}`);
+			expect(m, show.title).toBeDefined();
 			expect(z, show.title).toBeDefined();
-			expect(h, show.title).toBeDefined();
 			expect(m).toBeLessThan(z!);
-			expect(z).toBeLessThan(h!);
+			expect(z).toBeLessThan(hianimeAsked(show)!);
 		}
-		// Once the page was left, megaplay, the site every card's check
-		// starts at, was asked about none of the first search's shows it
-		// had not yet been asked about.
-		const before = new Set(megaplay.filter((a) => a.at <= left).map((a) => a.url));
-		const later = megaplay.filter((a) => a.at > left && !before.has(a.url)).map((a) => a.url);
-		expect(later.filter((u) => !u.includes('/mal/6301/'))).toEqual([]);
-		expect(entriesAsked(sites, 'megaplay').filter((m) => m !== 6301).length).toBeLessThan(first.length);
+	} finally {
+		await stopApp(app);
+		sites.close();
+	}
+});
+
+/** How long the backend gives a card's request before cutting it
+ *  (CARD_BUDGET, backend/src/sources/by_number/pacer.rs). */
+const CARD_BUDGET_MS = 6_000;
+
+test('leaving a search drops the checks it still had waiting at a site\'s pace', async () => {
+	test.setTimeout(180_000);
+	const again: Show = { kitsu: '9301', mal: 6301, title: 'Again 1' };
+	// megaplay and zokoanime hold their answers about the search's
+	// shows: the first one megaplay is asked about keeps its turn until
+	// the backend cuts it, a card's budget later, and every other check
+	// waits behind it. None of the search's can be answered before that
+	// first one has been cut at both sites, two budgets on.
+	const sites = await videoSites({
+		hianime: hianimeLacking(...cold, again),
+		holding: (_site, mal) => cold.some((show) => show.mal === mal)
+	});
+	const { app, page } = await launchWith(sites, [...cold, again]);
+	try {
+		let leftForHome = false;
+		// Home reads its show's entry as the search's are read.
+		await routePages(page, {
+			found: { cold, again: [again] },
+			home: [],
+			watched: () => (leftForHome ? again : null)
+		});
+		const checks = checksSent(page, cold);
+		await search(page, 'cold');
+		await expect.poll(() => entriesAsked(sites, 'megaplay').length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+		const heldAt = sites.askedOf('megaplay')[0].at;
+		await expect
+			.poll(() => checks.filter((c) => c.state === 'open').length, { timeout: 30_000 })
+			.toBeGreaterThanOrEqual(2);
+		// Home's Continue row is now a show the viewer watched, which
+		// Home checks in the background, a card's check at megaplay's
+		// pace like the search's.
+		leftForHome = true;
+		await page.getByRole('link', { name: /^home$/i }).first().click();
+		await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+		// Every check the search sent ends failed, as an aborted request
+		// does: none answered.
+		await expect
+			.poll(() => checks.map((c) => c.state), { timeout: 30_000 })
+			.toEqual(checks.map(() => 'failed'));
+		expect(
+			Date.now() - heldAt,
+			'the search was left before its held check could be cut at both sites (two card budgets)'
+		).toBeLessThan(2 * CARD_BUDGET_MS);
+		const askedOnceLeft = entriesAsked(sites, 'megaplay').filter((m) => m !== again.mal);
+		// Then whatever megaplay still holds is answered. Home's show is
+		// the next it is asked about: had the backend kept the search's
+		// checks waiting their turn, they would have come first.
+		sites.release();
+		await expect.poll(() => entriesAsked(sites, 'megaplay'), { timeout: 60_000 }).toContain(again.mal);
+		expect(new URL(page.url()).pathname).toBe('/');
+		expect(entriesAsked(sites, 'megaplay').filter((m) => m !== again.mal)).toEqual(askedOnceLeft);
+		expect(checks.map((c) => c.state)).toEqual(checks.map(() => 'failed'));
 	} finally {
 		await stopApp(app);
 		sites.close();
