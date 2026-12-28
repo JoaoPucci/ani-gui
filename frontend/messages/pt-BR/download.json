@@ -89,7 +89,7 @@
 	"hint_filename_prefix": "Cada anime ganha uma pasta própria. Os arquivos são salvos como ",
 	"hint_filename_template": "{title}/{title} Episode N.mp4",
 	"hint_filename_suffix": ". Não dá para mudar o nome.",
-	"hint_quality": "Qualidade: {quality}. Mude em Ajustes.",
+	"hint_quality": "Qualidade: {quality}. Mude em Configurações.",
 	"button_cancel": "Cancelar",
 	"button_confirm": "Iniciar download",
 	"button_confirming": "Iniciando…",
