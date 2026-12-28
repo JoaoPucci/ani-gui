@@ -12,6 +12,20 @@
  * would draw is not known yet.
  */
 
+import type { ListedRow } from '$lib/detail/listed-episodes';
+import { byNumberWithoutCount } from '$lib/detail/listed-reach';
+
+/** Whether a card's read of Kitsu's page `page`, landed with `rows`,
+ *  waits for the count: read with none (`listCap`), for an episode the
+ *  card does not show yet (`named`), on a page that may be numbered on. */
+export function waitsForCount(
+	read: { listCap: number | null; named: boolean },
+	page: number,
+	rows: readonly ListedRow[]
+): boolean {
+	return read.listCap === null && !read.named && !byNumberWithoutCount(page, rows);
+}
+
 /** A card's page held for its count. */
 export interface HeldRead {
 	/** The request key the card's episode and its page make. */
