@@ -474,10 +474,10 @@ describe('detail route — the versions of a show listed twice, with the video s
 	});
 
 	it('plays Standard at the next episode of a show watched with the switch off, nothing chosen', async () => {
-		// Decided 2026-12-23: Standard stays the default with the switch
-		// on, for a viewer who never picked a version, though the plays
-		// before it, with the switch off, were of the uncensored copy.
-		// The page shows Standard selected, and its Play names the next
+		// Standard is the default with the switch on, for a viewer who
+		// never picked a version, though the plays before it, with the
+		// switch off, were of the uncensored copy (docs/sources.md,
+		// "A play"). The page shows Standard selected, and its Play names the next
 		// episode and no version: a request naming none plays the copy
 		// the episode's number plays through the sources, the standard one.
 		useShowHandlers(TWO_VERSIONS);
@@ -499,7 +499,8 @@ describe('detail route — the versions of a show listed twice, with the video s
 		expect(checked(m.detail_version_standard())).toBe('true');
 
 		await until(
-			() => (playAction()?.textContent ?? '').includes('4'),
+			() =>
+				(playAction()?.textContent ?? '').includes(m.detail_play_button_resume({ episode: '4' })),
 			'the play action naming the next episode'
 		);
 		playAction()!.click();

@@ -319,10 +319,11 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  stale Svelte read the test did not declare fails it
  *  (./policy-guard.ts).
  *  `keepProfile` keeps the profile when the app exits, and when the
- *  launch never starts: a spec that launches the app again on the same
- *  profile (flags/video_sources_relaunch.spec.ts) removes it itself,
- *  with removeAfterExit once its last app has gone. A boot stall still
- *  puts the profile back as the spec left it before the relaunch.
+ *  launch never starts: a spec that reads the profile after its app has
+ *  exited (settings-close.spec.ts), or launches the app again on it
+ *  (flags/video_sources_relaunch.spec.ts), removes it itself, with
+ *  removeAfterExit once its last app has gone. A boot stall still puts
+ *  the profile back as the spec left it before the relaunch.
  *
  *  `flagsFile` is the test run's flags file (`ANI_GUI_TEST_FLAGS_FILE`,
  *  which flags-file.ts writes) and the only way to name one: a value in

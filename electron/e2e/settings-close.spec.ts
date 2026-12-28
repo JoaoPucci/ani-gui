@@ -9,7 +9,8 @@
  * has not sent and its writes land (electron/lib/settings-flush.cjs).
  * The Auto-play switch and the primary tracker write outside the
  * Settings page, through the same chain of settings writes
- * ($lib/settings/field-writes), and so are held the same way. Each spec
+ * (`saveField` in $lib/settings/field-writes, onto
+ * $lib/settings/write-chain), and so are held the same way. Each case
  * changes the setting and closes the window in the same turn of the
  * page, through the titlebar's close, then reads the profile's
  * config.toml once the app has exited.
@@ -44,25 +45,32 @@ function storedCap(config: string): number | null {
 	return found ? Number(found[1]) : null;
 }
 
-test('a value typed just before the window closes is saved', async () => {
-	test.setTimeout(120_000);
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-settings-close-'));
-	const config = path.join(dir, 'config', 'ani-gui', 'config.toml');
-	// The profile is read after the app exits, so the launch is not
-	// handed it to remove then; it is removed below.
-	const app = await launchPackagedApp({
-		...(process.env as Record<string, string>),
-		HOME: dir,
-		XDG_STATE_HOME: path.join(dir, 'state'),
-		XDG_CONFIG_HOME: path.join(dir, 'config'),
-		XDG_CACHE_HOME: path.join(dir, 'cache'),
-		XDG_DATA_HOME: path.join(dir, 'data'),
-		ANI_GUI_UNATTENDED: '1'
-	}).catch((err: unknown) => {
+/** Launches the app on `dir`, which is read after the app exits and so
+ *  is kept then; each spec removes it in its own teardown. */
+function launchOn(dir: string): Promise<ElectronApplication> {
+	return launchPackagedApp(
+		{
+			...(process.env as Record<string, string>),
+			HOME: dir,
+			XDG_STATE_HOME: path.join(dir, 'state'),
+			XDG_CONFIG_HOME: path.join(dir, 'config'),
+			XDG_CACHE_HOME: path.join(dir, 'cache'),
+			XDG_DATA_HOME: path.join(dir, 'data'),
+			ANI_GUI_UNATTENDED: '1'
+		},
+		{ profile: dir, keepProfile: true }
+	).catch((err: unknown) => {
 		// A launch that never starts leaves the profile to remove here.
 		removeAfterExit(dir);
 		throw err;
 	});
+}
+
+test('a value typed just before the window closes is saved', async () => {
+	test.setTimeout(120_000);
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-settings-close-'));
+	const config = path.join(dir, 'config', 'ani-gui', 'config.toml');
+	const app = await launchOn(dir);
 	try {
 		const page = await appWindow(app);
 		await page.evaluate(() => {
@@ -115,22 +123,16 @@ function stored(config: string, key: string): string | null {
 	return found ? found[1].trim() : null;
 }
 
-/** Launches the app on `dir`, which is read after the app exits and so
- *  is not handed to the launch to remove then. */
-function launchOn(dir: string): Promise<ElectronApplication> {
-	return launchPackagedApp({
-		...(process.env as Record<string, string>),
-		HOME: dir,
-		XDG_STATE_HOME: path.join(dir, 'state'),
-		XDG_CONFIG_HOME: path.join(dir, 'config'),
-		XDG_CACHE_HOME: path.join(dir, 'cache'),
-		XDG_DATA_HOME: path.join(dir, 'data'),
-		ANI_GUI_UNATTENDED: '1'
-	}).catch((err: unknown) => {
-		// A launch that never starts leaves the profile to remove here.
-		removeAfterExit(dir);
-		throw err;
-	});
+/** The next read of the settings answered while the window shows a
+ *  page whose address `on` matches. */
+function settingsReadBy(page: Page, on: RegExp) {
+	return page.waitForResponse(
+		(res) =>
+			new URL(res.url()).pathname === '/api/settings' &&
+			res.request().method() === 'GET' &&
+			on.test(page.url()),
+		{ timeout: 30_000 }
+	);
 }
 
 /** Clicks `control` and closes the window in the same turn of the
@@ -173,9 +175,13 @@ test('the Auto-play switch flipped in the player just before the window closes i
 			settings: { locale: 'en', use_custom_player_controls: true },
 			stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 		});
-		// The player reads and writes the backend's own settings.
+		// The player reads and writes the backend's own settings, and the
+		// switch is pressed once the player has read them: a press before
+		// then waits for the read, outside the chain of writes.
 		await page.route('**/api/settings', (r) => r.continue());
+		const settingsRead = settingsReadBy(page, /\/play\//);
 		await playFromContinue(page, play);
+		await settingsRead;
 		const toggle = page.getByRole('button', { name: 'Auto-play next episode' });
 		await expect(toggle).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
 		expect(stored(config, 'auto_play_next')).toBeNull();
@@ -226,6 +232,9 @@ test('the primary tracker picked just before the window closes is saved', async 
 			{ anilist, mal }
 		);
 		const page = await appWindow(app);
+		// The page writes its pick over the settings it read: pressed
+		// before they are in, Make primary writes nothing.
+		const settingsRead = settingsReadBy(page, /\/account/);
 		await page.evaluate(() => {
 			const a = document.createElement('a');
 			a.href = '/account';
@@ -235,6 +244,7 @@ test('the primary tracker picked just before the window closes is saved', async 
 		});
 		const make = page.getByRole('button', { name: 'Make primary' });
 		await expect(make).toHaveCount(1, { timeout: 30_000 });
+		await settingsRead;
 		expect(stored(config, 'primary_account')).toBeNull();
 		const took = await clickAndClose(app, page, make);
 		expect(stored(config, 'primary_account')).toBe('"mal"');

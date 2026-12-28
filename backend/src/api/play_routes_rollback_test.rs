@@ -8,7 +8,8 @@
 //! later watch. It has to resume from that one, play the next episode
 //! the released way, and leave the Kitsu-filed row where it is, the
 //! start-up sweep included: a rollback that dropped it, or resumed from
-//! the older provider row, would send Continue back an episode.
+//! the older provider row, would send Continue back to an episode
+//! already watched.
 
 use std::sync::Arc;
 
@@ -122,9 +123,11 @@ async fn with_the_switch_off_a_later_row_filed_under_the_kitsu_entry_is_where_th
     let kitsu = kitsu_of_twelve().await;
     let seated = seated_with(&kitsu, false, &all_twelve(), "Show 1", |table| table);
     let (released, filed) = (released_row("5"), kitsu_row("7"));
+    // The Kitsu-filed row first in the file: the later stamp, not file
+    // order, is what picks it.
     crate::history::write_atomic(
         &seated.state.history_path,
-        &[released.clone(), filed.clone()],
+        &[filed.clone(), released.clone()],
     )
     .expect("history");
     let app = test_router(Arc::clone(&seated.state));
@@ -209,7 +212,14 @@ async fn with_the_switch_off_a_kitsu_filed_row_alone_resumes_and_plays_the_relea
     let asked = with(&json!({ "episode": "4", "episode_count": 12 })).to_string();
     let played = told(send(&app, "POST", "/api/play", Some(&asked)).await).await;
     assert_eq!(played.status, StatusCode::OK, "{}", played.body);
-    assert!(seated.sites.iter().all(|site| site.asked().is_empty()));
+    assert!(
+        !seated.table.asked().is_empty(),
+        "the walked provider was never asked"
+    );
+    assert!(
+        seated.sites.iter().all(|site| site.asked().is_empty()),
+        "a source was asked with the switch off"
+    );
     let marked = send(&app, "POST", "/api/play/mark-watched", Some(&asked)).await;
     assert_eq!(marked.status(), StatusCode::NO_CONTENT);
 
@@ -217,8 +227,10 @@ async fn with_the_switch_off_a_kitsu_filed_row_alone_resumes_and_plays_the_relea
     assert_eq!(after.len(), 2, "{after:?}");
     assert!(after.contains(&filed), "{after:?}");
     let resume = json_of(&app, "/api/history/by-kitsu/1").await;
-    assert_eq!(resume["ep_no"], "4");
-    assert_ne!(resume["id"], "kitsu:1");
+    assert_eq!(
+        (&resume["id"], &resume["ep_no"]),
+        (&json!(released_row("4").id), &json!("4"))
+    );
 
     let report = crate::retired_provider::sweep(&seated.state);
     assert!(report.is_empty(), "{report:?}");

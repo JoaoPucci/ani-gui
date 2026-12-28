@@ -14,8 +14,8 @@
  *   after the latest watch, whichever launch wrote it.
  * - The show's page names the same episode on its Play, and shows the
  *   version a play naming none plays in that state — Uncensored off,
- *   Standard on (decided 2026-12-23: Standard stays the default with the
- *   switch on, for a viewer who never picked one) — until one is
+ *   Standard on, for a viewer who never picked one (docs/sources.md,
+ *   "A play") — until one is
  *   chosen. Uncensored chosen in the second launch, switch on, is still
  *   the one shown and named in the two launches after it.
  * - The card plays the way the launch's state plays. Off, it is the
@@ -35,12 +35,13 @@
  *   the switch on keeps of its stream is not replayed by one.
  *
  * A switch-on play cannot be served here, so what one watched to its
- * end leaves is put in place by hand in the second launch: its watch in
- * the history file, filed under the show's Kitsu entry (`kitsu:<id>`,
+ * end leaves is put in place by hand: no place kept for the episode, in
+ * the second launch, and once it has stopped its watch in the history
+ * file, filed under the show's Kitsu entry (`kitsu:<id>`,
  * as the backend's
  * `with_the_switch_on_a_play_is_served_by_the_first_source_and_kept_under_its_kitsu_entry`
- * holds it), and no place kept for the episode, which the card's click
- * marked started before its play was refused. The rollback of the
+ * holds it). The card's click had marked the episode started before
+ * its play was refused, and a watch to its end leaves no such mark. The rollback of the
  * history itself is held by the backend's
  * `api/play_routes_rollback_test.rs`; this file holds what the pages
  * show over it.
@@ -93,13 +94,14 @@ const SHOW = {
 	titles: { en_jp: TITLE },
 	episode_count: 12
 };
-/** The walked listing's key for the show: the one the replayed row
+/** The walked listing's key for the show's uncensored copy, the one a
+ *  released play naming no version plays: the key the replayed row
  *  names (fixtures/replay-row.json), so a released watch lands on the
  *  row the released version wrote. */
 const RELEASED_KEY = 'hianime:e2e-replay-show-1';
 const TWO_VERSIONS = [
-	{ kind: 'uncensored', show_key: 'hianime:relaunch-test-show-uncensored-9' },
-	{ kind: 'standard', show_key: RELEASED_KEY }
+	{ kind: 'uncensored', show_key: RELEASED_KEY },
+	{ kind: 'standard', show_key: 'hianime:relaunch-test-show-9' }
 ];
 const SOURCES = ['megaplay', 'zokoanime', 'hianime'];
 /** The episode whose file the sources keep as holding it and the next. */
@@ -300,7 +302,7 @@ async function expectShowPage(
 	await expect(versionGroup(page)).toBeVisible({ timeout: 15_000 });
 	await expect(versionGroup(page).getByRole('radio', { checked: true })).toHaveText(version);
 	await expect(playAction(page)).toBeEnabled({ timeout: 15_000 });
-	await expect(playAction(page)).toContainText(`${episode}`);
+	await expect(playAction(page)).toContainText(new RegExp(`\\b${episode}\\b`));
 }
 
 /** Clicks the show's Continue card and returns the play it asked for. */
@@ -471,11 +473,9 @@ async function playKept(page: Page): Promise<{ status: number; body: unknown }> 
 	return { status: response.status, body };
 }
 
-/** What a play of `episode` with the switch on, watched to its end,
- *  leaves: no place kept for it on the page (the card's click marked it
- *  started before the play was asked for), and its watch in the history
- *  file, filed under the show's Kitsu entry, now. The history is
- *  written once the launch has stopped. */
+/** Drops the place kept for `episode`, as a play of it watched to its
+ *  end does: the card's click marked it started before the play was
+ *  asked for, and the refused play left the mark. */
 async function forgetStartedMark(page: Page, episode: number) {
 	await page.evaluate((key) => {
 		const kept = JSON.parse(localStorage.getItem('ani-gui.watch-positions') ?? '[]') as unknown[][];
@@ -486,6 +486,9 @@ async function forgetStartedMark(page: Page, episode: number) {
 	}, `${KITSU_ID}:${episode}`);
 }
 
+/** Writes the watch of `episode` a play with the switch on records,
+ *  filed under the show's Kitsu entry, now. Written with no app
+ *  running on the profile. */
 function recordSwitchOnWatch(profile: string, episode: number) {
 	fs.appendFileSync(
 		historyFile(profile),
@@ -521,7 +524,8 @@ test('the switch flipped across four launches of one profile', async () => {
 		await stop(running);
 		running = null;
 
-		// 2. On. The same one card, at 3; Standard, the decided default;
+		// 2. On. The same one card, at 3; Standard, the default with the
+		// switch on for a viewer who never picked a version;
 		// the play is the sources', which cannot be served here. Then
 		// Uncensored is chosen.
 		running = await launch(profile, true);
@@ -568,6 +572,8 @@ test('the switch flipped across four launches of one profile', async () => {
 			status: 503,
 			body: { key: 'error.network.unreachable', kind: 'network' }
 		});
+		// The play met the kept row and refused it: it is gone.
+		expect(keptRows(profile, [replayKey(KEPT_PLAY)])).toEqual([]);
 		await stop(running);
 		running = null;
 		expect(keptRows(profile, SOURCES.map(joinedKey))).toEqual(SOURCES.map(joinedKey));
