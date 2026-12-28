@@ -105,23 +105,45 @@ proptest! {
         prop_assert_eq!(after_it, Health::Up { since, misses: 0, slow: 0 });
     }
 
-    /// A failure on a down source is one more strike, and the next
-    /// trial is the strike's wait from now. The moment it went down
-    /// stays.
+    /// A failed trial is one more strike, and the next trial is the
+    /// strike's wait from now. The moment it went down stays. A trial
+    /// is due from its moment on, and also when the moment is further
+    /// off than the longest wait (a clock set back since).
     #[test]
     fn a_failed_trial_is_one_more_strike(
         since in any::<u64>(),
         strikes in 1u32..40,
-        next_trial_at in any::<u64>(),
+        late in 0u64..100_000,
+        early in (LONGEST_WAIT_SECS + 1)..1_000_000,
+        set_back in any::<bool>(),
         failure in failure(),
-        now in 0u64..u64::MAX / 2,
+        now in 1_000_000u64..u64::MAX / 2,
     ) {
-        let after_it = after(Health::Down { since, strikes, next_trial_at }, Outcome::Failed(failure), now);
+        let next_trial_at = if set_back { now + early } else { now - late };
+        let health = Health::Down { since, strikes, next_trial_at };
+        prop_assert_eq!(standing(false, health, now), Standing::TrialDue);
+        let after_it = after(health, Outcome::Failed(failure), now);
         prop_assert_eq!(after_it, Health::Down {
             since,
             strikes: strikes + 1,
             next_trial_at: now + backoff(strikes + 1),
         });
+    }
+
+    /// A failure while a source rests and no trial is due changes
+    /// nothing: it came of a request sent before the source went down,
+    /// one outage with the failure that took it down, and is no trial.
+    #[test]
+    fn a_failure_while_resting_before_the_trial_changes_nothing(
+        since in any::<u64>(),
+        strikes in 1u32..40,
+        wait in 1u64..=LONGEST_WAIT_SECS,
+        failure in failure(),
+        now in 0u64..u64::MAX / 2,
+    ) {
+        let health = Health::Down { since, strikes, next_trial_at: now + wait };
+        prop_assert_eq!(standing(false, health, now), Standing::Unusable);
+        prop_assert_eq!(after(health, Outcome::Failed(failure), now), health);
     }
 
     /// The wait grows with the strikes, from a minute to half an hour.
