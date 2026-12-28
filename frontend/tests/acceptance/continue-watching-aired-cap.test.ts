@@ -87,6 +87,8 @@ let fetches: ReturnType<typeof watchPageFetches>;
 let offered: Set<number>;
 /** How often the card was seen offering no episode at all. */
 let blankDraws = 0;
+/** Each text the card was seen with since it mounted, in turn. */
+let drawnTexts: string[] = [];
 let stopWatching = () => {};
 /** Read what the card offers now. */
 let look = () => {};
@@ -105,6 +107,7 @@ beforeEach(() => {
 	window.localStorage.clear();
 	fetches = watchPageFetches();
 	offered = new Set();
+	drawnTexts = [];
 	KITSU_ID = String(46474 + cases++);
 	target = document.createElement('div');
 	document.body.appendChild(target);
@@ -314,6 +317,8 @@ async function mountRow(opts: {
 	app = mount(HomePage, { target });
 	// Every episode the card offers on its way, read as it draws.
 	look = () => {
+		const text = card()?.textContent ?? '';
+		if (text !== '' && text !== drawnTexts.at(-1)) drawnTexts.push(text);
 		let any = false;
 		for (let n = 1; n <= ANNOUNCED; n++)
 			if (offers(n)) {
@@ -805,18 +810,11 @@ const showsAStill = () =>
 		/ep-\d+/.test(decodeURIComponent(img.getAttribute('src') ?? ''))
 	);
 
-/** Watches the card every few milliseconds for `text`: whether it was
- *  ever seen, the card as it is now included. */
-function watchFor(text: string): () => boolean {
-	let seen = false;
-	const peek = () => (seen ||= card()?.textContent?.includes(text) ?? false);
-	const timer = setInterval(peek, 5);
-	const stop = stopWatching;
-	stopWatching = () => {
-		clearInterval(timer);
-		stop();
-	};
-	return () => peek();
+/** Whether the card was ever seen with `text` since it mounted, the
+ *  card as it is now included. */
+function everShown(text: string): boolean {
+	look();
+	return drawnTexts.some((t) => t.includes(text));
 }
 
 for (const on of [false, true])
@@ -837,19 +835,31 @@ for (const on of [false, true])
 
 		it("waits for the source's count and names the thirteenth, never the season's first", async () => {
 			await mountRow({ ...partWayThrough13, probed: 13, probeMs: 1500 });
-			const first = watchFor('The first episode');
 			await until(
 				() => card()?.textContent?.includes('The #13 episode') ?? false,
 				"the season's thirteenth's title"
 			);
 			expect(offers(13)).toBe(true);
-			expect(first()).toBe(false);
+			expect(everShown('The first episode')).toBe(false);
+		});
+
+		it('draws nothing while it waits for the count, past the wait for its details', async () => {
+			// The count comes past the second a card's details are waited
+			// for before it draws its show's poster: drawn then, the card
+			// would name its episode untitled and take the title after.
+			await mountRow({ ...partWayThrough13, probed: 13, probeMs: 1800 });
+			await until(
+				() => card()?.textContent?.includes('The #13 episode') ?? false,
+				"the season's thirteenth's title"
+			);
+			const named = drawnTexts.filter((t) =>
+				holdsLabel(t, m.home_resume_episode_label({ episode: 13 }))
+			);
+			expect(named.filter((t) => !t.includes('The #13 episode'))).toEqual([]);
 		});
 
 		it('names no row when the site refuses its check: no title, no still', async () => {
 			await mountRow({ ...partWayThrough13, probed: 13, probeRefused: true });
-			const first = watchFor('The first episode');
-			const thirteenth = watchFor('The #13 episode');
 			// With the switch off the card still knows its episode, the one
 			// left part-way: it names it, untitled. With it on, a card whose
 			// check is given up names no number.
@@ -859,20 +869,18 @@ for (const on of [false, true])
 				on ? 'the card drawn without a number' : 'the card drawn naming episode 13'
 			);
 			await new Promise((r) => setTimeout(r, 600));
-			expect(first()).toBe(false);
-			expect(thirteenth()).toBe(false);
+			expect(everShown('The first episode')).toBe(false);
+			expect(everShown('The #13 episode')).toBe(false);
 			expect(showsAStill()).toBe(false);
 			if (!on) expect(offers(13)).toBe(true);
 		});
 
 		it('names no row when the source answers with no count: no title, no still', async () => {
 			await mountRow({ ...partWayThrough13, probed: null, probeMs: 300 });
-			const first = watchFor('The first episode');
-			const thirteenth = watchFor('The #13 episode');
 			await until(() => offers(13), 'the card naming episode 13');
 			await new Promise((r) => setTimeout(r, 600));
-			expect(first()).toBe(false);
-			expect(thirteenth()).toBe(false);
+			expect(everShown('The first episode')).toBe(false);
+			expect(everShown('The #13 episode')).toBe(false);
 			expect(showsAStill()).toBe(false);
 			expect(offers(13)).toBe(true);
 		});
