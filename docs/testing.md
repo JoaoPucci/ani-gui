@@ -173,14 +173,17 @@ attached, none of them reaches it.
 With the video sources switched on, a play asks megaplay, zokoanime
 and hianime, which that proxy refuses. A spec that wants such a play to
 succeed stands the three sites in on this machine
-(`electron/e2e/video-sites.ts`): a server per site, megaplay's and
-zokoanime's serving the pages recorded in `tests/fixtures/direct/`
-over the suite's own media, and hianime's answering as the spec says,
+(`electron/e2e/video-sites.ts`): a server per site, megaplay's
+serving its pages recorded in `tests/fixtures/direct/`, zokoanime's its
+recorded not-found card and a player page written as the host writes
+one, both over the suite's own media, and hianime's answering as the
+spec says,
 named to the launch through `launchPackagedApp`'s `videoSites`, which
 sets `ANI_GUI_TEST_VIDEO_SITES`. Only a test run of the e2e package's
 backend reads that variable (`backend/src/sources/registry/stand_in.rs`);
-a release's backend is built without the code, which the release-shaped
-jobs check by searching it for the name and by running
+a release's backend is built without the code. Every release-shaped
+job, Linux and Windows, searches its backend for the name, and the
+Linux release-shaped package is also run under
 `video-sites-release.spec.ts`. The catalogue's rows that place a show
 for such a play, and hianime's memory of a show with a recap, are
 seeded from fixtures the backend's tests hold to what it reads

@@ -11,8 +11,7 @@
  * without the feature and asks no stand-in (video-sites-release.spec.ts,
  * and the release-shaped jobs' search of its backend).
  *
- * Each site is a server of its own, answering what the real one was
- * recorded answering:
+ * Each site is a server of its own, answering as the real one does:
  *
  * - megaplay, at `/stream/mal/<MAL id>/<episode>/<sub|dub>`, its player
  *   page (tests/fixtures/direct/megaplay-player.html, the media id in
@@ -22,7 +21,7 @@
  *   episode's master on the media host below;
  * - zokoanime, at the same address, a player page carrying the
  *   episode's master in its payload as the host writes it, or its
- *   not-found card;
+ *   not-found card (tests/fixtures/direct/zokoanime-not-found.html);
  * - hianime, whatever the spec says, and by default a 503 for every
  *   request: the site is down; or cut off, every connection dropped
  *   before an answer (HIANIME_UNREACHABLE).

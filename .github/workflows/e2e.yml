@@ -27,7 +27,8 @@ name: 'e2e (Playwright + Electron)'
 #     sites' stand-ins its environment names.
 #   - `release-backend-windows` builds the Windows backend with the
 #     script a Windows release runs (`pnpm run build:backend`) and
-#     checks it holds no test-run key and no flag overrides. This
+#     checks it holds no test-run key, no reading of the video sites'
+#     stand-ins and no flag overrides. This
 #     workflow builds no Windows
 #     installer: the Packages workflow (packages.yml) does, and searches
 #     its backend for the key too, whenever it builds.

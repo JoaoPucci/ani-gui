@@ -15,7 +15,10 @@
  * is played: the switch stays off, so the play is the released one and
  * asks hianime's client, the client a stand-in would point. It asks the
  * real site, which the launch's refusing proxy turns away, and none of
- * the stand-ins is asked anything.
+ * the stand-ins is asked anything. So the play exercises hianime's
+ * stand-in alone: megaplay's and zokoanime's pages are asked only with
+ * the switch on, which a release cannot turn on with the test-run key,
+ * and for them the search of the binary is the check.
  *
  * It runs on the release-shaped package `pnpm run dist` makes, in the
  * e2e workflow's release-shaped job, which names it with

@@ -29,10 +29,11 @@
 //! Honoured only in a test run (`ANI_GUI_UNATTENDED=1`) of a backend
 //! built with the `test-run-key` feature, as the onboarding registry's
 //! stand-in is ([`crate::onboarding::running_registry`]). This module
-//! is not compiled into any other build: a release is built without
-//! the feature (`tests/arch/test_run_key.sh`), and the release-shaped
-//! jobs in `.github/workflows/e2e.yml` and the Packages workflow
-//! search its backend for [`ENV`]'s name. A test run naming stand-ins that do not read stops
+//! is compiled into no other build but this crate's own tests: a
+//! release is built without the feature (`tests/arch/test_run_key.sh`),
+//! and the release-shaped jobs in `.github/workflows/e2e.yml` and the
+//! Packages workflow search its backend for [`ENV`]'s name, Linux's and
+//! Windows' alike. A test run naming stand-ins that do not read stops
 //! ([`crate::sources::registry::launch_providers_of`]): it would
 //! otherwise test the real sites behind the refusing proxy.
 
