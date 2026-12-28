@@ -140,9 +140,9 @@ struct Removals {
     /// The moment each show's row last took a link the user saved,
     /// since the last clear: the guard's, and the wall clock's.
     link_saved: HashMap<String, (u64, i64)>,
-    /// The decision last stored under each title-match key, as far as
-    /// this process saw: the window that decided it and its place among
-    /// that window's decisions.
+    /// The last decision taken under each title-match key, its write
+    /// landed or not, as far as this process saw: the window that
+    /// decided it and its place among that window's decisions.
     title_matches: HashMap<String, (String, u64)>,
 }
 

@@ -3049,8 +3049,9 @@ export interface TitleMatchDecided {
  * The backend stores it only while a history row carries the title on
  * the source of the row `showId` (read from its key): a row removed
  * while its search was out leaves nothing to match, and the call still
- * succeeds. A match that names its decision is not stored over a newer
- * one stored in the same place, and the call succeeds all the same.
+ * succeeds. A match that names its decision is not stored where the
+ * same window took a newer decision in the same place, and the call
+ * succeeds all the same.
  */
 export function kitsuTitleMatchPut(
 	title: string,

@@ -37,7 +37,7 @@ pub(crate) struct Decided {
 }
 
 /// Whether a title match decided as `incoming` is stored where the
-/// last one stored was decided as `stored`: over nothing, over another
+/// last one taken was decided as `stored`: over nothing, over another
 /// window's, and over its own window's from the same place on — a
 /// retry of the stored decision is stored again. A window's places
 /// mean nothing to another's: a window gone takes its retries with it,
@@ -55,10 +55,10 @@ pub(crate) fn stores_over(stored: Option<&Decided>, incoming: &Decided) -> bool 
 /// stored for something that is not a Kitsu id. A row that names
 /// `year` keeps its guess under the title keyed by it
 /// ([`crate::commands::title_match_year::keyed_title`]). A match that
-/// names its decision is not stored over a newer one stored under the
-/// same key, whichever row's it was ([`stores_over`]): the renderer
-/// tries a failed write again later, and the request is answered all
-/// the same.
+/// names its decision is not stored where the same window took a newer
+/// decision under the same key, whichever row's it was and whether or
+/// not its write landed ([`stores_over`]): the renderer tries a failed
+/// write again later, and the request is answered all the same.
 ///
 /// # Errors
 /// History read and cache write failures propagate.
@@ -90,9 +90,10 @@ pub(crate) fn store_title_match_for_year(
         if !stores_over(stored.as_ref(), decided) {
             return Ok(());
         }
-        title_match_put(state, provider, &keyed, cour, kitsu_id)?;
-        held.title_match_stored(&key, &decided.by, decided.n);
-        Ok(())
+        // Kept before the write: one that fails is tried again later,
+        // and holds an older decision's retries back meanwhile.
+        held.title_match_decided(&key, &decided.by, decided.n);
+        title_match_put(state, provider, &keyed, cour, kitsu_id)
     })
 }
 
