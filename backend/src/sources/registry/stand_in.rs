@@ -50,7 +50,8 @@ use origin::loopback_origin;
 pub const ENV: &str = "ANI_GUI_TEST_VIDEO_SITES";
 
 /// Every source's stand-in origin, in the order the sources are asked
-/// in: `scheme://host:port`, with no trailing slash.
+/// in: `scheme://host:port`, with no trailing slash, and the port left
+/// out where it is the scheme's own (80 for `http`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandIns(Vec<(SourceId, String)>);
 

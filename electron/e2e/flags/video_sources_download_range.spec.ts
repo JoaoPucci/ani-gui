@@ -153,7 +153,7 @@ test('a range download skips the episode no site has, says so, and fetches the r
 		for (const f of files) expect(fs.statSync(path.join(folder, f)).size).toBeGreaterThan(0);
 		// 5 was asked of megaplay, which has nothing there, before 6 was;
 		// zokoanime, which the page's check found has nothing of the
-		// show, was asked for none of the episodes downloaded.
+		// show, was asked for none of 4 to 6.
 		const megaplay = sites.askedOf('megaplay').map((a) => a.url);
 		expect(megaplay).toContain(`/stream/mal/${SHOW.mal}/5/sub`);
 		expect(megaplay.indexOf(`/stream/mal/${SHOW.mal}/5/sub`)).toBeLessThan(
