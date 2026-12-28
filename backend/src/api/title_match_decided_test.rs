@@ -211,6 +211,58 @@ async fn a_match_for_a_title_no_row_carries_holds_no_decision_back() {
     assert_eq!(body_string(response).await.trim(), r#""41370""#);
 }
 
+/// Turns the cache's table away for as long as `off` is set, so a write
+/// to it fails.
+fn cache_off(state: &AppState, off: bool) {
+    let (from, to) = if off {
+        ("meta_cache", "meta_cache_off")
+    } else {
+        ("meta_cache_off", "meta_cache")
+    };
+    state
+        .cache_pool
+        .get()
+        .expect("conn")
+        .execute(&format!("ALTER TABLE {from} RENAME TO {to}"), [])
+        .expect("rename");
+}
+
+#[tokio::test]
+async fn a_newer_decision_whose_write_failed_still_holds_an_older_one_back() {
+    let td = TempDir::new().expect("tempdir");
+    let state = test_app_state(&td);
+    crate::history::write_atomic(
+        &state.history_path,
+        &[row(ROW_A, "Demon Slayer"), row(ROW_B, "DEMON SLAYER")],
+    )
+    .expect("history");
+    let state = Arc::new(state);
+    let router = test_router(Arc::clone(&state));
+
+    // The newer decision's write fails, and is tried again later; the
+    // older one's retry lands first.
+    cache_off(&state, true);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/title-match")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    decided_put(ROW_B, "DEMON SLAYER", "41370", "w1", 2).to_string(),
+                ))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_ne!(response.status(), StatusCode::NO_CONTENT, "the write fails");
+    cache_off(&state, false);
+    put(&router, decided_put(ROW_A, "Demon Slayer", "7442", "w1", 1)).await;
+
+    assert_eq!(stored(&router).await, "null");
+}
+
 fn decided() -> impl Strategy<Value = Decided> {
     ("w[12]", 0u64..6).prop_map(|(by, n)| Decided { by, n })
 }
