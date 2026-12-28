@@ -415,6 +415,10 @@
 		if (matchId !== null) queueMicrotask(() => continueAiring.released(matchId));
 	});
 	let capReached = $state<Record<string, true>>({});
+	// The cards held for their count ($lib/history/held-reads): the
+	// episode wait's cap draws none of them, since what each would draw
+	// is not known yet.
+	const countHeld = new SvelteSet<string>();
 	let failedImages = $state<Record<string, true>>({});
 	// The strip warms Home has sent, so a card whose show's warm is
 	// still out waits for it rather than the plain cap.
@@ -537,8 +541,9 @@
 		noteCount: (kitsuId, count) => continueAiring.noteCount(kitsuId, count),
 		// A card whose page may be numbered on, read with no count, waits
 		// for its count as long as a card that waits for its check
-		// ($lib/history/held-reads).
+		// ($lib/history/held-reads), and draws nothing meanwhile.
 		countWait: (id) => checkedRows.when(id),
+		holding: (id, held) => (held ? countHeld.add(id) : countHeld.delete(id)),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
 		},
@@ -2374,7 +2379,10 @@
 							episodeFor: historyEpisodeFor[entry.id],
 							offered,
 							capReached:
-								offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+								offered !== null &&
+								capTimers.arm(capKey, match?.id) &&
+								capReached[capKey] === true &&
+								!countHeld.has(entry.id),
 							text:
 								drawn === undefined
 									? null
