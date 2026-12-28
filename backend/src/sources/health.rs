@@ -304,13 +304,13 @@ pub const fn failure_counts(class: crate::sources::RequestClass) -> bool {
 
 /// Whether a request cut past its budget is a slow answer of the
 /// source's site ([`Failure::Slow`]): only a request that may ask the site
-/// ([`crate::sources::SiteAccess::Open`]) and is not paced behind what
-/// a viewer waits on ([`crate::sources::RequestClass::paced`]). A
-/// paced request may have spent its budget held by the app's own
-/// pacing, and a closed one asked no site.
+/// ([`crate::sources::SiteAccess::Open`]) and that a viewer waits on
+/// ([`failure_counts`]). A request nobody waits on rests no site, and a
+/// paced one, which nobody waits on, may have spent its budget held by
+/// the app's own pacing; a closed one asked no site.
 #[must_use]
 pub const fn cut_is_failure(cx: crate::sources::Cx) -> bool {
-    !cx.class.paced() && matches!(cx.site, crate::sources::SiteAccess::Open)
+    failure_counts(cx.class) && matches!(cx.site, crate::sources::SiteAccess::Open)
 }
 
 /// Record `outcome` of a request to `id`'s site at `now`. Nothing is
