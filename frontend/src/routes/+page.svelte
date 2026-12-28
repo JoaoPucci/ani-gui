@@ -535,6 +535,10 @@
 		checked: (id) => cardAsksNow(id),
 		notePage: (kitsuId, eps, page) => continueAiring.notePage(kitsuId, eps, page),
 		noteCount: (kitsuId, count) => continueAiring.noteCount(kitsuId, count),
+		// A card whose page may be numbered on, read with no count, waits
+		// for its count as long as a card that waits for its check
+		// ($lib/history/held-reads).
+		countWait: (id) => checkedRows.when(id),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
 		},

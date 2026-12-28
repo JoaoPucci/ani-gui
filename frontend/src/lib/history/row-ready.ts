@@ -5,8 +5,11 @@ import { cardWaits } from './checked-rows.svelte';
 import { createEpisodeReads } from './row-episode';
 import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
+import type { HeldReadDeps } from './held-reads';
 
-export interface ContinueRowReadyDeps {
+/** `countWait` and `holding`: a card whose page cannot be read without
+ *  the count waits for it ($lib/history/held-reads). */
+export interface ContinueRowReadyDeps extends HeldReadDeps {
 	/** The current history list, keyed by entry id. The handler reads
 	 *  the entry to compute the row's kitsu target; a miss means the row
 	 *  is not in the map, so the episode fetch is skipped. Home fills it

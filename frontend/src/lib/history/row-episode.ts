@@ -29,14 +29,20 @@
  * card shows its episode's details, it is drawn: a read of the same
  * episode again names it by the count it was named by, so a count that
  * comes later changes nothing the card shows.
+ *
+ * With no count, a page that may be numbered on names no row: its
+ * numbers may be the earlier season's. The card waits for the count
+ * then ($lib/history/held-reads), and names no row if its wait ends
+ * with none.
  */
 
 import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import { pickEpisode, pickInSeason, type RowTarget } from './row-target';
-import { pageByNumber } from '$lib/detail/listed-reach';
+import { byNumberWithoutCount, pageByNumber } from '$lib/detail/listed-reach';
+import { createHeldReads, type HeldReadDeps } from './held-reads';
 
-export interface EpisodeReadDeps {
+export interface EpisodeReadDeps extends HeldReadDeps {
 	fetchKitsuEpisodes: (
 		kitsuId: string,
 		page: number,
@@ -73,13 +79,16 @@ export interface EpisodeReads {
 /** The episode a card shows for `n` among `eps`, Kitsu's page `page`,
  *  read against `listCap`: a list numbered on from an earlier season
  *  names no episode by the number of a row of it
- *  ($lib/detail/listed-reach `pageByNumber`). */
+ *  ($lib/detail/listed-reach `pageByNumber`). With no count, a page that
+ *  may be so numbered names none at all
+ *  ($lib/detail/listed-reach `byNumberWithoutCount`). */
 export function pickOnPage(
 	eps: KitsuEpisode[],
 	n: number,
 	page: number,
 	listCap: number | null
 ): KitsuEpisode | null {
+	if (listCap === null && !byNumberWithoutCount(page, eps)) return null;
 	return pageByNumber(page, eps, listCap) === eps ? pickEpisode(eps, n) : pickInSeason(eps, n);
 }
 
@@ -99,12 +108,15 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	// for: a fire that hands none leaves it standing, as the floor does,
 	// and one for another show drops it.
 	const known = new Map<string, { kitsuId: string; count: number }>();
+	// The cards whose page is in, held for the count ($lib/history/held-reads).
+	const held = createHeldReads(deps);
 	const hear = (entryId: string, kitsuId: string, listCap: number | null): void => {
 		if (known.get(entryId)?.kitsuId !== kitsuId) known.delete(entryId);
 		if (listCap === null) return;
 		known.set(entryId, { kitsuId, count: listCap });
 		const out = inFlight.get(entryId);
 		if (out && !out.named) out.listCap = listCap;
+		held.heard(entryId, kitsuId, listCap);
 	};
 	const knownFor = (entryId: string, kitsuId: string): number | null => {
 		const k = known.get(entryId);
@@ -127,7 +139,8 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 		// lands. That count is the one the card last asked with (`hear`),
 		// not `t`'s: an earlier ask answered after a later one carries an
 		// older count.
-		if (inFlight.get(entryId)?.target === target) return;
+		if (inFlight.get(entryId)?.target === target || held.target(entryId) === target) return;
+		held.drop(entryId);
 		const token = {};
 		const named = shown.get(entryId) === target && namedBy.has(entryId);
 		const listCap = named ? (namedBy.get(entryId) ?? null) : knownFor(entryId, match.id);
@@ -166,9 +179,20 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 			await settleOnThrow('continue watching: a card episode could not be shown', () => {
 				if (inFlight.get(entryId)?.token !== token) return;
 				settle();
-				shown.set(entryId, target);
-				namedBy.set(entryId, entry.listCap);
-				deps.setEpisode(entryId, pick(eps, entry.listCap), nextEpisode);
+				const show = (listCap: number | null) => {
+					shown.set(entryId, target);
+					namedBy.set(entryId, listCap);
+					deps.setEpisode(entryId, pick(eps, listCap), nextEpisode);
+				};
+				// Read with no count, a page that may be numbered on waits
+				// for it; one drawn already names by the count it was named by.
+				if (entry.listCap !== null || entry.named || byNumberWithoutCount(kitsuPage, eps))
+					return show(entry.listCap);
+				held.hold(entryId, {
+					target,
+					kitsuId: match.id,
+					name: (listCap) => show(listCap ?? knownFor(entryId, match.id))
+				});
 			});
 			// The page's dated episodes are evidence of what has aired
 			// whichever card asked for it; the floor reads them against the
@@ -178,12 +202,14 @@ export function createEpisodeReads(deps: EpisodeReadDeps): EpisodeReads {
 	};
 	return {
 		place,
-		current: (entryId) => inFlight.get(entryId)?.target ?? shown.get(entryId),
+		current: (entryId) =>
+			inFlight.get(entryId)?.target ?? held.target(entryId) ?? shown.get(entryId),
 		hear,
 		leave: (entryId, matchId) => {
 			if (!showOf.has(entryId) || showOf.get(entryId) === matchId) return;
 			showOf.delete(entryId);
 			inFlight.delete(entryId);
+			held.drop(entryId);
 			shown.delete(entryId);
 			namedBy.delete(entryId);
 			known.delete(entryId);

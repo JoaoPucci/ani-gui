@@ -54,3 +54,16 @@ export function pageByNumber<E extends ListedRow>(
 ): readonly E[] {
 	return numberedOn({ read: new Map([[page, rows]]), cap }) ? [] : rows;
 }
+
+/** Whether the rows of `page`, one of Kitsu's pages read alone, stand
+ *  for the episodes of their numbers with no count to read them against:
+ *  the list seems to start on 1 ({@link numberedOn}), so no count could
+ *  tell it numbered on. A page that seems to start later may be numbered
+ *  on from an earlier season, and only a count tells. */
+export function byNumberWithoutCount<E extends ListedRow>(
+	page: number,
+	rows: readonly E[],
+	kitsuPageSize = EPISODES_KITSU_PAGE_SIZE
+): boolean {
+	return !numberedOn({ read: new Map([[page, rows]]), cap: 1, kitsuPageSize });
+}
