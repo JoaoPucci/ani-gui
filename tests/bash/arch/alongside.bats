@@ -24,6 +24,16 @@ setup() {
     cd "$work" || return
 }
 
+# A case that fails while it holds the tool stopped leaves it stopped;
+# let it go with a SIGTERM, so it stops what it started and ends.
+teardown() {
+    if [ -n "${held_tool:-}" ] && kill -0 "$held_tool" 2>/dev/null; then
+        kill -TERM "$held_tool"
+        kill -CONT "$held_tool"
+        wait "$held_tool" || true
+    fi
+}
+
 # Wait, ten seconds at most, until every named file exists: a command
 # touches one once it is running, so a case signals the tool only after
 # what it means to interrupt is under way, not after a guessed delay.
@@ -177,36 +187,94 @@ until_exists() {
     printf '%s\n' "$output" | grep -qx '=== \[1\] stopped by SIGINT'
 }
 
-@test "signalled while still starting its commands, it stops at once and reports" {
-    # The signal comes as soon as the runner has started its first
-    # command, which it records in its working directory under TMPDIR;
-    # starting six hundred takes it far longer, so the last has not
-    # started when the signal comes.
+# held PID: wait, ten seconds at most, until PID is stopped by a
+# SIGSTOP: the state in /proc/PID/stat, the field after the command
+# name in parentheses, reads T.
+held() {
+    tries=0
+    until [ "$(sed 's/^.*) //' "/proc/$1/stat" | cut -d' ' -f1)" = T ]; do
+        tries=$((tries + 1))
+        [ "$tries" -le 1000 ] || return 1
+        sleep 0.01
+    done
+}
+
+# started_while_held COUNT: start the tool over COUNT commands and keep
+# it stopped, letting it run a brief step at a time until it has
+# recorded the runner of its first command. It is left stopped, its pid
+# in `tool` and the number of runners it had recorded in `recorded`.
+# How far it got is read, not guessed: a case that only watched it run
+# could, on a loaded machine, see the first record only once every
+# command had started.
+started_while_held() {
+    count=$1
     set --
     i=0
-    while [ "$i" -lt 600 ]; do
+    while [ "$i" -lt "$count" ]; do
         i=$((i + 1))
         set -- "$@" 'sleep 30'
     done
     mkdir tmp
-    TMPDIR="$work/tmp" sh "$TOOL" "$@" >out 2>&1 &
+    # Closing bats' fd 3 keeps a tool left stopped from holding the run
+    # open.
+    TMPDIR="$work/tmp" sh "$TOOL" "$@" >out 2>&1 3>&- &
     tool=$!
-    n=0
+    held_tool=$tool
+    kill -STOP "$tool"
+    held "$tool" || return 1
+    steps=0
+    # The tool records each command's runner in its working directory
+    # under TMPDIR as it starts it.
     until [ -n "$(find tmp -name 1.runner 2>/dev/null)" ]; do
-        n=$((n + 1))
-        [ "$n" -le 1000 ]
-        sleep 0.01
+        steps=$((steps + 1))
+        [ "$steps" -le 10000 ] || return 1
+        kill -CONT "$tool"
+        kill -STOP "$tool"
+        held "$tool" || return 1
+    done
+    recorded=$(find tmp -name '*.runner' | wc -l)
+}
+
+@test "signalled while still starting its commands, it stops at once and reports" {
+    # The signal reaches the tool while it is stopped. Let go, it runs
+    # its trap once the command it was in has finished, which can start
+    # one runner past those it had recorded and no more, so every later
+    # command must read as never started. With six hundred that is
+    # nearly all of them; a step that started nearly every command
+    # leaves nothing to show, and the case starts over, three times at
+    # most.
+    attempt=0
+    while :; do
+        attempt=$((attempt + 1))
+        started_while_held 600
+        if [ "$recorded" -lt 598 ]; then
+            break
+        fi
+        kill -TERM "$tool"
+        kill -CONT "$tool"
+        wait "$tool" || true
+        [ "$attempt" -lt 3 ]
+        cd "$(mktemp -d "$BATS_TEST_TMPDIR/work-XXXXXX")" || return
+        work=$PWD
     done
     start=$SECONDS
     kill -TERM "$tool"
+    kill -CONT "$tool"
     status=0
     wait "$tool" || status=$?
     [ $((SECONDS - start)) -lt 15 ]
     [ "$status" -eq 143 ]
-    grep -qx '=== \[600\] not started: SIGTERM came first' out
+    # Every command the tool could not have started was never started.
+    i=$((recorded + 2))
+    while [ "$i" -le 600 ]; do
+        grep -qx "=== \[$i\] not started: SIGTERM came first" out
+        i=$((i + 1))
+    done
     # Every command was stopped or never started; none ran to its end.
     run grep -c '^=== \[[0-9]*\] exited' out
     [ "$output" -eq 0 ]
+    run grep -cE '^=== \[[0-9]+\] (stopped by SIGTERM|not started: SIGTERM came first)$' out
+    [ "$output" -eq 600 ]
 }
 
 @test "a signal before a command leads its own process group still stops it" {
