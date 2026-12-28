@@ -37,7 +37,7 @@ impl ByNumber {
     /// `error`, from a request to the site for `cx`, as the source
     /// gives it: a failure of the site's is
     /// [`SourceError::Unreachable`], and counts against the source
-    /// unless a card's check met it ([`health::failure_counts`]);
+    /// only when a viewer waits on `cx` ([`health::failure_counts`]);
     /// anything else settles nothing and counts for nothing.
     pub(super) fn failed(&self, cx: &Cx, error: AniError) -> SourceError {
         match health::failure_of(&error) {

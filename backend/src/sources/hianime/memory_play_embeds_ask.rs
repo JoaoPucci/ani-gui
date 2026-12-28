@@ -116,7 +116,7 @@ impl Remembered {
             Ok(_) => Outcome::Answered,
             Err(AniError::GateRefused) => return Asked::CutOff,
             Err(AniError::Timeout) if cx.class.paced() => return Asked::CutOff,
-            // A failure of the site's met by a card's check rests nothing,
+            // A failure of the site's no viewer waits on rests nothing,
             // and is no answer either.
             Err(error)
                 if health::failure_of(error).is_some() && !health::failure_counts(cx.class) =>

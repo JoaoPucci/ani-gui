@@ -13,9 +13,10 @@
 //! What the site said is kept as the source's own facts ([`kept`],
 //! [`crate::sources::notes`]), and every request's outcome is
 //! recorded as the source's health
-//! ([`crate::sources::health::record`]), but for a failure a card's
-//! check met ([`crate::sources::health::failure_counts`]). A site closed to requests
-//! ([`SiteAccess::Closed`]) is answered from those facts alone.
+//! ([`crate::sources::health::record`]), but for a failure no viewer
+//! waits on ([`crate::sources::health::failure_counts`]). A site
+//! closed to requests ([`SiteAccess::Closed`]) is answered from those
+//! facts alone.
 //!
 //! How a site's "no" is read: each site answers one card for a show
 //! it does not carry, an episode it lacks and an audio it lacks, so
