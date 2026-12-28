@@ -24,7 +24,8 @@
  *   episode's master in its payload as the host writes it, or its
  *   not-found card;
  * - hianime, whatever the spec says, and by default a 503 for every
- *   request: the site is down.
+ *   request: the site is down; or cut off, every connection dropped
+ *   before an answer (HIANIME_UNREACHABLE).
  *
  * The media host serves the e2e suite's HLS fixtures by name: `video`
  * is fixtures/captions (two renditions of 24 s of video), and
@@ -90,6 +91,13 @@ export type HianimeAnswer = (url: URL) => { status: number; body?: string };
 
 /** hianime down: every request answered 503. The stand-in's default. */
 export const HIANIME_DOWN: HianimeAnswer = () => ({ status: 503 });
+
+/** hianime unreachable: every connection cut as soon as it opens,
+ *  before any answer, as a site that is gone from the network fails.
+ *  The backend takes a source down at once on such a failure
+ *  (backend/src/sources/health.rs), where a 503 takes three in a row.
+ *  Each connection is recorded, as `CONNECT`, with no path. */
+export const HIANIME_UNREACHABLE = 'unreachable' as const;
 
 /** hianime up and carrying nothing: its search answers the notice the
  *  site renders an empty search with, "No animes found.", which the
@@ -160,7 +168,7 @@ export async function videoSites({
 }: {
 	megaplay?: Listed[];
 	zokoanime?: Listed[];
-	hianime?: HianimeAnswer;
+	hianime?: HianimeAnswer | typeof HIANIME_UNREACHABLE;
 } = {}): Promise<VideoSites> {
 	const asked: Asked[] = [];
 	const lists: Record<'megaplay' | 'zokoanime', Listed[]> = {
@@ -202,9 +210,16 @@ export async function videoSites({
 		send(res, 200, listed ? zokoanimePlayer(master(listed.stream)) : zokoCard);
 	});
 	const hi = await listen('hianime', asked, (url, _req, res) => {
+		if (hianime === HIANIME_UNREACHABLE) return;
 		const { status, body = '' } = hianime(url);
 		send(res, status, body);
 	});
+	if (hianime === HIANIME_UNREACHABLE) {
+		hi.server.prependListener('connection', (socket: net.Socket) => {
+			asked.push({ host: 'hianime', method: 'CONNECT', url: '', at: Date.now() });
+			socket.destroy();
+		});
+	}
 	const servers = [media, mega, zoko, hi].map((s) => s.server);
 	return {
 		named: [`megaplay=${mega.origin}`, `zokoanime=${zoko.origin}`, `hianime=${hi.origin}`].join(','),

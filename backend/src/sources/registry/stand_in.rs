@@ -16,13 +16,23 @@
 //! sent to — a stream, a sources endpoint, a player page on another
 //! host — goes where its pages say, as from the real sites.
 //!
+//! What a source remembers is not stood in. A server row hianime's
+//! memory keeps names a player page on megaplay's or zokoanime's own
+//! host, and is played through the pages of the site whose host that
+//! is ([`crate::sources::registry::memory::pages_at`]). So a check
+//! offers what the memory can play as it would anywhere, and a play
+//! from it is not served: zokoanime's stood-in pages take no address
+//! off their own loopback host and ask nothing, and megaplay's take
+//! its own host and numbered mirrors as theirs too, so its row is
+//! asked of the real site, which the proxy refuses.
+//!
 //! Honoured only in a test run (`ANI_GUI_UNATTENDED=1`) of a backend
 //! built with the `test-run-key` feature, as the onboarding registry's
 //! stand-in is ([`crate::onboarding::running_registry`]). This module
 //! is not compiled into any other build: a release is built without
 //! the feature (`tests/arch/test_run_key.sh`), and the release-shaped
-//! jobs in `.github/workflows/e2e.yml` search its backend for
-//! [`ENV`]'s name. A test run naming stand-ins that do not read stops
+//! jobs in `.github/workflows/e2e.yml` and the Packages workflow
+//! search its backend for [`ENV`]'s name. A test run naming stand-ins that do not read stops
 //! ([`crate::sources::registry::launch_providers_of`]): it would
 //! otherwise test the real sites behind the refusing proxy.
 
