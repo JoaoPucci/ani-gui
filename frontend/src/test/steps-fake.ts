@@ -17,6 +17,23 @@ import type { OtherAudio, OtherAudioAsk, Step, Steps, StepsAsk } from '../lib/av
 
 const DOWNLOAD_FALLBACK_END = 10;
 
+// The space Rust's `str::trim` takes from a tag: Unicode's White_Space,
+// which holds U+0085 and not the byte-order mark (`Number` trims the
+// mark and keeps U+0085).
+const SPACE =
+	'[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const TRIM = new RegExp(`^${SPACE}+|${SPACE}+$`, 'g');
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+/** A listed extra's tag as the backend reads it (offer/resume_number.rs
+ *  `named_episode`): a decimal numeral once Unicode's space is trimmed,
+ *  so `0x10` or a number in a byte-order mark names no episode, by
+ *  decision, where v0.19.0's `Number` read one. */
+function tagNumber(tag: string): number {
+	const text = tag.replace(TRIM, '');
+	return DECIMAL.test(text) ? Number(text) : NaN;
+}
+
 function siblings(extra: number, extras: readonly number[]): number[] {
 	const anchor = Math.floor(extra);
 	return extras.filter((e) => !Number.isInteger(e) && Math.floor(e) === anchor);
@@ -44,7 +61,7 @@ function resume(last: number | null, cap: number | null, partWay: boolean): numb
 /** Where the viewer `ask` describes goes (offer/steps.rs `steps`). */
 export function fakeStep(ask: StepsAsk): Steps {
 	const cap = ask.cap ?? null;
-	const extras = (ask.extras ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+	const extras = (ask.extras ?? []).map(tagNumber).filter((n) => Number.isFinite(n) && n > 0);
 	const out: Steps = {
 		resume: {
 			episode: resume(ask.last_watched ?? null, cap, ask.left_part_way === true)

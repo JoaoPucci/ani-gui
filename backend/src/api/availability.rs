@@ -146,6 +146,10 @@ mod by_number_tests;
 mod steps_tests;
 
 #[cfg(test)]
+#[path = "availability_steps_oracle_test.rs"]
+mod steps_oracle_tests;
+
+#[cfg(test)]
 #[path = "availability_warm_sources_test.rs"]
 mod warm_sources_tests;
 

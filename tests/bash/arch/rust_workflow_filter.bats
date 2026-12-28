@@ -232,6 +232,13 @@ outputs() { printf 'relevant=%s\npicker=%s\ntracker_map=%s' "$1" "$2" "$3"; }
     [ "$output" = "$(outputs false false true)" ]
 }
 
+@test "the steps oracle's model selects the Rust pipeline: its job runs with it" {
+    head=$(change tests/steps-oracle/oracle.py)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
 @test "the cached apt install selects the Rust pipeline only" {
     # The test and coverage jobs install their runtime packages through
     # .github/actions/apt-install, so a change touching only the action
