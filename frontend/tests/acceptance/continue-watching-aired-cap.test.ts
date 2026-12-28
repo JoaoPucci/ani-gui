@@ -33,6 +33,14 @@ vi.mock('$app/state', () => ({
 		return page;
 	}
 }));
+/** How long a sent check may stay out before the site counts as
+ *  stalled: the app's own, but where a case shortens it. */
+const stall = vi.hoisted(() => ({ ms: 5000 }));
+vi.mock('$lib/history/site-stall', () => ({
+	get STALL_MS() {
+		return stall.ms;
+	}
+}));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
 	invalidateAll: vi.fn(async () => {}),
@@ -108,6 +116,7 @@ beforeEach(() => {
 	fetches = watchPageFetches();
 	offered = new Set();
 	drawnTexts = [];
+	stall.ms = 5000;
 	KITSU_ID = String(46474 + cases++);
 	target = document.createElement('div');
 	document.body.appendChild(target);
@@ -222,6 +231,8 @@ async function mountRow(opts: {
 	probeMs?: number;
 	/** The site refuses the availability probe. */
 	probeRefused?: boolean;
+	/** The availability probe never answers. */
+	probeStalls?: boolean;
 	/** An episode left part-way, its position kept. */
 	partWay?: number;
 	/** The count the click's own lookup finds, where it is not `probed`. */
@@ -294,6 +305,7 @@ async function mountRow(opts: {
 					await new Promise((r) => setTimeout(r, opts.probeMs));
 				probeAnswered = true;
 				if (body.background !== false && opts.probeRefused) return errorAnswer(503);
+				if (body.background !== false && opts.probeStalls) await new Promise(() => {});
 				if (opts.held)
 					return HttpResponse.json<ShowOffer | AvailabilityResponse>({
 						available: true,
@@ -330,8 +342,8 @@ async function mountRow(opts: {
 	const watch = setInterval(look, 5);
 	stopWatching = () => clearInterval(watch);
 	await until(() => card() !== null, 'the Continue card');
-	await until(() => probeAnswered, 'the availability probe to be answered');
-	if (opts.settle !== false) await fetches.settled('Home to finish reading');
+	if (!opts.probeStalls) await until(() => probeAnswered, 'the availability probe to be answered');
+	if (opts.settle !== false && !opts.probeStalls) await fetches.settled('Home to finish reading');
 }
 
 /** The episode the card's click asked the backend to play. */
@@ -869,6 +881,21 @@ for (const on of [false, true])
 				on ? 'the card drawn without a number' : 'the card drawn naming episode 13'
 			);
 			await new Promise((r) => setTimeout(r, 600));
+			expect(everShown('The first episode')).toBe(false);
+			expect(everShown('The #13 episode')).toBe(false);
+			expect(showsAStill()).toBe(false);
+			if (!on) expect(offers(13)).toBe(true);
+		});
+
+		it('names no row when its check stalls: no title, no still', async () => {
+			stall.ms = 300;
+			await mountRow({ ...partWayThrough13, probed: 13, probeStalls: true });
+			await until(
+				() =>
+					on ? (card()?.textContent?.includes(m.home_resume_next_episode()) ?? false) : offers(13),
+				on ? 'the card drawn without a number' : 'the card drawn naming episode 13'
+			);
+			await new Promise((r) => setTimeout(r, 300));
 			expect(everShown('The first episode')).toBe(false);
 			expect(everShown('The #13 episode')).toBe(false);
 			expect(showsAStill()).toBe(false);

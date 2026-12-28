@@ -178,4 +178,39 @@ describe('createEpisodeReads, on a page that may be numbered on and with no coun
 			['ep-25', 'https://still/ep-25']
 		]);
 	});
+
+	it('names nothing for a hold another episode replaced, when its wait ends', async () => {
+		const { r, named, endWait } = reads(13, 25, 12);
+		r.place('e', match, at13);
+		await flush();
+		r.place('e', match, rowTarget('k', 14, { counted: null, cap: null }));
+		await flush();
+		endWait();
+		await flush();
+		// Only the read for 14, also held, is named: with no row.
+		expect(named).toEqual([{ id: null, forEpisode: 14 }]);
+	});
+
+	it('names nothing for a card linked to another show while it waited', async () => {
+		const { r, named, held, endWait } = reads(13, 25, 12);
+		r.place('e', match, at13);
+		await flush();
+		r.leave('e', 'other');
+		expect(held).toEqual([
+			['e', true],
+			['e', false]
+		]);
+		endWait();
+		await flush();
+		expect(named).toEqual([]);
+	});
+
+	it('is not let go by a count of another show', async () => {
+		const { r, named, held } = reads(13, 25, 12);
+		r.place('e', match, at13);
+		await flush();
+		r.hear('e', 'other', 13);
+		expect(named).toEqual([]);
+		expect(held).toEqual([['e', true]]);
+	});
 });
