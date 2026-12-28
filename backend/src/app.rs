@@ -193,7 +193,7 @@ impl AppState {
             bundled_bin,
             legacy_sweep,
             history_path,
-            providers: crate::provider_set::ProviderSet::shipped(),
+            providers: crate::sources::registry::launch_providers(),
             image_cache_dir,
             cache_pool,
             kitsu,

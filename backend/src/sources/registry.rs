@@ -186,8 +186,30 @@ pub fn launch_providers_of(
     unattended: Option<&std::ffi::OsStr>,
     named: Option<&std::ffi::OsStr>,
 ) -> crate::provider_set::ProviderSet {
+    let shipped = crate::provider_set::ProviderSet::shipped();
+    #[cfg(feature = "test-run-key")]
+    if let Some(read) = stand_in::of_test_run(unattended, named) {
+        let stand_ins = read.unwrap_or_else(|e| panic!("{}: {e}", stand_in::ENV));
+        return stand_in::pointed(shipped, &stand_ins);
+    }
+    #[cfg(not(feature = "test-run-key"))]
     let _ = (unattended, named);
-    crate::provider_set::ProviderSet::shipped()
+    shipped
+}
+
+/// The providers this launch walks ([`launch_providers_of`]), from
+/// its environment. Only a `test-run-key` build reads the stand-ins'
+/// variable.
+#[must_use]
+pub fn launch_providers() -> crate::provider_set::ProviderSet {
+    #[cfg(feature = "test-run-key")]
+    {
+        let unattended = std::env::var_os(crate::flags::launch::UNATTENDED_ENV);
+        let named = std::env::var_os(stand_in::ENV);
+        launch_providers_of(unattended.as_deref(), named.as_deref())
+    }
+    #[cfg(not(feature = "test-run-key"))]
+    launch_providers_of(None, None)
 }
 
 /// The registry's own trusts, each under the name the listing gives
