@@ -41,11 +41,11 @@
  * the steps route with is the count and extras, which both shapes carry
  * alike, as flags/video_sources_steps.spec.ts has it. The file holding
  * 6 and 7 is read by the steps route only for a show named by a Kitsu
- * number, whose play with the switch on is the sources', which would
- * ask their sites, which the offline backend cannot; auto-play across
- * such a file with the switch on is held by
- * frontend/tests/acceptance/joined-episodes.test.ts, as
- * flags/video_sources_joined.spec.ts says of Next.
+ * number, whose play with the switch on is the sources', served only
+ * by sites a launch stands in (sources-play.ts): auto-play across such
+ * a file with the switch on is held there, by
+ * flags/video_sources_joined_play.spec.ts, and against a stubbed
+ * backend by frontend/tests/acceptance/joined-episodes.test.ts.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
  * `dist-e2e/linux-unpacked/`.
