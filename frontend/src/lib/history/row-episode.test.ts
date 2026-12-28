@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 
-import type { KitsuEpisode } from '$lib/api';
+import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { episodeAnswer } from '$lib/testing/wire-answers';
 import { numberedOn } from '$lib/detail/listed-reach';
-import { pickOnPage } from './row-episode';
+import { createEpisodeReads, pickOnPage, type EpisodeReadDeps } from './row-episode';
+import { rowTarget } from './row-target';
 
 // The episode a Continue card names among a page of Kitsu's list, read
 // against the count its page is read against.
@@ -21,8 +22,32 @@ describe('pickOnPage', () => {
 		// 13 to 25 for 13: Kitsu's 13 is the season's first, its 25 the
 		// thirteenth.
 		expect(pickOnPage(rows(13, 25, 12), 13, 1, 13)?.id).toBe('ep-25');
-		// With no count, nothing tells it numbered on.
-		expect(pickOnPage(rows(13, 25, 12), 13, 1, null)?.id).toBe('ep-13');
+		// With no count, nothing tells whether it is numbered on: Kitsu's
+		// 13 could be the season's first, so no row is named.
+		expect(pickOnPage(rows(13, 25, 12), 13, 1, null)).toBeNull();
+		// A list that starts on 1 is read by number whatever its count.
+		expect(pickOnPage(rows(1, 13, 0), 13, 1, null)?.id).toBe('ep-13');
+		// Kitsu's second page of a list from 1 starts on 21.
+		expect(pickOnPage(rows(21, 30, 0), 23, 2, null)?.id).toBe('ep-23');
+	});
+
+	it('names, with no count, only the row every count would name (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 60 }),
+				fc.integer({ min: 1, max: 20 }),
+				fc.integer({ min: 0, max: 30 }),
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 80 }),
+				(from, length, on, page, n) => {
+					const eps = rows(from, from + length - 1, on);
+					const picked = pickOnPage(eps, n, page, null);
+					if (picked === null) return;
+					for (let cap = 1; cap <= 100; cap++)
+						expect(pickOnPage(eps, n, page, cap)?.id).toBe(picked.id);
+				}
+			)
+		);
 	});
 
 	it("names a row of a page read as numbered on only by its season's number (property)", () => {
@@ -45,5 +70,83 @@ describe('pickOnPage', () => {
 				}
 			)
 		);
+	});
+});
+
+describe('createEpisodeReads, on a page that may be numbered on and with no count', () => {
+	const match = { id: 'k' } as KitsuAnimeRef;
+	const flush = () => new Promise((r) => setTimeout(r, 0));
+
+	/** A card's reads of a page holding Kitsu's `a` to `b`, the wait for
+	 *  its count ended by `endWait`. */
+	function reads(a: number, b: number, on: number) {
+		let endWait!: () => void;
+		const wait = new Promise<void>((r) => (endWait = r));
+		const named: { id: string | null; forEpisode: number }[] = [];
+		const held: [string, boolean][] = [];
+		const deps = {
+			fetchKitsuEpisodes: async () => rows(a, b, on),
+			setEpisode: (_entry: string, ep: KitsuEpisode | null, forEpisode: number) =>
+				named.push({ id: ep?.id ?? null, forEpisode }),
+			countWait: () => wait,
+			holding: (entry: string, on: boolean) => held.push([entry, on])
+		};
+		const r = createEpisodeReads(deps as EpisodeReadDeps);
+		return { r, named, held, endWait: () => endWait() };
+	}
+	const at13 = rowTarget('k', 13, { counted: null, cap: null });
+
+	it('names nothing until the count comes, then the row the count names', async () => {
+		const { r, named, held } = reads(13, 25, 12);
+		r.place('e', match, at13);
+		await flush();
+		expect(named).toEqual([]);
+		expect(held).toEqual([['e', true]]);
+		expect(r.current('e')).toBe(at13.target);
+		r.hear('e', 'k', 13);
+		expect(named).toEqual([{ id: 'ep-25', forEpisode: 13 }]);
+		expect(held).toEqual([
+			['e', true],
+			['e', false]
+		]);
+	});
+
+	it('names no row once the wait ends with no count', async () => {
+		const { r, named, endWait } = reads(13, 25, 12);
+		r.place('e', match, at13);
+		await flush();
+		endWait();
+		await flush();
+		expect(named).toEqual([{ id: null, forEpisode: 13 }]);
+		// Drawn, a count after it names nothing.
+		r.hear('e', 'k', 13);
+		expect(named).toEqual([{ id: null, forEpisode: 13 }]);
+	});
+
+	it('names its row at once on a list that starts on 1', async () => {
+		const { r, named, held } = reads(1, 13, 0);
+		r.place('e', match, at13);
+		await flush();
+		expect(named).toEqual([{ id: 'ep-13', forEpisode: 13 }]);
+		expect(held).toEqual([]);
+	});
+
+	it('reads the held page no more for the same episode, and lets it go for another', async () => {
+		const { r, named, held } = reads(13, 30, 12);
+		r.place('e', match, at13);
+		await flush();
+		r.place('e', match, at13);
+		await flush();
+		expect(named).toEqual([]);
+		r.place('e', match, rowTarget('k', 14, { counted: null, cap: null }));
+		expect(held).toEqual([
+			['e', true],
+			['e', false]
+		]);
+		r.hear('e', 'k', 13);
+		await flush();
+		// The held page named nothing; the new read names the season's
+		// fourteenth, Kitsu's 26, by the count heard while it was out.
+		expect(named).toEqual([{ id: 'ep-26', forEpisode: 14 }]);
 	});
 });

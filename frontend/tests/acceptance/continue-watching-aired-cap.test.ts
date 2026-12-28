@@ -56,7 +56,7 @@ import type { ShowOffer } from '../../src/lib/availability/offer';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import { fakeSteps } from '../../src/test/steps-fake';
-import { availabilityAnswer, episodeAnswer } from '../answers';
+import { availabilityAnswer, episodeAnswer, errorAnswer } from '../answers';
 import { savePosition } from '../../src/lib/play/watch-position';
 
 class FakeEventSource {
@@ -217,6 +217,8 @@ async function mountRow(opts: {
 	rows?: (page: number) => KitsuEpisode[];
 	/** How long the availability probe takes to answer. */
 	probeMs?: number;
+	/** The site refuses the availability probe. */
+	probeRefused?: boolean;
 	/** An episode left part-way, its position kept. */
 	partWay?: number;
 	/** The count the click's own lookup finds, where it is not `probed`. */
@@ -288,6 +290,7 @@ async function mountRow(opts: {
 				if (body.background !== false && opts.probeMs)
 					await new Promise((r) => setTimeout(r, opts.probeMs));
 				probeAnswered = true;
+				if (body.background !== false && opts.probeRefused) return errorAnswer(503);
 				if (opts.held)
 					return HttpResponse.json<ShowOffer | AvailabilityResponse>({
 						available: true,
@@ -762,27 +765,6 @@ for (const on of [false, true])
 describe('a Continue card asked without the count, whose count comes or changes, with the switch off', () => {
 	beforeEach(() => switchState(false));
 
-	it('keeps the title it named when the first count comes after it', async () => {
-		// No count from the anime database, and its 13 to 25 numbered on
-		// from a season of twelve. Left part-way through 13, the card asks
-		// at once, without the count, and names Kitsu's 13, the season's
-		// first: with no count nothing tells the list numbered on. Drawn,
-		// it keeps that title once the source's 13 comes.
-		await mountRow({
-			watched: 13,
-			partWay: 13,
-			aired: 13,
-			probed: 13,
-			episodeCount: null,
-			probeMs: 1500,
-			rows: (page) => episodeRows(0, 13, page, 13)
-		});
-		await until(() => offers(13), 'the card to offer episode 13');
-		await new Promise((r) => setTimeout(r, 200));
-		expect(card()?.textContent).toContain('The first episode');
-		expect(card()?.textContent).not.toContain('The #13 episode');
-	});
-
 	it('names its episode by the count the source gives while its details are out', async () => {
 		// Twenty-four announced for a season numbered on from one of
 		// twelve, listed 13 to 36. Against the 24, the list leaves out its
@@ -808,3 +790,90 @@ describe('a Continue card asked without the count, whose count comes or changes,
 		expect(card()?.textContent).not.toContain('The first episode');
 	});
 });
+
+/** Kitsu's 13 to 25, numbered on from a season of twelve, each with its
+ *  own still: the season's first is Kitsu's 13, its thirteenth Kitsu's 25. */
+const numberedOnRows = (page: number) =>
+	episodeRows(0, 13, page, 13).map((ep) => ({
+		...ep,
+		thumbnail: { original: `https://media.kitsu.test/${ep.id}.jpg` }
+	}));
+
+/** Whether the card shows one of the list's stills. */
+const showsAStill = () =>
+	Array.from(card()?.querySelectorAll('img') ?? []).some((img) =>
+		/ep-\d+/.test(decodeURIComponent(img.getAttribute('src') ?? ''))
+	);
+
+/** Watches the card every few milliseconds for `text`: whether it was
+ *  ever seen, the card as it is now included. */
+function watchFor(text: string): () => boolean {
+	let seen = false;
+	const peek = () => (seen ||= card()?.textContent?.includes(text) ?? false);
+	const timer = setInterval(peek, 5);
+	const stop = stopWatching;
+	stopWatching = () => {
+		clearInterval(timer);
+		stop();
+	};
+	return () => peek();
+}
+
+for (const on of [false, true])
+	describe(`a Continue card on a list numbered on, with no count from the anime database, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
+		// Left part-way through 13 of a season Kitsu lists as 13 to 25 and
+		// gives no count for: read by number, Kitsu's 13 is the season's
+		// first. Only a count tells the list numbered on, so the card
+		// names no row before one comes.
+		const partWayThrough13 = {
+			watched: 13,
+			partWay: 13,
+			aired: 13,
+			episodeCount: null,
+			rows: numberedOnRows
+		};
+
+		it("waits for the source's count and names the thirteenth, never the season's first", async () => {
+			await mountRow({ ...partWayThrough13, probed: 13, probeMs: 1500 });
+			const first = watchFor('The first episode');
+			await until(
+				() => card()?.textContent?.includes('The #13 episode') ?? false,
+				"the season's thirteenth's title"
+			);
+			expect(offers(13)).toBe(true);
+			expect(first()).toBe(false);
+		});
+
+		it('names no row when the site refuses its check: no title, no still', async () => {
+			await mountRow({ ...partWayThrough13, probed: 13, probeRefused: true });
+			const first = watchFor('The first episode');
+			const thirteenth = watchFor('The #13 episode');
+			// With the switch off the card still knows its episode, the one
+			// left part-way: it names it, untitled. With it on, a card whose
+			// check is given up names no number.
+			await until(
+				() =>
+					on ? (card()?.textContent?.includes(m.home_resume_next_episode()) ?? false) : offers(13),
+				on ? 'the card drawn without a number' : 'the card drawn naming episode 13'
+			);
+			await new Promise((r) => setTimeout(r, 600));
+			expect(first()).toBe(false);
+			expect(thirteenth()).toBe(false);
+			expect(showsAStill()).toBe(false);
+			if (!on) expect(offers(13)).toBe(true);
+		});
+
+		it('names no row when the source answers with no count: no title, no still', async () => {
+			await mountRow({ ...partWayThrough13, probed: null, probeMs: 300 });
+			const first = watchFor('The first episode');
+			const thirteenth = watchFor('The #13 episode');
+			await until(() => offers(13), 'the card naming episode 13');
+			await new Promise((r) => setTimeout(r, 600));
+			expect(first()).toBe(false);
+			expect(thirteenth()).toBe(false);
+			expect(showsAStill()).toBe(false);
+			expect(offers(13)).toBe(true);
+		});
+	});
