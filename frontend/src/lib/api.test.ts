@@ -1672,6 +1672,22 @@ describe('kitsuTitleMatchPut', () => {
 			show_id: 'listing:demon-slayer-1'
 		});
 	});
+
+	it('sends which window decided the match, and where among its decisions', async () => {
+		const fetchMock = mockFetchEmpty(204);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await kitsuTitleMatchPut('Demon Slayer', 1, 'kitsu-x', 'listing:demon-slayer-1', null, {
+			by: 'w',
+			n: 3
+		});
+		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toEqual({
+			title: 'Demon Slayer',
+			cour: 1,
+			kitsu_id: 'kitsu-x',
+			show_id: 'listing:demon-slayer-1',
+			decided: { by: 'w', n: 3 }
+		});
+	});
 });
 
 describe('watchedAtAll', () => {

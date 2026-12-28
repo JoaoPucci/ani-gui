@@ -6,6 +6,7 @@
  */
 
 import { storedChoice, type ChoiceStorage } from './version-choice';
+import { storeLocally } from '$lib/local-store';
 
 /** How many show-and-audio entries are kept; the oldest go first. */
 export const MAX_SERVED = 500;
@@ -43,10 +44,5 @@ export function stamp(
 /** Write `kept`, the newest last, keeping the most recent
  *  {@link MAX_SERVED}. Whether the storage took it. */
 export function store(kept: Kept, storage: ChoiceStorage): boolean {
-	try {
-		storage.setItem(KEY, JSON.stringify(kept.slice(-MAX_SERVED)));
-		return true;
-	} catch {
-		return false;
-	}
+	return storeLocally(storage, KEY, JSON.stringify(kept.slice(-MAX_SERVED)));
 }

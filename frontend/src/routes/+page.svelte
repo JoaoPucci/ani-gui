@@ -18,6 +18,7 @@
 <script lang="ts">
 	import { recordWatch } from '$lib/history/watch-save';
 	import { watchesReplaced } from '$lib/history/watch-supersede';
+	import { liveQuietWait } from '$lib/account/quiet-save';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { fade, reducible } from '$lib/motion/transitions';
 	import { cardScale, cardShift, STILL } from '$lib/motion/card-motion';
@@ -706,6 +707,8 @@
 			// A watch of the show still being sent would write its row back.
 			letGoWatches: watchesReplaced,
 			forgetRowPositions: (rows, keep, since) => clearRowPositions(rows, undefined, keep, since),
+			// A remaining card's show Kitsu could not tell is asked again.
+			retryForgetting: liveQuietWait,
 			kitsuIdOf: allmangaKitsuMapGet,
 			// Read the way the Continue resolver reads a recorded id.
 			recordedGone: (id) =>

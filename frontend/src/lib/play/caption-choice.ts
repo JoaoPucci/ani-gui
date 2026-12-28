@@ -21,6 +21,7 @@
  */
 
 import type { AudioMode } from './audio-choice';
+import { storeLocally } from '$lib/local-store';
 
 export type { AudioMode };
 
@@ -96,12 +97,7 @@ export function rememberCaption(
 		...load(storage, audio).filter(([id]) => id !== kitsuId),
 		[kitsuId, choice]
 	];
-	try {
-		storage.setItem(KEYS[audio], JSON.stringify(next.slice(-MAX_CAPTION_CHOICES)));
-		return true;
-	} catch {
-		return false;
-	}
+	return storeLocally(storage, KEYS[audio], JSON.stringify(next.slice(-MAX_CAPTION_CHOICES)));
 }
 
 /** What the choice reads of a text track. */

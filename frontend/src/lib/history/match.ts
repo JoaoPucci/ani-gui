@@ -30,8 +30,17 @@ import { storedBinding } from './match-stored';
 import { admitted } from './guess-rules';
 import { readOpts } from './read-opts';
 import { kitsuEntryGone } from './entry-gone';
+import { saveQuietly } from '$lib/account/quiet-save';
 
 export { kitsuEntryGone };
+
+/** This window, as the title-match writes it decides name it to the
+ *  backend, and the number of the last match it decided. The backend
+ *  stores no match over a newer one this window decided, filed in the
+ *  same place: a write that failed is tried again later, and can land
+ *  after one decided since. */
+const titleMatchWindow = `${performance.timeOrigin}:${Math.random().toString(36).slice(2)}`;
+let titleMatchDecisions = 0;
 
 /** Resolve a Continue row to its Kitsu entry. */
 export async function resolveKitsuMatch(
@@ -256,16 +265,19 @@ async function guessKitsuMatch(
 	//    only through this stored match (history_claim.rs `names`), so
 	//    its card waits for the write: a click finds the row once the
 	//    match is stored.
-	//    A failed write is non-fatal.
+	//    A failed write is tried again quietly ($lib/account/quiet-save),
+	//    and such a card waits for its first try only. Each write names
+	//    where it falls among this window's decisions: one decided earlier
+	//    and landing later stores nothing over a newer match the backend
+	//    filed in the same place.
 	if (match && !check.failed && !opts.signal?.aborted) {
-		const stored = kitsuTitleMatchPut(
-			preliminary.searchTitle,
-			preliminary.cour,
-			match.id,
-			preliminary.allmangaShowId,
-			preliminary.year
-		).catch(() => {});
-		if (preliminary.recordedKitsuId) await stored;
+		const id = match.id;
+		const { searchTitle, cour, allmangaShowId, year } = preliminary;
+		const decided = { by: titleMatchWindow, n: ++titleMatchDecisions };
+		const stored = saveQuietly('continue: a title match', () =>
+			kitsuTitleMatchPut(searchTitle, cour, id, allmangaShowId, year, decided)
+		);
+		if (preliminary.recordedKitsuId) await stored.first;
 	}
 
 	return match;

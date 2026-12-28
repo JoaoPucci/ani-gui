@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 406fbf85001a7caa55198607b67ab3d37944b313402a4061a99609916b21ba77 # shrinks to stored = Decided { by: "w1", n: 3 }, incoming = Decided { by: "w1", n: 0 }
