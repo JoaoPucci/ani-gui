@@ -158,6 +158,43 @@ describe('createLookBook', () => {
 		).toEqual(live);
 	});
 
+	it('keeps the remembered text, for this visit and the next, when its details name no row for want of a count', () => {
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+		);
+		const book = createLookBook(proxy, remembered);
+		book.look('a', 'a|1', inputs());
+		const untitled: CardText = {
+			show: 'Show 1',
+			tag: 4,
+			title: null,
+			episodeLabel: 4,
+			range: null
+		};
+		// The details are in, and name no row: with no count, the page
+		// could not tell which row is the episode.
+		const noRow = {
+			match: ref('1'),
+			episode: null,
+			episodeFor: 4,
+			text: untitled,
+			noRowForWantOfCount: true
+		} as Partial<LookInputs>;
+		expect(book.look('a', 'a|1', inputs(noRow)).text).toEqual(text);
+		expect(book.look('a', 'a|1', inputs({ ...noRow, capReached: true })).text).toEqual(text);
+		expect(remembered.get('a|1')?.text).toEqual(text);
+		// Named by a row after all (a count that comes after it is drawn),
+		// it draws the live text, as before.
+		const live: CardText = { ...text, title: 'Renamed' };
+		expect(
+			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: live }))
+				.text
+		).toEqual(live);
+	});
+
 	it('never names the joined episodes it named last visit unless its answer names them too', () => {
 		// Last visit the card played a file holding 4 and 5; this visit its
 		// answer names episode 4 alone.

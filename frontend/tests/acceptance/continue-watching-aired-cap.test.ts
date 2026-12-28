@@ -911,4 +911,51 @@ for (const on of [false, true])
 			expect(showsAStill()).toBe(false);
 			expect(offers(13)).toBe(true);
 		});
+
+		/** Back to Home after a visit that named the thirteenth by the
+		 *  source's count: the card is remembered with that title. */
+		async function visitAgain(opts: Partial<Parameters<typeof mountRow>[0]>) {
+			await mountRow({ ...partWayThrough13, probed: 13 });
+			await until(
+				() => card()?.textContent?.includes('The #13 episode') ?? false,
+				"the season's thirteenth's title"
+			);
+			stopWatching();
+			unmount(app!);
+			app = null;
+			window.localStorage.clear();
+			offered = new Set();
+			drawnTexts = [];
+			await mountRow({ ...partWayThrough13, probed: 13, ...opts });
+		}
+
+		/** The card names the thirteenth by its title whenever it names an
+		 *  episode at all, now included. (With the switch on it names its
+		 *  show alone first, while its check is out.) */
+		const keptTheTitle = () => {
+			look();
+			const untitled = drawnTexts.filter(
+				(t) =>
+					holdsLabel(t, m.home_resume_episode_label({ episode: 13 })) &&
+					!t.includes('The #13 episode')
+			);
+			return untitled.length === 0 && (card()?.textContent?.includes('The #13 episode') ?? false);
+		};
+
+		it('keeps the title a remembered card was drawn with when this visit gets no count', async () => {
+			await visitAgain({ probed: null, probeMs: 300 });
+			await until(() => offers(13), 'the card naming episode 13');
+			await new Promise((r) => setTimeout(r, 1500));
+			expect(keptTheTitle()).toBe(true);
+			expect(everShown('The first episode')).toBe(false);
+		});
+
+		if (!on)
+			it('keeps the title a remembered card was drawn with when the site refuses its check', async () => {
+				await visitAgain({ probeRefused: true });
+				await until(() => offers(13), 'the card naming episode 13');
+				await new Promise((r) => setTimeout(r, 1500));
+				expect(keptTheTitle()).toBe(true);
+				expect(everShown('The first episode')).toBe(false);
+			});
 	});

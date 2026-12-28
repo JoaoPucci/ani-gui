@@ -213,4 +213,34 @@ describe('createEpisodeReads, on a page that may be numbered on and with no coun
 		expect(named).toEqual([]);
 		expect(held).toEqual([['e', true]]);
 	});
+
+	it('says whether it named no row for want of a count', async () => {
+		const said: [string, boolean][] = [];
+		const make = (a: number, b: number, on: number, wait: Promise<void>) =>
+			createEpisodeReads({
+				fetchKitsuEpisodes: async () => rows(a, b, on),
+				setEpisode: () => {},
+				countWait: () => wait,
+				noRowForWantOfCount: (entry: string, noRow: boolean) => said.push([entry, noRow])
+			} as EpisodeReadDeps);
+		// Its wait over with no count: no row, for want of one.
+		const ended = make(13, 25, 12, Promise.resolve());
+		ended.place('a', match, at13);
+		await flush();
+		await flush();
+		// Its count came: the row it names.
+		const counted = make(13, 25, 12, new Promise(() => {}));
+		counted.place('b', match, at13);
+		await flush();
+		counted.hear('b', 'k', 13);
+		// A page from 1, read by its numbers.
+		const fromOne = make(1, 13, 0, new Promise(() => {}));
+		fromOne.place('c', match, at13);
+		await flush();
+		expect(said).toEqual([
+			['a', true],
+			['b', false],
+			['c', false]
+		]);
+	});
 });
