@@ -149,4 +149,33 @@ describe('createEpisodeReads, on a page that may be numbered on and with no coun
 		// fourteenth, Kitsu's 26, by the count heard while it was out.
 		expect(named).toEqual([{ id: 'ep-26', forEpisode: 14 }]);
 	});
+
+	it('names its episode with a still refilled while it waits for the count', async () => {
+		let refill: ((eps: KitsuEpisode[]) => void) | undefined;
+		const named: (KitsuEpisode | null)[] = [];
+		const deps = {
+			fetchKitsuEpisodes: async (
+				_kitsuId: string,
+				_page: number,
+				opts?: { onRefill?: (eps: KitsuEpisode[]) => void }
+			) => {
+				refill = opts?.onRefill;
+				return rows(13, 25, 12);
+			},
+			setEpisode: (_entry: string, ep: KitsuEpisode | null) => named.push(ep),
+			countWait: () => new Promise<void>(() => {})
+		};
+		const r = createEpisodeReads(deps as EpisodeReadDeps);
+		r.place('e', match, at13);
+		await flush();
+		expect(named).toEqual([]);
+		// AniList's still for each row lands while the card waits.
+		refill?.(
+			rows(13, 25, 12).map((ep) => ({ ...ep, thumbnail: { original: `https://still/${ep.id}` } }))
+		);
+		r.hear('e', 'k', 13);
+		expect(named.map((ep) => [ep?.id, ep?.thumbnail?.original])).toEqual([
+			['ep-25', 'https://still/ep-25']
+		]);
+	});
 });
