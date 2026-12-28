@@ -66,6 +66,7 @@ import {
 	type ContinueShow,
 	type RealPlay
 } from '../real-play';
+import { playToEnd } from '../player-end';
 import { answer } from '../stubs';
 import { metadataDb, replayKey, replayRow, seedReplay } from '../../lib/e2e-replay.cjs';
 
@@ -160,36 +161,6 @@ async function nextDrawn(page: Page, episode: number, open: boolean) {
 /** The player's auto-play switch. */
 const autoPlaySwitch = (page: Page) =>
 	page.getByRole('button', { name: 'Auto-play next episode', exact: true });
-
-/** Plays the episode on screen to its end, and resolves once the
- *  page's own `ended` handler has run, and one turn past it, with
- *  whether a switch to another episode was then under way: the player
- *  busy with it (`.player-busy`), or the page already moved. */
-async function playToEnd(page: Page): Promise<boolean> {
-	return page.evaluate(async () => {
-		const v = document.querySelector<HTMLVideoElement>('.player-video-slot video');
-		if (!v) throw new Error('no video in the player slot');
-		if (v.readyState < 1) {
-			await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
-		}
-		const at = location.href;
-		const handled = new Promise<boolean>((resolve) =>
-			v.addEventListener(
-				'ended',
-				() =>
-					setTimeout(
-						() =>
-							resolve(document.querySelector('.player-busy') !== null || location.href !== at),
-						0
-					),
-				{ once: true }
-			)
-		);
-		v.currentTime = Math.max(0, v.duration - 0.2);
-		await v.play();
-		return handled;
-	});
-}
 
 /** What the page shows once the end is decided: its episode in the
  *  address, whether the video stands at its end, and the toasts. */
