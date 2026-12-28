@@ -276,6 +276,10 @@ jobs:
             echo "the installer's backend declares the test-run probe" >&2
             exit 1
           fi
+          if grep -qaF -- ANI_GUI_TEST_VIDEO_SITES "$backend"; then
+            echo "the installer's backend reads the video sites' stand-ins" >&2
+            exit 1
+          fi
 
       - name: The installer's backend has flag overrides only off a release
         # A release's backend is built without the Debug page's flag
@@ -422,6 +426,10 @@ jobs:
           fi
           if grep -qaF -- test_run_probe "$backend"; then
             echo "the packaged backend declares the test-run probe" >&2
+            exit 1
+          fi
+          if grep -qaF -- ANI_GUI_TEST_VIDEO_SITES "$backend"; then
+            echo "the packaged backend reads the video sites' stand-ins" >&2
             exit 1
           fi
 
