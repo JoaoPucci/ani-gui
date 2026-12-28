@@ -40,7 +40,8 @@ export function servedCopy(
 ): string | null | undefined {
 	if (!flagOn('video_sources', win)) return undefined;
 	const kept = load(storage).find(([id, mode]) => id === kitsuId && mode === audio);
-	if (kept === undefined || kept[3] !== (storedChoice(kitsuId, storage) ?? '')) return undefined;
+	if (kept === undefined || kept[3] !== (storedChoice(kitsuId, storage, win) ?? ''))
+		return undefined;
 	return kept[2] || null;
 }
 
@@ -63,7 +64,7 @@ export function rememberServedCopy(
 	return store(
 		[
 			...kept.filter((e) => !same(e)),
-			[kitsuId, audio, copy ?? '', stamp(kitsuId, chosen, storage), session]
+			[kitsuId, audio, copy ?? '', stamp(kitsuId, chosen, storage, win), session]
 		],
 		storage
 	);
