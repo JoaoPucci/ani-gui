@@ -6,6 +6,8 @@ import { episodeAnswer } from '$lib/testing/wire-answers';
 import { numberedOn } from '$lib/detail/listed-reach';
 import { createEpisodeReads, pickOnPage, type EpisodeReadDeps } from './row-episode';
 import { rowTarget } from './row-target';
+import { noRowForWantOfCount } from './row-pick';
+import { byNumberWithoutCount } from '$lib/detail/listed-reach';
 
 // The episode a Continue card names among a page of Kitsu's list, read
 // against the count its page is read against.
@@ -67,6 +69,29 @@ describe('pickOnPage', () => {
 					} else if (n >= from && n < from + length) {
 						expect(picked?.number).toBe(n);
 					}
+				}
+			)
+		);
+	});
+});
+
+describe('noRowForWantOfCount', () => {
+	it('holds exactly for no row picked with no count on a page that may be numbered on (property)', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 60 }),
+				fc.integer({ min: 1, max: 20 }),
+				fc.integer({ min: 0, max: 30 }),
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 80 }),
+				fc.option(fc.integer({ min: 1, max: 80 }), { nil: null }),
+				(from, length, on, page, n, cap) => {
+					const eps = rows(from, from + length - 1, on);
+					const ep = pickOnPage(eps, n, page, cap);
+					const noRow = noRowForWantOfCount(ep, cap, page, eps);
+					expect(noRow).toBe(ep === null && cap === null && !byNumberWithoutCount(page, eps));
+					// Named a row, or read with a count, it is never so.
+					if (ep !== null || cap !== null) expect(noRow).toBe(false);
 				}
 			)
 		);
