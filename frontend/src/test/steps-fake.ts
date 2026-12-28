@@ -14,6 +14,7 @@
 
 import type { AvailabilityBatchResponse, ReadOptions } from '../lib/api';
 import type { OtherAudio, OtherAudioAsk, Step, Steps, StepsAsk } from '../lib/availability/steps';
+import { tagEpisode } from '../lib/play/episode-number';
 
 const DOWNLOAD_FALLBACK_END = 10;
 
@@ -44,7 +45,8 @@ function resume(last: number | null, cap: number | null, partWay: boolean): numb
 /** Where the viewer `ask` describes goes (offer/steps.rs `steps`). */
 export function fakeStep(ask: StepsAsk): Steps {
 	const cap = ask.cap ?? null;
-	const extras = (ask.extras ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+	// The tags read as the backend reads them (offer/resume_number.rs).
+	const extras = (ask.extras ?? []).map(tagEpisode).filter((n): n is number => n !== null);
 	const out: Steps = {
 		resume: {
 			episode: resume(ask.last_watched ?? null, cap, ask.left_part_way === true)

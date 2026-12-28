@@ -6,11 +6,28 @@
  * stays the recap instead of turning into the episode below it.
  */
 
-/** The episode a listed extra's tag names, or `null` when it names
- *  none: missing, blank, not a number, or not positive. */
+/** Unicode's White_Space, which the backend trims from a tag (Rust's
+ *  `str::trim`): U+0085 is among it, the byte-order mark is not, unlike
+ *  the space JavaScript's `trim` and `Number` take. */
+const UNICODE_SPACE =
+	'[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const AROUND = new RegExp(`^${UNICODE_SPACE}+|${UNICODE_SPACE}+$`, 'g');
+
+/** A decimal numeral in ASCII digits, as the backend's `f64` parse
+ *  reads one. It also reads `inf` and `nan`, which name no episode. */
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** The episode a listed extra's tag names, as the backend reads it
+ *  (offer/resume_number.rs `named_episode`): the decimal numeral left
+ *  once Unicode's space is trimmed from either end, past zero. `null`
+ *  for a tag that names none. Where `Number` reads a tag otherwise, the
+ *  backend's reading is the decided one: `0x10`, `0b1`, `0o7` and a
+ *  number in a byte-order mark name no episode, and a number beside
+ *  U+0085 names that number. Held to the backend by the shared vectors
+ *  in tests/fixtures/tag-numbers. */
 export function tagEpisode(tag: string | null | undefined): number | null {
-	const text = (tag ?? '').trim();
-	if (text === '') return null;
+	const text = (tag ?? '').replace(AROUND, '');
+	if (!DECIMAL.test(text)) return null;
 	const n = Number(text);
 	return Number.isFinite(n) && n > 0 ? n : null;
 }

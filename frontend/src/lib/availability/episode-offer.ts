@@ -12,6 +12,7 @@
  */
 
 import { beyondPlayable } from '$lib/detail/episode-caps';
+import { tagEpisode } from '$lib/play/episode-number';
 import type { OfferJoined, OfferSpan } from './offer';
 
 /** What an offer says of the episodes beyond its count. */
@@ -77,5 +78,5 @@ export function heldEpisode(
 ): boolean {
 	if (offered === null || !Number.isFinite(episode) || episode <= 0) return false;
 	if (Number.isInteger(episode)) return inSpans(episode, offered.withheld);
-	return !extras.some((tag) => Number(tag) === episode);
+	return !extras.some((tag) => tagEpisode(tag) === episode);
 }
