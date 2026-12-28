@@ -327,7 +327,11 @@ async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  shipped one (tests/fixtures/onboarding). `flagOverrides` is, the
  *  same way, the only way to have the test run read the profile's
  *  Debug page flag overrides (`ANI_GUI_TEST_FLAG_OVERRIDES`); without
- *  it a launch reads none.
+ *  it a launch reads none. `videoSites` is, the same way, the only way
+ *  to stand the video sources' sites in with a spec's own servers
+ *  (`ANI_GUI_TEST_VIDEO_SITES`, the value video-sites.ts's servers
+ *  hand over); without it a launch asks the real sites, which the
+ *  refusing proxy turns away.
  *
  *  A launch whose app hits CI's boot stall (lib/cold-launch.cjs: the
  *  backend ready, the splash stuck without ever having painted, the
@@ -351,6 +355,7 @@ export async function launchPackagedApp(
 		onboardingVersion,
 		onboardingRegistry,
 		flagOverrides,
+		videoSites,
 		switches = [],
 		cwd
 	}: {
@@ -360,6 +365,7 @@ export async function launchPackagedApp(
 		onboardingVersion?: string;
 		onboardingRegistry?: string;
 		flagOverrides?: boolean;
+		videoSites?: string;
 		switches?: readonly string[];
 		/** The directory the app is started in; the runner's own when unset. */
 		cwd?: string;
@@ -378,7 +384,14 @@ export async function launchPackagedApp(
 		args: [...testLaunchSwitches, ...switches],
 		cwd
 	};
-	const environment = { env, flagsFile, onboardingVersion, onboardingRegistry, flagOverrides };
+	const environment = {
+		env,
+		flagsFile,
+		onboardingVersion,
+		onboardingRegistry,
+		flagOverrides,
+		videoSites
+	};
 	// The profile as the spec left it, for a relaunch after a boot stall
 	// to start from.
 	const seed = profile ? seedOf(profile) : null;
@@ -459,6 +472,7 @@ async function launchWatched(
 		onboardingVersion?: string;
 		onboardingRegistry?: string;
 		flagOverrides?: boolean;
+		videoSites?: string;
 	},
 	onStall: () => void
 ): Promise<{ app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> }> {
