@@ -150,7 +150,10 @@ export interface ContinueRowReadyHandler {
  *      with (`RowTarget.listCap`), `relative_number` alone names the
  *      episode ($lib/detail/listed-reach `pageByNumber`): the count as
  *      it stands when the page lands, and the one the card was named by
- *      for a card already drawn ($lib/history/row-episode). Every page
+ *      for a card already drawn ($lib/history/row-episode). With no
+ *      count, a page that may be so numbered waits for the first count
+ *      that comes, or for the card's check to be over, and names no row
+ *      if none came ($lib/history/held-reads). Every page
  *      read goes to the floor (`notePage`), which reads it against the
  *      count the card asks with (`noteCount`) and takes no date from
  *      such a list. Either fetch path that doesn't

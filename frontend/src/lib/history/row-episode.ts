@@ -65,7 +65,8 @@ export interface EpisodeReadDeps extends HeldReadDeps {
 export interface EpisodeReads {
 	/** Read the card's episode, unless that read is already out. */
 	place: (entryId: string, match: KitsuAnimeRef, t: RowTarget) => void;
-	/** The target the card's read is out for, else the one it shows. */
+	/** The target the card's read is out for, else the one it is held on
+	 *  for its count, else the one it shows. */
 	current: (entryId: string) => string | undefined;
 	/** The card asks for `kitsuId` with `listCap` now: its read still out
 	 *  names the episode by it when it lands, unless it is none. Handed as
