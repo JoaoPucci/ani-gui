@@ -10,6 +10,10 @@
  * home page's Continue card, the show page's Continue button, and the
  * player's step to the next episode. Each is the episode after the
  * history's last (5), with the show's twelve episodes all playable.
+ * Two more play the end of what can be played, the last episode of a
+ * finished show and the last aired episode of an airing show its
+ * source lists further: the page asks under the count, clamped to what
+ * has aired, and the backend's route answers Next shut there.
  *
  * The steps route is the backend's own in every spec (stubs.ts lets it
  * through). Everything else the pages ask is stubbed as in
@@ -43,7 +47,7 @@ import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { writeFlagsFile } from '../flags-file';
-import { continueHistory, continueKitsuMatch } from '../fixtures/kitsu';
+import { continueHistory, continueKitsuEpisode6, continueKitsuMatch } from '../fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, routerReady, stopApp } from '../launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from '../real-play';
 import { answer } from '../stubs';
@@ -183,6 +187,54 @@ async function clipServer(): Promise<{ origin: string; close: () => void }> {
 	return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
+/** One answer of the steps route, with the ask it answered. */
+type Answered = { ask: Record<string, unknown>; answer: Record<string, unknown> };
+
+/** Every answer the backend's steps route gave the player, with the
+ *  ask it answered: the route is the backend's own (stubs.ts), so this
+ *  reads what it said, not a stub. */
+function playerSteps(page: Page): Answered[] {
+	const seen: Answered[] = [];
+	page.on('response', async (response) => {
+		if (new URL(response.url()).pathname !== '/api/availability/steps') return;
+		if (response.request().method() !== 'POST') return;
+		try {
+			const body = JSON.parse(response.request().postData() ?? '{}') as { asks?: unknown[] };
+			const asks = body.asks ?? [];
+			const steps = ((await response.json()) as { steps?: unknown[] }).steps ?? [];
+			asks.forEach((ask, i) => {
+				const a = ask as Record<string, unknown>;
+				if (a.playing !== undefined && a.playing !== null) {
+					seen.push({ ask: a, answer: steps[i] as Record<string, unknown> });
+				}
+			});
+		} catch {
+			// A request the page gave up on carries no answer.
+		}
+	});
+	return seen;
+}
+
+/** The arrows the player draws once the backend has answered: Previous
+ *  open onto `previous`, Next naming `next` and shut. */
+async function shutAt(page: Page, previous: number, next: number) {
+	const nav = page.getByRole('group', { name: 'Episode navigation' });
+	const back = nav.getByRole('button', { name: 'Previous episode' });
+	await expect(back).toHaveText(new RegExp(`Ep ${previous}\\b`), { timeout: 30_000 });
+	await expect(back).toBeEnabled({ timeout: 30_000 });
+	const on = nav.getByRole('button', { name: 'Next episode' });
+	await expect(on).toHaveText(new RegExp(`Ep ${next}\\b`));
+	await expect(on).toBeDisabled();
+}
+
+/** The backend's last answer to the player's ask from `episode` under
+ *  `cap`, once it is read. */
+async function answeredUnder(seen: Answered[], episode: number, cap: number) {
+	const last = () => seen.filter((s) => s.ask.playing === episode && s.ask.cap === cap).at(-1);
+	await expect.poll(() => last() !== undefined, { timeout: 30_000 }).toBe(true);
+	return last()!.answer.around as { previous: unknown; next: unknown };
+}
+
 for (const on of [false, true]) {
 	const state = on ? 'on' : 'off';
 
@@ -245,6 +297,71 @@ for (const on of [false, true]) {
 			await expect(next).toBeEnabled({ timeout: 30_000 });
 			await next.click();
 			await expect.poll(() => asked, { timeout: 30_000 }).toContain('7');
+		} finally {
+			host.close();
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: at the last episode of a finished show, the backend shuts Next and the player draws it shut`, async () => {
+		test.setTimeout(120_000);
+		const host = await clipServer();
+		const { app, page, profile } = await launch(on);
+		try {
+			// The card's episode, 6, is the show's last.
+			const finale = { ...continueKitsuMatch, episode_count: 6 };
+			const play = await routeRealPlay(page, {
+				profile,
+				settings,
+				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' },
+				show: { match: finale, episode: continueKitsuEpisode6 }
+			});
+			const seen = playerSteps(page);
+			await playFromContinue(page, play);
+			await shutAt(page, 5, 7);
+			// The page asked under the show's count, and the backend's own
+			// route answered Next shut.
+			const around = await answeredUnder(seen, 6, 6);
+			expect(around.next).toEqual({ episode: 7, open: false });
+			expect(around.previous).toEqual({ episode: 5, open: true });
+		} finally {
+			host.close();
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: at the last aired episode of an airing show, the backend shuts Next though the source lists more`, async () => {
+		test.setTimeout(120_000);
+		const host = await clipServer();
+		const { app, page, profile } = await launch(on);
+		try {
+			// Twelve listed and playable; six aired, the card's the last.
+			const airing = { ...continueKitsuMatch, status: 'current' };
+			const play = await routeRealPlay(page, {
+				profile,
+				settings,
+				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' },
+				show: { match: airing, episode: continueKitsuEpisode6 }
+			});
+			await page.route('**/api/kitsu/airing/**', (r) =>
+				answer(r, {
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						aired: 6,
+						next_episode: 7,
+						next_airing_at: 4_102_444_800,
+						upcoming: []
+					})
+				})
+			);
+			const seen = playerSteps(page);
+			await playFromContinue(page, play);
+			await shutAt(page, 5, 7);
+			// The page asked under the aired count, not the source's twelve,
+			// and the backend's own route answered Next shut.
+			const around = await answeredUnder(seen, 6, 6);
+			expect(around.next).toEqual({ episode: 7, open: false });
 		} finally {
 			host.close();
 			await stopApp(app);
