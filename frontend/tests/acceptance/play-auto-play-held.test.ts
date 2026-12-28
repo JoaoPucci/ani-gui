@@ -11,6 +11,10 @@
 // now. With the switch off nothing is held, and the end stays as it
 // was.
 //
+// Where nothing is held, auto-play goes on to the episode the steps
+// route names, in either state of the switch: once the answer is in,
+// and when the answer is still out as the episode ends, once it lands.
+//
 // The stream is an mp4 session: an HLS one would ask hls.js for a
 // MediaSource happy-dom does not have.
 
@@ -133,6 +137,8 @@ interface Show {
 	check: ShowOffer | AvailabilityResponse;
 	hole: boolean;
 	autoPlay?: boolean;
+	/** Holds every steps answer until it settles. */
+	stepsHeld?: Promise<void>;
 }
 
 /** The sources' offer: `count` play, and `withheld` held back. */
@@ -155,6 +161,7 @@ function useHandlers(show: Show): { asked: () => number } {
 		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 			const body = (await request.json()) as StepsAsks;
 			asked += 1;
+			await show.stepsHeld;
 			const steps = fakeSteps(body.asks).map((answer, i) => {
 				const playing = body.asks[i]?.playing;
 				if (!show.hole || playing !== PLAYING || !answer.around) return answer;
@@ -334,4 +341,56 @@ describe('play route — auto-play at the end of the episode before one past the
 		expect(said()).toEqual([]);
 		expect(stepped(before, HELD)).toBe(false);
 	});
+});
+
+describe('play route — auto-play at the end of an episode whose next one plays', () => {
+	for (const on of [false, true]) {
+		const state = on ? 'on' : 'off';
+		/** The show's check as the backend answers it in each state: all
+		 *  twelve play. */
+		const check = () =>
+			on
+				? offer(12)
+				: availabilityAnswer({
+						available: true,
+						episode_count: 12,
+						extra_episodes: [],
+						episode_count_approximate: false
+					});
+
+		it(`with the switch ${state}, goes on to the episode the steps name once the episode ends`, async () => {
+			switchState(on, 'goes-on');
+			const seen = useHandlers({ check: check(), hole: false });
+			await mountPlaying();
+			await until(() => seen.asked() > 0 && playerVideoInSlot(), 'the steps to be asked');
+			await until(
+				() =>
+					nextButton()?.disabled === false &&
+					(nextButton()?.textContent ?? '').includes(String(HELD)),
+				'Next to name the next episode'
+			);
+			const before = FakeEventSource.instances.length;
+			playerVideo().dispatchEvent(new Event('ended'));
+			await until(() => stepped(before, HELD), 'the next episode asked for');
+			expect(said()).toEqual([]);
+		});
+
+		it(`with the switch ${state}, waits at the end for a steps answer still out, and goes on once it lands`, async () => {
+			switchState(on, 'answer-late');
+			let release!: () => void;
+			const stepsHeld = new Promise<void>((resolve) => (release = resolve));
+			const seen = useHandlers({ check: check(), hole: false, stepsHeld });
+			await mountPlaying();
+			await until(() => seen.asked() > 0 && playerVideoInSlot(), 'the steps to be asked');
+			const before = FakeEventSource.instances.length;
+			playerVideo().dispatchEvent(new Event('ended'));
+			// The end waits for where the episode goes: once what the end set
+			// going has run, nothing is asked yet.
+			await new Promise((r) => setTimeout(r, 0));
+			expect(stepped(before, HELD)).toBe(false);
+			release();
+			await until(() => stepped(before, HELD), 'the next episode asked for');
+			expect(said()).toEqual([]);
+		});
+	}
 });

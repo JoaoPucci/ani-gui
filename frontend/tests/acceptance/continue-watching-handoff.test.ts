@@ -309,6 +309,24 @@ const resumeFor = (title: string) =>
 		b.textContent?.includes(title)
 	) ?? null;
 
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+/** The video sources' rollout switch in the state `on` names, for the
+ *  describe it is called in. */
+function switchedFor(on: boolean) {
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	beforeEach(() => {
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+	});
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+}
+
 describe('Continue Watching after a finale', () => {
 	it("moves the finished show's card on to the next show's page", async () => {
 		const asked = mountHome({ history: [row('13')] });
@@ -517,13 +535,26 @@ describe('Continue Watching after a finale', () => {
 	});
 
 	// A film is one video: played through, it has ended, though Kitsu
-	// counts it as three episodes, or gives it no count at all.
-	for (const episodes of [3, null]) {
-		it(`moves a film Kitsu counts as ${episodes ?? 'nothing'} on once it is played through`, async () => {
-			const asked = mountHome({ history: [row('1')], firstFilm: { episodes }, probedCap: 1 });
-			await until(() => handoffTo('20') !== null, 'the card to move on to the next show');
-			expect(resumeFor(FIRST)).toBeNull();
-			expect(asked).toContain('10');
+	// counts it as three episodes, or gives it no count at all. With the
+	// video sources on, its play recorded the row under the Kitsu entry
+	// (`kitsu:10`), and the card matches it by that id.
+	for (const sourcesOn of [false, true]) {
+		describe(`a film, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
+			switchedFor(sourcesOn);
+			const filmRow = () => (sourcesOn ? row('1', 'kitsu:10') : row('1'));
+
+			for (const episodes of [3, null]) {
+				it(`moves a film Kitsu counts as ${episodes ?? 'nothing'} on once it is played through`, async () => {
+					const asked = mountHome({
+						history: [filmRow()],
+						firstFilm: { episodes },
+						probedCap: 1
+					});
+					await until(() => handoffTo('20') !== null, 'the card to move on to the next show');
+					expect(resumeFor(FIRST)).toBeNull();
+					expect(asked).toContain('10');
+				});
+			}
 		});
 	}
 

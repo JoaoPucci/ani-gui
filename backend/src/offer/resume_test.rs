@@ -1,6 +1,7 @@
 //! Where a viewer goes next in a show, held to the cases the
 //! renderer's own rules were held to when it worked them out: every
-//! case below is one of them, with the same numbers.
+//! case below is one of them, with the same numbers, except where a
+//! test names the decision by which it answers otherwise.
 
 use super::*;
 
@@ -150,6 +151,47 @@ fn listed_tags_are_read_as_numbers() {
         .map(ToString::to_string)
         .collect();
     assert_eq!(extra_numbers(&tags), [12.1, 12.2]);
+}
+
+/// Spellings JavaScript's `Number` read otherwise, each read this way
+/// on purpose and so deliberately unlike v0.19.0, whose renderer read
+/// tags with `Number`. A provider writing `0x10`, `0b1` or `0o7`, or
+/// wrapping a number in a byte-order mark, means no episode by it:
+/// v0.19.0 reading `0x10` as episode 16 was JavaScript's leniency, not
+/// a rule. U+0085 is a line break, space around the number like a
+/// newline, so the tag still means 7.5, where v0.19.0 dropped it.
+#[test]
+fn tags_javascript_read_otherwise_are_read_as_decided() {
+    for (tag, v0_19_0) in [
+        ("0x10", 16.0),
+        ("0X10", 16.0),
+        ("0b1", 1.0),
+        ("0B1", 1.0),
+        ("0o7", 7.0),
+        ("0O7", 7.0),
+        ("\u{feff}7.5", 7.5),
+        ("7.5\u{feff}", 7.5),
+    ] {
+        assert!(
+            extra_numbers(&[tag.to_string()]).is_empty(),
+            "{tag:?} names no episode (v0.19.0 read {v0_19_0})"
+        );
+    }
+    for tag in ["\u{85}7.5", "7.5\u{85}"] {
+        assert_eq!(
+            extra_numbers(&[tag.to_string()]),
+            [7.5],
+            "{tag:?} names 7.5 (v0.19.0 dropped it)"
+        );
+    }
+    // Where it shows: v0.19.0 opened Next from 15 onto 16 past a cap of
+    // 12 beside the tag `0x10`; it stays shut.
+    let hex = extra_numbers(&["0x10".to_string()]);
+    assert_eq!(offered(around(15.0, Some(12), &hex).next), None);
+    // Beside the tag `7.5` and a line break, Next from 7.2 goes to 7.5,
+    // where v0.19.0 went to 8.
+    let nel = extra_numbers(&["7.5\u{85}".to_string()]);
+    assert_eq!(offered(around(7.2, None, &nel).next), Some(7.5));
 }
 
 /// The episode a step goes to, when it may be taken.
