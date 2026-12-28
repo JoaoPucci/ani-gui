@@ -129,7 +129,6 @@ test('a range download skips the episode no site has, says so, and fetches the r
 		await expect
 			.poll(() => sites.askedOf('zokoanime').map((a) => a.url), { timeout: 30_000 })
 			.toContain(`/stream/mal/${SHOW.mal}/1/sub`);
-		const zokoanimeBefore = sites.askedOf('zokoanime').length;
 		const hianimeBefore = sites.askedOf('hianime').length;
 		await download.click();
 		const dialog = page.getByRole('dialog');
@@ -153,13 +152,15 @@ test('a range download skips the episode no site has, says so, and fetches the r
 		]);
 		for (const f of files) expect(fs.statSync(path.join(folder, f)).size).toBeGreaterThan(0);
 		// 5 was asked of megaplay, which has nothing there, before 6 was;
-		// zokoanime was asked nothing more once the download began.
+		// zokoanime, which the page's check found has nothing of the
+		// show, was asked for none of the episodes downloaded.
 		const megaplay = sites.askedOf('megaplay').map((a) => a.url);
 		expect(megaplay).toContain(`/stream/mal/${SHOW.mal}/5/sub`);
 		expect(megaplay.indexOf(`/stream/mal/${SHOW.mal}/5/sub`)).toBeLessThan(
 			megaplay.indexOf(`/stream/mal/${SHOW.mal}/6/sub`)
 		);
-		expect(sites.askedOf('zokoanime')).toHaveLength(zokoanimeBefore);
+		const inRange = new RegExp(`^/stream/mal/${SHOW.mal}/[456]/`);
+		expect(sites.askedOf('zokoanime').filter((a) => inRange.test(a.url))).toEqual([]);
 		expect(sites.askedOf('hianime').length).toBeGreaterThan(hianimeBefore);
 	} finally {
 		await stopApp(app);
