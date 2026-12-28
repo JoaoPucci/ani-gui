@@ -84,8 +84,10 @@
 		RECENT_LIMIT,
 		RECENT_STORAGE_KEY,
 		mergeRecents,
-		parseStoredRecents
+		parseStoredRecents,
+		saveRecents
 	} from '$lib/topbar/recent-searches';
+	import { browserStorage } from '$lib/hero/prefs';
 
 	let { children } = $props();
 
@@ -324,11 +326,8 @@
 	function persistRecents(q: string) {
 		const next = mergeRecents(recentSearches, q, RECENT_LIMIT);
 		recentSearches = next;
-		try {
-			window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
-		} catch {
-			// Quota / disabled — accept; in-memory state still updates.
-		}
+		// A storage that refuses keeps them for the session only.
+		saveRecents(browserStorage(), next);
 	}
 
 	// The live search's transitions — when a search goes out, is

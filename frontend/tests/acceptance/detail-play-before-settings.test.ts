@@ -219,7 +219,11 @@ const tile = (n: number) =>
 /** The masthead's Play. */
 const play = () => target.querySelector<HTMLButtonElement>('button.btn-glass');
 const overlay = () => target.querySelector('[role="status"].backdrop');
-const gaveUp = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+/** The notice that the settings did not come in time. */
+const gaveUp = () => toastStore.items.some((t) => t.message === m.settings_load_failed());
+/** The notice that a check could not be made, which a settings read
+ *  that did not come in time is not. */
+const checkFailed = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
 
 /** The show page, up and quiet but for its settings read. */
 async function open(show: Show) {
@@ -260,6 +264,7 @@ describe('show page — pressed before the settings arrive, the default Dub', ()
 			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
 			expect(overlay()).toBeNull();
 			expect(gaveUp()).toBe(true);
+			expect(checkFailed()).toBe(false);
 			answer();
 			await fetches.settled('the settings to land');
 			expect(plays()).toEqual([]);
@@ -447,3 +452,41 @@ describe('show page — pressed before the settings arrive, the default Dub', ()
 		expect(new Set(listings().slice(asked))).toEqual(new Set(['dub']));
 	});
 });
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+for (const sourcesOn of [false, true]) {
+	describe(`show page — settings that never come are named, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
+		// A press that gave up on the settings said "Couldn't check right
+		// now", as a check that failed does. It names the settings, in
+		// either state of the video sources' switch, and says nothing of a
+		// check.
+		let bridge: FlagsBridge['aniGui'] | null = null;
+		beforeEach(() => {
+			if (!sourcesOn) return;
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		});
+		afterEach(() => {
+			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+			bridge = null;
+		});
+
+		for (const [what, button] of [
+			['Play', () => play()!],
+			['an episode tile', () => tile(7)!]
+		] as const) {
+			it(`${what} says the settings could not load`, async () => {
+				vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+				await open({ listed: BOTH });
+				button().click();
+				await until(() => overlay() !== null, 'the busy look');
+				await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+				await until(() => gaveUp(), 'the notice');
+				expect(checkFailed()).toBe(false);
+				expect(toastStore.items.map((t) => t.message)).toEqual([m.settings_load_failed()]);
+			});
+		}
+	});
+}

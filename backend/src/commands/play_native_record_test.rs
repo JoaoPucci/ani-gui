@@ -1139,3 +1139,61 @@ async fn a_link_saved_between_a_watchs_tries_keeps_the_rows_show() {
     assert_eq!(row.ep_no, "3");
     assert_eq!(row.kitsu_id.as_deref(), Some("999"), "the link's show");
 }
+
+/// A link saved while the clock ran a day ahead, the clock corrected
+/// since. A watch the viewer asks for after the link is newer than it,
+/// though its moment reads earlier than the link's: it records its
+/// show on the row, and the show's mapping, as any watch after a link
+/// does. A link moment later than now proves nothing, as a row's does.
+#[tokio::test]
+async fn a_link_saved_while_the_clock_ran_ahead_does_not_hold_later_watches() {
+    let kitsu = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&kitsu)
+        .await;
+    let td = tempfile::tempdir().expect("tempdir");
+    let state = state_at(td.path(), &kitsu.uri());
+    let watch = part_two();
+    crate::history::upsert_and_write(
+        &state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: watch.show_id.clone(),
+            title: watch.title.clone(),
+            watched_at: None,
+            kitsu_id: None,
+            own_number: true,
+        },
+    )
+    .expect("the row");
+    let a_day_ahead = crate::history::now_ms() + 86_400_000;
+    crate::history::guard::hold(&state.history_path, |held| {
+        let ticket = held.link_ticket();
+        held.set_kitsu_id(&watch.show_id, Some("999".into()))?;
+        held.linked_at(ticket, &watch.show_id, a_day_ahead);
+        Ok::<_, crate::error::AniError>(())
+    })
+    .expect("the link");
+    // Asked for after the link: its request begins after it.
+    let asked = crate::history::guard::WatchAsked::now(&state.history_path);
+
+    let three = Watch {
+        ep_no: "3".into(),
+        ..watch.clone()
+    };
+    try_record_watch_requested_at(&state, &three, Some("45412"), asked, None)
+        .await
+        .expect("the watch");
+
+    let row = row_of(&state, &watch.show_id);
+    assert_eq!(row.ep_no, "3");
+    assert_eq!(row.kitsu_id.as_deref(), Some("45412"), "the watch's show");
+    assert_eq!(
+        crate::commands::kitsu::allmanga_kitsu_get(&state, &watch.show_id)
+            .expect("mapping")
+            .as_deref(),
+        Some("45412"),
+        "the watch's mapping"
+    );
+}

@@ -5,6 +5,7 @@
 	"saved_label": "Salvo",
 	"title": "Regras da casa.",
 	"error_headline": "Não foi possível carregar as configurações.",
+	"load_failed": "Não foi possível carregar suas configurações. Tente de novo em instantes.",
 	"loading": "Carregando…",
 	"section_playback_title": "Reprodução",
 	"section_playback_hint": "padrões para assistir e baixar",

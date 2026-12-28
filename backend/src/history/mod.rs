@@ -888,6 +888,10 @@ mod guard_tests;
 mod watched_after_tests;
 
 #[cfg(test)]
+#[path = "linked_after_test.rs"]
+mod linked_after_tests;
+
+#[cfg(test)]
 #[path = "own_number_test.rs"]
 mod own_number_tests;
 

@@ -5,6 +5,7 @@
  */
 
 import type { Holds } from './file-place';
+import { storeLocally } from '$lib/local-store';
 
 /** How many episodes' positions are kept. */
 export const MAX_POSITIONS = 200;
@@ -84,15 +85,13 @@ export function entry(
 	return row ? [key, seconds, row] : [key, seconds];
 }
 
-/** Whether the storage took the write. */
+/** Whether the storage took the write. With no storage there is
+ *  nothing to refuse it, and it is taken as written, as before. A
+ *  storage that refuses loses the resume point, and says so in the log
+ *  ($lib/local-store). */
 export function store(storage: PositionStorage | null, positions: Positions): boolean {
-	try {
-		storage?.setItem(KEY, JSON.stringify(positions.slice(-MAX_POSITIONS)));
-		return true;
-	} catch {
-		// A storage that refuses only loses the resume point.
-		return false;
-	}
+	if (!storage) return true;
+	return storeLocally(storage, KEY, JSON.stringify(positions.slice(-MAX_POSITIONS)));
 }
 
 export const keyOf = (showId: string, episode: number) => `${showId}:${episode}`;

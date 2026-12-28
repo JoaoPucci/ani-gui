@@ -3032,6 +3032,15 @@ export interface TitleMatchBody {
 	/** The history row the title is from, by its key. */
 	show_id?: string;
 	year?: number;
+	decided?: TitleMatchDecided;
+}
+
+/** Which window decided a title match, and where it falls among that
+ *  window's decisions: `by` names the window while it lives, and `n`
+ *  grows with each match it decides. */
+export interface TitleMatchDecided {
+	by: string;
+	n: number;
 }
 
 /**
@@ -3040,17 +3049,21 @@ export interface TitleMatchBody {
  * The backend stores it only while a history row carries the title on
  * the source of the row `showId` (read from its key): a row removed
  * while its search was out leaves nothing to match, and the call still
- * succeeds.
+ * succeeds. A match that names its decision is not stored where the
+ * same window took a newer decision in the same place, and the call
+ * succeeds all the same.
  */
 export function kitsuTitleMatchPut(
 	title: string,
 	cour: number,
 	kitsuId: string,
 	showId: string,
-	year: number | null = null
+	year: number | null = null,
+	decided: TitleMatchDecided | null = null
 ): Promise<void> {
 	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, show_id: showId };
 	if (year !== null) body.year = year;
+	if (decided !== null) body.decided = decided;
 	return putJson<void>('/api/title-match', body);
 }
 

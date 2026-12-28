@@ -174,46 +174,65 @@ const plays = () => FakeEventSource.urls.filter((u) => !u.includes('prefetch=1')
 const holdTimers = () =>
 	vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 
-describe('home — a Continue click whose settings never answer', () => {
-	it('gives up after five seconds, says so, and a later click plays once they have', async () => {
-		const settings = gate();
-		serve(settings.opened);
-		app = mount(HomePage, { target });
-		await until(() => resumeButton(TITLE) !== null, 'the Continue card');
-		await until(() => resumeButton(OTHER) !== null, 'the other Continue card');
-		// What the cards ask for as they draw is not the click's.
-		await fetches.settled('the cards to have read what they read', {
-			except: (f) => f.path === '/api/settings'
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+// The click names the settings, not a check, in either state of the
+// video sources' switch.
+for (const sourcesOn of [false, true]) {
+	describe(`home — a Continue click whose settings never answer, with the switch ${sourcesOn ? 'on' : 'off'}`, () => {
+		let bridge: FlagsBridge['aniGui'] | null = null;
+		beforeEach(() => {
+			if (!sourcesOn) return;
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		});
+		afterEach(() => {
+			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+			bridge = null;
 		});
 
-		holdTimers();
-		const before = fetches.sent.length;
-		resumeButton(TITLE)!.click();
-		await until(busy, 'the loading overlay');
-		expect(resumeButton(OTHER)!.disabled).toBe(true);
+		it('gives up after five seconds, says so, and a later click plays once they have', async () => {
+			const settings = gate();
+			serve(settings.opened);
+			app = mount(HomePage, { target });
+			await until(() => resumeButton(TITLE) !== null, 'the Continue card');
+			await until(() => resumeButton(OTHER) !== null, 'the other Continue card');
+			// What the cards ask for as they draw is not the click's.
+			await fetches.settled('the cards to have read what they read', {
+				except: (f) => f.path === '/api/settings'
+			});
 
-		await vi.advanceTimersByTimeAsync(WAIT_MS);
-		await until(() => !busy(), 'the loading overlay to close');
-		expect(failure()?.textContent).toContain(m.home_error_resume_headline({ title: TITLE }));
-		expect(failure()?.textContent).toContain(m.detail_ep_recheck_failed());
-		expect(resumeButton(OTHER)!.disabled).toBe(false);
-		// Nothing asked for, warmed or played on the way.
-		expect(fetches.sent.slice(before)).toEqual([]);
-		expect(FakeEventSource.urls).toEqual([]);
+			holdTimers();
+			const before = fetches.sent.length;
+			resumeButton(TITLE)!.click();
+			await until(busy, 'the loading overlay');
+			expect(resumeButton(OTHER)!.disabled).toBe(true);
 
-		// The settings answer late: the click that gave up stays so.
-		settings.open();
-		await vi.advanceTimersByTimeAsync(WAIT_MS);
-		expect(busy()).toBe(false);
-		expect(plays()).toEqual([]);
+			await vi.advanceTimersByTimeAsync(WAIT_MS);
+			await until(() => !busy(), 'the loading overlay to close');
+			expect(failure()?.textContent).toContain(m.home_error_resume_headline({ title: TITLE }));
+			expect(failure()?.textContent).toContain(m.settings_load_failed());
+			expect(failure()?.textContent).not.toContain(m.detail_ep_recheck_failed());
+			expect(resumeButton(OTHER)!.disabled).toBe(false);
+			// Nothing asked for, warmed or played on the way.
+			expect(fetches.sent.slice(before)).toEqual([]);
+			expect(FakeEventSource.urls).toEqual([]);
 
-		button(m.errors_dismiss_default_label())!.click();
-		await until(() => failure() === null, 'the message dismissed');
-		resumeButton(TITLE)!.click();
-		await until(() => plays().length > 0, 'the play');
-		expect(plays()[0]).toContain('mode=dub');
+			// The settings answer late: the click that gave up stays so.
+			settings.open();
+			await vi.advanceTimersByTimeAsync(WAIT_MS);
+			expect(busy()).toBe(false);
+			expect(plays()).toEqual([]);
+
+			button(m.errors_dismiss_default_label())!.click();
+			await until(() => failure() === null, 'the message dismissed');
+			resumeButton(TITLE)!.click();
+			await until(() => plays().length > 0, 'the play');
+			expect(plays()[0]).toContain('mode=dub');
+		});
 	});
-});
+}
 
 describe('home — a Continue click whose history row never answers', () => {
 	/** Home, its card on episode 4, clicked with the row's read held. */

@@ -37,17 +37,23 @@ function bareStatus(error: unknown): number | null {
 	return typeof status === 'number' ? status : null;
 }
 
-/** Whether a watch that failed with `error` is worth another try: any
- *  failure but an answer that says no try will do — a final key
- *  ({@link FINAL_WATCH_KEYS}), or a refusal with no key, a 4xx that is
- *  not transient, which the same request meets again. A write the
- *  history refused may land once the drive is back or has room; a
- *  request the backend never answered, once it is back. */
-export function retriesWatch(error: unknown): boolean {
+/** Whether a save that failed with `error` is worth another try: any
+ *  failure but an answer that says no try will do — a key among
+ *  `final`, or a refusal with no key, a 4xx that is not transient,
+ *  which the same request meets again. A write the backend could not
+ *  make may land once the drive is back or has room; a request the
+ *  backend never answered, once it is back. */
+export function retriesSave(error: unknown, final: ReadonlySet<string>): boolean {
 	const key = keyOf(error);
-	if (key !== null) return !FINAL_WATCH_KEYS.has(key);
+	if (key !== null) return !final.has(key);
 	const status = bareStatus(error);
 	return status === null || status < 400 || status >= 500 || TRANSIENT_4XX.has(status);
+}
+
+/** Whether a watch that failed with `error` is worth another try
+ *  ({@link retriesSave}), its final keys {@link FINAL_WATCH_KEYS}. */
+export function retriesWatch(error: unknown): boolean {
+	return retriesSave(error, FINAL_WATCH_KEYS);
 }
 
 /** What failed, for the log: the backend's error key when it answered,

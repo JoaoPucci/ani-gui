@@ -108,6 +108,23 @@ pub fn watched_after(entries: &[HistoryEntry], id: &str, at_ms: i64, now_ms: i64
         .any(|e| e.id == id && e.watched_at.is_some_and(|at| at > at_ms && at <= now_ms))
 }
 
+/// Whether a link the user saved at `saved_ms` on the wall clock was
+/// saved after a watch asked for at `asked_ms`, read at `now_ms`. A
+/// link moment later than now proves nothing, as a row's does
+/// ([`watched_after`]): a clock that ran ahead dated it, and put right
+/// since, it would read as later than every watch asked for from then
+/// on. Such a link is still newer than a watch whose request began
+/// before it, which the guard's own moments tell
+/// ([`Held::linked_since`]). Not a try of such a watch sent again once
+/// the clock was put right: its request begins after the link, and the
+/// moment it names, from its first try, is later than now and taken for
+/// now. It records over the link, as a row dated ahead stands over no
+/// watch: a link saved ahead of the clock proves nothing either way.
+#[must_use]
+pub fn linked_after(saved_ms: i64, asked_ms: i64, now_ms: i64) -> bool {
+    saved_ms > asked_ms && saved_ms <= now_ms
+}
+
 impl Held<'_> {
     /// Whether the show `id`'s row was given a watch moment after
     /// `at_ms` ([`watched_after`]), read from the file.
