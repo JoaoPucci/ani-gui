@@ -287,8 +287,10 @@ export async function removeWhenGone(dir: string, groups: Iterable<number>): Pro
 
 /** Waits up to BACKEND_STOP_MS for every process group in `groups` to
  *  empty, and resolves with those still not empty then. Waited for,
- *  never signalled. */
-async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
+ *  never signalled. A spec that launches the app again on the same
+ *  profile waits for its last app's groups (profileWriters) with it, so
+ *  the next launch does not meet a backend still writing there. */
+export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
 	const waiting = new Set(groups);
 	const until = Date.now() + BACKEND_STOP_MS;
 	for (;;) {
@@ -316,6 +318,11 @@ async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  content security policy violation, an uncaught renderer error or a
  *  stale Svelte read the test did not declare fails it
  *  (./policy-guard.ts).
+ *  `keepProfile` keeps the profile when the app exits, and when the
+ *  launch never starts: a spec that launches the app again on the same
+ *  profile (flags/video_sources_relaunch.spec.ts) removes it itself,
+ *  with removeAfterExit once its last app has gone. A boot stall still
+ *  puts the profile back as the spec left it before the relaunch.
  *
  *  `flagsFile` is the test run's flags file (`ANI_GUI_TEST_FLAGS_FILE`,
  *  which flags-file.ts writes) and the only way to name one: a value in
@@ -352,10 +359,12 @@ export async function launchPackagedApp(
 		onboardingRegistry,
 		flagOverrides,
 		switches = [],
-		cwd
+		cwd,
+		keepProfile = false
 	}: {
 		binary?: string;
 		profile?: string;
+		keepProfile?: boolean;
 		flagsFile?: string;
 		onboardingVersion?: string;
 		onboardingRegistry?: string;
@@ -366,8 +375,10 @@ export async function launchPackagedApp(
 	} = {}
 ): Promise<ElectronApplication> {
 	const refusal = launchRefusal(env ?? {});
+	// The profile removed with this launch: none when the spec keeps it.
+	const scratch = keepProfile ? undefined : profile;
 	if (refusal) {
-		if (profile) removeScratch(profile);
+		if (scratch) removeScratch(scratch);
 		throw new Error(refusal);
 	}
 	// The launcher script execs the binary beside it in the same process;
@@ -406,7 +417,7 @@ export async function launchPackagedApp(
 			}
 		);
 	} catch (err) {
-		if (profile) removeScratch(profile);
+		if (scratch) removeScratch(scratch);
 		throw err;
 	} finally {
 		if (typeof seed === 'string') removeScratch(seed);
@@ -414,7 +425,7 @@ export async function launchPackagedApp(
 	const { app, proxy } = launch;
 	app.process().once('exit', () => {
 		proxy.close();
-		if (profile) removeAfterExit(profile);
+		if (scratch) removeAfterExit(scratch);
 	});
 	launched.set(app, { child: app.process(), exe });
 	// Every launch ends through stopApp by the end of its test, or the
