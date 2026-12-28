@@ -233,8 +233,10 @@ fn written(lines: &[String]) -> (tempfile::TempDir, String) {
     (dir, path)
 }
 
-/// Three cases as v0.19.0 answered them: the arrows at a finale, a
-/// Continue, and the step onto a hole, closed with the switch on.
+/// Four cases as v0.19.0 answered them: the arrows at a finale, a
+/// Continue, and the step onto a hole, closed with the switch on; and
+/// beside the tag `0x10`, where the case expects the decided answer
+/// (Next shut) and records v0.19.0's (Next open) beside it.
 fn answered_as_before() -> Vec<String> {
     vec![
         r#"{"id":"steps/0","ask":{"kitsu_id":"1","mode":"sub","cap":12,"extras":[],"playing":12.0},"expect":{"around":{"previous":{"episode":11,"open":true},"next":{"episode":13,"open":false}}}}"#.to_owned(),
@@ -242,14 +244,15 @@ fn answered_as_before() -> Vec<String> {
         format!(
             r#"{{"id":"held/2","ask":{{"kitsu_id":"101","mode":"sub","cap":12,"extras":[],"playing":1.0}},"expect":{{"around":{{"previous":{{"episode":0,"open":false}},"next":{{"episode":2,"open":true}}}},"on":{{"around":{{"previous":{{"episode":0,"open":false}},"next":{{"episode":2,"open":false}}}},"next_held":true,"recheck_in":60}}}},{HOLE}}}"#
         ),
+        r#"{"id":"spellings/3","ask":{"kitsu_id":"1","mode":"sub","cap":12,"extras":["0x10"],"playing":15.0},"expect":{"around":{"previous":{"episode":14,"open":true},"next":{"episode":16,"open":false}},"v0190":{"around":{"previous":{"episode":14,"open":true},"next":{"episode":16,"open":true}}},"decision":"0x10 names no episode"}}"#.to_owned(),
     ]
 }
 
 #[tokio::test]
-async fn the_driver_passes_the_answers_v0190_gave_in_both_states() {
+async fn the_driver_passes_the_answers_the_cases_expect_in_both_states() {
     let (_dir, path) = written(&answered_as_before());
     for (on, asked, differ) in verdicts(&path).await {
-        assert_eq!(asked, 3, "switch on: {on}");
+        assert_eq!(asked, 4, "switch on: {on}");
         assert!(differ.is_empty(), "switch on: {on}: {differ:?}");
     }
 }
@@ -271,17 +274,21 @@ async fn the_driver_names_every_case_answered_otherwise() {
         .expect("an expectation")
         .remove("on");
     lines[2] = held.to_string();
+    // The tag's case expecting v0.19.0's answer, not the decided one.
+    let mut tag: Value = serde_json::from_str(&lines[3]).expect("a case");
+    tag["expect"]["around"] = tag["expect"]["v0190"]["around"].clone();
+    lines[3] = tag.to_string();
     let (_dir, path) = written(&lines);
     for (on, asked, differ) in verdicts(&path).await {
-        assert_eq!(asked, 3);
+        assert_eq!(asked, 4);
         let named: Vec<&str> = differ
             .iter()
             .map(|d| d.split(':').next().unwrap_or_default())
             .collect();
         let expected = if on {
-            vec!["steps/0", "resume/1", "held/2"]
+            vec!["steps/0", "resume/1", "held/2", "spellings/3"]
         } else {
-            vec!["steps/0", "resume/1"]
+            vec!["steps/0", "resume/1", "spellings/3"]
         };
         assert_eq!(named, expected, "switch on: {on}");
     }

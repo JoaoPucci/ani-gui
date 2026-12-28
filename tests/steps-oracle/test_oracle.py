@@ -291,10 +291,20 @@ class TheSpellings(unittest.TestCase):
             self.assertEqual(self.read(oracle.backend_number, tag), n, repr(tag))
 
     def test_every_other_tag_the_grid_writes_reads_alike_both_ways(self):
-        for tag in oracle.TAG_SPELLINGS + oracle.EXTRA_POOL:
+        tags = {
+            tag
+            for case in oracle.gen()
+            if not case["id"].startswith("spellings/")
+            for tag in case["ask"].get("extras", [])
+        }
+        self.assertTrue(set(oracle.TAG_SPELLINGS) <= tags)
+        for tag in tags:
             self.assertEqual(
                 extra_numbers([tag]), extra_numbers([tag], oracle.backend_number), repr(tag)
             )
+
+    def test_a_hex_tag_past_the_doubles_is_infinite_to_number(self):
+        self.assertEqual(oracle.js_number("0x" + "f" * 300), math.inf)
 
     def test_a_hex_tag_no_longer_opens_next_past_the_cap(self):
         self.assertTrue(around(15.0, 12, ["0x10"])["next"]["open"])

@@ -7,7 +7,8 @@ Up to v0.19.0 the renderer worked out where a viewer goes from where
 they stand: the episode either side of the one playing, whether each
 step may be taken, and the episode Continue plays. Those rules moved to
 the backend's steps route (`POST /api/availability/steps`), and the
-claim is that the episodes chosen are the same as before. This file is
+claim is that the episodes chosen are the same as before, save where a
+decision says otherwise (a held episode, the tag spellings below). This file is
 v0.19.0's rules transcribed from its own source, read at 84d1877fc:
 
 - `previousEpisode`, `nextEpisode`, `stepAllowed` and `extraNumbers`,
@@ -89,9 +90,11 @@ DECIMAL = r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?"
 
 
 def js_number(text):
-    """`Number(text)`: past the space JavaScript trims, a decimal
-    numeral, perhaps signed, a signed `Infinity`, or an unsigned
-    `0x`, `0b` or `0o` integer; anything else is NaN."""
+    """`Number(text)`: with the space JavaScript trims taken from either
+    end, an empty tag is 0, and a decimal numeral, perhaps signed, a
+    signed `Infinity`, or an unsigned `0x`, `0b` or `0o` integer reads
+    as itself (one past the doubles, as `Infinity`); anything else is
+    NaN."""
     t = text.strip(JS_SPACE)
     if t == "":
         return 0.0
@@ -99,7 +102,10 @@ def js_number(text):
         return -math.inf if t.startswith("-") else math.inf
     for prefix, digits, base in (("0x", "0-9a-fA-F", 16), ("0b", "01", 2), ("0o", "0-7", 8)):
         if re.fullmatch(f"(?i:{prefix})[{digits}]+", t):
-            return float(int(t[2:], base))
+            try:
+                return float(int(t[2:], base))
+            except OverflowError:
+                return math.inf
     if not re.fullmatch(DECIMAL, t):
         return math.nan
     return float(t)
@@ -317,9 +323,10 @@ BACKEND_SPACE = "\t\n\v\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u20
 
 def backend_number(text):
     """A tag as the backend reads it (`named_episode`,
-    backend/src/offer/resume_number.rs): past the space it trims, a
-    decimal numeral and nothing else names an episode. NaN stands for
-    every tag that names none."""
+    backend/src/offer/resume_number.rs): with the space it trims taken
+    from either end, a decimal numeral reads as itself and anything else
+    is NaN; `extra_numbers` then drops what is no number past zero, as
+    the backend does."""
     t = text.strip(BACKEND_SPACE)
     return float(t) if re.fullmatch(DECIMAL, t) else math.nan
 

@@ -6,8 +6,9 @@ whether each takes a step (auto-play's next step is Next's), and the
 episode Continue plays. Those rules now live in the backend's steps
 route (`POST /api/availability/steps`, `backend/src/offer/steps.rs` and
 `steps_joined.rs`), and the claim is that the episodes chosen are the
-same as before. This directory holds that claim over a closed grid
-rather than a handful of points.
+same as before, save where a decision says otherwise (the held episode
+and the tag spellings, below). This directory holds that claim over a
+closed grid rather than a handful of points.
 
 `oracle.py` is v0.19.0's rules transcribed from its own source at
 `84d1877fc`:
@@ -123,8 +124,8 @@ and two things answer otherwise by design:
 ## Tags read otherwise, by decision
 
 v0.19.0 read a tag with JavaScript's `Number`; the backend reads it as
-a decimal numeral past the space Unicode names (`named_episode`,
-`backend/src/offer/resume_number.rs`). The two disagree on a few
+a decimal numeral once the space Unicode names is trimmed from either
+end (`named_episode`, `backend/src/offer/resume_number.rs`). The two disagree on a few
 spellings, and the backend's reading is the intended one:
 
 - `0x10`, `0b1` and `0o7` (either case) name no episode. `Number` read
@@ -140,5 +141,5 @@ The **spellings** family holds the route to that decision in both states
 of the switch, and `tags_javascript_read_otherwise_are_read_as_decided`
 in `backend/src/offer/resume_test.rs` names each spelling. Every other
 tag the grid writes is read the same both ways. The renderer's fake of
-the route (`frontend/src/test/steps-fake.ts`) reads tags with `Number`,
-so it keeps v0.19.0's reading of these spellings.
+the route (`frontend/src/test/steps-fake.ts`) reads tags as the backend
+does, held to it by `frontend/src/lib/availability/steps-vectors.test.ts`.
