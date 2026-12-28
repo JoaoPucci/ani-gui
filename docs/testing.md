@@ -180,8 +180,9 @@ one, both over the suite's own media, and hianime's answering as the
 spec says,
 named to the launch through `launchPackagedApp`'s `videoSites`, which
 sets `ANI_GUI_TEST_VIDEO_SITES`. Only a test run of the e2e package's
-backend reads that variable (`backend/src/sources/registry/stand_in.rs`);
-a release's backend is built without the code. Every release-shaped
+backend reads that variable (at launch, in
+`backend/src/sources/registry/launch.rs`, which `stand_in.rs` beside it
+parses); a release's backend is built without the code. Every release-shaped
 job, Linux and Windows, searches its backend for the name, and the
 Linux release-shaped package is also run under
 `video-sites-release.spec.ts`. The catalogue's rows that place a show
