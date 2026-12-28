@@ -1,10 +1,10 @@
 {
-	"eyebrow_key": "Ajustes",
+	"eyebrow_key": "Configurações",
 	"eyebrow_value_prefix": "salvos em ",
 	"eyebrow_value_path": "config.toml",
 	"saved_label": "Salvo",
 	"title": "Regras da casa.",
-	"error_headline": "Não foi possível carregar os ajustes.",
+	"error_headline": "Não foi possível carregar as configurações.",
 	"loading": "Carregando…",
 	"section_playback_title": "Reprodução",
 	"section_playback_hint": "padrões para assistir e baixar",
