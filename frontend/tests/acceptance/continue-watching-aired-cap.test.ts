@@ -735,6 +735,10 @@ for (const on of [false, true])
 							f.path === '/api/availability/steps' &&
 							(f.body as unknown as StepsAsks).asks.some((a) => a.cap === cap)
 					);
+			// The schedule is in before the click: the floor of 20 keeps
+			// its 6 from stopping anything, and only the release brings it
+			// down.
+			expect(fetches.read.some((f) => f.path === `/api/kitsu/airing/${KITSU_ID}`)).toBe(true);
 			expect(askedBefore(6)).toBe(false);
 			const askedAt = (cap: number) =>
 				fetches.sent
