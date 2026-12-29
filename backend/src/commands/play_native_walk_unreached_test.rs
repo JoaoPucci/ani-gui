@@ -1,8 +1,8 @@
 //! A site the walks could not reach is asked for one of the show's
 //! names, not for each of them: a search whose request never reached
 //! the site ends the walk of the show's names, in a check (the pick
-//! walk) and in a play (the resolve walk) alike, with the verdict the
-//! walk of every name would have given had the rest been refused too.
+//! walk) and in a play (the resolve walk) alike, on the transient
+//! verdict of the failures it met.
 //! A search that failed after the site had the request keeps the walk
 //! going as before. The same over the real transport, against a
 //! loopback site, is tested in the source's own directory.
@@ -95,7 +95,7 @@ async fn a_play_asks_a_site_that_refused_the_connection_for_one_name() {
 }
 
 /// The names before the refusal were answered; the walk stops at the
-/// refusal and gives the verdict every name after it would have left.
+/// refusal, on the transient verdict of what it met.
 #[tokio::test]
 async fn a_walk_stops_at_the_name_the_site_stopped_answering_on() {
     let stamp = tokio::time::Instant::now();
@@ -156,4 +156,40 @@ async fn a_block_still_stops_the_walk_typed() {
         .expect_err("blocked");
     assert!(matches!(ne.error, AniError::Upstream { status: 403 }));
     assert_eq!(table.searched(), vec!["blocked"]);
+}
+
+/// The stopped walk is stamped with the refused search's own attempt,
+/// not an earlier failure's: each search starts a second after the one
+/// before it, the first fails after the site had it, the second never
+/// reaches the site.
+#[tokio::test(start_paused = true)]
+async fn a_stopped_walk_is_stamped_with_the_refused_search() {
+    let table = || {
+        let t = scripted(&[])
+            .hits("dropped", Answer::fails(|| AniError::Network))
+            .refusing_connection("refused")
+            .delaying(std::time::Duration::from_secs(1));
+        crate::scraper::table_provider::Gated::new(
+            t,
+            None,
+            crate::scraper::gate::ScrapePriority::Interactive,
+        )
+    };
+    let alts = names(&["refused", "never asked"]);
+    for walk in ["check", "play"] {
+        let gated = table();
+        let start = tokio::time::Instant::now();
+        let ne = if walk == "check" {
+            pick(&gated, "dropped", &alts).await.err()
+        } else {
+            play(&gated, "dropped", &alts).await.err()
+        }
+        .expect("the site went away");
+        assert!(matches!(ne.error, AniError::Network), "{:?}", ne.error);
+        assert_eq!(
+            ne.failed_at,
+            Some(start + std::time::Duration::from_secs(1)),
+            "{walk}: stamped with the second search, the one that never reached the site"
+        );
+    }
 }
