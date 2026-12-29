@@ -1,10 +1,10 @@
 //! A failed transfer that never reached its host, told apart from one
 //! that failed after the host had the request.
 //!
-//! The impersonating transport ([`super::fetch`]) reports every failed
-//! transfer but a lookup ([`super::dns_failure`]) as
-//! [`crate::error::AniError::Network`], whichever side of the
-//! connection it failed on. The walks of a show's names need the side:
+//! The impersonating transport ([`super::fetch`]) reports a failed
+//! curl child as [`crate::error::AniError::Network`], a lookup apart
+//! ([`super::dns_failure`]), whichever side of the connection it
+//! failed on. The walks of a show's names need the side:
 //! a site that could not be reached for one name cannot be reached for
 //! the next either, and asking it again is a request that cannot
 //! answer, where a host that dropped one response may answer the next
@@ -13,8 +13,9 @@
 //! curl says which side in its exit code, and for a timeout or a failed
 //! receive in the error line it writes on stderr. The builds the
 //! packages stage — the wrappers and the bare impersonate build on
-//! Linux, the bare build on Windows — are one curl (8.21), and answer
-//! alike. A plain curl found on PATH may be older, and says some of
+//! Linux, the bare build on Windows — come from one curl-impersonate
+//! release (v2.0.0), which `curl -V` reports as curl 8.21 on Linux,
+//! and answer alike. A plain curl found on PATH may be older, and says some of
 //! these another way: a proxy refusing the tunnel is exit 7 on the
 //! staged builds, and exit 56 with its own line on older ones (7.88
 //! and 8.5 among them), which is read too.
@@ -44,6 +45,11 @@ pub const CURLE_RECV_ERROR: i32 = 56;
 /// curl's exit code for this machine's client certificate failing to
 /// load (`CURLE_SSL_CERTPROBLEM`): no request leaves.
 pub const CURLE_SSL_CERTPROBLEM: i32 = 58;
+
+/// curl's exit code for a cipher list this machine's curl could not
+/// use (`CURLE_SSL_CIPHER`): the transport passes one, and no
+/// handshake starts without it.
+pub const CURLE_SSL_CIPHER: i32 = 59;
 
 /// curl's exit code for a host certificate it did not trust
 /// (`CURLE_PEER_FAILED_VERIFICATION`): the handshake ended there,
@@ -83,10 +89,10 @@ const PROXY_REFUSED_TUNNEL: &[&str] = &["CONNECT tunnel failed", "from proxy aft
 /// - Never reached: a name that did not resolve, the host's or the
 ///   proxy's; a connection or tunnel not made; a TLS handshake cut,
 ///   refused or ended on a certificate not trusted; this machine's
-///   client certificate or CA file failing to load; a proxy handshake
-///   that failed; a timeout whose line says the connection, the
-///   lookup, the handshake or the tunnel was not made; and an earlier
-///   curl's proxy refusing the tunnel.
+///   client certificate, CA file or cipher list failing to load; a
+///   proxy handshake that failed; a timeout whose line says the
+///   connection, the lookup, the handshake or the tunnel was not made;
+///   and an earlier curl's proxy refusing the tunnel.
 /// - Reached, or not said: every other code — an answer cut off,
 ///   ended short or closed without a word, a timeout with the request
 ///   sent, a redirect too many — and a child that ended with no code.
@@ -100,6 +106,7 @@ pub(crate) fn never_reached(code: Option<i32>, stderr: &str) -> bool {
             | CURLE_COULDNT_CONNECT
             | CURLE_SSL_CONNECT_ERROR
             | CURLE_SSL_CERTPROBLEM
+            | CURLE_SSL_CIPHER
             | CURLE_PEER_FAILED_VERIFICATION
             | CURLE_SSL_CACERT_BADFILE
             | CURLE_PROXY,
