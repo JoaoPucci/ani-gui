@@ -4030,13 +4030,13 @@
 		   highlight class is removed from the parent grid, sibling
 		   tiles fade back to full over 1.4s, so the spotlight ends
 		   with a graceful unwind, not a hard cut. The fast dim-in
-		   timing is set on the active rule below. */
+		   duration is set on the active rule below. */
 		transition:
 			transform var(--dur-med) var(--ease-out-elastic),
 			border-color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft),
-			opacity 1.4s var(--ease-out-soft);
+			opacity var(--spotlight-fade, 1.4s) var(--ease-out-soft);
 	}
 	.ep-tile:hover:not(.ep-tile-disabled) {
 		/* More expressed pop: lift, scale, accent-tinted shadow halo. */
@@ -4173,17 +4173,13 @@
 	   spotlight engages decisively; the dim-out is the longer 1.4s
 	   transition on `.ep-tile` itself, so when the highlight class
 	   clears the surrounding tiles fade back up gradually instead of
-	   snapping. The list is `.ep-tile`'s own with only the opacity's
-	   timing changed: a transition list is replaced whole, and a
-	   dimmed tile keeps easing its hover lift and edge. */
+	   snapping. The rule sets only the opacity's duration, which
+	   `.ep-tile`'s own list reads, rather than a list of its own: a
+	   transition list is replaced whole, and a dimmed tile keeps easing
+	   its hover lift and edge. */
 	.ep-grid:has(li.ep-highlight) li:not(.ep-highlight) .ep-tile {
 		opacity: 0.35;
-		transition:
-			transform var(--dur-med) var(--ease-out-elastic),
-			border-color var(--dur-fast) var(--ease-out-soft),
-			background var(--dur-fast) var(--ease-out-soft),
-			box-shadow var(--dur-med) var(--ease-out-soft),
-			opacity 0.4s var(--ease-out-soft);
+		--spotlight-fade: 0.4s;
 	}
 
 	/* Jump highlight: when the user submits the Jump field, the matching
