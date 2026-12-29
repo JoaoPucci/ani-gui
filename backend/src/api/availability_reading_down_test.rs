@@ -7,6 +7,11 @@
 //! remembers, a recap among it: a different answer from the one the
 //! page holds, though the source kept nothing new. So the reading
 //! lands, and the page's read once more asks no site.
+//!
+//! A read the answer waits for, when nothing plays yet or no ticket
+//! can be had, carries no ticket, so the page is never told to read
+//! again. When it takes the source down, the answer it waited for is
+//! already the one a page read while the source is down is given.
 
 use std::sync::Arc;
 
@@ -138,7 +143,8 @@ async fn a_reading_that_takes_its_source_down_lands_and_the_page_reads_what_it_r
 #[tokio::test]
 async fn a_reading_that_fails_a_trial_lands_as_one_that_took_its_source_down() {
     let kitsu = kitsu().await;
-    let (state, _, table) = seated_with(&kitsu, true, &[], &[1, 2], TableProvider::unreachable());
+    let (state, [first, second], table) =
+        seated_with(&kitsu, true, &[], &[1, 2], TableProvider::unreachable());
     remember_a_recap(&state);
     // Down long ago, and due a trial: the page's check is it.
     health::record(
@@ -155,14 +161,14 @@ async fn a_reading_that_fails_a_trial_lands_as_one_that_took_its_source_down() {
     let ended = answered(&app, "/api/refills/wait", &waited).await;
     assert_eq!(ended, json!([{ "ticket": tickets[0], "landed": true }]));
 
-    let asked = table.asked().len();
+    let asked = (first.asked(), second.asked(), table.asked().len());
     let (again, _) = checked(&app).await;
     assert_eq!(again["extra_episodes"], json!(["2.5"]));
     assert_eq!(again["pending"], false);
     assert_eq!(
-        table.asked().len(),
+        (first.asked(), second.asked(), table.asked().len()),
         asked,
-        "the read once more asked the site"
+        "the read once more asked a site"
     );
 }
 
@@ -183,10 +189,81 @@ async fn a_reading_that_fails_and_leaves_its_source_up_ends_unlanded() {
     assert!(
         matches!(
             health::kept(&state.cache_pool, listing()),
-            Health::Up { .. }
+            Health::Up { misses: 1, .. }
         ),
         "{:?}",
         health::kept(&state.cache_pool, listing())
     );
     assert_eq!(ended, json!([{ "ticket": tickets[0], "landed": false }]));
+}
+
+/// The page's check, and that it carried no ticket: answered with
+/// nothing left to wait for.
+async fn answered_whole(app: &axum::Router) -> Value {
+    let (answer, tickets) = checked(app).await;
+    assert_eq!(tickets, Vec::<u64>::new(), "the answer carries a ticket");
+    assert_eq!(answer["pending"], false);
+    answer
+}
+
+#[tokio::test]
+async fn a_waited_for_read_that_takes_its_source_down_offers_what_it_remembers() {
+    let kitsu = kitsu().await;
+    // The sites asked by number hold nothing of the show: nothing
+    // plays yet, so the listing's site is asked and waited for, and
+    // the page is told of no reading to wait on.
+    let (state, [first, second], table) =
+        seated_with(&kitsu, true, &[], &[], TableProvider::unreachable());
+    remember_a_recap(&state);
+    let app = test_router(Arc::clone(&state));
+
+    // Its connection is cut: the read puts the source down, and the
+    // answer is the one a page read while it is down is given, the
+    // recap it remembers offered.
+    let answer = answered_whole(&app).await;
+    assert!(
+        matches!(
+            health::kept(&state.cache_pool, listing()),
+            Health::Down { .. }
+        ),
+        "{:?}",
+        health::kept(&state.cache_pool, listing())
+    );
+    assert_eq!(answer["extra_episodes"], json!(["2.5"]));
+
+    // The next read is answered the same, asking no site.
+    let asked = (first.asked(), second.asked(), table.asked().len());
+    let again = answered_whole(&app).await;
+    assert_eq!(again["extra_episodes"], answer["extra_episodes"]);
+    assert_eq!(again["withheld"], answer["withheld"]);
+    assert_eq!(
+        (first.asked(), second.asked(), table.asked().len()),
+        asked,
+        "the next read asked a site"
+    );
+}
+
+#[tokio::test]
+async fn a_read_waited_for_with_no_ticket_to_be_had_that_takes_its_source_down_offers_what_it_remembers(
+) {
+    let kitsu = kitsu().await;
+    let (state, _, _) = seated_with(&kitsu, true, &[], &[1, 2], TableProvider::unreachable());
+    remember_a_recap(&state);
+    let app = test_router(Arc::clone(&state));
+
+    // As many tickets are out as there can be: the reading is waited
+    // for, and its failure puts the source down.
+    let full = crate::commands::held_fill::work::none_to_be_had();
+    let answer = answered_whole(&app).await;
+    drop(full);
+    assert!(
+        matches!(
+            health::kept(&state.cache_pool, listing()),
+            Health::Down { .. }
+        ),
+        "{:?}",
+        health::kept(&state.cache_pool, listing())
+    );
+    assert_eq!(answer["episode_count"], 2);
+    assert_eq!(answer["extra_episodes"], json!(["2.5"]));
 }
