@@ -25,8 +25,27 @@ export interface RangeProgress {
 	total: number;
 }
 
-/** Null until a range has named the episode it is on. */
+/** The first and last episode of a `"M-N"` episode argument; null for
+ *  one episode. */
+export function parseRange(episode: string): { first: number; last: number } | null {
+	const match = episode.match(/^(\d+)-(\d+)$/);
+	if (!match) return null;
+	return { first: Number.parseInt(match[1], 10), last: Number.parseInt(match[2], 10) };
+}
+
+/** Null until a range has named the episode it is on.
+ *
+ *  The place is counted from the range's own start, not from how many
+ *  episodes went by: a range skips an episode no copy has and passes
+ *  over one a file before already holds, without announcing either. A
+ *  half-episode sits after the whole one before it, and an episode
+ *  outside the range keeps a place inside it. */
 export function rangeProgress(item: RangeProgressItem): RangeProgress | null {
 	if (!item.rangeTotal || item.currentEp === null) return null;
-	return { episode: item.currentEp, position: item.currentEp, total: item.rangeTotal };
+	const range = parseRange(item.episode);
+	if (!range) return null;
+	const total = item.rangeTotal;
+	const place = Math.floor(item.currentEp) - range.first + 1;
+	const position = Math.min(total, Math.max(1, place));
+	return { episode: item.currentEp, position, total };
 }

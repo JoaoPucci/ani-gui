@@ -73,7 +73,8 @@
 				<span class="dl-bar-sep" aria-hidden="true">·</span>
 				<span class="dl-bar-suffix">
 					{m.download_bar_ep_label_range_progress({
-						current: label.currentEp,
+						episode: label.episode,
+						position: label.position,
 						total: label.total
 					})}
 				</span>

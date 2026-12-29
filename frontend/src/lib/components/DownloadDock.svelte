@@ -207,7 +207,8 @@
 								? null
 								: progress
 									? m.download_dock_ep_label_range_progress({
-											current: progress.position,
+											episode: progress.episode,
+											position: progress.position,
 											total: progress.total
 										})
 									: item.rangeTotal

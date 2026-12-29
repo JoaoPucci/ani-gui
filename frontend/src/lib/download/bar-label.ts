@@ -29,7 +29,13 @@ export interface DownloadBarItem {
 export type DownloadBarLabel =
 	| { kind: 'single'; title: string; episode: string }
 	| { kind: 'video'; title: string }
-	| { kind: 'single-range-progress'; title: string; currentEp: number; total: number }
+	| {
+			kind: 'single-range-progress';
+			title: string;
+			episode: number;
+			position: number;
+			total: number;
+	  }
 	| { kind: 'single-range-static'; title: string; episode: string }
 	| { kind: 'multi'; episodeCount: number }
 	| { kind: 'multi-queued'; episodeCount: number; queued: number };
@@ -53,7 +59,8 @@ export function formatDownloadBarLabel(items: DownloadBarItem[]): DownloadBarLab
 			return {
 				kind: 'single-range-progress',
 				title: it.title,
-				currentEp: progress.position,
+				episode: progress.episode,
+				position: progress.position,
 				total: progress.total
 			};
 		}
