@@ -93,15 +93,17 @@ pub struct SourceLine {
 }
 
 /// What "Check now" answers: the list as it then stands, and whether
-/// what the source's site said was recorded. A source this build cannot
-/// make is asked nothing, and a request the app itself held back, or an
-/// answer that says nothing of the site, records nothing: either way
-/// the list is the one before the check.
+/// the source's site said anything. A source this build cannot make is
+/// asked nothing, and a request the app itself held back, or an answer
+/// that says nothing of the site, says nothing: either way the list is
+/// the one before the check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CheckAnswer {
     /// Every source, in the order they are asked.
     pub sources: Vec<SourceRow>,
-    /// The site answered or failed, and its health records which.
+    /// The site answered or failed, and what it said was read against
+    /// its health, which a failure before a resting source's trial is
+    /// due leaves as it was ([`crate::sources::health::after`]).
     pub checked: bool,
 }
 

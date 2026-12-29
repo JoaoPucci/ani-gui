@@ -34,7 +34,7 @@ impl ByNumber {
             return Err(SourceError::Inconclusive);
         }
         let by = tokio::time::Instant::now() + within;
-        let has = self.heard(self.pages.has_by(entry, episode, audio, by).await)?;
+        let has = self.heard(cx, self.pages.has_by(entry, episode, audio, by).await)?;
         if has {
             notes::note_there_anywhere(&self.pool, &scope, number);
         } else {

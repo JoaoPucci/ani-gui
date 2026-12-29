@@ -274,8 +274,8 @@ impl Source for ListingSource {
         .await
         else {
             // The site sent nothing in its first-answer window: a slow
-            // answer. A paced request may not have been sent at all.
-            if !cx.class.paced() {
+            // answer, when a viewer waits on it.
+            if crate::sources::health::failure_counts(cx.class) {
                 self.told(Some(Failure::Slow));
             }
             return Err(SourceError::Unreachable(crate::error::AniError::Timeout));
