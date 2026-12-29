@@ -11,8 +11,10 @@
  * - A card whose row was played through to the finale hands off to the
  *   next show's page.
  * - A card not matched yet (or matched to a show still airing whose
- *   first schedule it waits for, {@link drawnShow}) is a busy, inert
- *   skeleton: a click then could only mis-route.
+ *   first schedule it waits for, {@link drawnShow}) is busy and inert,
+ *   drawn with no match (a skeleton, or a card remembered from the last
+ *   visit its artwork and show, naming no episode): a click then could
+ *   only mis-route.
  * - A card whose match failed outright links to a search for its title.
  * - A matched card is a button, clicking it plays, and its look follows
  *   the first of these that holds:
@@ -63,7 +65,8 @@ export interface CardFacts<M> {
 	/** Its check has landed ($lib/history/checked-rows). */
 	checked: boolean;
 	/** The episode it names cannot be played right now
-	 *  ($lib/history/continue-held `cardHeld`). */
+	 *  ($lib/history/continue-held `cardHeld`, which holds only an
+	 *  episode named, so only a matched card's). */
 	held: boolean;
 	/** It is checked again for that, now. */
 	heldChecking: boolean;
@@ -106,15 +109,15 @@ export function drawnShow<M>(
 
 /** What the card with the facts `f` is drawn as. */
 export function cardState<M>(f: CardFacts<M>): CardState<M> {
-	const matched = f.match !== null && f.match !== undefined;
-	const playable = f.resumable && matched;
-	const drawn = drawnMatch(f.match, f.resumable && f.episode === null);
+	const playable = f.resumable && f.match != null;
+	// Matched, and where it goes not answered yet.
+	const waiting = playable && f.episode === null;
+	const drawn = drawnMatch(f.match, waiting);
 	const unsure = playable && f.unsure;
-	const unanswered = playable && f.episode === null && f.asked && f.stepsFailed;
+	const unanswered = waiting && f.asked && f.stepsFailed;
 	const untold = unsure || unanswered;
-	const linking = playable && f.episode === null && f.linked && !f.checked;
-	const held = matched && f.held;
-	const heldChecking = held && f.heldChecking;
+	const linking = waiting && f.linked && !f.checked;
+	const heldChecking = f.held && f.heldChecking;
 	return {
 		element: f.handoff
 			? 'handoff'
@@ -126,10 +129,10 @@ export function cardState<M>(f: CardFacts<M>): CardState<M> {
 		drawn,
 		untoldShow: untold || linking ? (f.match as M) : null,
 		nextLine: unsure,
-		line: held ? (heldChecking ? 'held-checking' : 'held') : unanswered ? 'unchecked' : null,
-		again: (held && !heldChecking) || unanswered,
+		line: f.held ? (heldChecking ? 'held-checking' : 'held') : unanswered ? 'unchecked' : null,
+		again: (f.held && !heldChecking) || unanswered,
 		busy: (drawn === undefined && !untold) || heldChecking,
-		checkAgain: held && f.episode !== null
+		checkAgain: f.held
 	};
 }
 

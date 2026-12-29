@@ -2424,10 +2424,10 @@
 				animate:cwFlip
 			>
 				<!-- The element the card is ($lib/history/card-state): a
-			     handoff, a button once matched, an inert busy skeleton
-			     while being matched (a click then could only mis-route
-			     to /search), or a search for its title once matching
-			     failed. The artwork and episode line are a separate
+			     handoff, a button once matched, inert and busy while
+			     being matched, drawn with no match (a click then could
+			     only mis-route to /search), or a search for its title
+			     once matching failed. The artwork and episode line are a separate
 			     question — `card`, from $lib/history/look-book — so a
 			     matched card is clickable while its artwork is still a
 			     skeleton. -->
