@@ -24,13 +24,14 @@
  * holds it), is asked the same for its version, its title, its stalled
  * line and its buttons.
  *
- * Deliberately not covered: Russian text in the display face. Fraunces
- * has no Cyrillic, so those glyphs are drawn by the next face in the
- * chain that has them, which is the machine's (Noto Serif here, DejaVu
- * Serif on the runner, Cambria on Windows). An element of the display
- * face whose text holds Cyrillic is left out of the check and listed in
- * the test's annotations, so a green run does not read as Russian
- * titles drawn in the app's own face. Text outside those scripts (a
+ * Russian text in the display face. Fraunces has no Cyrillic, so the
+ * display token names Literata after it, shipped as its Cyrillic
+ * letters alone: an element of the display face whose text holds
+ * Cyrillic must have those letters drawn by the shipped Literata, its
+ * Latin ones by the shipped Fraunces, and nothing else draw it. Home has
+ * no Russian in the display face; the About page's title does ("О
+ * ani-gui"), so About is read in every language too, and in Russian it
+ * must have given the check such an element. Text outside those scripts (a
  * symbol a face lacks) is checked only for the shipped face drawing
  * part of it. Inputs' own text is drawn in their shadow tree and is not
  * read.
@@ -76,6 +77,10 @@ const DRAWN_AS: Record<(typeof SHIPPED)[number], RegExp> = {
  *  spaces and plain punctuation. */
 const PLAIN = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Nd}\s.,:;!?'"()\-–—…/&%+#]*$/u;
 const CYRILLIC = /\p{Script=Cyrillic}/u;
+const LATIN = /[\p{Script=Latin}\p{Nd}]/u;
+/** The face that draws the display face's Cyrillic, which Fraunces
+ *  lacks: shipped as those letters alone, named after Fraunces. */
+const DISPLAY_CYRILLIC = /^Literata/;
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -168,36 +173,45 @@ async function drawn(page: Page, cdp: CDPSession, scope: string): Promise<Drawn[
 	return out;
 }
 
-/** Holds every element read to the faces the app ships; answers how many
- *  elements of each shipped family were checked. */
-function expectShippedFaces(read: Drawn[], at: string): Record<string, number> {
-	const checked: Record<string, number> = Object.fromEntries(SHIPPED.map((f) => [f, 0]));
-	const skipped: string[] = [];
+/** What one read found: elements of each shipped family checked, and
+ *  of those in the display face, how many held Cyrillic. */
+interface Checked {
+	families: Record<string, number>;
+	displayCyrillic: number;
+}
+
+/** Holds every element read to the faces the app ships. */
+function expectShippedFaces(read: Drawn[], at: string): Checked {
+	const checked: Checked = {
+		families: Object.fromEntries(SHIPPED.map((f) => [f, 0])),
+		displayCyrillic: 0
+	};
 	for (const el of read) {
 		const family = SHIPPED.find((f) => f === el.family);
 		if (!family || el.fonts.length === 0) continue;
-		if (family === 'Fraunces' && CYRILLIC.test(el.text)) {
-			skipped.push(`${el.text} [${el.fonts.map((f) => f.name).join(' + ')}]`);
-			continue;
-		}
-		checked[family] += 1;
+		checked.families[family] += 1;
 		const where = `${at}: "${el.text}" in ${family}, drawn by ${JSON.stringify(el.fonts)}`;
 		const own = el.fonts.filter((f) => f.shipped && DRAWN_AS[family].test(f.name));
-		expect.soft(own.length, `${where}: the shipped ${family} draws it`).toBeGreaterThan(0);
+		let mine = own;
+		if (family === 'Fraunces' && CYRILLIC.test(el.text)) {
+			checked.displayCyrillic += 1;
+			const cyrillic = el.fonts.filter((f) => f.shipped && DISPLAY_CYRILLIC.test(f.name));
+			expect.soft(cyrillic.length, `${where}: the shipped Literata draws its Cyrillic`).toBeGreaterThan(0);
+			mine = [...own, ...cyrillic];
+			if (LATIN.test(el.text)) {
+				expect.soft(own.length, `${where}: the shipped Fraunces draws its Latin`).toBeGreaterThan(0);
+			}
+		} else {
+			expect.soft(own.length, `${where}: the shipped ${family} draws it`).toBeGreaterThan(0);
+		}
 		if (PLAIN.test(el.text)) {
 			expect
 				.soft(
-					el.fonts.filter((f) => !own.includes(f)).map((f) => f.name),
+					el.fonts.filter((f) => !mine.includes(f)).map((f) => f.name),
 					`${where}: nothing else draws it`
 				)
 				.toEqual([]);
 		}
-	}
-	if (skipped.length) {
-		test.info().annotations.push({
-			type: 'not covered: Cyrillic in the display face',
-			description: `${at}: ${skipped.join(' | ')}`
-		});
 	}
 	return checked;
 }
@@ -241,6 +255,7 @@ async function launchHome(locale: string, dejavu: boolean, onLaunch: (a: Electro
 		}
 		if (p === '/api/availability/warm') return answer(r, { status: 202 });
 		if (p === '/api/update-check') return answer(r, { status: 204 });
+		if (p === '/api/onboarding') return j({ version: appInfo.version, tips: [] });
 		return j(null);
 	});
 	const home = page.url();
@@ -286,7 +301,67 @@ for (const locale of LOCALES) {
 				// Each face had text to check: a page drawn without one proves
 				// nothing about it.
 				for (const family of SHIPPED) {
-					expect(checked[family], `Home, ${locale}: text set in ${family} was read`).toBeGreaterThan(0);
+					expect(
+						checked.families[family],
+						`Home, ${locale}: text set in ${family} was read`
+					).toBeGreaterThan(0);
+				}
+			} finally {
+				await stopApp(app);
+			}
+		});
+	}
+}
+
+/** Opens `href` as a link in the page would. */
+async function follow(page: Page, href: string) {
+	await page.evaluate((to) => {
+		const a = document.createElement('a');
+		a.href = to;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+	}, href);
+	await expect.poll(() => new URL(page.url()).pathname).toBe(href);
+}
+
+for (const locale of LOCALES) {
+	for (const dejavu of [false, true]) {
+		const fonts = dejavu ? 'DejaVu alone' : "the machine's fonts";
+		test(`the About page's title is drawn in the faces the app ships (${locale}, ${fonts})`, async () => {
+			test.setTimeout(120_000);
+			let pending: ElectronApplication | null = null;
+			const { app, page } = await withColdLaunchRetry(
+				async () => {
+					const launched = await launchHome(locale, dejavu, (a) => (pending = a));
+					pending = null;
+					return launched;
+				},
+				{
+					cleanup: async () => {
+						const dead = pending;
+						pending = null;
+						if (dead) await stopDeadApp(dead);
+					}
+				}
+			);
+			try {
+				await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 30_000 });
+				await follow(page, '/about');
+				await expect(page.locator('main h1.page-title')).toBeVisible({ timeout: 30_000 });
+				const cdp = await page.context().newCDPSession(page);
+				const checked = expectShippedFaces(
+					await drawn(page, cdp, 'main *'),
+					`About, ${locale}, ${fonts}`
+				);
+				expect(checked.families['Fraunces'], `About, ${locale}: its title was read`).toBeGreaterThan(0);
+				// Russian's title is Cyrillic in the display face: the case
+				// the companion face is for has to have been seen.
+				if (locale === 'ru') {
+					expect(
+						checked.displayCyrillic,
+						'About, ru: a Russian title in the display face was read'
+					).toBeGreaterThan(0);
 				}
 			} finally {
 				await stopApp(app);
@@ -347,7 +422,7 @@ for (const locale of LOCALES) {
 			await expect(splash.locator('.actions')).toHaveCSS('opacity', '1');
 			const cdp = await splash.context().newCDPSession(splash);
 			const read = await drawn(splash, cdp, 'body *');
-			const checked = expectShippedFaces(read, `the splash, ${locale}`);
+			const checked = expectShippedFaces(read, `the splash, ${locale}`).families;
 			expect(checked['Fraunces'], `the splash, ${locale}: its title was read`).toBeGreaterThan(0);
 			expect(
 				checked['IBM Plex Mono'],
