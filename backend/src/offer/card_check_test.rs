@@ -93,6 +93,45 @@ async fn a_source_that_did_not_answer_keeps_a_no_from_being_said() {
 }
 
 #[tokio::test]
+async fn a_check_that_could_reach_no_source_it_asked_says_so() {
+    let first = Fake::numbered(0, Says::Down);
+    let second = Fake::numbered(1, Says::Down);
+    let listed = Fake::listing(Says::Down);
+    let seated = [seat(&first), seat(&second), seat(&listed)];
+    assert_eq!(
+        traverse(&finished(), Audio::Sub, &seated).await,
+        Verdict::Unreached
+    );
+    assert_eq!(listed.sites(), [Open]);
+
+    // One that answered, even with a no, is a site that answers.
+    let answering = Fake::listing(Says::NotCarried);
+    let seated = [seat(&first), seat(&second), seat(&answering)];
+    assert_eq!(
+        traverse(&finished(), Audio::Sub, &seated).await,
+        Verdict::NotKnown
+    );
+
+    // One resting (or switched off) is not tried: the ones that were
+    // could not be reached all the same.
+    let rested = Fake::listing(Says::Reach(12));
+    let seated = [down(&first), seat(&second), down(&rested)];
+    assert_eq!(
+        traverse(&finished(), Audio::Sub, &seated).await,
+        Verdict::Unreached
+    );
+    assert_eq!(rested.sites(), [Closed]);
+
+    // With every one resting, none was tried, and nothing says the
+    // sites are out of reach.
+    let seated = [down(&first), down(&rested)];
+    assert_eq!(
+        traverse(&finished(), Audio::Sub, &seated).await,
+        Verdict::NotKnown
+    );
+}
+
+#[tokio::test]
 async fn a_source_that_cannot_be_asked_is_read_for_what_it_kept_and_never_asked() {
     let kept_no = Fake::numbered(0, Says::Reach(12)).keeping(Audio::Sub, Says::NotCarried);
     let second = Fake::numbered(1, Says::NotCarried);
