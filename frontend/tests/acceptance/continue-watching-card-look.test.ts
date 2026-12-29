@@ -547,12 +547,15 @@ describe('Continue Watching card artwork', () => {
 					...rowHandlers()
 				);
 				const looks = watchLooks();
+				// The first visit asked its own check: this visit's is one
+				// sent after it.
+				const checksBefore = fetches.sent.filter(isCheck).length;
 				app = mount(HomePage, { target });
 				await until(() => resumeButton() !== null, 'the card to be matched');
-				// The check is out, and every other read the visit sent is in
-				// and drawn: what the card shows now it shows until the check
-				// lands.
-				await until(() => fetches.sent.some(isCheck), "the card's check");
+				// This visit's check is out, and every other read the visit
+				// sent is in and drawn: what the card shows now it shows until
+				// the check lands.
+				await until(() => fetches.sent.filter(isCheck).length > checksBefore, "this visit's check");
 				await fetches.settled('every read but the check', { except: isCheck });
 				await afterRead();
 				expect(imageSource()).toBe(THUMB);

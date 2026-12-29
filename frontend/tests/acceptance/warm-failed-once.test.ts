@@ -150,8 +150,10 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Once nothing the page asked is out, or being read, across a whole
  *  turn, but what `except` names, and what the last answer set off has
- *  run: a warm the page walked again for it would be among what it
- *  asked (page-fetches.ts). */
+ *  run: a warm the page walked again for that answer, or for the redraw
+ *  it caused, would be among what it asked (page-fetches.ts). A warm
+ *  the page put off on a timer of its own is not followed; the warm
+ *  effects run on a redraw, with no timer between. */
 async function settled(except?: (f: PageFetch) => boolean) {
 	await fetches.settled('the page to settle', { except });
 	await afterRead();
@@ -313,7 +315,7 @@ describe('the show page — a warm that failed', () => {
 			app = null;
 			// A visit of its own: the warm is asked again, once.
 			app = mount(DetailPage, { target });
-			await until(() => warmsOf('11') === 2, 'the warm asked again');
+			await until(() => warmsOf('11') >= 2, 'the warm asked again');
 			await settled();
 			expect(warmsOf('11')).toBe(2);
 		});
@@ -343,7 +345,7 @@ describe('the show page — a warm that failed', () => {
 		// drawn again.
 		factsSeen('warm-once-show-moved-after');
 		show.release();
-		await until(() => warmsOf('11') === 2, 'the warm asked again');
+		await until(() => warmsOf('11') >= 2, 'the warm asked again');
 		await settled();
 		expect(warmsOf('11')).toBe(2);
 	});

@@ -991,8 +991,9 @@ describe('a card linked on Home to a show still airing', () => {
 			await openHome(undefined, JOJO_CARD);
 			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
 			// Matched to the linked show, its schedule out: never the
-			// former show's name. Every name the card is drawn with from
-			// the schedule's ask until it lands is recorded.
+			// former show's name. Every name the card is drawn with, from
+			// the schedule's ask until the card names the linked show, is
+			// recorded.
 			const shown: string[] = [];
 			const record = () => {
 				const line = showLine(JOJO_CARD);
@@ -1003,17 +1004,19 @@ describe('a card linked on Home to a show still airing', () => {
 			record();
 			const observer = new MutationObserver(record);
 			observer.observe(target, { subtree: true, childList: true, characterData: true });
-			// Everything else the link set off is in and drawn.
+			// Everything else the link set off is in and drawn, the
+			// schedule still out: the card names neither show yet. The
+			// linked show's drawn with no wait for its schedule fails it.
 			await settle(isSchedule);
 			await afterRead();
-			observer.disconnect();
-			record();
+			expect([...new Set(shown)]).toEqual(['']);
 			release();
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
-			// Drawn as a card still being matched throughout: neither show
-			// named. The former show's name, or the linked show's drawn
-			// with no wait for its schedule, fails it.
-			expect([...new Set(shown)]).toEqual(['']);
+			observer.disconnect();
+			record();
+			// Neither while the schedule was out nor as it landed was the
+			// former show named.
+			expect(shown.filter((line) => line.includes(JOJO_GUESS_TITLE))).toEqual([]);
 		});
 	}
 });
@@ -1576,12 +1579,13 @@ describe('a card whose guessed play wrote a row on another listing stands for th
 			it(`its pill says nothing on the next page to a viewer who left meanwhile, with the switch ${on ? 'on' : 'off'}`, async () => {
 				switchFor(on, 'pill-lines-hung-left');
 				await openWithLinesHung();
+				const hung = fetches.sent.filter(isLines).at(-1)!;
 				vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 				pill(JOJO_PLAYED)!.click();
 				unmount(app!);
 				app = null;
 				// The hung read was cancelled with the Home it was asked on.
-				await until(() => fetches.failed.some(isLines), 'the hung lines read to be cancelled');
+				await until(() => fetches.failed.includes(hung), 'the hung lines read to be cancelled');
 				await afterRead();
 				// Checked while a notice would still be up, whenever it came.
 				for (let s = 0; s < 20; s++) {
@@ -1893,10 +1897,11 @@ describe('a pill whose card is still being checked when the viewer leaves Home',
 			switchFor(on, 'pill-check-held-left');
 			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 			await clickWithCheckHeld();
+			const held = fetches.sent.filter(isCheck).at(-1)!;
 			unmount(app!);
 			app = null;
 			// The check was cancelled with the Home it was asked on.
-			await until(() => fetches.failed.some(isCheck), "the card's check to be cancelled");
+			await until(() => fetches.failed.includes(held), "the card's check to be cancelled");
 			await afterRead();
 			for (let s = 0; s < 8; s++) {
 				await vi.advanceTimersByTimeAsync(1000);

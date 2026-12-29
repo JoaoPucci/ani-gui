@@ -118,6 +118,9 @@ async function visit(
 	const onError = (e: unknown) => uncaught.push(String(e));
 	process.on('unhandledRejection', onError);
 	process.on('uncaughtException', onError);
+	// A case may visit more than once: this visit's reads are the ones
+	// sent from here on.
+	const sentBefore = fetches.sent.length;
 	try {
 		app = mount(DiagnosticsPage, { target });
 		await vi.waitFor(
@@ -131,8 +134,10 @@ async function visit(
 		// The page has taken every answer, the overrides' among them (read
 		// where it reads the body, page-fetches.ts), and drawn what each
 		// set off: a panel absent now is one it chose not to draw.
+		const overrides = fetches.sent.slice(sentBefore).find((f) => f.path === '/api/flags/overrides');
+		expect(overrides).toBeDefined();
 		await until(
-			() => [...fetches.read, ...fetches.failed].some((f) => f.path === '/api/flags/overrides'),
+			() => fetches.read.includes(overrides!) || fetches.failed.includes(overrides!),
 			'the overrides answer to be read'
 		);
 		await fetches.settled('the page to take every answer');
