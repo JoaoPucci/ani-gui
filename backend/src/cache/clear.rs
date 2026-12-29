@@ -47,13 +47,6 @@ pub fn kept_families() -> [&'static str; 5] {
     ]
 }
 
-/// Whether `key` is the dub self-check's mark that a watched play of a
-/// file was counted, kept beside the file's verdict
-/// (`sources::dub::kept`).
-fn counted_mark(key: &str) -> bool {
-    key.starts_with(families::SOURCE_DUB) && key.ends_with(":counted")
-}
-
 /// The keys of `rows` (key, body) that "Clear metadata cache" keeps.
 #[must_use]
 pub fn kept(rows: &[(String, String)]) -> HashSet<String> {
@@ -64,7 +57,9 @@ pub fn kept(rows: &[(String, String)]) -> HashSet<String> {
         .collect();
     let mut kept = HashSet::new();
     for (key, body) in rows {
-        if kept_families().iter().any(|family| key.starts_with(family)) || counted_mark(key) {
+        if kept_families().iter().any(|family| key.starts_with(family))
+            || crate::sources::dub::kept::is_counted_key(key)
+        {
             kept.insert(key.clone());
         } else if let Some(show) = key.strip_prefix(families::MAPPING_PLAYED) {
             let played = mappings
