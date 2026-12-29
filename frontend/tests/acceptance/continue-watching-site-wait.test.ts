@@ -559,9 +559,12 @@ describe('Continue cards on a slow or down video site, with the switch on', () =
 			// The first show's check reached no source; the second's never answers.
 			check: (id) => (id === '101' ? settledNothing('unreachable') : never())
 		});
+		// Inside the app's own five-second stall too, so the case holds
+		// even if the stall's mock stopped reaching Home.
 		await until(
 			() => unsure(ROW.id, SHOW.canonical_title) && unsure('row-2', 'Second Show'),
-			'both cards drawn without a number'
+			'both cards drawn without a number',
+			2000
 		);
 	});
 

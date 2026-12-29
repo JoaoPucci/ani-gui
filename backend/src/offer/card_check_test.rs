@@ -122,6 +122,14 @@ async fn a_check_that_could_reach_no_source_it_asked_says_so() {
     );
     assert_eq!(rested.sites(), [Closed]);
 
+    // A no it kept while resting is an answer: not known.
+    let kept_no = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::NotCarried);
+    let seated = [seat(&first), seat(&second), down(&kept_no)];
+    assert_eq!(
+        traverse(&finished(), Audio::Sub, &seated).await,
+        Verdict::NotKnown
+    );
+
     // With every one resting, none was tried, and nothing says the
     // sites are out of reach.
     let seated = [down(&first), down(&rested)];
