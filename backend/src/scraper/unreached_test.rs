@@ -66,7 +66,32 @@ fn a_transfer_that_made_no_connection_never_reached_its_host() {
         (
             56,
             "curl: (56) Received HTTP code 403 from proxy after CONNECT",
-            "the proxy refused the tunnel, as curl's earlier builds say it",
+            "the proxy refused the tunnel, as curl's oldest builds say it",
+        ),
+        (
+            56,
+            "curl: (56) CONNECT tunnel failed, response 403",
+            "the proxy refused the tunnel, as curl 7.7x to 8.5 say it (Ubuntu 24.04, macOS)",
+        ),
+        (
+            28,
+            "curl: (28) SSL connection timeout",
+            "the TLS handshake was not done in time",
+        ),
+        (
+            28,
+            "curl: (28) Proxy CONNECT aborted due to timeout",
+            "the proxy's tunnel was not made in time",
+        ),
+        (
+            58,
+            "curl: (58) unable to set private key file",
+            "this machine's client certificate could not be used",
+        ),
+        (
+            77,
+            "curl: (77) error setting certificate verify locations",
+            "this machine's CA file could not be read",
         ),
     ] {
         assert!(

@@ -6,24 +6,27 @@ use super::never_reached;
 use proptest::prelude::*;
 
 /// Exit codes that say no connection to the host was made.
-const NO_CONNECTION: &[i32] = &[5, 6, 7, 35, 60, 97];
+const NO_CONNECTION: &[i32] = &[5, 6, 7, 35, 58, 60, 77, 97];
 
 /// What curl writes for a timeout before the connection was made.
 const CONNECT_PHASE: &[&str] = &[
     "Connection timed out after",
     "Failed to connect to",
     "Resolving timed out after",
+    "SSL connection timeout",
+    "Proxy CONNECT aborted due to timeout",
 ];
 
-/// What an earlier curl writes for a proxy that refused the tunnel.
-const PROXY_REFUSED: &str = "from proxy after CONNECT";
+/// What earlier curls write, with exit 56, for a proxy that refused the
+/// tunnel.
+const PROXY_REFUSED: &[&str] = &["from proxy after CONNECT", "CONNECT tunnel failed"];
 
 /// Any error line, the phrases above among the ones it may carry.
 fn any_line() -> impl Strategy<Value = String> {
     let phrase = proptest::sample::select(
         CONNECT_PHASE
             .iter()
-            .chain(std::iter::once(&PROXY_REFUSED))
+            .chain(PROXY_REFUSED)
             .copied()
             .collect::<Vec<_>>(),
     );
@@ -75,7 +78,8 @@ proptest! {
     /// proxy refused the tunnel.
     #[test]
     fn a_failed_receive_is_read_by_whether_the_proxy_refused(line in any_line()) {
-        prop_assert_eq!(never_reached(Some(56), &line), line.contains(PROXY_REFUSED));
+        let refused = PROXY_REFUSED.iter().any(|p| line.contains(p));
+        prop_assert_eq!(never_reached(Some(56), &line), refused);
     }
 
     /// A child with no exit code says nothing of where it was.
