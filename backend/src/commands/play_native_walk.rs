@@ -176,3 +176,11 @@ mod tests;
 #[cfg(test)]
 #[path = "play_native_walk_fixture_test.rs"]
 mod fixture_tests;
+
+#[cfg(test)]
+#[path = "play_native_walk_unreached_test.rs"]
+mod unreached_tests;
+
+#[cfg(test)]
+#[path = "play_native_walk_unreached_prop_test.rs"]
+mod unreached_prop_tests;

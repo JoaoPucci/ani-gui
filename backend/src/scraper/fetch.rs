@@ -741,3 +741,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fetch_prop_test.rs"]
 mod fetch_prop_tests;
+
+#[cfg(test)]
+#[path = "fetch_reach_test.rs"]
+mod reach_tests;

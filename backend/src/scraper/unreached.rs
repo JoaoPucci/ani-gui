@@ -24,3 +24,11 @@ pub(crate) fn never_reached(code: Option<i32>, stderr: &str) -> bool {
     let _ = (code, stderr);
     false
 }
+
+#[cfg(test)]
+#[path = "unreached_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "unreached_prop_test.rs"]
+mod prop_tests;
