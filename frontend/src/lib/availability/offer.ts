@@ -146,6 +146,7 @@ export function asAvailability(
 		episode_count_approximate: false,
 		provider: null,
 		...(answer.unsettled ? { unsettled: unsettledOf(answer.unsettled) } : {}),
+		...(answer.unsettled === 'unreachable' ? { unreached: true as const } : {}),
 		...(versions.length > 1 ? { versions } : {}),
 		heldUpto: answer.episode_count === null ? null : lastOf(answer.withheld),
 		unreachable: unreachable(answer.withheld),

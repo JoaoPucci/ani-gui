@@ -62,6 +62,14 @@ pub fn verdict(said: &[Said]) -> Verdict {
         Verdict::Yes
     } else if !said.is_empty() && said.iter().all(|s| *s == Said::No) {
         Verdict::No
+    } else if said.contains(&Said::Unreached)
+        && said
+            .iter()
+            .all(|s| matches!(s, Said::Unreached | Said::Unasked))
+    {
+        // One was tried, and every one tried could not be reached:
+        // those that could not be asked were not tried.
+        Verdict::Unreached
     } else {
         Verdict::NotKnown
     }
@@ -77,13 +85,12 @@ impl Said {
             // What a source that cannot be asked holds exists, and
             // cannot be played now.
             Ok(true) if usable => Self::Yes,
-            Ok(true) => Self::NotKnown,
             Ok(false) | Err(SourceError::NotCarried | SourceError::NothingNamed) => Self::No,
-            Err(
-                SourceError::Unreachable(_)
-                | SourceError::Inconclusive
-                | SourceError::NoSuchEpisode,
-            ) => Self::NotKnown,
+            _ if !usable => Self::Unasked,
+            Err(SourceError::Unreachable(_)) => Self::Unreached,
+            Ok(true) | Err(SourceError::Inconclusive | SourceError::NoSuchEpisode) => {
+                Self::NotKnown
+            }
         }
     }
 }
@@ -99,9 +106,8 @@ pub fn told(
     let (available, unsettled) = match verdict {
         Verdict::Yes => (true, None),
         Verdict::No => (false, None),
-        Verdict::NotKnown | Verdict::Unreached => {
-            (false, Some(crate::offer::merge::Unsettled::Unanswered))
-        }
+        Verdict::NotKnown => (false, Some(crate::offer::merge::Unsettled::Unanswered)),
+        Verdict::Unreached => (false, Some(crate::offer::merge::Unsettled::Unreachable)),
     };
     if (offer.available, offer.unsettled) == (available, unsettled) {
         return offer;
