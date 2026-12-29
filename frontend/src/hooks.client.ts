@@ -26,3 +26,6 @@ function bootLocale(): void {
 }
 
 bootLocale();
+
+/** SvelteKit runs this once, before the first render, and waits for it. */
+export async function init(): Promise<void> {}
