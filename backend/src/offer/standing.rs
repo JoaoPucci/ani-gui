@@ -140,9 +140,9 @@ fn switched_off(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether the source `id` is not down now, as a check a viewer
-/// waits on seats it: a source due a trial is not. Whether it is
-/// switched on is not read.
+/// Whether the source `id` can be asked now, as a check a viewer
+/// waits on seats it: one down and resting cannot, one due a trial
+/// can. Whether it is switched on is not read.
 #[must_use]
 pub fn askable(state: &AppState, id: SourceId) -> bool {
     standing_of(state, id, crate::sources::facts::now(), false) == Standing::Usable
