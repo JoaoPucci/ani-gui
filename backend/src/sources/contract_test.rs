@@ -237,3 +237,23 @@ async fn a_source_that_says_nothing_of_its_streams_reads_none_of_them() {
         "no reader: a silent dub from it plays unjudged"
     );
 }
+
+#[tokio::test]
+async fn a_source_with_no_list_of_its_own_names_no_pages_and_cannot_say_a_file() {
+    let cx = Cx {
+        class: RequestClass::ViewerPlay,
+        site: SiteAccess::Open,
+    };
+    let show = crate::offer::run::fake::show();
+    assert_eq!(
+        Plain.embeds(&cx, &show, Audio::Sub, 1).await,
+        None,
+        "no rows to read: a check finds no page its yes stands on"
+    );
+    let passed: &Passed = &|_| false;
+    assert_eq!(
+        Plain.captioned(&cx, &show, &ask("1"), passed).await,
+        Captioned::Unknown,
+        "the play asks it the ordinary way instead"
+    );
+}
