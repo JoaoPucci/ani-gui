@@ -5,7 +5,7 @@
 // "Ep 6 of 3": the episode's own number set against the range's size.
 //
 // The place is counted from the range's start, so an episode the range
-// passes over leaves the next one where it belongs. The dock row's
+// passes over unannounced leaves the next one where it belongs. The dock row's
 // text is also what a screen reader hears for the row's actions, which
 // name it as their description.
 
@@ -85,7 +85,7 @@ describe('a range download names its episode and its place in the range', () => 
 		const id = startRange('4-6');
 		const pop = openDock();
 		downloadStore.setProgress(id, 'Playing episode 4');
-		// 5 is skipped, or a file before already holds it.
+		// The file before already holds 5, so it is never announced.
 		downloadStore.setProgress(id, 'Playing episode 6');
 		flushSync();
 		expect(shown(pop)).toEqual({ bar: 'Ep 6 (3 of 3)', row: 'Ep 6 (3 of 3)' });

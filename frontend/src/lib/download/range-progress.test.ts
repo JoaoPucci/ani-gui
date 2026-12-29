@@ -1,15 +1,16 @@
 // A range download names the episode under way and its place in the
 // range: episodes 4 to 6 read "Ep 4 (1 of 3)", "Ep 5 (2 of 3)",
 // "Ep 6 (3 of 3)". The place counts from the range's own start, read
-// from the episode argument, never from how many episodes went by: a
-// range skips an episode no copy has, and passes over one a file
-// before already holds, without announcing it.
+// from the episode argument, never from how many episodes were
+// announced: with the video sources on, a range passes over an
+// episode the file before already holds without announcing it.
 //
 // The cases:
 //   - a range starting past 1 (4-6): the place is the episode less
 //     the start, plus one
 //   - a range starting at 1 (1-3): the place is the episode itself
-//   - a gap (4-6, 5 skipped or already held): 6 is still 3 of 3
+//   - a gap (4-6, 5 already held, so never announced): 6 is still
+//     3 of 3
 //   - a half-episode (12.5 in 12-13): it sits after 12, in place 1
 //   - an episode outside the range: the place stays within 1..total
 //   - no episode named yet, or no range: nothing to show
@@ -35,7 +36,7 @@ describe('rangeProgress', () => {
 	});
 
 	it('places the episode after a gap by its number, not by a count', () => {
-		// 5 was skipped, or a file before already held it.
+		// The file before already held 5, so it was never announced.
 		expect(rangeProgress(row('4-6', 3, 6))).toEqual({ episode: 6, position: 3, total: 3 });
 		expect(rangeProgress(row('10-20', 11, 15))).toEqual({ episode: 15, position: 6, total: 11 });
 	});
