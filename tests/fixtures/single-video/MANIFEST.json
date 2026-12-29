@@ -1,0 +1,11 @@
+{
+  "$comment": "Shared vectors for whether the player treats a Kitsu entry as a single video: backend/src/watch_order/up_next.rs (`single_video`) and the renderer's frontend/src/lib/detail/play-label.ts (`isSingleVideo`) each run every vector and must answer its `single`. Not recordings.",
+  "captured_at": "2026-12-30",
+  "fixtures": {
+    "vectors.json": {
+      "source": "Hand-assembled: every combination of a subtype Kitsu gives (movie, TV, OVA, ONA, special, music), none, an empty one and a capitalised Movie; a count of none, 0, 1, 2, 3, 4 and 12; and a status Kitsu gives (finished, current, upcoming, tba, unreleased), none, an empty one, one Kitsu does not give and a capitalised Finished. It takes in every case both sides' unit tests check. Each `single` is the rule both sides document: a film, whatever its count and status, or an entry Kitsu counts as one episode once it has finished airing.",
+      "size": 42844,
+      "sha256": "240769316dc33a198f71b7a9b1ff48b0d8581e55fc405f28d72f5c2552e691e0"
+    }
+  }
+}
