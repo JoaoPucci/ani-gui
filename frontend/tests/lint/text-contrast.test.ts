@@ -169,7 +169,7 @@ for (const path of files.filter((p) => /\.(svelte|css)$/.test(p))) {
 		let opacity: string | null = null;
 		rule.each((node) => {
 			if (node.type !== 'decl') return;
-			if (node.prop === 'opacity' || (node.prop === 'filter' && /\bopacity\(/.test(node.value))) {
+			if (node.prop === 'opacity' || (node.prop === 'filter' && /\bopacity\(/i.test(node.value))) {
 				opacity = `${node.prop}: ${node.value}`;
 			}
 		});

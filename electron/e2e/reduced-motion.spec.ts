@@ -418,6 +418,27 @@ test('the player and its overlay stand still', async () => {
  *  that has not ended 6 s after the pointer arrives is reported as
  *  such. */
 async function spotlightEnds(page: Page, card: string, n: number) {
+	// The first episode is not the one jumped to: how it dims, by the
+	// length of each opacity transition it starts.
+	await page
+		.locator(`li[data-ep-num] ${card}`)
+		.first()
+		.evaluate((el) => {
+			const dims: number[][] = [];
+			(window as unknown as { __dims: number[][] }).__dims = dims;
+			el.addEventListener('transitionrun', (e) => {
+				if (e.target !== el || (e as TransitionEvent).propertyName !== 'opacity') return;
+				dims.push(
+					el
+						.getAnimations()
+						.filter(
+							(a): a is CSSTransition =>
+								a instanceof CSSTransition && a.transitionProperty === 'opacity'
+						)
+						.map((a) => Number(a.effect?.getComputedTiming().duration))
+				);
+			});
+		});
 	await page.locator('input.jump-input').first().fill(String(n));
 	await page.locator('.ep-jump-go').first().click();
 	const other = page.locator(`li[data-ep-num]:not(.ep-highlight) ${card}`).first();
@@ -465,8 +486,11 @@ async function spotlightEnds(page: Page, card: string, n: number) {
 			})
 	);
 	if (typeof ended === 'string') throw new Error(ended);
-	const runs = await page.evaluate(() => (window as unknown as { __runs: string[] }).__runs);
-	return { ...ended, lifted: runs.includes('transform') };
+	const { runs, dims } = await page.evaluate(() => {
+		const w = window as unknown as { __runs: string[]; __dims: number[][] };
+		return { runs: w.__runs, dims: w.__dims };
+	});
+	return { ...ended, lifted: runs.includes('transform'), dimmedIn: dims[0] ?? [] };
 }
 
 test('with motion on, the other episodes fade back in as a spotlight ends', async () => {
@@ -482,6 +506,7 @@ test('with motion on, the other episodes fade back in as a spotlight ends', asyn
 		// The strip under the player shows the page of five holding 6.
 		await expect(page.locator('li[data-ep-num="8"] .ep-card')).toBeVisible({ timeout: 10_000 });
 		const player = await spotlightEnds(page, '.ep-card', 8);
+		expect.soft(player.dimmedIn, 'on the player, the other episodes dim quickly').toEqual([400]);
 		expect.soft(player.fades, 'on the player, the other episodes fade back in').toEqual([1400]);
 		expect.soft(player.opacity, 'on the player, a frame in they are still fading').toBeLessThan(1);
 		expect.soft(player.lifted, 'on the player, a dimmed episode eases its hover lift').toBe(true);
@@ -496,6 +521,7 @@ test('with motion on, the other episodes fade back in as a spotlight ends', asyn
 		}, `/anime/${continueKitsuMatch.id}`);
 		await expect(page.locator('li[data-ep-num="12"] .ep-tile')).toBeVisible({ timeout: 10_000 });
 		const show = await spotlightEnds(page, '.ep-tile', 3);
+		expect.soft(show.dimmedIn, "on a show's page, the other episodes dim quickly").toEqual([400]);
 		expect.soft(show.fades, "on a show's page, the other episodes fade back in").toEqual([1400]);
 		expect.soft(show.opacity, "on a show's page, a frame in they are still fading").toBeLessThan(1);
 		expect.soft(show.lifted, "on a show's page, a dimmed episode eases its hover lift").toBe(true);
@@ -558,30 +584,58 @@ test('with motion on, a card a switch disables greys and comes back at once', as
 	}
 });
 
+/** Jumps to episode `n` and reads, while the spotlight lasts, how
+ *  opaque another episode is drawn: its opacity times its filter's. */
+async function drawnInSpotlight(page: Page, card: string, n: number) {
+	await page.locator('input.jump-input').first().fill(String(n));
+	await page.locator('.ep-jump-go').first().click();
+	await expect(page.locator('li.ep-highlight')).toHaveCount(1);
+	const drawn = await page
+		.locator(`li[data-ep-num]:not(.ep-highlight) ${card}`)
+		.first()
+		.evaluate((el) => {
+			if (!document.querySelector('li.ep-highlight')) return null;
+			const css = getComputedStyle(el);
+			const filtered = /opacity\(([\d.]+)\)/.exec(css.filter);
+			return Number(css.opacity) * (filtered ? Number(filtered[1]) : 1);
+		});
+	if (drawn === null) throw new Error('the spotlight ended before the episode was read');
+	return drawn;
+}
+
 test('under reduced motion an episode that cannot be played stays dimmed through a spotlight', async () => {
 	const { app, page } = await launch(true, false, false);
 	try {
-		await page
-			.getByRole('region', { name: /top rated/i })
-			.getByRole('link')
-			.first()
-			.click();
+		// The player first: Continue Watching opens it on episode 6, and
+		// its strip shows 6 to 10.
+		const strip = page.getByRole('region', { name: /continue watching/i });
+		const card = strip.locator('button.resume-card', { hasText: 'Continue Test Show' });
+		await expect(card).toContainText('6', { timeout: 15_000 });
+		await card.click();
+		await expect(page.locator('li[data-ep-num="9"] .ep-card')).toBeDisabled({ timeout: 10_000 });
+		expect
+			.soft(
+				await drawnInSpotlight(page, '.ep-card', 8),
+				'on the player, the episode is drawn dimmed'
+			)
+			.toBeLessThan(1);
+
+		await page.evaluate((to) => {
+			const a = document.createElement('a');
+			a.href = to;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+		}, `/anime/${continueKitsuMatch.id}`);
 		await expect(page.locator('li[data-ep-num="12"] .ep-tile.ep-tile-disabled')).toBeVisible({
 			timeout: 10_000
 		});
-		await page.locator('input.jump-input').first().fill('3');
-		await page.locator('.ep-jump-go').first().click();
-		await expect(page.locator('li.ep-highlight')).toHaveCount(1);
-		// How opaque the tile is drawn: its opacity times its filter's.
-		const drawn = await page
-			.locator('li[data-ep-num]:not(.ep-highlight) .ep-tile')
-			.first()
-			.evaluate((el) => {
-				const css = getComputedStyle(el);
-				const filtered = /opacity\(([\d.]+)\)/.exec(css.filter);
-				return Number(css.opacity) * (filtered ? Number(filtered[1]) : 1);
-			});
-		expect(drawn, 'the episode is drawn dimmed while the spotlight lasts').toBeLessThan(1);
+		expect
+			.soft(
+				await drawnInSpotlight(page, '.ep-tile', 3),
+				"on a show's page, the episode is drawn dimmed"
+			)
+			.toBeLessThan(1);
 	} finally {
 		await stopApp(app);
 	}
