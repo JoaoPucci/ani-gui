@@ -1,6 +1,9 @@
 //! What "Clear metadata cache" keeps, over every set of rows: a row of
 //! a family it keeps whole, and a reverse mapping with the mark that
-//! names it, and nothing else.
+//! names it, and nothing else. Ids are drawn padded and malformed too,
+//! as rows older builds wrote can hold them. Which families are kept
+//! whole is taken from [`kept_families`]: the route's case in
+//! `api/clear_cache_test.rs` holds that list to its own table.
 
 use super::*;
 use proptest::prelude::*;
@@ -21,13 +24,21 @@ fn prefix() -> impl Strategy<Value = String> {
 
 /// Rows over a few shows and Kitsu ids, so marks and mappings meet.
 fn rows() -> impl Strategy<Value = Vec<(String, String)>> {
-    proptest::collection::vec((prefix(), 0u8..4, 0u8..4), 0..24).prop_map(|rows| {
+    let ids = proptest::sample::select(vec!["1", " 1", "1\n", "01", "2", "", "x"]);
+    proptest::collection::vec((prefix(), 0u8..4, ids), 0..24).prop_map(|rows| {
         let mut seen = HashSet::new();
         rows.into_iter()
             .map(|(prefix, show, id)| (format!("{prefix}show-{show}"), id.to_string()))
             .filter(|(key, _)| seen.insert(key.clone()))
             .collect()
     })
+}
+
+/// Whether two stored ids name one Kitsu id: the same digits once the
+/// whitespace around them is gone.
+fn same_id(a: &str, b: &str) -> bool {
+    let (a, b) = (a.trim(), b.trim());
+    !a.is_empty() && a.bytes().all(|c| c.is_ascii_digit()) && a == b
 }
 
 proptest! {
@@ -45,7 +56,7 @@ proptest! {
             } else if let Some(show) = show {
                 let mapped = body(&format!("{mapping}{show}"));
                 let mark = body(&format!("{}{show}", families::MAPPING_PLAYED));
-                matches!((mapped, mark), (Some(m), Some(p)) if m == p)
+                matches!((mapped, mark), (Some(m), Some(p)) if same_id(m, p))
             } else {
                 false
             };
