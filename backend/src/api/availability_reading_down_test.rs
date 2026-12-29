@@ -197,6 +197,59 @@ async fn a_reading_that_fails_and_leaves_its_source_up_ends_unlanded() {
     assert_eq!(ended, json!([{ "ticket": tickets[0], "landed": false }]));
 }
 
+#[tokio::test]
+async fn a_reading_whose_source_another_request_put_down_meanwhile_lands() {
+    let kitsu = kitsu().await;
+    // The reading's own failure is a server error, which alone leaves
+    // the source up. Held on its site, it is overtaken by a play that
+    // puts the source down, and fails while the source rests: the
+    // same outage, which changes nothing. The source cannot be asked,
+    // so the page's next read is a different answer, and it lands.
+    let (hold, gate) = crate::held::gate();
+    let (state, [first, second], table) = seated_with(
+        &kitsu,
+        true,
+        &[],
+        &[1, 2],
+        TableProvider::refusing(500).holding(hold),
+    );
+    remember_a_recap(&state);
+    let app = test_router(Arc::clone(&state));
+
+    let (ahead, tickets) = checked(&app).await;
+    assert_eq!(ahead["pending"], true);
+    assert_eq!(tickets.len(), 1, "the answer carries the reading's ticket");
+    gate.asked().await;
+    health::record(
+        &state.cache_pool,
+        listing(),
+        Outcome::Failed(Failure::AtOnce),
+        crate::sources::facts::now(),
+    );
+    let down = health::kept(&state.cache_pool, listing());
+    assert!(matches!(down, Health::Down { .. }), "{down:?}");
+    gate.release();
+
+    let waited = json!({ "tickets": tickets }).to_string();
+    let ended = answered(&app, "/api/refills/wait", &waited).await;
+    assert_eq!(
+        health::kept(&state.cache_pool, listing()),
+        down,
+        "a failure while the source rests changed its health"
+    );
+    assert_eq!(ended, json!([{ "ticket": tickets[0], "landed": true }]));
+
+    let asked = (first.asked(), second.asked(), table.asked().len());
+    let (again, _) = checked(&app).await;
+    assert_eq!(again["extra_episodes"], json!(["2.5"]));
+    assert_eq!(again["pending"], false);
+    assert_eq!(
+        (first.asked(), second.asked(), table.asked().len()),
+        asked,
+        "the read once more asked a site"
+    );
+}
+
 /// The page's check, and that it carried no ticket: answered with
 /// nothing left to wait for.
 async fn answered_whole(app: &axum::Router) -> Value {
