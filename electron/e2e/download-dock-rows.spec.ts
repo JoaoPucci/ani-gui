@@ -60,9 +60,9 @@ const show = (id: string, title: string, episodes: number) => ({
 /** The shows downloads are started from. The first three are the
  *  titles the broken rows were reported with; the fourth is longer
  *  than any row has room for. Bleach and Frieren have four-digit
- *  episodes, so their range rows carry the longest episode labels a
- *  row shows: one for a range from a later episode, one for a range
- *  from episode 1. */
+ *  episodes, so their range rows carry the longest episode labels such
+ *  a show gives a row: one for a range from a later episode, one for a
+ *  range from episode 1. */
 const SHOWS = {
 	gintama: show('9101', 'Gintama.', 12),
 	bleach: show('9102', 'BLEACH: Sennen Kessen-hen - Ketsubetsu-tan', 1100),
@@ -512,10 +512,11 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 			await expect(page.locator('#dl-dock-pop li.dl-row .dl-row-ep')).toHaveCount(0);
 
 			// Then the rest, one row per state.
-			// 1: a range from a later episode, under way, with speed:
-			// "Ep 812 (313 of 601)".
-			await startDownload(page, locale, SHOWS.bleach, false, { from: 500, to: 1100 });
-			await progress(page, 1, 'Playing episode 812');
+			// 1: a range from a later episode, under way, with speed, with
+			// the longest label a show of four-digit episodes gives:
+			// "Ep 1100 (1099 of 1099)".
+			await startDownload(page, locale, SHOWS.bleach, false, { from: 2, to: 1100 });
+			await progress(page, 1, 'Playing episode 1100');
 			await progress(page, 1, 'status.download.rate 9856000');
 			await startDownload(page, locale, SHOWS.gintama, false); // 2: done
 			await emit(page, 2, 'done', { dest_dir: '/tmp/ani-gui-e2e-downloads' });
@@ -562,7 +563,7 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 					message(locale, 'download', key)
 				);
 			for (const label of [
-				fill('dock_ep_label_range_place', { episode: '812', position: '313', total: '601' }),
+				fill('dock_ep_label_range_place', { episode: '1100', position: '1099', total: '1099' }),
 				fill('dock_ep_label_range_progress', { current: '1061', total: '1100' })
 			]) {
 				await expect(pop.getByText(label, { exact: true }), label).toHaveCount(1);
