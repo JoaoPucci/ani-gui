@@ -41,11 +41,11 @@
  * the steps route with is the count and extras, which both shapes carry
  * alike, as flags/video_sources_steps.spec.ts has it. The file holding
  * 6 and 7 is read by the steps route only for a show named by a Kitsu
- * number, whose play with the switch on is the sources', which would
- * ask their sites, which the offline backend cannot; auto-play across
- * such a file with the switch on is held by
- * frontend/tests/acceptance/joined-episodes.test.ts, as
- * flags/video_sources_joined.spec.ts says of Next.
+ * number, whose play with the switch on is the sources', served only
+ * by sites a launch stands in (sources-play.ts): auto-play across such
+ * a file with the switch on is held there, by
+ * flags/video_sources_joined_play.spec.ts, and against a stubbed
+ * backend by frontend/tests/acceptance/joined-episodes.test.ts.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
  * `dist-e2e/linux-unpacked/`.
@@ -66,6 +66,7 @@ import {
 	type ContinueShow,
 	type RealPlay
 } from '../real-play';
+import { playToEnd } from '../player-end';
 import { answer } from '../stubs';
 import { metadataDb, replayKey, replayRow, seedReplay } from '../../lib/e2e-replay.cjs';
 
@@ -160,36 +161,6 @@ async function nextDrawn(page: Page, episode: number, open: boolean) {
 /** The player's auto-play switch. */
 const autoPlaySwitch = (page: Page) =>
 	page.getByRole('button', { name: 'Auto-play next episode', exact: true });
-
-/** Plays the episode on screen to its end, and resolves once the
- *  page's own `ended` handler has run, and one turn past it, with
- *  whether a switch to another episode was then under way: the player
- *  busy with it (`.player-busy`), or the page already moved. */
-async function playToEnd(page: Page): Promise<boolean> {
-	return page.evaluate(async () => {
-		const v = document.querySelector<HTMLVideoElement>('.player-video-slot video');
-		if (!v) throw new Error('no video in the player slot');
-		if (v.readyState < 1) {
-			await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
-		}
-		const at = location.href;
-		const handled = new Promise<boolean>((resolve) =>
-			v.addEventListener(
-				'ended',
-				() =>
-					setTimeout(
-						() =>
-							resolve(document.querySelector('.player-busy') !== null || location.href !== at),
-						0
-					),
-				{ once: true }
-			)
-		);
-		v.currentTime = Math.max(0, v.duration - 0.2);
-		await v.play();
-		return handled;
-	});
-}
 
 /** What the page shows once the end is decided: its episode in the
  *  address, whether the video stands at its end, and the toasts. */

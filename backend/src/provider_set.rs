@@ -57,6 +57,10 @@ pub struct ProviderSet {
     known: Vec<ProviderId>,
     gates: HashMap<ProviderId, Arc<ScraperGate>>,
     origins: HashMap<ProviderId, String>,
+    /// Where each video source asked by number reads its site's pages
+    /// instead of the real site ([`Self::site_origin`]). Empty in
+    /// production.
+    site_origins: HashMap<crate::sources::SourceId, String>,
     /// The pace each video source asked by number is asked at for
     /// cards' checks ([`Self::pacer`]): one per source, made the first
     /// time it is asked for and shared by every clone of the set.
@@ -99,6 +103,7 @@ impl ProviderSet {
             known: built_with,
             gates,
             origins: HashMap::new(),
+            site_origins: HashMap::new(),
             pacers: Pacers::default(),
             #[cfg(test)]
             stubs: HashMap::new(),
@@ -274,6 +279,27 @@ impl ProviderSet {
     ) -> Self {
         self.pacers.spacing = spacing;
         self.pacers.budget = budget;
+        self
+    }
+
+    /// Where the video source `id`, asked by number, reads its site's
+    /// pages instead of the real site, when a test run stood a site in
+    /// for it ([`crate::sources::registry::stand_in`]). `None` in
+    /// production.
+    #[must_use]
+    pub fn site_origin(&self, id: crate::sources::SourceId) -> Option<&str> {
+        self.site_origins.get(&id).map(String::as_str)
+    }
+
+    /// Read the video source `id`'s pages at `base` instead of its
+    /// real site.
+    #[must_use]
+    pub fn with_site_origin(
+        mut self,
+        id: crate::sources::SourceId,
+        base: impl Into<String>,
+    ) -> Self {
+        self.site_origins.insert(id, base.into());
         self
     }
 

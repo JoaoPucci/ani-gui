@@ -15,12 +15,13 @@
  * file to 8 with the switch on, since from an episode no kept file
  * holds a step does not land inside one, and to 7 with it off.
  *
- * The show page is where this is held, rather than the player's Next:
- * the steps route reads kept files only for an ask naming a Kitsu id,
- * and with the switch on a play naming one is the sources', which would
- * ask their sites, which the offline backend cannot. The player's Next
- * and auto-play across such a file are held in each state by
- * frontend/tests/acceptance/joined-episodes.test.ts.
+ * The show page is where this is held. The steps route reads kept
+ * files only for an ask naming a Kitsu id, and with the switch on a play
+ * naming one is the sources', served only by sites a launch stands in
+ * (sources-play.ts): auto-play across such a file with the switch on is
+ * held that way by flags/video_sources_joined_play.spec.ts, and the
+ * player's Next and auto-play in each state against a stubbed backend
+ * by frontend/tests/acceptance/joined-episodes.test.ts.
  *
  * Everything else is as flags/video_sources_steps.spec.ts has it: the
  * steps route is the backend's own, and the pages' other requests are
