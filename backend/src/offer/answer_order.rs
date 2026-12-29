@@ -111,12 +111,34 @@ impl Reading<'_> {
         }
         if !merge::anything_playable(before) {
             // Nothing to show yet: the reading is waited for.
-            return view(self.said(seat, SiteAccess::Open).await, false);
+            return self.waited(seat).await;
         }
         if self.read_behind(seat) {
             view(kept, true)
         } else {
-            view(self.said(seat, SiteAccess::Open).await, false)
+            self.waited(seat).await
+        }
+    }
+
+    /// What `seat` says once its site was asked and the answer waited
+    /// for it. A read that left the source down (its failure put it
+    /// down) is read as the next page read reads it: what it kept, as
+    /// a source that cannot be asked, so what it remembers is offered.
+    /// The answer carries no ticket, so the page would not read again
+    /// to learn it.
+    async fn waited(&self, seat: &Seated) -> SourceView {
+        let facts = self.said(seat, SiteAccess::Open).await;
+        if standing::askable(self.state, seat.source.descriptor().id) {
+            return SourceView {
+                standing: seat.standing,
+                facts,
+                pending: false,
+            };
+        }
+        SourceView {
+            standing: Standing::Unusable,
+            facts: self.said(seat, SiteAccess::Closed).await,
+            pending: false,
         }
     }
 
