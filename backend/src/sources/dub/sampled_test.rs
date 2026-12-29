@@ -399,10 +399,11 @@ async fn a_sampled_file_kept_as_a_dub_meanwhile_is_clean_with_no_request() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_sampled_check_reads_on_behind_a_player_holding_the_host() {
-    // Each read waits its turn behind a player filling its buffer: the
-    // play's own window would cut the check before the first answer,
-    // and a check nobody waits on is given its own.
+async fn a_sampled_check_reads_on_past_a_plays_window_of_the_hosts_time() {
+    // Each read takes the host longer than a play's whole window: the
+    // play's own would cut the check before the first answer, and a
+    // check nobody waits on is given its own. (The turns a read waits
+    // at the host's budget count in neither: proxy::turn_wait.)
     let pool = pool();
     let host = Host {
         wait: crate::sources::dub::READS + std::time::Duration::from_secs(5),
