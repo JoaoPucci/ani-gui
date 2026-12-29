@@ -691,6 +691,10 @@ impl<P: Provider> Provider for Gated<'_, P> {
         *self.last_attempt_at.lock().expect("stamp")
     }
 
+    fn last_attempt_unreached(&self) -> bool {
+        self.inner.last_attempt_unreached()
+    }
+
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
         self.inner.take_heard_servers()
     }
@@ -755,6 +759,10 @@ impl<P: Provider + ?Sized> Provider for &P {
         (**self).bound_attempt(deadline);
     }
 
+    fn last_attempt_unreached(&self) -> bool {
+        (**self).last_attempt_unreached()
+    }
+
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
         (**self).take_heard_servers()
     }
@@ -817,6 +825,10 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         (**self).bound_attempt(deadline);
+    }
+
+    fn last_attempt_unreached(&self) -> bool {
+        (**self).last_attempt_unreached()
     }
 
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
