@@ -15,17 +15,21 @@
 // sends and the list editor's save and removal, meets the refusal on
 // the page as the app runs it: the layout boots the sign-in from the
 // keychain and shows the sign-in notice, the editor or the progress
-// sync makes the write, and the backend answers. The video-sources
-// switch reaches the layout, so every case runs in both its states.
-// No line the page logs carries a bearer or a refresh token.
+// sync makes the write, and the backend answers. Nothing on this path
+// reads the video-sources switch (in the layout only the live-results
+// filter does); every case runs in both its states to show the write
+// path does not depend on it. The page logs which call failed and why,
+// and no line it logs carries a bearer or a refresh token.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mount, unmount, createRawSnippet } from 'svelte';
+import { inspect } from 'node:util';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { errorAnswer } from '../answers';
+import { afterRead, watchPageFetches } from './page-fetches';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -44,7 +48,7 @@ import ListEntryEditor from '../../src/lib/components/ListEntryEditor.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { syncWatchedToTrackers } from '../../src/lib/account/push-watched';
-import { REFUSAL_LOOP_WINDOW_MS } from '../../src/lib/account/renewals-in-flight';
+import { __resetInFlightRefreshes } from '../../src/lib/account/fresh-bearer';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { m } from '../../src/lib/paraglide/messages';
 
@@ -103,6 +107,12 @@ let sentWith: string[];
 let renewedFrom: string[];
 /** The bearers the tracker refuses. */
 let refusing: Set<string>;
+let fetches: ReturnType<typeof watchPageFetches>;
+
+/** The loop window, as the case states it: five minutes. */
+const FIVE_MINUTES = 5 * 60_000;
+/** The time the cases that step the clock start at. */
+const T = 1_800_000_000_000;
 
 type Bridge = { aniGui?: unknown };
 
@@ -179,7 +189,30 @@ const notices = () =>
 		(el) => el.textContent?.trim() ?? ''
 	);
 const REFUSED = () => m.account_signin_refused_message({ provider: 'MAL' });
-const SAVE_FAILED = () => m.account_progress_save_failed({ provider: m.account_provider_mal() });
+/** Every sign-in notice the layout can show for MyAnimeList: a quiet
+ *  renewal shows none of them. */
+const SIGN_IN_COPY = () => [
+	m.account_expiry_toast_message({ provider: 'MAL' }),
+	REFUSED(),
+	m.account_signin_unreachable_message({ provider: 'MAL' }),
+	m.account_signin_unknown_message({ provider: 'MAL' })
+];
+const signInNotices = () => notices().filter((n) => SIGN_IN_COPY().some((c) => c === n));
+
+/** What the viewer is told when `call` fails, and when it goes through
+ *  (a progress write that goes through says nothing). */
+function told(call: Call): { failed: string; done: string | null } {
+	if (call === 'progress write')
+		return {
+			failed: m.account_progress_save_failed({ provider: m.account_provider_mal() }),
+			done: null
+		};
+	return {
+		failed: m.detail_list_save_failed(),
+		done: call === 'list save' ? m.detail_list_saved() : m.detail_list_removed()
+	};
+}
+const count = (text: string) => notices().filter((n) => n === text).length;
 
 const buttonNamed = (label: string) =>
 	Array.from(editorTarget.querySelectorAll('button')).find(
@@ -194,32 +227,40 @@ async function boot(on: boolean, write: (typeof CALLS)[number]) {
 	await until(() => holding(FIRST), 'the sign-in to load');
 }
 
-/** Make `call` once, as the viewer does, and wait for its write to be
- *  sent and answered. */
-async function make(call: Call) {
+/** Make `call` once, as the viewer does, and wait until the page has
+ *  read its answer: the progress sync has settled, or the editor has
+ *  told the viewer how its write ended. A failed editor write leaves the
+ *  popover open, and the viewer tries again from it. */
+async function make(call: Call, ends: 'failed' | 'done') {
 	const before = sentWith.length;
+	const said = told(call)[ends];
+	const already = said === null ? 0 : count(said);
 	if (call === 'progress write') {
 		await syncWatchedToTrackers(KITSU_ID, 5);
 	} else {
-		if (editor) unmount(editor);
-		editor = mount(ListEntryEditor, {
-			target: editorTarget,
-			props: { kitsuId: KITSU_ID, total: 12, current: { status: 'watching', progress: 4 } }
-		});
-		(editorTarget.querySelector('button') as HTMLButtonElement).click();
-		if (call === 'list save') {
-			await until(() => editorTarget.querySelector('select') !== null, 'the status control');
-			const select = editorTarget.querySelector('select') as HTMLSelectElement;
-			select.value = 'on_hold';
-			select.dispatchEvent(new Event('change', { bubbles: true }));
-			await until(() => buttonNamed(m.detail_list_save()) !== null, 'the Save control');
-			buttonNamed(m.detail_list_save())!.click();
-		} else {
-			await until(() => buttonNamed(m.detail_list_remove()) !== null, 'the Remove control');
-			buttonNamed(m.detail_list_remove())!.click();
+		if (!editor) {
+			editor = mount(ListEntryEditor, {
+				target: editorTarget,
+				props: { kitsuId: KITSU_ID, total: 12, current: { status: 'watching', progress: 4 } }
+			});
+			(editorTarget.querySelector('button') as HTMLButtonElement).click();
+			if (call === 'list save') {
+				await until(() => editorTarget.querySelector('select') !== null, 'the status control');
+				const select = editorTarget.querySelector('select') as HTMLSelectElement;
+				select.value = 'on_hold';
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+			}
 		}
+		const label = call === 'list save' ? m.detail_list_save() : m.detail_list_remove();
+		await until(() => {
+			const b = buttonNamed(label);
+			return b !== null && !b.disabled;
+		}, `the ${label} control`);
+		buttonNamed(label)!.click();
 	}
 	await until(() => sentWith.length > before, `the ${call} to be sent`);
+	if (said !== null) await until(() => count(said) > already, `"${said}" on screen`);
+	await afterRead();
 }
 
 beforeEach(() => {
@@ -228,10 +269,13 @@ beforeEach(() => {
 	sentWith = [];
 	renewedFrom = [];
 	refusing = new Set();
-	for (const level of ['log', 'info', 'warn', 'error'] as const)
+	for (const level of ['debug', 'log', 'info', 'warn', 'error'] as const)
 		vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-			logged.push(args.map(String).join(' '));
+			logged.push(
+				args.map((a) => (typeof a === 'string' ? a : inspect(a, { depth: 8 }))).join(' ')
+			);
 		});
+	fetches = watchPageFetches();
 	layoutTarget = document.createElement('div');
 	editorTarget = document.createElement('div');
 	document.body.appendChild(layoutTarget);
@@ -248,11 +292,15 @@ afterEach(() => {
 	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 	for (const p of ['anilist', 'mal', 'inhouse'] as const) accountStore.setDisconnected(p);
 	(window as unknown as Bridge).aniGui = undefined;
+	__resetInFlightRefreshes();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
 
-function expectNoSecretLogged() {
+/** The page said which call failed and why, and no line carries a
+ *  token. */
+function expectLogged(call: Call) {
+	expect(logged).toContain(`account: ${call} on mal failed: HTTP 401 error.stream.invalid_token`);
 	const all = logged.join('\n');
 	for (const secret of SECRETS) expect(all, 'a logged line carries a token').not.toContain(secret);
 }
@@ -264,50 +312,55 @@ for (const on of [false, true]) {
 			it('renews the sign-in once, quietly, and the next one goes with the renewed bearer', async () => {
 				await boot(on, write);
 				refusing.add(FIRST);
-				await make(call);
+				await make(call, 'failed');
 				await until(() => holding(RENEWED[0]), 'the renewed sign-in');
+				await fetches.settled('the renewal to land');
+				expect(count(told(call).failed), 'the viewer is told once').toBe(1);
+				expect(sentWith, 'the refused write is not sent again').toEqual([FIRST]);
 				expect(renewedFrom, 'one renewal, of the keychain refresh token').toEqual([REFRESH[0]]);
-				if (call === 'progress write')
-					expect(notices().filter((n) => n === SAVE_FAILED())).toEqual([SAVE_FAILED()]);
+				expect(signInNotices(), 'the renewal is quiet').toEqual([]);
 
-				await make(call);
-				await until(() => sentWith.length === 2, 'the next write');
+				await make(call, 'done');
+				await fetches.settled('the write to land');
 				expect(sentWith).toEqual([FIRST, RENEWED[0]]);
 				expect(renewedFrom, 'the write that went through renewed nothing').toEqual([REFRESH[0]]);
 				expect(holding(RENEWED[0]), 'the sign-in stands').toBe(true);
-				expect(notices(), 'no sign-in notice').not.toContain(REFUSED());
-				expectNoSecretLogged();
+				expect(signInNotices(), 'no sign-in notice').toEqual([]);
+				expectLogged(call);
 			});
 
 			it('ends the sign-in when the renewed bearer is refused within five minutes, and asks to sign in again', async () => {
+				vi.useFakeTimers({ toFake: ['Date'] });
+				vi.setSystemTime(T);
 				await boot(on, write);
 				refusing.add(FIRST).add(RENEWED[0]);
-				await make(call);
+				await make(call, 'failed');
 				await until(() => holding(RENEWED[0]), 'the renewed sign-in');
 
-				await make(call);
+				vi.setSystemTime(T + FIVE_MINUTES - 1);
+				await make(call, 'failed');
 				await until(() => mal().kind === 'expired', 'the ended sign-in');
 				await until(() => notices().includes(REFUSED()), 'the sign-in notice');
-				expect(sentWith).toEqual([FIRST, RENEWED[0]]);
+				expect(sentWith, 'neither refused write is sent again').toEqual([FIRST, RENEWED[0]]);
 				expect(renewedFrom, 'no second renewal').toEqual([REFRESH[0]]);
-				expect(notices().filter((n) => n === REFUSED())).toEqual([REFUSED()]);
-				expectNoSecretLogged();
+				expect(signInNotices(), 'one notice, asking to sign in again').toEqual([REFUSED()]);
+				expectLogged(call);
 			});
 
 			it('renews again when the renewed bearer is refused five minutes on', async () => {
 				vi.useFakeTimers({ toFake: ['Date'] });
-				vi.setSystemTime(1_800_000_000_000);
+				vi.setSystemTime(T);
 				await boot(on, write);
 				refusing.add(FIRST).add(RENEWED[0]);
-				await make(call);
+				await make(call, 'failed');
 				await until(() => holding(RENEWED[0]), 'the renewed sign-in');
 
-				vi.setSystemTime(1_800_000_000_000 + REFUSAL_LOOP_WINDOW_MS);
-				await make(call);
+				vi.setSystemTime(T + FIVE_MINUTES);
+				await make(call, 'failed');
 				await until(() => holding(RENEWED[1]), 'the sign-in renewed again');
 				expect(renewedFrom).toEqual([REFRESH[0], REFRESH[1]]);
-				expect(notices(), 'no sign-in notice').not.toContain(REFUSED());
-				expectNoSecretLogged();
+				expect(signInNotices(), 'no sign-in notice').toEqual([]);
+				expectLogged(call);
 			});
 		});
 	}
