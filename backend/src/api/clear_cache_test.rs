@@ -38,6 +38,7 @@ use crate::cache::families::{self, Family};
 use crate::cache::SqlitePool;
 use crate::sources::by_number::kept as by_number;
 use crate::sources::dub::install::{self, Record, Watched};
+use crate::sources::dub::kept as dub_kept;
 use crate::sources::facts::ShowScope;
 use crate::sources::health::{self, Failure, Health, Outcome};
 use crate::sources::joins::{self, Join};
@@ -149,6 +150,11 @@ enum Clear {
     /// The reverse mappings and their marks: a play's is kept, a guess
     /// is not.
     KeepsWhatAPlayStored,
+    /// The dub check's verdicts are cleared, and the marks that a
+    /// watched play of a file was counted are kept: they are the other
+    /// half of the dub self-check's record, which the clear keeps, and
+    /// clearing one without the other counts a rewatch again.
+    KeepsCountedMarks,
 }
 
 /// Every family this build declares, as the button treats it.
@@ -189,7 +195,6 @@ fn classified() -> Vec<(String, Clear)> {
         SOURCE_NOTE,
         SOURCE_COUNT,
         SOURCE_UNASKED,
-        SOURCE_DUB,
         SOURCE_JOINED,
         SOURCE_MEMORY,
         SOURCE_MEMORY_ROWS,
@@ -210,7 +215,18 @@ fn classified() -> Vec<(String, Clear)> {
     .map(|prefix| (prefix.to_string(), Clear::Keeps));
     let split =
         [mapping(), MAPPING_PLAYED.to_string()].map(|prefix| (prefix, Clear::KeepsWhatAPlayStored));
-    empties.chain(keeps).chain(split).collect()
+    let dub = [(SOURCE_DUB.to_string(), Clear::KeepsCountedMarks)];
+    empties.chain(keeps).chain(split).chain(dub).collect()
+}
+
+/// A dub file a watched play of was counted by the self-check.
+fn counted_file() -> dub_kept::FileKey<'static> {
+    dub_kept::FileKey {
+        source: ORDER[0],
+        kitsu_id: "7",
+        episode: "3",
+        file: "https://stream.invalid/dub/3.m3u8",
+    }
 }
 
 /// The show a play stored a mapping for, and the one a resolve guessed.
@@ -303,6 +319,10 @@ async fn clearing_the_cache_empties_what_was_fetched_and_keeps_the_viewers_own()
     }
     allmanga_kitsu_put_played(&state, PLAYED, "42").expect("a play's mapping");
     allmanga_kitsu_put(&state, GUESSED, "43").expect("a resolve's guess");
+    assert!(
+        dub_kept::mark_counted(pool, &counted_file()),
+        "a watched dub counted"
+    );
     for written in written() {
         (written.write)(pool);
         assert!(
@@ -354,13 +374,23 @@ async fn clearing_the_cache_empties_what_was_fetched_and_keeps_the_viewers_own()
             .iter()
             .find(|f| f.prefix == prefix)
             .expect("a declared family");
-        let left = match clear {
-            Clear::Empties => Vec::new(),
-            Clear::Keeps => vec![seeded_key(family)],
-            Clear::KeepsWhatAPlayStored => vec![played(&prefix)],
-        };
-        assert_eq!(rows_of(pool, family), left, "{prefix} ({clear:?})");
+        let rows = rows_of(pool, family);
+        match clear {
+            Clear::Empties => assert_eq!(rows, Vec::<String>::new(), "{prefix} ({clear:?})"),
+            Clear::Keeps => assert_eq!(rows, [seeded_key(family)], "{prefix} ({clear:?})"),
+            Clear::KeepsWhatAPlayStored => {
+                assert_eq!(rows, [played(&prefix)], "{prefix} ({clear:?})");
+            }
+            Clear::KeepsCountedMarks => {
+                assert_eq!(rows.len(), 1, "{prefix}: the mark alone, {rows:?}");
+                assert!(rows[0].ends_with(":counted"), "{prefix}: {rows:?}");
+            }
+        }
     }
+    assert!(
+        dub_kept::counted(pool, &counted_file()),
+        "the watched dub is still counted"
+    );
     assert_eq!(
         crate::commands::kitsu_played::played_mapping(&state, PLAYED).expect("the cache reads"),
         Some("42".to_string()),

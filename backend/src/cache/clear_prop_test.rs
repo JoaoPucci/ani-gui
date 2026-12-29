@@ -1,6 +1,7 @@
 //! What "Clear metadata cache" keeps, over every set of rows: a row of
 //! a family it keeps whole, and a reverse mapping with the mark that
-//! names it, and nothing else. Ids are drawn padded and malformed too,
+//! names it, and a mark that the dub self-check counted a watched play
+//! of a file, and nothing else. Ids are drawn padded and malformed too,
 //! as rows older builds wrote can hold them. Which families are kept
 //! whole is taken from [`kept_families`]: the route's case in
 //! `api/clear_cache_test.rs` holds that list to its own table.
@@ -18,6 +19,7 @@ fn prefix() -> impl Strategy<Value = String> {
         families::KITSU_ANIME.to_string(),
         families::SOURCE_NOTE.to_string(),
         families::play(),
+        families::SOURCE_DUB.to_string(),
     ]);
     proptest::sample::select(prefixes)
 }
@@ -25,10 +27,11 @@ fn prefix() -> impl Strategy<Value = String> {
 /// Rows over a few shows and Kitsu ids, so marks and mappings meet.
 fn rows() -> impl Strategy<Value = Vec<(String, String)>> {
     let ids = proptest::sample::select(vec!["1", " 1", "1\n", "01", "2", "", "x"]);
-    proptest::collection::vec((prefix(), 0u8..4, ids), 0..24).prop_map(|rows| {
+    let ends = proptest::sample::select(vec!["", ":counted"]);
+    proptest::collection::vec((prefix(), 0u8..4, ends, ids), 0..24).prop_map(|rows| {
         let mut seen = HashSet::new();
         rows.into_iter()
-            .map(|(prefix, show, id)| (format!("{prefix}show-{show}"), id.to_string()))
+            .map(|(prefix, show, end, id)| (format!("{prefix}show-{show}{end}"), id.to_string()))
             .filter(|(key, _)| seen.insert(key.clone()))
             .collect()
     })
@@ -51,7 +54,8 @@ proptest! {
             let show = key
                 .strip_prefix(mapping.as_str())
                 .or_else(|| key.strip_prefix(families::MAPPING_PLAYED));
-            let expected = if kept_families().iter().any(|f| key.starts_with(f)) {
+            let counted_mark = key.starts_with(families::SOURCE_DUB) && key.ends_with(":counted");
+            let expected = if counted_mark || kept_families().iter().any(|f| key.starts_with(f)) {
                 true
             } else if let Some(show) = show {
                 let mapped = body(&format!("{mapping}{show}"));
