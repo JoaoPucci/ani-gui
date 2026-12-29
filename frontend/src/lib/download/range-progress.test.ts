@@ -12,7 +12,8 @@
 //     and the label says so by naming the episode alone against the
 //     range's size ("Ep 2 of 3")
 //   - a gap (4-6, 5 already held, so never announced): 6 is still
-//     3 of 3
+//     3 of 3, read from the start; the acceptance test
+//     download-range-progress plays 4, then 6, through the store
 //   - a half-episode (12.5 in 12-13): it sits after 12, in place 1
 //   - an episode outside the range: the place stays within 1..total
 //   - no episode named yet, or no range: nothing to show
@@ -57,14 +58,8 @@ describe('rangeProgress', () => {
 		});
 	});
 
-	it('places the episode after a gap by its number, not by a count', () => {
-		// The file before already held 5, so it was never announced.
-		expect(rangeProgress(row('4-6', 3, 6))).toEqual({
-			episode: 6,
-			position: 3,
-			total: 3,
-			startsAtOne: false
-		});
+	it('places an episode by its number, wherever the range resumes', () => {
+		// Read from the range's start: a gap before it changes nothing.
 		expect(rangeProgress(row('10-20', 11, 15))).toEqual({
 			episode: 15,
 			position: 6,
