@@ -735,18 +735,55 @@ async fn a_passing_refusal_is_retried_off_the_caller() {
     );
 }
 
-/// A refusal that outlasts the retries leaves the file in place.
+/// A refusal held for a second is outlasted.
+///
+/// Its stand-in is a scanner's or an indexer's handle on a lock file
+/// just closed, the likely reason a Windows run of
+/// `cancelled_acquisitions_leave_nothing_behind` was left a file whose
+/// lock was free and whose removal then worked: a handle like that,
+/// held a little longer, outlasts retries that end within a tenth of a
+/// second.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refusal_held_for_a_second_is_outlasted() {
+    let _deadline = Deadline::arm();
+    let Some((_root, file)) = refused_for(std::time::Duration::from_secs(1)) else {
+        return;
+    };
+    super::download::remove_lock_file_with(&file, refusal_passes);
+    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(4);
+    while file.exists() && tokio::time::Instant::now() < settled {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(
+        !file.exists(),
+        "the retries outlast a refusal held for a second"
+    );
+}
+
+/// A refusal that outlasts the retries leaves the file in place, and
+/// nothing removes it after the refusal lifts.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refusal_that_outlasts_the_retries_leaves_the_file() {
     let _deadline = Deadline::arm();
-    let Some((_root, file)) = refused_for(std::time::Duration::from_millis(600)) else {
+    let Some((_root, file)) = refused_for(std::time::Duration::from_secs(4)) else {
         return;
     };
     super::download::remove_lock_file_with(&file, refusal_passes);
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    // Past the lift, which a loaded machine may run late: a retry still
+    // running would then have removed it.
+    use std::os::unix::fs::PermissionsExt;
+    let dir = file.parent().expect("dir").to_path_buf();
+    let lifted = || std::fs::metadata(&dir).is_ok_and(|m| m.permissions().mode() & 0o200 != 0);
+    tokio::time::sleep(std::time::Duration::from_millis(4_000)).await;
+    let bound = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !lifted() && tokio::time::Instant::now() < bound {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(lifted(), "the refusal lifts");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     assert!(file.is_file(), "a refusal that does not pass is left alone");
-    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
 }
 
 /// Without a runtime the retries run in place, and the delete has
@@ -769,13 +806,14 @@ fn without_a_runtime_the_retries_run_in_place() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn on_unix_a_refused_delete_is_not_retried() {
     let _deadline = Deadline::arm();
-    // Shorter than the retry window (seven tries 10 ms apart), so a
-    // retry would land after the refusal lifts and remove the file.
+    // Lifted inside the retries' window, so a retry would land after
+    // the refusal lifts and remove the file.
     let Some((_root, file)) = refused_for(std::time::Duration::from_millis(40)) else {
         return;
     };
     super::download::remove_lock_file(&file);
-    // Past the retry window: a retry would have removed it by now.
+    // Past the first retries after the lift: one would have removed it
+    // by now.
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     assert!(file.is_file(), "a refused delete on Unix is not retried");
 }
