@@ -18,8 +18,9 @@
  * own "could not reach" error. On, it answers the sources' offer,
  * told the card's verdict: a card's check asks the sources in turn,
  * and this one names no Kitsu entry, so only the source with a list
- * of its own can be asked; a test launch reaches no host, so nothing
- * is known, said as such. Which sources a card's check asks, and in
+ * of its own can be asked; a test launch reaches no host, so that
+ * source is asked and cannot be reached, and the answer says nothing
+ * is known because no source could be reached. Which sources a card's check asks, and in
  * what order, is held where a site can be watched, in the backend's
  * route tests (`api/availability_by_number_test.rs`): this file sees
  * the answer and not the requests behind it. The batch, and so the
@@ -244,14 +245,15 @@ function expectReleased(checked: Checked) {
 	expect(checked.otherAudio).toEqual(NOTHING_KNOWN);
 }
 
-/** The sources' offer answered: nothing could be asked, which is no
- *  verdict. It names no source. */
+/** The sources' offer answered: the source asked could not be
+ *  reached, which is no verdict, said as out of reach. It names no
+ *  source. */
 function expectOffer(checked: Checked) {
 	expect(checked.status).toBe(200);
 	expect(checked.answer).toMatchObject({
 		available: false,
 		episode_count: null,
-		unsettled: 'unanswered',
+		unsettled: 'unreachable',
 		known_upto: null,
 		withheld: [],
 		pending: false
