@@ -62,6 +62,8 @@ import type {
 } from '../../src/lib/api';
 import { availabilityAnswer, errorAnswer } from '../answers';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+import { tick } from 'svelte';
 
 const POSTER = 'https://media.kitsu.app/anime/1/poster/medium.jpg';
 /** Kitsu's episode list, each titled by its number. */
@@ -527,6 +529,62 @@ describe('Continue cards on a slow or down video site, with the switch on', () =
 			() => names(ROW.id, 10) && unsure('row-2', 'Second Show'),
 			'the kept card naming 10, the other drawn without a number'
 		);
+	});
+
+	/** A card's check in the sources' mode that settled nothing, for
+	 *  `why`: no source could be reached, or one answered and nothing
+	 *  it said settles it. */
+	const settledNothing = (why: 'unreachable' | 'unanswered') =>
+		Promise.resolve(
+			HttpResponse.json<ShowOffer>({
+				available: false,
+				episode_count: null,
+				extra_episodes: [],
+				unsettled: why,
+				known_upto: null,
+				also_playable: [],
+				withheld: [],
+				pending: false,
+				revision: `nothing-${why}`
+			}) as Response
+		);
+
+	it('a check that could reach no source gives up every card still waiting at once, the stall or not', async () => {
+		switchState(true, 'site-wait-unreached-on');
+		stall.ms = 60_000;
+		const second = show('102', 'Second Show', 24);
+		mountHome({
+			rows: [ROW, { id: 'row-2', ep_no: '4', title: 'Second Show' }],
+			shows: { a: SHOW, b: second },
+			// The first show's check reached no source; the second's never answers.
+			check: (id) => (id === '101' ? settledNothing('unreachable') : never())
+		});
+		// Inside the app's own five-second stall too, so the case holds
+		// even if the stall's mock stopped reaching Home.
+		await until(
+			() => unsure(ROW.id, SHOW.canonical_title) && unsure('row-2', 'Second Show'),
+			'both cards drawn without a number',
+			2000
+		);
+	});
+
+	it('a check that settled nothing from a site that answered gives up its own card alone', async () => {
+		switchState(true, 'site-wait-unanswered-on');
+		stall.ms = 60_000;
+		const second = show('102', 'Second Show', 24);
+		mountHome({
+			rows: [ROW, { id: 'row-2', ep_no: '4', title: 'Second Show' }],
+			shows: { a: SHOW, b: second },
+			check: (id) => (id === '101' ? settledNothing('unanswered') : never())
+		});
+		await until(
+			() => unsure(ROW.id, SHOW.canonical_title),
+			'the first card drawn without a number'
+		);
+		// Found down, the second card would have been given up with it.
+		await tick();
+		expect(unsure('row-2', 'Second Show')).toBe(false);
+		expect(button('row-2')?.getAttribute('aria-busy')).toBe('true');
 	});
 
 	it('a card named from what was kept keeps that episode when its check answers late', async () => {
