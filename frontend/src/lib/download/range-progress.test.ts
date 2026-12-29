@@ -8,7 +8,9 @@
 // The cases:
 //   - a range starting past 1 (4-6): the place is the episode less
 //     the start, plus one
-//   - a range starting at 1 (1-3): the place is the episode itself
+//   - a range starting at 1 (1-3): the place is the episode itself,
+//     and the label says so by naming the episode alone against the
+//     range's size ("Ep 2 of 3")
 //   - a gap (4-6, 5 already held, so never announced): 6 is still
 //     3 of 3
 //   - a half-episode (12.5 in 12-13): it sits after 12, in place 1
@@ -26,26 +28,57 @@ const row = (episode: string, rangeTotal: number | null, currentEp: number | nul
 
 describe('rangeProgress', () => {
 	it('counts a range that starts past 1 from its own start', () => {
-		expect(rangeProgress(row('4-6', 3, 4))).toEqual({ episode: 4, position: 1, total: 3 });
-		expect(rangeProgress(row('4-6', 3, 5))).toEqual({ episode: 5, position: 2, total: 3 });
-		expect(rangeProgress(row('4-6', 3, 6))).toEqual({ episode: 6, position: 3, total: 3 });
+		expect(rangeProgress(row('4-6', 3, 4))).toEqual({
+			episode: 4,
+			position: 1,
+			total: 3,
+			startsAtOne: false
+		});
+		expect(rangeProgress(row('4-6', 3, 5))).toEqual({
+			episode: 5,
+			position: 2,
+			total: 3,
+			startsAtOne: false
+		});
+		expect(rangeProgress(row('4-6', 3, 6))).toEqual({
+			episode: 6,
+			position: 3,
+			total: 3,
+			startsAtOne: false
+		});
 	});
 
-	it('gives the episode itself as the place in a range from 1', () => {
-		expect(rangeProgress(row('1-3', 3, 2))).toEqual({ episode: 2, position: 2, total: 3 });
+	it('gives the episode itself as the place in a range from 1, and says it starts there', () => {
+		expect(rangeProgress(row('1-3', 3, 2))).toEqual({
+			episode: 2,
+			position: 2,
+			total: 3,
+			startsAtOne: true
+		});
 	});
 
 	it('places the episode after a gap by its number, not by a count', () => {
 		// The file before already held 5, so it was never announced.
-		expect(rangeProgress(row('4-6', 3, 6))).toEqual({ episode: 6, position: 3, total: 3 });
-		expect(rangeProgress(row('10-20', 11, 15))).toEqual({ episode: 15, position: 6, total: 11 });
+		expect(rangeProgress(row('4-6', 3, 6))).toEqual({
+			episode: 6,
+			position: 3,
+			total: 3,
+			startsAtOne: false
+		});
+		expect(rangeProgress(row('10-20', 11, 15))).toEqual({
+			episode: 15,
+			position: 6,
+			total: 11,
+			startsAtOne: false
+		});
 	});
 
 	it('places a half-episode after the whole one before it', () => {
 		expect(rangeProgress(row('12-13', 2, 12.5))).toEqual({
 			episode: 12.5,
 			position: 1,
-			total: 2
+			total: 2,
+			startsAtOne: false
 		});
 	});
 
@@ -75,6 +108,7 @@ describe('rangeProgress', () => {
 					expect(Number.isInteger(out!.position)).toBe(true);
 					expect(out!.episode).toBe(ep);
 					expect(out!.total).toBe(total);
+					expect(out).toMatchObject({ startsAtOne: start === 1 });
 				}
 			)
 		);

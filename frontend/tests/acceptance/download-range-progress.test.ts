@@ -4,6 +4,9 @@
 // "Ep 6 (3 of 3)". They used to read "Ep 4 of 3", "Ep 5 of 3" and
 // "Ep 6 of 3": the episode's own number set against the range's size.
 //
+// A range from episode 1 keeps the label it had: episodes 1 to 3 read
+// "Ep 2 of 3", where the episode is its place.
+//
 // The place is counted from the range's start, so an episode the range
 // passes over unannounced leaves the next one where it belongs. The dock row's
 // text is also what a screen reader hears for the row's actions, which
@@ -89,6 +92,15 @@ describe('a range download names its episode and its place in the range', () => 
 		downloadStore.setProgress(id, 'Playing episode 6');
 		flushSync();
 		expect(shown(pop)).toEqual({ bar: 'Ep 6 (3 of 3)', row: 'Ep 6 (3 of 3)' });
+	});
+
+	it('keeps "Ep 2 of 3" for a range from episode 1', () => {
+		const id = startRange('1-3');
+		const pop = openDock();
+		downloadStore.setProgress(id, 'Playing episode 2');
+		flushSync();
+		expect(shown(pop)).toEqual({ bar: 'Ep 2 of 3', row: 'Ep 2 of 3' });
+		expect(pop.querySelector('li.dl-row .dl-row-text')?.textContent).toContain('Ep 2 of 3');
 	});
 
 	it('names the label in what the row gives its actions to read', () => {
