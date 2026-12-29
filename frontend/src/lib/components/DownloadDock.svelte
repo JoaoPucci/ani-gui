@@ -205,15 +205,20 @@
 							{@const progress = rangeProgress(item)}
 							{@const epLabel = item.single
 								? null
-								: progress
+								: progress?.startsAtOne
 									? m.download_dock_ep_label_range_progress({
-											episode: progress.episode,
-											position: progress.position,
+											current: progress.episode,
 											total: progress.total
 										})
-									: item.rangeTotal
-										? m.download_dock_ep_label_range_static({ episode: item.episode })
-										: m.download_dock_ep_label_single({ episode: item.episode })}
+									: progress
+										? m.download_dock_ep_label_range_place({
+												episode: progress.episode,
+												position: progress.position,
+												total: progress.total
+											})
+										: item.rangeTotal
+											? m.download_dock_ep_label_range_static({ episode: item.episode })
+											: m.download_dock_ep_label_single({ episode: item.episode })}
 							<!-- Each action is described by its row: the title and
 							     episode, where the download stands
 							     ($lib/download/row-state), then the report a

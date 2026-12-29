@@ -244,7 +244,7 @@ where
     for ep in first..=last {
         // The shape the dock's progress parser consumes — the script's
         // own per-iteration announcement, which drives the bar's and
-        // the dock's "Ep 5 (2 of 3)" display.
+        // the dock's "Ep 5 of 12" / "Ep 5 (2 of 3)" display.
         on_progress(DownloadProgress {
             line: format!("Playing episode {ep}"),
         });

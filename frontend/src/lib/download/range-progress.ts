@@ -1,6 +1,8 @@
 /**
  * Where a range download stands: the episode under way, its place in
- * the range, and the range's size. The download bar and the dock both
+ * the range, the range's size, and whether the range starts at episode
+ * 1. A range from 1 is labelled "Ep 1061 of 1100", where the episode
+ * is its place; any other "Ep 812 (313 of 601)". The download bar and the dock both
  * read it from here, so the two cannot disagree.
  *
  * Pure, like `bar-label.ts`: the components pick the message.
@@ -23,6 +25,8 @@ export interface RangeProgress {
 	position: number;
 	/** The count of episodes in the range. */
 	total: number;
+	/** The range starts at episode 1, so the episode is its place. */
+	startsAtOne: boolean;
 }
 
 /** The first and last episode of a `"M-N"` episode argument; null for
@@ -47,5 +51,5 @@ export function rangeProgress(item: RangeProgressItem): RangeProgress | null {
 	const total = item.rangeTotal;
 	const place = Math.floor(item.currentEp) - range.first + 1;
 	const position = Math.min(total, Math.max(1, place));
-	return { episode: item.currentEp, position, total };
+	return { episode: item.currentEp, position, total, startsAtOne: range.first === 1 };
 }

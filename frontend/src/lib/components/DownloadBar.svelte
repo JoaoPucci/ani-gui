@@ -73,6 +73,15 @@
 				<span class="dl-bar-sep" aria-hidden="true">·</span>
 				<span class="dl-bar-suffix">
 					{m.download_bar_ep_label_range_progress({
+						current: label.currentEp,
+						total: label.total
+					})}
+				</span>
+			{:else if label?.kind === 'single-range-place'}
+				<span class="dl-bar-title">{label.title}</span>
+				<span class="dl-bar-sep" aria-hidden="true">·</span>
+				<span class="dl-bar-suffix">
+					{m.download_bar_ep_label_range_place({
 						episode: label.episode,
 						position: label.position,
 						total: label.total
@@ -194,7 +203,7 @@
 	}
 	.dl-bar-label {
 		/* The label is composed: title + separator + episode marker.
-		   Only the title truncates — the "Ep N" / "Ep N (K of M)" suffix
+		   Only the title truncates — the "Ep N" / "Ep N of M" / "Ep N (K of M)" suffix
 		   should always be readable, so we put a max-width on the
 		   title alone and keep the separator + suffix non-shrinking. */
 		display: inline-flex;
