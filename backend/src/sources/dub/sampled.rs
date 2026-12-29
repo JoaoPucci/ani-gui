@@ -41,7 +41,10 @@ pub struct Sample {
 /// play's are not ([`crate::sources::dub::READS`]).
 pub const SAMPLE_READS: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
-/// The most the sampled check takes in all, by the clock on the wall.
+/// The most the sampled check takes in all, by the clock on the wall:
+/// twice [`SAMPLE_READS`], for a check whose reads wait their turns at
+/// the host's budget behind a player that never stops asking. Out of
+/// it, the check says nothing.
 pub const SAMPLE_WALL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 impl Sample {
@@ -73,7 +76,14 @@ impl Sample {
             now,
             reads: SAMPLE_READS,
         };
-        match judge_trusting(&judging, &self.served, false).await.judged {
+        // Nothing waits on the check, and nothing above it ends it: a
+        // read held at the host's budget for good still ends here.
+        let judging =
+            tokio::time::timeout(SAMPLE_WALL, judge_trusting(&judging, &self.served, false));
+        let Ok(judgment) = judging.await else {
+            return Found::Unknown;
+        };
+        match judgment.judged {
             Judged::NotADub { .. } => Found::Hit(Hit {
                 at: now,
                 kitsu_id: self.show.kitsu_id.clone(),

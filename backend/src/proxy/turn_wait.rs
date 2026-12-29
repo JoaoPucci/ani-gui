@@ -7,6 +7,12 @@
 //! the app's, not the host's. A time limit meant for a host that does
 //! not answer, such as the dub check's ([`HostClock`]), counts only the
 //! rest: the turns its requests wait are not its time.
+//!
+//! The time counted is the time no request of the work was waiting a
+//! turn. A request the host is answering while another of the same
+//! work waits its turn beside it gains no time on the clock meanwhile,
+//! so a host that hangs beside such turns is cut that much later: by
+//! the turns' length, a refill or two.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -78,6 +84,14 @@ impl Turns {
         *waiting = change(*waiting);
     }
 
+    fn waiting(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waiting
+            > 0
+    }
+
     fn waited_by(&self, at: Instant) -> Duration {
         self.0
             .lock()
@@ -106,6 +120,12 @@ pub(crate) async fn waited<F: Future>(admit: F) -> F::Output {
     let _turn = Turn(turns);
     admit.await
 }
+
+/// How soon a clock looks again while a turn is waited, at the least:
+/// the host's time is not spent while one is, so the work is cut at
+/// most this late, when a request the host is answering beside it runs
+/// out of time.
+const REARM: Duration = Duration::from_millis(100);
 
 /// A time limit on the host's own time: what is left of it, across the
 /// pieces of work run within it.
@@ -139,6 +159,11 @@ impl HostClock {
                     deadline = started + self.left + turns.waited_by(now);
                     if deadline <= now {
                         break None;
+                    }
+                    // While a turn is waited the host's time is not
+                    // spent: look again no sooner than `REARM`.
+                    if turns.waiting() {
+                        deadline = deadline.max(now + REARM);
                     }
                 }
             }
