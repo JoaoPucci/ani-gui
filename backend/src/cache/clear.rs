@@ -92,3 +92,7 @@ pub fn clear_fetched(pool: &SqlitePool) -> Result<()> {
     }
     tx.commit().map_err(|_| AniError::Cache)
 }
+
+#[cfg(test)]
+#[path = "clear_prop_test.rs"]
+mod prop_tests;
