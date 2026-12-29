@@ -1,6 +1,7 @@
 import { setLocale, getLocale, getTextDirection, locales } from '$lib/paraglide/runtime';
 import { bootLocaleFromConfig } from '$lib/settings/boot-locale';
 import { applyDocumentLocale } from '$lib/settings/document-locale';
+import { loadFaces } from '$lib/design/load-faces';
 
 // Pins the session's locale to config.toml's before the first render,
 // then tells the document which language that is. The decisions are
@@ -27,5 +28,13 @@ function bootLocale(): void {
 
 bootLocale();
 
-/** SvelteKit runs this once, before the first render, and waits for it. */
-export async function init(): Promise<void> {}
+/** The longest the first render waits for the app's faces: as long as
+ *  Chromium itself holds text back for a face that has not arrived. */
+const FACES_BOUND_MS = 3000;
+
+/** SvelteKit runs this once, before the first render, and waits for it:
+ *  the first layout is drawn in the faces the app ships
+ *  ($lib/design/load-faces). */
+export async function init(): Promise<void> {
+	await loadFaces(document.fonts, FACES_BOUND_MS);
+}
