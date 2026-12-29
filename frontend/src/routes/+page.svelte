@@ -212,7 +212,8 @@
 	import { createCardRelink } from '$lib/history/card-relink';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo, singleOf } from '$lib/detail/play-label';
-	import { continueAsks, drawnMatch } from '$lib/history/continue-ask';
+	import { continueAsks } from '$lib/history/continue-ask';
+	import { cardBusy, cardState, drawnShow } from '$lib/history/card-state';
 	import { CheckedRows } from '$lib/history/checked-rows.svelte';
 	import { gateAsks, type CardGate } from '$lib/history/card-gate';
 	import {
@@ -2315,10 +2316,10 @@
 		{/if}
 		{#each dedupedHistory as entry (entry.id)}
 			{@const known = historyMatches[entry.id]}
-			<!-- A card of a show still airing waits, briefly, for its first
-			     schedule, drawn as a card still being matched: it offers no
-			     episode it would take back. -->
-			{@const match = known && continueAiring.held(known) ? undefined : known}
+			<!-- What the card is drawn as, from what the page knows of its row
+			     ($lib/history/card-state): a show still airing waits, briefly,
+			     for its first schedule, drawn as a card still being matched. -->
+			{@const match = drawnShow(known, (k) => continueAiring.held(k))}
 			{@const handoff = rail?.handoffs[entry.id]}
 			{@const ep = historyEpisodes[entry.id]}
 			{@const target = resolveHistoryEntry(entry, match ?? null)}
@@ -2340,78 +2341,58 @@
 			<!-- The episode wait is per offered episode, armed as the card
 			     first offers it. -->
 			{@const capKey = `${entry.id}|${offered}`}
-			<!-- Until the backend answers where a matched card goes, the card
-			     reads as it does before its match lands, its text and its look
-			     alike ($lib/history/continue-ask drawnMatch). -->
-			{@const drawn = drawnMatch(match, Boolean(resumable) && nextEpisode === null)}
-			<!-- The episode it names cannot be played right now: the still
-			     steps back and the episode line says so, and a click checks
-			     again ($lib/history/continue-held). -->
-			{@const held = match ? cardHeld(showOffers, match.id, nextEpisode) : false}
-			{@const heldChecking = held && heldBusy === entry.id}
-			<!-- Past the waits its question is asked again on, a card the
-			     backend could not say where it goes draws what it knows, the
-			     artwork it already shows kept, names no episode and says so,
-			     never a skeleton; a click asks again
-			     ($lib/history/look-book unanswered). -->
-			{@const unanswered =
-				match && resumable && nextEpisode === null && cardAsk && cardSteps.failed() ? match : null}
-			<!-- A card that cannot know where it goes, its check given up (the
-			     site down, stalled, or giving it no answer), draws the same
-			     look, the art it already shows, else its show's poster, and
-			     "Next episode", no number; it stays so for the page, and its
-			     click works the episode out ($lib/history/card-gate). -->
-			{@const unsure = match && resumable && cardGates[entry.id] === 'unsure' ? match : null}
-			{@const untold = unsure ?? unanswered}
-			<!-- A card just linked to another show, its check of that show
-			     out: drawn as that show, naming no episode yet. -->
-			{@const linking =
-				match &&
-				resumable &&
-				nextEpisode === null &&
-				linkedRows.has(entry.id) &&
-				!checkedRows.has(entry.id)
-					? match
-					: null}
-			{@const card = untold
-				? lookBook.unanswered(entry.id, untold, target.displayTitle)
-				: linking
-					? lookBook.unanswered(entry.id, linking, target.displayTitle)
-					: lookBook.look(entry.id, lookKey(entry), {
-							match: drawn,
-							// The show it is matched to, drawn or not, so a card
-							// linked to a show still airing names the one it was
-							// linked away from no more.
-							known: known === undefined ? undefined : (known?.id ?? null),
-							episode: ep,
-							episodeFor: historyEpisodeFor[entry.id],
-							offered,
-							noRowForWantOfCount: noRowRows.has(entry.id),
-							capReached:
-								offered !== null &&
-								capTimers.arm(capKey, match?.id) &&
-								capReached[capKey] === true &&
-								!countHeld.has(entry.id),
-							text:
-								drawn === undefined
-									? null
-									: cardText(
-											offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
-											singleVideo,
-											resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
-											target.displayTitle,
-											// A file the card plays that holds the episodes after
-											// its own too is named as one ($lib/play/playing-unit).
-											match && resumable
-												? cardUnitLast(
-														showOffers,
-														match.id,
-														nextEpisode,
-														versionOf(match.id, modeOf(match.id))
-													)
-												: null
-										)
-						})}
+			{@const cardIs = cardState({
+				handoff: Boolean(handoff),
+				match,
+				resumable: Boolean(resumable),
+				asked: Boolean(cardAsk),
+				episode: nextEpisode,
+				stepsFailed: cardSteps.failed(),
+				unsure: cardGates[entry.id] === 'unsure',
+				linked: linkedRows.has(entry.id),
+				checked: checkedRows.has(entry.id),
+				held: match ? cardHeld(showOffers, match.id, nextEpisode) : false,
+				heldChecking: heldBusy === entry.id
+			})}
+			{@const drawn = cardIs.drawn}
+			{@const held = cardIs.line === 'held' || cardIs.line === 'held-checking'}
+			{@const card = cardIs.untoldShow
+				? lookBook.unanswered(entry.id, cardIs.untoldShow, target.displayTitle)
+				: lookBook.look(entry.id, lookKey(entry), {
+						match: drawn,
+						// The show it is matched to, drawn or not, so a card
+						// linked to a show still airing names the one it was
+						// linked away from no more.
+						known: known === undefined ? undefined : (known?.id ?? null),
+						episode: ep,
+						episodeFor: historyEpisodeFor[entry.id],
+						offered,
+						noRowForWantOfCount: noRowRows.has(entry.id),
+						capReached:
+							offered !== null &&
+							capTimers.arm(capKey, match?.id) &&
+							capReached[capKey] === true &&
+							!countHeld.has(entry.id),
+						text:
+							drawn === undefined
+								? null
+								: cardText(
+										offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
+										singleVideo,
+										resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
+										target.displayTitle,
+										// A file the card plays that holds the episodes after
+										// its own too is named as one ($lib/play/playing-unit).
+										match && resumable
+											? cardUnitLast(
+													showOffers,
+													match.id,
+													nextEpisode,
+													versionOf(match.id, modeOf(match.id))
+												)
+											: null
+									)
+					})}
 			{@const initials = (card.text?.show ?? target.displayTitle).slice(0, 2).toUpperCase()}
 			<!-- The line the card stands for: a row a card's play wrote on
 			     another listing stands for the line clicked, as the backend answers
@@ -2442,24 +2423,20 @@
 				out:cwOutScale
 				animate:cwFlip
 			>
-				<!-- Three states for the Continue card:
-			     - resumable + match : button (the normal case).
-			     - match === undefined : the per-row loader hasn't
-			       fired onRowReady yet. Render as a non-interactive
-			       div so a click during the probe window doesn't
-			       mis-route the user to /search.
-			     - match === null : resolution definitively failed;
-			       the row falls through to a search for its title.
-			     The artwork and episode line are a separate question
-			     — `card`, from $lib/history/card-look — so a matched
-			     card is clickable while its artwork is still a
+				<!-- The element the card is ($lib/history/card-state): a
+			     handoff, a button once matched, an inert busy skeleton
+			     while being matched (a click then could only mis-route
+			     to /search), or a search for its title once matching
+			     failed. The artwork and episode line are a separate
+			     question — `card`, from $lib/history/look-book — so a
+			     matched card is clickable while its artwork is still a
 			     skeleton. -->
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
-				{#if handoff}
+				{#if cardIs.element === 'handoff' && handoff}
 					<!-- The finale was played through: the card moves on to
 					     the next show's page. -->
 					<HandoffCard {handoff} />
-				{:else if resumable && match}
+				{:else if cardIs.element === 'button' && match}
 					<!-- Busy while its artwork or its episode line is a placeholder:
 					     the line waits for the answer to the card's question now,
 					     its artwork kept. -->
@@ -2469,14 +2446,11 @@
 						class:resume-card-busy={isResuming}
 						class:resume-card-held={held}
 						style="--accent: {accent};"
-						aria-busy={card.look === null ||
-							card.text === null ||
-							(drawn === undefined && untold === null) ||
-							heldChecking}
+						aria-busy={cardBusy(cardIs, card)}
 						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
-							held && nextEpisode !== null
+							cardIs.checkAgain && nextEpisode !== null
 								? checkCardAgain(entry, match, nextEpisode, card.text?.show ?? target.displayTitle)
 								: resumeCard(entry, match)}
 					>
@@ -2484,18 +2458,18 @@
 						{@render cardBody(
 							card,
 							target.displayTitle,
-							held
-								? heldChecking
-									? m.home_card_held_checking()
-									: m.home_card_held()
-								: unanswered
-									? m.detail_play_unchecked()
-									: null,
-							(held && !heldChecking) || unanswered ? m.detail_ep_held_again() : null,
-							unsure !== null
+							cardIs.line === 'held-checking'
+								? m.home_card_held_checking()
+								: cardIs.line === 'held'
+									? m.home_card_held()
+									: cardIs.line === 'unchecked'
+										? m.detail_play_unchecked()
+										: null,
+							cardIs.again ? m.detail_ep_held_again() : null,
+							cardIs.nextLine
 						)}
 					</button>
-				{:else if match === undefined}
+				{:else if cardIs.element === 'loading'}
 					<div class="resume-card resume-card-loading" style="--accent: {accent};" aria-busy="true">
 						{@render cardFace(card, initials)}
 						{@render cardBody(card, target.displayTitle)}
