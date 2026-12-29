@@ -50,6 +50,28 @@ describe('stripRows', () => {
 		expect(numbers(rows)).toEqual([1, 1.5, 2]);
 	});
 
+	it('splices only the tags the backend reads as an episode', () => {
+		// parseFloat read a leading number (7.5abc), a byte-order mark's
+		// number, zero and a negative, and drew a tile for each.
+		const junk = ['\ufeff1.5', '1.5abc', '0', '-0.5', '0x3'];
+		expect(numbers(stripRows([row(1), row(2)], strip({ cap: 2, extras: () => junk })))).toEqual([
+			1, 2
+		]);
+		for (const tag of ['1.5\u0085', '\u00851.5', ' 1.5 ']) {
+			const rows = stripRows([row(1), row(2)], strip({ cap: 2, extras: () => [tag] }));
+			expect(numbers(rows), JSON.stringify(tag)).toEqual([1, 1.5, 2]);
+		}
+	});
+
+	it('draws one tile for tags that name the same episode', () => {
+		// Two tiles of one number share a key, and the grid refuses to
+		// draw at all (Svelte's each_key_duplicate).
+		const twice = () => ['1.5', '1.50', ' 1.5'];
+		expect(numbers(stripRows([row(1), row(2)], strip({ cap: 2, extras: twice })))).toEqual([
+			1, 1.5, 2
+		]);
+	});
+
 	it('draws no extra while no cap is known, and does not read them then', () => {
 		const extras = vi.fn(() => ['1.5']);
 		expect(numbers(stripRows([row(1)], strip({ extras })))).toEqual([1]);

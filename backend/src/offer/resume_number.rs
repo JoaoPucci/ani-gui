@@ -38,8 +38,10 @@ pub fn history_episode(raw: &str) -> Option<f64> {
 
 /// The episode `raw` names when the whole of it is one number past
 /// zero: a listed extra's tag. The renderer reads it this way
-/// (`parseEpisodeNumber`), for the plain decimal numbers the app
-/// writes.
+/// (`tagEpisode`), held to it by the shared vectors in
+/// `tests/fixtures/tag-numbers`. Where JavaScript's `Number` reads a
+/// tag otherwise (`0x10`, a byte-order mark, U+0085), this reading is
+/// the decided one, not a slip to bring in line with `Number`.
 #[must_use]
 pub(super) fn named_episode(raw: &str) -> Option<f64> {
     raw.trim()
