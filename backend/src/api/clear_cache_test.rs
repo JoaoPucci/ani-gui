@@ -229,6 +229,17 @@ fn counted_file() -> dub_kept::FileKey<'static> {
     }
 }
 
+/// An episode whose file the dub check found holding no dub.
+fn no_dub_spot() -> notes::Spot {
+    notes::Spot {
+        source: ORDER[0],
+        kitsu_id: "7".into(),
+        audio: Audio::Dub,
+        at: String::new(),
+        episode: 4,
+    }
+}
+
 /// The show a play stored a mapping for, and the one a resolve guessed.
 const PLAYED: &str = "allmanga:played-show";
 const GUESSED: &str = "allmanga:guessed-show";
@@ -323,6 +334,16 @@ async fn clearing_the_cache_empties_what_was_fetched_and_keeps_the_viewers_own()
         dub_kept::mark_counted(pool, &counted_file()),
         "a watched dub counted"
     );
+    dub_kept::keep(pool, &counted_file(), dub_kept::Kept::Real);
+    dub_kept::mark_no_dub(pool, &no_dub_spot(), true);
+    assert!(
+        dub_kept::read(pool, &counted_file()).is_some(),
+        "a verdict kept"
+    );
+    assert!(
+        dub_kept::no_dub(pool, &no_dub_spot()).is_some(),
+        "a no-dub mark kept"
+    );
     for written in written() {
         (written.write)(pool);
         assert!(
@@ -382,6 +403,7 @@ async fn clearing_the_cache_empties_what_was_fetched_and_keeps_the_viewers_own()
                 assert_eq!(rows, [played(&prefix)], "{prefix} ({clear:?})");
             }
             Clear::KeepsCountedMarks => {
+                // The seeded row, the verdict and the no-dub mark gone.
                 assert_eq!(rows.len(), 1, "{prefix}: the mark alone, {rows:?}");
                 assert!(rows[0].ends_with(":counted"), "{prefix}: {rows:?}");
             }
@@ -390,6 +412,14 @@ async fn clearing_the_cache_empties_what_was_fetched_and_keeps_the_viewers_own()
     assert!(
         dub_kept::counted(pool, &counted_file()),
         "the watched dub is still counted"
+    );
+    assert!(
+        dub_kept::read(pool, &counted_file()).is_none(),
+        "the verdict is gone"
+    );
+    assert!(
+        dub_kept::no_dub(pool, &no_dub_spot()).is_none(),
+        "the no-dub mark is gone"
     );
     assert_eq!(
         crate::commands::kitsu_played::played_mapping(&state, PLAYED).expect("the cache reads"),
