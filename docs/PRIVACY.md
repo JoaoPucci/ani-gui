@@ -61,8 +61,9 @@ ani-gui keeps the following on your computer only:
   Kitsu's. "Clear metadata cache", in Diagnostics, leaves when you
   last watched each show, the show you linked a row to, the Kitsu
   entry a play stored for it and the Continue card a play came from,
-  and removes the rest, which the app fetches again when it needs it.
-  Deleting a show from your history deletes its row and all
+  and removes the rest of those cache rows, which the app fetches
+  again when it needs it. The numbering file beside the history is
+  left as it is. Deleting a show from your history deletes its row and all
   of these for that show, including the copies earlier versions of the
   app wrote, except a Kitsu entry matched by title that another row
   still in your history also searches — the same title on the same
@@ -222,8 +223,9 @@ ani-gui keeps the following on your computer only:
   checked on your install. Deleting the file forgets all of it. Which
   dub files were counted is marked in the metadata cache beside the
   dub check's other notes, for thirty days, so a file is counted once;
-  "Clear cache" leaves those marks, as it leaves the record. The latest record the app could
-  not parse is kept beside it as `dub-self-check.json.bad`, and the
+  "Clear cache" leaves those marks, as it leaves the record. The
+  latest record the app could not parse is kept beside it as
+  `dub-self-check.json.bad`, and the
   record that replaces it checks each dub play it counts from such a
   site until twenty checks come back clean, keeping how many have.
 - **Remote flags cache** — the last copy of the project's remote flags
