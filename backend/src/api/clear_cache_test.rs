@@ -379,3 +379,44 @@ async fn clearing_the_cache_empties_what_was_fetched_and_keeps_the_viewers_own()
         "the dub self-check's record is left as it was"
     );
 }
+
+/// A play stores its mapping and then its mark, with the history held.
+/// A clear that landed between the two would see a mapping no mark
+/// vouches for, take it for a guess and delete it, and the play's mark
+/// would land beside nothing. So the clear waits for the history: here
+/// it queues behind a play's hold that has written the mapping alone,
+/// and once the play finishes, what it stored is the play's.
+#[test]
+fn a_clear_waits_for_a_play_storing_its_mapping() {
+    let td = TempDir::new().expect("tempdir");
+    let state = Arc::new(super::tests::test_app_state(&td));
+    let app = super::test_router(Arc::clone(&state));
+    crate::history::guard::hold(&state.history_path, |_| {
+        let queue = crate::held::queue(state.history_path.display().to_string());
+        crate::commands::kitsu::allmanga_kitsu_put(&state, PLAYED, "42").expect("the mapping");
+        let clearing = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime")
+                .block_on(send(&app, "DELETE", "/api/cache"))
+                .status()
+        });
+        queue.joined_blocking(|| clearing.is_finished());
+        crate::cache::meta_cache_put(
+            &state.cache_pool,
+            &crate::commands::kitsu::allmanga_kitsu_played_key(PLAYED),
+            "42",
+            30 * DAY,
+        )
+        .expect("the mark");
+        clearing
+    })
+    .join()
+    .map(|status| assert_eq!(status, StatusCode::NO_CONTENT))
+    .expect("the clear ran");
+    assert_eq!(
+        crate::commands::kitsu_played::played_mapping(&state, PLAYED).expect("the cache reads"),
+        Some("42".to_string())
+    );
+}
