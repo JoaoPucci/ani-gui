@@ -1596,7 +1596,10 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 
 	it('with the switch on and the uncensored copy chosen, goes back to episode 2 where it was left', async () => {
 		// The numbered copy's file of 1 holds 2; the uncensored copy
-		// lists them apart, and Continue plays that copy.
+		// lists them apart, and Continue plays that copy. The window is
+		// launched with the switch on, as the backend answering is: with
+		// it off, a request names no version for the uncensored copy.
+		launchWithSources();
 		rememberChoice(KITSU_ID, 'uncensored');
 		const { stream, marked } = await continueFromTwo('off', { on: true });
 		expect(stream.searchParams.get('episode')).toBe('2');
@@ -1843,6 +1846,9 @@ describe("the show page's Play onto a place inside a file that holds two episode
 	});
 
 	it('with the uncensored copy chosen, goes back to episode 2 where it was left', async () => {
+		// Launched with the switch on: with it off, a request names no
+		// version for the uncensored copy.
+		launchWithSources();
 		const stream = await playFromTwo({ copy: 'uncensored' });
 		expect(stream.searchParams.get('episode')).toBe('2');
 		expect(stream.searchParams.get('place')).toBeNull();
