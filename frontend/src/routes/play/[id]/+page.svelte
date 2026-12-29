@@ -8173,8 +8173,11 @@
 	.ep-card:hover:not(:disabled) {
 		transform: translateY(-2px);
 	}
+	/* Half opacity through a filter, not `opacity`: the card's
+	   opacity carries the spotlight's slow fade back, while a card
+	   that a switch in flight disables greys and comes back at once. */
 	.ep-card:disabled {
-		opacity: 0.5;
+		filter: opacity(0.5);
 		cursor: not-allowed;
 	}
 	.ep-card-thumb {
