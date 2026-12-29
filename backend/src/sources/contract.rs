@@ -71,6 +71,11 @@ pub enum RequestClass {
     /// episode the app says cannot be played. What a source has kept
     /// is the claim being questioned, and is no answer to it.
     Recheck,
+    /// The app checks a show again beside a viewer's play, to settle
+    /// whether a guessed Continue card is that show. The play never
+    /// waits on it, and what a source has kept is no answer to it, as
+    /// to a viewer's ask to check again.
+    QuietRecheck,
 }
 
 impl RequestClass {
@@ -78,21 +83,30 @@ impl RequestClass {
     /// on: a card's check, and a play the app prepares. Such a request
     /// running out of time on a clock that also ran while the app held
     /// it (a play's budget, the gate of a source with a list of its
-    /// own) says nothing of the source, since the app's own pacing may
-    /// have held it. A card's
+    /// own) may have been held by the app's own pacing, and nobody
+    /// waits on it ([`Self::waited_on`]): it rests no site. A card's
     /// request to a source asked by number is cut by its site's pacer
     /// only once sent ([`crate::sources::by_number::pacer`]), and that
-    /// cut is the site not answering.
+    /// cut is the site not answering, which the card hears.
     #[must_use]
     pub const fn paced(self) -> bool {
         matches!(self, Self::CardCheck | Self::Preparing)
     }
 
-    /// Whether what a source has kept may answer the request. Only a
-    /// viewer's ask to check again is refused it.
+    /// Whether a viewer waits on the request: not on a card's check, a
+    /// play the app prepares, or the quiet check beside a play. Only a
+    /// request a viewer waits on may rest a site
+    /// ([`crate::sources::health::failure_counts`]).
+    #[must_use]
+    pub const fn waited_on(self) -> bool {
+        !matches!(self, Self::CardCheck | Self::Preparing | Self::QuietRecheck)
+    }
+
+    /// Whether what a source has kept may answer the request. A check
+    /// again, a viewer's or the quiet one beside a play, is refused it.
     #[must_use]
     pub const fn kept_answers(self) -> bool {
-        !matches!(self, Self::Recheck)
+        !matches!(self, Self::Recheck | Self::QuietRecheck)
     }
 }
 
@@ -409,9 +423,10 @@ pub enum SourceError {
 }
 
 impl SourceError {
-    /// Whether the failure counts against the source's health. Only
-    /// [`Self::Unreachable`] does: a source that answered "not here"
-    /// answered.
+    /// Whether the failure may count against the source's health.
+    /// Only [`Self::Unreachable`] may: a source that answered "not
+    /// here" answered. Whether it does is the request's
+    /// ([`crate::sources::health::failure_counts`]).
     #[must_use]
     pub const fn feeds_health(&self) -> bool {
         matches!(self, Self::Unreachable(_))

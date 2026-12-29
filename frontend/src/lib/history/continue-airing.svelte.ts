@@ -27,8 +27,20 @@
  * its page, the page after the card's episode. On a show the schedule
  * source maps to a stale entry, both go on past the schedule as far as
  * the pages they read date episodes as out — the same pages only when
- * the show page is on the card's. Home keeps the floor for the session
- * too: dated episodes do not un-air. The floor is not waited for — only
+ * the show page is on the card's. Each surface reads its pages against
+ * the count the show page draws its list with, since a page of a list
+ * numbered on from an earlier season dates none of the episodes of its
+ * numbers ($lib/detail/listed-reach `pageByNumber`). Home keeps the
+ * pages for the session, with the highest count its rows are read
+ * against (`noteCount`), and reads them again when that count changes: in full
+ * while no card of the show is drawn, so that the floor stands where
+ * the pages prove it now. A drawn card's floor rises only by a page
+ * that lands, so no count moves the card through it, and once no card
+ * of the show is drawn (`released`) the floor stands where the pages
+ * prove. A later visit starts from what the pages prove against the
+ * last count, raised as far as a card remembered from the visit before
+ * offers — drawn on it at once, the floor does not take it off it — never past the
+ * floor that visit stood on ($lib/history/visit-start). The floor is not waited for — only
  * the pages prove it — so on a first visit such a card can stop where
  * the schedule leaves it (Replay of its last episode, at the schedule's
  * count or past it) and move on when its page lands. A later visit
@@ -37,11 +49,20 @@
  */
 
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
-import { datedAired, withAiredFloor, type DatedEpisode } from '$lib/detail/aired-evidence';
+import { withAiredFloor, type DatedEpisode } from '$lib/detail/aired-evidence';
 import { asksAiring } from '$lib/detail/episode-airing';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { EPISODE_WAIT_CAP_MS } from './card-look';
-import { fresh, same, sessionAnswers, sessionFloors } from './airing-answers';
+import {
+	fresh,
+	same,
+	sessionAnswers,
+	sessionFloors,
+	sessionPages,
+	type FloorPages
+} from './airing-answers';
+import { createFloorNotes } from './floor-notes';
+import { createVisitStarts } from './visit-start';
 import { settleOnThrow } from '$lib/settle-on-throw';
 
 export interface ContinueAiringDeps {
@@ -60,6 +81,19 @@ export interface ContinueAiringDeps {
 	/** The floors earlier visits' pages proved, by Kitsu id. Omitted,
 	 *  the session's. */
 	floorMemory?: Map<string, number>;
+	/** The pages earlier visits read for each show's floor, and the
+	 *  count they are read against, by Kitsu id. Omitted, the session's. */
+	pageMemory?: Map<string, FloorPages>;
+	/** Whether a card of the show is drawn on the page: a changed count
+	 *  then moves its floor only for later visits. Omitted, none is. */
+	drawn?: (kitsuId: string) => boolean;
+	/** The floor each show's last visit stood on, by Kitsu id. Omitted,
+	 *  the session's. */
+	visitMemory?: Map<string, number>;
+	/** The highest episode a card of the show remembered from an earlier
+	 *  visit offers, drawn at once on this one; null for none. Omitted,
+	 *  none. */
+	rememberedEpisode?: (kitsuId: string) => number | null;
 	/** Runs `fn` after `ms` (`setTimeout`). */
 	schedule?: (fn: () => void, ms: number) => void;
 }
@@ -78,16 +112,25 @@ export interface ContinueAiring {
 	 *  not decide before the schedule, and decides against what the card
 	 *  offers when it reads. */
 	settled: (show: Show) => Promise<() => AiringStatus | null>;
-	/** An episode page read for the show: its dated episodes. */
-	notePage: (kitsuId: string, eps: readonly DatedEpisode[]) => void;
+	/** An episode page read for the show: its dated episodes, and its
+	 *  page of Kitsu's list, when known. */
+	notePage: (kitsuId: string, eps: readonly DatedEpisode[], page?: number) => void;
+	/** The count the show page draws the show's list with, as a card of
+	 *  it reads it now: its pages are read against it. None leaves the
+	 *  count known as it is. */
+	noteCount: (kitsuId: string, count: number | null) => void;
 	/** Whether a card of the show waits for its first answer. */
 	held: (show: Show) => boolean;
+	/** A card of the show stopped being drawn. */
+	released: (kitsuId: string) => void;
 }
 
 export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	const now = deps.now ?? Date.now;
 	const memory = deps.memory ?? sessionAnswers;
 	const floorMemory = deps.floorMemory ?? sessionFloors;
+	const pageMemory = deps.pageMemory ?? sessionPages;
+	const drawn = deps.drawn ?? (() => false);
 	const schedule = deps.schedule ?? ((fn: () => void, ms: number) => void setTimeout(fn, ms));
 	/** Shows whose cards wait for a first answer. */
 	const holding = new SvelteSet<string>();
@@ -105,10 +148,37 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	/** The highest episode each show's pages date as out. */
 	const floors = new SvelteMap<string, number>();
 
-	/** The show's floor: this visit's pages, else an earlier visit's. */
-	const floorOf = (kitsuId: string) => floors.get(kitsuId) ?? floorMemory.get(kitsuId) ?? 0;
+	/** Where each show's floor started this visit ($lib/history/visit-start). */
+	const visits = createVisitStarts({
+		floorMemory,
+		visitMemory: deps.visitMemory,
+		rememberedEpisode: deps.rememberedEpisode
+	});
+	/** The show's floor: this visit's pages, else where it started. */
+	const floorOf = (kitsuId: string) => floors.get(kitsuId) ?? visits.startOf(kitsuId);
 	const airing = (kitsuId: string): AiringStatus | null =>
 		withAiredFloor(schedules.get(kitsuId) ?? null, floorOf(kitsuId));
+	/** The visit's floor for the show is `floor` now; the cards hear of
+	 *  it when it moves the aired count. */
+	function settle(kitsuId: string, floor: number) {
+		const before = airing(kitsuId)?.aired ?? null;
+		floors.set(kitsuId, floor);
+		visits.record(kitsuId, floor);
+		if ((airing(kitsuId)?.aired ?? null) !== before) changed(kitsuId);
+	}
+	const notes = createFloorNotes({
+		pageMemory,
+		floorMemory,
+		drawn,
+		now,
+		floorOf,
+		settle,
+		hold: (kitsuId) => {
+			const floor = floorOf(kitsuId);
+			floors.set(kitsuId, floor);
+			visits.record(kitsuId, floor);
+		}
+	});
 
 	/** The show's read, started if it was not; null for a show whose
 	 *  status asks for none. */
@@ -175,13 +245,10 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 			// answer whatever its match's status, and so does the click.
 			return () => airing(show.id);
 		},
-		notePage: (kitsuId, eps) => {
-			const floor = datedAired([eps], now());
-			if (floor <= floorOf(kitsuId)) return;
-			const before = airing(kitsuId)?.aired ?? null;
-			floors.set(kitsuId, floor);
-			floorMemory.set(kitsuId, floor);
-			if ((airing(kitsuId)?.aired ?? null) !== before) changed(kitsuId);
-		}
+		// Every page read is kept, and read against the count
+		// ($lib/history/floor-notes `createFloorNotes`).
+		notePage: notes.notePage,
+		noteCount: notes.noteCount,
+		released: notes.released
 	};
 }
