@@ -36,10 +36,10 @@ export function parseRange(episode: string): { first: number; last: number } | n
 /** Null until a range has named the episode it is on.
  *
  *  The place is counted from the range's own start, not from how many
- *  episodes went by: a range skips an episode no copy has and passes
- *  over one a file before already holds, without announcing either. A
- *  half-episode sits after the whole one before it, and an episode
- *  outside the range keeps a place inside it. */
+ *  episodes were announced: with the video sources on, a range passes
+ *  over an episode the file before already holds without announcing
+ *  it. A half-episode sits after the whole one before it, and an
+ *  episode outside the range keeps a place inside it. */
 export function rangeProgress(item: RangeProgressItem): RangeProgress | null {
 	if (!item.rangeTotal || item.currentEp === null) return null;
 	const range = parseRange(item.episode);

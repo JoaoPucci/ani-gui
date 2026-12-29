@@ -194,7 +194,7 @@
 	}
 	.dl-bar-label {
 		/* The label is composed: title + separator + episode marker.
-		   Only the title truncates — the "Ep N" / "Ep n of M" suffix
+		   Only the title truncates — the "Ep N" / "Ep N (K of M)" suffix
 		   should always be readable, so we put a max-width on the
 		   title alone and keep the separator + suffix non-shrinking. */
 		display: inline-flex;
