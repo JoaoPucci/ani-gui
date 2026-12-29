@@ -633,9 +633,10 @@ describe('detail route — the version chosen, across launches that flip the vid
 		versionRadio(m.detail_version_uncensored())!.click();
 		flushSync();
 
+		// Every stream this launch opens, its warms included.
+		const before = FakeEventSource.instances.length;
 		await launch(false);
 		expect(checked(m.detail_version_uncensored())).toBe('true');
-		const before = FakeEventSource.instances.length;
 		expect(await playedVersion()).toBeNull();
 		// Nor do the page's warms.
 		for (const es of FakeEventSource.instances.slice(before)) expect(versionOf(es)).toBeNull();

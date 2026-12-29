@@ -296,6 +296,11 @@ const versionGroup = (page: Page) =>
 	page.getByRole('radiogroup', { name: 'Which version to play' });
 const playAction = (page: Page) => page.locator('.actions button.btn-glass');
 
+/** The version picks the page keeps, `[kitsuId, kind]` each. */
+function versionPicks(page: Page): Promise<unknown> {
+	return page.evaluate(() => JSON.parse(localStorage.getItem('ani-gui.version-choices') ?? '[]'));
+}
+
 /** Chooses `version` on the show's page, and waits for it shown. */
 async function choose(page: Page, version: string) {
 	await versionGroup(page).getByRole('radio', { name: version, exact: true }).click();
@@ -566,6 +571,9 @@ test('the switch flipped across four launches of one profile', async () => {
 		await home(running);
 		await expectOneCard(running.page, 4);
 		await expectShowPage(running.page, { version: 'Uncensored', episode: 4 });
+		// With the switch off a kept Uncensored shows as nothing kept
+		// does: the pick from launch 2 is read from the page's storage.
+		expect(await versionPicks(running.page)).toEqual([[KITSU_ID, 'uncensored']]);
 		await choose(running.page, 'Standard');
 		await choose(running.page, 'Uncensored');
 		await home(running);

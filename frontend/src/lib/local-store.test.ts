@@ -90,7 +90,7 @@ describe('the keys of the viewer’s own state, refused', () => {
 		['caption picks', (s) => rememberCaption('1', 'sub', 'en', s), 'ani-gui.caption-choices'],
 		['version picks', (s) => rememberChoice('1', 'standard', s), 'ani-gui.version-choices'],
 		[
-			'version pick taken away',
+			'version pick of the default',
 			(s) => applyChoice('1', 'uncensored', s, undefined),
 			'ani-gui.version-choices'
 		],
