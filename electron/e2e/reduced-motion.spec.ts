@@ -404,10 +404,12 @@ test('the player and its overlay stand still', async () => {
 });
 
 /** Jumps to episode `n` with the episode field, waits for the other
- *  episodes to dim, and reports how one of them comes back when the
- *  spotlight ends: the opacity transitions running on it the frame
- *  after, by length, and its opacity then. The spotlight lasts 3.2 s;
- *  one that has not ended 6 s after the dim is reported as such. */
+ *  episodes to dim, puts the pointer on a second one, and reports how
+ *  the first comes back when the spotlight ends: the opacity
+ *  transitions running on it the frame after, by length, and its
+ *  opacity then; and whether the second, dimmed, eased its hover lift
+ *  (a transform transition ran on it). The spotlight lasts 3.2 s; one
+ *  that has not ended 6 s after the dim is reported as such. */
 async function spotlightEnds(page: Page, card: string, n: number) {
 	await page.locator('input.jump-input').first().fill(String(n));
 	await page.locator('.ep-jump-go').first().click();
@@ -418,6 +420,15 @@ async function spotlightEnds(page: Page, card: string, n: number) {
 			message: 'the other episodes dim while the spotlight lasts'
 		})
 		.toBe('0.35');
+	const hovered = page.locator(`li[data-ep-num]:not(.ep-highlight) ${card}`).nth(1);
+	await hovered.evaluate((el) => {
+		const runs: string[] = [];
+		(window as unknown as { __runs: string[] }).__runs = runs;
+		el.addEventListener('transitionrun', (e) => {
+			if (e.target === el) runs.push((e as TransitionEvent).propertyName);
+		});
+	});
+	await hovered.hover();
 	const ended = await other.evaluate(
 		(el) =>
 			new Promise<{ fades: number[]; opacity: number } | string>((resolve) => {
@@ -447,7 +458,8 @@ async function spotlightEnds(page: Page, card: string, n: number) {
 			})
 	);
 	if (typeof ended === 'string') throw new Error(ended);
-	return ended;
+	const runs = await page.evaluate(() => (window as unknown as { __runs: string[] }).__runs);
+	return { ...ended, lifted: runs.includes('transform') };
 }
 
 test('with motion on, the other episodes fade back in as a spotlight ends', async () => {
@@ -463,6 +475,7 @@ test('with motion on, the other episodes fade back in as a spotlight ends', asyn
 		const player = await spotlightEnds(page, '.ep-card', 8);
 		expect.soft(player.fades, 'on the player, the other episodes fade back in').toEqual([1400]);
 		expect.soft(player.opacity, 'on the player, a frame in they are still fading').toBeLessThan(1);
+		expect.soft(player.lifted, 'on the player, a dimmed episode eases its hover lift').toBe(true);
 
 		// The show's page, as a press on its link opens it.
 		await page.evaluate((to) => {
@@ -476,6 +489,7 @@ test('with motion on, the other episodes fade back in as a spotlight ends', asyn
 		const show = await spotlightEnds(page, '.ep-tile', 3);
 		expect.soft(show.fades, "on a show's page, the other episodes fade back in").toEqual([1400]);
 		expect.soft(show.opacity, "on a show's page, a frame in they are still fading").toBeLessThan(1);
+		expect.soft(show.lifted, "on a show's page, a dimmed episode eases its hover lift").toBe(true);
 	} finally {
 		await stopApp(app);
 	}
