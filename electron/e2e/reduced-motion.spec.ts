@@ -31,7 +31,11 @@
  * With motion on, a jump's spotlight also has to unwind the way it is
  * drawn to: the other episodes, dimmed while it lasts, fade back in
  * over 1.4 s when it ends instead of snapping back, on a show's page
- * and on the player alike.
+ * and on the player alike, and a dimmed one under the pointer still
+ * eases its lift. A player card that a switch in flight disables greys
+ * and comes back at once. And an episode that cannot be played stays
+ * dimmed through a spotlight under reduced motion, where the
+ * spotlight dims nothing.
  *
  * Standing still must not mean hidden: one scenario checks that the
  * Continue Watching cards, once landed, show their artwork and text with
@@ -98,7 +102,8 @@ const PIXEL = Buffer.from(
 async function launchOnce(
 	reduced: boolean,
 	onLaunch: (app: ElectronApplication) => void,
-	images = false
+	images = false,
+	available = true
 ) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-reduced-motion-${process.pid}-${Date.now()}`);
 	fs.mkdirSync(tmp, { recursive: true });
@@ -150,7 +155,7 @@ async function launchOnce(
 		if (p.startsWith('/api/title-match')) return j(null);
 		if (p === '/api/kitsu/search') return j([]);
 		if (p === '/api/availability') {
-			return j({ available: true, episode_count: 12, extra_episodes: [] });
+			return j({ available, episode_count: 12, extra_episodes: [] });
 		}
 		if (p === '/api/play/stream') {
 			return answer(r, {
@@ -186,7 +191,7 @@ async function launchOnce(
 	return { app, page };
 }
 
-async function launch(reduced = true, images = false) {
+async function launch(reduced = true, images = false, available = true) {
 	let pending: ElectronApplication | null = null;
 	return withColdLaunchRetry(
 		async () => {
@@ -195,7 +200,8 @@ async function launch(reduced = true, images = false) {
 				(app) => {
 					pending = app;
 				},
-				images
+				images,
+				available
 			);
 			pending = null;
 			return launched;
@@ -409,7 +415,8 @@ test('the player and its overlay stand still', async () => {
  *  transitions running on it the frame after, by length, and its
  *  opacity then; and whether the second, dimmed, eased its hover lift
  *  (a transform transition ran on it). The spotlight lasts 3.2 s; one
- *  that has not ended 6 s after the dim is reported as such. */
+ *  that has not ended 6 s after the pointer arrives is reported as
+ *  such. */
 async function spotlightEnds(page: Page, card: string, n: number) {
 	await page.locator('input.jump-input').first().fill(String(n));
 	await page.locator('.ep-jump-go').first().click();
@@ -444,7 +451,7 @@ async function spotlightEnds(page: Page, card: string, n: number) {
 				if (!lit) return resolve('the spotlight ended before it was watched');
 				const cap = setTimeout(() => {
 					watch.disconnect();
-					resolve('the spotlight had not ended 6 s after the dim');
+					resolve('the spotlight had not ended 6 s after the pointer arrived');
 				}, 6_000);
 				const watch = new MutationObserver(() => {
 					if (lit.isConnected && lit.classList.contains('ep-highlight')) return;
@@ -463,6 +470,8 @@ async function spotlightEnds(page: Page, card: string, n: number) {
 }
 
 test('with motion on, the other episodes fade back in as a spotlight ends', async () => {
+	// Two spotlights of 3.2 s each, after a launch that may be retried.
+	test.setTimeout(60_000);
 	const { app, page } = await launch(false);
 	try {
 		const strip = page.getByRole('region', { name: /continue watching/i });
@@ -544,6 +553,35 @@ test('with motion on, a card a switch disables greys and comes back at once', as
 				`turning ${e.disabled ? 'disabled' : 'back'}, the card does not fade`
 			).toEqual([]);
 		}
+	} finally {
+		await stopApp(app);
+	}
+});
+
+test('under reduced motion an episode that cannot be played stays dimmed through a spotlight', async () => {
+	const { app, page } = await launch(true, false, false);
+	try {
+		await page
+			.getByRole('region', { name: /top rated/i })
+			.getByRole('link')
+			.first()
+			.click();
+		await expect(page.locator('li[data-ep-num="12"] .ep-tile.ep-tile-disabled')).toBeVisible({
+			timeout: 10_000
+		});
+		await page.locator('input.jump-input').first().fill('3');
+		await page.locator('.ep-jump-go').first().click();
+		await expect(page.locator('li.ep-highlight')).toHaveCount(1);
+		// How opaque the tile is drawn: its opacity times its filter's.
+		const drawn = await page
+			.locator('li[data-ep-num]:not(.ep-highlight) .ep-tile')
+			.first()
+			.evaluate((el) => {
+				const css = getComputedStyle(el);
+				const filtered = /opacity\(([\d.]+)\)/.exec(css.filter);
+				return Number(css.opacity) * (filtered ? Number(filtered[1]) : 1);
+			});
+		expect(drawn, 'the episode is drawn dimmed while the spotlight lasts').toBeLessThan(1);
 	} finally {
 		await stopApp(app);
 	}
