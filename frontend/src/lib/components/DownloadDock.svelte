@@ -478,7 +478,11 @@
 		position: absolute;
 		inset-block-start: calc(100% + var(--space-2));
 		inset-inline-end: 0;
-		inline-size: 24rem;
+		/* Wide enough that a row's longest episode label, a four-digit
+		   range from a later episode ("Ep 812 (313 of 601)"), leaves
+		   some of the title on show with wider letter spacing in every
+		   locale (electron/e2e/download-dock-rows.spec.ts). */
+		inline-size: 26rem;
 		max-block-size: 28rem;
 		overflow-x: hidden;
 		overflow-y: auto;
