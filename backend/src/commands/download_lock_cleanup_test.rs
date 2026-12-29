@@ -23,9 +23,10 @@ fn long_deadline() -> tokio::time::Instant {
 
 /// Whether `path` is gone, allowing for a delete that a moment's outside
 /// handle refused (Windows Defender or the indexer opening a new file)
-/// and that is being retried off the releasing thread.
+/// and that is being retried off the releasing thread. Longer than the
+/// retries take ([`super::download::remove_lock_file`]).
 async fn gone_soon(path: &std::path::Path) -> bool {
-    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(4);
     while path.exists() && tokio::time::Instant::now() < settled {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -425,9 +426,28 @@ async fn an_open_that_keeps_losing_gives_up_before_the_deadline() {
 /// and that call carries on regardless. A lock file opened or locked
 /// there has to be released by whoever ends up owning it, or every
 /// cancel in that window keeps one.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn cancelled_acquisitions_leave_nothing_behind() {
+///
+/// Run with the lock's log captured from every thread, so a leftover
+/// on a platform this cannot be run on locally comes with the delete's
+/// refusal and the system's code.
+#[test]
+fn cancelled_acquisitions_leave_nothing_behind() {
     let _deadline = Deadline::arm();
+    let captured = Captured::default();
+    let _every = interest_from_every_thread();
+    let runtime = captured.runtime(2);
+    let report = runtime.block_on(cancel_acquisitions());
+    assert_eq!(
+        report,
+        Vec::<String>::new(),
+        "cancelled acquisitions kept files; the lock's log:\n{}",
+        captured.text()
+    );
+}
+
+/// Cancel 200 acquisitions, each of its own episode, and describe each
+/// lock file left once they settle.
+async fn cancel_acquisitions() -> Vec<String> {
     let dest = tempfile::tempdir().expect("dest");
     // One episode per round: a later acquisition of the same name would
     // take over and remove an earlier round's leftover, hiding it.
@@ -465,7 +485,7 @@ async fn cancelled_acquisitions_leave_nothing_behind() {
     // cannot be run on locally: whether its lock is free and whether
     // removing it now succeeds, which tells "nobody tried to remove it"
     // from "a removal was refused".
-    let report: Vec<String> = left()
+    left()
         .iter()
         .map(|name| {
             let path = lock_dir.join(name);
@@ -479,12 +499,7 @@ async fn cancelled_acquisitions_leave_nothing_behind() {
             let removed = std::fs::remove_file(&path);
             format!("{name}: open {lock:?}, removal now {removed:?}")
         })
-        .collect();
-    assert_eq!(
-        report,
-        Vec::<String>::new(),
-        "cancelled acquisitions kept files"
-    );
+        .collect()
 }
 
 /// The sweep never touches the lock file of a download this process
@@ -621,7 +636,7 @@ async fn a_release_outlasts_a_brief_outside_handle_on_windows() {
     drop(held);
     scanner.join().expect("scanner");
     // The retries may run after the release returns.
-    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(4);
     while lock_path.exists() && tokio::time::Instant::now() < settled {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
