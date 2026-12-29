@@ -21,7 +21,6 @@ import { forgetAnswers } from '../../src/lib/watch-order/session-memo';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
 import { sessionLooks } from '../../src/lib/history/look-book';
-import { __resetLaunchSiteForTests } from '../../src/lib/history/site-wait.svelte';
 import {
 	sessionAnswers,
 	sessionFloors,
@@ -648,8 +647,15 @@ beforeEach(() => {
 
 // The launch's word on the video site ($lib/history/site-wait.svelte
 // `launchSite`) is a scenario's own: a site an earlier scenario found
-// down would draw this one's cards without a number at once.
-beforeEach(() => __resetLaunchSiteForTests());
+// down would draw this one's cards without a number at once. Imported
+// here, as each scenario starts, not with this file: this file is read
+// before a test file's own mocks are in place, and loading site-wait
+// then would load the real stall ($lib/history/site-stall) with it, past
+// every mock of it.
+beforeEach(async () => {
+	const { __resetLaunchSiteForTests } = await import('../../src/lib/history/site-wait.svelte');
+	__resetLaunchSiteForTests();
+});
 
 // The Settings pages' writes are one chain for the run
 // ($lib/settings/write-chain): a write an earlier scenario left out

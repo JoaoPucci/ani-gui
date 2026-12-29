@@ -11,7 +11,7 @@
 // failed resume says the show was guessed and offers "Pick the right
 // show" beside "Got it", with focus on the offer.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mount, tick, unmount } from 'svelte';
 
@@ -19,7 +19,7 @@ import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
-import { watchPageFetches, type PageFetch } from './page-fetches';
+import { afterRead, watchPageFetches, type PageFetch } from './page-fetches';
 import { forgetNavigationListeners, startNavigation } from './navigation';
 import { cardLines } from '../../src/test/link-rules-fake';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
@@ -246,6 +246,22 @@ const button = (label: string, within: ParentNode = target) =>
 		(b.textContent ?? '').trim().includes(label)
 	) ?? null;
 const toastWith = (message: string) => toastStore.items.find((t) => t.message === message);
+
+/** The video sources' switch in the state `on` names for this case, and
+ *  a backend launched in it: no steps answer kept from another case is
+ *  taken again. */
+function switchFor(on: boolean, name: string) {
+	factsSeen(`${name}-${on}-before`);
+	factsSeen(`${name}-${on}`);
+	if (!on) return;
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	const w = window as unknown as FlagsBridge;
+	const bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+	onTestFinished(() => {
+		w.aniGui = bridge;
+	});
+}
 
 /** `holding`: the first load's requests the case holds on purpose. */
 /** Home, its cards drawn. A card whose check `holding` holds names
@@ -629,7 +645,10 @@ describe('a card linked on Home, checked for the show it is linked to', () => {
 			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
 			await until(() => linkedProbes.some((p) => p.linked), "the linked show's probe");
-			await new Promise((r) => setTimeout(r, 100));
+			// Everything else the link set off is in and drawn: what the
+			// card shows now it shows until the held probe lands.
+			await settle(probeFor(JOJO_GUESS, JOJO_RIGHT));
+			await afterRead();
 			// Drawn as the linked show, waiting for its check: its artwork
 			// and name, never a skeleton, and no episode.
 			expect(card().textContent).not.toContain(ep2);
@@ -817,8 +836,26 @@ describe("a card linked on Home, its former show's episode read", () => {
 				)
 			);
 			const text = () => cell(JOJO_CARD)?.textContent ?? '';
+			const still = () =>
+				cell(JOJO_CARD)?.querySelector('.resume-poster img')?.getAttribute('src') ?? '';
+			const look = () =>
+				cell(JOJO_CARD)?.querySelector<HTMLElement>('.resume-poster')?.dataset.look ?? null;
+			const linkedPage = (f: PageFetch) => f.path === `/api/kitsu/episodes/${JOJO_RIGHT}`;
 			await openHome();
 			await until(() => text().includes(GUESS_TWO), "the guess's episode 2");
+			// Every look the card is drawn in as the linked show.
+			const drawnAsLinked: string[] = [];
+			const record = () => {
+				if (showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE))
+					drawnAsLinked.push(`${look()} | ${still()} | ${text()}`);
+			};
+			const observer = new MutationObserver(record);
+			observer.observe(target, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				characterData: true
+			});
 			pill(JOJO_CARD)!.click();
 			await until(() => dialog()?.open === true, 'the picker');
 			await pickAndLink(JOJO_RIGHT_TITLE);
@@ -829,11 +866,17 @@ describe("a card linked on Home, its former show's episode read", () => {
 						'false',
 				'the card as the OVA, its episode named'
 			);
-			await new Promise((r) => setTimeout(r, 1500));
-			expect(text()).not.toContain(GUESS_TWO);
-			expect(
-				cell(JOJO_CARD)!.querySelector('.resume-poster img')?.getAttribute('src') ?? ''
-			).not.toContain('guess-2');
+			// Drawn in its final look, everything the link set off in but
+			// the linked show's page, which never answers.
+			await until(() => look() !== null && look() !== 'pending', 'the card in its final look');
+			await settle(linkedPage);
+			await afterRead();
+			observer.disconnect();
+			record();
+			expect(drawnAsLinked.length).toBeGreaterThan(0);
+			expect(drawnAsLinked.filter((a) => a.includes(GUESS_TWO) || a.includes('guess-2'))).toEqual(
+				[]
+			);
 		});
 	}
 });
@@ -947,20 +990,33 @@ describe('a card linked on Home to a show still airing', () => {
 			);
 			await openHome(undefined, JOJO_CARD);
 			await linkFromFailedResume(JOJO_CARD, JOJO_RIGHT_TITLE);
-			await until(() => scheduleAsked, "the linked show's schedule asked");
 			// Matched to the linked show, its schedule out: never the
-			// former show's name.
+			// former show's name. Every name the card is drawn with, from
+			// the schedule's ask until the card names the linked show, is
+			// recorded.
 			const shown: string[] = [];
-			for (let i = 0; i < 40; i++) {
-				shown.push(showLine(JOJO_CARD));
-				await new Promise((r) => setTimeout(r, 20));
-			}
+			const record = () => {
+				const line = showLine(JOJO_CARD);
+				if (shown[shown.length - 1] !== line) shown.push(line);
+			};
+			const isSchedule = (f: PageFetch) => f.path === `/api/kitsu/airing/${JOJO_RIGHT}`;
+			await until(() => scheduleAsked, "the linked show's schedule asked");
+			record();
+			const observer = new MutationObserver(record);
+			observer.observe(target, { subtree: true, childList: true, characterData: true });
+			// Everything else the link set off is in and drawn, the
+			// schedule still out: the card names neither show yet. The
+			// linked show's drawn with no wait for its schedule fails it.
+			await settle(isSchedule);
+			await afterRead();
+			expect([...new Set(shown)]).toEqual(['']);
 			release();
 			await until(() => showLine(JOJO_CARD).includes(JOJO_RIGHT_TITLE), 'the card as the OVA');
-			// Drawn as a card still being matched throughout: neither show
-			// named. The former show's name, or the linked show's drawn
-			// with no wait for its schedule, fails it.
-			expect([...new Set(shown)]).toEqual(['']);
+			observer.disconnect();
+			record();
+			// Neither while the schedule was out nor as it landed was the
+			// former show named.
+			expect(shown.filter((line) => line.includes(JOJO_GUESS_TITLE))).toEqual([]);
 		});
 	}
 });
@@ -1519,18 +1575,25 @@ describe('a card whose guessed play wrote a row on another listing stands for th
 			expect(pill(JOJO_PLAYED)).not.toBeNull();
 		});
 
-		it('its pill says nothing on the next page to a viewer who left meanwhile', async () => {
-			await openWithLinesHung();
-			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-			pill(JOJO_PLAYED)!.click();
-			unmount(app!);
-			app = null;
-			// Checked while a notice would still be up, whenever it came.
-			for (let s = 0; s < 20; s++) {
-				await vi.advanceTimersByTimeAsync(1000);
-				expect(toastWith(m.home_link_check_failed())).toBeUndefined();
-			}
-		});
+		for (const on of [false, true]) {
+			it(`its pill says nothing on the next page to a viewer who left meanwhile, with the switch ${on ? 'on' : 'off'}`, async () => {
+				switchFor(on, 'pill-lines-hung-left');
+				await openWithLinesHung();
+				const hung = fetches.sent.filter(isLines).at(-1)!;
+				vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+				pill(JOJO_PLAYED)!.click();
+				unmount(app!);
+				app = null;
+				// The hung read was cancelled with the Home it was asked on.
+				await until(() => fetches.failed.includes(hung), 'the hung lines read to be cancelled');
+				await afterRead();
+				// Checked while a notice would still be up, whenever it came.
+				for (let s = 0; s < 20; s++) {
+					await vi.advanceTimersByTimeAsync(1000);
+					expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+				}
+			});
+		}
 
 		it('its resume still plays once the wait is over', async () => {
 			await openWithLinesHung();
@@ -1829,31 +1892,40 @@ describe('a pill whose card is still being checked when the viewer leaves Home',
 		await until(() => fetches.sent.filter(isCheck).length > before, "the card's check");
 	}
 
-	it('says nothing on the page they went to', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-		await clickWithCheckHeld();
-		unmount(app!);
-		app = null;
-		for (let s = 0; s < 8; s++) {
-			await vi.advanceTimersByTimeAsync(1000);
+	for (const on of [false, true]) {
+		it(`says nothing on the page they went to, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchFor(on, 'pill-check-held-left');
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			await clickWithCheckHeld();
+			const held = fetches.sent.filter(isCheck).at(-1)!;
+			unmount(app!);
+			app = null;
+			// The check was cancelled with the Home it was asked on.
+			await until(() => fetches.failed.includes(held), "the card's check to be cancelled");
+			await afterRead();
+			for (let s = 0; s < 8; s++) {
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(toastWith(m.home_link_check_failed())).toBeUndefined();
+			}
+		});
+
+		it(`says nothing once they have followed a link away, Home still on screen, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchFor(on, 'pill-check-held-away');
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			await clickWithCheckHeld();
+			startNavigation();
+			await vi.advanceTimersByTimeAsync(6000);
 			expect(toastWith(m.home_link_check_failed())).toBeUndefined();
-		}
-	});
+		});
 
-	it('says nothing once they have followed a link away, Home still on screen', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-		await clickWithCheckHeld();
-		startNavigation();
-		await vi.advanceTimersByTimeAsync(6000);
-		expect(toastWith(m.home_link_check_failed())).toBeUndefined();
-	});
-
-	it('says so to a viewer still on Home', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
-		await clickWithCheckHeld();
-		await vi.advanceTimersByTimeAsync(6000);
-		expect(toastWith(m.home_link_check_failed())).toBeDefined();
-	});
+		it(`says so to a viewer still on Home, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchFor(on, 'pill-check-held-stays');
+			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+			await clickWithCheckHeld();
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(toastWith(m.home_link_check_failed())).toBeDefined();
+		});
+	}
 });
 
 describe('two pills clicked close together', () => {

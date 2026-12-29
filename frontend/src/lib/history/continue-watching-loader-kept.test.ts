@@ -361,6 +361,29 @@ describe('with the switch on, a row whose source count is kept', () => {
 	});
 });
 
+describe('a probe that could reach no source', () => {
+	it('tells the page the site failed, as a probe whose request failed does', async () => {
+		const log: string[] = [];
+		await loadContinueWatchingState(
+			[entry('a'), entry('b')],
+			deps({
+				fetchAvailability: (m) =>
+					Promise.resolve(
+						m.id === 'k-a'
+							? { episode_count: null, unsettled: 'unanswered' as const, unreached: true as const }
+							: { episode_count: null, unsettled: 'unanswered' as const }
+					),
+				readKept: () => Promise.resolve(null),
+				onRowChecked: (id) => log.push(`checked:${id}`),
+				onRowUnanswered: (id, failed) => log.push(`unanswered:${id}:${failed}`)
+			})
+		);
+		// The other settled nothing, from a site that answered: its own
+		// card alone is given up.
+		expect(log.sort()).toEqual(['unanswered:a:true', 'unanswered:b:false']);
+	});
+});
+
 describe('a row whose probe gets no answer before its kept read does', () => {
 	for (const on of [false, true]) {
 		it(`is checked from what was kept, the page still told the site gave no answer, with the switch ${on ? 'on' : 'off'}`, async () => {
