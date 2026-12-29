@@ -59,8 +59,12 @@
 //!   requests came to asks through [`check_shared_claiming`], and is
 //!   handed the walk's one claim: the first such caller with
 //!   something to record takes it, so the outcome is counted at most
-//!   once. A lookup walking alone has its walk's claim to itself, and
-//!   a caller of [`check_shared`] is handed none.
+//!   once. Another caller with something to record that comes while
+//!   that record is being made waits for it, so a caller that reads
+//!   the source's health once its call returns reads the outcome
+//!   counted, whichever caller counted it. A lookup walking alone has
+//!   its walk's claim to itself, and a caller of [`check_shared`] is
+//!   handed none.
 //!
 //! The walk is the first caller's: its arguments, and the AniList
 //! class it was asked in — except that a walk started for interactive
@@ -72,7 +76,8 @@
 //! written to the one row whoever asked.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(test)]
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
@@ -170,15 +175,63 @@ pub async fn check_shared_claiming(state: &Arc<AppState>, args: AvailabilityArgs
 }
 
 /// What one walk came to, claimed once: shared by every caller the
-/// walk answers, and taken by the first that records it.
+/// walk answers, and taken by the first that records it. A caller that
+/// finds it taken while that record is being made waits for it, so
+/// whoever reads what the record wrote once its call returns reads it
+/// written.
 #[derive(Clone, Default)]
-pub struct Claim(Arc<AtomicBool>);
+pub struct Claim(Arc<Claimed>);
+
+#[derive(Default)]
+struct Claimed {
+    /// Whether it was taken, held for as long as the first caller's
+    /// record is being made.
+    taken: Mutex<bool>,
+    /// Callers between asking for the lock and holding it, as a test
+    /// reads them: one that waits for the first caller's record is
+    /// counted for as long as it waits.
+    #[cfg(test)]
+    waiting: std::sync::atomic::AtomicUsize,
+}
 
 impl Claim {
-    /// Whether this is the first take.
+    /// Whether this is the first take, as a test takes it.
+    #[cfg(test)]
     #[must_use]
     pub fn take(&self) -> bool {
-        !self.0.swap(true, Ordering::AcqRel)
+        self.record_once(|| {})
+    }
+
+    /// Record what the walk came to with `record`, for the first
+    /// caller to get here, and for any other return once that record
+    /// is made. `true` when `record` ran. The record is a write to the
+    /// cache that awaits nothing, so the lock held across it is not
+    /// held across an await.
+    pub fn record_once(&self, record: impl FnOnce()) -> bool {
+        let mut taken = self.lock();
+        if *taken {
+            return false;
+        }
+        record();
+        *taken = true;
+        true
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, bool> {
+        #[cfg(test)]
+        self.0.waiting.fetch_add(1, Ordering::AcqRel);
+        let taken = self.0.taken.lock().unwrap_or_else(PoisonError::into_inner);
+        #[cfg(test)]
+        self.0.waiting.fetch_sub(1, Ordering::AcqRel);
+        taken
+    }
+
+    /// How many callers are waiting for the first caller's record to
+    /// be made.
+    #[cfg(test)]
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.0.waiting.load(Ordering::Acquire)
     }
 }
 
@@ -334,3 +387,7 @@ use walk::walk;
 #[cfg(test)]
 #[path = "availability_flight_probe.rs"]
 mod probe;
+
+#[cfg(test)]
+#[path = "availability_flight_claim_test.rs"]
+mod claim_tests;

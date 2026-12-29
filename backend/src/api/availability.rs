@@ -160,3 +160,7 @@ mod joined_tests;
 #[cfg(test)]
 #[path = "availability_agree_test.rs"]
 mod agree_tests;
+
+#[cfg(test)]
+#[path = "availability_reading_down_test.rs"]
+mod reading_down_tests;
