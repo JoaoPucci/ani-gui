@@ -38,7 +38,8 @@ pub(crate) fn latest_of(file: Option<i64>, cache: Option<i64>) -> Option<i64> {
 /// real episode, so it never beats a good row.
 #[must_use]
 pub(crate) fn progress_of(ep_no: &str) -> f64 {
-    let s = ep_no.trim_start();
+    // Past the space `parseFloat` skips: JavaScript's, not Unicode's.
+    let s = ep_no.trim_start_matches(crate::watch_order::js_text::is_js_space);
     let digits = |from: usize| s[from..].bytes().take_while(u8::is_ascii_digit).count();
     let mut end = usize::from(s.starts_with(['+', '-']));
     let whole = digits(end);
