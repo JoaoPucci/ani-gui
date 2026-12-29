@@ -93,9 +93,10 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
  *  asked again as a failure landed, or as the grid redrew for it, would
  *  still have that request out (page-fetches.ts). A wait that ends on
  *  time instead lets "not asked again" pass on a slow run before the
- *  page has acted. A request the page put off on a timer of its own is
- *  not followed; the grid asks for its pages from its URL and its
- *  answers, with no timer between. */
+ *  page has acted. A request the page puts off on a timer of its own is
+ *  not followed. The one timer that sets off grid reads is the
+ *  availability lookup's give-up bound (CHECK_BOUND_MS, through the
+ *  reads past the page), and the lookup here answers before it. */
 async function settled() {
 	await fetches.settled('the page to settle');
 	await afterRead();

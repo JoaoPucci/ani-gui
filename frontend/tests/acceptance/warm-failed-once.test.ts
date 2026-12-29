@@ -152,8 +152,10 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  turn, but what `except` names, and what the last answer set off has
  *  run: a warm the page walked again for that answer, or for the redraw
  *  it caused, would be among what it asked (page-fetches.ts). A warm
- *  the page put off on a timer of its own is not followed; the warm
- *  effects run on a redraw, with no timer between. */
+ *  the page puts off on a timer of its own is not followed. The warm
+ *  effects run on the redraw itself; the one timer that redraws what
+ *  they read is the availability lookup's give-up bound
+ *  (CHECK_BOUND_MS), and the lookup here answers before it. */
 async function settled(except?: (f: PageFetch) => boolean) {
 	await fetches.settled('the page to settle', { except });
 	await afterRead();
