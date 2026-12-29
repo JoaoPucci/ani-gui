@@ -315,8 +315,16 @@ occupied after the backend's bound to stop fails the test and leaves
 the profile in place. `terminal-closed.spec.ts` launches through
 `spawnPackagedApp`, which takes no profile: the spec looks at the
 profile after the app has exited (for the single-instance lock) and
-only then hands it to the helper's `removeAfterExit`. A worker that is
-killed before its app exits leaves the profile behind.
+only then hands it to the helper's `removeAfterExit`. Two more launch
+through the helper with `keepProfile`, which keeps the profile when the
+app exits and when the launch never starts, and remove it themselves
+with `removeAfterExit`: `settings-close.spec.ts`, which reads the
+config the app saved as it closed, and
+`flags/video_sources_relaunch.spec.ts`, which launches the app four
+times on one profile, flipping the signed flags file between launches,
+and removes the profile once the process groups of its last app have
+emptied (`groupsLeft`). A worker that is killed before its app exits
+leaves the profile behind.
 
 The Node tests that make temporary directories (`electron/lib/`,
 `tests/tools/`, `tests/complexity/`) remove them in their own

@@ -5,7 +5,9 @@
 // a card that opens the show's episode from the home page skips that
 // page, so it reads the choice itself and names it on the play and on
 // the Continue Watching stamp. With nothing remembered it names none,
-// which plays the backend's default, the uncensored copy.
+// which plays the backend's default: with the video sources' switch
+// off, the released play's uncensored copy, and with it on, the copy
+// the episode's number plays through the sources, the standard one.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -200,6 +202,27 @@ describe('a Continue card and the versions of its show, with the video sources s
 		expect(asked.searchParams.get('version')).toBe('standard');
 		await until(() => watched.length > 0, 'the Continue Watching stamp');
 		expect(watched[0].version).toBe('standard');
+	});
+
+	it('a card a switch-off play recorded, with nothing chosen, plays Standard', async () => {
+		// Standard is the default with the switch on, for a viewer who
+		// never picked a version, though the plays before it, with the
+		// switch off, were of the uncensored copy (docs/sources.md,
+		// "A play").
+		// The card names the show's Kitsu entry and no version, which
+		// the sources play as the copy the episode's number plays: the
+		// standard one (backend/src/offer/run_copies_test.rs).
+		const watched: Record<string, unknown>[] = [];
+		useRecordedShow(watched);
+		app = mount(HomePage, { target });
+
+		const asked = await clickCard();
+		expect(asked.searchParams.get('kitsu_id')).toBe('2');
+		expect(asked.searchParams.get('episode')).toBe('4');
+		expect(asked.searchParams.has('guess_row')).toBe(false);
+		expect(asked.searchParams.has('version')).toBe(false);
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect('version' in watched[0]).toBe(false);
 	});
 
 	it('a card that recorded its show plays the Uncensored version chosen for it', async () => {
