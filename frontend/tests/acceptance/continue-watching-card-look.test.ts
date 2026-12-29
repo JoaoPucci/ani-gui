@@ -538,6 +538,8 @@ describe('Continue Watching card artwork', () => {
 				factsSeen(`remembered-check-${on}-before`);
 				factsSeen(`remembered-check-${on}`);
 				const check = held<void>();
+				const isCheck = (f: { method: string; path: string }) =>
+					f.method === 'POST' && f.path === '/api/availability';
 				server.use(
 					http.post(`${API_BASE}/api/availability`, async () => {
 						await check.answer;
@@ -547,7 +549,12 @@ describe('Continue Watching card artwork', () => {
 				const looks = watchLooks();
 				app = mount(HomePage, { target });
 				await until(() => resumeButton() !== null, 'the card to be matched');
-				await sleep(100);
+				// The check is out, and every other read the visit sent is in
+				// and drawn: what the card shows now it shows until the check
+				// lands.
+				await until(() => fetches.sent.some(isCheck), "the card's check");
+				await fetches.settled('every read but the check', { except: isCheck });
+				await afterRead();
 				expect(imageSource()).toBe(THUMB);
 				expect(cell()?.querySelector('.resume-show')?.textContent).toBe('Cowboy Bebop');
 				expect(cell()?.textContent).not.toContain('Episode title 4');
@@ -756,7 +763,12 @@ describe("Continue Watching card artwork while the strip's warm is out", () => {
 		await sleep(EPISODE_WAIT_CAP_MS + 500);
 		expect(look()).toBe('pending');
 		warm.release(new HttpResponse(null, { status: 204 }));
-		await sleep(100);
+		// The warm's answer is in, and what it set off has run, before
+		// the episode page's: nothing else the page asked is still out.
+		await fetches.settled("the warm's answer", {
+			except: (f) => f.path.startsWith('/api/kitsu/episodes/')
+		});
+		await afterRead();
 		episodes.release([episode(4, THUMB)]);
 		await until(() => look() === 'image', 'the card to settle');
 		expect(imageSource()).toBe(THUMB);
