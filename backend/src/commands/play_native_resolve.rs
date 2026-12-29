@@ -231,6 +231,11 @@ where
 /// - A pool whose pick is rejected keeps the walk going — the next
 ///   alias may carry the real show (the Stone Ocean recovery).
 /// - [`AniError::Upstream`] from a search stops the walk.
+/// - A search whose request never reached the site
+///   ([`Provider::last_attempt_unreached`]) stops the walk too, with
+///   the verdict every name after it would have left: the site is
+///   not reached for them either. A search the site had keeps it
+///   going.
 /// - `episode` must name an episode the provider lists; anything else
 ///   is a transient dead end, not evidence of absence.
 ///
@@ -447,8 +452,17 @@ where
                 });
             }
             Err(e) => {
-                tracing::debug!(error = ?e, "walk: search failed transiently");
+                // Read before anything else asks the client.
+                let unreached = client.last_attempt_unreached();
+                tracing::debug!(error = ?e, unreached, "walk: search failed transiently");
                 transients.note(WalkStage::Search, e, attempt_at(client));
+                // A site the request never reached is not reached for
+                // the next name either: no further name is asked of it,
+                // and the verdict is the one every name after this one
+                // would have left, refused alike.
+                if unreached {
+                    break;
+                }
             }
         }
     }

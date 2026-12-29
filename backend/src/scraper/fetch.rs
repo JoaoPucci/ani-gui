@@ -663,6 +663,10 @@ impl CurlImpersonateFetch {
                 }
                 Ok(Err(e)) => {
                     tracing::debug!(url = %redacted_url(url), exe = %self.exe.display(), error = %e, "transport spawn failed");
+                    // The request went nowhere, and the next one, through
+                    // the same executable, goes nowhere either.
+                    self.unreached
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
                     return Err(AniError::Network);
                 }
             }
