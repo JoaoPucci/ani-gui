@@ -573,3 +573,71 @@ describe('detail route — the versions of a show listed twice, with the video s
 		expect(versionOf(clickStreams()[0])).toBe('standard');
 	});
 });
+
+describe('detail route — the version chosen, across launches that flip the video sources switch', () => {
+	// The switch is decided per launch: each mount below is a launch in
+	// the state it sets. The viewer's last pick is the one the page
+	// shows and plays in either state. With the switch off, a request
+	// naming no version plays the uncensored copy, so a request for a
+	// pick of it names none: naming it would cache the same listing
+	// under a second key.
+	type Bridge = { aniGui?: Record<string, unknown> };
+	let bridge: Record<string, unknown> | undefined;
+	beforeEach(() => {
+		bridge = (window as unknown as Bridge).aniGui;
+	});
+	afterEach(() => {
+		(window as unknown as Bridge).aniGui = bridge;
+	});
+
+	/** Opens the show's page in a launch with the switch `on`. */
+	async function launch(on: boolean) {
+		if (app) unmount(app);
+		(window as unknown as Bridge).aniGui = { ...bridge, flags: on ? { video_sources: true } : {} };
+		useShowHandlers(TWO_VERSIONS);
+		app = mount(DetailPage, { target });
+		await until(() => versionGroup() !== null, 'the version choice');
+	}
+
+	/** Clicks Play and answers the version its play names, or null. */
+	async function playedVersion() {
+		const before = clickStreams().length;
+		await until(() => playAction() !== null, 'the play action');
+		playAction()!.click();
+		await until(() => clickStreams().length > before, 'the click to resolve the episode');
+		return versionOf(clickStreams()[before]);
+	}
+
+	it('shows and plays Uncensored with the switch on after it was picked again with the switch off', async () => {
+		await launch(true);
+		versionRadio(m.detail_version_uncensored())!.click();
+		flushSync();
+
+		await launch(false);
+		expect(checked(m.detail_version_uncensored())).toBe('true');
+		versionRadio(m.detail_version_standard())!.click();
+		flushSync();
+		versionRadio(m.detail_version_uncensored())!.click();
+		flushSync();
+		expect(checked(m.detail_version_uncensored())).toBe('true');
+		expect(await playedVersion()).toBeNull();
+
+		await launch(true);
+		expect(checked(m.detail_version_uncensored())).toBe('true');
+		expect(checked(m.detail_version_standard())).toBe('false');
+		expect(await playedVersion()).toBe('uncensored');
+	});
+
+	it('names no version with the switch off for Uncensored picked with it on', async () => {
+		await launch(true);
+		versionRadio(m.detail_version_uncensored())!.click();
+		flushSync();
+
+		await launch(false);
+		expect(checked(m.detail_version_uncensored())).toBe('true');
+		const before = FakeEventSource.instances.length;
+		expect(await playedVersion()).toBeNull();
+		// Nor do the page's warms.
+		for (const es of FakeEventSource.instances.slice(before)) expect(versionOf(es)).toBeNull();
+	});
+});
