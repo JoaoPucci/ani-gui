@@ -55,7 +55,7 @@ When the user clicks an episode, the backend builds a list of search terms from 
 3. `titles.ja_jp` (native script).
 4. `titles.en` / `titles.en_us` (English alternates).
 
-Empty / whitespace-only titles are skipped and exact-string duplicates are deduped, so the backend never makes a redundant provider query. A pool whose pick is rejected keeps the walk going — the next alias may carry the real show — while an upstream refusal (the provider's protection page) stops it: a block on one query blocks them all, and each further request deepens the hole.
+Empty / whitespace-only titles are skipped and exact-string duplicates are deduped, so the backend never makes a redundant provider query. A pool whose pick is rejected keeps the walk going — the next alias may carry the real show — while an upstream refusal (the provider's protection page) stops it: a block on one query blocks them all, and each further request deepens the hole. So does a search whose request never reached the site — its name did not resolve, the connection or the proxy's tunnel to it was refused, the connection was not made in time, or the TLS handshake was cut or ended on a certificate not trusted: the next name would not reach it either. The walk's verdict is then the one the walk of every name would have given had the rest been refused alike. A search that failed after the site had the request (an answer cut off, a timeout with the request sent, a page the client could not read) keeps the walk going, as before. This holds for a play and for a check alike.
 
 ## Disambiguation by episode count
 
