@@ -33,8 +33,11 @@ pub enum Said {
     No,
     /// Nothing that settles it.
     NotKnown,
-    /// It was asked and could not be reached.
+    /// It could be asked, was, and could not be reached.
     Unreached,
+    /// It could not be asked (down, or switched off) and what it kept
+    /// says no no: nothing settles it, and it was not tried.
+    Unasked,
 }
 
 /// What a card is told of whether its show can be played.
@@ -47,8 +50,8 @@ pub enum Verdict {
     No,
     /// Neither.
     NotKnown,
-    /// Not known, since no source could be reached: every one asked
-    /// failed to answer at all.
+    /// Not known, since no source could be reached: at least one was
+    /// asked, and every one asked failed to answer at all.
     Unreached,
 }
 

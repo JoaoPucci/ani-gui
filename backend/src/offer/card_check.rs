@@ -194,7 +194,7 @@ const fn card_of(said: Said) -> crate::sources::verdicts::Card {
     match said {
         Said::Yes => Card::Yes,
         Said::No => Card::No,
-        Said::NotKnown | Said::Unreached => Card::NotKnown,
+        Said::NotKnown | Said::Unreached | Said::Unasked => Card::NotKnown,
     }
 }
 
