@@ -5,8 +5,9 @@
  * The cases are the places that moved when this spec was written, each
  * in the conditions that moved it (a survey of the app's placeholders
  * at three window sizes, in English, Spanish, Portuguese and Russian
- * and with DejaVu as the machine's only fonts; the survey itself is
- * not part of this spec, which runs only the cases below):
+ * and with DejaVu as the machine's only fonts, before the app shipped
+ * its own faces; the survey itself is not part of this spec, which
+ * runs only the cases below):
  *
  *   - A show's page while the show is read: its band and the poster's
  *     frame stand where the page then puts them. At the smallest
@@ -18,7 +19,9 @@
  *   - A show's page while its availability is read: the button row's
  *     placeholder is as tall as the buttons that then stand there,
  *     wrapped as they wrap, so nothing under it moves (Spanish and
- *     Portuguese at the smallest window, and English in DejaVu Sans).
+ *     Portuguese at the smallest window, and English with its letters
+ *     set wider, as a wider face draws them (./wider-letters): it moved
+ *     in DejaVu Sans when machines drew their own fonts).
  *   - A show's page while its episodes are read: the episode list's
  *     heading row is as tall without its jump field as with it, and
  *     the list's placeholder holds as many tiles as the page shows
@@ -36,8 +39,8 @@
  *     read already and the trail does not change.
  *
  * A case that moved only under a condition first says it holds (the
- * buttons wrapped, the masthead's words outgrew the poster, the page
- * is drawn in DejaVu, the scrollbar arrived with the page), so a run
+ * buttons wrapped, the masthead's words outgrew the poster, the
+ * buttons are drawn wider, the scrollbar arrived with the page), so a run
  * in which nothing wrapped fails by name instead of passing without
  * having tested anything. The episodes and the player moved under no
  * condition but the read itself.
@@ -67,8 +70,8 @@ import {
 } from './fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { answer } from './stubs';
+import { widened, widerLetters, WIDER_EM } from './wider-letters';
 
-const DEJAVU = '/usr/share/fonts/truetype/dejavu';
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -136,7 +139,7 @@ class Held {
 	}
 }
 
-type Launch = { locale: string; dejavu: boolean };
+type Launch = { locale: string; wider?: boolean };
 
 async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplication) => void) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-e2e-land-in-place-${process.pid}-${Date.now()}`);
@@ -150,25 +153,6 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		XDG_DATA_HOME: path.join(tmp, 'data'),
 		ANI_GUI_UNATTENDED: '1'
 	};
-	if (l.dejavu) {
-		const conf = path.join(tmp, 'fonts.conf');
-		fs.writeFileSync(
-			conf,
-			[
-				'<?xml version="1.0"?>',
-				'<!DOCTYPE fontconfig SYSTEM "fonts.dtd">',
-				'<fontconfig>',
-				`<dir>${DEJAVU}</dir>`,
-				`<cachedir>${path.join(tmp, 'fontconfig')}</cachedir>`,
-				'<alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>',
-				'<alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>',
-				'<alias><family>monospace</family><prefer><family>DejaVu Sans Mono</family></prefer></alias>',
-				'</fontconfig>',
-				''
-			].join('\n')
-		);
-		env.FONTCONFIG_FILE = conf;
-	}
 	const app = await launchPackagedApp(env, { profile: tmp });
 	onLaunch(app);
 	const page = await appWindow(app);
@@ -269,31 +253,6 @@ async function follow(page: Page, href: string) {
 		a.remove();
 	}, href);
 	await expect.poll(() => new URL(page.url()).pathname).toBe(href.split('?')[0]);
-}
-
-/** Whether every family the page names is drawn in DejaVu: each named
- *  family of the body's stack sets text exactly as DejaVu Sans does,
- *  and each of the display's as DejaVu Serif. */
-function drawnInDejavu(page: Page) {
-	return page.evaluate(() => {
-		const c = document.createElement('canvas').getContext('2d')!;
-		const width = (family: string) => {
-			c.font = `16px ${family}`;
-			return c.measureText('What is on screen stays where it stood').width;
-		};
-		const named = (stack: string) =>
-			stack
-				.split(',')
-				.map((f) => f.trim())
-				.filter((f) => /^['"]/.test(f));
-		const css = getComputedStyle(document.documentElement);
-		const sans = width('"DejaVu Sans"');
-		const serif = width('"DejaVu Serif"');
-		return (
-			named(css.getPropertyValue('--font-body')).every((f) => width(`${f}, sans-serif`) === sans) &&
-			named(css.getPropertyValue('--font-display')).every((f) => width(`${f}, serif`) === serif)
-		);
-	});
 }
 
 /** Waits until nothing with an end is still animating. */
@@ -404,6 +363,9 @@ type Case = {
 	/** The placeholder fits the window and the landed page does not:
 	 *  the scrollbar arrives with the page. */
 	scrollArrives?: boolean;
+	/** What makes a case with wider letters: once landed, this is drawn
+	 *  wider by the stress. */
+	widened?: string;
 };
 
 const showDetail = /^\/api\/kitsu\/anime\/42$/;
@@ -416,7 +378,7 @@ const BUTTONS_WRAP = {
 const CASES: Case[] = [
 	{
 		title: "a show's page, in Spanish at the smallest window",
-		launch: { locale: 'es-419', dejavu: false },
+		launch: { locale: 'es-419' },
 		sizes: [[960, 600]],
 		url: '/anime/42',
 		hold: [showDetail],
@@ -432,7 +394,7 @@ const CASES: Case[] = [
 	},
 	{
 		title: "a show's page, at desktop sizes",
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [
 			[1280, 800],
 			[1920, 1080]
@@ -447,7 +409,7 @@ const CASES: Case[] = [
 	...(['es-419', 'pt-BR'] as const).map(
 		(locale): Case => ({
 			title: `a show's buttons, in ${locale} at the smallest window`,
-			launch: { locale, dejavu: false },
+			launch: { locale },
 			sizes: [[960, 600]],
 			url: '/anime/42',
 			hold: [/^\/api\/availability$/],
@@ -458,17 +420,18 @@ const CASES: Case[] = [
 		})
 	),
 	{
-		title: "a show's buttons, in DejaVu Sans at the smallest window",
-		launch: { locale: 'en', dejavu: true },
+		title: "a show's buttons, with wider letters at the smallest window",
+		launch: { locale: 'en', wider: true },
 		sizes: [[960, 600]],
 		url: '/anime/42',
 		hold: [/^\/api\/availability$/],
 		waiting: '.actions-loading',
-		landed: '.actions button.btn'
+		landed: '.actions button.btn',
+		widened: '.actions button.btn'
 	},
 	{
 		title: "a show's episodes",
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [
 			[960, 600],
 			[1920, 1080]
@@ -481,7 +444,7 @@ const CASES: Case[] = [
 	},
 	{
 		title: "a show's episodes, opened at the second page",
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [[1920, 1080]],
 		url: `/anime/${shortShow.id}?page=2`,
 		hold: [/^\/api\/kitsu\/episodes\/43$/],
@@ -491,7 +454,7 @@ const CASES: Case[] = [
 	},
 	{
 		title: 'the player',
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [
 			[960, 600],
 			[1920, 1080]
@@ -507,17 +470,12 @@ const CASES: Case[] = [
 for (const c of CASES) {
 	test(`what is on screen stays when the read lands: ${c.title}`, async () => {
 		test.setTimeout(180_000);
-		if (c.launch.dejavu) {
-			expect(existsSync(DEJAVU), `the DejaVu fonts are at ${DEJAVU}`).toBe(true);
-		}
 		const held = new Held();
 		const { app, page } = await launch(held, c.launch);
 		try {
 			await page.emulateMedia({ reducedMotion: 'no-preference' });
 			expect(await page.evaluate(() => document.documentElement.lang)).toBe(c.launch.locale);
-			if (c.launch.dejavu) {
-				expect(await drawnInDejavu(page), 'the page is drawn in DejaVu').toBe(true);
-			}
+			if (c.launch.wider) await widerLetters(page, true);
 			for (const [width, height] of c.sizes) {
 				await follow(page, '/about');
 				await resize(app, page, width, height);
@@ -563,6 +521,12 @@ for (const c of CASES) {
 					expect(box, `${t.says} at ${width}x${height}, so the case is made`).toBeGreaterThan(
 						than * t.by
 					);
+				}
+				if (c.widened) {
+					expect(
+						await widened(page, c.widened),
+						`${c.widened} is drawn wider at ${width}x${height}, so the case is made`
+					).toBeCloseTo(WIDER_EM, 3);
 				}
 				expect(await moved(page), `at ${width}x${height}`).toEqual([]);
 				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);

@@ -119,11 +119,11 @@ jobs:
         # with a secret service that never answers; `libsecret-1-0` is
         # what Chromium loads to ask it, and without it safeStorage
         # falls back to basic_text and never asks. `fonts-dejavu-core`
-        # provides DejaVu Sans, the wide face the specs that draw a page
-        # in it read from /usr/share/fonts/truetype/dejavu
-        # (topbar-crowded, placeholders-land-in-place,
-        # franchise-placeholder-wrap): installed here so they do not
-        # depend on the runner's image carrying it. `ffmpeg`, which the
+        # provides the DejaVu faces bundled-faces.spec.ts reads from
+        # /usr/share/fonts/truetype/dejavu, to launch the app on a machine
+        # with DejaVu alone and see it draw its own faces anyway:
+        # installed here so it does not depend on the runner's image
+        # carrying them. `ffmpeg`, which the
         # .deb recommends: yt-dlp's own HLS download leaves the file's
         # container repair to it and warns without it, which the backend
         # reads as ffmpeg missing, so the app asks for ffmpeg in place
