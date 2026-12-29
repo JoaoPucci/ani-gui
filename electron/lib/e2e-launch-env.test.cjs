@@ -94,3 +94,20 @@ test("a launch that asks for the profile's flag overrides has the app read them"
   const not = appEnv({ ANI_GUI_TEST_FLAG_OVERRIDES: "1" }, { proxyOrigin: ORIGIN, flagOverrides: false });
   assert.equal("ANI_GUI_TEST_FLAG_OVERRIDES" in not, false);
 });
+
+test("video site stand-ins inherited from the shell do not reach the app", () => {
+  const env = appEnv(
+    { ANI_GUI_TEST_VIDEO_SITES: "megaplay=http://127.0.0.1:1" },
+    { proxyOrigin: ORIGIN }
+  );
+  assert.equal("ANI_GUI_TEST_VIDEO_SITES" in env, false);
+});
+
+test("the launch's own video site stand-ins are the ones the app asks", () => {
+  const named = "megaplay=http://127.0.0.1:1,zokoanime=http://127.0.0.1:2,hianime=http://127.0.0.1:3";
+  const env = appEnv(
+    { ANI_GUI_TEST_VIDEO_SITES: "megaplay=http://127.0.0.1:9" },
+    { proxyOrigin: ORIGIN, videoSites: named }
+  );
+  assert.equal(env.ANI_GUI_TEST_VIDEO_SITES, named);
+});

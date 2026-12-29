@@ -550,7 +550,10 @@ workflow (`.github/workflows/packages.yml`), which builds the release
 files, makes the same key and probe search on the backend of each
 package it builds: the Windows installer's and the AppImage and
 `.deb`'s. `tests/arch/test_run_key.sh` holds that all four searches
-exist.
+exist. Each also searches for `ANI_GUI_TEST_VIDEO_SITES`, the variable
+through which a test run of a build with the feature stands the video
+sources' sites in (`docs/testing.md`, end-to-end); the e2e package's
+backend is checked to hold that name too.
 
 **Overriding a flag on this computer.** A build that is not a release
 (`pnpm dev`, a package built from a branch, the e2e package) has a
