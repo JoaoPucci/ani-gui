@@ -7,9 +7,11 @@
  * a signed-in account's chip, then the window's buttons. Each of those
  * took room from the show's title, which at the smallest window was
  * left a letter or two, or nothing at all. The title is owed six rem of
- * the row, about twelve letters, whatever its length (a label that is
- * not the show's title is owed six rem, or all of itself where less);
- * the walk holds it to at least six rem, or all of itself.
+ * the row, about twelve letters, whatever its length; the walk holds it
+ * to at least six rem, or all of itself. A label that is not a show's
+ * title (a page's own name: Search, Settings) is owed all of itself: it
+ * was owed six rem, and Settings read "Configura…" in Portuguese and
+ * Spanish beside a search pill still showing its key hint.
  * When the row runs short of that, the rest of it gives way in a set
  * order ($lib/topbar/fold): the gaps between the items narrow, the
  * search's key hint goes, the account's chip shows its picture alone,
@@ -37,7 +39,8 @@
  *
  * In every one of those readings:
  *   - the show's title shows at least six rem, or all of itself where
- *     it is shorter; no other label is cut; every label is on one line,
+ *     it is shorter, and a page's own name all of itself; no other
+ *     label is cut; every label is on one line,
  *     and the title carries its whole text as a tooltip exactly while it
  *     is cut;
  *   - the search field shows its placeholder whole, and the pill is as
@@ -56,7 +59,8 @@
  * trail (a show's page opened from a search, its franchise page,
  * Search, Settings, the account page and Home), at the smallest
  * window, at 1152 and at 1280 wide, with the same row, and how many
- * rows each takes there.
+ * rows each takes there; the pages that name themselves alone
+ * (Search, Settings, the account page) at every window between too.
  *
  * And a page landing moves no item of the bar. While a show's page or
  * a franchise page reads its show, the trail holds the title's place
@@ -471,7 +475,7 @@ function expectGuarantee(bar: Bar, at: string, oneRow: number | null) {
 	const title = bar.labels.find((l) => l.yields);
 	expect(title, `${at}: a label gives way`).toBeDefined();
 	if (!title) return;
-	const owed = Math.min(TITLE_MIN_REM * bar.rem, title.whole);
+	const owed = title.titleSlot ? Math.min(TITLE_MIN_REM * bar.rem, title.whole) : title.whole;
 	expect(
 		title.shown,
 		`${at}: "${title.text}" shows ${title.shown.toFixed(1)}px of ${title.whole}px (owed ${owed.toFixed(1)}px; fold "${bar.fold}")`
@@ -986,11 +990,18 @@ for (const l of LAUNCHES) {
 				['the account page', () => follow(page, '/account'), { 960: 2, 1152: 1, 1280: 1 }],
 				['Home', () => follow(page, '/'), { 960: 1, 1152: 1, 1280: 1 }]
 			];
+			// A page that names itself alone is walked at every window to
+			// 1280: its name is owed all of itself, which the row may only
+			// have on one row somewhere between.
+			const ALONE = ['Search', 'Settings', 'the account page'];
 			for (const [name, go, rows] of pages) {
 				await go();
 				await settle(page);
 				const at = `${l.locale}, ${face}, ${name}`;
-				const seen = await walk(page, at, [SMALLEST, [1152, 720], [1280, 800]]);
+				const windows = ALONE.includes(name)
+					? WINDOWS.filter(([w]) => w <= 1280)
+					: [SMALLEST, [1152, 720] as const, [1280, 800] as const];
+				const seen = await walk(page, at, windows);
 				for (const [width, n] of Object.entries(rows)) {
 					expect(seen[width]?.split('|')[1], `${at}, ${width}: rows (${seen[width]})`).toBe(
 						String(n)
