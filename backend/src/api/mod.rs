@@ -1297,6 +1297,10 @@ mod wire_contract_tests;
 mod facts_header_tests;
 
 #[cfg(test)]
+#[path = "clear_cache_test.rs"]
+mod clear_cache_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::meta::kitsu::KitsuClient;
