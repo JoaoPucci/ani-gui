@@ -183,7 +183,7 @@ pub(crate) async fn kept_verdicts_of(
             },
         );
         match kept_verdict(&state.cache_pool, &show, audio, seated).await {
-            Verdict::NotKnown => {}
+            Verdict::NotKnown | Verdict::Unreached => {}
             Verdict::No => {
                 answer.cached.insert(id.clone(), false);
             }
@@ -255,7 +255,7 @@ async fn kept_verdict(
     };
     match kept_verdict_as(pool, &strictest, audio, seated).await {
         Verdict::Yes => Verdict::Yes,
-        Verdict::No | Verdict::NotKnown => Verdict::NotKnown,
+        Verdict::No | Verdict::NotKnown | Verdict::Unreached => Verdict::NotKnown,
     }
 }
 

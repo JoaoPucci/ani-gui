@@ -28,8 +28,9 @@ export const OFFER_WITHHELD_REASONS = ['not_hosted_yet', 'source_unreachable'] a
 export type OfferWithheldReason = (typeof OFFER_WITHHELD_REASONS)[number];
 
 /** Why an offer settled nothing about the show: every source refused
- *  it by how it is named, or one did not answer. */
-export const OFFER_UNSETTLED = ['refused', 'unanswered'] as const;
+ *  it by how it is named, one did not answer, or, for a card's check,
+ *  no source it asked could be reached at all. */
+export const OFFER_UNSETTLED = ['refused', 'unanswered', 'unreachable'] as const;
 export type OfferUnsettled = (typeof OFFER_UNSETTLED)[number];
 
 /** A run of whole episodes, both ends included. */
@@ -101,6 +102,10 @@ export interface PageAvailability extends AvailabilityResponse {
 	 *  ($lib/availability/episode-offer). Absent from the released
 	 *  answer. */
 	offered?: OfferedEpisodes;
+	/** From an offer: no source a card's check asked could be reached
+	 *  (its `unsettled` was `unreachable`, read as `unanswered`).
+	 *  Absent from the released answer. */
+	unreached?: true;
 }
 
 /** Whether `answer` is the video sources' answer: only an offer
@@ -140,7 +145,7 @@ export function asAvailability(
 		extra_episodes: answer.extra_episodes,
 		episode_count_approximate: false,
 		provider: null,
-		...(answer.unsettled ? { unsettled: answer.unsettled } : {}),
+		...(answer.unsettled ? { unsettled: unsettledOf(answer.unsettled) } : {}),
 		...(versions.length > 1 ? { versions } : {}),
 		heldUpto: answer.episode_count === null ? null : lastOf(answer.withheld),
 		unreachable: unreachable(answer.withheld),
@@ -150,6 +155,12 @@ export function asAvailability(
 			joined: answer.joined ?? []
 		}
 	};
+}
+
+/** An offer's reason as the released answer words it: one that could
+ *  reach no source is one that did not answer. */
+function unsettledOf(reason: OfferUnsettled): 'refused' | 'unanswered' {
+	return reason === 'unreachable' ? 'unanswered' : reason;
 }
 
 /** Whether `unreachable` (`PageAvailability.unreachable`) holds

@@ -33,6 +33,8 @@ pub enum Said {
     No,
     /// Nothing that settles it.
     NotKnown,
+    /// It was asked and could not be reached.
+    Unreached,
 }
 
 /// What a card is told of whether its show can be played.
@@ -45,6 +47,9 @@ pub enum Verdict {
     No,
     /// Neither.
     NotKnown,
+    /// Not known, since no source could be reached: every one asked
+    /// failed to answer at all.
+    Unreached,
 }
 
 /// The verdict on what the sources `said`, one each, in any order.
@@ -91,7 +96,9 @@ pub fn told(
     let (available, unsettled) = match verdict {
         Verdict::Yes => (true, None),
         Verdict::No => (false, None),
-        Verdict::NotKnown => (false, Some(crate::offer::merge::Unsettled::Unanswered)),
+        Verdict::NotKnown | Verdict::Unreached => {
+            (false, Some(crate::offer::merge::Unsettled::Unanswered))
+        }
     };
     if (offer.available, offer.unsettled) == (available, unsettled) {
         return offer;
