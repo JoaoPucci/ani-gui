@@ -16,7 +16,12 @@
 //!   played, with the mark saying a play stored it. A mapping a resolve
 //!   guessed is deleted, and so is a mark that does not name the
 //!   mapping beside it, which vouches for nothing
-//!   ([`crate::commands::kitsu_played`]).
+//!   ([`crate::commands::kitsu_played`]);
+//! - the dub self-check's marks that a watched play of a file was
+//!   counted. They are the other half of its record
+//!   (`dub-self-check.json`), which the clear leaves: deleting the marks
+//!   alone would count a rewatch again. The dub check's verdicts beside
+//!   them are cleared.
 //!
 //! It reads rows whatever their age: an expired row of a kept family,
 //! or an expired played mapping and its mark, is left to the launch's
@@ -42,6 +47,13 @@ pub fn kept_families() -> [&'static str; 5] {
     ]
 }
 
+/// Whether `key` is the dub self-check's mark that a watched play of a
+/// file was counted, kept beside the file's verdict
+/// (`sources::dub::kept`).
+fn counted_mark(key: &str) -> bool {
+    key.starts_with(families::SOURCE_DUB) && key.ends_with(":counted")
+}
+
 /// The keys of `rows` (key, body) that "Clear metadata cache" keeps.
 #[must_use]
 pub fn kept(rows: &[(String, String)]) -> HashSet<String> {
@@ -52,7 +64,7 @@ pub fn kept(rows: &[(String, String)]) -> HashSet<String> {
         .collect();
     let mut kept = HashSet::new();
     for (key, body) in rows {
-        if kept_families().iter().any(|family| key.starts_with(family)) {
+        if kept_families().iter().any(|family| key.starts_with(family)) || counted_mark(key) {
             kept.insert(key.clone());
         } else if let Some(show) = key.strip_prefix(families::MAPPING_PLAYED) {
             let played = mappings

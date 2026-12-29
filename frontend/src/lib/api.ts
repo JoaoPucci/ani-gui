@@ -3231,9 +3231,10 @@ export function sourcesDiagnostics(opts: ReadOptions = {}): Promise<SourcesDiagn
  * (Kitsu and AniList answers, title matches, the video sources'
  * findings), keeping the rows that are the viewer's own: watch stamps,
  * links, the Continue card a play came from, the reverse mapping a
- * play stored, download folders. Does NOT touch the watch-history file
- * or the on-disk image cache. Used by the diagnostics "Clear metadata
- * cache" button when cached data goes stale.
+ * play stored, download folders, the dub self-check's counted marks.
+ * Does NOT touch the watch-history file or the on-disk image cache.
+ * Used by the diagnostics "Clear metadata cache" button when cached
+ * data goes stale.
  */
 export function metaCacheClear(): Promise<void> {
 	return deleteJson<void>('/api/cache');

@@ -222,7 +222,7 @@ ani-gui keeps the following on your computer only:
   checked on your install. Deleting the file forgets all of it. Which
   dub files were counted is marked in the metadata cache beside the
   dub check's other notes, for thirty days, so a file is counted once;
-  "Clear cache" removes those marks. The latest record the app could
+  "Clear cache" leaves those marks, as it leaves the record. The latest record the app could
   not parse is kept beside it as `dub-self-check.json.bad`, and the
   record that replaces it checks each dub play it counts from such a
   site until twenty checks come back clean, keeping how many have.
