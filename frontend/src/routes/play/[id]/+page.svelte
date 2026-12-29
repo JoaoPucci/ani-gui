@@ -8106,11 +8106,6 @@
 		opacity: 0.35;
 		transition: opacity 0.4s var(--ease-out-soft);
 	}
-	.ep-card {
-		transition:
-			transform var(--dur-fast) var(--ease-out-soft),
-			opacity 1.4s var(--ease-out-soft);
-	}
 	.ep-row > li.ep-highlight .ep-card-thumb {
 		box-shadow:
 			0 0 0 2px var(--accent),
@@ -8168,7 +8163,12 @@
 		text-align: start;
 		cursor: pointer;
 		isolation: isolate;
-		transition: transform var(--dur-fast) var(--ease-out-soft);
+		/* The opacity is the spotlight's slow restore-out (above): the
+		   card's one transition list carries it, since a second list for
+		   the same card would replace this one whole. */
+		transition:
+			transform var(--dur-fast) var(--ease-out-soft),
+			opacity 1.4s var(--ease-out-soft);
 	}
 	.ep-card:hover:not(:disabled) {
 		transform: translateY(-2px);
