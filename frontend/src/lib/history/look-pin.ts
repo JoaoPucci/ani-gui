@@ -5,13 +5,15 @@
 import type { KitsuAnimeRef } from '$lib/api';
 import {
 	decideLook,
-	offeredEpisode,
 	posterSource,
 	type CardText,
 	type LookInputs,
 	type ProxyUrl,
 	type SettledLook
 } from './card-look';
+import { named, rememberedLine } from './remembered-line';
+
+export { remembers } from './remembered-line';
 
 /** What a card renders. */
 export interface CardLookState {
@@ -58,36 +60,20 @@ export function pinOverridden(pin: Pin, inputs: LookInputs): boolean {
 	return inputs.match !== undefined && (inputs.match?.id ?? null) !== pin.look.matchId;
 }
 
-/** The line a card remembered from the last visit keeps until the live
- *  details catch up (`remembered`), but for the episodes it names: the
- *  answer's (`live`) when they differ, as a file that held two episodes
- *  last visit may hold one now. */
-function rememberedLine(remembered: CardText | null, live: CardText | null): CardText | null {
-	if (!remembered || !live || remembered.range === live.range) return remembered;
-	return live;
-}
-
 /** `text`'s show alone, naming no episode. */
 function showOnly(text: CardText | null): CardText | null {
 	return text && { show: text.show, tag: null, title: null, episodeLabel: null, range: null };
-}
-
-/** Whether the live details for the offered episode are in. */
-function detailsIn(inputs: LookInputs): boolean {
-	return (
-		inputs.match === null ||
-		offeredEpisode(inputs.episode, inputs.offered, inputs.episodeFor) !== undefined
-	);
 }
 
 /** The text a card pinned to `pin` draws. Waiting for where it goes it
  *  names no episode, a card drawn from memory included: it keeps the
  *  show it names. Past that, a card drawn from memory keeps the text it
  *  was drawn with until the live details catch up, so the line does not
- *  step back to "Episode N" in between. */
+ *  step back to "Episode N" in between, and for good if they name no
+ *  row for want of a count. */
 export function pinnedText(pin: Pin, inputs: LookInputs): CardText | null {
 	if (inputs.match === undefined) return showOnly(pin.text);
-	if (pin.instant && !detailsIn(inputs)) return rememberedLine(pin.text, inputs.text);
+	if (pin.instant && !named(inputs)) return rememberedLine(pin.text, inputs.text);
 	return inputs.text ?? pin.text;
 }
 

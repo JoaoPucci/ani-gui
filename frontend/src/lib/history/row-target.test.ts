@@ -74,8 +74,8 @@ describe('rowTarget', () => {
 		});
 	});
 
-	it('reads its pages again once a count comes, with which to tell a list numbered on', () => {
-		expect(rowTarget('k1', 6, { counted: null, cap: null }).target).toBe('k1|1|6|?');
+	it('keys its read by show, page and episode alone: a count that comes or changes reads nothing again', () => {
+		expect(rowTarget('k1', 6, { counted: null, cap: null }).target).toBe('k1|1|6');
 		expect(rowTarget('k1', 6, { counted: 12, cap: 12, listCap: 24 })).toMatchObject({
 			listCap: 24,
 			target: 'k1|1|6'

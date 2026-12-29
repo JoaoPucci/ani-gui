@@ -8,9 +8,16 @@ import {
 	type LookInputs,
 	type SettledLook
 } from './card-look';
-import { createLookBook, lookKey, unansweredLook, type RememberedCard } from './look-book';
+import {
+	createLookBook,
+	lookKey,
+	rememberedEpisode,
+	unansweredLook,
+	type RememberedCard
+} from './look-book';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+import { remembers } from './look-pin';
 const proxy = (u: string | null) => (u ? `proxy:${u}` : null);
 
 function ref(id: string, poster: string | null = `https://img/${id}.jpg`): KitsuAnimeRef {
@@ -150,6 +157,57 @@ describe('createLookBook', () => {
 			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: live }))
 				.text
 		).toEqual(live);
+	});
+
+	it('keeps the remembered text, for this visit and the next, when its details name no row for want of a count', () => {
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|1',
+			inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text })
+		);
+		const book = createLookBook(proxy, remembered);
+		book.look('a', 'a|1', inputs());
+		const untitled: CardText = {
+			show: 'Show 1',
+			tag: 4,
+			title: null,
+			episodeLabel: 4,
+			range: null
+		};
+		// The details are in, and name no row: with no count, the page
+		// could not tell which row is the episode.
+		const noRow = {
+			match: ref('1'),
+			episode: null,
+			episodeFor: 4,
+			text: untitled,
+			noRowForWantOfCount: true
+		} as Partial<LookInputs>;
+		expect(book.look('a', 'a|1', inputs(noRow)).text).toEqual(text);
+		expect(book.look('a', 'a|1', inputs({ ...noRow, capReached: true })).text).toEqual(text);
+		expect(remembered.get('a|1')?.text).toEqual(text);
+		// Details that name a row draw the live text, as before. On Home
+		// they come only from a count that came before the card was named:
+		// one that comes after reads the page by the count it was named by.
+		const live: CardText = { ...text, title: 'Renamed' };
+		expect(
+			book.look('a', 'a|1', inputs({ match: ref('1'), episode: ep('https://t/1.jpg'), text: live }))
+				.text
+		).toEqual(live);
+	});
+
+	it('remembers over an earlier visit only the same show and episode, for details that name no row for want of a count', () => {
+		const look = (matchId: string, episode: number) => ({ image: null, matchId, episode });
+		const noRow = inputs({ match: ref('1'), episode: null, noRowForWantOfCount: true });
+		// The earlier visit's line for this show and episode stands.
+		expect(remembers({ look: look('1', 4) }, look('1', 4), noRow)).toBe(false);
+		// One left for another episode, or another show, does not.
+		expect(remembers({ look: look('1', 3) }, look('1', 4), noRow)).toBe(true);
+		expect(remembers({ look: look('2', 4) }, look('1', 4), noRow)).toBe(true);
+		expect(remembers(undefined, look('1', 4), noRow)).toBe(true);
+		// Details that name a row are remembered as before.
+		expect(remembers({ look: look('1', 4) }, look('1', 4), inputs({ match: ref('1') }))).toBe(true);
 	});
 
 	it('never names the joined episodes it named last visit unless its answer names them too', () => {
@@ -1056,5 +1114,43 @@ describe('LookBook.kept', () => {
 		book.look('b', 'b|1', inputs());
 		expect(book.kept('a', '2')).toBeNull();
 		expect(book.kept('b', '1')).toBeNull();
+	});
+});
+
+describe('rememberedEpisode and a dropped pin', () => {
+	it('names the highest episode the cards of a show offer in the looks remembered for them', () => {
+		const remembered = new Map<string, RememberedCard>([
+			['a|3', { look: { image: null, matchId: '1', episode: 4 }, text: null }],
+			['b|5', { look: { image: null, matchId: '1', episode: 6 }, text: null }],
+			['c|9', { look: { image: null, matchId: '2', episode: 10 }, text: null }],
+			['d|2', { look: { image: null, matchId: '1', episode: 12 }, text: null }]
+		]);
+		const entries = [
+			{ id: 'a', ep_no: '3' },
+			{ id: 'b', ep_no: '5' },
+			{ id: 'c', ep_no: '9' },
+			// Its row records another episode now: what was remembered for
+			// it is not drawn.
+			{ id: 'd', ep_no: '3' }
+		];
+		expect(rememberedEpisode(remembered, entries, '1')).toBe(6);
+		expect(rememberedEpisode(remembered, entries, '2')).toBe(10);
+		expect(rememberedEpisode(remembered, entries, '3')).toBeNull();
+	});
+
+	it('tells when a card no longer draws the show it was pinned to', () => {
+		const released: [string, string | null][] = [];
+		const remembered = new Map<string, RememberedCard>();
+		createLookBook(proxy, remembered).look(
+			'a',
+			'a|3',
+			inputs({ match: ref('1'), offered: 3, episode: ep('https://t/3.jpg', 'Three', 3), text })
+		);
+		const book = createLookBook(proxy, remembered, (id, matchId) => released.push([id, matchId]));
+		book.look('a', 'a|3', inputs());
+		expect(released).toEqual([]);
+		// Episode 3 was finished since: the card offers 4 now.
+		book.look('a', 'a|3', inputs({ match: ref('1'), offered: 4 }));
+		expect(released).toEqual([['a', '1']]);
 	});
 });
