@@ -4,7 +4,7 @@
 
 use super::never_reached;
 
-/// A failure no host had the request for: no connection was made.
+/// A failure no host had the request for: it was never sent.
 #[test]
 fn a_transfer_that_made_no_connection_never_reached_its_host() {
     for (code, stderr, what) in [
@@ -87,6 +87,11 @@ fn a_transfer_that_made_no_connection_never_reached_its_host() {
             58,
             "curl: (58) unable to set private key file",
             "this machine's client certificate could not be used",
+        ),
+        (
+            59,
+            "curl: (59) failed setting cipher list: ECDHE-ECDSA-AES128-GCM-SHA256",
+            "this machine's curl could not use the cipher list it was given",
         ),
         (
             77,

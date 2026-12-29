@@ -5,8 +5,8 @@
 use super::never_reached;
 use proptest::prelude::*;
 
-/// Exit codes that say no connection to the host was made.
-const NO_CONNECTION: &[i32] = &[5, 6, 7, 35, 58, 60, 77, 97];
+/// Exit codes that say the request was never sent to the host.
+const NO_CONNECTION: &[i32] = &[5, 6, 7, 35, 58, 59, 60, 77, 97];
 
 /// What curl writes for a timeout before the connection was made.
 const CONNECT_PHASE: &[&str] = &[
@@ -35,7 +35,7 @@ fn any_line() -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    /// A code that says no connection was made is never reached,
+    /// A code that says the request was never sent is never reached,
     /// whatever the line beside it says.
     #[test]
     fn a_code_that_made_no_connection_decides_whatever_the_line(
