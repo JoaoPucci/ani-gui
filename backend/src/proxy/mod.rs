@@ -35,6 +35,7 @@ mod m3u8_guard;
 mod m3u8_lines;
 mod m3u8_reach;
 pub mod token;
+pub(crate) mod turn_wait;
 pub mod upstream;
 
 use std::net::SocketAddr;

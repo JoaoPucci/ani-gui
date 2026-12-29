@@ -13,8 +13,9 @@
  *
  * A play says how far its file goes (`covers=` in the player's address,
  * $lib/play/play-url) only with the video sources switched on, and such
- * a play asks the sources' sites, which the offline backend cannot: a
- * play in the sources never replays a kept row. So the stream is played
+ * a play asks the sources' sites, which this spec does not stand in
+ * (sources-play.ts does): a play in the sources never replays a kept
+ * row. So the stream is played
  * as every player spec plays one, from the Continue card with the switch
  * off (real-play.ts), and the player is then opened on the same session
  * at the address a play with the switch on writes for a file holding

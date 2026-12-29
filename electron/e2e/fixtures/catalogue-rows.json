@@ -1,0 +1,54 @@
+{
+  "about": "What the catalogue keeps of a show, as the e2e specs seed it (electron/lib/e2e-catalogue.cjs) so a play with the video sources switched on is placed with the backend off the network: Kitsu's mappings, the catalogue's own copy of Kitsu's entry, and the show's filing on its MyAnimeList entry. {kitsu} and {mal} are the show's ids. backend/src/foundation/e2e_rows_test.rs holds every key and body here to what the backend reads.",
+  "external_ids": { "key": "kitsu:external-ids:v3:k{kitsu}" },
+  "entry": {
+    "key": "foundation:entry:v1:{kitsu}",
+    "body": {
+      "id": "",
+      "canonical_title": "Stand-in Show",
+      "titles": { "en": "Stand-in Show" },
+      "abbreviated_titles": [],
+      "slug": "stand-in-show",
+      "synopsis": null,
+      "start_date": "2024-01-12",
+      "end_date": "2024-03-29",
+      "episode_count": 12,
+      "average_rating": null,
+      "subtype": "TV",
+      "status": "finished",
+      "age_rating": null,
+      "popularity_rank": null,
+      "poster_image": null,
+      "cover_image": null
+    }
+  },
+  "filing": { "key": "foundation:filing:v1:{kitsu}:m{mal}", "body": "Alone" },
+  "sample": {
+    "show": { "kitsu": "9001", "mal": 5114, "anilist": 5114 },
+    "rows": [
+      { "key": "kitsu:external-ids:v3:k9001", "body": { "mal": 5114, "anilist": 5114, "cover": false } },
+      {
+        "key": "foundation:entry:v1:9001",
+        "body": {
+          "id": "9001",
+          "canonical_title": "Stand-in Show",
+          "titles": { "en": "Stand-in Show" },
+          "abbreviated_titles": [],
+          "slug": "stand-in-show",
+          "synopsis": null,
+          "start_date": "2024-01-12",
+          "end_date": "2024-03-29",
+          "episode_count": 12,
+          "average_rating": null,
+          "subtype": "TV",
+          "status": "finished",
+          "age_rating": null,
+          "popularity_rank": null,
+          "poster_image": null,
+          "cover_image": null
+        }
+      },
+      { "key": "foundation:filing:v1:9001:m5114", "body": "Alone" }
+    ]
+  }
+}

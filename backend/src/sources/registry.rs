@@ -38,6 +38,13 @@ pub mod embeds;
 pub mod guess;
 pub mod memory;
 pub mod settings;
+#[cfg(any(test, feature = "test-run-key"))]
+pub mod stand_in;
+
+/// The providers a launch walks, stood in or not.
+#[path = "registry/launch.rs"]
+mod launch;
+pub use launch::{launch_providers, launch_providers_of};
 
 pub use cards::{card_source, card_witness};
 pub mod trusts;

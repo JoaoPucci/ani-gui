@@ -87,11 +87,16 @@ function offer(count: number, pending: boolean): ShowOffer {
 	};
 }
 
-/** A backend with the video sources on: the first check answers eight
- *  episodes ahead of a reading still out, carrying its ticket; every
- *  later one answers the twelve the reading found. The wait answers
- *  once `land` resolves. */
-function useSlowSource(land: Promise<void>) {
+/** A backend with the video sources on: the first check answers
+ *  `ahead` (by default eight episodes) ahead of a reading still out,
+ *  carrying its ticket; every later one answers `after` (by default
+ *  the twelve the reading found). The wait answers once `land`
+ *  resolves. */
+function useSlowSource(
+	land: Promise<void>,
+	ahead: ShowOffer = offer(8, true),
+	after: ShowOffer = offer(12, false)
+) {
 	const seen = { checks: [] as Record<string, unknown>[], released: [] as number[][] };
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
@@ -105,7 +110,7 @@ function useSlowSource(land: Promise<void>) {
 			seen.checks.push((await request.json()) as Record<string, unknown>);
 			const first = seen.checks.length === 1;
 			return HttpResponse.json<ShowOffer>(
-				first ? offer(8, true) : offer(12, false),
+				first ? ahead : after,
 				first ? { headers: { 'x-ani-gui-refill': String(TICKET) } } : undefined
 			);
 		}),
@@ -155,6 +160,10 @@ function episodes(): KitsuEpisode[] {
 
 const tile = (n: number) =>
 	(target.querySelector(`li[data-ep-num="${n}"] button`) as HTMLButtonElement | null) ?? null;
+const tileNumbers = () =>
+	Array.from(target.querySelectorAll('li[data-ep-num]')).map((li) =>
+		Number(li.getAttribute('data-ep-num'))
+	);
 /** Whether the page holds episode `n` back as not listed yet. */
 const heldBack = (n: number) => tile(n)?.getAttribute('title') === m.detail_ep_recheck_idle();
 
@@ -179,6 +188,28 @@ describe('a show answered ahead of a source still being read', () => {
 		expect(seen.checks[1].kitsu_id).toBe(KITSU_ID);
 		// The tiles that were there are the ones still there.
 		expect(tile(1)).toBe(first);
+		expect(seen.released).toEqual([]);
+	});
+
+	// The slow source cut off: its reading fails and puts it down, which
+	// lands the reading's ticket, and the check once more is answered
+	// with the recap the source remembers. The page lists it without
+	// being left.
+	it('lists a recap the check once more offers after the twelve', async () => {
+		let land!: () => void;
+		const recap: ShowOffer = { ...offer(12, false), extra_episodes: ['12.5'], revision: 'r12.5' };
+		const seen = useSlowSource(new Promise<void>((r) => (land = r)), offer(12, true), recap);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		expect(tile(12.5)).toBeNull();
+		expect(seen.checks).toHaveLength(1);
+
+		land();
+		await vi.waitFor(() => expect(tile(12.5)).not.toBeNull(), { timeout: 5000 });
+		expect(tileNumbers()).toEqual([...Array.from({ length: 12 }, (_, i) => i + 1), 12.5]);
+		expect(seen.checks).toHaveLength(2);
+		expect(seen.checks[1].bypass_cache).toBeUndefined();
 		expect(seen.released).toEqual([]);
 	});
 

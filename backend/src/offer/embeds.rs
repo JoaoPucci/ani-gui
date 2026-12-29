@@ -106,7 +106,12 @@ pub(crate) async fn heeded(
     // Only a reading of the show itself holds one episode: a card's
     // offer and the batch count what the sources hold, and a count
     // stopped short at the first episode is not one a card can carry.
-    if !read.whole && !matches!(cx.class, RequestClass::ShowPage | RequestClass::Recheck) {
+    if !read.whole
+        && !matches!(
+            cx.class,
+            RequestClass::ShowPage | RequestClass::Recheck | RequestClass::QuietRecheck
+        )
+    {
         return;
     }
     if !stands(cx, seats[read.listed], (show, audio), &read.lacking).await {

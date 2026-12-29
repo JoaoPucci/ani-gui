@@ -184,8 +184,8 @@ impl Source for ListingSource {
         let heard = providers::gate_of(&self.state, self.provider).heard_since(asked_at);
         // The claim is taken only with something to record, so a
         // caller with nothing leaves it to the next.
-        if let Some(told) = answer::surveyed(cx, &said, heard).filter(|_| walked.claim.take()) {
-            self.told(told);
+        if let Some(told) = answer::surveyed(cx, &said, heard) {
+            walked.claim.record_once(|| self.told(told));
         }
         said
     }
@@ -274,8 +274,8 @@ impl Source for ListingSource {
         .await
         else {
             // The site sent nothing in its first-answer window: a slow
-            // answer. A paced request may not have been sent at all.
-            if !cx.class.paced() {
+            // answer, when a viewer waits on it.
+            if crate::sources::health::failure_counts(cx.class) {
                 self.told(Some(Failure::Slow));
             }
             return Err(SourceError::Unreachable(crate::error::AniError::Timeout));

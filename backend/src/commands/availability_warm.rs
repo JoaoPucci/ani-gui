@@ -20,7 +20,8 @@
 //!   its own walks a shared walk there, through
 //!   [`crate::commands::availability_flight::check_shared_claiming`],
 //!   which records what the walk came to in that source's health once
-//!   however many waited on it, and the sources
+//!   however many waited on it, but for a failure no viewer waited on
+//!   ([`crate::sources::health::failure_counts`]), and the sources
 //!   asked by number are asked at their pace for cards, joining no
 //!   lookup's walk.
 //! - The worker starts when the queue gains an item and nobody is

@@ -28,6 +28,13 @@ const ONBOARDING_REGISTRY = "ANI_GUI_TEST_ONBOARDING_REGISTRY";
 // alone: a test run that does not ask settles as if none were saved.
 const FLAG_OVERRIDES = "ANI_GUI_TEST_FLAG_OVERRIDES";
 
+// Where a test-run backend asks the video sources' sites in place of
+// the real ones (backend/src/sources/registry/stand_in.rs): one
+// loopback origin per site, which a spec's own servers answer at
+// (e2e/video-sites.ts), named by the launch's `videoSites` alone, for
+// the same reason as the flags file.
+const VIDEO_SITES = "ANI_GUI_TEST_VIDEO_SITES";
+
 /** What every test launch sets, whatever the spec passes: a test run
  *  (`ANI_GUI_UNATTENDED=1`). A boot that fails then exits instead of
  *  waiting on a dialog nobody reads (lib/boot-failure.cjs), and the
@@ -55,16 +62,21 @@ function proxyEnv(origin) {
 }
 
 /** The app's environment: `env` without a flags file, an onboarding
- *  release or registry, or the flag overrides switch, the proxy at
- *  `proxyOrigin`, a test run's variables, and `flagsFile`,
- *  `onboardingVersion` and `onboardingRegistry` when they are given,
- *  and the overrides switch when `flagOverrides` is true. */
-function appEnv(env, { proxyOrigin, flagsFile, onboardingVersion, onboardingRegistry, flagOverrides } = {}) {
+ *  release or registry, the flag overrides switch or video site
+ *  stand-ins, the proxy at `proxyOrigin`, a test run's variables, and
+ *  `flagsFile`, `onboardingVersion`, `onboardingRegistry` and
+ *  `videoSites` when they are given, and the overrides switch when
+ *  `flagOverrides` is true. */
+function appEnv(
+  env,
+  { proxyOrigin, flagsFile, onboardingVersion, onboardingRegistry, flagOverrides, videoSites } = {},
+) {
   const {
     [FLAGS_FILE]: _dropped,
     [ONBOARDING_VERSION]: _droppedToo,
     [ONBOARDING_REGISTRY]: _droppedAlso,
     [FLAG_OVERRIDES]: _droppedAsWell,
+    [VIDEO_SITES]: _droppedLikewise,
     ...rest
   } = env ?? {};
   return {
@@ -73,6 +85,7 @@ function appEnv(env, { proxyOrigin, flagsFile, onboardingVersion, onboardingRegi
     ...(onboardingVersion === undefined ? {} : { [ONBOARDING_VERSION]: onboardingVersion }),
     ...(onboardingRegistry === undefined ? {} : { [ONBOARDING_REGISTRY]: onboardingRegistry }),
     ...(flagOverrides === true ? { [FLAG_OVERRIDES]: "1" } : {}),
+    ...(videoSites === undefined ? {} : { [VIDEO_SITES]: videoSites }),
     ...proxyEnv(proxyOrigin),
     ...TEST_RUN_ENV,
   };

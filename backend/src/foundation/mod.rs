@@ -327,5 +327,9 @@ async fn read_page_of(state: &AppState, on: SourcesOn, ask: &Ask<'_>) {
 }
 
 #[cfg(test)]
+#[path = "e2e_rows_test.rs"]
+mod e2e_rows_tests;
+
+#[cfg(test)]
 #[path = "foundation_test.rs"]
 mod tests;

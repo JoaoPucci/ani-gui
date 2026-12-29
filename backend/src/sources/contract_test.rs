@@ -171,12 +171,14 @@ fn a_list_that_names_nothing_for_the_show_denies_it_as_not_carrying_it_does() {
 }
 
 #[test]
-fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
-    // The released check takes it as a flag on the show page's
+fn a_check_again_viewers_or_quiet_is_the_only_request_kept_facts_do_not_answer() {
+    // The released check takes a viewer's as a flag on the show page's
     // request: the viewer pressed an episode the count says is not
     // there, and replaying the count back confirms it without anyone
-    // having looked.
+    // having looked. The quiet check beside a guessed card's play asks
+    // what the site says now in the same way.
     assert!(!RequestClass::Recheck.kept_answers());
+    assert!(!RequestClass::QuietRecheck.kept_answers());
     for class in [
         RequestClass::ViewerPlay,
         RequestClass::Preparing,
@@ -233,5 +235,25 @@ async fn a_source_that_says_nothing_of_its_streams_reads_none_of_them() {
     assert!(
         Plain.files().is_none(),
         "no reader: a silent dub from it plays unjudged"
+    );
+}
+
+#[tokio::test]
+async fn a_source_with_no_list_of_its_own_names_no_pages_and_cannot_say_a_file() {
+    let cx = Cx {
+        class: RequestClass::ViewerPlay,
+        site: SiteAccess::Open,
+    };
+    let show = crate::offer::run::fake::show();
+    assert_eq!(
+        Plain.embeds(&cx, &show, Audio::Sub, 1).await,
+        None,
+        "no rows to read: a check finds no page its yes stands on"
+    );
+    let passed: &Passed = &|_| false;
+    assert_eq!(
+        Plain.captioned(&cx, &show, &ask("1"), passed).await,
+        Captioned::Unknown,
+        "the play asks it the ordinary way instead"
     );
 }

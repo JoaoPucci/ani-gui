@@ -125,7 +125,7 @@ fn read(
         let (state, row, show) = (Arc::clone(state), row.to_string(), show.clone());
         tokio::spawn(async move {
             let cx = Cx {
-                class: RequestClass::Recheck,
+                class: RequestClass::QuietRecheck,
                 site: SiteAccess::Open,
             };
             // What it says is kept as the check keeps it; the listing
