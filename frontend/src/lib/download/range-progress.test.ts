@@ -11,8 +11,9 @@
 //   - a range starting at 1 (1-3): the place is the episode itself,
 //     and the label says so by naming the episode alone against the
 //     range's size ("Ep 2 of 3")
-//   - a gap (4-6, 5 already held, so never announced): 6 is still
-//     3 of 3, read from the start; the acceptance test
+//   - a gap (5 already held, so never announced): an episode's place
+//     is read from the range's start, so 6 in 4-6 is still 3 of 3 and
+//     15 in 10-20 is 6 of 11; the acceptance test
 //     download-range-progress plays 4, then 6, through the store
 //   - a half-episode (12.5 in 12-13): it sits after 12, in place 1
 //   - an episode outside the range: the place stays within 1..total
