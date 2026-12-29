@@ -11,8 +11,9 @@
 //! The time counted is the time no request of the work was waiting a
 //! turn. A request the host is answering while another of the same
 //! work waits its turn beside it gains no time on the clock meanwhile,
-//! so a host that hangs beside such turns is cut that much later: by
-//! the turns' length, a refill or two.
+//! so a host that hangs beside such turns is cut later by the turns'
+//! length: a refill or two at the player's turn, and as long as a
+//! player holds the host's turns at the background's.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
