@@ -406,7 +406,8 @@ test('the player and its overlay stand still', async () => {
 /** Jumps to episode `n` with the episode field, waits for the other
  *  episodes to dim, and reports how one of them comes back when the
  *  spotlight ends: the opacity transitions running on it the frame
- *  after, by length, and its opacity then. */
+ *  after, by length, and its opacity then. The spotlight lasts 3.2 s;
+ *  one that has not ended 6 s after the dim is reported as such. */
 async function spotlightEnds(page: Page, card: string, n: number) {
 	await page.locator('input.jump-input').first().fill(String(n));
 	await page.locator('.ep-jump-go').first().click();
@@ -417,31 +418,36 @@ async function spotlightEnds(page: Page, card: string, n: number) {
 			message: 'the other episodes dim while the spotlight lasts'
 		})
 		.toBe('0.35');
-	return other.evaluate(
+	const ended = await other.evaluate(
 		(el) =>
-			new Promise<{ fades: number[]; opacity: number }>((resolve) => {
-				const lit = document.querySelector('li.ep-highlight')!;
-				const look = () =>
-					requestAnimationFrame(() =>
-						resolve({
-							fades: el
-								.getAnimations()
-								.filter(
-									(a): a is CSSTransition =>
-										a instanceof CSSTransition && a.transitionProperty === 'opacity'
-								)
-								.map((a) => Number(a.effect?.getComputedTiming().duration)),
-							opacity: Number(getComputedStyle(el).opacity)
-						})
-					);
+			new Promise<{ fades: number[]; opacity: number } | string>((resolve) => {
+				const fades = () =>
+					el
+						.getAnimations()
+						.filter(
+							(a): a is CSSTransition =>
+								a instanceof CSSTransition && a.transitionProperty === 'opacity'
+						)
+						.map((a) => Number(a.effect?.getComputedTiming().duration));
+				const lit = document.querySelector('li.ep-highlight');
+				if (!lit) return resolve('the spotlight ended before it was watched');
+				const cap = setTimeout(() => {
+					watch.disconnect();
+					resolve('the spotlight had not ended 6 s after the dim');
+				}, 6_000);
 				const watch = new MutationObserver(() => {
 					if (lit.isConnected && lit.classList.contains('ep-highlight')) return;
 					watch.disconnect();
-					look();
+					clearTimeout(cap);
+					requestAnimationFrame(() =>
+						resolve({ fades: fades(), opacity: Number(getComputedStyle(el).opacity) })
+					);
 				});
 				watch.observe(lit, { attributes: true, attributeFilter: ['class'] });
 			})
 	);
+	if (typeof ended === 'string') throw new Error(ended);
+	return ended;
 }
 
 test('with motion on, the other episodes fade back in as a spotlight ends', async () => {
@@ -470,6 +476,60 @@ test('with motion on, the other episodes fade back in as a spotlight ends', asyn
 		const show = await spotlightEnds(page, '.ep-tile', 3);
 		expect.soft(show.fades, "on a show's page, the other episodes fade back in").toEqual([1400]);
 		expect.soft(show.opacity, "on a show's page, a frame in they are still fading").toBeLessThan(1);
+	} finally {
+		await stopApp(app);
+	}
+});
+
+test('with motion on, a card a switch disables greys and comes back at once', async () => {
+	const { app, page } = await launch(false);
+	try {
+		const strip = page.getByRole('region', { name: /continue watching/i });
+		const card = strip.locator('button.resume-card', { hasText: 'Continue Test Show' });
+		await expect(card).toContainText('6', { timeout: 15_000 });
+		await card.click();
+		await expect(page.locator('section.player-frame')).toBeVisible({ timeout: 10_000 });
+		const watched = page.locator('li[data-ep-num="9"] .ep-card');
+		await expect(watched).toBeEnabled({ timeout: 10_000 });
+		// While a switch is in flight the other cards are disabled, and a
+		// disabled card shows at half opacity. Each time the watched card
+		// turns disabled or back, the opacity transitions it starts.
+		await watched.evaluate((el) => {
+			const seen: { disabled: boolean; fades: number[] }[] = [];
+			(window as unknown as { __seen: typeof seen }).__seen = seen;
+			new MutationObserver(() =>
+				seen.push({
+					disabled: (el as HTMLButtonElement).disabled,
+					fades: el
+						.getAnimations()
+						.filter(
+							(a): a is CSSTransition =>
+								a instanceof CSSTransition && a.transitionProperty === 'opacity'
+						)
+						.map((a) => Number(a.effect?.getComputedTiming().duration))
+				})
+			).observe(el, { attributes: true, attributeFilter: ['disabled'] });
+		});
+		const seen = () =>
+			page.evaluate(
+				() => (window as unknown as { __seen: { disabled: boolean; fades: number[] }[] }).__seen
+			);
+		await page.locator('li[data-ep-num="7"] button').first().click();
+		await expect
+			.poll(
+				async () => {
+					const s = await seen();
+					return s.some((e) => e.disabled) && s.at(-1)?.disabled === false;
+				},
+				{ message: 'the switch disables the watched card and gives it back' }
+			)
+			.toBe(true);
+		for (const e of await seen()) {
+			expect(
+				e.fades,
+				`turning ${e.disabled ? 'disabled' : 'back'}, the card does not fade`
+			).toEqual([]);
+		}
 	} finally {
 		await stopApp(app);
 	}
