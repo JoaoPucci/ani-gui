@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { VersionInfo } from '$lib/api';
+import fc from 'fast-check';
+import { VERSION_KINDS, type VersionInfo } from '$lib/api';
 import {
 	MAX_CHOICES,
 	applyChoice,
@@ -35,6 +36,23 @@ const throwing: ChoiceStorage = {
 	}
 };
 
+const ON = { aniGui: { flags: { video_sources: true } } };
+const OFF = { aniGui: { flags: {} } };
+
+/** Runs `body` with the window's launch flags saying the video sources'
+ *  switch is `on`, as a launch decided it. */
+function withSwitch<T>(on: boolean, body: () => T): T {
+	const g = globalThis as { window?: unknown };
+	const before = g.window;
+	g.window = on ? ON : OFF;
+	try {
+		return body();
+	} finally {
+		if (before === undefined) delete g.window;
+		else g.window = before;
+	}
+}
+
 const uncensored: VersionInfo = { kind: 'uncensored', show_key: 'listing:show-uncensored-1' };
 const standard: VersionInfo = { kind: 'standard', show_key: 'listing:show-2' };
 
@@ -48,7 +66,9 @@ describe('the remembered version of a show', () => {
 		expect(rememberChoice('42', 'standard', storage)).toBe(true);
 		expect(rememberChoice('7', 'uncensored', storage)).toBe(true);
 		expect(storedChoice('42', storage)).toBe('standard');
-		expect(storedChoice('7', storage)).toBe('uncensored');
+		// Read with the switch on, where a request names every pick: with
+		// it off, one names no version for the uncensored copy.
+		expect(withSwitch(true, () => storedChoice('7', storage))).toBe('uncensored');
 		expect(storedChoice('8', storage)).toBeUndefined();
 	});
 
@@ -56,7 +76,7 @@ describe('the remembered version of a show', () => {
 		const { storage } = memory();
 		rememberChoice('42', 'standard', storage);
 		rememberChoice('42', 'uncensored', storage);
-		expect(storedChoice('42', storage)).toBe('uncensored');
+		expect(withSwitch(true, () => storedChoice('42', storage))).toBe('uncensored');
 	});
 
 	it('survives a reload: it lives in the storage, not in the module', () => {
@@ -239,15 +259,13 @@ describe('the version selected for a show, with the video sources switched on', 
 });
 
 describe('applying a choice, with the video sources switched on', () => {
-	const ON = { aniGui: { flags: { video_sources: true } } };
-
 	it('remembers a choice of the uncensored copy and names it from then on', () => {
 		// A play through the sources naming no version plays the copy the
 		// episode's number plays: forgetting this choice would play the
 		// other.
 		const { storage } = memory();
 		expect(applyChoice('42', 'uncensored', storage, ON)).toBe('uncensored');
-		expect(storedChoice('42', storage)).toBe('uncensored');
+		expect(withSwitch(true, () => storedChoice('42', storage))).toBe('uncensored');
 	});
 
 	it('remembers a choice of the standard copy too, and names it from then on', () => {
@@ -258,8 +276,8 @@ describe('applying a choice, with the video sources switched on', () => {
 		applyChoice('42', 'uncensored', storage, ON);
 		applyChoice('7', 'uncensored', storage, ON);
 		expect(applyChoice('42', 'standard', storage, ON)).toBe('standard');
-		expect(storedChoice('42', storage)).toBe('standard');
-		expect(storedChoice('7', storage)).toBe('uncensored');
+		expect(withSwitch(true, () => storedChoice('42', storage))).toBe('standard');
+		expect(withSwitch(true, () => storedChoice('7', storage))).toBe('uncensored');
 	});
 
 	it("reads the switch from the window's launch flags when the caller does not name it", () => {
@@ -285,16 +303,22 @@ describe('applying a choice', () => {
 		expect(storedChoice('42', storage)).toBe('standard');
 	});
 
-	it('forgets the choice when the default is chosen, so requests name none again', () => {
+	it('names no version when the default is chosen, and keeps the choice', () => {
 		// The backend plays the uncensored copy for a request naming no
 		// version; naming it explicitly would warm and cache the same
-		// listing a second time under another key.
-		const { storage } = memory();
+		// listing a second time under another key. The choice is kept
+		// all the same, for a launch with the video sources switched on,
+		// where a request naming none plays another copy.
+		const { storage, raw } = memory();
 		applyChoice('42', 'standard', storage);
 		applyChoice('7', 'standard', storage);
 		expect(applyChoice('42', 'uncensored', storage)).toBeUndefined();
 		expect(storedChoice('42', storage)).toBeUndefined();
 		expect(storedChoice('7', storage)).toBe('standard');
+		expect(JSON.parse(raw()!)).toEqual([
+			['7', 'standard'],
+			['42', 'uncensored']
+		]);
 	});
 
 	it('names what the storage holds when it refuses the write', () => {
@@ -310,6 +334,85 @@ describe('applying a choice', () => {
 		expect(applyChoice('42', 'uncensored', refusing)).toBe('standard');
 		expect(applyChoice('9', 'standard', throwing)).toBeUndefined();
 		expect(applyChoice('9', 'standard', null)).toBeUndefined();
+	});
+});
+
+describe('a choice carried across launches that flip the video sources switch', () => {
+	it('is the last one made: Uncensored, picked again with the switch off, plays with it on', () => {
+		// On: Uncensored is picked. Off: Standard, then Uncensored again.
+		// On again: the page shows Uncensored and names it, as the viewer
+		// last picked.
+		const { storage } = memory();
+		withSwitch(true, () => applyChoice('42', 'uncensored', storage));
+		withSwitch(false, () => {
+			expect(applyChoice('42', 'standard', storage)).toBe('standard');
+			expect(applyChoice('42', 'uncensored', storage)).toBeUndefined();
+		});
+		withSwitch(true, () => {
+			expect(storedChoice('42', storage)).toBe('uncensored');
+			expect(selectedVersion([uncensored, standard], storedChoice('42', storage))).toBe(
+				'uncensored'
+			);
+		});
+	});
+
+	it('is Uncensored with the switch on when it was picked with the switch off', () => {
+		const { storage } = memory();
+		withSwitch(false, () => applyChoice('42', 'uncensored', storage));
+		expect(withSwitch(true, () => storedChoice('42', storage))).toBe('uncensored');
+	});
+
+	it('names no version with the switch off for Uncensored, wherever it was picked', () => {
+		// With the switch off a request naming none plays the uncensored
+		// copy: one naming it as well would cache the same listing under
+		// a second key, so every request names none for it.
+		const { storage } = memory();
+		withSwitch(true, () => applyChoice('42', 'uncensored', storage));
+		withSwitch(false, () => {
+			expect(storedChoice('42', storage)).toBeUndefined();
+			expect(selectedVersion([standard, uncensored], storedChoice('42', storage))).toBe(
+				'uncensored'
+			);
+		});
+	});
+
+	it('names Standard either way when Standard was the last pick', () => {
+		const { storage } = memory();
+		withSwitch(true, () => applyChoice('42', 'uncensored', storage));
+		withSwitch(false, () => applyChoice('42', 'standard', storage));
+		expect(withSwitch(true, () => storedChoice('42', storage))).toBe('standard');
+		expect(withSwitch(false, () => storedChoice('42', storage))).toBe('standard');
+	});
+
+	it('names the last pick with the switch on, and with it off names it unless it is Uncensored', () => {
+		// Any run of picks, each made in either state of the switch.
+		fc.assert(
+			fc.property(
+				fc.array(fc.tuple(fc.boolean(), fc.constantFrom(...VERSION_KINDS)), { minLength: 1 }),
+				(picks) => {
+					const { storage } = memory();
+					for (const [on, kind] of picks) withSwitch(on, () => applyChoice('42', kind, storage));
+					const last = picks.at(-1)![1];
+					expect(withSwitch(true, () => storedChoice('42', storage))).toBe(last);
+					expect(withSwitch(false, () => storedChoice('42', storage))).toBe(
+						last === 'uncensored' ? undefined : last
+					);
+				}
+			)
+		);
+	});
+
+	it('reads a choice an earlier version stored as it did then', () => {
+		// 0.19 kept Standard, or nothing for a pick of Uncensored with the
+		// switch off: each reads as it did then, in both states. (A pick
+		// of Uncensored it kept in a launch with the switch on now names
+		// none with the switch off, which the case above holds.)
+		const kept = memory({ [KEY]: JSON.stringify([['42', 'standard']]) });
+		expect(withSwitch(false, () => storedChoice('42', kept.storage))).toBe('standard');
+		expect(withSwitch(true, () => storedChoice('42', kept.storage))).toBe('standard');
+		const none = memory({ [KEY]: JSON.stringify([['7', 'standard']]) });
+		expect(withSwitch(false, () => storedChoice('42', none.storage))).toBeUndefined();
+		expect(withSwitch(true, () => storedChoice('42', none.storage))).toBeUndefined();
 	});
 });
 

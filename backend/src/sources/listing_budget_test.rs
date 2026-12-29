@@ -244,6 +244,24 @@ async fn a_site_not_heard_this_launch_must_answer_first_within_five_seconds() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_first_answer_missed_by_a_request_nobody_waits_on_counts_nothing() {
+    // The quiet check beside a guessed card's play is not paced, but
+    // nobody waits on it: missing its first answer rests no site.
+    let table = Arc::new(table().delaying(Duration::from_secs(6)));
+    let state = state(&table);
+    let quiet = Cx {
+        class: RequestClass::QuietRecheck,
+        site: crate::sources::SiteAccess::Open,
+    };
+    let failed = settled(source(&state).resolve(&quiet, &show(), &ask("1", UNHEARD))).await;
+    assert!(
+        matches!(failed, Err(SourceError::Unreachable(_))),
+        "{failed:?}"
+    );
+    assert_eq!(health::kept(&state.cache_pool, id()), Health::default());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_site_that_answers_first_within_five_seconds_has_the_rest_of_its_budget() {
     let table = Arc::new(table().delaying(Duration::from_secs(3)));
     let state = state(&table);

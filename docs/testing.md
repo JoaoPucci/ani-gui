@@ -140,7 +140,10 @@ runs, so a flags file signed by the fixture test-run key can turn a
 flag on. Every declared flag has a spec under `electron/e2e/flags/`
 that runs it off and on ([Remote flags](./development.md#remote-flags)).
 The e2e workflow also builds the release-shaped package in a job of
-its own and checks its backend, but no spec drives that one. Every
+its own, checks its backend, and drives it with the two specs that
+hold what a release must not have (`flag-overrides-release.spec.ts`,
+`video-sites-release.spec.ts`), and those alone; in the e2e job they
+skip, saying so. Every
 spec launches the e2e package through
 `electron/e2e/launch.ts`, which mutes it and refuses to open it on a
 display someone may be looking at (`electron/lib/e2e-display.cjs`).
@@ -166,6 +169,33 @@ with `appWindow` before setting any route, sets `refuseUnstubbed`
 `smoke.spec.ts` and `keyring-unresponsive.spec.ts` do. The window comes
 first because when every route is set while the window is still being
 attached, none of them reaches it.
+
+With the video sources switched on, a play asks megaplay, zokoanime
+and hianime, which that proxy refuses. A spec that wants such a play to
+succeed stands the three sites in on this machine
+(`electron/e2e/video-sites.ts`): a server per site, megaplay's
+serving its pages recorded in `tests/fixtures/direct/`, zokoanime's its
+recorded not-found card and a player page written as the host writes
+one, both over the suite's own media, and hianime's answering as the
+spec says,
+named to the launch through `launchPackagedApp`'s `videoSites`, which
+sets `ANI_GUI_TEST_VIDEO_SITES`. Only a test run of the e2e package's
+backend reads that variable (at launch, in
+`backend/src/sources/registry/launch.rs`, which `stand_in.rs` beside it
+parses); a release's backend is built without the code. Every release-shaped
+job, Linux and Windows, searches its backend for the name, and the
+Linux release-shaped package is also run under
+`video-sites-release.spec.ts`. The catalogue's rows that place a show
+for such a play, and hianime's memory of a show with a recap, are
+seeded from fixtures the backend's tests hold to what it reads
+(`electron/lib/e2e-catalogue.cjs`). `electron/e2e/sources-play.ts`
+launches and plays that way, and the specs under `electron/e2e/flags/`
+named `video_sources_*` that use it run plays, checks, the show page
+and a range download against the stand-ins. The download needs ffmpeg
+on PATH, as a Linux install has it: yt-dlp's own HLS download leaves the
+file's container repair to ffmpeg and warns without it, which the
+backend reads as ffmpeg missing, so the app asks for ffmpeg in place of
+downloading. The spec refuses to start without it.
 
 `appWindow` hands the window over only once the app's router is
 listening for link clicks. SvelteKit starts its router only after a
@@ -759,6 +789,14 @@ Targets:
 
 - **Rust**: `select_quality` invariants, m3u8 rewriter idempotency, URL token roundtrip, history file parse/serialize roundtrip, cache TTL monotonicity.
 - **TypeScript**: episode range parser (`"5-7"`, `"-1"`, `"5 6"`), search query sanitizer idempotency, Paraglide message-key existence in every locale.
+
+Three small state machines are held to a reference model written from their documentation, compared after every step:
+
+- a video source's health, `backend/src/sources/health_model_test.rs`: every sequence of up to eleven events (answers, each kind of failure, time up to or short of the trial, the clock set back, a restart) walked exhaustively, then longer sampled runs through the cache, a restart reopening it, with the outcomes the app's own readings make of what the site did (a site's error, a play's cut, Settings' Check). That run records through the health module, not through a source: that a card's check, a play the app prepares or the quiet check beside a guessed card's play that the site fails rests nothing is held by the sources' own tests;
+- a sign-in whose bearer a tracker refused, `frontend/src/lib/account/refused-bearer-model.test.ts`: refusals, a reader of the bearer renewing it, renewals landing or failing and their saves, a new sign-in, a disconnect and the clock, against the real account store;
+- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept.
+
+The two frontend ones are fast-check `fc.commands` runs.
 
 ## Architectural invariants
 

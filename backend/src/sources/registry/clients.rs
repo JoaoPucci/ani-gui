@@ -92,7 +92,12 @@ pub fn pages_for(
             state.bundled_bin.as_deref(),
             &path_env,
         )?;
-        Some(std::sync::Arc::new(DirectClient::new(fetch, site)))
+        // A test run's stand-in for the site, when it stood one in
+        // (`super::stand_in`); the site's own origin otherwise.
+        Some(std::sync::Arc::new(match state.providers.site_origin(id) {
+            Some(base) => DirectClient::at(fetch, site, base),
+            None => DirectClient::new(fetch, site),
+        }))
     }
 }
 

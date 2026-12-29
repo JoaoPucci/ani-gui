@@ -235,3 +235,39 @@ async fn a_range_answered_from_another_place_is_a_failure() {
         assert_eq!(read.is_err(), fails, "{said}");
     }
 }
+
+#[tokio::test]
+async fn the_turns_reads_wait_at_a_spent_budget_are_not_the_hosts_time() {
+    // One request at once, then one every 600 ms: three reads wait
+    // over a second for their turns, longer than the clock gives the
+    // host, which answers each at once.
+    let host = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/media.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("#EXTM3U\n"))
+        .mount(&host)
+        .await;
+    let url = format!("{}/media.m3u8", host.uri());
+    for class in [RequestClass::ViewerPlay, RequestClass::Preparing] {
+        let reader = ProxyFiles::new(
+            crate::proxy::upstream::build_client().expect("a client"),
+            Arc::new(crate::proxy::host_budget::HostBudget::new(
+                1,
+                std::time::Duration::from_millis(600),
+            )),
+        );
+        let mut clock = crate::proxy::turn_wait::HostClock::new(std::time::Duration::from_secs(1));
+        let started = tokio::time::Instant::now();
+        let reads = async {
+            for _ in 0..3 {
+                reader.text(&cx(class), &url, None).await.expect("read");
+            }
+        };
+        assert_eq!(clock.within(reads).await, Some(()), "{class:?}");
+        assert!(
+            started.elapsed() >= std::time::Duration::from_millis(1100),
+            "{class:?}: {:?}",
+            started.elapsed()
+        );
+    }
+}

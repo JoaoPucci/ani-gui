@@ -17,6 +17,7 @@ import {
 import {
 	pinnedText,
 	pinOverridden,
+	remembers,
 	unansweredLook,
 	untoldDraw,
 	type CardLookState,
@@ -45,10 +46,7 @@ function matchedAway(pin: Pin, inputs: LookInputs): boolean {
 	);
 }
 
-/** The session key for a history row: its id and the episode it records. */
-export function lookKey(entry: { id: string; ep_no: string }): string {
-	return `${entry.id}|${entry.ep_no}`;
-}
+export { lookKey, rememberedEpisode } from './remembered-episode';
 
 /**
  * The page's record of which look each card settled on. `look` is
@@ -60,7 +58,12 @@ export function lookKey(entry: { id: string; ep_no: string }): string {
  * before the card's offered episode moved — no longer describes the
  * card, and the card resolves afresh.
  */
-export function createLookBook(proxy: ProxyUrl, remembered: Map<string, RememberedCard>) {
+export function createLookBook(
+	proxy: ProxyUrl,
+	remembered: Map<string, RememberedCard>,
+	/** A card's pin was dropped: it no longer draws the show `matchId`. */
+	onRelease?: (entryId: string, matchId: string | null) => void
+) {
 	const pins = new Map<string, Pin>();
 	const landings = createStillLandings();
 	// Cards this page has drawn. Only a card's first draw may take its
@@ -79,6 +82,7 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 		if (pin && (pinOverridden(pin, inputs) || matchedAway(pin, inputs))) {
 			pins.delete(entryId);
 			remembered.delete(key);
+			onRelease?.(entryId, pin.look.matchId);
 			return undefined;
 		}
 		return pin;
@@ -120,7 +124,8 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 			// The final look the details settle on, cap or no cap, is
 			// what the next visit should draw.
 			const truth = decideLook({ ...inputs, capReached: false }, proxy);
-			if (truth) remembered.set(key, { look: truth, text: inputs.text });
+			if (truth && remembers(remembered.get(key), truth, inputs))
+				remembered.set(key, { look: truth, text: inputs.text });
 			const poster = proxy(posterSource(inputs.match));
 			const still = landings.observe(entryId, truth, pin?.look ?? null, poster);
 			if (pin && still) {

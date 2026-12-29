@@ -6,7 +6,8 @@
 //! source's site, and [`standing`] reads it into whether the source
 //! can be asked now. Both are pure: nothing here reads a clock, and
 //! nothing runs on a timer. A trial happens when something a viewer
-//! does asks a source whose trial is due, and only then.
+//! does asks a source whose trial is due, and only then; Settings'
+//! Check asks whether or not one is due (below).
 //!
 //! What counts against a source is its site failing, and nothing
 //! else ([`failure_of`]). Some failures take it down at once: the
@@ -16,8 +17,14 @@
 //! not the one asked for, or a server error, after [`MISSES_TO_DOWN`]
 //! in a row. Only an answer breaks a run; a failure of another kind
 //! in between does not, so a site that fails every request goes down.
-//! Settings' Check, a trial the viewer asked for, records a slow answer
-//! as down at once ([`crate::sources::registry::check::outcome_of`]).
+//! Once down, only a failed trial is a strike: a failure before the
+//! trial is due is the same outage as the failure that took it down,
+//! mostly of a request sent while the source was up, and changes
+//! nothing. Settings' Check, which the viewer may press whether or not
+//! a trial is due, is read the same way: its answer brings the source
+//! up, its failure strikes only when the trial was due, and a slow
+//! answer to it is down at once
+//! ([`crate::sources::registry::check::outcome_of`]).
 //! An answer about the one thing asked for, a request the site
 //! rejected and every failure of the app's own say nothing of the
 //! site. So only [`crate::sources::SourceError::Unreachable`] carries
@@ -210,6 +217,13 @@ pub const fn after(health: Health, outcome: Outcome, now: u64) -> Health {
             strikes: 1,
             next_trial_at: now.saturating_add(backoff(1)),
         },
+        // A failure before the trial is due is the same outage, and no
+        // trial: mostly of a request sent before the source went down.
+        (Health::Down { .. }, Outcome::Failed(_))
+            if !matches!(standing(false, health, now), Standing::TrialDue) =>
+        {
+            health
+        }
         (Health::Down { since, strikes, .. }, Outcome::Failed(_)) => {
             let strikes = strikes.saturating_add(1);
             Health::Down {
@@ -268,18 +282,35 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 }
 
 /// One read and write of a record at a time in this process, so two
-/// requests that fail together count as two.
+/// requests that fail together are each read against the record the
+/// other left.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Whether a failure of a request made for `class` may count against
+/// the site it asked: only one a viewer waits on
+/// ([`RequestClass::waited_on`]). A card's check (Home's rows, the
+/// search page, a show page's related list, Continue's check), a play
+/// the app prepares (the player's next episode, an episode a page
+/// warms ahead of a click, the dub's sampled check) and the quiet
+/// check that settles a guessed Continue card have nobody waiting on
+/// them, and rest no site. A site answering one still counts as an
+/// answer.
+///
+/// [`RequestClass::waited_on`]: crate::sources::RequestClass::waited_on
+#[must_use]
+pub const fn failure_counts(class: crate::sources::RequestClass) -> bool {
+    class.waited_on()
+}
 
 /// Whether a request cut past its budget is a slow answer of the
 /// source's site ([`Failure::Slow`]): only a request that may ask the site
-/// ([`crate::sources::SiteAccess::Open`]) and is not paced behind what
-/// a viewer waits on ([`crate::sources::RequestClass::paced`]). A
-/// paced request may have spent its budget held by the app's own
-/// pacing, and a closed one asked no site.
+/// ([`crate::sources::SiteAccess::Open`]) and that a viewer waits on
+/// ([`failure_counts`]). A request nobody waits on rests no site, and a
+/// paced one, which nobody waits on, may have spent its budget held by
+/// the app's own pacing; a closed one asked no site.
 #[must_use]
 pub const fn cut_is_failure(cx: crate::sources::Cx) -> bool {
-    !cx.class.paced() && matches!(cx.site, crate::sources::SiteAccess::Open)
+    failure_counts(cx.class) && matches!(cx.site, crate::sources::SiteAccess::Open)
 }
 
 /// Record `outcome` of a request to `id`'s site at `now`. Nothing is
@@ -312,3 +343,7 @@ mod tests;
 #[cfg(test)]
 #[path = "health_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "health_model_test.rs"]
+mod model_tests;

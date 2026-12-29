@@ -283,3 +283,105 @@ async fn a_paced_survey_out_of_time_records_nothing_and_two_waited_ones_put_the_
         kept(&state_waited)
     );
 }
+
+#[tokio::test]
+async fn a_card_check_its_site_does_not_answer_rests_nothing_and_a_viewers_survey_still_does() {
+    // A card's check runs in the background: only what a viewer waits
+    // on can rest a site.
+    let table = Arc::new(TableProvider::unreachable());
+    let state = state(&table);
+    let card = cx(RequestClass::CardCheck, SiteAccess::Open);
+    let said = surveyed(&state, &card).await;
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    assert_eq!(kept(&state), Health::default());
+    let said = surveyed(&state, &OPEN).await;
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    assert!(
+        matches!(kept(&state), Health::Down { .. }),
+        "{:?}",
+        kept(&state)
+    );
+}
+
+fn episode(number: &str) -> EpisodeAsk {
+    EpisodeAsk {
+        episode: number.to_string(),
+        audio: Audio::Sub,
+        quality: "best".to_string(),
+        version: None,
+        captions: crate::sources::contract::Captions::default(),
+        budget: crate::sources::contract::Budget::default(),
+    }
+}
+
+#[tokio::test]
+async fn a_prepared_play_its_site_does_not_answer_rests_nothing_and_a_viewers_play_still_does() {
+    // A play the app prepares has nobody waiting on it: only what a
+    // viewer waits on can rest a site.
+    let table = Arc::new(TableProvider::unreachable());
+    let state = state(&table);
+    let prepared = cx(RequestClass::Preparing, SiteAccess::Open);
+    let played = source(&state)
+        .resolve(&prepared, &show(), &episode("1"))
+        .await;
+    assert!(
+        matches!(played, Err(SourceError::Unreachable(_))),
+        "{played:?}"
+    );
+    assert_eq!(kept(&state), Health::default());
+    let viewer = cx(RequestClass::ViewerPlay, SiteAccess::Open);
+    let played = source(&state)
+        .resolve(&viewer, &show(), &episode("1"))
+        .await;
+    assert!(
+        matches!(played, Err(SourceError::Unreachable(_))),
+        "{played:?}"
+    );
+    assert!(
+        matches!(kept(&state), Health::Down { .. }),
+        "{:?}",
+        kept(&state)
+    );
+}
+
+#[tokio::test]
+async fn a_card_check_and_a_viewers_survey_sharing_a_walk_its_site_does_not_answer_leave_the_source_down(
+) {
+    // The card's check goes out first. The viewer's survey takes its
+    // walk over, and the card's waits on the viewer's. The walk's
+    // failure leaves the card nothing to record: the viewer's survey
+    // records it, and the source is down once that survey returns,
+    // whichever returns first.
+    let (hold, gate) = crate::held::gate();
+    let table = Arc::new(TableProvider::unreachable().holding(hold));
+    let state = state(&table);
+    let card = {
+        let state = Arc::clone(&state);
+        tokio::spawn(async move {
+            surveyed(&state, &cx(RequestClass::CardCheck, SiteAccess::Open)).await
+        })
+    };
+    gate.asked().await;
+    let viewer = {
+        let state = Arc::clone(&state);
+        tokio::spawn(async move { surveyed(&state, &OPEN).await })
+    };
+    let flights = state.availability_refreshes.flights.clone();
+    let row = crate::commands::availability::cache_key("7", Audio::Sub.mode());
+    crate::held::until(
+        "the card's check and the viewer's survey wait on one walk",
+        || flights.waiting(&row) == Some(2),
+    )
+    .await;
+    gate.release();
+
+    let said = card.await.expect("the card's check returns");
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    let said = viewer.await.expect("the viewer's survey returns");
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    assert!(
+        matches!(kept(&state), Health::Down { .. }),
+        "{:?}",
+        kept(&state)
+    );
+}

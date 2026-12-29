@@ -50,6 +50,12 @@ export interface RowAskDeps {
 	 *  another show (`kitsu_id`) than when it was asked. Omitted, the row
 	 *  as it was asked. */
 	historyById?: ReadonlyMap<string, Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>>;
+	/** The count the card's pages are read against, handed as the card
+	 *  asks where it goes ($lib/history/row-ready `noteCount`). */
+	noteCount?: (kitsuId: string, listCap: number | null) => void;
+	/** The count the row `entryId` asks with, handed as it asks, before
+	 *  the backend answers ($lib/history/row-episode `hear`). */
+	heardCount?: (entryId: string, kitsuId: string, listCap: number | null) => void;
 	/** Whether the row `entryId` is still in the history the page reads,
 	 *  which its map of rows does not say for a row removed or cleared.
 	 *  A row folded into another card of its show is still in it.
@@ -68,6 +74,29 @@ type RowAsk = ((
 	then: (t: RowTarget) => void
 ) => void) & { drop: (entryId: string) => void };
 
+/** Hands `note` the count the floor reads a show's pages against as
+ *  each row of it asks: the highest any of its rows is read against, so
+ *  it does not turn on which row asked last. A row asked with no count
+ *  keeps the one it had; a row dropped (`forget`) counts no longer. */
+function createShowCounts(note?: (kitsuId: string, count: number | null) => void) {
+	const rows = new Map<string, { kitsuId: string; count: number }>();
+	const top = (kitsuId: string): number | null => {
+		let best: number | null = null;
+		for (const row of rows.values())
+			if (row.kitsuId === kitsuId && (best === null || row.count > best)) best = row.count;
+		return best;
+	};
+	const asked = (entryId: string, kitsuId: string, count: number | null): void => {
+		if (count !== null) rows.set(entryId, { kitsuId, count });
+		else if (rows.get(entryId)?.kitsuId !== kitsuId) rows.delete(entryId);
+		note?.(kitsuId, top(kitsuId));
+	};
+	/** A row that asks nothing any more counts for its show no longer,
+	 *  from the next ask of the show's rows on. */
+	const forget = (entryId: string): void => void rows.delete(entryId);
+	return Object.assign(asked, { forget });
+}
+
 /** Asks where a row's card goes, and hands `then` the pages for it.
  *  `then` is not called when the backend could not answer (the ask is
  *  then asked again later, given a `signal`), nor for an answer that
@@ -85,9 +114,13 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 	// once it failed.
 	const latest = new Map<string, number>();
 	const again = new Map<string, () => void>();
+	// The show each row was last asked for: an earlier ask's answer for
+	// another show, landing first, is for the row as it no longer reads.
+	const shownFor = new Map<string, string>();
 	// The failed asks are asked again together, on one set of pauses:
 	// each pause asks every row then failed, in one request.
 	const together = askedTogether(deps.steps, () => [...again.values()], deps.signal);
+	const noteCount = createShowCounts(deps.noteCount);
 	const ask = (
 		entryId: string,
 		entry: Pick<HistoryEntry, 'ep_no' | 'kitsu_id'>,
@@ -101,6 +134,8 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		// numbered on from an earlier season ($lib/detail/episode-caps).
 		const airing = deps.airingFor?.(match.id) ?? null;
 		const listCap = raise(displayCap(playableCount, match.episode_count ?? null, airing));
+		noteCount(entryId, match.id, listCap);
+		deps.heardCount?.(entryId, match.id, listCap);
 		const cap = resumeCap(
 			playableCount,
 			match.episode_count ?? null,
@@ -112,6 +147,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		const made = continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf);
 		const call = ++calls;
 		latest.set(entryId, call);
+		shownFor.set(entryId, match.id);
 		// Asks the row again, as the page reads it now. A row whose ask
 		// this no longer is leaves the rows asked again.
 		const retry = (): void => {
@@ -125,7 +161,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 			if (again.get(entryId) === retry) again.delete(entryId);
 		};
 		void together.send(made).then((nextEpisode) => {
-			if ((answered.get(entryId) ?? 0) > call) return;
+			if ((answered.get(entryId) ?? 0) > call || shownFor.get(entryId) !== match.id) return;
 			answered.set(entryId, call);
 			// A card that throws as it takes its answer has not taken it:
 			// the ask failed.
@@ -144,6 +180,7 @@ export function createRowAsks(deps: RowAskDeps): RowAsk {
 		latest.set(entryId, call);
 		answered.set(entryId, call);
 		again.delete(entryId);
+		noteCount.forget(entryId);
 	};
 	return Object.assign(ask, { drop });
 }

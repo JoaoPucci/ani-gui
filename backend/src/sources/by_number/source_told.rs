@@ -9,18 +9,18 @@ use crate::sources::by_number::kept;
 use crate::sources::by_number::reach::Reach;
 use crate::sources::facts::ShowScope;
 use crate::sources::health::{self, Outcome};
-use crate::sources::{notes, RequestClass, ShowQuery, SourceError, Survey};
+use crate::sources::{notes, Cx, RequestClass, ShowQuery, SourceError, Survey};
 
 impl ByNumber {
-    /// `answer`, from one request to the site, as the source gives
-    /// it, with its outcome recorded as the source's health.
-    pub(super) fn heard<T>(&self, answer: Result<T, AniError>) -> Result<T, SourceError> {
+    /// `answer`, from one request to the site for `cx`, as the source
+    /// gives it, with its outcome recorded as the source's health.
+    pub(super) fn heard<T>(&self, cx: &Cx, answer: Result<T, AniError>) -> Result<T, SourceError> {
         match answer {
             Ok(value) => {
                 self.answered();
                 Ok(value)
             }
-            Err(error) => Err(self.failed(error)),
+            Err(error) => Err(self.failed(cx, error)),
         }
     }
 
@@ -34,20 +34,22 @@ impl ByNumber {
         );
     }
 
-    /// `error`, from a request to the site, as the source gives it: a
-    /// failure of the site's counts against the source and is
-    /// [`SourceError::Unreachable`]; anything else settles nothing and
-    /// counts for nothing.
-    pub(super) fn failed(&self, error: AniError) -> SourceError {
+    /// `error`, from a request to the site for `cx`, as the source
+    /// gives it: a failure of the site's is
+    /// [`SourceError::Unreachable`], and counts against the source
+    /// only when a viewer waits on `cx` ([`health::failure_counts`]);
+    /// anything else settles nothing and counts for nothing.
+    pub(super) fn failed(&self, cx: &Cx, error: AniError) -> SourceError {
         match health::failure_of(&error) {
             Some(failure) => {
-                let now = self.now();
-                health::record(
-                    &self.pool,
-                    self.descriptor.id,
-                    Outcome::Failed(failure),
-                    now,
-                );
+                if health::failure_counts(cx.class) {
+                    health::record(
+                        &self.pool,
+                        self.descriptor.id,
+                        Outcome::Failed(failure),
+                        self.now(),
+                    );
+                }
                 SourceError::Unreachable(error)
             }
             None => SourceError::Inconclusive,
@@ -103,12 +105,12 @@ pub(super) const fn reaching(reach: Option<u32>) -> Survey {
 /// the reach vouches for it; that the show is there, while anything
 /// says so; and nothing settled otherwise.
 ///
-/// A viewer's ask to check again is told how far the source was seen,
-/// however long ago that walk was, for as long as the reach is kept
-/// (thirty days after it was last written). It reaches a source closed to it only when the
-/// source cannot be asked or its site has just failed the ask, and
-/// what it is told then is read for what exists and cannot be played
-/// now, never for what plays.
+/// A check again, a viewer's or the quiet one, is told how far the
+/// source was seen, however long ago that walk was, for as long as the
+/// reach is kept (thirty days after it was last written). It reaches a
+/// source closed to it only when the source cannot be asked or its site
+/// has just failed the ask, and what it is told then is read for what
+/// exists and cannot be played now, never for what plays.
 pub(super) fn from_kept(
     reach: Option<Reach>,
     carried: Option<bool>,
@@ -119,7 +121,7 @@ pub(super) fn from_kept(
     if carried == Some(false) {
         return Err(SourceError::NotCarried);
     }
-    let seen = |reach: Reach| class == RequestClass::Recheck && reach.through > 0;
+    let seen = |reach: Reach| !class.kept_answers() && reach.through > 0;
     match reach {
         Some(reach) if reach.vouches(cap, now) || seen(reach) => Ok(reaching(Some(reach.through))),
         Some(reach) if reach.through > 0 => Ok(reaching(None)),

@@ -32,13 +32,15 @@ export function load(storage: ChoiceStorage | null): Kept {
 }
 
 /** The copy chosen a kept copy stands by: the one the play was asked
- *  with when that is told, else the one chosen at the keep. */
+ *  with when that is told, else the one chosen at the keep, as a
+ *  launch `win` reads it. */
 export function stamp(
 	kitsuId: string,
 	chosen: string | null | undefined,
-	storage: ChoiceStorage | null
+	storage: ChoiceStorage | null,
+	win: Parameters<typeof storedChoice>[2]
 ): string {
-	return (chosen === undefined ? storedChoice(kitsuId, storage) : chosen) ?? '';
+	return (chosen === undefined ? storedChoice(kitsuId, storage, win) : chosen) ?? '';
 }
 
 /** Write `kept`, the newest last, keeping the most recent

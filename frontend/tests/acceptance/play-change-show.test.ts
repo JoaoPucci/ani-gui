@@ -851,9 +851,9 @@ describe('switching to the pick', () => {
 	});
 
 	it("asks the pick's steps in the copy the pick's play names", async () => {
-		// The pick's own copy is the uncensored one; the steps the player
+		// The pick's own copy is the standard one; the steps the player
 		// opening on it reads are asked in that copy, as its play is.
-		rememberChoice(RIGHT, 'uncensored');
+		rememberChoice(RIGHT, 'standard');
 		const asked: StepsAsk[] = [];
 		server.use(
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
@@ -870,7 +870,7 @@ describe('switching to the pick', () => {
 		await until(() => pickPlay() !== undefined, 'the play of the pick');
 		await until(() => asked.some((a) => a.kitsu_id === RIGHT), "the pick's steps asked");
 		for (const ask of asked.filter((a) => a.kitsu_id === RIGHT)) {
-			expect(ask.version).toBe('uncensored');
+			expect(ask.version).toBe('standard');
 		}
 	});
 
@@ -897,18 +897,32 @@ describe('switching to the pick', () => {
 		expect(asked).toBeGreaterThanOrEqual(6);
 	});
 
-	it("carries the copy chosen for the pick when its play was asked into the pick's player", async () => {
+	it("names no version for the pick's Uncensored, with the video sources switched off", async () => {
+		// With the switch off a request naming none plays the uncensored
+		// copy; naming it too would cache the same listing under a second
+		// key. The choice was kept by a launch with the switch on.
 		rememberChoice(RIGHT, 'uncensored');
 		await openPlayer();
 		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
 		videoAt(0);
 		await openPicker();
 		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		expect(new URL(pickPlay()!.url, 'http://x').searchParams.has('version')).toBe(false);
+	});
+
+	it("carries the copy chosen for the pick when its play was asked into the pick's player", async () => {
+		rememberChoice(RIGHT, 'standard');
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(0);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
 		expect(new URL(pickPlay()?.url ?? '', 'http://x').searchParams.get('version') ?? 'none').toBe(
-			'uncensored'
+			'standard'
 		);
 		const url = new URL(await answerSwitch(), 'http://x');
-		expect(url.searchParams.get('chose')).toBe('uncensored');
+		expect(url.searchParams.get('chose')).toBe('standard');
 	});
 
 	it('starts the pick at 0:00 when the switch was made there, over a point the pick kept', async () => {
