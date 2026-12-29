@@ -12,7 +12,7 @@
 import type { KitsuEpisode } from '$lib/api';
 import { numberedOn } from './listed-reach';
 import { rowsMissed } from './listed-rows';
-import { extraOnPage } from '$lib/play/episode-number';
+import { extraOnPage, tagEpisode } from '$lib/play/episode-number';
 
 /** A tile for episode `n` that Kitsu does not name: the renderer's
  *  null-title and null-thumbnail branches draw it, and its id keys it. */
@@ -57,11 +57,18 @@ export function stripRows(raw: readonly KitsuEpisode[], strip: StripPage): Kitsu
 		const end = page * pageSize;
 		const have = new Set(out.map((ep) => ep.number ?? ep.relative_number ?? -1));
 		for (let n = start; n <= Math.min(end, cap); n++) {
-			if (!have.has(n)) out.push(placeholderEpisode(n));
+			if (have.has(n)) continue;
+			have.add(n);
+			out.push(placeholderEpisode(n));
 		}
 		for (const tag of extras()) {
-			const n = parseFloat(tag);
-			if (Number.isFinite(n) && extraOnPage(n, page, pageSize)) out.push(placeholderEpisode(n));
+			// Read as the backend reads the tags it steps through, and one
+			// tile a number: two of one number share a key, and the grid
+			// refuses the list.
+			const n = tagEpisode(tag);
+			if (n === null || have.has(n) || !extraOnPage(n, page, pageSize)) continue;
+			have.add(n);
+			out.push(placeholderEpisode(n));
 		}
 	}
 	// The rows read elsewhere in the list are put in their place too.

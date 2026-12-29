@@ -285,3 +285,20 @@ fn the_other_audio_has_the_show_on_any_positive_answer_but_a_count_of_zero() {
     assert_eq!(has(other(false, None)), Some(false));
     assert_eq!(has(None), None);
 }
+
+/// The shared tag vectors (`tests/fixtures/tag-numbers/vectors.json`):
+/// each tag names the episode the vector says, as this reads it. The
+/// renderer's reader of a listed extra's tag (`tagEpisode`,
+/// frontend/src/lib/play/episode-number.ts) is held to the same
+/// vectors, so the two read every tag alike.
+#[test]
+fn every_shared_tag_vector_names_the_episode_it_says() {
+    const VECTORS: &str = include_str!("../../../tests/fixtures/tag-numbers/vectors.json");
+    let vectors: Vec<serde_json::Value> = serde_json::from_str(VECTORS).expect("the vectors read");
+    assert!(vectors.len() >= 40, "the vectors are all there");
+    for vector in vectors {
+        let tag = vector["tag"].as_str().expect("a tag");
+        let said: Vec<f64> = vector["episode"].as_f64().into_iter().collect();
+        assert_eq!(extra_numbers(&[tag.to_string()]), said, "{tag:?}");
+    }
+}
