@@ -59,6 +59,14 @@
 		switch (id) {
 			case 'lottie_loading':
 				return m.about_asset_note_lottie_loading();
+			case 'font_fraunces':
+				return m.about_asset_note_font_fraunces();
+			case 'font_inter':
+				return m.about_asset_note_font_inter();
+			case 'font_plex_mono':
+				return m.about_asset_note_font_plex_mono();
+			case 'font_literata':
+				return m.about_asset_note_font_literata();
 		}
 	}
 
