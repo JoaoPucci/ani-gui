@@ -17,7 +17,11 @@
  *   Standard on, for a viewer who never picked one (docs/sources.md,
  *   "A play") — until one is
  *   chosen. Uncensored chosen in the second launch, switch on, is still
- *   the one shown and named in the two launches after it.
+ *   the one shown in the launches after it. In the third, switch off,
+ *   Standard and then Uncensored again are chosen: Uncensored, the last
+ *   pick, is the one the fourth shows and names. With the switch off a
+ *   play names no version for it, which plays the uncensored copy, so
+ *   the listing is not cached under a second key.
  * - The card plays the way the launch's state plays. Off, it is the
  *   released play: the backend replays the row the spec seeds for it,
  *   naming a clip the spec serves itself, the player opens, its Next
@@ -292,6 +296,17 @@ const versionGroup = (page: Page) =>
 	page.getByRole('radiogroup', { name: 'Which version to play' });
 const playAction = (page: Page) => page.locator('.actions button.btn-glass');
 
+/** The version picks the page keeps, `[kitsuId, kind]` each. */
+function versionPicks(page: Page): Promise<unknown> {
+	return page.evaluate(() => JSON.parse(localStorage.getItem('ani-gui.version-choices') ?? '[]'));
+}
+
+/** Chooses `version` on the show's page, and waits for it shown. */
+async function choose(page: Page, version: string) {
+	await versionGroup(page).getByRole('radio', { name: version, exact: true }).click();
+	await expect(versionGroup(page).getByRole('radio', { checked: true })).toHaveText(version);
+}
+
 /** The show's page: the version shown selected, and the episode its
  *  Play names. */
 async function expectShowPage(
@@ -537,12 +552,7 @@ test('the switch flipped across four launches of one profile', async () => {
 		expectAsked(await playCard(running.page, asked), { episode: 3, version: null });
 		await expect(running.page.getByText(NOT_NOW).first()).toBeVisible({ timeout: 30_000 });
 		await expectShowPage(running.page, { version: 'Standard', episode: 3 });
-		await versionGroup(running.page)
-			.getByRole('radio', { name: 'Uncensored', exact: true })
-			.click();
-		await expect(versionGroup(running.page).getByRole('radio', { checked: true })).toHaveText(
-			'Uncensored'
-		);
+		await choose(running.page, 'Uncensored');
 		seedJoinedFile(profile);
 		seedSourcesKeptRow(profile, clip);
 		await forgetStartedMark(running.page, 3);
@@ -552,16 +562,22 @@ test('the switch flipped across four launches of one profile', async () => {
 		recordSwitchOnWatch(profile, 3);
 
 		// 3. Off again. One card, at 4, from the row filed under the Kitsu
-		// entry; the choice made with the switch on stands, and the card
-		// plays the released way. The sources' kept row is not replayed,
-		// and what they found is still kept.
+		// entry; the choice made with the switch on stands. Standard and
+		// then Uncensored again are chosen, and the card plays the
+		// released way, naming no version for Uncensored. The sources'
+		// kept row is not replayed, and what they found is still kept.
 		running = await launch(profile, false);
 		asked = await routeShow(running.page, profile, { clip, replayed: 4 });
 		await home(running);
 		await expectOneCard(running.page, 4);
 		await expectShowPage(running.page, { version: 'Uncensored', episode: 4 });
+		// With the switch off a kept Uncensored shows as nothing kept
+		// does: the pick from launch 2 is read from the page's storage.
+		expect(await versionPicks(running.page)).toEqual([[KITSU_ID, 'uncensored']]);
+		await choose(running.page, 'Standard');
+		await choose(running.page, 'Uncensored');
 		await home(running);
-		expectAsked(await playCard(running.page, asked), { episode: 4, version: 'uncensored' });
+		expectAsked(await playCard(running.page, asked), { episode: 4, version: null });
 		await expectReplayed(running.page, asked, 4);
 		await expectNext(running.page, 5);
 		await watchToTheEnd(running.page, 4);
@@ -578,7 +594,8 @@ test('the switch flipped across four launches of one profile', async () => {
 		running = null;
 		expect(keptRows(profile, SOURCES.map(joinedKey))).toEqual(SOURCES.map(joinedKey));
 
-		// 4. On again: as launch 2 left it, one episode on.
+		// 4. On again: one episode on, Uncensored, the last pick, shown and
+		// named.
 		running = await launch(profile, true);
 		asked = await routeShow(running.page, profile, { clip, replayed: null });
 		await home(running);

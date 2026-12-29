@@ -150,6 +150,24 @@ describe('a Continue card and the versions of its show', () => {
 		expect(watched[0].version).toBe('standard');
 	});
 
+	it('names no version for Uncensored picked in a launch with the video sources switched on', async () => {
+		// With the switch off a request naming none plays the uncensored
+		// copy; naming it too would cache the same listing under a
+		// second key.
+		const w = window as unknown as { aniGui?: Record<string, unknown> };
+		const bridge = w.aniGui;
+		w.aniGui = { ...bridge, flags: { video_sources: true } };
+		applyChoice('2', 'uncensored');
+		w.aniGui = bridge;
+		const watched: Record<string, unknown>[] = [];
+		useRecordedShow(watched);
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.has('version')).toBe(false);
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect('version' in watched[0]).toBe(false);
+	});
+
 	it('names no version when none is remembered', async () => {
 		const watched: Record<string, unknown>[] = [];
 		useRecordedShow(watched);
@@ -202,6 +220,22 @@ describe('a Continue card and the versions of its show, with the video sources s
 		expect(asked.searchParams.get('version')).toBe('standard');
 		await until(() => watched.length > 0, 'the Continue Watching stamp');
 		expect(watched[0].version).toBe('standard');
+	});
+
+	it('a card plays the Uncensored version last picked in a launch with the switch off', async () => {
+		const w = window as unknown as Bridge;
+		const on = w.aniGui;
+		w.aniGui = { ...bridge, flags: {} };
+		applyChoice('2', 'standard');
+		applyChoice('2', 'uncensored');
+		w.aniGui = on;
+		const watched: Record<string, unknown>[] = [];
+		useRecordedShow(watched);
+		app = mount(HomePage, { target });
+
+		expect((await clickCard()).searchParams.get('version')).toBe('uncensored');
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect(watched[0].version).toBe('uncensored');
 	});
 
 	it('a card a switch-off play recorded, with nothing chosen, plays Standard', async () => {

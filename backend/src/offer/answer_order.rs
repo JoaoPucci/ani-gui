@@ -1,14 +1,11 @@
 //! Who is asked, and how: the sources in their order, a site asked
 //! only where the rules of [`super`] allow it, and a slower reading
-//! left running behind the answer.
-
-use std::sync::Arc;
+//! waited for or left running behind the answer (`answer_behind.rs`).
 
 use super::reading::{far_enough, settles, Reading};
-use crate::commands::held_fill;
 use crate::offer::merge::{self, Facts, SourceView, Standing};
 use crate::offer::standing::Seated;
-use crate::sources::{Addressing, Cx, SiteAccess};
+use crate::sources::{Addressing, SiteAccess};
 
 impl Reading<'_> {
     /// What every source says, asking a site where the module's rules
@@ -111,50 +108,12 @@ impl Reading<'_> {
         }
         if !merge::anything_playable(before) {
             // Nothing to show yet: the reading is waited for.
-            return view(self.said(seat, SiteAccess::Open).await, false);
+            return self.waited(seat).await;
         }
         if self.read_behind(seat) {
             view(kept, true)
         } else {
-            view(self.said(seat, SiteAccess::Open).await, false)
+            self.waited(seat).await
         }
-    }
-
-    /// Start `seat`'s reading behind the answer, under a ticket the
-    /// read being served carries, or join the one already running.
-    /// `false` when no ticket could be had: the reading is then the
-    /// caller's to wait for.
-    fn read_behind(&self, seat: &Seated) -> bool {
-        let name = format!(
-            "survey\u{0}{}\u{0}{}\u{0}{}",
-            seat.source.descriptor().id.label(),
-            self.show.query.kitsu_id,
-            self.audio.mode()
-        );
-        let Some(held) = held_fill::work::hold(self.state, &name) else {
-            return false;
-        };
-        tracing::debug!(
-            ticket = held.ticket,
-            kitsu_id = %self.show.query.kitsu_id,
-            "offer: a reading is behind the answer"
-        );
-        if let Some(running) = held.started {
-            let source = Arc::clone(&seat.source);
-            let (query, ceiling, audio) = (self.show.query.clone(), self.show.ceiling, self.audio);
-            let cx = Cx {
-                class: self.class,
-                site: SiteAccess::Open,
-            };
-            tokio::spawn(async move {
-                let said = Facts::of(&source.survey(&cx, &query, audio, ceiling).await);
-                // Landed when the source kept what it said, so the
-                // page's next read is served it.
-                if settles(&said) || matches!(said, Facts::Carried(_)) {
-                    running.landed();
-                }
-            });
-        }
-        true
     }
 }
