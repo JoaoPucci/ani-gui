@@ -37,7 +37,8 @@
 //   in DIMMED_WITHOUT_OPACITY each style an element that holds active
 //   text (an episode that can still be clicked to re-check, the rail's
 //   Debug link), each once dimmed it with `opacity`, which took its
-//   text below AA, and each must still exist and set no `opacity`.
+//   text below AA, and each must still exist and set no `opacity`,
+//   neither the property nor `filter: opacity(…)`, which dims the same way.
 //   A selector is matched exactly, as one entry of its rule's list:
 //   `.ep-tile-recheck, .x { opacity: … }` is caught, but a compound or
 //   descendant form that reaches the same element
@@ -157,7 +158,8 @@ function keysOf(path: string, rule: Rule): string[] {
 }
 
 const translucent: TranslucentText[] = [];
-/** Every rule's declared opacity, by `file selector`; null where it sets none. */
+/** Every rule's declared opacity, as the property or a filter, by
+ *  `file selector`; null where it sets none. */
 const ruleOpacity = new Map<string, string | null>();
 for (const path of files.filter((p) => /\.(svelte|css)$/.test(p))) {
 	const css = styleOf(path);
@@ -166,7 +168,10 @@ for (const path of files.filter((p) => /\.(svelte|css)$/.test(p))) {
 	root.walkRules((rule) => {
 		let opacity: string | null = null;
 		rule.each((node) => {
-			if (node.type === 'decl' && node.prop === 'opacity') opacity = node.value;
+			if (node.type !== 'decl') return;
+			if (node.prop === 'opacity' || (node.prop === 'filter' && /\bopacity\(/.test(node.value))) {
+				opacity = `${node.prop}: ${node.value}`;
+			}
 		});
 		for (const key of keysOf(path, rule)) {
 			ruleOpacity.set(key, ruleOpacity.get(key) ?? opacity);
@@ -219,7 +224,7 @@ describe('text contrast', () => {
 		const missing = DIMMED_WITHOUT_OPACITY.filter((key) => !ruleOpacity.has(key));
 		expect(missing, 'rules no longer found; update the list').toEqual([]);
 		const dimmed = DIMMED_WITHOUT_OPACITY.filter((key) => ruleOpacity.get(key) != null).map(
-			(key) => `${key} { opacity: ${ruleOpacity.get(key)} }`
+			(key) => `${key} { ${ruleOpacity.get(key)} }`
 		);
 		expect(dimmed, 'opacity on a rule that holds active text').toEqual([]);
 	});
