@@ -39,6 +39,7 @@ use std::time::Duration;
 use crate::cache::SqlitePool;
 use crate::commands::play_native_versions::VersionKind;
 use crate::proxy::m3u8_define::Variables;
+use crate::proxy::turn_wait::HostClock;
 use crate::scraper::audio_track::{dub_declared, Declared};
 use crate::sources::notes::Spot;
 use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source};
@@ -62,8 +63,11 @@ use kept::{FileKey, Kept};
 
 /// How long the check's reads of playlists and segments have,
 /// together, all but the wait for the same source's sub: the dub's
-/// master, a few small playlists and up to four segments. Out of time,
-/// the file plays and is checked again on its next play.
+/// master, a few small playlists and up to four segments. It is the
+/// host's time: the turns the reads wait at the host's budget, behind
+/// a player that spent it, are the app's and are not counted
+/// ([`crate::proxy::turn_wait`]). Out of time, the file plays and is
+/// checked again on its next play.
 pub const READS: Duration = Duration::from_secs(10);
 
 /// How long past its budget the source asked for its sub is left
@@ -117,9 +121,9 @@ pub struct Judging<'a> {
     pub spot: Option<&'a Spot>,
     /// The present moment, in seconds since 1970-01-01.
     pub now: u64,
-    /// How long the check's reads have together, all but the wait for
-    /// the sub: [`READS`] in a play, longer for the sampled check,
-    /// which nobody waits on and which reads behind a starting player.
+    /// How long the check's reads have together of the host's time,
+    /// all but the wait for the sub: [`READS`] in a play, longer for
+    /// the sampled check, which nobody waits on.
     pub reads: Duration,
 }
 
@@ -159,24 +163,26 @@ pub struct Examined {
 /// [`judge_trusting`], saying what the file's master declared: what the
 /// re-measure of the trusts reads.
 pub async fn examine_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Examined {
+    let started = tokio::time::Instant::now();
+    judging.trace("started", started);
     let file = judging.file(served);
     let kept = kept::read(judging.pool, &file);
     if let Some(judged) = kept_answer(kept, trusted) {
+        judging.trace("answered by the verdict kept", started);
         return Examined::unread(Judgment {
             judged,
             unchecked: kept == Some(Kept::Unchecked),
         });
     }
     let Some(files) = judging.source.files() else {
+        judging.trace("plays: the source hands out no files to read", started);
         return Examined::unread(Judgment::of(Judged::Plays));
     };
-    let started = tokio::time::Instant::now();
+    let mut clock = HostClock::new(judging.reads);
     let referer = served.stream.referer.as_deref();
-    let read = tokio::time::timeout(
-        judging.reads,
-        files.text(&judging.cx, &served.stream.url, referer),
-    );
-    let Ok(Ok((text, from))) = read.await else {
+    let read = clock.within(files.text(&judging.cx, &served.stream.url, referer));
+    let Some(Ok((text, from))) = read.await else {
+        judging.trace("plays: the master was not read", started);
         return Examined::unread(Judgment::of(Judged::Plays));
     };
     let defines = defines(&text, &from);
@@ -197,11 +203,12 @@ pub async fn examine_trusting(judging: &Judging<'_>, served: &Served, trusted: b
                 referer,
                 defines,
             };
-            let left = judging.reads.saturating_sub(started.elapsed());
             let copy = served.listed.as_ref().and_then(|row| row.copy);
-            Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
+            let read = (clock, started);
+            Judgment::of(judging.compared(&*files, &dub, &file, copy, read).await)
         }
     };
+    judging.trace(judged_stage(declared, judgment), started);
     crate::sources::verdicts::count_judged(judging.pool, &file, declared, trusted);
     Examined {
         judgment,
@@ -282,16 +289,18 @@ impl Judging<'_> {
 
     /// The same-source comparison of the dub in hand, served in `copy`:
     /// the source's sub in that copy asked within the play's budget,
-    /// then the reads within `left`. A sub served in another copy is
-    /// not the one to compare with.
+    /// then the reads within what is left of the host's time on the
+    /// check's clock, the check `started` when `read` says. A sub
+    /// served in another copy is not the one to compare with.
     async fn compared(
         &self,
         files: &dyn StreamFiles,
         dub: &compare::Read<'_>,
         file: &FileKey<'_>,
         copy: Option<VersionKind>,
-        left: Duration,
+        read: (HostClock, tokio::time::Instant),
     ) -> Judged {
+        let (mut clock, started) = read;
         let ask = EpisodeAsk {
             audio: crate::sources::Audio::Sub,
             // The copy the dub was served in, which may not be the one
@@ -304,20 +313,55 @@ impl Judging<'_> {
         let asking = self.source.resolve(&self.cx, self.show, &ask);
         let cut = self.ask.budget.total + SUB_GRACE;
         let Ok(Ok(sub)) = tokio::time::timeout(cut, asking).await else {
+            self.trace("plays: the sub was not served", started);
             return Judged::Plays;
         };
         if numbered_or(sub.listed.as_ref().and_then(|row| row.copy)) != numbered_or(copy) {
+            self.trace("plays: the sub was served in another copy", started);
             return Judged::Plays;
         }
+        self.trace("the sub served, comparing", started);
         let comparing = compare::compared(files, &self.cx, &sub, dub);
-        match tokio::time::timeout(left, comparing).await {
-            Ok(Verdict::Real) => self.kept(file, Kept::Real),
-            Ok(Verdict::SameAsSub) => {
+        let Some(verdict) = clock.within(comparing).await else {
+            self.trace("plays: the comparison ran out of the host's time", started);
+            return Judged::Plays;
+        };
+        match verdict {
+            Verdict::Real => self.kept(file, Kept::Real),
+            Verdict::SameAsSub => {
                 kept::keep(self.pool, file, Kept::SameAsSub);
                 self.no_dub(true)
             }
-            Ok(Verdict::Unknown) | Err(_) => Judged::Plays,
+            Verdict::Unknown => Judged::Plays,
         }
+    }
+
+    /// Logs `stage` of the check, `started` how long ago, with the
+    /// source, episode and class of request it was made for: whether
+    /// the viewer's click or a play the app prepared judged the file,
+    /// and how.
+    fn trace(&self, stage: &str, started: tokio::time::Instant) {
+        tracing::info!(
+            source = self.source.descriptor().id.label(),
+            episode = %self.ask.episode,
+            class = ?self.cx.class,
+            elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            stage,
+            "dub check",
+        );
+    }
+}
+
+/// What the check's log says of `judgment`, of a file whose master
+/// declared `declared`.
+const fn judged_stage(declared: Declared, judgment: Judgment) -> &'static str {
+    match (declared, judgment.judged, judgment.unchecked) {
+        (_, Judged::Plays, true) => "judged: plays unchecked, the source is trusted",
+        (Declared::Yes, _, _) => "judged: plays, the master declares a dub",
+        (Declared::Unclear, _, _) => "judged: plays, the master's tracks are unclear",
+        (Declared::No, _, _) => "judged: no dub, the master declares none",
+        (Declared::Silent, Judged::Plays, false) => "judged: plays",
+        (Declared::Silent, Judged::NotADub { .. }, _) => "judged: no dub, the sub's audio",
     }
 }
 

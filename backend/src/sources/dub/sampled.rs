@@ -34,10 +34,11 @@ pub struct Sample {
     pub site: SiteAccess,
 }
 
-/// How long the sampled check's reads have together, all but the wait
-/// for the sub: it reads at the background's turn beside a player
-/// filling its buffer, which can take the host's turns for minutes,
-/// and nobody waits on it.
+/// How long the sampled check's reads have together of the host's
+/// time, all but the wait for the sub: nobody waits on it. The turns it
+/// waits at the background's turn beside a player filling its buffer,
+/// which can take the host's turns for minutes, are not counted, as a
+/// play's are not ([`crate::sources::dub::READS`]).
 pub const SAMPLE_READS: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 impl Sample {

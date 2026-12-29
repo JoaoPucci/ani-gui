@@ -18,6 +18,7 @@ use url::Url;
 
 use crate::error::{AniError, Result};
 use crate::proxy::host_budget::{host_key, HostBudget};
+use crate::proxy::turn_wait::waited;
 
 /// User-Agent used by every upstream fetch. Matches what `ani-cli`
 /// presents so the stream CDNs see consistent traffic for one user.
@@ -129,16 +130,18 @@ pub(crate) async fn send_paced_as(
     let mut url = url.clone();
     for _ in 0..=REDIRECT_HOP_CAP {
         let host = host_key(&url);
+        // The turn is the app's wait, not the host's: a time limit on
+        // the host leaves it out ([`super::turn_wait`]).
         match admission {
             Admission::Player => {
                 budget.note_player_request(&host);
-                budget.admit(&host).await;
+                waited(budget.admit(&host)).await;
             }
             Admission::PlayerSegment { stream, segment } => {
                 budget.note_player_segment(&host, stream, segment);
-                budget.admit(&host).await;
+                waited(budget.admit(&host)).await;
             }
-            Admission::Background => budget.admit_background(&host).await,
+            Admission::Background => waited(budget.admit_background(&host)).await,
         }
         let resp = client
             .request(method.clone(), url.as_str())

@@ -9,9 +9,16 @@
 //! rest: the turns its requests wait are not its time.
 
 use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::time::Instant;
+
+tokio::task_local! {
+    /// The turns of the work a [`HostClock`] runs, for the requests it
+    /// sends to note theirs in.
+    static TURNS: Arc<Turns>;
+}
 
 /// How long, in all, the requests of one piece of work were waiting
 /// for a turn: the time at least one of them was, so turns waited side
@@ -29,26 +36,74 @@ pub(crate) struct Waiting {
 impl Waiting {
     /// A request begins waiting at `at`.
     pub(crate) fn entered(self, at: Instant) -> Self {
-        let _ = at;
-        self
+        Self {
+            waiting: self.waiting + 1,
+            since: self.since.or(Some(at)),
+            waited: self.waited,
+        }
     }
 
     /// A request stops waiting at `at`: served its turn, or dropped.
     pub(crate) fn left(self, at: Instant) -> Self {
-        let _ = at;
-        self
+        match (self.waiting, self.since) {
+            (1, Some(since)) => Self {
+                waiting: 0,
+                since: None,
+                waited: self.waited + at.saturating_duration_since(since),
+            },
+            (0, _) => self,
+            _ => Self {
+                waiting: self.waiting - 1,
+                ..self
+            },
+        }
     }
 
     /// The turns waited by `at`, those still being waited included.
     pub(crate) fn waited_by(self, at: Instant) -> Duration {
-        let _ = at;
-        Duration::ZERO
+        self.waited
+            + self
+                .since
+                .map_or(Duration::ZERO, |since| at.saturating_duration_since(since))
+    }
+}
+
+/// The [`Waiting`] of one piece of work, shared by its requests.
+#[derive(Debug, Default)]
+struct Turns(Mutex<Waiting>);
+
+impl Turns {
+    fn update(&self, change: impl FnOnce(Waiting) -> Waiting) {
+        let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *waiting = change(*waiting);
+    }
+
+    fn waited_by(&self, at: Instant) -> Duration {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waited_by(at)
+    }
+}
+
+/// A turn being waited, left when it is dropped: served, or the
+/// request given up.
+struct Turn(Arc<Turns>);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        self.0.update(|waiting| waiting.left(Instant::now()));
     }
 }
 
 /// `admit`, a request's wait for its turn at a host's budget, noted as
 /// a turn of the work a [`HostClock`] runs it within, if any.
 pub(crate) async fn waited<F: Future>(admit: F) -> F::Output {
+    let Ok(turns) = TURNS.try_with(Arc::clone) else {
+        return admit.await;
+    };
+    turns.update(|waiting| waiting.entered(Instant::now()));
+    let _turn = Turn(turns);
     admit.await
 }
 
@@ -70,9 +125,29 @@ impl HostClock {
     /// it is not, the work dropped. What it took is gone from what is
     /// left.
     pub(crate) async fn within<F: Future>(&mut self, work: F) -> Option<F::Output> {
+        let turns = Arc::new(Turns::default());
         let started = Instant::now();
-        let out = tokio::time::timeout(self.left, work).await.ok();
-        self.left = self.left.saturating_sub(started.elapsed());
+        let work = TURNS.scope(Arc::clone(&turns), work);
+        tokio::pin!(work);
+        let mut deadline = started + self.left;
+        let out = loop {
+            tokio::select! {
+                biased;
+                out = &mut work => break Some(out),
+                () = tokio::time::sleep_until(deadline) => {
+                    let now = Instant::now();
+                    deadline = started + self.left + turns.waited_by(now);
+                    if deadline <= now {
+                        break None;
+                    }
+                }
+            }
+        };
+        let now = Instant::now();
+        let took = now
+            .saturating_duration_since(started)
+            .saturating_sub(turns.waited_by(now));
+        self.left = self.left.saturating_sub(took);
         out
     }
 }
