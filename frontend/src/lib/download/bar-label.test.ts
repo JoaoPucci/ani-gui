@@ -10,7 +10,8 @@
  *   - 0 active → null (caller hides the bar)
  *   - 1 active, no range → { kind: 'single', title, episode }
  *   - 1 active, range with currentEp → { kind: 'single-range-progress',
- *     title, currentEp, total }
+ *     title, episode, position, total }, the position counted from the
+ *     range's own start
  *   - 1 active, range without currentEp → { kind: 'single-range-static',
  *     title, episode }
  *   - N > 1 → { kind: 'multi', episodeCount }
@@ -47,8 +48,22 @@ describe('formatDownloadBarLabel', () => {
 		expect(out).toEqual({
 			kind: 'single-range-progress',
 			title: 'Bleach',
-			currentEp: 3,
+			episode: 3,
+			position: 3,
 			total: 12
+		});
+	});
+
+	it("names the episode and its place counted from the range's start", () => {
+		const out = formatDownloadBarLabel([
+			item({ title: 'Bleach', episode: '4-6', rangeTotal: 3, currentEp: 5 })
+		]);
+		expect(out).toEqual({
+			kind: 'single-range-progress',
+			title: 'Bleach',
+			episode: 5,
+			position: 2,
+			total: 3
 		});
 	});
 
