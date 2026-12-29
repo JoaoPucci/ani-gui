@@ -39,7 +39,10 @@ ani-gui keeps the following on your computer only:
   number about, the show's Kitsu id and title, why, the episode when
   that is the reason, and when. A show's row is kept for thirty days,
   or until a later play finds a MyAnimeList number for the episode it
-  plays. Diagnostics shows the newest twenty.
+  plays. Diagnostics shows the newest twenty. With the switch on, it
+  also holds the name of the folder a show's downloads were filed
+  under, and which episodes a downloaded file holds. "Clear metadata
+  cache" leaves both.
 - **Image cache** — posters, covers, banners, episode thumbnails and,
   with an account connected, your tracker avatar, as files under your
   OS's cache directory (`$XDG_CACHE_HOME/ani-gui/images/` on Linux).

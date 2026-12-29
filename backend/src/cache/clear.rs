@@ -17,6 +17,10 @@
 //!   guessed is deleted, and so is a mark that does not name the
 //!   mapping beside it, which vouches for nothing
 //!   ([`crate::commands::kitsu_played`]).
+//!
+//! It reads rows whatever their age: an expired row of a kept family,
+//! or an expired played mapping and its mark, is left to the launch's
+//! reclaim ([`super::reclaim`]), as any expired row is.
 
 use std::collections::{HashMap, HashSet};
 
