@@ -182,9 +182,11 @@ pub trait Fetch: Send + Sync {
     /// reached its host: no connection to the host was made, so the
     /// host never saw the request ([`crate::scraper::unreached`]). The
     /// next request to the same host meets the same failure, which is
-    /// what a walk of a site's names reads it for. False after any
-    /// answer, after a failure past the connection, before any request,
-    /// and from a transport that cannot tell — what this default says.
+    /// what a walk of a site's names reads it for. A request answered
+    /// with a redirect reads by the hop that ended it. False for a
+    /// request answered, one that failed past the connection, before
+    /// any request, and from a transport that cannot tell — what this
+    /// default says.
     fn last_attempt_unreached(&self) -> bool {
         false
     }

@@ -232,10 +232,9 @@ where
 ///   alias may carry the real show (the Stone Ocean recovery).
 /// - [`AniError::Upstream`] from a search stops the walk.
 /// - A search whose request never reached the site
-///   ([`Provider::last_attempt_unreached`]) stops the walk too, with
-///   the verdict every name after it would have left: the site is
-///   not reached for them either. A search the site had keeps it
-///   going.
+///   ([`Provider::last_attempt_unreached`]) stops the walk too, on the
+///   transient verdict of what it met: the site is not reached for the
+///   names after it either. A search the site had keeps it going.
 /// - `episode` must name an episode the provider lists; anything else
 ///   is a transient dead end, not evidence of absence.
 ///
@@ -257,8 +256,9 @@ where
     let entry_titles: Vec<&str> = std::iter::once(req.title)
         .chain(req.alt_titles.iter().map(String::as_str))
         .collect();
-    // The transient failures met along the way — none ends the walk,
-    // and the exhausted walk surfaces one of them.
+    // The transient failures met along the way — none ends the walk
+    // but a search that never reached the site, and the walk they end
+    // surfaces one of them.
     let mut transients = Transients::default();
     let mut any_answered_dead_end = false;
     // A show was picked and its episode chain answered a dead end —
@@ -458,8 +458,8 @@ where
                 transients.note(WalkStage::Search, e, attempt_at(client));
                 // A site the request never reached is not reached for
                 // the next name either: no further name is asked of it,
-                // and the verdict is the one every name after this one
-                // would have left, refused alike.
+                // and the verdict is chosen from what was met, as when
+                // every name is spent.
                 if unreached {
                     break;
                 }

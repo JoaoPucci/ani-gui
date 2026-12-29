@@ -75,8 +75,10 @@ impl<F: Fetch> Fetch for GatedFetch<'_, F> {
         self.latest_queued.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// The inner transport's reading: a request the gate refused never
-    /// reached it, and the walks stop on the refusal before reading.
+    /// The inner transport's reading of the latest request it made. A
+    /// request the gate refused is not one of them: the reading stays
+    /// the one before it, and the walks stop on the refusal without
+    /// reading it.
     fn last_attempt_unreached(&self) -> bool {
         self.inner.last_attempt_unreached()
     }
