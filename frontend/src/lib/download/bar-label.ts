@@ -10,6 +10,7 @@
  */
 
 import type { DownloadStatus } from './store.svelte';
+import { rangeProgress } from './range-progress';
 
 export interface DownloadBarItem {
 	title: string;
@@ -47,12 +48,13 @@ export function formatDownloadBarLabel(items: DownloadBarItem[]): DownloadBarLab
 		const it = items[0];
 		// A show of one video is named by its title alone.
 		if (it.single === true) return { kind: 'video', title: it.title };
-		if (it.rangeTotal && it.currentEp !== null) {
+		const progress = rangeProgress(it);
+		if (progress) {
 			return {
 				kind: 'single-range-progress',
 				title: it.title,
-				currentEp: it.currentEp,
-				total: it.rangeTotal
+				currentEp: progress.position,
+				total: progress.total
 			};
 		}
 		if (it.rangeTotal) {

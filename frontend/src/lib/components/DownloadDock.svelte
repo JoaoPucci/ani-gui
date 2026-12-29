@@ -22,6 +22,7 @@
 	import { formatSpeed, totalSpeed } from '$lib/download/speed';
 	import { audioLabel } from '$lib/download/audio-label';
 	import { dockLabel } from '$lib/download/dock-label';
+	import { rangeProgress } from '$lib/download/range-progress';
 	import {
 		focusAfter,
 		focusFirstItem,
@@ -201,12 +202,13 @@
 					     their actions. -->
 					<ul class="dl-dock-list" role="none">
 						{#each itemsView as item (item.id)}
+							{@const progress = rangeProgress(item)}
 							{@const epLabel = item.single
 								? null
-								: item.rangeTotal && item.currentEp != null
+								: progress
 									? m.download_dock_ep_label_range_progress({
-											current: item.currentEp,
-											total: item.rangeTotal
+											current: progress.position,
+											total: progress.total
 										})
 									: item.rangeTotal
 										? m.download_dock_ep_label_range_static({ episode: item.episode })
