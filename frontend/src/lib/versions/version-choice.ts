@@ -13,7 +13,13 @@
  * number plays through the sources ({@link unnamedCopy}), a guessed
  * Continue card's play included, and the uncensored copy through the
  * released path, which a play naming no Kitsu entry takes. So there,
- * every choice is kept and named.
+ * every choice is named.
+ *
+ * Every choice is kept, whichever state the switch is in when it is
+ * made: the switch is decided per launch, and the viewer's last pick
+ * is the one a launch in either state plays. With the switch off, a
+ * kept choice of the uncensored copy is read as naming none
+ * ({@link storedChoice}).
  *
  * The choices live in local storage beside the kept watch positions
  * (`$lib/play/watch-position-storage.ts`), with the same tolerances:
@@ -59,12 +65,19 @@ function load(storage: ChoiceStorage | null): Choices {
 }
 
 /** The version chosen for the show, if one was — and so the version
- *  a request for it names; nothing leaves the backend's default. */
+ *  a request for it names; nothing leaves the backend's default. With
+ *  the video sources switched off (read from `win`'s launch flags), a
+ *  choice of the uncensored copy, which a request naming none plays,
+ *  reads as nothing: a request naming it would warm and cache the same
+ *  listing a second time under another key. The choice stays kept for
+ *  a launch with them on. */
 export function storedChoice(
 	kitsuId: string,
-	storage: ChoiceStorage | null = defaultStorage()
+	storage: ChoiceStorage | null = defaultStorage(),
+	win: Parameters<typeof unnamedCopy>[0] = globalThis.window
 ): VersionKind | undefined {
-	return load(storage).find(([id]) => id === kitsuId)?.[1];
+	const kind = load(storage).find(([id]) => id === kitsuId)?.[1];
+	return kind === 'uncensored' && !flagOn('video_sources', win) ? undefined : kind;
 }
 
 /** Remember `kind` for the show. Whether the storage took it; a page
@@ -81,16 +94,14 @@ export function rememberChoice(
 
 /**
  * Apply the viewer's choice of `kind` for the show, and answer the
- * version requests for it name from now on. With the video sources
- * switched off (read from `win`'s launch flags), the default — the
- * uncensored copy, which a request naming none plays — is applied by
- * forgetting the choice, so requests go back to naming none rather
- * than caching the same listing under a second key. With them on,
- * every choice is kept: a request naming none plays a different copy
- * on each of the two paths a play can take. The answer is
- * what the storage holds afterwards: the play page reads the choice
- * from there, and a page playing a choice the storage refused would
- * pair its plays with that page's evictions and stamps naming another.
+ * version requests for it name from now on ({@link storedChoice},
+ * read in the switch state `win`'s launch flags hold). The choice is
+ * kept in either state: with the video sources switched off, a choice
+ * of the uncensored copy names none, and a launch with them on names
+ * it. The answer is what the storage holds afterwards, as
+ * {@link storedChoice} reads it: the play page reads the choice from
+ * there, and a page playing a choice the storage refused would pair
+ * its plays with that page's evictions and stamps naming another.
  */
 export function applyChoice(
 	kitsuId: string,
@@ -98,14 +109,9 @@ export function applyChoice(
 	storage: ChoiceStorage | null = defaultStorage(),
 	win: Parameters<typeof unnamedCopy>[0] = globalThis.window
 ): VersionKind | undefined {
-	if (!flagOn('video_sources', win) && kind === 'uncensored') forgetChoice(kitsuId, storage);
-	else rememberChoice(kitsuId, kind, storage);
-	return storedChoice(kitsuId, storage);
-}
-
-function forgetChoice(kitsuId: string, storage: ChoiceStorage | null): void {
-	// A refusal leaves the choice; applyChoice answers with it.
-	storeLocally(storage, KEY, JSON.stringify(load(storage).filter(([id]) => id !== kitsuId)));
+	// A refusal leaves the choice the storage held; the answer reads that.
+	rememberChoice(kitsuId, kind, storage);
+	return storedChoice(kitsuId, storage, win);
 }
 
 export { selectedVersion, unnamedCopy, versionsInMode, versionsToOffer } from './version-offer';
