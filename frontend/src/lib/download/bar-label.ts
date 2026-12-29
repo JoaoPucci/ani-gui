@@ -76,6 +76,12 @@ export function formatDownloadBarLabel(items: DownloadBarItem[]): DownloadBarLab
 				};
 			case 'range-static':
 				return { kind: 'single-range-static', title: it.title, episode: ep.episode };
+			default: {
+				// A form added to episode-label fails to compile here,
+				// rather than falling through to the count of many.
+				const unhandled: never = ep;
+				return unhandled;
+			}
 		}
 	}
 	const episodeCount = items.reduce((sum, it) => sum + (it.rangeTotal ?? 1), 0);

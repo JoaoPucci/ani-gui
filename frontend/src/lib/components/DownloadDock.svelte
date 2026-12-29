@@ -62,6 +62,7 @@
 				return m.download_dock_ep_label_range_static({ episode: ep.episode });
 		}
 	}
+
 	// Hide the dock entirely when there are no downloads — the icon
 	// only earns space in the topbar when there's something to surface.
 	// Slide transition animates the inline-size, so the topbar's search
@@ -483,9 +484,9 @@
 		position: absolute;
 		inset-block-start: calc(100% + var(--space-2));
 		inset-inline-end: 0;
-		/* Wide enough that the longest episode label a show of four-digit
-		   episodes gives a row, a range from a later episode ("Ep 1100
-		   (1099 of 1099)"), leaves more than 32px of the title on show
+		/* Wide enough that the widest episode label a show of 1100
+		   episodes gives a row, a range from a later episode ("Ep 1098
+		   (1090 of 1092)"), leaves more than 32px of the title on show
 		   with wider letter spacing in every locale
 		   (electron/e2e/download-dock-rows.spec.ts). */
 		inline-size: 28rem;
