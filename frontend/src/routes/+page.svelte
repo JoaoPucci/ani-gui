@@ -263,6 +263,7 @@
 	import {
 		createLookBook,
 		lookKey,
+		rememberedEpisode,
 		sessionLooks,
 		type CardLookState
 	} from '$lib/history/look-book';
@@ -407,8 +408,20 @@
 	// $lib/history/card-look, kept per card by look-book; the page holds
 	// the two inputs only it can observe: a card's episode wait running
 	// out, and an image failing.
-	const lookBook = createLookBook(imageProxyUrl, sessionLooks);
+	// A card whose pin is dropped stops being drawn: its show's floor
+	// then stands where its pages prove. Told after the render that
+	// dropped it, which may not write the page's state.
+	const lookBook = createLookBook(imageProxyUrl, sessionLooks, (_id, matchId) => {
+		if (matchId !== null) queueMicrotask(() => continueAiring.released(matchId));
+	});
 	let capReached = $state<Record<string, true>>({});
+	// The cards held for their count ($lib/history/held-reads): the
+	// episode wait's cap draws none of them, since what each would draw
+	// is not known yet.
+	const countHeld = new SvelteSet<string>();
+	// The cards whose page named no row for want of a count
+	// ($lib/history/row-pick `noRowForWantOfCount`).
+	const noRowRows = new SvelteSet<string>();
 	let failedImages = $state<Record<string, true>>({});
 	// The strip warms Home has sent, so a card whose show's warm is
 	// still out waits for it rather than the plain cap.
@@ -468,7 +481,16 @@
 		onChange: (kitsuId) => {
 			for (const [id, m] of rowsOfShow(historyMatches, kitsuId, history ?? []))
 				rowReady.retarget(id, m, historyPlayableCounts[id] ?? null);
-		}
+		},
+		// A card drawn of the show keeps its floor when the count changes
+		// ($lib/history/look-book `kept`).
+		drawn: (kitsuId) =>
+			rowsOfShow(historyMatches, kitsuId, history ?? []).some(
+				([id]) => lookBook.kept(id, kitsuId) !== null
+			),
+		// A card remembered from an earlier visit is drawn at once on what
+		// it offered then: its show's floor starts as far as that.
+		rememberedEpisode: (kitsuId) => rememberedEpisode(sessionLooks, history ?? [], kitsuId)
 	});
 	// With the switch on, what the backend kept for a row, held until its
 	// wait is given up: the row is then checked from it rather than drawn
@@ -518,7 +540,17 @@
 		// A card reads its episode once it asks where it goes
 		// ($lib/history/card-gate).
 		checked: (id) => cardAsksNow(id),
-		notePage: (kitsuId, eps) => continueAiring.notePage(kitsuId, eps),
+		notePage: (kitsuId, eps, page) => continueAiring.notePage(kitsuId, eps, page),
+		noteCount: (kitsuId, count) => continueAiring.noteCount(kitsuId, count),
+		// A card whose page may be numbered on, read with no count, waits
+		// for its count as long as a card that waits for its check
+		// ($lib/history/held-reads), and draws nothing meanwhile.
+		countWait: (id) => checkedRows.when(id),
+		// A card whose page named no row for want of a count: one
+		// remembered from an earlier visit keeps that visit's line
+		// ($lib/history/look-pin `pinnedText`).
+		noRowForWantOfCount: (id, noRow) => (noRow ? noRowRows.add(id) : noRowRows.delete(id)),
+		holding: (id, held) => (held ? countHeld.add(id) : countHeld.delete(id)),
 		setPlayableCount: (id, c) => {
 			historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
 		},
@@ -527,6 +559,7 @@
 			historyEpisodeFor = { ...historyEpisodeFor, [id]: forEpisode };
 		},
 		forgetEpisode: (id) => {
+			noRowRows.delete(id);
 			const { [id]: _episode, ...episodes } = historyEpisodes;
 			const { [id]: _for, ...fors } = historyEpisodeFor;
 			void _episode;
@@ -2353,8 +2386,12 @@
 							episode: ep,
 							episodeFor: historyEpisodeFor[entry.id],
 							offered,
+							noRowForWantOfCount: noRowRows.has(entry.id),
 							capReached:
-								offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+								offered !== null &&
+								capTimers.arm(capKey, match?.id) &&
+								capReached[capKey] === true &&
+								!countHeld.has(entry.id),
 							text:
 								drawn === undefined
 									? null

@@ -13,8 +13,10 @@
 //! What the site said is kept as the source's own facts ([`kept`],
 //! [`crate::sources::notes`]), and every request's outcome is
 //! recorded as the source's health
-//! ([`crate::sources::health::record`]). A site closed to requests
-//! ([`SiteAccess::Closed`]) is answered from those facts alone.
+//! ([`crate::sources::health::record`]), but for a failure no viewer
+//! waits on ([`crate::sources::health::failure_counts`]). A site
+//! closed to requests ([`SiteAccess::Closed`]) is answered from those
+//! facts alone.
 //!
 //! How a site's "no" is read: each site answers one card for a show
 //! it does not carry, an episode it lacks and an audio it lacks, so
@@ -112,7 +114,8 @@ fn finished(show: &ShowQuery) -> bool {
 }
 
 /// Whether kept facts may answer `cx`: always for a site closed to
-/// requests, and otherwise unless a viewer asked to check again.
+/// requests, and otherwise unless it is a check again
+/// ([`crate::sources::RequestClass::kept_answers`]).
 const fn kept_answers(cx: &Cx) -> bool {
     matches!(cx.site, SiteAccess::Closed) || cx.class.kept_answers()
 }
@@ -161,7 +164,7 @@ impl Source for ByNumber {
         if cx.site == SiteAccess::Closed {
             return Err(SourceError::Inconclusive);
         }
-        let has = self.heard(self.pages.has(entry, first, audio).await)?;
+        let has = self.heard(cx, self.pages.has(entry, first, audio).await)?;
         self.learned_first(&scope, show, entry, has);
         Ok(has)
     }
@@ -207,7 +210,7 @@ impl Witness for ByNumber {
         if cx.site == SiteAccess::Closed {
             return Err(SourceError::Inconclusive);
         }
-        self.heard(self.pages.has(entry, episode, Audio::Sub).await)
+        self.heard(cx, self.pages.has(entry, episode, Audio::Sub).await)
     }
 }
 
@@ -240,3 +243,11 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "source_has_test.rs"]
 mod has_tests;
+
+#[cfg(test)]
+#[path = "source_card_health_test.rs"]
+mod card_health_tests;
+
+#[cfg(test)]
+#[path = "source_prepared_health_test.rs"]
+mod prepared_health_tests;

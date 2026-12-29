@@ -2,11 +2,14 @@ import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$l
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { settleOnThrow } from '$lib/settle-on-throw';
 import { cardWaits } from './checked-rows.svelte';
-import { createEpisodeReads, noteByNumber } from './row-episode';
+import { createEpisodeReads } from './row-episode';
 import { createRowAsks } from './row-asks';
 import { createFloorReads, type RowTarget } from './row-target';
+import type { HeldReadDeps } from './held-reads';
 
-export interface ContinueRowReadyDeps {
+/** `countWait` and `holding`: a card whose page cannot be read without
+ *  the count waits for it ($lib/history/held-reads). */
+export interface ContinueRowReadyDeps extends HeldReadDeps {
 	/** The current history list, keyed by entry id. The handler reads
 	 *  the entry to compute the row's kitsu target; a miss means the row
 	 *  is not in the map, so the episode fetch is skipped. Home fills it
@@ -42,6 +45,9 @@ export interface ContinueRowReadyDeps {
 	 *  whose offered episode has moved on can then tell an answer
 	 *  (including "nothing found") that is not its own. */
 	setEpisode: (entryId: string, episode: KitsuEpisode | null, forEpisode: number) => void;
+	/** Told before each `setEpisode` whether the episode handed is no row
+	 *  for want of a count ($lib/history/row-episode). */
+	noRowForWantOfCount?: (entryId: string, noRow: boolean) => void;
 	/** Drop the episode details the page holds for the card: none is
 	 *  known for it. */
 	forgetEpisode?: (entryId: string) => void;
@@ -73,9 +79,15 @@ export interface ContinueRowReadyDeps {
 	 *  at the aired count, as the show page's Continue does. Null, or
 	 *  omitted, when nothing is known — which gates nothing. */
 	airingFor?: (kitsuId: string) => AiringStatus | null;
-	/** Each episode page read for a card, under the show it is of: the
-	 *  dated episodes on it are a floor under the aired count. */
-	notePage?: (kitsuId: string, eps: KitsuEpisode[]) => void;
+	/** Each episode page read for a card, under the show it is of, with
+	 *  its page of Kitsu's list: the dated episodes on it are a floor
+	 *  under the aired count. */
+	notePage?: (kitsuId: string, eps: KitsuEpisode[], page: number) => void;
+	/** The count the floor reads a show's pages against, handed as a
+	 *  card of it asks where it goes: the highest count
+	 *  (`RowTarget.listCap`) any of the show's rows is read against
+	 *  ($lib/history/row-asks). */
+	noteCount?: (kitsuId: string, listCap: number | null) => void;
 	/** Whether the card waits for its show's airing before it offers an
 	 *  episode ($lib/history/continue-airing.svelte `held`): nothing is
 	 *  read for it until `retarget`. Omitted, no card waits. */
@@ -139,8 +151,15 @@ export interface ContinueRowReadyHandler {
  *      for some multi-cour shows). On a page of a list numbered on from
  *      an earlier season, against the count the show page draws its list
  *      with (`RowTarget.listCap`), `relative_number` alone names the
- *      episode and the page's dates raise no floor
- *      ($lib/detail/listed-reach `pageByNumber`). Either fetch path that doesn't
+ *      episode ($lib/detail/listed-reach `pageByNumber`): the count as
+ *      it stands when the page lands, and the one the card was named by
+ *      for a card already drawn ($lib/history/row-episode). With no
+ *      count, a page that may be so numbered waits for the first count
+ *      that comes, or for the card's check to be over, and names no row
+ *      if none came ($lib/history/held-reads). Every page
+ *      read goes to the floor (`notePage`), which reads it against the
+ *      count the card asks with (`noteCount`) and takes no date from
+ *      such a list. Either fetch path that doesn't
  *      surface a usable episode degrades to `null`, which the
  *      template renders as the show poster instead of an episode
  *      thumbnail.
@@ -153,7 +172,11 @@ export interface ContinueRowReadyHandler {
 export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): ContinueRowReadyHandler {
 	// Where the card goes, as the backend answers for the row at the
 	// card's cap, and the pages it reads for it ($lib/history/row-asks).
-	const targetOf = createRowAsks(deps);
+	// A count reaches the card's read still out as the card asks with it.
+	const targetOf = createRowAsks({
+		...deps,
+		heardCount: (entryId, kitsuId, listCap) => reads.hear(entryId, kitsuId, listCap)
+	});
 	// Rows handed a match: a retarget leaves any other alone.
 	const placed = new Set<string>();
 	// The card's episode, read for the latest target ($lib/history/row-episode).
@@ -162,20 +185,20 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	// stops, read for the floor whatever the card's episode read does: a
 	// fire or a retarget can stop a card without moving it. A failed read
 	// is tried again the next time the card is re-asked.
-	const readFloor = createFloorReads((kitsuId, page, listCap) =>
+	const readFloor = createFloorReads((kitsuId, page) =>
 		deps
 			.fetchKitsuEpisodes(kitsuId, page, { signal: deps.signal })
 			// A note that throws is logged: the read itself did not fail,
 			// so it is not tried again.
 			.then((eps) =>
 				settleOnThrow('continue watching: aired episodes could not be noted', () =>
-					noteByNumber(deps, kitsuId, page, eps, listCap)
+					deps.notePage?.(kitsuId, eps, page)
 				)
 			)
 	);
 	// Read the card's episode, unless that read is already out.
 	const place = (entryId: string, match: KitsuAnimeRef, t: RowTarget): void => {
-		readFloor(match.id, t.floorPage, t.listCap);
+		readFloor(match.id, t.floorPage);
 		reads.place(entryId, match, t);
 	};
 	// Whether the card waits before it asks where it goes: for its show's
@@ -214,7 +237,10 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 		const entry = deps.historyById.get(entryId);
 		if (!entry) return;
 		targetOf(entryId, entry, match, playableCount, (t) => {
-			readFloor(match.id, t.floorPage, t.listCap);
+			readFloor(match.id, t.floorPage);
+			// The card's read still out heard the count as the card asked
+			// ($lib/history/row-episode `hear`); one that landed is drawn,
+			// and keeps what it names.
 			if (t.target === reads.current(entryId)) return;
 			place(entryId, match, t);
 		});

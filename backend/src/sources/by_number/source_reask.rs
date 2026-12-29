@@ -5,7 +5,7 @@ use super::survey::Heard;
 use super::ByNumber;
 use crate::sources::by_number::walk::MAX_ASKS;
 use crate::sources::facts::ShowScope;
-use crate::sources::{notes, Audio, Numbered, ShowQuery};
+use crate::sources::{notes, Audio, Cx, Numbered, ShowQuery};
 
 impl ByNumber {
     /// `heard`, with the site asked again for each episode up to the
@@ -20,6 +20,7 @@ impl ByNumber {
     /// to count.
     pub(super) async fn reasked(
         &self,
+        cx: &Cx,
         show: &ShowQuery,
         audio: Audio,
         scope: &ShowScope<'_>,
@@ -39,7 +40,7 @@ impl ByNumber {
             let Numbered::At { entry, episode: on } = show.numbered(episode) else {
                 continue;
             };
-            match self.heard(self.pages.has(entry, on, audio).await) {
+            match self.heard(cx, self.pages.has(entry, on, audio).await) {
                 Ok(true) => heard.present.push(episode),
                 Ok(false) => heard.missing.push(episode),
                 Err(_) => break,

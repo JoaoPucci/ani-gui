@@ -7,7 +7,7 @@ import { listedEpisodes, type ListedRow } from './listed-episodes';
 import { wholeNumbers, type ReadList } from './listed-rows';
 import { numberedOn } from './numbered-on';
 
-export { numberedOn, pagesByNumber, pageByNumber } from './numbered-on';
+export { byNumberWithoutCount, numberedOn, pagesByNumber, pageByNumber } from './numbered-on';
 
 /** What the pager knows of a show. */
 export interface PagerList extends ReadList {
