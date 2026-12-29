@@ -1,9 +1,9 @@
 //! Property coverage for the walks' stop at a site they could not
 //! reach: over any run of answers to a show's names, a walk asks no
 //! name past the first the site refused the connection for, and its
-//! verdict is the one the walk of every name gives when that name is
-//! the last — what the walk of every name gave had the rest been
-//! refused too.
+//! verdict is the one a walk that never stops gives when that name and
+//! every one after it fail alike: each a search that failed on the
+//! transport after reaching the site, which no walk stops on.
 
 use crate::commands::play_native_resolve::{resolve_native, NativeResolveRequest};
 use crate::commands::play_native_walk::pick_native_walk;
@@ -139,10 +139,13 @@ proptest! {
 
     /// Neither walk asks a name past the first that took the show or
     /// that the site refused the connection for, and each gives the
-    /// verdict its walk over the names up to the refused one gives.
+    /// verdict the walk of every name gives when the refused name and
+    /// every name after it — `more` of them past the answers — fail on
+    /// the transport without the refusal's stop.
     #[test]
     fn a_walk_stops_at_the_first_refusal_with_the_verdict_it_would_have_ended_on(
         answers in proptest::collection::vec(said(), 1..7),
+        more in 0usize..3,
     ) {
         let stamp = tokio::time::Instant::now();
         let ends = answers
@@ -150,16 +153,25 @@ proptest! {
             .position(|s| matches!(s, Said::Found | Said::Refused))
             .map_or(answers.len(), |i| i + 1);
         let expected_asked: Vec<String> = (0..ends).map(name).collect();
-        let refused_at = answers.iter().position(|s| matches!(s, Said::Refused));
-        let up_to_refusal = refused_at.map_or(answers.len(), |i| i + 1);
+        // The walk that never stops: from the first refusal on, every
+        // name, and `more` after them, fails on the transport after
+        // reaching the site.
+        let alike: Vec<Said> = match answers.iter().position(|s| matches!(s, Said::Refused)) {
+            None => answers.clone(),
+            Some(k) => answers[..k]
+                .iter()
+                .copied()
+                .chain(std::iter::repeat_n(Said::Dropped, answers.len() - k + more))
+                .collect(),
+        };
         let rt = runtime();
         let (whole, asked) = rt.block_on(checked(&answers, answers.len(), stamp));
-        let (cut, _) = rt.block_on(checked(&answers, up_to_refusal, stamp));
+        let (unstopped, _) = rt.block_on(checked(&alike, alike.len(), stamp));
         prop_assert_eq!(&asked, &expected_asked, "the check asked {:?}", asked);
-        prop_assert_eq!(whole, cut, "the check's verdict");
+        prop_assert_eq!(whole, unstopped, "the check's verdict");
         let (whole, asked) = rt.block_on(played(&answers, answers.len(), stamp));
-        let (cut, _) = rt.block_on(played(&answers, up_to_refusal, stamp));
+        let (unstopped, _) = rt.block_on(played(&alike, alike.len(), stamp));
         prop_assert_eq!(&asked, &expected_asked, "the play asked {:?}", asked);
-        prop_assert_eq!(whole, cut, "the play's verdict");
+        prop_assert_eq!(whole, unstopped, "the play's verdict");
     }
 }

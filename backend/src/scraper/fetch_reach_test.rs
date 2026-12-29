@@ -16,7 +16,7 @@ fn system_curl(case: &str) -> Option<CurlImpersonateFetch> {
 
 /// A loopback port nothing listens on: bound, read, and let go, so a
 /// connection to it is refused.
-pub(crate) fn refused_port() -> u16 {
+fn refused_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     listener.local_addr().expect("addr").port()
 }

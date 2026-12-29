@@ -71,7 +71,7 @@ fn a_transfer_that_made_no_connection_never_reached_its_host() {
         (
             56,
             "curl: (56) CONNECT tunnel failed, response 403",
-            "the proxy refused the tunnel, as curl 7.7x to 8.5 say it (Ubuntu 24.04, macOS)",
+            "the proxy refused the tunnel, as curl 7.88 and 8.5 say it",
         ),
         (
             28,
