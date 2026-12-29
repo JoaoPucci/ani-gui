@@ -172,13 +172,40 @@ pub async fn check_shared_claiming(state: &Arc<AppState>, args: AvailabilityArgs
 /// What one walk came to, claimed once: shared by every caller the
 /// walk answers, and taken by the first that records it.
 #[derive(Clone, Default)]
-pub struct Claim(Arc<AtomicBool>);
+pub struct Claim(Arc<Claimed>);
+
+#[derive(Default)]
+struct Claimed {
+    taken: AtomicBool,
+    /// Callers waiting for the first caller's record to be made, as a
+    /// test reads them.
+    #[cfg(test)]
+    waiting: std::sync::atomic::AtomicUsize,
+}
 
 impl Claim {
     /// Whether this is the first take.
     #[must_use]
     pub fn take(&self) -> bool {
-        !self.0.swap(true, Ordering::AcqRel)
+        !self.0.taken.swap(true, Ordering::AcqRel)
+    }
+
+    /// Record what the walk came to with `record`, for the first
+    /// caller to get here. `true` when `record` ran.
+    pub fn record_once(&self, record: impl FnOnce()) -> bool {
+        let first = self.take();
+        if first {
+            record();
+        }
+        first
+    }
+
+    /// How many callers are waiting for the first caller's record to
+    /// be made.
+    #[cfg(test)]
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.0.waiting.load(Ordering::Acquire)
     }
 }
 
@@ -334,3 +361,7 @@ use walk::walk;
 #[cfg(test)]
 #[path = "availability_flight_probe.rs"]
 mod probe;
+
+#[cfg(test)]
+#[path = "availability_flight_claim_test.rs"]
+mod claim_tests;
