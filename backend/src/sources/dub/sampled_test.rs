@@ -39,6 +39,9 @@ struct Host {
     bytes: HashMap<String, Vec<u8>>,
     asked: Mutex<Vec<String>>,
     wait: std::time::Duration,
+    /// The turn each read waits at the host's budget before it is
+    /// sent: the app's wait, not the host's.
+    turn: std::time::Duration,
 }
 
 impl Host {
@@ -61,6 +64,7 @@ impl Host {
 impl StreamFiles for Host {
     async fn text(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<(String, String), AniError> {
         self.asked.lock().expect("log").push(url.into());
+        crate::proxy::turn_wait::waited(tokio::time::sleep(self.turn)).await;
         tokio::time::sleep(self.wait).await;
         self.text
             .get(url)
@@ -70,6 +74,7 @@ impl StreamFiles for Host {
 
     async fn bytes(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<Vec<u8>, AniError> {
         self.asked.lock().expect("log").push(url.into());
+        crate::proxy::turn_wait::waited(tokio::time::sleep(self.turn)).await;
         tokio::time::sleep(self.wait).await;
         self.bytes.get(url).cloned().ok_or(AniError::Network)
     }
@@ -424,6 +429,23 @@ async fn a_sampled_check_past_its_own_window_says_nothing() {
     };
     let source = Teller::new(true, host);
     assert_eq!(sample_of(&source).check(&pool, NOW).await, Found::Unknown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sampled_check_held_at_the_hosts_budget_ends_at_its_wall_clock_cap() {
+    // Each read waits an hour for its turn, behind a player that never
+    // stops asking: none of it is the host's time, and the check still
+    // ends, saying nothing.
+    let pool = pool();
+    let host = Host {
+        turn: std::time::Duration::from_secs(60 * 60),
+        ..cut_alike(1)
+    };
+    let source = Teller::new(true, host);
+    let started = tokio::time::Instant::now();
+    assert_eq!(sample_of(&source).check(&pool, NOW).await, Found::Unknown);
+    assert_eq!(started.elapsed(), SAMPLE_WALL);
+    assert_eq!(kept_of(&pool, source.id), None);
 }
 
 #[tokio::test]

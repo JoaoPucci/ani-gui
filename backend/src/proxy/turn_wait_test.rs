@@ -72,6 +72,34 @@ async fn what_one_piece_of_work_took_is_gone_from_the_next() {
     assert_eq!(clock.within(host(Duration::from_secs(6))).await, None);
 }
 
+/// `work`, counting each time it is polled in `polls`.
+async fn counted<F: std::future::Future>(polls: &std::cell::Cell<u32>, work: F) -> F::Output {
+    let mut work = std::pin::pin!(work);
+    std::future::poll_fn(|cx| {
+        polls.set(polls.get() + 1);
+        work.as_mut().poll(cx)
+    })
+    .await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_long_turn_near_the_end_of_the_hosts_time_wakes_the_clock_seldom() {
+    // Ten milliseconds of the host's time left, then a minute's turn:
+    // the clock wakes while the turn lasts, but not every time what is
+    // left of the host's time would run out were the turn its.
+    let mut clock = HostClock::new(LIMIT);
+    assert_eq!(
+        clock.within(host(LIMIT - Duration::from_millis(10))).await,
+        Some(())
+    );
+    let polls = std::cell::Cell::new(0);
+    let work = counted(&polls, turn(Duration::from_secs(60)));
+    assert_eq!(clock.within(work).await, Some(()));
+    // Each wake polls the work twice. Woken each time ten milliseconds
+    // would run out, it is polled twelve thousand times in the minute.
+    assert!(polls.get() <= 2_500, "{} polls", polls.get());
+}
+
 #[tokio::test]
 async fn a_turn_outside_any_clock_is_only_waited() {
     assert_eq!(waited(async { 7 }).await, 7);

@@ -41,6 +41,9 @@ pub struct Sample {
 /// play's are not ([`crate::sources::dub::READS`]).
 pub const SAMPLE_READS: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
+/// The most the sampled check takes in all, by the clock on the wall.
+pub const SAMPLE_WALL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 impl Sample {
     /// The full check of the sampled file, at `now`, in seconds since
     /// 1970-01-01. The same source's sub is asked as a play the app
