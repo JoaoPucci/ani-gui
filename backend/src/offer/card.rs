@@ -7,9 +7,12 @@
 //!
 //! - **yes** when any of them said the show is there;
 //! - **no** when every one of them said, definitely, that it is not;
-//! - **not known** otherwise. A source that could not be asked, did
-//!   not answer, or whose answer settled nothing leaves the verdict
-//!   not known, however many others said no.
+//! - **out of reach** when at least one of them was asked and could
+//!   not be reached, and every other one could not be asked now
+//!   (resting, or switched off): none answered anything;
+//! - **not known** otherwise. A source that could not be asked, could
+//!   not be reached, or whose answer settled nothing leaves the
+//!   verdict not known, however many others said no.
 //!
 //! Nothing is left out on a verdict that is not known: a page draws
 //! such a card as it draws one nothing was asked about.
@@ -48,10 +51,12 @@ pub enum Verdict {
     /// Every source that can address the show definitely does not
     /// have it.
     No,
-    /// Neither.
+    /// None of the others.
     NotKnown,
-    /// Not known, since no source could be reached: at least one was
-    /// asked, and every one asked failed to answer at all.
+    /// Not known, and no source answered anything: at least one was
+    /// asked and could not be reached, and every other one could not
+    /// be asked now. A no, kept or fresh, and an answer that settled
+    /// nothing, whether or not a request went out for it, are answers.
     Unreached,
 }
 
@@ -82,10 +87,11 @@ impl Said {
     #[must_use]
     pub fn of(answer: &Result<bool, SourceError>, usable: bool) -> Self {
         match answer {
-            // What a source that cannot be asked holds exists, and
-            // cannot be played now.
             Ok(true) if usable => Self::Yes,
+            // A no it kept stands while it cannot be asked.
             Ok(false) | Err(SourceError::NotCarried | SourceError::NothingNamed) => Self::No,
+            // What a source that cannot be asked holds exists, and
+            // cannot be played now; and it was not tried.
             _ if !usable => Self::Unasked,
             Err(SourceError::Unreachable(_)) => Self::Unreached,
             Ok(true) | Err(SourceError::Inconclusive | SourceError::NoSuchEpisode) => {

@@ -13,7 +13,7 @@
  * - A card not matched yet (or matched to a show still airing whose
  *   first schedule it waits for, {@link drawnShow}) is busy and inert,
  *   drawn with no match (a skeleton, or a card remembered from the last
- *   visit its artwork and show, naming no episode): a click then could
+ *   visit with its artwork and show, naming no episode): a click then could
  *   only mis-route.
  * - A card whose match failed outright links to a search for its title.
  * - A matched card is a button, clicking it plays, and its look follows
