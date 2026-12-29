@@ -269,8 +269,9 @@ class DownloadStore {
 			);
 			return;
 		}
-		// A range download emits `Playing episode N` before it resolves each
-		// episode. That line comes from the backend's own range loop, not
+		// A range download emits `Playing episode N` before it resolves an
+		// episode (all but one the file before already holds, with the
+		// video sources on). That line comes from the backend's own range loop, not
 		// from yt-dlp or ffmpeg — it is a protocol line the orchestrator
 		// mixes into the tool's stderr, so changing its shape means
 		// changing `download_range.rs` and this parse together. Parsed so

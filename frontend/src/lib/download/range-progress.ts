@@ -2,8 +2,8 @@
  * Where a range download stands: the episode under way, its place in
  * the range, the range's size, and whether the range starts at episode
  * 1. A range from 1 is labelled "Ep 1061 of 1100", where the episode
- * is its place; any other "Ep 812 (313 of 601)". The download bar and the dock both
- * read it from here, so the two cannot disagree.
+ * is its place; any other "Ep 812 (313 of 601)". The label's form is
+ * picked from it in `episode-label.ts`, for the bar and the dock.
  *
  * Pure, like `bar-label.ts`: the components pick the message.
  */
