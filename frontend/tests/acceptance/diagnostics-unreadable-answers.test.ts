@@ -16,6 +16,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
+import { afterRead, watchPageFetches } from './page-fetches';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -38,9 +39,11 @@ import { appInfoAnswer, malformedAnswer } from '../answers';
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
+let fetches: ReturnType<typeof watchPageFetches>;
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
+	fetches = watchPageFetches();
 	__resetOnboardingForTests();
 	server.use(
 		http.get(`${API_BASE}/api/app-info`, () =>
@@ -64,6 +67,15 @@ afterEach(() => {
 	app = null;
 	target.remove();
 });
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 3000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}`);
+}
 
 const text = () => target.textContent ?? '';
 /** How many times the page read the overrides: no panel shows while
@@ -116,13 +128,21 @@ async function visit(
 			},
 			{ timeout: 3000 }
 		);
-		// The overrides answer has been sent; give the page a moment to
-		// take it.
-		for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+		// The page has taken every answer, the overrides' among them (read
+		// where it reads the body, page-fetches.ts), and drawn what each
+		// set off: a panel absent now is one it chose not to draw.
+		await until(
+			() => [...fetches.read, ...fetches.failed].some((f) => f.path === '/api/flags/overrides'),
+			'the overrides answer to be read'
+		);
+		await fetches.settled('the page to take every answer');
+		await afterRead();
 		shown();
 		unmount(app);
 		app = null;
-		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
+		// Nothing was left out to answer the page that was left.
+		await fetches.settled('nothing left out after the page was left');
+		await afterRead();
 	} finally {
 		process.off('unhandledRejection', onError);
 		process.off('uncaughtException', onError);
