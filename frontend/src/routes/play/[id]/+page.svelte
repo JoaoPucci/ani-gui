@@ -8101,10 +8101,14 @@
 	   cards dim to 0.35 with asymmetric timing (fast dim-in, slow
 	   restore-out) so the spotlight engages decisively and unwinds
 	   gracefully as the highlight ends. Reduced-motion users see a
-	   static accent ring with no dim. */
+	   static accent ring with no dim. The dim's list is the card's own
+	   with only the opacity's timing changed: a transition list is
+	   replaced whole, and a dimmed card keeps easing its hover lift. */
 	.ep-row:has(li.ep-highlight) > li:not(.ep-highlight) .ep-card {
 		opacity: 0.35;
-		transition: opacity 0.4s var(--ease-out-soft);
+		transition:
+			transform var(--dur-fast) var(--ease-out-soft),
+			opacity 0.4s var(--ease-out-soft);
 	}
 	.ep-row > li.ep-highlight .ep-card-thumb {
 		box-shadow:
@@ -8163,9 +8167,9 @@
 		text-align: start;
 		cursor: pointer;
 		isolation: isolate;
-		/* The opacity is the spotlight's slow restore-out (above): the
-		   card's one transition list carries it, since a second list for
-		   the same card would replace this one whole. */
+		/* The opacity is the spotlight's slow restore-out (above). It
+		   lives in this list because a transition list is replaced
+		   whole: a second one for the card alone would drop it. */
 		transition:
 			transform var(--dur-fast) var(--ease-out-soft),
 			opacity 1.4s var(--ease-out-soft);

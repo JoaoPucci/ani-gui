@@ -4170,10 +4170,17 @@
 	   spotlight engages decisively; the dim-out is the longer 1.4s
 	   transition on `.ep-tile` itself, so when the highlight class
 	   clears the surrounding tiles fade back up gradually instead of
-	   snapping. */
+	   snapping. The list is `.ep-tile`'s own with only the opacity's
+	   timing changed: a transition list is replaced whole, and a
+	   dimmed tile keeps easing its hover lift and edge. */
 	.ep-grid:has(li.ep-highlight) li:not(.ep-highlight) .ep-tile {
 		opacity: 0.35;
-		transition: opacity 0.4s var(--ease-out-soft);
+		transition:
+			transform var(--dur-med) var(--ease-out-elastic),
+			border-color var(--dur-fast) var(--ease-out-soft),
+			background var(--dur-fast) var(--ease-out-soft),
+			box-shadow var(--dur-med) var(--ease-out-soft),
+			opacity 0.4s var(--ease-out-soft);
 	}
 
 	/* Jump highlight: when the user submits the Jump field, the matching
