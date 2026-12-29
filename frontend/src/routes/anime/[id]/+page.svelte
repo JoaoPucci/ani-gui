@@ -4063,10 +4063,13 @@
 
 	/* Availability gate — when the provider doesn't index the show, the
 	   tiles still render (Kitsu metadata) but as read-only thumbs. */
+	/* Dimmed through the filter, not `opacity`: a spotlight's rule sets
+	   the other tiles' opacity, under reduced motion to full, and the
+	   tile's opacity carries the spotlight's slow fade back, which an
+	   episode turning unplayable does not take. */
 	.ep-tile-disabled {
 		cursor: not-allowed;
-		opacity: 0.55;
-		filter: saturate(0.6);
+		filter: opacity(0.55) saturate(0.6);
 	}
 
 	/* Aired, but above the episode count the provider last reported. Its
