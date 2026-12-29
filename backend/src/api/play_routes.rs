@@ -219,5 +219,9 @@ pub(crate) mod tests;
 mod dub_check_tests;
 
 #[cfg(test)]
+#[path = "play_routes_rollback_test.rs"]
+mod rollback_tests;
+
+#[cfg(test)]
 #[path = "play_routes_guess_test.rs"]
 mod guess_tests;
