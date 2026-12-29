@@ -55,7 +55,11 @@ ani-gui keeps the following on your computer only:
   resolved to play it, and the opening and
   ending times fetched for the episodes you played; and, in a file
   beside the history, how the show's episode numbering lines up with
-  Kitsu's. Deleting a show from your history deletes its row and all
+  Kitsu's. "Clear metadata cache", in Diagnostics, leaves when you
+  last watched each show, the show you linked a row to, the Kitsu
+  entry a play stored for it and the Continue card a play came from,
+  and removes the rest, which the app fetches again when it needs it.
+  Deleting a show from your history deletes its row and all
   of these for that show, including the copies earlier versions of the
   app wrote, except a Kitsu entry matched by title that another row
   still in your history also searches — the same title on the same

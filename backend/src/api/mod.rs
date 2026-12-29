@@ -674,7 +674,7 @@ async fn put_settings(
 static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
-    crate::cache::meta_cache_clear(&state.cache_pool)?;
+    crate::cache::clear::clear_fetched(&state.cache_pool)?;
     // The sources' holes and joins went with it.
     crate::sources::kept_revision::moved();
     Ok(StatusCode::NO_CONTENT)
