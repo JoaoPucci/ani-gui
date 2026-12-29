@@ -1,0 +1,12 @@
+{
+  "$comment": "Shared vectors for reading a listed extra's tag as an episode number: backend/src/offer/resume_number.rs (`named_episode`, through `extra_numbers`) and the renderer's frontend/src/lib/play/episode-number.ts (`tagEpisode`) each run every vector and must answer its `episode` (null for a tag that names none). Not recordings, so `make fixtures-refresh` does not apply.",
+  "captured_at": "2026-12-28",
+  "fixtures": {
+    "vectors.json": {
+      "source": "Hand-assembled: the spellings JavaScript's Number and the backend read differently (0x, 0b and 0o forms, a byte-order mark, U+0085), an extra as a check may spell it (zeros, a sign, an exponent, the space around it, tags that name no episode), the extras the steps rules are tested with, what parseFloat reads by a leading number, numbers past what an episode is, and Unicode's space against characters neither side trims. Each `episode` is the backend's reading, checked by the Rust test over these vectors.",
+      "size": 6805,
+      "sha256": "2705877c0e412dba1d45aba5ee6773daa634a9aa2af50af87275d4484f91bdbc",
+      "notes": "0x/0b/0o forms and a byte-order mark name no episode, and a number beside U+0085 names that number: the backend's reading, decided over JavaScript's Number."
+    }
+  }
+}

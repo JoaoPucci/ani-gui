@@ -26,6 +26,8 @@ function namesSame(tag: string, requested: string): boolean {
 /** The episode the mark names, for a play asked as `requested` whose
  *  session names the episode it plays as `tag`. */
 export function markedEpisode(requested: string, tag: string | undefined): string {
+	// `requested` is always `String(number)`, so JavaScript's trim and
+	// the backend's (`resolve_episode`) cannot differ on it.
 	if (tag === undefined || namesSame(tag, requested.trim())) return requested;
 	return tag;
 }
