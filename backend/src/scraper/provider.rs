@@ -392,7 +392,7 @@ pub trait Provider: Send + Sync {
     }
 
     /// Whether this provider's latest request failed before it reached
-    /// the site: its transport made no connection to the host
+    /// the site: its transport never sent the request
     /// ([`crate::scraper::fetch::Fetch::last_attempt_unreached`]). A
     /// walk of the show's names reads it right after a search fails,
     /// and asks no further name of a site it could not reach. False

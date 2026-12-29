@@ -92,10 +92,10 @@ impl Transients {
         }
     }
 
-    /// The exhausted walk's transient verdict: `None` when no
-    /// transient failure was met, else the failure kept, under its
-    /// own name, stamped with the last failing attempt's instant and
-    /// never a clean miss.
+    /// The walk's transient verdict, exhausted or stopped at a site it
+    /// could not reach: `None` when no transient failure was met, else
+    /// the failure kept, under its own name, stamped with the last
+    /// failing attempt's instant and never a clean miss.
     pub(super) fn verdict(self) -> Option<NativeError> {
         self.kept.map(|(_, error, _)| NativeError {
             error,
