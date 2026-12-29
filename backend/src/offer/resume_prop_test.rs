@@ -234,4 +234,43 @@ proptest! {
             prop_assert!(available && count != Some(0));
         }
     }
+
+    /// Every shared tag vector (`tests/fixtures/tag-numbers`), in any
+    /// of Unicode's space, names the episode it says: the backend's half
+    /// of the agreement the renderer's `tagEpisode` is held to by the
+    /// same property (`frontend/src/lib/play/tag-episode.test.ts`).
+    #[test]
+    fn a_shared_tag_vector_in_unicode_space_names_the_episode_it_says(
+        pick in any::<prop::sample::Index>(),
+        before in prop::collection::vec(prop::sample::select(UNICODE_SPACE), 0..3),
+        after in prop::collection::vec(prop::sample::select(UNICODE_SPACE), 0..3),
+    ) {
+        let vectors = tag_vectors();
+        let (tag, episode) = &vectors[pick.index(vectors.len())];
+        let padded: String = before.iter().copied().chain(tag.chars()).chain(after.iter().copied()).collect();
+        prop_assert_eq!(named_episode(&padded), *episode, "{:?}", padded);
+    }
+}
+
+/// Unicode's White_Space, listed here from the Unicode property rather
+/// than read from `str::trim`.
+const UNICODE_SPACE: &[char] = &[
+    '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{85}', '\u{a0}', '\u{1680}', '\u{2000}',
+    '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
+    '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}',
+];
+
+/// The shared tag vectors, each tag with the episode it names.
+fn tag_vectors() -> Vec<(String, Option<f64>)> {
+    const VECTORS: &str = include_str!("../../../tests/fixtures/tag-numbers/vectors.json");
+    let vectors: Vec<serde_json::Value> = serde_json::from_str(VECTORS).expect("the vectors read");
+    vectors
+        .iter()
+        .map(|v| {
+            (
+                v["tag"].as_str().expect("a tag").to_owned(),
+                v["episode"].as_f64(),
+            )
+        })
+        .collect()
 }

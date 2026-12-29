@@ -47,6 +47,9 @@ enum Reply {
 struct Host {
     replies: Mutex<HashMap<String, Reply>>,
     asked: Mutex<Vec<String>>,
+    /// The turn each read waits at the host's budget before it is
+    /// sent, as one behind a player that spent the budget does.
+    turn: std::time::Duration,
 }
 
 impl Host {
@@ -63,6 +66,7 @@ impl Host {
     }
 
     async fn reply(&self, url: &str) -> Option<Reply> {
+        crate::proxy::turn_wait::waited(tokio::time::sleep(self.turn)).await;
         self.asked.lock().expect("log").push(url.into());
         let reply = self.replies.lock().expect("replies").get(url).cloned();
         if matches!(reply, Some(Reply::Hang)) {
@@ -463,6 +467,26 @@ async fn a_silent_dub_the_same_as_its_sub_at_a_third_and_two_thirds_is_no_dub() 
     );
     assert_eq!(host.asked().len(), before);
     assert_eq!(source.asked().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turns_the_reads_wait_at_the_hosts_budget_are_not_the_checks_time() {
+    // Each read waits three seconds for its turn, behind a player that
+    // spent the host's budget: the reads take longer than the check's
+    // time in all, and next to none of it is the host's.
+    let pool = pool();
+    let host = Arc::new(Host {
+        turn: std::time::Duration::from_secs(3),
+        ..alike((7, 7), (9, 9))
+    });
+    let source = Teller::new(false, &host);
+    let started = tokio::time::Instant::now();
+    assert_eq!(
+        judged(&pool, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+    assert!(started.elapsed() > READS, "{:?}", started.elapsed());
+    assert_eq!(kept_of(&pool, source.id), Some(Kept::SameAsSub));
 }
 
 #[tokio::test]

@@ -361,6 +361,66 @@ async fn with_the_settling_source_down_and_remembering_nothing_the_guess_asks_at
     assert_eq!(seated.table.asked(), []);
 }
 
+/// The quiet settle runs beside the play and nobody waits on it: the
+/// settling source's site failing it rests nothing, and the guess is
+/// left to ask.
+#[tokio::test]
+async fn a_settle_its_site_does_not_answer_rests_nothing_and_settles_nothing() {
+    let kitsu = kitsu().await;
+    let seated = seated_with(&kitsu, true, &Holding::everything(), "Show 1", |table| {
+        table
+            .no_hits()
+            .search_default(crate::scraper::table_provider::Answer::fails(|| {
+                crate::error::AniError::Network
+            }))
+    });
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    assert!(seated.sites[0].asked().contains(&(1, 1)));
+    assert!(
+        !ended(ticket_of(&answer)).await,
+        "nothing settled the guess"
+    );
+    assert!(
+        !seated.table.searched().is_empty(),
+        "the settle never asked"
+    );
+    assert_eq!(
+        health::kept(&seated.state.cache_pool, settler()),
+        health::Health::default()
+    );
+}
+
+/// A settle its site answers still counts as the site answering.
+#[tokio::test]
+async fn a_settle_its_site_answers_clears_the_settling_sources_misses() {
+    let kitsu = kitsu().await;
+    let (hold, gate) = crate::held::gate();
+    let seated = seated_with(&kitsu, true, &Holding::everything(), "Show 1", |table| {
+        table.holding_searches(hold)
+    });
+    health::record(
+        &seated.state.cache_pool,
+        settler(),
+        Outcome::Failed(Failure::InARow),
+        crate::sources::facts::now(),
+    );
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    let ticket = ticket_of(&answer);
+    gate.asked().await;
+    gate.release();
+    assert!(ended(ticket).await, "the listing picked is the row's own");
+    assert!(matches!(
+        health::kept(&seated.state.cache_pool, settler()),
+        health::Health::Up { misses: 0, .. }
+    ));
+}
+
 #[tokio::test]
 async fn a_card_whose_row_records_another_show_asks_and_reads_nothing() {
     let kitsu = kitsu().await;

@@ -283,3 +283,63 @@ async fn a_paced_survey_out_of_time_records_nothing_and_two_waited_ones_put_the_
         kept(&state_waited)
     );
 }
+
+#[tokio::test]
+async fn a_card_check_its_site_does_not_answer_rests_nothing_and_a_viewers_survey_still_does() {
+    // A card's check runs in the background: only what a viewer waits
+    // on can rest a site.
+    let table = Arc::new(TableProvider::unreachable());
+    let state = state(&table);
+    let card = cx(RequestClass::CardCheck, SiteAccess::Open);
+    let said = surveyed(&state, &card).await;
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    assert_eq!(kept(&state), Health::default());
+    let said = surveyed(&state, &OPEN).await;
+    assert!(matches!(said, Err(SourceError::Unreachable(_))), "{said:?}");
+    assert!(
+        matches!(kept(&state), Health::Down { .. }),
+        "{:?}",
+        kept(&state)
+    );
+}
+
+fn episode(number: &str) -> EpisodeAsk {
+    EpisodeAsk {
+        episode: number.to_string(),
+        audio: Audio::Sub,
+        quality: "best".to_string(),
+        version: None,
+        captions: crate::sources::contract::Captions::default(),
+        budget: crate::sources::contract::Budget::default(),
+    }
+}
+
+#[tokio::test]
+async fn a_prepared_play_its_site_does_not_answer_rests_nothing_and_a_viewers_play_still_does() {
+    // A play the app prepares has nobody waiting on it: only what a
+    // viewer waits on can rest a site.
+    let table = Arc::new(TableProvider::unreachable());
+    let state = state(&table);
+    let prepared = cx(RequestClass::Preparing, SiteAccess::Open);
+    let played = source(&state)
+        .resolve(&prepared, &show(), &episode("1"))
+        .await;
+    assert!(
+        matches!(played, Err(SourceError::Unreachable(_))),
+        "{played:?}"
+    );
+    assert_eq!(kept(&state), Health::default());
+    let viewer = cx(RequestClass::ViewerPlay, SiteAccess::Open);
+    let played = source(&state)
+        .resolve(&viewer, &show(), &episode("1"))
+        .await;
+    assert!(
+        matches!(played, Err(SourceError::Unreachable(_))),
+        "{played:?}"
+    );
+    assert!(
+        matches!(kept(&state), Health::Down { .. }),
+        "{:?}",
+        kept(&state)
+    );
+}

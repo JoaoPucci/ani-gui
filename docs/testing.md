@@ -345,8 +345,16 @@ occupied after the backend's bound to stop fails the test and leaves
 the profile in place. `terminal-closed.spec.ts` launches through
 `spawnPackagedApp`, which takes no profile: the spec looks at the
 profile after the app has exited (for the single-instance lock) and
-only then hands it to the helper's `removeAfterExit`. A worker that is
-killed before its app exits leaves the profile behind.
+only then hands it to the helper's `removeAfterExit`. Two more launch
+through the helper with `keepProfile`, which keeps the profile when the
+app exits and when the launch never starts, and remove it themselves
+with `removeAfterExit`: `settings-close.spec.ts`, which reads the
+config the app saved as it closed, and
+`flags/video_sources_relaunch.spec.ts`, which launches the app four
+times on one profile, flipping the signed flags file between launches,
+and removes the profile once the process groups of its last app have
+emptied (`groupsLeft`). A worker that is killed before its app exits
+leaves the profile behind.
 
 The Node tests that make temporary directories (`electron/lib/`,
 `tests/tools/`, `tests/complexity/`) remove them in their own
@@ -781,6 +789,14 @@ Targets:
 
 - **Rust**: `select_quality` invariants, m3u8 rewriter idempotency, URL token roundtrip, history file parse/serialize roundtrip, cache TTL monotonicity.
 - **TypeScript**: episode range parser (`"5-7"`, `"-1"`, `"5 6"`), search query sanitizer idempotency, Paraglide message-key existence in every locale.
+
+Three small state machines are held to a reference model written from their documentation, compared after every step:
+
+- a video source's health, `backend/src/sources/health_model_test.rs`: every sequence of up to eleven events (answers, each kind of failure, time up to or short of the trial, the clock set back, a restart) walked exhaustively, then longer sampled runs through the cache, a restart reopening it, with the outcomes the app's own readings make of what the site did (a site's error, a play's cut, Settings' Check). That run records through the health module, not through a source: that a card's check, a play the app prepares or the quiet check beside a guessed card's play that the site fails rests nothing is held by the sources' own tests;
+- a sign-in whose bearer a tracker refused, `frontend/src/lib/account/refused-bearer-model.test.ts`: refusals, a reader of the bearer renewing it, renewals landing or failing and their saves, a new sign-in, a disconnect and the clock, against the real account store;
+- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept.
+
+The two frontend ones are fast-check `fc.commands` runs.
 
 ## Architectural invariants
 

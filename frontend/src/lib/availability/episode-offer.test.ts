@@ -138,6 +138,15 @@ describe('heldEpisode', () => {
 		expect(heldEpisode(12.5, holed, [])).toBe(true);
 	});
 
+	it('reads the listed tags as the backend does', () => {
+		// A byte-order mark around a number names no episode, so 7.5 is
+		// not listed and is held; U+0085 is space around one, so it is.
+		expect(heldEpisode(7.5, holed, ['\ufeff7.5'])).toBe(true);
+		expect(heldEpisode(7.5, holed, ['7.5\ufeff'])).toBe(true);
+		expect(heldEpisode(7.5, holed, ['7.5\u0085'])).toBe(false);
+		expect(heldEpisode(7.5, holed, ['\u00857.5'])).toBe(false);
+	});
+
 	it('holds nothing an offer does not say: past what is known, or with no offer', () => {
 		expect(heldEpisode(40, holed, [])).toBe(false);
 		expect(heldEpisode(5, null, [])).toBe(false);

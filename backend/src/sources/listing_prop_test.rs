@@ -93,6 +93,7 @@ fn class() -> impl Strategy<Value = RequestClass> {
         Just(RequestClass::ShowPage),
         Just(RequestClass::CardCheck),
         Just(RequestClass::Recheck),
+        Just(RequestClass::QuietRecheck),
     ]
 }
 
@@ -183,10 +184,10 @@ fn failed() -> impl Strategy<Value = crate::commands::play_native_resolve::Nativ
 
 proptest! {
     /// The question put to the released check is the show's own,
-    /// field for field. Only a card's check is paced in the
-    /// background, only a viewer's ask to check again passes the kept
-    /// row by, and a show that names no Kitsu entry is asked as one
-    /// the check keeps nothing for.
+    /// field for field. Only a card's check and a play the app prepares
+    /// are paced in the background, only a check again, a viewer's or
+    /// the quiet one, passes the kept row by, and a show that names no
+    /// Kitsu entry is asked as one the check keeps nothing for.
     #[test]
     fn the_question_put_to_the_check_is_the_shows_own(
         show in shown(),
@@ -204,7 +205,10 @@ proptest! {
         prop_assert_eq!(asked.year, show.year);
         prop_assert_eq!(&asked.subtype, &show.subtype);
         prop_assert_eq!(asked.background, class.paced());
-        prop_assert_eq!(asked.bypass_cache, class == RequestClass::Recheck);
+        prop_assert_eq!(
+            asked.bypass_cache,
+            matches!(class, RequestClass::Recheck | RequestClass::QuietRecheck)
+        );
         prop_assert_eq!(asked.kitsu_id.is_none(), show.kitsu_id.is_empty());
         prop_assert!(asked.kitsu_id.is_none() || asked.kitsu_id.as_deref() == Some(show.kitsu_id.as_str()));
         // Kitsu's word on the show stands whenever it came with one.

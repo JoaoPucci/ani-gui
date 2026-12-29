@@ -8,17 +8,19 @@
 //! time, each started at least [`CARD_SPACING`] after the one before,
 //! in the order they were asked. A request is given [`CARD_BUDGET`]
 //! from when it starts, and one that has not answered by then is the
-//! site not answering ([`AniError::Timeout`]), which counts against
-//! it. A request that carries a deadline of its own is cut by the
-//! inner pages' deadline-taking ask ([`Pages::has_by`]), which reads a
+//! site not answering ([`AniError::Timeout`]), which the card hears;
+//! a card's check rests no site
+//! ([`crate::sources::health::failure_counts`]). A request that
+//! carries a deadline of its own is cut by the inner pages'
+//! deadline-taking ask ([`Pages::has_by`]), which reads a
 //! request the transport's own gate still held as that gate's refusal;
 //! no transport of a source asked by number has such a gate
 //! ([`crate::sources::registry::clients::pages_for`]).
 //!
 //! A request waiting its turn has not reached the site, and nothing
 //! here cuts it but a deadline of its own (below): it waits until its
-//! turn, or until whoever asked stops waiting and drops it, which leaves nothing said of the site
-//! and nothing kept. So a request cut by its budget is always one the
+//! turn, or until whoever asked stops waiting and drops it, which
+//! leaves nothing said of the site and nothing kept. So a request cut by its budget is always one the
 //! site was sent, whatever other requests are waiting at that moment:
 //! each request's cut is read from its own state, never from a flag
 //! another request shares.

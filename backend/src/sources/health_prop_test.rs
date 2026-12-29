@@ -33,13 +33,16 @@ fn health() -> impl Strategy<Value = Health> {
 }
 
 fn class() -> impl Strategy<Value = crate::sources::RequestClass> {
-    use crate::sources::RequestClass::{CardCheck, Preparing, Recheck, ShowPage, ViewerPlay};
+    use crate::sources::RequestClass::{
+        CardCheck, Preparing, QuietRecheck, Recheck, ShowPage, ViewerPlay,
+    };
     prop_oneof![
         Just(ViewerPlay),
         Just(Preparing),
         Just(ShowPage),
         Just(CardCheck),
-        Just(Recheck)
+        Just(Recheck),
+        Just(QuietRecheck)
     ]
 }
 
@@ -52,16 +55,32 @@ fn site() -> impl Strategy<Value = crate::sources::SiteAccess> {
 
 proptest! {
     /// A cut says the site failed only for a request sent to the site
-    /// and not paced behind what a viewer waits on: a closed request
-    /// asked no site, and a paced one may have waited on the app.
+    /// that a viewer waits on: a closed request asked no site, a paced
+    /// one may have waited on the app, and one nobody waits on rests no
+    /// site whatever met it.
     #[test]
-    fn a_cut_fails_only_an_unpaced_request_to_the_site(class in class(), site in site()) {
+    fn a_cut_fails_only_a_request_a_viewer_waits_on_to_the_site(class in class(), site in site()) {
+        use crate::sources::RequestClass::{Recheck, ShowPage, ViewerPlay};
         let cx = crate::sources::Cx { class, site };
-        if site == crate::sources::SiteAccess::Closed || class.paced() {
+        let waited = matches!(class, ViewerPlay | ShowPage | Recheck);
+        if site == crate::sources::SiteAccess::Closed || !waited {
             prop_assert!(!cut_is_failure(cx));
         } else {
             prop_assert!(cut_is_failure(cx));
         }
+    }
+
+    /// Only a request a viewer waits on may rest a site: a play they
+    /// pressed, a show page's check, a check again they asked for. A
+    /// card's check, a play the app prepares and the quiet check that
+    /// settles a guessed card rest none.
+    #[test]
+    fn only_a_request_a_viewer_waits_on_counts_a_failure(class in class()) {
+        use crate::sources::RequestClass::{Recheck, ShowPage, ViewerPlay};
+        prop_assert_eq!(
+            failure_counts(class),
+            matches!(class, ViewerPlay | ShowPage | Recheck)
+        );
     }
 
     /// Switched off, a source is never asked, whatever it was.
@@ -105,23 +124,45 @@ proptest! {
         prop_assert_eq!(after_it, Health::Up { since, misses: 0, slow: 0 });
     }
 
-    /// A failure on a down source is one more strike, and the next
-    /// trial is the strike's wait from now. The moment it went down
-    /// stays.
+    /// A failed trial is one more strike, and the next trial is the
+    /// strike's wait from now. The moment it went down stays. A trial
+    /// is due from its moment on, and also when the moment is further
+    /// off than the longest wait (a clock set back since).
     #[test]
     fn a_failed_trial_is_one_more_strike(
         since in any::<u64>(),
         strikes in 1u32..40,
-        next_trial_at in any::<u64>(),
+        late in 0u64..100_000,
+        early in (LONGEST_WAIT_SECS + 1)..1_000_000,
+        set_back in any::<bool>(),
         failure in failure(),
-        now in 0u64..u64::MAX / 2,
+        now in 1_000_000u64..u64::MAX / 2,
     ) {
-        let after_it = after(Health::Down { since, strikes, next_trial_at }, Outcome::Failed(failure), now);
+        let next_trial_at = if set_back { now + early } else { now - late };
+        let health = Health::Down { since, strikes, next_trial_at };
+        prop_assert_eq!(standing(false, health, now), Standing::TrialDue);
+        let after_it = after(health, Outcome::Failed(failure), now);
         prop_assert_eq!(after_it, Health::Down {
             since,
             strikes: strikes + 1,
             next_trial_at: now + backoff(strikes + 1),
         });
+    }
+
+    /// A failure while a source rests and no trial is due changes
+    /// nothing: one outage with the failure that took it down, mostly
+    /// of a request sent before the source went down, and no trial.
+    #[test]
+    fn a_failure_while_resting_before_the_trial_changes_nothing(
+        since in any::<u64>(),
+        strikes in 1u32..40,
+        wait in 1u64..=LONGEST_WAIT_SECS,
+        failure in failure(),
+        now in 0u64..u64::MAX / 2,
+    ) {
+        let health = Health::Down { since, strikes, next_trial_at: now + wait };
+        prop_assert_eq!(standing(false, health, now), Standing::Unusable);
+        prop_assert_eq!(after(health, Outcome::Failed(failure), now), health);
     }
 
     /// The wait grows with the strikes, from a minute to half an hour.

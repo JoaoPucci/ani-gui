@@ -110,12 +110,17 @@ impl Remembered {
         };
         // What the site's answer says of it counts in hianime's health
         // as any check's does. An ask the gate refused reached no site,
-        // and a paced one out of time may never have left the app's own
-        // pacing: neither says anything of the site, nor answers.
+        // and a failure of the site's no viewer waits on rests nothing
+        // (a paced one out of time may never have left the app's own
+        // pacing): neither is an answer.
         let outcome = match &answered {
             Ok(_) => Outcome::Answered,
             Err(AniError::GateRefused) => return Asked::CutOff,
-            Err(AniError::Timeout) if cx.class.paced() => return Asked::CutOff,
+            Err(error)
+                if health::failure_of(error).is_some() && !health::failure_counts(cx.class) =>
+            {
+                return Asked::CutOff
+            }
             Err(error) => health::failure_of(error).map_or(Outcome::Answered, Outcome::Failed),
         };
         health::record(&self.state.cache_pool, SourceId::Hianime, outcome, now());
