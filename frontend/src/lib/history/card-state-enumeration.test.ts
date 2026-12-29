@@ -3,11 +3,22 @@
 // from the documented rules (docs/sources.md "Where Continue and Next
 // go", and the cases #621, #642 and #648 describe), not from the code.
 //
-// The space is closed and small: three match states and ten booleans,
-// 3072 combinations, of which the ones the page can produce are kept
-// (`reachable`). Each constraint it filters on is pinned at its source
-// at the end of this file, so a change there that opens a combination
-// up fails here rather than drawing a card the table does not cover.
+// The space is closed and small: three match states, nine booleans and
+// an episode named or not, 3072 combinations, of which the ones the
+// page can produce are kept (`reachable`). The constraints that rest on
+// a module are pinned at their source at the end of this file, so a
+// change there that opens a combination up fails here rather than
+// drawing a card the table does not cover. Two rest on the page's own
+// glue instead (a card asks only once matched, and names an episode
+// only from that question's answer: `cardAsk` and `nextEpisode` in
+// routes/+page.svelte), which the acceptance suite drives and nothing
+// here can reach.
+//
+// Where the docs are silent the table follows the code and says so: a
+// card linked to another show whose question fails says it could not
+// check rather than staying busy (a failed question is no longer out).
+// The look itself (which art, which remembered text) is the look
+// book's, tested in look-book.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
@@ -24,10 +35,12 @@ type Show = typeof show;
 /** What the viewer meets on a card, as the docs describe it. */
 interface Seen {
 	element: 'handoff' | 'button' | 'loading' | 'search';
-	/** The look it is drawn from: a skeleton (no picture, no title), the
-	 *  look it already shows else its show's poster with its name, or
-	 *  its own details. Not drawn for a handoff. */
-	look: 'skeleton' | 'kept' | 'details' | null;
+	/** The look it is drawn from: drawn with no match (`unmatched`: a
+	 *  skeleton on a first visit, a remembered card's artwork and show,
+	 *  naming no episode either way), the look it already shows else its
+	 *  show's poster with its name (`kept`), or its own details. Not
+	 *  drawn for a handoff. */
+	look: 'unmatched' | 'kept' | 'details' | null;
 	/** What its episode line says. */
 	line: 'episode' | 'next' | 'unchecked' | 'held' | 'held-checking' | 'none';
 	/** Its line says a press checks again. */
@@ -66,8 +79,8 @@ function* allFacts(): Generator<CardFacts<Show>> {
 												};
 }
 
-/** Whether the page can hand `cardState` these facts. Each line is
- *  pinned below, against the code it rests on. */
+/** Whether the page can hand `cardState` these facts. Each line names
+ *  the code it rests on; those in a module are pinned below. */
 function reachable(f: CardFacts<Show>): boolean {
 	const matched = f.match !== undefined && f.match !== null;
 	// A row has an episode to play exactly when it is matched
@@ -100,11 +113,11 @@ const RULES: ReadonlyArray<{ rule: string; when: (f: CardFacts<Show>) => boolean
 		}
 	},
 	{
-		rule: 'Not matched yet (or an airing show waiting for its schedule): grey, no picture, no title, no episode line; a click does nothing.',
+		rule: 'Not matched yet (or an airing show waiting for its schedule): drawn as a card still being matched, naming no episode; a click does nothing.',
 		when: (f) => f.match === undefined,
 		seen: {
 			element: 'loading',
-			look: 'skeleton',
+			look: 'unmatched',
 			line: 'none',
 			again: false,
 			busy: true,
@@ -148,7 +161,7 @@ const RULES: ReadonlyArray<{ rule: string; when: (f: CardFacts<Show>) => boolean
 		}
 	},
 	{
-		rule: 'Just linked to another show, its check out: drawn as the linked show, its artwork and name, busy, naming no episode.',
+		rule: 'Just linked to another show, its check out: drawn as the linked show, its artwork and name, busy, naming no episode (a failed question goes first: undocumented, as the code has it).',
 		when: (f) => f.episode === null && f.linked && !f.checked,
 		seen: {
 			element: 'button',
@@ -164,7 +177,7 @@ const RULES: ReadonlyArray<{ rule: string; when: (f: CardFacts<Show>) => boolean
 		when: (f) => f.episode === null,
 		seen: {
 			element: 'button',
-			look: 'skeleton',
+			look: 'unmatched',
 			line: 'none',
 			again: false,
 			busy: true,
@@ -216,7 +229,10 @@ function reference(f: CardFacts<Show>): { rule: string; seen: Seen } {
 }
 
 /** What the page draws from `cardState`'s answer, as the viewer meets
- *  it: the projection +page.svelte renders. */
+ *  it: the projection +page.svelte renders, for a card whose look and
+ *  text are drawn. While either is a placeholder the page draws the
+ *  skeleton body with no line, and is busy whatever the state says
+ *  (`cardBusy`, card-state.test.ts). */
 function drawnFrom(f: CardFacts<Show>): Seen {
 	const s = cardState(f);
 	if (s.element === 'handoff')
@@ -228,7 +244,7 @@ function drawnFrom(f: CardFacts<Show>): Seen {
 			busy: false,
 			click: 'handoff'
 		};
-	const look = s.untoldShow !== null ? 'kept' : s.drawn === undefined ? 'skeleton' : 'details';
+	const look = s.untoldShow !== null ? 'kept' : s.drawn === undefined ? 'unmatched' : 'details';
 	if (s.element === 'loading')
 		return { element: 'loading', look, line: 'none', again: false, busy: true, click: 'nothing' };
 	// The search link draws its look with the plain body: no held,
@@ -243,7 +259,7 @@ function drawnFrom(f: CardFacts<Show>): Seen {
 			click: 'search'
 		};
 	// The button's body: the held or unchecked line first, then "Next
-	// episode", then the card's own text, which a skeleton or a kept look
+	// episode", then the card's own text, which a card drawn with no match or a kept look
 	// with no episode does not have.
 	const line: Seen['line'] =
 		s.line ?? (s.nextLine ? 'next' : look === 'details' ? 'episode' : 'none');
@@ -288,10 +304,10 @@ describe('every reachable Continue card', () => {
 		}
 	});
 
-	it('never names an episode nor shows a picture or title while it waits for its answer', () => {
+	it('names no episode and is busy while it waits for its answer', () => {
 		for (const f of kept) {
 			const seen = drawnFrom(f);
-			if (seen.look === 'skeleton') {
+			if (seen.look === 'unmatched') {
 				expect(seen.line).toBe('none');
 				expect(seen.busy).toBe(true);
 			}

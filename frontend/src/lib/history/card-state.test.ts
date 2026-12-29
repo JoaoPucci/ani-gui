@@ -62,7 +62,7 @@ describe('cardState', () => {
 		expect(cardState(answered({ handoff: true, match: undefined })).element).toBe('handoff');
 	});
 
-	it('draws a card being matched as an inert, busy skeleton', () => {
+	it('draws a card being matched inert and busy, with no match', () => {
 		const s = cardState(
 			answered({ match: undefined, resumable: false, asked: false, episode: null })
 		);
