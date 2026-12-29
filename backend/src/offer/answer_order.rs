@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::reading::{far_enough, settles, Reading};
 use crate::commands::held_fill;
 use crate::offer::merge::{self, Facts, SourceView, Standing};
-use crate::offer::standing::Seated;
+use crate::offer::standing::{self, Seated};
 use crate::sources::{Addressing, Cx, SiteAccess};
 
 impl Reading<'_> {
@@ -140,7 +140,7 @@ impl Reading<'_> {
             "offer: a reading is behind the answer"
         );
         if let Some(running) = held.started {
-            let source = Arc::clone(&seat.source);
+            let (state, source) = (Arc::clone(self.state), Arc::clone(&seat.source));
             let (query, ceiling, audio) = (self.show.query.clone(), self.show.ceiling, self.audio);
             let cx = Cx {
                 class: self.class,
@@ -149,8 +149,14 @@ impl Reading<'_> {
             tokio::spawn(async move {
                 let said = Facts::of(&source.survey(&cx, &query, audio, ceiling).await);
                 // Landed when the source kept what it said, so the
-                // page's next read is served it.
-                if settles(&said) || matches!(said, Facts::Carried(_)) {
+                // page's next read is served it; and when the source
+                // can no longer be asked, as when this reading's
+                // failure took it down: the page's next read asks it
+                // nothing and is served what it remembers.
+                if settles(&said)
+                    || matches!(said, Facts::Carried(_))
+                    || !standing::askable(&state, source.descriptor().id)
+                {
                     running.landed();
                 }
             });
