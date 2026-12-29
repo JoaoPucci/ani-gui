@@ -1,0 +1,242 @@
+[
+ {
+  "tag": "0x10",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "0X10",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "0b1",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "0B1",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "0o7",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "0O7",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "\ufeff7.5",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "7.5\ufeff",
+  "episode": null,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "\u00857.5",
+  "episode": 7.5,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "7.5\u0085",
+  "episode": 7.5,
+  "why": "read otherwise by Number, decided as the backend reads them: 0x, 0b and 0o forms, a byte-order mark, U+0085"
+ },
+ {
+  "tag": "07.5",
+  "episode": 7.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "7.50",
+  "episode": 7.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "+7.5",
+  "episode": 7.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "75e-1",
+  "episode": 7.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": " 7.5 ",
+  "episode": 7.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "\u00a07.5",
+  "episode": 7.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": ".5",
+  "episode": 0.5,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "8.",
+  "episode": 8.0,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "1e1",
+  "episode": 10.0,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "0",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "-0.5",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "SP1",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "7.5.1",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "NaN",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "Infinity",
+  "episode": null,
+  "why": "an extra as a check may spell it: zeros, a sign, an exponent, the space around it, and tags that name no episode"
+ },
+ {
+  "tag": "0.5",
+  "episode": 0.5,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "7.5",
+  "episode": 7.5,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "12.1",
+  "episode": 12.1,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "12.2",
+  "episode": 12.2,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "12.3",
+  "episode": 12.3,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "12.4",
+  "episode": 12.4,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "13.5",
+  "episode": 13.5,
+  "why": "recaps and web episodes the steps rules are tested with"
+ },
+ {
+  "tag": "7.5abc",
+  "episode": null,
+  "why": "what parseFloat reads by its leading number, and the backend does not"
+ },
+ {
+  "tag": "7.5 recap",
+  "episode": null,
+  "why": "what parseFloat reads by its leading number, and the backend does not"
+ },
+ {
+  "tag": "12-13",
+  "episode": null,
+  "why": "what parseFloat reads by its leading number, and the backend does not"
+ },
+ {
+  "tag": "1e400",
+  "episode": null,
+  "why": "numbers past what an episode is"
+ },
+ {
+  "tag": "-0",
+  "episode": null,
+  "why": "numbers past what an episode is"
+ },
+ {
+  "tag": "inf",
+  "episode": null,
+  "why": "numbers past what an episode is"
+ },
+ {
+  "tag": "-inf",
+  "episode": null,
+  "why": "numbers past what an episode is"
+ },
+ {
+  "tag": "nan",
+  "episode": null,
+  "why": "numbers past what an episode is"
+ },
+ {
+  "tag": "infinity",
+  "episode": null,
+  "why": "numbers past what an episode is"
+ },
+ {
+  "tag": "\u20287.5",
+  "episode": 7.5,
+  "why": "the rest of Unicode's space, trimmed both ways, and characters neither side trims"
+ },
+ {
+  "tag": "\u30007.5",
+  "episode": 7.5,
+  "why": "the rest of Unicode's space, trimmed both ways, and characters neither side trims"
+ },
+ {
+  "tag": "7.5\u2029",
+  "episode": 7.5,
+  "why": "the rest of Unicode's space, trimmed both ways, and characters neither side trims"
+ },
+ {
+  "tag": "\u180e7.5",
+  "episode": null,
+  "why": "the rest of Unicode's space, trimmed both ways, and characters neither side trims"
+ },
+ {
+  "tag": "\u200b7.5",
+  "episode": null,
+  "why": "the rest of Unicode's space, trimmed both ways, and characters neither side trims"
+ },
+ {
+  "tag": "7.5\u0000",
+  "episode": null,
+  "why": "the rest of Unicode's space, trimmed both ways, and characters neither side trims"
+ }
+]
