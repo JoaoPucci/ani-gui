@@ -38,6 +38,12 @@ pub enum Unsettled {
     /// Not known: something did not answer, cannot be asked, or
     /// there was nothing to ask.
     Unanswered,
+    /// Not known, and no source answered a card's check anything: at
+    /// least one was asked and could not be reached, and every other
+    /// one could not be asked now ([`crate::offer::card::Verdict`]).
+    /// The page reads it as the site found down, as it reads a failed
+    /// check.
+    Unreachable,
 }
 
 /// One copy of a show, as the pages are told of it: the three

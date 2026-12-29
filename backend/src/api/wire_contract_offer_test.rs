@@ -175,7 +175,7 @@ pub(super) fn enums(out: &mut Map<String, Value>) {
     );
     out.insert(
         "OfferUnsettled".into(),
-        super::names(&units!(Unsettled: Refused, Unanswered)),
+        super::names(&units!(Unsettled: Refused, Unanswered, Unreachable)),
     );
     out.insert(
         "DubCheckState".into(),
