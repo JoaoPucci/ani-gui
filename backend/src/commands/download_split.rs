@@ -66,8 +66,15 @@ pub(super) fn plan(
     ffmpeg: Option<&Path>,
     child_path: Option<&std::ffi::OsStr>,
 ) -> Result<Option<Plan>> {
-    let _ = (separate_audio, audio, ffmpeg, child_path);
-    Ok(None)
+    if !separate_audio {
+        return Ok(None);
+    }
+    let ffmpeg = ffmpeg.ok_or(AniError::FfmpegMissing)?;
+    Ok(Some(Plan {
+        ffmpeg: ffmpeg.to_path_buf(),
+        child_path: child_path.map(std::ffi::OsStr::to_os_string),
+        audio: audio.cloned(),
+    }))
 }
 
 /// yt-dlp's format for a split download: the best video, then the
@@ -77,15 +84,21 @@ pub(super) fn plan(
 /// which [`exited`] reads as the language not being there.
 #[must_use]
 pub(super) fn ytdlp_format(audio: Option<&AudioHint>) -> Vec<String> {
-    super::super::download_audio::ytdlp_format(audio)
+    let audio = audio.map_or_else(
+        || "ba".to_string(),
+        |hint| format!("ba[language={}]", hint.language),
+    );
+    vec!["-f".to_string(), format!("bv*,{audio}")]
 }
 
 /// The format a yt-dlp run is given: the split's under `plan`, the
 /// one-file path's otherwise ([`super::super::download_audio::ytdlp_format`]).
 #[must_use]
 pub(super) fn format(plan: Option<&Plan>, audio: Option<&AudioHint>) -> Vec<String> {
-    let _ = plan;
-    super::super::download_audio::ytdlp_format(audio)
+    match plan {
+        Some(_) => ytdlp_format(audio),
+        None => super::super::download_audio::ytdlp_format(audio),
+    }
 }
 
 /// yt-dlp's output template for a split download writing beside
@@ -93,15 +106,19 @@ pub(super) fn format(plan: Option<&Plan>, audio: Option<&AudioHint>) -> Vec<Stri
 /// reads it as written, then the part's number and `.mp4`.
 #[must_use]
 pub(super) fn output_template(scratch: &Path) -> PathBuf {
-    scratch.to_path_buf()
+    let mut template = escaped(scratch.as_os_str());
+    template.push(".%(autonumber)d.mp4");
+    PathBuf::from(template)
 }
 
 /// What a yt-dlp run writes to: the template under `plan`, `scratch`
 /// otherwise.
 #[must_use]
 pub(super) fn output(plan: Option<&Plan>, scratch: &Path) -> PathBuf {
-    let _ = plan;
-    scratch.to_path_buf()
+    match plan {
+        Some(_) => output_template(scratch),
+        None => scratch.to_path_buf(),
+    }
 }
 
 /// `path` with every `%` doubled: the form an output template writes a
@@ -136,8 +153,9 @@ fn doubled<T: Copy + PartialEq>(units: &[T], mark: T) -> Vec<T> {
 /// Where part `n` of a split download beside `scratch` is, once whole.
 #[must_use]
 pub(super) fn part(scratch: &Path, n: u32) -> PathBuf {
-    let _ = n;
-    scratch.to_path_buf()
+    let mut name = scratch.as_os_str().to_os_string();
+    name.push(format!(".{n}.mp4"));
+    PathBuf::from(name)
 }
 
 /// The names in `scratch`'s folder that belong to its parts: those that
@@ -168,8 +186,15 @@ fn part_entries(scratch: &Path) -> Vec<(String, std::fs::Metadata)> {
 /// fetches them one after the other.
 #[must_use]
 pub(super) fn resumed(scratch: &Path) -> crate::commands::download_progress::Resumed {
-    let _ = scratch;
-    crate::commands::download_progress::Resumed::default()
+    let whole = part_entries(scratch)
+        .iter()
+        .filter(|(name, _)| name.ends_with(".part"))
+        .map(|(_, meta)| meta.len())
+        .sum();
+    crate::commands::download_progress::Resumed {
+        whole,
+        formats: std::collections::HashMap::new(),
+    }
 }
 
 /// What a yt-dlp run resumes from: the split's partials under `plan`,
@@ -179,8 +204,10 @@ pub(super) fn resumed_for(
     plan: Option<&Plan>,
     scratch: &Path,
 ) -> crate::commands::download_progress::Resumed {
-    let _ = plan;
-    super::resumed_partials(scratch)
+    match plan {
+        Some(_) => resumed(scratch),
+        None => super::resumed_partials(scratch),
+    }
 }
 
 /// Whether part `n` beside `scratch` is a whole file with bytes in it.
@@ -194,8 +221,10 @@ fn is_whole(scratch: &Path, n: u32) -> bool {
 /// fetch, and the download goes straight to the join.
 #[must_use]
 pub(super) fn fetched(plan: Option<&Plan>, scratch: &Path) -> bool {
-    let _ = (plan, scratch);
-    false
+    plan.is_some()
+        && is_whole(scratch, VIDEO)
+        && is_whole(scratch, AUDIO)
+        && part_entries(scratch).len() == 2
 }
 
 /// ffmpeg's arguments for joining the parts beside `scratch` into it:
@@ -206,8 +235,23 @@ pub(super) fn fetched(plan: Option<&Plan>, scratch: &Path) -> bool {
 /// disk, and its speed is not the download's.
 #[must_use]
 pub(super) fn join_args(scratch: &Path, audio: Option<&AudioHint>) -> Vec<OsString> {
-    let _ = (scratch, audio);
-    Vec::new()
+    let mut args: Vec<OsString> = ["-y", "-loglevel", "error", "-nostats", "-i"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    args.push(part(scratch, VIDEO).into_os_string());
+    args.push("-i".into());
+    args.push(part(scratch, AUDIO).into_os_string());
+    for a in ["-map", "0:v:0", "-map", "1:a:0", "-c", "copy"] {
+        args.push(a.into());
+    }
+    args.extend(
+        super::super::download_audio::ffmpeg_language_tag(audio)
+            .into_iter()
+            .map(OsString::from),
+    );
+    args.push(scratch.as_os_str().to_os_string());
+    args
 }
 
 /// How a split download goes on once yt-dlp has exited: ended, with
@@ -239,7 +283,42 @@ pub(super) async fn exited<F>(
 where
     F: FnMut(&str) + Send,
 {
-    let _ = (plan, deadline);
+    let Some(plan) = plan else {
+        return Next::Done(finish(scratch, target, on_line).await);
+    };
+    match (
+        is_whole(&scratch.path, VIDEO),
+        is_whole(&scratch.path, AUDIO),
+    ) {
+        (true, true) => {}
+        (false, false) => return Next::Done(finish(scratch, target, on_line).await),
+        _ => {
+            tracing::warn!(
+                language = plan.audio.as_ref().map_or("", |a| a.language.as_str()),
+                "download: yt-dlp fetched one part of two; the chosen audio is not in the master",
+            );
+            return Next::Done(Err(AniError::EpisodeUnavailable));
+        }
+    }
+    let mut cmd = tokio::process::Command::new(&plan.ffmpeg);
+    if let Some(p) = &plan.child_path {
+        cmd.env("PATH", p);
+    }
+    cmd.args(join_args(&scratch.path, plan.audio.as_ref()));
+    match run_tool(cmd, deadline, on_line, &mut false).await {
+        Ok(ToolEnd::Exited) => {}
+        Ok(ToolEnd::Outlived) => return Next::Done(Err(tool_lost())),
+        Err(e) => {
+            tracing::warn!(error = %e, "download: joining the parts failed");
+            return Next::Fallback(e);
+        }
+    }
+    // The parts are spent: removed before publication, so the folder
+    // holds the episode's bytes once rather than twice for any longer
+    // than the join took. What a removal leaves, the guard sweeps.
+    for n in [VIDEO, AUDIO] {
+        let _ = std::fs::remove_file(part(&scratch.path, n));
+    }
     Next::Done(finish(scratch, target, on_line).await)
 }
 

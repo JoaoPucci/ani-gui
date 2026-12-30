@@ -82,9 +82,10 @@ where
         super::download_pacing::sidecar_concurrency(live),
     ));
     // The tools read the master themselves, past the proxy's rewrite,
-    // so they are told the audio to start on, and the ffmpeg fallback
-    // which variants a set quality leaves out — from one read of it,
-    // as background traffic like the transfer's own.
+    // so they are told the audio to start on, whether yt-dlp fetches
+    // that audio apart from the video, and the ffmpeg fallback which
+    // variants a set quality leaves out — from one read of it, as
+    // background traffic like the transfer's own.
     let selection = tool_selection(client, budget, source, quality, mode).await;
     let mut transfer = std::pin::pin!(super::download::spawn_download_tool_for(
         source, dest, file_stem, quality, path_env, timeout, on_line, pacing, &selection,
@@ -111,9 +112,11 @@ where
 }
 
 /// What the tools are told about `source`'s master for a download in
-/// `mode` at `quality` ([`super::audio_hint`], [`super::download_audio`]):
-/// nothing, without a read, when neither the mode nor the quality asks
-/// for a choice.
+/// `mode` at `quality` ([`super::audio_hint`], [`super::download_audio`]),
+/// and whether its audio sits in renditions of its own, which yt-dlp
+/// then fetches apart: nothing, without a read, when neither the mode
+/// nor the quality asks for a choice, and nothing when the read fails —
+/// the master is then downloaded whole, as before the read existed.
 async fn tool_selection(
     client: &reqwest::Client,
     budget: &crate::proxy::host_budget::HostBudget,
@@ -139,7 +142,7 @@ async fn tool_selection(
     super::download_audio::ToolSelection {
         audio: wanted.and_then(|w| crate::scraper::audio_track::hint(&master, w)),
         video_discards: super::download_audio::other_variant_bitrates(&master, quality),
-        separate_audio: false,
+        separate_audio: crate::scraper::audio_track::has_separate_audio(&master),
     }
 }
 
