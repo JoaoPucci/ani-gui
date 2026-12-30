@@ -30,6 +30,9 @@ export default defineConfig({
 	fullyParallel: false,
 	workers: 1,
 	retries: 0,
+	// A `test.only` left in a spec would narrow CI's run, and the list
+	// the e2e workflow counts the shards against, to that one test.
+	forbidOnly: !!process.env.CI,
 	// On CI, beside the list and the HTML report, a JSON report: the e2e
 	// workflow runs the suite in four shards, and its required job reads
 	// each shard's to hold that the shards ran every test the suite

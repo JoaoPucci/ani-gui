@@ -242,7 +242,9 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           overwrite: true
-          retention-days: 1
+          # A shard re-run downloads it again, so it is kept as long as
+          # the results it is checked beside.
+          retention-days: 14
 
       - if: needs.filter.outputs.relevant == 'true'
         name: Upload the suite's test list
@@ -262,9 +264,12 @@ jobs:
     # GitHub adds the matrix value, so each reports as `e2e shard (N)`.
     name: e2e shard
     # A quarter of the suite each, by Playwright's own --shard, which
-    # deals out whole spec files in order. Within a shard nothing has
-    # changed: one worker, so one app at a time on the shard's own
-    # runner and Xvfb display, and no retries (playwright.config.ts).
+    # deals out whole spec files in order. A shard runs under the
+    # configuration the whole suite ran under: one worker, so one app
+    # at a time on the shard's own runner and Xvfb display, and no
+    # retries (playwright.config.ts). What changes is that each shard
+    # starts on a fresh runner, and a spec file may follow different
+    # files than it did in one run of the whole suite.
     # fail-fast is off so a failure in one shard leaves the others to
     # report every test they hold, as the one job did.
     runs-on: ubuntu-latest
@@ -348,16 +353,19 @@ jobs:
       - if: always()
         name: Collect the shard's results
         # The JSON report the config writes on CI
-        # (test-results/e2e-results.json),
-        # and the checksum of the package this shard tested, for the
+        # (test-results/e2e-results.json), and the checksum of the
+        # tarball this shard downloaded, measured again here, for the
         # `Playwright + _electron` job to hold against the build's.
-        env:
-          PACKAGE_SHA256: ${{ needs.e2e-build.outputs.package-sha256 }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/e2e-shard-results"
           mkdir -p "$out"
-          printf '%s\n' "$PACKAGE_SHA256" >"$out/package.sha256"
+          tarball="$RUNNER_TEMP/e2e-package/e2e-package.tar.zst"
+          if [ -f "$tarball" ]; then
+            sha256sum "$tarball" | cut -d' ' -f1 >"$out/package.sha256"
+          else
+            echo none >"$out/package.sha256"
+          fi
           if [ -f electron/test-results/e2e-results.json ]; then
             cp electron/test-results/e2e-results.json "$out/e2e-results.json"
           fi
@@ -423,21 +431,21 @@ jobs:
             exit 1
           fi
 
-      - if: needs.filter.outputs.relevant == 'true'
+      - if: always() && needs.filter.outputs.relevant == 'true' && needs.e2e-build.result == 'success'
         name: Download the suite's test list
         uses: actions/download-artifact@v4
         with:
           name: e2e-test-list
           path: ${{ runner.temp }}/e2e-test-list
 
-      - if: needs.filter.outputs.relevant == 'true'
+      - if: always() && needs.filter.outputs.relevant == 'true' && needs.e2e-build.result == 'success'
         name: Download the shards' results
         uses: actions/download-artifact@v4
         with:
           pattern: e2e-results-shard-*
           path: ${{ runner.temp }}/e2e-results
 
-      - if: needs.filter.outputs.relevant == 'true'
+      - if: always() && needs.filter.outputs.relevant == 'true' && needs.e2e-build.result == 'success'
         name: The shards ran every listed test exactly once, on the build's package
         # Each test is named by its file, line, column, title path and
         # project, as the JSON reporter writes it for the list and for a
@@ -446,13 +454,18 @@ jobs:
         # and no shard may report a test the list lacks. Each shard's
         # own count — passed, failed, flaky and skipped, from its
         # report's stats — is printed beside it, and the four must add
-        # up to the list. Each shard must also have tested the package
-        # whose checksum the build job recorded.
+        # up to the list. Each shard's tarball, hashed again after the
+        # run, must have the checksum the build job recorded. It runs
+        # whenever the build succeeded, a failing shard included, so a
+        # failed run's log still says what each shard ran; the step
+        # above has failed the job by then whatever this one finds.
         env:
           PACKAGE_SHA256: ${{ needs.e2e-build.outputs.package-sha256 }}
           SHARD_TOTAL: 4
         run: |
           set -euo pipefail
+          # sort and comm have to agree on one order.
+          export LC_ALL=C
           list="$RUNNER_TEMP/e2e-test-list/e2e-test-list.json"
           results="$RUNNER_TEMP/e2e-results"
           work="$RUNNER_TEMP/e2e-guard"
@@ -489,9 +502,9 @@ jobs:
               bad=1
               continue
             fi
-            tested=$(cat "$dir/package.sha256")
+            tested=$(cat "$dir/package.sha256" 2>/dev/null || echo none)
             if [ "$tested" != "$PACKAGE_SHA256" ]; then
-              echo "shard $shard/$SHARD_TOTAL tested package $tested, not the build's $PACKAGE_SHA256" >&2
+              echo "shard $shard/$SHARD_TOTAL downloaded package $tested, not the build's $PACKAGE_SHA256" >&2
               bad=1
             fi
             jq -r "$names" "$report" >"$work/shard-$shard"
