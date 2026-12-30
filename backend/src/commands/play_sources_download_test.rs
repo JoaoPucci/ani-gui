@@ -968,3 +968,7 @@ fn one_folder_written_two_ways_keeps_one_name() {
 #[cfg(unix)]
 #[path = "play_sources_download_down_test.rs"]
 mod down;
+
+#[cfg(unix)]
+#[path = "play_sources_download_limit_test.rs"]
+mod limit;
