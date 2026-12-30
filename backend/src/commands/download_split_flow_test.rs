@@ -205,8 +205,12 @@ fn source() -> StreamSource {
 }
 
 fn split_selection() -> super::super::super::download_audio::ToolSelection {
+    selection_for(english())
+}
+
+fn selection_for(audio: AudioHint) -> super::super::super::download_audio::ToolSelection {
     super::super::super::download_audio::ToolSelection {
-        audio: Some(english()),
+        audio: Some(audio),
         video_discards: Vec::new(),
         separate_audio: true,
     }
@@ -221,6 +225,16 @@ async fn transfer(
     dest: &std::path::Path,
     pacing: &super::super::super::download_pacing::Pacing<'_>,
 ) -> Result<Transferred> {
+    transfer_with(bin, dest, pacing, &split_selection()).await
+}
+
+/// [`transfer`] with the tools told `selection`.
+async fn transfer_with(
+    bin: &std::path::Path,
+    dest: &std::path::Path,
+    pacing: &super::super::super::download_pacing::Pacing<'_>,
+    selection: &super::super::super::download_audio::ToolSelection,
+) -> Result<Transferred> {
     spawn_download_tool_for(
         &source(),
         dest,
@@ -230,7 +244,7 @@ async fn transfer(
         std::time::Duration::from_secs(20),
         &mut |_| {},
         pacing,
-        &split_selection(),
+        selection,
     )
     .await
 }
@@ -375,6 +389,36 @@ async fn a_missing_language_fails_unavailable_and_never_takes_another() {
     );
     assert!(!case.target().exists());
     assert_eq!(visible(case.dest.path()), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_language_that_may_ride_in_the_variants_falls_back_when_its_part_is_missing() {
+    // A master can carry one language in its variants, with no
+    // rendition playlist of its own, beside renditions that have one.
+    // yt-dlp lists only the latter as audio, so asked for the former
+    // it fetches the video alone — whose segments do hold that audio.
+    // The hint says so (`covers_all` false), and the ffmpeg fallback,
+    // which reads the variants' audio too, takes the download over.
+    let case = Case::new(&[Yt::VideoOnly], Ff::Writes, Ff::Writes);
+    let japanese = AudioHint {
+        language: "ja".into(),
+        others: vec!["en".into()],
+        covers_all: false,
+    };
+    let got = transfer_with(
+        case.bin.path(),
+        case.dest.path(),
+        &Pacing::never(),
+        &selection_for(japanese),
+    )
+    .await;
+    assert!(matches!(got, Ok(Transferred::Episode)), "{got:?}");
+    assert!(case.joins().is_empty(), "nothing to join");
+    assert_eq!(case.fallbacks().len(), 1);
+    let seen = case.seen_at_fallback();
+    assert!(!holds_a_part(&seen), "the video part went first: {seen}");
+    assert_eq!(std::fs::read(case.target()).expect("published"), b"whole");
+    assert_eq!(visible(case.dest.path()), vec![format!("{STEM}.mp4")]);
 }
 
 #[tokio::test]
