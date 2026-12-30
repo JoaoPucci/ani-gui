@@ -172,7 +172,8 @@ jobs:
         # The flags specs turn a flag on with a file signed by the
         # fixture test-run key, which only a backend built with the
         # `test-run-key` feature trusts, and stand the video sources'
-        # sites in through the variable only that feature reads. Found
+        # sites and AniList in through the variables only that feature
+        # reads. Found
         # here, each also shows the release-shaped jobs' search for the
         # same text can find it.
         working-directory: electron

@@ -140,7 +140,7 @@ runs, so a flags file signed by the fixture test-run key can turn a
 flag on. Every declared flag has a spec under `electron/e2e/flags/`
 that runs it off and on ([Remote flags](./development.md#remote-flags)).
 The e2e workflow also builds the release-shaped package in a job of
-its own, checks its backend, and drives it with the two specs that
+its own, checks its backend, and drives it with the three specs that
 hold what a release must not have (`flag-overrides-release.spec.ts`,
 `video-sites-release.spec.ts`, `anilist-release.spec.ts`), and those
 alone; in the e2e job they skip, saying so. Every
@@ -187,8 +187,8 @@ job, Linux and Windows, searches its backend for the name, and the
 Linux release-shaped package is also run under
 `video-sites-release.spec.ts`. AniList is stood in the same way, for a
 spec that watches what the backend asks it and when
-(`flags/home_anilist_order.spec.ts`): `electron/e2e/anilist-stand-in.ts`
-serves one origin that records every request and holds its answers,
+(`flags/video_sources_home_anilist_order.spec.ts`):
+`electron/e2e/anilist-stand-in.ts` serves one origin that records every request and holds its answers,
 named through `launchPackagedApp`'s `anilist`, which sets
 `ANI_GUI_TEST_ANILIST`, read at launch by a test run of the e2e
 package's backend alone (`backend/src/meta/anilist_stand_in.rs`).

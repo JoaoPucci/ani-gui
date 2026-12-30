@@ -5,10 +5,11 @@
 //! asks AniList is ever answered, and no spec can see in what order the
 //! backend sends AniList its requests. A spec that wants to runs a
 //! local server of its own and names it in [`ENV`]: one loopback http
-//! origin. Every AniList request the launch sends — the public reads,
-//! the account's and the gate that paces them all
+//! origin. Every AniList GraphQL request the launch sends — the public
+//! reads and the account's, paced by the one gate
 //! ([`crate::meta::anilist_gate`]) — then goes there, as it would to
-//! AniList's API ([`api`]).
+//! AniList's API ([`api`]). The account's sign-in pages and token
+//! exchange are not stood in.
 //!
 //! Honoured only in a test run (`ANI_GUI_UNATTENDED=1`) of a backend
 //! built with the `test-run-key` feature, as the video sites' stand-ins

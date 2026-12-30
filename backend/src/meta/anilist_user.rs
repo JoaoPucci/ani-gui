@@ -131,8 +131,9 @@ const MEDIA_LIST_GQL: &str = "query MediaList($userId: Int!, $chunk: Int!) { \
 /// point at wiremock while production hits the real `anilist.co`.
 pub struct AniListProvider {
     client: reqwest::Client,
-    /// Override for the GraphQL endpoint. `None` → production
-    /// [`crate::meta::anilist::stand_in::api`]. Tests pass a wiremock URI.
+    /// Override for the GraphQL endpoint. `None` → the launch's own
+    /// ([`crate::meta::anilist::stand_in::api`]: AniList's, or a test
+    /// run's stand-in). Tests pass a wiremock URI.
     api_base: Option<String>,
     /// Override for the OAuth token endpoint. `None` → production
     /// [`ANILIST_TOKEN_URL`]. Tests pass a wiremock URI.
