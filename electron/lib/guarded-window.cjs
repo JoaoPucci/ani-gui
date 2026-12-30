@@ -14,15 +14,19 @@
 // other.
 //
 // The spellchecker is that session's too, and the app spell-checks
-// nothing. As the session comes to be it starts the spellchecker, and
-// on Linux, and on Windows for a language Windows' own spellchecker
-// lacks, it then fetches a dictionary for the system's language from a
-// Google host: a request the app never asks for, to a host that is not
-// one of its own. A window made with spellcheck off does not stop that
-// fetch, which is the session's. A session left no language to check
-// fetches none, so the session is told so once, before the first
-// window is made. Each window is still made with spellcheck off, so
-// none underlines what is typed in it.
+// nothing. On every launch the session starts with the system's
+// language and begins loading its dictionary. On Linux and Windows
+// that is a Hunspell dictionary fetched from a Google host: a request
+// the app never asks for, to a host that is not one of its own (macOS
+// uses its own spellchecker and fetches nothing). A window made with
+// spellcheck off does not stop the fetch, which is the session's. So
+// the session's languages are cleared once, before the first window,
+// in the ready task: that drops the load before it reaches the
+// network. Electron's documentation says an empty list falls back to
+// en-US; measured on Electron 33 on Linux, it fetches nothing (the
+// profile's Dictionaries folder stays empty). Windows was not
+// measured. Each window is still made with spellcheck off, so none
+// underlines what is typed in it.
 
 const { guardWindow } = require("./window-guard.cjs");
 const { guardPermissions } = require("./permissions.cjs");
@@ -34,8 +38,13 @@ function guardedWindowMaker({ BrowserWindow, app, openExternal, logError, defaul
   let languagesCleared = false;
   return (options) => {
     if (!languagesCleared) {
-      defaultSession().setSpellCheckerLanguages([]);
       languagesCleared = true;
+      // A refusal must not keep every window from opening.
+      try {
+        defaultSession().setSpellCheckerLanguages([]);
+      } catch (err) {
+        logError(`[main] the spellchecker's languages could not be cleared: ${err?.message ?? err}`);
+      }
     }
     const win = new BrowserWindow({
       ...options,
