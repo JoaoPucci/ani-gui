@@ -24,7 +24,9 @@ name: 'e2e (Playwright + Electron)'
 #     nothing, and no source label on the player, whose route the
 #     backend does not have either; and for one more
 #     (e2e/video-sites-release.spec.ts): a play asks none of the video
-#     sites' stand-ins its environment names.
+#     sites' stand-ins its environment names; and for a third
+#     (e2e/anilist-release.spec.ts): a cold Home asks AniList itself,
+#     not the stand-in its environment names.
 #   - `release-backend-windows` builds the Windows backend with the
 #     script a Windows release runs (`pnpm run build:backend`) and
 #     checks it holds no test-run key, no reading of the video sites'
@@ -366,11 +368,13 @@ jobs:
         # answers 404 as well (e2e/flag-overrides-release.spec.ts,
         # skipped in the e2e job, whose package keeps them). And a play
         # asks none of the video sites' stand-ins a test run names
-        # (e2e/video-sites-release.spec.ts, skipped there too).
+        # (e2e/video-sites-release.spec.ts, skipped there too), and a
+        # cold Home's strip warm asks AniList itself, not the stand-in
+        # a test run names (e2e/anilist-release.spec.ts, likewise).
         working-directory: electron
         env:
           ANI_GUI_E2E_RELEASE_PACKAGE: ${{ github.workspace }}/electron/dist/linux-unpacked/ani-gui
-        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/flag-overrides-release.spec.ts e2e/video-sites-release.spec.ts
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/flag-overrides-release.spec.ts e2e/video-sites-release.spec.ts e2e/anilist-release.spec.ts
 
   release-backend-windows:
     needs: filter
