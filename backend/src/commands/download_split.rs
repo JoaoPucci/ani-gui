@@ -110,7 +110,10 @@ pub(super) fn format(plan: Option<&Plan>, audio: Option<&AudioHint>) -> Vec<Stri
 
 /// yt-dlp's output template for a split download writing beside
 /// `scratch`: the scratch's own path, every `%` in it doubled so yt-dlp
-/// reads it as written, then the part's number and `.mp4`.
+/// does not read it as a field, then the part's number and `.mp4`.
+/// Only the `%` is guarded: yt-dlp also expands environment variables
+/// in the path it writes to (`$NAME`, and `%NAME%` on Windows), as it
+/// does on the one-file path.
 #[must_use]
 pub(super) fn output_template(scratch: &Path) -> PathBuf {
     let mut template = escaped(scratch.as_os_str());
@@ -193,13 +196,13 @@ pub(super) fn join_args(scratch: &Path, audio: Option<&AudioHint>) -> Vec<OsStri
 }
 
 /// How a split download goes on once yt-dlp has exited: ended, with
-/// what the download ends in, or on to the ffmpeg fallback after a
-/// join that failed.
+/// what the download ends in, or on to the ffmpeg fallback.
 #[derive(Debug)]
 pub(super) enum Next {
     /// The download ends here.
     Done(Result<Transferred>),
-    /// The join failed: the fallback downloads the stream whole, as it
+    /// The join failed, or the audio may be in the variants yt-dlp
+    /// fetched alone: the fallback downloads the stream whole, as it
     /// does after a yt-dlp run that failed.
     Fallback(AniError),
 }
@@ -208,7 +211,9 @@ pub(super) enum Next {
 /// the scratch is published ([`finish`]). Under one, the parts decide:
 /// none written is a run that wrote nothing, which publishes nothing;
 /// one without the other is the chosen audio not there — or its video
-/// — and the download ends unavailable, never on another language; and
+/// — and the download ends unavailable, never on another language,
+/// when the hint covers every rendition, and goes on to the fallback
+/// when it does not, since the language may ride in the variants; and
 /// both are joined into the scratch under `deadline`, the parts
 /// removed, and the scratch published.
 pub(super) async fn exited<F>(

@@ -71,6 +71,7 @@ frontend/
 ## Running tests locally
 
 ```sh
+# Every line runs from the repository root.
 # Bash (the arch harness)
 tests/bash/helpers/install-bats.sh    # one-time, pins bats-core + plugins
 tests/bash/helpers/run-suite.sh
@@ -84,18 +85,18 @@ tests/bash/helpers/run-suite.sh
 # through .github/actions/bundled-ytdlp; its Windows leg runs the
 # installer's ffmpeg, the zip pinned in INSTALL_TIME_DEPS in
 # electron/scripts/fetch-windows-deps.mjs)
-cd backend && cargo test --workspace
-cd backend && cargo test --test proptests
+(cd backend && cargo test --workspace)
+(cd backend && cargo test --test proptests)
 # ... with the yt-dlp the packages bundle, as CI runs it (x86_64 Linux):
 # the Linux fetcher stages it beside the packages' other tools, so it
 # goes on PATH alone rather than with that folder
 (cd electron && pnpm run fetch:linux-deps)
 mkdir -p /tmp/ani-gui-ytdlp
 ln -sf "$PWD/electron/build-resources/linux/bin/yt-dlp" /tmp/ani-gui-ytdlp/yt-dlp
-cd backend && PATH="/tmp/ani-gui-ytdlp:$PATH" cargo test --workspace
+(cd backend && PATH="/tmp/ani-gui-ytdlp:$PATH" cargo test --workspace)
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
-cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
+(cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace)
 # ... and as CI runs it, offline: every request that honours the proxy
 # variables goes to a proxy that refuses it and records it, and the run
 # fails if one headed off this machine, even with every test green.
@@ -104,14 +105,14 @@ cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo 
 # The guard is run as its binary: `cargo run` would hand the suite its
 # package variables, and cargo rebuilds crates whose build scripts watch
 # them, ring among them
-cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
+(cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features)
 
 # Frontend
-cd frontend && pnpm test
-cd frontend && pnpm test:acceptance
+(cd frontend && pnpm test)
+(cd frontend && pnpm test:acceptance)
 
 # Electron main-process helpers (node:test over electron/lib/*.test.cjs)
-cd electron && pnpm test
+(cd electron && pnpm test)
 
 # Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
 # test_run_key.sh and electron_unit.sh, and the bats

@@ -35,9 +35,9 @@
 //! §15 names Linux and Windows), so no build there is the one users
 //! download with, and CI's macOS leg installs none. The module is not
 //! compiled there, and the cases are not counted as passed on macOS.
-//! Where it is compiled, a case fails, naming the tool, when yt-dlp,
-//! ffmpeg or ffprobe is not on PATH: it never passes without having run
-//! them. Nor does it check which builds it ran: the PATH CI sets
+//! Where it is compiled, a case fails, naming the tool, when a tool it
+//! runs is not on PATH — yt-dlp for the yt-dlp cases, ffmpeg and ffprobe
+//! for every case: it never passes without having run them. Nor does it check which builds it ran: the PATH CI sets
 //! decides that. And the tools a download runs see the test's own PATH
 //! after the folder the case stages them in, so on Windows yt-dlp can
 //! find the ffprobe.exe CI puts there, which an install does not have.

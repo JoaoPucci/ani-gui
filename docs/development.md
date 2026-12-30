@@ -13,7 +13,7 @@ This page covers the dev environment, the build pipeline, and debugging tips. Fo
 | `shellcheck`, `shfmt` | latest stable | bash linters |
 | `mpv` | any | optional escape-hatch player |
 | `ffmpeg`, `ffprobe` | the distribution's on Linux; on Windows the installer's build, pinned in `INSTALL_TIME_DEPS` in `electron/scripts/fetch-windows-deps.mjs` | a few `cargo test` cases download through the real ffmpeg and read the file with ffprobe, on Linux and Windows, and fail naming the tool without them |
-| `yt-dlp` | CI runs the build the packages bundle, pinned in `DEPS` in `electron/scripts/fetch-linux-deps.mjs` and `fetch-windows-deps.mjs`; locally any recent one on PATH | the same `cargo test` cases download through the real yt-dlp too, and fail naming it without one |
+| `yt-dlp` | CI runs the build the packages bundle, pinned in `DEPS` in `electron/scripts/fetch-linux-deps.mjs` and `fetch-windows-deps.mjs`; locally any recent one on PATH | the cases among them that download through the real yt-dlp fail naming it without one |
 
 ## First-time setup
 

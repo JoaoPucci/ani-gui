@@ -148,7 +148,7 @@ export const INSTALL_TIME_DEPS = [
 	//
 	// `sha256` is the zip's. The installer does not check it; the
 	// Windows `cargo test` leg in .github/workflows/rust.yml does,
-	// before it runs the real-ffmpeg download test with this build's
+	// before it runs the real-tool download test with this build's
 	// ffmpeg.exe and ffprobe.exe. A version bump changes the zip, so it
 	// changes this too, and that leg fails until it does.
 	{

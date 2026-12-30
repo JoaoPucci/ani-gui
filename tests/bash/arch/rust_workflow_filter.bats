@@ -112,14 +112,14 @@ outputs() { printf 'relevant=%s\npicker=%s\ntracker_map=%s' "$1" "$2" "$3"; }
     [ "$output" = "$(outputs true false false)" ]
 }
 
-@test "the Windows fetcher selects the Rust pipeline only: its test leg reads the ffmpeg pin" {
+@test "the Windows fetcher selects the Rust pipeline only: its test leg reads the yt-dlp and ffmpeg pins" {
     head=$(change electron/scripts/fetch-windows-deps.mjs)
     run filter pull_request "$base" "$head"
     [ "$status" -eq 0 ]
     [ "$output" = "$(outputs true false false)" ]
 }
 
-@test "the module the Windows fetcher imports selects the Rust pipeline only" {
+@test "the module the fetchers import selects the Rust pipeline only" {
     head=$(change electron/lib/dep-staging.cjs)
     run filter pull_request "$base" "$head"
     [ "$status" -eq 0 ]

@@ -2279,9 +2279,10 @@ mod parts_flow_tests;
 #[cfg(all(test, unix))]
 #[path = "download_audio_flow_test.rs"]
 mod audio_flow_tests;
-// The real ffmpeg and ffprobe, where CI installs them: Linux's from the
-// distribution, Windows' the installer's own build. The case says why
-// macOS is left out.
+// The real yt-dlp, ffmpeg and ffprobe, where CI installs them: the
+// packages' own yt-dlp, and Linux's ffmpeg from the distribution,
+// Windows' the installer's own build. The module says why macOS is
+// left out.
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
 #[path = "download_audio_real_tools_test.rs"]
 mod audio_real_tools_tests;
