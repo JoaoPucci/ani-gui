@@ -894,7 +894,7 @@ export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): P
 
 /** The mark the app's document carries once its router listens for
  *  link clicks (frontend/src/lib/router-ready.ts). */
-const ROUTER_READY_ATTRIBUTE = 'data-router-ready';
+export const ROUTER_READY_ATTRIBUTE = 'data-router-ready';
 
 /** How long a document a spec loaded gets for its router to start, far
  *  above the second or so it takes. A test whose own timeout comes

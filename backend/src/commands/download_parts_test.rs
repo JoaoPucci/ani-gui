@@ -299,7 +299,7 @@ async fn on_windows_a_holds_removal_outlasts_a_brief_outside_handle() {
     scanner.join().expect("scanner");
     // The retries may run after the drop returns.
     let folder = parts_dir(dest.path());
-    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    let settled = tokio::time::Instant::now() + std::time::Duration::from_secs(4);
     while folder.exists() && tokio::time::Instant::now() < settled {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }

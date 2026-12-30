@@ -45,6 +45,11 @@ import { availabilityAnswer } from '../answers';
 
 /** How long a click waits for either read. */
 const WAIT_MS = 5000;
+/** How far short of {@link WAIT_MS} a click is still seen waiting. The
+ *  page's timers also move with real time while a test polls the DOM
+ *  (`shouldAdvanceTime`), so "a moment before" is held this far short:
+ *  a wait cut to well under five seconds still fails it. */
+const SHORT_OF_WAIT_MS = 500;
 
 class FakeEventSource {
 	static urls: string[] = [];
@@ -209,7 +214,13 @@ for (const sourcesOn of [false, true]) {
 			await until(busy, 'the loading overlay');
 			expect(resumeButton(OTHER)!.disabled).toBe(true);
 
-			await vi.advanceTimersByTimeAsync(WAIT_MS);
+			// Short of five seconds the click is still waiting, and has told nothing.
+			await vi.advanceTimersByTimeAsync(WAIT_MS - SHORT_OF_WAIT_MS);
+			expect(busy()).toBe(true);
+			expect(failure()).toBeNull();
+			expect(resumeButton(OTHER)!.disabled).toBe(true);
+
+			await vi.advanceTimersByTimeAsync(SHORT_OF_WAIT_MS);
 			await until(() => !busy(), 'the loading overlay to close');
 			expect(failure()?.textContent).toContain(m.home_error_resume_headline({ title: TITLE }));
 			expect(failure()?.textContent).toContain(m.settings_load_failed());
@@ -274,7 +285,13 @@ for (const sourcesOn of [false, true]) {
 			await clickHeld(row.opened);
 			expect(plays()).toEqual([]);
 
-			await vi.advanceTimersByTimeAsync(WAIT_MS);
+			// Short of five seconds the click is still waiting on the row.
+			await vi.advanceTimersByTimeAsync(WAIT_MS - SHORT_OF_WAIT_MS);
+			expect(busy()).toBe(true);
+			expect(plays()).toEqual([]);
+			expect(failure()).toBeNull();
+
+			await vi.advanceTimersByTimeAsync(SHORT_OF_WAIT_MS);
 			await until(() => plays().length > 0, 'the play');
 			expect(plays()).toHaveLength(1);
 			expect(new URL(plays()[0]).searchParams.get('episode')).toBe('4');
