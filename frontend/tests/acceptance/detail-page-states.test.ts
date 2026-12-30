@@ -1803,6 +1803,57 @@ describe('a show page with the video sources off', () => {
 		expect(play()!.textContent).not.toContain(m.detail_ep_held());
 	});
 
+	it('names nothing while where Play goes is asked in the other audio, then the episode it answers', async () => {
+		useBackend(
+			() =>
+				availabilityAnswer({
+					available: true,
+					episode_count: 12,
+					extra_episodes: [],
+					episode_count_approximate: false
+				}),
+			{ watched: 5 }
+		);
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '6' });
+		const play = () => target.querySelector<HTMLButtonElement>('button.btn-glass');
+		const words = () => play()?.textContent?.replace('▸', '').trim();
+		await vi.waitFor(() => expect(words()).toBe(resume), { timeout: 5000 });
+		// The steps for the other audio do not answer yet.
+		let answerSteps = () => {};
+		const stepsGate = new Promise<void>((r) => (answerSteps = r));
+		const modes: (string | undefined)[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				modes.push(...body.asks.map((a) => (a as { mode?: string }).mode));
+				await stepsGate;
+				// The dub goes on at 7: its own answer, told from the sub's.
+				const steps = fakeSteps(body.asks).map((step) => ({ ...step, resume: { episode: 7 } }));
+				return HttpResponse.json<{ steps: Steps[] }>({ steps });
+			})
+		);
+		const other = Array.from(
+			target.querySelectorAll<HTMLButtonElement>(
+				`[aria-label="${m.detail_audio_group_aria_label()}"] button[aria-pressed="false"]`
+			)
+		)[0];
+		other.click();
+		await vi.waitFor(() => expect(modes).toContain('dub'), { timeout: 5000 });
+		// The answer Play had is the sub's: while the dub's is out, Play
+		// reads a plain "Play", busy, naming no episode.
+		await vi.waitFor(() => expect(words()).toBe(m.detail_play_button_play()), {
+			timeout: 5000
+		});
+		expect(play()?.getAttribute('aria-busy')).toBe('true');
+		answerSteps();
+		// The dub's answer names the episode it goes to.
+		const dub = m.detail_play_button_resume({ episode: '7' });
+		await vi.waitFor(() => expect(words()).toBe(dub), { timeout: 5000 });
+		expect(play()?.getAttribute('aria-busy')).toBeNull();
+	});
+
 	it('draws past the count as not listed yet, as released', async () => {
 		useBackend(() =>
 			availabilityAnswer({
