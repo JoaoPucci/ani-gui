@@ -70,8 +70,7 @@ use tokio::sync::oneshot;
 
 use super::{batch_each, Kind, Want};
 use crate::error::{AniError, Result};
-use crate::meta::anilist_gate::{current_class, in_class, place, stands_back, turn_in, Place};
-use tokio::time::Instant;
+use crate::meta::anilist_gate::{current_class, in_class, place, stands_back, turn_in};
 
 /// How long a lane gathers lookups before its batch goes out: under the
 /// gate's least gap between two requests (250 ms), so the MAL-id page a
@@ -85,41 +84,9 @@ type Reply<T> = oneshot::Sender<Result<T>>;
 /// Each open lane's lookups not yet sent, by lane.
 type Open<T> = HashMap<String, Gathering<T>>;
 
-/// One open lane's lookups not yet sent.
-struct Gathering<T> {
-    pending: Vec<(Want, Reply<T>)>,
-    /// Waiting for the gate's turn rather than for its window. A lookup
-    /// Kitsu maps to AniList alone does not join it: its page goes only
-    /// once the MAL page has answered, later than it would have alone.
-    held: bool,
-    /// When the last lookup joined: a held batch waits no longer than
-    /// that lookup's own wait would have let it.
-    last_join: Instant,
-    /// The lane's place in the gate's queue while it holds lookups,
-    /// gathering or held for a turn: lookups in a lane are waiting for
-    /// their turn, so no retry or spare request takes it ahead of them.
-    /// None for a lane of lookups that stand back themselves.
-    place: Option<Place>,
-}
-
-impl<T> Gathering<T> {
-    fn new(pending: Vec<(Want, Reply<T>)>, held: bool, place: Option<Place>) -> Self {
-        Self {
-            pending,
-            held,
-            last_join: Instant::now(),
-            place,
-        }
-    }
-
-    fn join(&mut self, want: Want, reply: Reply<T>, place: impl FnOnce() -> Option<Place>) {
-        self.pending.push((want, reply));
-        self.last_join = Instant::now();
-        if self.place.is_none() {
-            self.place = place();
-        }
-    }
-}
+#[path = "anilist_batch_gathering.rs"]
+mod gathering;
+use gathering::Gathering;
 
 /// A kind's open lanes: each one's lookups not yet sent, by lane. A lane
 /// is here exactly while its driver runs.
