@@ -10,6 +10,7 @@
 
 import type { AskRow, Handoff, RailRequest, RailView } from '../lib/api';
 import { parseHistoryEpisode } from '../lib/play/episode-number';
+import { isSingleVideo } from '../lib/detail/play-label';
 
 /** `handoff_ask`: the Kitsu id a row's hand-off needs, or null. */
 function ask(row: AskRow): string | null {
@@ -18,8 +19,10 @@ function ask(row: AskRow): string | null {
 	if (!matched || episode === null) return null;
 	const count = matched.episode_count ?? null;
 	const last = count === null ? null : Math.max(count, row.playable_count ?? 0);
-	// A single video (`single_video`) ends where it ends, whatever its count.
-	const single = matched.subtype === 'movie' || (count === 1 && matched.status === 'finished');
+	// A single video (`single_video`, the renderer's `isSingleVideo`, both
+	// held to tests/fixtures/single-video/) ends where it ends, whatever
+	// its count.
+	const single = isSingleVideo(matched.subtype, count, matched.status);
 	const finale = matched.status === 'finished' && (single || (last !== null && episode >= last));
 	return finale && !row.left_part_way ? matched.id : null;
 }

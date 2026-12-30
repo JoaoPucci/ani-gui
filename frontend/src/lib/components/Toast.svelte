@@ -113,6 +113,9 @@
 		font-size: var(--type-meta, 0.875rem);
 		font-weight: 500;
 		line-height: 1.4;
+		/* A countdown ("saving in 12 s") changes in place: digits of one
+		   width keep the words after it still. */
+		font-variant-numeric: tabular-nums;
 	}
 	.action {
 		flex: 0 0 auto;

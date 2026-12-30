@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::anilist::{post_graphql_public, ANILIST_API};
+use super::anilist::post_graphql_public;
 use crate::error::{AniError, Result};
 use crate::meta::present::Present;
 
@@ -72,7 +72,7 @@ pub async fn airing_status(
         (None, Some(mal)) => serde_json::json!({ "idMal": mal }),
         (None, None) => return Ok(None),
     };
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let body = serde_json::json!({ "query": AIRING_GQL, "variables": variables });
     let ask = crate::meta::anilist_gate::Ask::one(crate::meta::anilist_gate::Purpose::Airing);
     let bytes = post_graphql_public(client, url, &body, ask).await?;

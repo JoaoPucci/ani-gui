@@ -20,7 +20,9 @@
  * - the show page's download window reaches episode 10, past the hole;
  * - the player opened on a dub play the self-check caught shows the slip
  *   under the player, and "Look for the dub" ends on the subtitles when
- *   no source has a dub.
+ *   no source has a dub;
+ * - the player's own episode row draws the hole as held too, and a click
+ *   on it checks again and says the episode still cannot be played.
  * With it off every page draws as released.
  *
  * The pages' requests are stubbed, the steps route excepted, which is the
@@ -456,6 +458,40 @@ for (const on of [false, true]) {
 				await expect(card).toContainText('Episode 4', { timeout: 30_000 });
 				await expect(card).not.toHaveClass(/resume-card-held/);
 			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: the player's episode row holds the hole, and a click checks again`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await follow(page, `/play/${SHOW_ID}?session=s-sub&episode=4&kind=mp4`);
+			const held = page.locator('li[data-ep-num="5"] button.ep-card');
+			await expect(held).toBeVisible({ timeout: 30_000 });
+			await expect(held).toHaveClass(/ep-card-recheck/, { timeout: 30_000 });
+			await expect(held).toHaveAttribute(
+				'title',
+				on
+					? "Can't be played right now. Click to check again."
+					: 'Not in the streaming catalogue yet. Click to check again.'
+			);
+			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet');
+			await held.click();
+			// The check again finds it as held as before: the notice says so
+			// (drawn, and again for a screen reader), and the player stays
+			// on 4.
+			await expect(
+				page
+					.getByText(
+						on
+							? "Episode 5 still can't be played. Try again later."
+							: 'Still not in the streaming catalogue.'
+					)
+					.first()
+			).toBeVisible({ timeout: 30_000 });
+			await expect(page).toHaveURL(/[?&]episode=4(&|$)/);
 		} finally {
 			await stopApp(app);
 		}

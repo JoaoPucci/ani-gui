@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::CLOSED_POLL;
-use crate::meta::anilist_gate::{Class, Place};
+use crate::meta::anilist_gate::Class;
 
 /// Whether a lookup of `class` whose turn comes in `turn` waits for it in
 /// its lane: a background lookup the gate would hold back, inside its
@@ -47,9 +47,8 @@ pub(crate) fn batch_deadline(started: Instant, last_join: Instant, budget: Durat
     started.max(last_join) + budget
 }
 
-/// What a lane hands the gate with its batch: the place it held, and
+/// What a lane hands the gate with its batch, beside the place it held:
 /// when the lookups' wait for a turn runs out.
 pub(super) struct Handoff {
-    pub(super) place: Option<Place>,
     pub(super) deadline: Instant,
 }

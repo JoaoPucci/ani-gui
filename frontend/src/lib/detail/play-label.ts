@@ -34,6 +34,10 @@ import { playingUnit, unitRange } from '$lib/play/playing-unit';
  * Inputs are typed as `string | null | undefined` because Kitsu
  * fields commonly arrive as `Option<String>` from the backend and
  * flow into the frontend's `detail` view-model unchanged.
+ *
+ * The backend's `single_video` (backend/src/watch_order/up_next.rs)
+ * decides the same; both are held to one table,
+ * tests/fixtures/single-video/vectors.json.
  */
 export function isSingleVideo(
 	subtype: string | null | undefined,

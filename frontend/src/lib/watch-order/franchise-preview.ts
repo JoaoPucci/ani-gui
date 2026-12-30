@@ -6,7 +6,7 @@
  * The page's masthead runs the franchise's name, a button, and a line
  * about the watch order, and the rows start under the last of them.
  * How many lines the name and that line take is the window's, the
- * language's and the machine's font's to decide, so a placeholder can
+ * language's and the face's to decide, so a placeholder can
  * hold their room only by setting the same words. A show page that has
  * drawn its franchise link has them already: its answer names the
  * franchise (`WatchOrderStack.name`) and the order setting it was read

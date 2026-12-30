@@ -13,7 +13,7 @@
 	"donate_copied_toast": "Endereço copiado para a área de transferência.",
 	"donate_copy_failed_toast": "Não foi possível acessar a área de transferência. Copie o endereço manualmente.",
 	"section_assets_title": "Recursos visuais",
-	"section_assets_hint": "Animações e ilustrações",
+	"section_assets_hint": "Animações, ilustrações e fontes",
 	"section_bundled_tools_title": "Ferramentas que o aplicativo usa",
 	"section_bundled_tools_hint": "Incluídas no aplicativo ou instaladas junto com ele",
 	"section_license_title": "Licença",
@@ -32,6 +32,10 @@
 	"install_download_source_link": "código-fonte do {name} {version}",
 	"asset_note_lottie_loading": "Aparece enquanto um episódio carrega e em outras esperas.",
 	"asset_name_lottie_loading": "Animação de carregamento (LottieFiles)",
+	"asset_note_font_fraunces": "Títulos, cabeçalhos e o logotipo.",
+	"asset_note_font_inter": "A maior parte do texto do app.",
+	"asset_note_font_plex_mono": "Rótulos pequenos e números.",
+	"asset_note_font_literata": "Letras russas nos cabeçalhos.",
 	"section_in_this_version_title": "Nesta versão",
 	"section_in_this_version_hint": "As dicas sobre as novidades"
 }

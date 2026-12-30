@@ -212,10 +212,13 @@
 		flex-shrink: 0;
 		color: var(--bone-400);
 	}
+	/* The episode and the count move as episodes land: digits of one
+	   width keep the label from shifting. */
 	.dl-bar-suffix {
 		flex-shrink: 0;
 		white-space: nowrap;
 		color: var(--brand);
+		font-variant-numeric: tabular-nums;
 	}
 	/* The running downloads' total speed; mono tabular figures so the
 	   bar does not shift as the number moves. */
