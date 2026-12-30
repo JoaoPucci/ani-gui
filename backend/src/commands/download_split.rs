@@ -231,11 +231,20 @@ where
         (true, true) => {}
         (false, false) => return Next::Done(finish(scratch, target, on_line).await),
         _ => {
+            // With every rendition a playlist of its own, yt-dlp saw
+            // them all, and the language is not in the master. Without,
+            // it may ride in the variants, where only the fallback,
+            // which reads the variants' audio too, can keep it.
+            let certain = plan.audio.as_ref().is_some_and(|a| a.covers_all);
             tracing::warn!(
                 language = plan.audio.as_ref().map_or("", |a| a.language.as_str()),
-                "download: yt-dlp fetched one part of two; the chosen audio is not in the master",
+                certain,
+                "download: yt-dlp fetched one part of two",
             );
-            return Next::Done(Err(AniError::EpisodeUnavailable));
+            if certain {
+                return Next::Done(Err(AniError::EpisodeUnavailable));
+            }
+            return Next::Fallback(AniError::EpisodeUnavailable);
         }
     }
     let mut cmd = tokio::process::Command::new(&plan.ffmpeg);
