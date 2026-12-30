@@ -339,16 +339,45 @@ export function tornDown(info: TestInfo): boolean {
 }
 
 /** The shared launch helper's launches still under way
- *  (launchPackagedApp), each until it settles. */
-const underWay = new Set<Promise<unknown>>();
+ *  (launchPackagedApp), each until it settles, with the binary each
+ *  launches. */
+const underWay = new Map<Promise<unknown>, string>();
 
-/** Records `launch`, one of launchPackagedApp's, as under way until it
- *  settles, for the teardown of the test it runs in to wait for
- *  (stopsItsApps). */
-export function recordLaunchUnderWay(launch: Promise<unknown>): void {
-	underWay.add(launch);
+/** Records `launch`, one of launchPackagedApp's, of `binary`, as under
+ *  way until it settles, for the teardown of the test it runs in to
+ *  wait for (stopsItsApps). */
+export function recordLaunchUnderWay(launch: Promise<unknown>, binary: string): void {
+	underWay.set(launch, binary);
 	const settled = () => underWay.delete(launch);
 	launch.then(settled, settled);
+}
+
+/** How long a test's teardown waits for the launches still under way:
+ *  long enough for a stalled one its body abandons to be killed and
+ *  refused its relaunch, short enough to leave the teardown's own
+ *  window, at least the 30 s of a test's default timeout, room to stop
+ *  what it hands over. */
+const UNDER_WAY_MS = 20_000;
+
+/** Waits up to `ms` for every launch under way to settle, and resolves
+ *  with a line naming each still pending then, which is forgotten: no
+ *  later teardown waits on it again. The stopsItsApps fixture's own
+ *  wait, and what torn-down.spec.ts calls. */
+export async function settleLaunchesUnderWay(ms: number): Promise<string[]> {
+	const pending = [...underWay.keys()];
+	if (pending.length === 0) return [];
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([
+		Promise.allSettled(pending),
+		new Promise((resolve) => {
+			timer = setTimeout(resolve, ms);
+		})
+	]);
+	clearTimeout(timer);
+	const left = pending.filter((launch) => underWay.has(launch));
+	const lines = left.map((launch) => `a launch of ${underWay.get(launch)} still under way ${ms} ms after its test ended`);
+	for (const launch of left) underWay.delete(launch);
+	return lines;
 }
 
 export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsApps: void }>({
@@ -443,19 +472,21 @@ export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsAp
 	// a test failed here still has its apps' output in its report.
 	// Declared last, so torn down first: the test reads as torn down
 	// (tornDown) before any other fixture is, and before an afterAll
-	// hook runs. Then a launch still under way is waited for, so the app
-	// it hands over is among those stopped here, and nothing the test
-	// set up is removed under it. A body the worker left running can
-	// still be launching: a stalled launch it abandons is then refused
-	// its relaunch, and fails.
+	// hook runs, and from then on the launch helper starts no launch for
+	// it. The apps the test handed over are stopped first; then a launch
+	// still under way is waited for, up to UNDER_WAY_MS, so nothing the
+	// test set up is removed under it (a stalled one its body is
+	// abandoning is refused its relaunch), and what it hands over is
+	// stopped in turn. One still pending then fails the test, named.
 	stopsItsApps: [
 		// eslint-disable-next-line no-empty-pattern
 		async ({}, use, testInfo) => {
 			launches.length = 0;
 			await use();
 			tornDownTests.add(testInfo);
-			await Promise.allSettled([...underWay]);
 			const lines = await stopUnstoppedLaunches();
+			const pending = await settleLaunchesUnderWay(UNDER_WAY_MS);
+			lines.push(...(await stopUnstoppedLaunches()), ...pending);
 			expect(
 				lines,
 				`apps this test launched and did not stop through stopApp (e2e/launch.ts):\n${lines.join('\n')}`

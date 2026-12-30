@@ -359,12 +359,23 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  it came.
  *
  *  The launch is under way until it settles, and the teardown of the
- *  test it runs in waits for it (policy-guard.ts stopsItsApps): an app
- *  it hands over after its test's body has ended is stopped with the
- *  test's others. */
+ *  test it runs in waits for it, for a while (policy-guard.ts
+ *  stopsItsApps): an app it hands over after its test's body has ended
+ *  is stopped too. Being waited for handles its failure as well, so a
+ *  caller that drops the promise is not told of one; every caller here
+ *  awaits it. A launch asked for once its test has been torn down
+ *  rejects at once, its profile removed: the body of a test the worker
+ *  stopped goes on running, and an app started now would be recorded
+ *  after the teardown had stopped the test's apps. */
 export function launchPackagedApp(...args: Parameters<typeof launchNow>): Promise<ElectronApplication> {
+	const [, options = {}] = args;
+	const info = runningTest();
+	if (info && tornDown(info)) {
+		if (options.profile && !options.keepProfile) removeScratch(options.profile);
+		return Promise.reject(new Error('not launched: its test had been torn down (policy-guard.ts tornDown)'));
+	}
 	const launch = launchNow(...args);
-	recordLaunchUnderWay(launch);
+	recordLaunchUnderWay(launch, options.binary ?? packagedBinary);
 	return launch;
 }
 
