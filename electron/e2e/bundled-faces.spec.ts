@@ -216,7 +216,12 @@ function expectShippedFaces(read: Drawn[], at: string): Checked {
 	return checked;
 }
 
-async function launchHome(locale: string, dejavu: boolean, onLaunch: (a: ElectronApplication) => void) {
+async function launchHome(
+	locale: string,
+	dejavu: boolean,
+	onLaunch: (a: ElectronApplication) => void,
+	beforeLoad?: (page: Page) => Promise<void>
+) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-bundled-faces-'));
 	const config = path.join(tmp, 'config');
 	fs.mkdirSync(path.join(config, 'ani-gui'), { recursive: true });
@@ -260,6 +265,7 @@ async function launchHome(locale: string, dejavu: boolean, onLaunch: (a: Electro
 	});
 	const home = page.url();
 	await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
+	if (beforeLoad) await beforeLoad(page);
 	await page.goto('about:blank');
 	await page.goto(home, { waitUntil: 'domcontentloaded' });
 	return { app, page };
@@ -312,6 +318,100 @@ for (const locale of LOCALES) {
 		});
 	}
 }
+
+/** What the document's faces were when the client hook walked them to
+ *  load them, and when the first render put its first element on the
+ *  page. Recorded from inside the page from its first script on: the
+ *  walk is the first `forEach` over `document.fonts`, which only the
+ *  hook makes. */
+interface FirstRender {
+	walk: { families: string[] } | null;
+	render: { family: string; status: string }[] | null;
+}
+
+async function recordFirstRender(page: Page) {
+	await page.addInitScript(() => {
+		const w = window as unknown as { __firstRender: FirstRender };
+		w.__firstRender = { walk: null, render: null };
+		// The set's own prototype: Chromium does not name its interface
+		// on the window.
+		const set = Object.getPrototypeOf(document.fonts) as FontFaceSet;
+		const walk = set.forEach;
+		const faces = () => {
+			const out: { family: string; status: string }[] = [];
+			walk.call(document.fonts, (f: FontFace) =>
+				out.push({ family: f.family.replace(/^["']|["']$/g, ''), status: f.status })
+			);
+			return out;
+		};
+		set.forEach = function (this: FontFaceSet, ...args) {
+			if (this === document.fonts && !w.__firstRender.walk) {
+				w.__firstRender.walk = { families: faces().map((f) => f.family) };
+			}
+			return walk.apply(this, args as Parameters<typeof walk>);
+		} as typeof walk;
+		new MutationObserver((records, observer) => {
+			for (const r of records) {
+				if ((r.target as Element).id === 'app' && r.addedNodes.length > 0) {
+					w.__firstRender.render = faces();
+					observer.disconnect();
+					return;
+				}
+			}
+		}).observe(document, { childList: true, subtree: true });
+	});
+}
+
+// The first render waits for the faces the app ships: the client hook
+// walks the document's faces and loads each before SvelteKit draws the
+// first page (hooks.client.ts, $lib/design/load-faces). That holds only
+// if the faces are declared when it walks them. Were the declarations
+// still on their way — in a stylesheet only the root layout brings,
+// which under the dev server arrives after the walk — the walk would
+// find nothing to load, the first page would be laid out in the
+// fallback faces, and whatever it measured then (the top bar's fold, a
+// title's cut tooltip) would stay measured in a face no longer drawn.
+// `document.fonts.ready` cannot tell: it settles once the faces have
+// loaded, whenever that was. So this reads the document's faces at the
+// walk itself and at the first element the render adds.
+test('the first page is drawn once the faces it ships have loaded, on a fresh load', async () => {
+	test.setTimeout(120_000);
+	let pending: ElectronApplication | null = null;
+	const { app, page } = await withColdLaunchRetry(
+		async () => {
+			const launched = await launchHome('en', false, (a) => (pending = a), recordFirstRender);
+			pending = null;
+			return launched;
+		},
+		{
+			cleanup: async () => {
+				const dead = pending;
+				pending = null;
+				if (dead) await stopDeadApp(dead);
+			}
+		}
+	);
+	try {
+		await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 30_000 });
+		const seen = await page.evaluate(
+			() => (window as unknown as { __firstRender: FirstRender }).__firstRender
+		);
+		expect(seen.walk, 'the client hook walked the document\'s faces').not.toBeNull();
+		for (const family of [...SHIPPED, 'Literata']) {
+			expect(
+				seen.walk?.families,
+				`${family} is declared when the hook walks the faces`
+			).toContain(family);
+		}
+		expect(seen.render, 'the first render added an element').not.toBeNull();
+		const unloaded = (seen.render ?? []).filter(
+			(f) => [...SHIPPED, 'Literata'].includes(f.family) && f.status !== 'loaded'
+		);
+		expect(unloaded, 'every shipped face had loaded when the first page was drawn').toEqual([]);
+	} finally {
+		await stopApp(app);
+	}
+});
 
 /** Opens `href` as a link in the page would. */
 async function follow(page: Page, href: string) {
