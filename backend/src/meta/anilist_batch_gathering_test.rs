@@ -61,9 +61,9 @@ async fn a_spare_lane_whose_window_ends_first_stands_back_for_a_lane_still_gathe
         })))
     });
     until_gathering::<Recording>(lane).await;
-    // The artwork's lane opens well inside the grouping lane's window,
-    // and its own window ends after the grouping lane's.
-    tokio::time::sleep(WINDOW / 3).await;
+    // The artwork's lane opens early in the grouping lane's window, so
+    // its own window ends just after the grouping lane's.
+    tokio::time::sleep(WINDOW / 10).await;
     let stills = tokio::spawn({
         let (client, base) = (client.clone(), base.clone());
         in_background(gathered(async move {
