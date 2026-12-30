@@ -4,8 +4,9 @@
  *
  * The e2e package's backend is a test-run build, which in a test run
  * asks AniList at the loopback origin `ANI_GUI_TEST_ANILIST` names
- * (backend/src/meta/anilist_stand_in.rs); home_anilist_order.spec.ts
- * stands AniList in that way. A release's backend is built without the
+ * (backend/src/meta/anilist_stand_in.rs);
+ * flags/video_sources_home_anilist_order.spec.ts stands AniList in that
+ * way. A release's backend is built without the
  * feature, so the code that reads the variable is not in it, which the
  * release-shaped jobs also check by searching the binary for the
  * variable's name. Here the release-shaped package is launched as the
@@ -54,7 +55,7 @@ test("a release's cold Home asks AniList itself, never the stand-in its environm
 		await warmed;
 		await stripDrawn(page);
 		expect(anilist.asked, 'the stand-in was asked').toEqual([]);
-		// The warm went to AniList's own host, turned away by the proxy.
+		// AniList was asked at its own host, which the proxy turned away.
 		expect(outboundAttempts(app).some((host) => /graphql\.anilist\.co/.test(host))).toBe(true);
 	} finally {
 		await stopApp(app);

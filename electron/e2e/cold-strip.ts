@@ -1,7 +1,8 @@
 /**
  * A cold Home whose Continue strip the backend warms from AniList, for
  * the specs that watch what the packaged app asks AniList
- * (flags/home_anilist_order.spec.ts, anilist-release.spec.ts).
+ * (flags/video_sources_home_anilist_order.spec.ts,
+ * anilist-release.spec.ts).
  *
  * The strip is three finished shows, each watched to episode 1, each
  * row recording its Kitsu id, so Home hands all three to the backend's

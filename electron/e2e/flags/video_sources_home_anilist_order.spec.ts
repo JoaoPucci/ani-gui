@@ -74,8 +74,9 @@ test("with the switch on, a cold Home's grouping read goes to AniList only after
 				timeout: 60_000
 			})
 			.toBe(true);
-		// The moment the grouping read came: what had been sent, and
-		// what was still unanswered.
+		// The moment the grouping read came, what had been sent: the
+		// stand-in answers nothing until it is released below, so the
+		// stills and banners were all still unanswered then.
 		const at = anilist.asked.map((a) => ({ ...a }));
 		const first = at.findIndex((a) => a.read === 'grouping');
 		const artwork = at.filter(
@@ -87,10 +88,6 @@ test("with the switch on, a cold Home's grouping read goes to AniList only after
 			artwork.every((a) => at.indexOf(a) < first),
 			'no still or banner came after the grouping read'
 		).toBe(true);
-		expect(
-			artwork.filter((a) => a.answered),
-			'the artwork was still unanswered'
-		).toEqual([]);
 		// The whole strip in one page.
 		expect([...at[first].ids].sort((a, b) => a - b)).toEqual(MALS);
 

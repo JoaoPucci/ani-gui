@@ -17,8 +17,9 @@
  * (`MediaIds…`, the card checks' grouping read), or another — and the
  * ids its variables carry. While `holding`, nothing is answered: each
  * answer waits for `release`, after which everything is answered at
- * once, as AniList would answer a show it knows with no stills and no
- * banner. Nothing here reaches beyond this machine.
+ * once: a page of shows as AniList answers shows it knows with no
+ * stills and no banner, and a query about one show as it answers an id
+ * it does not know. Nothing here reaches beyond this machine.
  */
 import http from 'node:http';
 import type net from 'node:net';
