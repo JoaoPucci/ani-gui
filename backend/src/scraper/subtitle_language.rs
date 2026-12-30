@@ -279,30 +279,6 @@ pub(crate) fn language_of_code(code: &str) -> Option<&'static str> {
         .map(|l| l.tag)
 }
 
-/// The ISO 639-2 code of the language `tag`'s primary subtag names, in
-/// any casing, a bibliographic code read as the language it stands for
-/// (`ger` is `deu`). The terminological code, which an mp4's track
-/// header carries (ISO/IEC 14496-12): for a language the table tags
-/// with two letters, it lists the bibliographic code first, so the
-/// terminological one is the last of three letters. A language it tags
-/// with three letters may group a distinct language under it, as `fil`
-/// does Tagalog (`tgl`), so there a code is its own: Tagalog is never
-/// tagged Filipino. `None` for a language the table does not know.
-pub(crate) fn iso639_2(tag: &str) -> Option<&'static str> {
-    let primary = tag.split('-').next()?.to_ascii_lowercase();
-    let known = language_of_code(&primary)?;
-    let language = LANGUAGES.iter().find(|l| l.tag == known)?;
-    if known.len() == 3 {
-        return language
-            .codes
-            .iter()
-            .chain(std::iter::once(&language.tag))
-            .find(|c| **c == primary)
-            .copied();
-    }
-    language.codes.iter().rev().find(|c| c.len() == 3).copied()
-}
-
 /// The language a label names: the English name it starts with, as a
 /// whole word.
 fn language_of_label(label: &str) -> Option<&'static str> {
@@ -395,3 +371,7 @@ pub fn track_tag(file: &str, label: &str) -> Option<String> {
 #[path = "subtitle_language_listed.rs"]
 mod listed;
 pub use listed::listed_tag;
+
+#[path = "subtitle_language_mp4.rs"]
+mod mp4;
+pub(crate) use mp4::iso639_2;
