@@ -31,6 +31,9 @@ pub use parse::{
 
 pub(crate) const ANILIST_API: &str = "https://graphql.anilist.co";
 
+#[path = "anilist_stand_in.rs"]
+pub mod stand_in;
+
 /// One trending anime as AniList serves it. Fields chosen to match
 /// what the home-page bridge consumes: `id_mal` for the Kitsu lookup,
 /// `title.user_preferred` for fallback display when the bridge
