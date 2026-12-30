@@ -271,11 +271,14 @@ const ipc = mainProcessIpc({ app: APP_DOCUMENT, logError: loggedRedacted });
 // through one verdict, and web links go to the system browser.
 // Fullscreen and clipboard writes for the app's document; every other
 // permission denied (lib/guarded-window.cjs, tests/arch/window_guard.sh).
+// The spellchecker fetches no dictionary: the session is left no
+// language to check before the first window.
 const makeWindow = guardedWindowMaker({
   BrowserWindow,
   app: APP_DOCUMENT,
   openExternal,
   logError: loggedRedacted,
+  defaultSession: () => session.defaultSession,
 });
 
 // The launch's secret, kept per window and handed to the app's own
