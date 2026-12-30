@@ -11,7 +11,9 @@ use tokio::time::Instant;
 use super::turn::{batch_deadline, next_look, Handoff};
 use super::{deliver, Closing, Reply, WINDOW};
 use crate::meta::anilist_batch::{Kind, Want};
-use crate::meta::anilist_gate::{handing, in_class, place, stands_back, turn_in, wait_for, Class};
+use crate::meta::anilist_gate::{
+    handing, in_class, place, stands_back, turn_in, wait_for, Class, Place,
+};
 
 /// The task gathering one lane's batches.
 pub(super) struct Driver<K> {
@@ -41,7 +43,7 @@ impl<K: Kind> Driver<K> {
                 guard.0 = None;
                 return;
             };
-            let Some(batch) = self.take() else {
+            let Some((batch, gathering)) = self.take() else {
                 guard.0 = None;
                 return;
             };
@@ -53,8 +55,10 @@ impl<K: Kind> Driver<K> {
             let base = self.base.clone();
             tokio::spawn(in_class(
                 self.class,
+                // The lane's place goes with its lookups to the gate,
+                // unless the wait for a turn took one of its own.
                 handing(
-                    handoff.place,
+                    handoff.place.or(gathering),
                     handoff.deadline,
                     deliver::<K>(client, base, wants, replies),
                 ),
@@ -135,9 +139,10 @@ impl<K: Kind> Driver<K> {
         true
     }
 
-    /// The lookups gathered since the last batch; `None`, and the lane
-    /// closed, when there are none.
-    fn take(&self) -> Option<Vec<(Want, Reply<K::Out>)>> {
+    /// The lookups gathered since the last batch, and the place the lane
+    /// held for them; `None`, and the lane closed, when there are none.
+    #[allow(clippy::type_complexity)]
+    fn take(&self) -> Option<(Vec<(Want, Reply<K::Out>)>, Option<Place>)> {
         let mut lanes = K::lanes().open();
         let open = lanes.get_mut(&self.lane)?;
         if open.pending.is_empty() {
@@ -146,6 +151,6 @@ impl<K: Kind> Driver<K> {
         }
         // The next batch gathers for its window first.
         open.held = false;
-        Some(std::mem::take(&mut open.pending))
+        Some((std::mem::take(&mut open.pending), open.place.take()))
     }
 }

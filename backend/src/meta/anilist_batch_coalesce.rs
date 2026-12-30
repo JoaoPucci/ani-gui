@@ -16,7 +16,11 @@
 //! lane gathered goes out as one batch ([`super::batch_each`]) in a task
 //! of its own, without waiting for the batch before it; a window that
 //! gathers nothing closes the lane. Each caller is answered as soon as
-//! its own answer is in.
+//! its own answer is in. While a lane holds lookups it holds a place in
+//! the gate's queue ([`crate::meta::anilist_gate::Place`]), as a request
+//! waiting there does, and hands it to the request it sends: lookups
+//! gathering for a window are waiting for their turn, and no retry or
+//! spare request takes it ahead of them.
 //!
 //! A background lookup the gate would hold back for a turn anyway — a
 //! quarter second after the request before it, say — gains nothing by
@@ -68,7 +72,7 @@ use tokio::sync::oneshot;
 
 use super::{batch_each, Kind, Want};
 use crate::error::{AniError, Result};
-use crate::meta::anilist_gate::{current_class, in_class, turn_in};
+use crate::meta::anilist_gate::{current_class, in_class, place, stands_back, turn_in, Place};
 use tokio::time::Instant;
 
 /// How long a lane gathers lookups before its batch goes out: under the
@@ -93,20 +97,29 @@ struct Gathering<T> {
     /// When the last lookup joined: a held batch waits no longer than
     /// that lookup's own wait would have let it.
     last_join: Instant,
+    /// The lane's place in the gate's queue while it holds lookups,
+    /// gathering or held for a turn: lookups in a lane are waiting for
+    /// their turn, so no retry or spare request takes it ahead of them.
+    /// None for a lane of lookups that stand back themselves.
+    place: Option<Place>,
 }
 
 impl<T> Gathering<T> {
-    fn new(pending: Vec<(Want, Reply<T>)>, held: bool) -> Self {
+    fn new(pending: Vec<(Want, Reply<T>)>, held: bool, place: Option<Place>) -> Self {
         Self {
             pending,
             held,
             last_join: Instant::now(),
+            place,
         }
     }
 
-    fn join(&mut self, want: Want, reply: Reply<T>) {
+    fn join(&mut self, want: Want, reply: Reply<T>, place: impl FnOnce() -> Option<Place>) {
         self.pending.push((want, reply));
         self.last_join = Instant::now();
+        if self.place.is_none() {
+            self.place = place();
+        }
     }
 }
 
@@ -179,21 +192,25 @@ pub(crate) async fn coalesced<K: Kind>(
     // page it would wait for the MAL page's answer.
     let by_mal = want.mal.is_some();
     let behind = by_mal && waits_for_turn(class, turn_in(&url, class));
+    let waiting = || (!stands_back(class)).then(|| place(&url));
     let (opened, first) = {
         let mut lanes = K::lanes().open();
         match lanes.get_mut(&lane) {
             Some(open) if by_mal || !open.held => {
-                open.join(want, reply);
+                open.join(want, reply, waiting);
                 (false, None)
             }
             // Beside a lane held for the gate's turn: alone, at once.
             Some(_) => (false, Some(reply)),
             None if gather || behind => {
-                lanes.insert(lane.clone(), Gathering::new(vec![(want, reply)], behind));
+                lanes.insert(
+                    lane.clone(),
+                    Gathering::new(vec![(want, reply)], behind, waiting()),
+                );
                 (true, None)
             }
             None => {
-                lanes.insert(lane.clone(), Gathering::new(Vec::new(), false));
+                lanes.insert(lane.clone(), Gathering::new(Vec::new(), false, None));
                 (true, Some(reply))
             }
         }
