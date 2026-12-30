@@ -161,7 +161,7 @@ jobs:
         # issue a request, and the player / download surfaces probe for
         # mpv, ffmpeg and aria2. The tests that assert on tool argv
         # stage their own stubs; these are here so the paths that look
-        # for a real installation find one, and so the real-ffmpeg
+        # for a real installation find one, and so the real-tool
         # download test (backend/src/commands/download_audio_real_tools_test.rs)
         # runs the distribution's ffmpeg and ffprobe, which it needs.
         # `api_play` is gated to `#![cfg(target_os = "linux")]`, so other
@@ -173,7 +173,7 @@ jobs:
         with:
           packages: curl mpv ffmpeg aria2
       - name: Install the installer's ffmpeg (Windows only)
-        # The real-ffmpeg download test
+        # The real-tool download test
         # (backend/src/commands/download_audio_real_tools_test.rs) runs
         # the ffmpeg a Windows install downloads with: the build the NSIS
         # installer fetches, pinned in INSTALL_TIME_DEPS in
@@ -206,6 +206,17 @@ jobs:
           & (Join-Path $dir 'ffmpeg.exe') -hide_banner -version
           if ($LASTEXITCODE -ne 0) { throw "ffmpeg.exe -version exited $LASTEXITCODE" }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $dir
+      - name: Install the bundled yt-dlp (Linux and Windows)
+        # The real-tool download test
+        # (backend/src/commands/download_audio_real_tools_test.rs) runs
+        # the yt-dlp the packages bundle, which it needs: what yt-dlp
+        # makes of a master is the thing it tests. The action reads the
+        # pin from the platform's fetcher and checks the download's
+        # sha256 before anything runs it. Before the network is refused:
+        # the test step runs offline. The macOS leg compiles the test out
+        # and installs nothing.
+        if: needs.filter.outputs.relevant == 'true' && matrix.os != 'macos-latest'
+        uses: ./.github/actions/bundled-ytdlp
       - if: needs.filter.outputs.relevant == 'true'
         name: Fetch the crates before the network is refused
         working-directory: backend
@@ -568,6 +579,10 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: curl mpv ffmpeg aria2
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Install the bundled yt-dlp
+        # The same tests again: see the `test` job's matching step.
+        uses: ./.github/actions/bundled-ytdlp
       - if: needs.filter.outputs.relevant == 'true'
         name: Fetch the crates and llvm-tools before the network is refused
         working-directory: backend
