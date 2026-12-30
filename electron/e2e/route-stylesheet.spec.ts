@@ -40,6 +40,13 @@
  * start. HOLD_MS is two seconds for that. On a machine whose start
  * takes longer, the first page's case passes without having been put
  * to the test; the other routes' cases do not depend on it.
+ *
+ * A failure says what the launch was doing around it (Timeline): what
+ * the main process held of the windows, the splash and the renderer's
+ * words, read on its own timer from the launch on, what the open
+ * document went through, and when the spec took each step. A CI run once
+ * found the fresh document's first page never drawn, with the splash
+ * still up, and nothing on record said why.
  */
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
@@ -48,7 +55,14 @@ import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { appInfo, defaultSettings, emptyHistory, topRated, trending } from './fixtures/kitsu';
-import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
+import {
+	appWindow,
+	launchPackagedApp,
+	packagedBinary,
+	ROUTER_READY_ATTRIBUTE,
+	stopApp,
+	stopDeadApp
+} from './launch';
 import { answer } from './stubs';
 
 test.beforeAll(() => {
@@ -144,6 +158,183 @@ function watchFirstFrames(properties: string[]) {
 	}).observe(document, { childList: true, subtree: true });
 }
 
+/**
+ * Installed on every document the window loads, before its scripts:
+ * when the document started (its time origin) and, from there, the
+ * steps of its life the spec's waits depend on: its visibility, its
+ * first animation frame (asked for, which a window given no frames
+ * never answers), its parse and the router's start (`routerMark`, the
+ * attribute launch.ts waits for). Read for a failure's report only.
+ */
+function watchDocument(routerMark: string) {
+	const life = { origin: performance.timeOrigin, url: location.href, events: [] as [number, string][] };
+	(window as unknown as { __documentLife: typeof life }).__documentLife = life;
+	const note = (what: string) => life.events.push([Math.round(performance.now()), what]);
+	note(`started, ${document.visibilityState}`);
+	document.addEventListener('visibilitychange', () => note(`now ${document.visibilityState}`));
+	document.addEventListener('DOMContentLoaded', () => note('parsed'));
+	requestAnimationFrame(() => note('first animation frame'));
+	// The script runs before the document has its root element: the
+	// router's mark is watched for once it does.
+	const router = new MutationObserver(() => {
+		if (!document.documentElement?.hasAttribute(routerMark)) return;
+		note('router listening');
+		router.disconnect();
+	});
+	const watchRoot = () => router.observe(document.documentElement, { attributes: true, attributeFilter: [routerMark] });
+	if (document.documentElement) {
+		watchRoot();
+	} else {
+		const rooted = new MutationObserver(() => {
+			if (!document.documentElement) return;
+			rooted.disconnect();
+			watchRoot();
+		});
+		rooted.observe(document, { childList: true });
+	}
+}
+
+/** How often the main process reads its state for the report. */
+const SAMPLE_MS = 100;
+
+/**
+ * Starts, in the main process, a record of what it holds of the
+ * launch: the renderer's words and the wake (lib/app-window.cjs), the
+ * splash's record (lib/splash.cjs), and each window still open, mapped
+ * or not. Read every SAMPLE_MS on the main process's own timer, kept
+ * when it changes, each with the time it was read; the record goes
+ * with the app. The renderer's words and the wake are the launch's,
+ * not a document's: they say a page mounted or rendered, not which of
+ * the window's documents it was.
+ *
+ * Returns when the main process started, by its own clock.
+ */
+function recordLaunch(app: ElectronApplication): Promise<number> {
+	return app.evaluate(({ BrowserWindow }, ms) => {
+		const main = (process as unknown as { mainModule: NodeJS.Module }).mainModule;
+		const appWindow = main.require('./lib/app-window.cjs');
+		const splash = main.require('./lib/splash.cjs');
+		const read = () =>
+			JSON.stringify({
+				ready: appWindow.lastAppReady(),
+				wake: appWindow.lastWake(),
+				splash: splash.lastSplashState(),
+				windows: BrowserWindow.getAllWindows()
+					.filter((w) => !w.isDestroyed())
+					.map((w) => ({
+						splash: (w as unknown as Record<string, unknown>).aniGuiSplash === true,
+						visible: w.isVisible(),
+						minimized: w.isMinimized(),
+						focused: w.isFocused(),
+						// Without its query, and a file's path without its
+						// folders: the splash's carries its whole text.
+						url: w.webContents
+							.getURL()
+							.split('?')[0]
+							.replace(/^file:.*\//, 'file:'),
+						loading: w.webContents.isLoading()
+					}))
+			});
+		const record = { events: [] as [number, string][], last: '' };
+		(globalThis as unknown as { __launchRecord: typeof record }).__launchRecord = record;
+		const sample = () => {
+			let now: string;
+			try {
+				now = read();
+			} catch (e) {
+				now = `unreadable: ${String(e)}`;
+			}
+			if (now !== record.last) record.events.push([Date.now(), now]);
+			record.last = now;
+		};
+		sample();
+		setInterval(sample, ms).unref();
+		return Date.now() - process.uptime() * 1000;
+	}, SAMPLE_MS);
+}
+
+/** The longest the report waits for the app or the window to answer
+ *  one read: a failure's report must not hang on either. */
+const REPORT_READ_MS = 2000;
+
+function bounded<T>(read: Promise<T>): Promise<T | string> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<string>((r) => {
+		timer = setTimeout(() => r(`no answer within ${REPORT_READ_MS} ms`), REPORT_READ_MS);
+	});
+	return Promise.race([read.catch((e: unknown) => `unreadable: ${String(e).split('\n')[0]}`), late]).finally(() =>
+		clearTimeout(timer)
+	);
+}
+
+/**
+ * What a launch went through, for a failure's report: the main
+ * process's record (recordLaunch), the spec's own steps, and what the
+ * open document recorded of itself (watchDocument), each at its time
+ * since the main process started.
+ */
+class Timeline {
+	private readonly marks: [number, string][] = [];
+
+	private constructor(
+		private readonly app: ElectronApplication,
+		/** When the main process started, or when the record could not
+		 *  be started, the moment it was asked to. */
+		private readonly origin: number,
+		private readonly started: string
+	) {}
+
+	static async start(app: ElectronApplication): Promise<Timeline> {
+		const asked = Date.now();
+		const origin = await bounded(recordLaunch(app));
+		return typeof origin === 'number'
+			? new Timeline(app, Math.round(origin), "ms since the app's main process started")
+			: new Timeline(app, asked, `ms since the spec asked the app to record (its start time did not come back: ${origin})`);
+	}
+
+	mark(what: string) {
+		this.marks.push([Date.now(), what]);
+	}
+
+	/** Every line so far, in time order, ending with what the open
+	 *  document recorded of its route frames (watchFirstFrames). `page`
+	 *  is the app's window, when the launch got as far as one. */
+	async report(page: Page | null): Promise<string> {
+		type Life = { origin: number; url: string; events: [number, string][] };
+		const main = await bounded(
+			this.app.evaluate(
+				() => (globalThis as unknown as { __launchRecord?: { events: [number, string][] } }).__launchRecord?.events ?? []
+			)
+		);
+		const life = page
+			? await bounded(page.evaluate(() => (window as unknown as { __documentLife?: Life }).__documentLife ?? null))
+			: null;
+		const frames = page
+			? await bounded(
+					page.evaluate(() =>
+						((window as unknown as { __firstFrames?: FirstFrame[] }).__firstFrames ?? []).map((f) => ({
+							path: f.path,
+							loading: f.loading.map((href) => href.replace(/^.*\//, ''))
+						}))
+					)
+				)
+			: 'no window';
+		const lines: [number, string][] = this.marks.map(([t, what]) => [t, `spec: ${what}`]);
+		if (typeof main !== 'string') for (const [t, now] of main) lines.push([t, `main: ${now}`]);
+		if (life && typeof life === 'object') {
+			for (const [t, what] of life.events) lines.push([Math.round(life.origin + t), `page ${life.url}: ${what}`]);
+		}
+		lines.sort((a, b) => a[0] - b[0]);
+		return [
+			`what the launch went through (${this.started}; the main process read every ${SAMPLE_MS} ms, logged on change):`,
+			...(typeof main === 'string' ? [`main: its record: ${main}`] : []),
+			...lines.map(([t, what]) => `${`+${t - this.origin} ms`.padStart(10)}  ${what}`),
+			`the open document: ${typeof life === 'string' ? life : life ? life.url : 'no record of it'}`,
+			`its route frames: ${typeof frames === 'string' ? frames : JSON.stringify(frames)}`
+		].join('\n');
+	}
+}
+
 /** The stylesheets the package's index.html links itself: they are in
  *  every document from its start and hold its first paint back until
  *  they load, as a browser does for any stylesheet in a document's
@@ -203,7 +394,27 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 		{ profile: tmp }
 	);
 	onLaunch(app);
+	const timeline = await Timeline.start(app);
+	try {
+		return await openWindow(app, timeline);
+	} catch (e) {
+		// A launch that fails says what it went through too, while the
+		// app is still up to tell it (an app that exited took its record
+		// with it). Attached rather than added to the error: the
+		// cold-launch retry reads the error's text (lib/cold-launch.cjs).
+		try {
+			const body = await timeline.report(null);
+			await test.info().attach('launch timeline', { body, contentType: 'text/plain' });
+		} catch {
+			// Nothing to add.
+		}
+		throw e;
+	}
+}
+
+async function openWindow(app: ElectronApplication, timeline: Timeline) {
 	const page = await appWindow(app);
+	timeline.mark('appWindow returned: the first document has its router listening');
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		if (p === '/api/app-info') return answer(r, json(appInfo));
@@ -227,7 +438,8 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 		return r.fallback();
 	});
 	await page.waitForURL((u) => u.protocol !== 'about:');
-	return { app, page };
+	timeline.mark(`the window shows ${page.url()}`);
+	return { app, page, timeline };
 }
 
 async function launch() {
@@ -325,52 +537,98 @@ const ROUTES = [
 	`/play/${show.id}`
 ];
 
+/** The open launch, for its failure's report. A failure inside the
+ *  body is reported from its catch, before the app is stopped. So is a
+ *  test that runs out of time inside an expect, which Playwright ends a
+ *  little before the test's own deadline. A test that runs out of time
+ *  anywhere else is reported from afterEach, which runs while the app
+ *  is still up. Whichever comes first reports. */
+let running: { page: Page; timeline: Timeline; reported: boolean } | null = null;
+
+test.afterEach(async ({}, testInfo) => {
+	const open = running;
+	running = null;
+	if (!open || open.reported || testInfo.status === testInfo.expectedStatus) return;
+	open.reported = true;
+	const report = await open.timeline.report(open.page);
+	await testInfo.attach('timeline', { body: report, contentType: 'text/plain' });
+	console.log(`${testInfo.title}: ${testInfo.status}\n${report}`);
+});
+
 test('the first page and each route are drawn with their stylesheet applied, the first time each opens', async () => {
 	test.setTimeout(120_000);
+	const info = test.info();
 	franchiseHeld = new Promise((resolve) => (releaseFranchise = resolve));
-	const { app, page } = await launch();
+	const { app, page, timeline } = await launch();
+	const run = { page, timeline, reported: false };
+	running = run;
 	try {
-		const own = documentStylesheets();
-		expect(own.length, "the package's index.html links stylesheets of its own").toBeGreaterThan(0);
-		await holdStylesheets(app, HOLD_MS, own);
-		await page.addInitScript(watchFirstFrames, PROPERTIES);
-		// A fresh document: nothing of any route is in it yet, and the
-		// first page opens with the stylesheets held back. The window's
-		// first document has already loaded the first page's
-		// stylesheets, and the renderer would hand the fresh document
-		// its copies without asking the package again, so the cache is
-		// off for this window: every stylesheet is asked for.
-		const cdp = await page.context().newCDPSession(page);
-		await cdp.send('Network.enable');
-		await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-		const home = page.url();
-		await page.goto('about:blank');
-		// How many stylesheets were held back while each route opened.
-		const held: Record<string, number> = {};
-		const first = (await heldStylesheets(app)).length;
-		await page.goto(home, { waitUntil: 'domcontentloaded' });
-		const seen: Record<string, Drawn> = { '/': await drawnAs(page, 0, '/') };
-		held['/'] = (await heldStylesheets(app)).length - first;
-
-		for (const href of ROUTES) {
-			const from = (await firstFrames(page)).length;
-			const before = (await heldStylesheets(app)).length;
-			await follow(page, href);
-			seen[href] = await drawnAs(page, from, href);
-			held[href] = (await heldStylesheets(app)).length - before;
+		await checkRoutes(app, page, timeline);
+	} catch (e) {
+		if (!run.reported) {
+			run.reported = true;
+			// The report must never replace the failure it explains.
+			try {
+				const report = await timeline.report(page);
+				await info.attach('timeline', { body: report, contentType: 'text/plain' });
+				if (e instanceof Error) e.message += `\n\n${report}`;
+			} catch {
+				// Nothing to add.
+			}
 		}
-		// The hold was in place for every route: a stylesheet was held
-		// back while each opened, so no route's check passed for want of
-		// a stylesheet to wait for. (Each route's own stylesheet is asked
-		// for beside its code, and nothing else asks for one now.)
-		expect(
-			Object.keys(held).filter((r) => held[r] === 0),
-			'routes that opened without a stylesheet held back'
-		).toEqual([]);
-		const styled: Drawn = { loading: [], unstyled: [] };
-		expect(seen).toEqual(Object.fromEntries(['/', ...ROUTES].map((r) => [r, styled])));
+		throw e;
 	} finally {
 		releaseFranchise();
 		await stopApp(app);
 	}
 });
+
+async function checkRoutes(app: ElectronApplication, page: Page, timeline: Timeline) {
+	const own = documentStylesheets();
+	expect(own.length, "the package's index.html links stylesheets of its own").toBeGreaterThan(0);
+	await holdStylesheets(app, HOLD_MS, own);
+	await page.addInitScript(watchDocument, ROUTER_READY_ATTRIBUTE);
+	await page.addInitScript(watchFirstFrames, PROPERTIES);
+	timeline.mark('stylesheets held, documents watched');
+	// A fresh document: nothing of any route is in it yet, and the
+	// first page opens with the stylesheets held back. The window's
+	// first document has already loaded the first page's
+	// stylesheets, and the renderer would hand the fresh document
+	// its copies without asking the package again, so the cache is
+	// off for this window: every stylesheet is asked for.
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Network.enable');
+	await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+	const home = page.url();
+	timeline.mark('cache off; swapping to about:blank');
+	await page.goto('about:blank');
+	timeline.mark('about:blank loaded');
+	// How many stylesheets were held back while each route opened.
+	const held: Record<string, number> = {};
+	const first = (await heldStylesheets(app)).length;
+	await page.goto(home, { waitUntil: 'domcontentloaded' });
+	timeline.mark(`${home} parsed in a fresh document, its router listening; waiting for / to be drawn`);
+	const seen: Record<string, Drawn> = { '/': await drawnAs(page, 0, '/') };
+	timeline.mark('/ drawn');
+	held['/'] = (await heldStylesheets(app)).length - first;
+
+	for (const href of ROUTES) {
+		const from = (await firstFrames(page)).length;
+		const before = (await heldStylesheets(app)).length;
+		timeline.mark(`following ${href}`);
+		await follow(page, href);
+		seen[href] = await drawnAs(page, from, href);
+		timeline.mark(`${href} drawn`);
+		held[href] = (await heldStylesheets(app)).length - before;
+	}
+	// The hold was in place for every route: a stylesheet was held
+	// back while each opened, so no route's check passed for want of
+	// a stylesheet to wait for. (Each route's own stylesheet is asked
+	// for beside its code, and nothing else asks for one now.)
+	expect(
+		Object.keys(held).filter((r) => held[r] === 0),
+		'routes that opened without a stylesheet held back'
+	).toEqual([]);
+	const styled: Drawn = { loading: [], unstyled: [] };
+	expect(seen).toEqual(Object.fromEntries(['/', ...ROUTES].map((r) => [r, styled])));
+}
