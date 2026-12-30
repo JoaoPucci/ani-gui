@@ -18,7 +18,7 @@
 // A change the backend says in what the sources keep is a real one,
 // and a warm that failed is walked again for it, once.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
@@ -49,6 +49,9 @@ import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
+import { m } from '../../src/lib/paraglide/messages';
+import { playerVideo, playerVideoInSlot } from './player-video';
+import { installStableTracks } from './stable-tracks';
 
 import type {
 	AiringStatus,
@@ -59,6 +62,7 @@ import type {
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode,
+	SessionSubtitle,
 	SkipInterval
 } from '../../src/lib/api';
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
@@ -471,6 +475,88 @@ describe('the play page — a warm that failed', () => {
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-five-again', episode: '5', kind: 'mp4' });
 		await until(() => ofEpisode('6').length === 2, 'the warm of episode 6 asked again');
 	});
+
+	for (const on of [false, true]) {
+		it(`is not walked again for the Auto-play switch or the captions menu, and Next still plays, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'warm-once-player-controls');
+			// The video's tracks as a browser keeps them, so the captions
+			// button shows for the stream's one track.
+			const tracks = installStableTracks();
+			onTestFinished(() => tracks.uninstall());
+			serveShow({ count: 12 });
+			const saved: unknown[] = [];
+			server.use(
+				http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+					saved.push(await request.json());
+					return new HttpResponse(null, { status: 204 });
+				}),
+				http.get(`${API_BASE}/s/:session/subtitles`, ({ params }) =>
+					HttpResponse.json<SessionSubtitle[]>([
+						{
+							lang: 'en',
+							label: 'English',
+							default: true,
+							url: `${API_BASE}/s/${String(params.session)}/sub/0.vtt`
+						}
+					])
+				),
+				http.get(`${API_BASE}/s/:session/sub/:n`, () =>
+					HttpResponse.text('WEBVTT\n', { headers: { 'content-type': 'text/vtt' } })
+				)
+			);
+			const ofSix = () =>
+				warms().filter((es) => new URL(es.url).searchParams.get('episode') === '6');
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-five', episode: '5', kind: 'mp4' });
+			app = mount(PlayPage, { target });
+			await until(() => playerVideoInSlot(), 'the video in its slot');
+			await until(() => ofSix().length === 1, 'the warm of episode 6');
+			const sent = await failUntilQuiet();
+
+			// The Auto-play switch, pressed twice: each press saved, each
+			// redrawing the player.
+			const auto = () =>
+				target.querySelector<HTMLButtonElement>(
+					`button[aria-label="${m.play_auto_play_aria_label()}"]`
+				);
+			for (const pressed of ['true', 'false']) {
+				const before = saved.length;
+				auto()!.click();
+				await until(
+					() => auto()?.getAttribute('aria-pressed') === pressed && saved.length > before,
+					`Auto-play ${pressed === 'true' ? 'on' : 'off'}, saved`
+				);
+				await settled();
+			}
+			// The captions menu, opened and closed, once the stream plays.
+			playerVideo().dispatchEvent(new Event('playing'));
+			const cc = () =>
+				target.querySelector<HTMLButtonElement>(
+					`button[aria-label="${m.play_controls_cc_aria_label()}"]`
+				);
+			await until(() => cc() !== null, 'the captions button');
+			cc()!.click();
+			await until(() => document.querySelector('#pc-cc-menu') !== null, 'the captions menu');
+			cc()!.click();
+			await until(() => document.querySelector('#pc-cc-menu') === null, 'the menu closed');
+			await settled();
+			expect(warms()).toHaveLength(sent);
+			expect(ofSix()).toHaveLength(1);
+
+			// Next still plays the episode whose warm failed.
+			const next = () =>
+				Array.from(target.querySelectorAll<HTMLButtonElement>('button.ep-btn')).find(
+					(b) => b.getAttribute('aria-label') === m.play_episode_nav_next_aria_label()
+				);
+			await until(() => next()?.disabled === false, 'Next');
+			const plays = () =>
+				FakeEventSource.instances.filter((es) => {
+					const q = new URL(es.url).searchParams;
+					return q.get('episode') === '6' && q.get('prefetch') !== '1';
+				});
+			next()!.click();
+			await until(() => plays().length === 1, 'the play of episode 6');
+		});
+	}
 
 	it('warms no tile of the episode Next is shut at, with resolution caching on', async () => {
 		switchState(true, 'warm-once-player-shut-tile');
