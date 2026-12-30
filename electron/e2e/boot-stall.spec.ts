@@ -175,3 +175,43 @@ test('a stalled launch that names no profile is not made again', async () => {
 		removeAfterExit(tmp);
 	}
 });
+
+/** Where the next test finds how the torn-down test's launch ended: the
+ *  worker that ran it stops after it, and the next test runs in another. */
+const tornDownOutcome = path.join(os.tmpdir(), `ani-gui-e2e-boot-stall-torn-down-${process.ppid}.json`);
+
+test('a stalled launch whose test is torn down under it is not made again', async () => {
+	test.setTimeout(60_000);
+	// An unhandled rejection fails the test, as expected, and the worker
+	// stops on it, tearing the test down while its body is still in the
+	// abandon, as Playwright's own did on CI (run 52770688188).
+	test.fail();
+	fs.rmSync(tornDownOutcome, { force: true });
+	const binary = stallingTree('torn-down', 'every');
+	const { tmp, env } = scratchProfile();
+	// The helper grows the test's timeout as the stall is seen, right
+	// before the abandon: the rejection is raised there.
+	const info = test.info();
+	const grow = info.setTimeout.bind(info);
+	info.setTimeout = (timeout: number) => {
+		info.setTimeout = grow;
+		void Promise.reject(new Error('raised as the stall was seen'));
+		grow(timeout);
+	};
+	const outcome = (said: Record<string, unknown>) =>
+		fs.writeFileSync(tornDownOutcome, JSON.stringify({ ...said, apps: appOutputs().length }));
+	await launchPackagedApp(env, { binary, profile: tmp }).then(
+		(app) => {
+			outcome({ launched: true });
+			return stopApp(app);
+		},
+		(err: unknown) => outcome({ error: err instanceof Error ? err.message : String(err) })
+	);
+});
+
+test('the launch of the test torn down under it was refused, and nothing else was launched', () => {
+	const said = JSON.parse(fs.readFileSync(tornDownOutcome, 'utf8'));
+	fs.rmSync(tornDownOutcome, { force: true });
+	expect(said.error).toMatch(/not launched again: its test had been torn down/);
+	expect(said.apps, 'the stalled launch alone').toBe(1);
+});
