@@ -841,6 +841,14 @@ describe('play route — an episode handed to another player stays stopped here'
 				const hls = await mountPlayingHls(
 					() =>
 						server.use(
+							// With the switch on, the show's check as the sources answer it.
+							...(on
+								? [
+										http.post(`${API_BASE}/api/availability`, () =>
+											HttpResponse.json<ShowOffer>(countedTo(12))
+										)
+									]
+								: []),
 							http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 								HttpResponse.json<KitsuAnimeRef>({
 									...kitsuRef(KITSU_ID, TITLE, 12),

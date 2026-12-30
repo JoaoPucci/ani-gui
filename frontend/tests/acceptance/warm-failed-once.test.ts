@@ -4,8 +4,8 @@
 // The show page warms the episode its Play button names, and the play
 // page the episodes it may go on to. A warm is a walk of the video
 // sources, and each page's warm effect runs again on every redraw of
-// what it reads. Two redraws change nothing a warm was asked for, and
-// walk no warm that failed again:
+// what it reads. These redraws change nothing a warm was asked for,
+// and walk no warm that failed again:
 //
 // - On the play page, with the video sources on, Next stopped at an
 //   episode nobody has says when to ask again (the backend's
@@ -14,6 +14,11 @@
 //   open.
 // - On the show page, a page of episodes landing (the next page,
 //   fetched ahead) rebuilds the grid it warms from.
+//
+// Nor do the player's own controls: the Auto-play switch, pressed and
+// saved, redraws the settings the warm reads. The captions menu,
+// opened and closed, is held to the same, and Next still plays the
+// episode whose warm failed.
 //
 // A change the backend says in what the sources keep is a real one,
 // and a warm that failed is walked again for it, once.

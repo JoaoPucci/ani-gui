@@ -16,6 +16,7 @@ import { page, setParams, setUrl } from './page-state.svelte';
 import { playerVideo, playerVideoInSlot } from './player-video';
 import { breadcrumb } from '../../src/lib/breadcrumb';
 import { factsSeen } from '../../src/lib/availability/steps-facts';
+import type { ShowOffer } from '../../src/lib/availability/offer';
 import { appConfig, kitsuRef } from './home-handlers';
 import { m } from '../../src/lib/paraglide/messages';
 
@@ -265,14 +266,27 @@ describe("a film's player — its failure copy and its trail name no episode", (
 				),
 				http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
 				http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+				// The film's check, as the sources answer it with the switch on.
 				http.post(`${API_BASE}/api/availability`, () =>
-					HttpResponse.json<AvailabilityResponse>(
-						availabilityAnswer({
-							available: true,
-							episode_count: 1,
-							extra_episodes: [],
-							episode_count_approximate: false
-						})
+					HttpResponse.json<AvailabilityResponse | ShowOffer>(
+						on
+							? {
+									available: true,
+									episode_count: 1,
+									extra_episodes: [],
+									known_upto: 1,
+									also_playable: [],
+									withheld: [],
+									joined: [],
+									pending: false,
+									revision: 'r1'
+								}
+							: availabilityAnswer({
+									available: true,
+									episode_count: 1,
+									extra_episodes: [],
+									episode_count_approximate: false
+								})
 					)
 				),
 				http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>

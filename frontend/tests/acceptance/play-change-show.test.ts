@@ -2020,6 +2020,7 @@ describe('switching to the pick', () => {
 				expect(play.get('episode')).toBe('2');
 				// A file that holds the episode alone: no later place in it.
 				expect(play.get('place')).toBeNull();
+				expect(asked.length).toBeGreaterThan(0);
 				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
 				vi.mocked(goto).mockImplementationOnce(async (href) => {
 					if (app) unmount(app);

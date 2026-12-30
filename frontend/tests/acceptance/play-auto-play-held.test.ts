@@ -281,7 +281,10 @@ describe('play route — auto-play at the end of the episode before a held one, 
 		expect(said()).not.toContain(m.detail_ep_recheck_failed());
 	});
 
-	it('shows no Up next card at the held episode, and opens Next once the check again finds it', async () => {
+	// The Up next card is the backend's to offer, at a show's finale only
+	// (watch_order/up_next.rs `is_finale`; its own tests hold it), so it
+	// is not asserted here.
+	it('opens Next on the held episode once the steps asked again find it', async () => {
 		switchState(true, 'hole-opens');
 		let stands = true;
 		const seen = useHandlers({
@@ -293,8 +296,6 @@ describe('play route — auto-play at the end of the episode before a held one, 
 		await mountPlaying();
 		const before = await endBeforeTheHeld(seen);
 		await until(() => said().includes(heldNotice), 'auto-play to say so');
-		// The held episode is no end of the show: no card offers what comes after it.
-		expect(target.querySelector('.up-next')).toBeNull();
 		expect(stepped(before, HELD)).toBe(false);
 
 		// A site has the episode by the time the answer is asked again.
@@ -307,7 +308,6 @@ describe('play route — auto-play at the end of the episode before a held one, 
 				(nextButton()?.textContent ?? '').includes(String(HELD)),
 			'Next to open on the episode'
 		);
-		expect(target.querySelector('.up-next')).toBeNull();
 	});
 
 	it('says the episode the check withholds past the count cannot be played right now', async () => {

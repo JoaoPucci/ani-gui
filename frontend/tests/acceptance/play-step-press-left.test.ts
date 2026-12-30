@@ -2,10 +2,12 @@
 // viewer who leaves while it waits.
 //
 // Until the player's first steps answer is in, Next names no episode
-// and a press on it waits for the answer. A viewer who follows a link,
-// or leaves the player, while it waits has given up on that press: once
-// the answer lands nothing is played and nothing is said, in either
-// state of the video sources switch.
+// and a press on it waits for the answer. A viewer who follows a link
+// while it waits has given up on that press: once the answer lands
+// nothing is played and nothing is said. A viewer who leaves the player
+// takes the question with it, as the page's going cancels it: the press
+// is left with no answer, and says nothing of it. Both in either state
+// of the video sources switch.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -235,15 +237,17 @@ for (const on of [false, true]) {
 			expect(toastStore.items).toEqual([]);
 		});
 
-		it('plays nothing and says nothing once the answer lands, for a viewer who left the player', async () => {
+		it('says nothing of the question its going cancelled, for a viewer who left the player', async () => {
 			const steps = await pressWhileWaiting(on, 'press-left-page');
 			unmount(app!);
 			app = null;
+			// The page's going cancelled the question the press waits on.
+			await until(() => fetches.failed.some(isSteps), 'the steps question cancelled');
 			steps.release();
-			await fetches.settled('the steps to land', { except: (f) => !isSteps(f) });
-			await fetches.settled('what the answer set going');
-			expect(playsOfSix()).toEqual([]);
+			await fetches.settled('what the cancelled question set going');
+			// A press that had not given up would say it could not check.
 			expect(toastStore.items).toEqual([]);
+			expect(playsOfSix()).toEqual([]);
 		});
 
 		it('plays the episode the answer names for a viewer who stayed', async () => {

@@ -233,8 +233,8 @@ for (const on of [false, true]) {
 				switchState(on);
 				const show = serve();
 				// The count the backend says first is where the renderer starts.
-				factsSeen(`moved-start-${on}`);
 				said += 1;
+				factsSeen(String(said));
 				setUrl(`/play/${KITSU_ID}`, { session: 'session-five', episode: '5', kind: 'mp4' });
 				app = mount(PlayPage, { target });
 				await until(() => names(6) && next()?.disabled === false, 'Next to name 6');

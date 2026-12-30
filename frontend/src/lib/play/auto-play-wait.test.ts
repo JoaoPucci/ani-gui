@@ -279,7 +279,11 @@ describe('createAutoPlayWait — a callback that throws', () => {
 // came too late; every end decides once, after the press that waited,
 // by the value the switch then holds, and decides nothing for a viewer
 // who left. Past the settle, a press turns at once while the settings
-// are in, and otherwise waits on the same outcome.
+// are in, and otherwise waits on the same outcome. The first event
+// after the settle comes either once the press that waited has gone its
+// way, or before it has (`at once`): a press then is refused while one
+// still waits, an end waits for that press, and with none waiting a
+// press that turns at once is taken by the ends still to decide.
 describe('createAutoPlayWait against its model (every order)', () => {
 	type Event = 'press' | 'end';
 	const OUTCOMES: readonly SettingsWait[] = ['in', 'late', 'left'];
@@ -305,7 +309,12 @@ describe('createAutoPlayWait against its model (every order)', () => {
 		busy: boolean[];
 	}
 
-	function model(before: readonly Event[], to: SettingsWait, after: readonly Event[]): Seen {
+	function model(
+		before: readonly Event[],
+		to: SettingsWait,
+		after: readonly Event[],
+		atOnce: boolean
+	): Seen {
 		let on = false;
 		const seen: Seen = { decided: [], turns: 0, gaveUp: 0, busy: [] };
 		const pressed = before.includes('press');
@@ -315,8 +324,18 @@ describe('createAutoPlayWait against its model (every order)', () => {
 			seen.turns += 1;
 		}
 		if (pressed && to === 'late') seen.gaveUp += 1;
+		// A press at once, with none waiting and the settings in, turns
+		// before the ends that waited decide: they take it.
+		const turnsFirst = atOnce && after[0] === 'press' && !pressed && to === 'in';
+		if (turnsFirst) {
+			on = !on;
+			seen.turns += 1;
+		}
 		if (to !== 'left') for (const e of before) if (e === 'end') seen.decided.push(on);
-		for (const e of after) {
+		for (const [i, e] of after.entries()) {
+			if (i === 0 && turnsFirst) continue;
+			// The press that waited has not yet gone its way: one more is refused.
+			if (e === 'press' && i === 0 && atOnce && pressed) continue;
 			if (e === 'end') {
 				if (to !== 'left') seen.decided.push(on);
 			} else if (to === 'in') {
@@ -340,30 +359,31 @@ describe('createAutoPlayWait against its model (every order)', () => {
 	for (const to of OUTCOMES) {
 		it(`turns, gives up and decides as the model says, the settings ${to}`, async () => {
 			for (const pre of before) {
-				for (const post of after) {
-					const { read, busy, wait } = harness();
-					let on = false;
-					const seen: Seen = { decided: [], turns: 0, gaveUp: 0, busy };
-					const act = (e: Event) =>
-						e === 'press'
-							? wait.press(
-									() => {
-										on = !on;
-										seen.turns += 1;
-									},
-									() => (seen.gaveUp += 1)
-								)
-							: wait.end(() => seen.decided.push(on));
-					for (const e of pre) act(e);
-					read.land(to);
-					await flush();
-					for (const e of post) {
-						act(e);
+				for (const post of after)
+					for (const atOnce of [false, true]) {
+						const { read, busy, wait } = harness();
+						let on = false;
+						const seen: Seen = { decided: [], turns: 0, gaveUp: 0, busy };
+						const act = (e: Event) =>
+							e === 'press'
+								? wait.press(
+										() => {
+											on = !on;
+											seen.turns += 1;
+										},
+										() => (seen.gaveUp += 1)
+									)
+								: wait.end(() => seen.decided.push(on));
+						for (const e of pre) act(e);
+						read.land(to);
+						for (const [i, e] of post.entries()) {
+							if (i > 0 || !atOnce) await flush();
+							act(e);
+						}
 						await flush();
+						const label = `${pre.join(' ') || '-'} | ${to} | ${atOnce ? 'at once ' : ''}${post.join(' ') || '-'}`;
+						expect(seen, label).toEqual(model(pre, to, post, atOnce));
 					}
-					const label = `${pre.join(' ') || '-'} | ${to} | ${post.join(' ') || '-'}`;
-					expect(seen, label).toEqual(model(pre, to, post));
-				}
 			}
 		});
 	}
