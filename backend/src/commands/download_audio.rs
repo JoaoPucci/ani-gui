@@ -38,6 +38,14 @@ pub(crate) fn ffmpeg_discards(audio: Option<&AudioHint>) -> Vec<String> {
     })
 }
 
+/// ffmpeg's output options, placed after `-c copy` and before the
+/// output: the kept audio tagged with the hinted language's ISO 639-2
+/// code.
+#[must_use]
+pub(crate) fn ffmpeg_language_tag(_audio: Option<&AudioHint>) -> Vec<String> {
+    Vec::new()
+}
+
 /// The `BANDWIDTH`s of the variants a download at `quality` does not
 /// take, from a master whose audio sits in renditions of their own —
 /// the one master [`crate::scraper::hls::stream_url`] keeps whole at a

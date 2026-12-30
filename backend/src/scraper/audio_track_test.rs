@@ -224,6 +224,7 @@ fn the_hint_names_the_starting_language_and_the_others() {
         Some(AudioHint {
             language: "en".into(),
             others: vec!["ja".into()],
+            covers_all: true,
         })
     );
     assert_eq!(
@@ -231,6 +232,7 @@ fn the_hint_names_the_starting_language_and_the_others() {
         Some(AudioHint {
             language: "ja".into(),
             others: vec!["en".into()],
+            covers_all: true,
         })
     );
 }
@@ -281,8 +283,45 @@ fn an_unshaped_other_language_is_left_out_of_the_hint() {
         Some(AudioHint {
             language: "en".into(),
             others: vec!["ja".into()],
+            // The rendition left out is still there for a tool to keep.
+            covers_all: false,
         })
     );
+}
+
+#[test]
+fn the_hint_does_not_cover_a_rendition_a_drop_cannot_reach() {
+    // Each master holds a rendition ffmpeg can keep once the others'
+    // languages are dropped: one with no language, one whose language
+    // is not a plain tag, one riding in the variants.
+    for other in [
+        "NAME=\"Other\",URI=\"o.m3u8\"",
+        "NAME=\"Other\",LANGUAGE=\"x:y\",URI=\"o.m3u8\"",
+        "NAME=\"Spanish\",LANGUAGE=\"es\"",
+    ] {
+        let master = format!(
+            "#EXTM3U\n\
+             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",DEFAULT=YES,URI=\"ja.m3u8\"\n\
+             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"English\",LANGUAGE=\"en\",URI=\"en.m3u8\"\n\
+             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"b\",{other}\n\
+             #EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nv.m3u8\n"
+        );
+        let hint = hint(master.as_bytes(), Wanted::Dubbed).expect("a hint");
+        assert_eq!(hint.language, "en", "{other}");
+        assert!(!hint.covers_all, "{other}");
+    }
+}
+
+#[test]
+fn the_hint_covers_a_same_language_rendition_in_another_group() {
+    // ffmpeg may keep either English rendition; both are English.
+    let master = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",DEFAULT=YES,URI=\"ja.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"English\",LANGUAGE=\"en\",URI=\"en.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"b\",NAME=\"English 5.1\",LANGUAGE=\"EN\",URI=\"en6.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nv.m3u8\n";
+    let hint = hint(master.as_bytes(), Wanted::Dubbed).expect("a hint");
+    assert!(hint.covers_all);
 }
 
 #[test]
@@ -335,6 +374,7 @@ fn the_hint_lists_other_languages_from_every_group() {
         Some(AudioHint {
             language: "en".into(),
             others: vec!["ja".into(), "jpn".into()],
+            covers_all: true,
         })
     );
 }

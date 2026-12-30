@@ -6,8 +6,10 @@
 //! machine with media made here by ffmpeg: each variant's one segment
 //! is video of its own size, and each audio rendition's one segment a
 //! tone at a sample rate of its own, so the file tells which
-//! rendition's bytes it holds. The language is read from that: the
-//! file's language tag is not read.
+//! rendition's bytes it holds. The language is read from that, and
+//! the file's language tag is read beside it: the audio must be tagged
+//! with the wanted language's ISO 639-2 code, since the mp4 muxer drops
+//! the two-letter `LANGUAGE` ffmpeg reads from the master.
 //!
 //! Deliberately incomplete: this runs on Linux only, where CI's
 //! `cargo test` and coverage jobs install ffmpeg (and ffprobe with it).
@@ -35,6 +37,15 @@ fn sample_rate_of(language: &str) -> u32 {
         "ja" => 48_000,
         "en" => 22_050,
         other => panic!("no tone for {other}"),
+    }
+}
+
+/// The ISO 639-2 code an mp4 tags each language's audio with.
+fn code_of(language: &str) -> &'static str {
+    match language {
+        "ja" => "jpn",
+        "en" => "eng",
+        other => panic!("no code for {other}"),
     }
 }
 
@@ -162,15 +173,15 @@ async fn serving(master: &str, dir: &std::path::Path) -> MockServer {
     mock
 }
 
-/// What ffprobe reads of each stream in `file`: its type, and its
-/// sample rate or height.
+/// What ffprobe reads of each stream in `file`: its type, its sample
+/// rate or height, and its language tag.
 fn streams(file: &std::path::Path) -> Vec<serde_json::Value> {
     let out = std::process::Command::new(real_tool("ffprobe"))
         .args([
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_type,sample_rate,height",
+            "stream=codec_type,sample_rate,height:stream_tags=language",
             "-of",
             "json",
         ])
@@ -240,6 +251,12 @@ async fn a_set_quality_download_through_the_real_ffmpeg_keeps_one_audio_in_the_w
             audio[0]["sample_rate"],
             sample_rate_of(language).to_string(),
             "{case}"
+        );
+        // Tagged with that language, in the code the file keeps.
+        assert_eq!(
+            audio[0]["tags"]["language"],
+            code_of(language),
+            "the audio's language tag: {case}"
         );
         // And the video of the quality asked for, a tenth of its size.
         let video: Vec<&serde_json::Value> = streams

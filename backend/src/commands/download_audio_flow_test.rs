@@ -51,6 +51,7 @@ fn english() -> AudioHint {
     AudioHint {
         language: "en".into(),
         others: vec!["ja".into()],
+        covers_all: true,
     }
 }
 
@@ -106,6 +107,45 @@ async fn ffmpeg_discards_the_other_languages_before_its_input() {
     assert_eq!(run[discard + 1], "all");
     let input = run.iter().position(|a| a == "-i").expect("an input");
     assert!(discard < input, "an input option goes before -i: {run:?}");
+}
+
+/// Where `-metadata:s:a:0 language=<code>` sits in `run`, which must
+/// be after the input and its `-c copy`, among the output's options:
+/// right before the output, the run's last argument.
+fn assert_tagged_before_the_output(run: &[String], code: &str) {
+    let at = run
+        .iter()
+        .position(|a| a == "-metadata:s:a:0")
+        .unwrap_or_else(|| panic!("the kept audio is tagged: {run:?}"));
+    assert_eq!(run[at + 1], format!("language={code}"), "{run:?}");
+    let input = run.iter().position(|a| a == "-i").expect("an input");
+    let copy = run
+        .windows(2)
+        .position(|w| w[0] == "-c" && w[1] == "copy")
+        .expect("a stream copy");
+    assert!(input < copy && copy < at, "an output option: {run:?}");
+    assert_eq!(at + 2, run.len() - 1, "the output follows: {run:?}");
+}
+
+#[tokio::test]
+async fn ffmpeg_tags_the_kept_audio_as_an_output_option() {
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    let log = dest.path().join("calls.log");
+    stage_tool(bin.path(), "ffmpeg", &recording(&log));
+    spawn_with(bin.path(), dest.path(), Some(&english())).await;
+    assert_tagged_before_the_output(&runs(&log)[0], "eng");
+}
+
+#[tokio::test]
+async fn ffmpeg_tags_nothing_without_a_hint() {
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    let log = dest.path().join("calls.log");
+    stage_tool(bin.path(), "ffmpeg", &recording(&log));
+    spawn_with(bin.path(), dest.path(), None).await;
+    let run = &runs(&log)[0];
+    assert!(!run.iter().any(|a| a.starts_with("-metadata")), "{run:?}");
 }
 
 #[tokio::test]
@@ -306,6 +346,9 @@ async fn the_ffmpeg_fallback_keeps_a_set_quality() {
     assert!(!run
         .iter()
         .any(|a| a == "-discard:v:m:variant_bitrate:2800000"));
+    // And the dub's audio, the one the discards leave, is tagged
+    // English for the file.
+    assert_tagged_before_the_output(run, "eng");
 }
 
 #[cfg(target_os = "linux")]
