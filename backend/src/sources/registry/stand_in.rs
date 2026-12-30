@@ -44,7 +44,7 @@ use crate::provider_set::ProviderSet;
 #[path = "stand_in_origin.rs"]
 mod origin;
 use crate::sources::registry::{listing_provider, SourceId, ORDER};
-use origin::loopback_origin;
+pub(crate) use origin::loopback_origin;
 
 /// The variable a test run names its stand-ins in.
 pub const ENV: &str = "ANI_GUI_TEST_VIDEO_SITES";
