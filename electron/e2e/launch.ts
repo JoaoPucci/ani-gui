@@ -50,7 +50,8 @@ import {
 	guardSpawned,
 	recordAppOutput,
 	recordLaunch,
-	test
+	test,
+	tornDown
 } from './policy-guard';
 import { answer } from './stubs';
 
@@ -352,8 +353,9 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  stall fails the launch, as does a stall on a launch that names no
  *  `profile`, which leaves the helper nothing to start afresh, and a
  *  stall seen after the test's timeout, which a launch started less
- *  than about 16 s before it meets. Every other launch failure fails it
- *  as it came. */
+ *  than about 16 s before it meets, or after the test was torn down
+ *  (policy-guard.ts tornDown). Every other launch failure fails it as
+ *  it came. */
 export async function launchPackagedApp(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
@@ -419,14 +421,24 @@ export async function launchPackagedApp(
 			{
 				onRetry: async (stall: BootStall) => {
 					const unlaunched = (why: string) => new Error(`${stall.message}; not launched again: ${why}`, { cause: stall });
-					const refusal = relaunchRefusal({ profile: Boolean(profile), status: info?.status });
-					if (refusal || !profile) throw unlaunched(refusal ?? 'no profile');
+					const refusal = () =>
+						relaunchRefusal({
+							profile: Boolean(profile),
+							status: info?.status,
+							ended: info ? tornDown(info) : false
+						});
+					const before = refusal();
+					if (before || !profile) throw unlaunched(before ?? 'no profile');
 					try {
 						startAfresh(profile, seed);
 					} catch (err) {
 						throw unlaunched(err instanceof Error ? err.message : String(err));
 					}
 					await announceRelaunch(stall, info, Date.now() - started);
+					// The report's attachment is waited on, and the test can be
+					// torn down meanwhile.
+					const after = refusal();
+					if (after) throw unlaunched(after);
 				}
 			}
 		);

@@ -63,7 +63,7 @@
  * The same `test` fails a test that never hands an app it launched to
  * the launch helper's stopApp (the stopsItsApps fixture below).
  */
-import { test as base, expect, type ElectronApplication } from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type TestInfo } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
 import { outputRecorder } from '../lib/app-output.cjs';
 
@@ -324,6 +324,20 @@ export async function stopUnstoppedLaunches(): Promise<string[]> {
 	return lines;
 }
 
+/** The tests whose teardown has begun. */
+const tornDownTests = new WeakSet<TestInfo>();
+
+/** Whether the test `info` has been torn down: its body has ended, or
+ *  been left running by a worker that stopped on an unhandled error,
+ *  which fails the test and tears it down at once with its status at
+ *  'failed', as a soft assertion leaves it. Read by the launch helper,
+ *  which makes no relaunch for a test in that state (lib/cold-launch.cjs
+ *  relaunchRefusal). Marked as the first fixture's teardown begins
+ *  (stopsItsApps). */
+export function tornDown(info: TestInfo): boolean {
+	return tornDownTests.has(info);
+}
+
 export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsApps: void }>({
 	// A test that did not end as expected carries, in its report, what
 	// each app it launched said and how that app ended: the main
@@ -414,11 +428,15 @@ export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsAp
 	// Declared after policyGuard, so torn down before it: what an app
 	// says as it is stopped here is still read by the policy guard, and
 	// a test failed here still has its apps' output in its report.
+	// Declared last, so torn down first: the test reads as torn down
+	// (tornDown) before any other fixture is, and before an afterAll
+	// hook runs.
 	stopsItsApps: [
 		// eslint-disable-next-line no-empty-pattern
-		async ({}, use) => {
+		async ({}, use, testInfo) => {
 			launches.length = 0;
 			await use();
+			tornDownTests.add(testInfo);
 			const lines = await stopUnstoppedLaunches();
 			expect(
 				lines,
