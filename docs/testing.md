@@ -142,8 +142,8 @@ that runs it off and on ([Remote flags](./development.md#remote-flags)).
 The e2e workflow also builds the release-shaped package in a job of
 its own, checks its backend, and drives it with the two specs that
 hold what a release must not have (`flag-overrides-release.spec.ts`,
-`video-sites-release.spec.ts`), and those alone; in the e2e job they
-skip, saying so. Every
+`video-sites-release.spec.ts`, `anilist-release.spec.ts`), and those
+alone; in the e2e job they skip, saying so. Every
 spec launches the e2e package through
 `electron/e2e/launch.ts`, which mutes it and refuses to open it on a
 display someone may be looking at (`electron/lib/e2e-display.cjs`).
@@ -185,7 +185,15 @@ backend reads that variable (at launch, in
 parses); a release's backend is built without the code. Every release-shaped
 job, Linux and Windows, searches its backend for the name, and the
 Linux release-shaped package is also run under
-`video-sites-release.spec.ts`. The catalogue's rows that place a show
+`video-sites-release.spec.ts`. AniList is stood in the same way, for a
+spec that watches what the backend asks it and when
+(`flags/home_anilist_order.spec.ts`): `electron/e2e/anilist-stand-in.ts`
+serves one origin that records every request and holds its answers,
+named through `launchPackagedApp`'s `anilist`, which sets
+`ANI_GUI_TEST_ANILIST`, read at launch by a test run of the e2e
+package's backend alone (`backend/src/meta/anilist_stand_in.rs`).
+The same release-shaped jobs search for that name, and
+`anilist-release.spec.ts` runs the Linux one. The catalogue's rows that place a show
 for such a play, and hianime's memory of a show with a recap, are
 seeded from fixtures the backend's tests hold to what it reads
 (`electron/lib/e2e-catalogue.cjs`). `electron/e2e/sources-play.ts`
