@@ -20,8 +20,8 @@
  * app opens, where a stylesheet could shrink text to fit. The smallest
  * is walked again in Russian, whose words run longest. Each case runs
  * in both states of the video sources' rollout switch: with it on, the
- * show's page and the player's strip hold the episode past the
- * catalogue's count with a line offering to check again, Settings
+ * show's page holds the episode past the catalogue's count with a line
+ * offering to check again and the player's strip with one word, Settings
  * lists the sources, and the walk adds Diagnostics with the sources'
  * section, all of which have to be among what was read. On each
  * page, every piece of text that is drawn has its size read from the
