@@ -445,9 +445,10 @@ for (const on of [false, true]) {
 			target.replaceChildren();
 			app = mount(HomePage, { target });
 			await until(() => drawnCard() !== null, 'the card drawn again');
-			// The click marked its episode started before the resolve, as every
-			// click does ($lib/history/start-resume): a start, not a place left
-			// part-way, so the card names the same episode the same way.
+			// The click marked the episode it plays (4) started before the
+			// resolve, as every click does ($lib/history/start-resume). The
+			// card's question reads the place of the episode last watched (3),
+			// so it names 4 as before.
 			expect(drawnCard()!.textContent).toBe(before);
 			expect(marked).toBe(0);
 		});

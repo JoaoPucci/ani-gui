@@ -99,7 +99,7 @@ function strip(eyebrow: string): string[] {
 }
 
 describe.each([false, true])('Home on a cold start with a long history (switch on: %s)', (on) => {
-	it('draws the hero once a match or two has answered, not the whole strip', async () => {
+	it('draws the hero once the matches already out have answered, not the whole strip', async () => {
 		(window as unknown as FlagsBridge).aniGui = {
 			...bridge,
 			flags: { ...bridge?.flags, video_sources: on }

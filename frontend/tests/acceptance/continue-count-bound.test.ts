@@ -6,9 +6,9 @@
 // after another, each behind its site's pacer. Past the bound every
 // check a viewer waits on has, the click lets go: its request is ended,
 // nothing plays, and Home says it could not check, as it does for a
-// held card's check again. With the switch off the backend bounds each
-// provider walk at a minute, but a walk the click joins is given a
-// minute of its own, so the click holds the same bound in both states.
+// held card's check again. With the switch off the backend answers
+// within its minute, before this bound; the click still holds the bound
+// for a backend that never answers, as here, in both states.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';

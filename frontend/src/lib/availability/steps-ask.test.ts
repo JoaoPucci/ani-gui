@@ -297,7 +297,10 @@ describe('askSteps', () => {
 // and the show page's Play the same, at the moment the reader fails,
 // so the times a tester reads off the clock ("about five seconds" when
 // the backend refuses, "about twenty-five" when it hangs) are this
-// model's, and the model is held to the reader over all 81 sequences.
+// model's, counted from the moment the question for what the page holds
+// now is sent: a question for a place the page has since left that
+// fails is asked again, from the start. The model is held to the reader
+// over all 81 sequences.
 describe('askSteps against its timeline (model)', () => {
 	type Outcome = 'refuses' | 'hangs' | 'answers';
 	const OUTCOMES: readonly Outcome[] = ['refuses', 'hangs', 'answers'];
