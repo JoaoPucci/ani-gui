@@ -318,3 +318,7 @@ impl<K: Kind> Drop for Closing<K> {
 #[cfg(test)]
 #[path = "anilist_batch_coalesce_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "anilist_batch_gathering_test.rs"]
+mod gathering_tests;
