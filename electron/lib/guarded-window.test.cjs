@@ -137,15 +137,43 @@ test("every window is made with the spellchecker off, whatever its options say",
   assert.equal(made[3].options.webPreferences.sandbox, true);
 });
 
-// The download is the session's, not a window's: the default session
-// every window shares starts its spellchecker as it comes to be, and on
-// Linux it then fetches a dictionary for the system's language from a
-// Google host. With no language to check, it fetches none. The session
-// is told so before the first window is made, so no window's page can
-// be drawn while a dictionary is asked for.
+// The download is the session's, not a window's. On every launch the
+// default session every window shares starts with the system's
+// language and begins loading its dictionary, which on Linux and
+// Windows (Hunspell) is fetched from a Google host. Its languages are
+// cleared in the ready task, before the first window, which drops that
+// load before it reaches the network.
 test("the session is left no spellchecker language before the first window is made, once", () => {
   const { make, log } = maker();
   make(splashWindowOptions());
   make({ show: false });
   assert.deepEqual(log, [["languages", []], "window", "window"]);
+});
+
+// Were the call refused (an Electron whose spellchecker API changed),
+// no window would open at all. The refusal is logged once and every
+// window is still made.
+test("a session that refuses the call still gets its windows, the refusal logged once", () => {
+  const { FakeWindow, made } = fakeBrowserWindow();
+  const logged = [];
+  let asked = 0;
+  const make = guardedWindowMaker({
+    BrowserWindow: FakeWindow,
+    app: APP,
+    openExternal: () => {},
+    logError: (...args) => logged.push(args.join(" ")),
+    defaultSession: () => ({
+      setSpellCheckerLanguages: () => {
+        asked += 1;
+        throw new Error("not supported");
+      },
+    }),
+  });
+  make(splashWindowOptions());
+  make({ show: false });
+  assert.equal(made.length, 2);
+  assert.equal(asked, 1);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /spellchecker/);
+  assert.match(logged[0], /not supported/);
 });
