@@ -1,8 +1,8 @@
 /**
  * The wait of a press on the show page for what Play goes on from: the
  * lookup of the listing, and the resume row read again after it
- * ($lib/detail/resume-join); for Play, the page's first read of the row
- * too, wrapped the same way around that. Split from the join for the
+ * ($lib/detail/resume-join); for Play and Change, the page's first read
+ * of the row too, wrapped the same way around that. Split from the join for the
  * per-file complexity bar.
  */
 

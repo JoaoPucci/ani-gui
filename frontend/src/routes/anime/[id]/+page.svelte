@@ -2264,16 +2264,19 @@
 	 *  the resume row being read again. */
 	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
 
-	/** The same for Play, which also waits while the page's first read of
-	 *  the history row is out: a press before it lands would go on as for
-	 *  a show never watched. A read that fails is over, and Play goes on
-	 *  as for one. */
+	/** Play's wait: that, and while the page's first read of the history
+	 *  row is out, as Change's is (`resumeRightFirstRead`). A press before
+	 *  that read lands would go on as for a show never watched. A read
+	 *  that fails is over, and the press goes on as for one. */
 	const resumeFirstRead = withLookup(resumeKnown, () => !resumeRead);
 
-	/** The same for Change, which waits for the settings only as Play's
-	 *  episode does (`playKnown`): a row left unwarmed until they are in
-	 *  is not right yet either. */
+	/** The same as `resumeKnown`, for Change, which waits for the
+	 *  settings only as Play's episode does (`playKnown`): a row left
+	 *  unwarmed until they are in is not right yet either. */
 	const resumeRight = withLookup(resumeRefresh, () => !availabilityResolved || resumeUnwarmed);
+	/** Change's wait: that, and the first read, as Play's is
+	 *  (`resumeFirstRead`). */
+	const resumeRightFirstRead = withLookup(resumeRight, () => !resumeRead);
 
 	/** Waits, busy, while what Play goes on from is out, for at most a
 	 *  bound; whether the click still belongs to this visit after. */
@@ -2322,8 +2325,8 @@
 		// read if it is being read again ($lib/detail/change-show).
 		return openChangeShow({
 			playKnown: () => playKnown,
-			refreshing: resumeRight.refreshing,
-			rowSettled: () => resumeRowSettled(resumeRight),
+			refreshing: resumeRightFirstRead.refreshing,
+			rowSettled: () => resumeRowSettled(resumeRightFirstRead),
 			// The episode Play would open, asked for first when it is not
 			// in yet, Change busy meanwhile ($lib/availability/steps-click);
 			// the order is $lib/detail/change-show `openPicker`.
