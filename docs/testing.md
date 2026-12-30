@@ -561,7 +561,7 @@ time on the shard's own Xvfb display, and no retries. What differs is
 that each shard starts on a fresh runner, and a spec file may follow
 other files than it did in one run of the whole suite. On CI the
 config also forbids `test.only`, which would narrow both the run and
-the list it is counted against to one test.
+the list it is counted against to what it focuses.
 
 The required check `Playwright + _electron` is a job of its own that
 waits for the filter, the build and the shards, and reports however
@@ -576,8 +576,8 @@ shards ran, a test with other than one result, a test the list does
 not have, or a shard whose downloaded tarball, hashed again after its
 run, has another checksum fails it. This part runs whenever the build
 succeeded, a failed shard included, and its log gives each shard's
-passed, failed, flaky and skipped counts beside the list's total. A failing shard uploads its HTML report
-as `playwright-report-shard-N`.
+passed, failed, flaky and skipped counts beside the list's total. A
+failing shard uploads its HTML report as `playwright-report-shard-N`.
 
 ### The Electron helper tests in CI
 
