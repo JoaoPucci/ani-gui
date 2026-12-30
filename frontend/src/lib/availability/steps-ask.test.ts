@@ -290,3 +290,86 @@ describe('askSteps', () => {
 		expect(waits + asks * STEPS_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
 	});
 });
+
+// When a page's question gives up, for every way its four asks can go:
+// a backend that refuses at once, one that takes the ask and never
+// answers, one that answers. A Continue card says it could not check,
+// and the show page's Play the same, at the moment the reader fails,
+// so the times a tester reads off the clock ("about five seconds" when
+// the backend refuses, "about twenty-five" when it hangs) are this
+// model's, and the model is held to the reader over all 81 sequences.
+describe('askSteps against its timeline (model)', () => {
+	type Outcome = 'refuses' | 'hangs' | 'answers';
+	const OUTCOMES: readonly Outcome[] = ['refuses', 'hangs', 'answers'];
+
+	/** When the reader settles, from the start, and how: the model. */
+	function timeline(outcomes: readonly Outcome[]): {
+		answered: boolean;
+		at: number;
+		asked: number;
+	} {
+		let at = 0;
+		for (let i = 0; i < outcomes.length; i += 1) {
+			if (outcomes[i] === 'answers') return { answered: true, at, asked: i + 1 };
+			if (outcomes[i] === 'hangs') at += 5000;
+			if (i === outcomes.length - 1) return { answered: false, at, asked: i + 1 };
+			at += [250, 1000, 4000][i];
+		}
+		throw new Error('no asks');
+	}
+
+	const sequences: Outcome[][] = [];
+	for (const a of OUTCOMES)
+		for (const b of OUTCOMES)
+			for (const c of OUTCOMES) for (const d of OUTCOMES) sequences.push([a, b, c, d]);
+
+	it('waits exactly the constants the model is written from', () => {
+		expect(ASKED_AGAIN_AFTER).toEqual([250, 1000, 4000]);
+		expect(STEPS_TIMEOUT_MS).toBe(5000);
+		// What a tester reads: a refusing backend is given up after 5.25 s,
+		// a hanging one after 25.25 s.
+		expect(timeline(['refuses', 'refuses', 'refuses', 'refuses']).at).toBe(5250);
+		expect(timeline(['hangs', 'hangs', 'hangs', 'hangs']).at).toBe(25_250);
+	});
+
+	it.each(sequences.map((s) => [s.join(' '), s] as const))(
+		'settles when the model says: %s',
+		async (_name, outcomes) => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+			// The bound each ask is given, on the same clock.
+			const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+				const bound = new AbortController();
+				setTimeout(() => bound.abort(new DOMException('The bound was spent.', 'TimeoutError')), ms);
+				return bound.signal;
+			});
+			try {
+				let asked = 0;
+				api.availabilitySteps.mockImplementation((a, opts) => {
+					const outcome = outcomes[asked++];
+					if (outcome === 'answers') return Promise.resolve(fakeSteps(a));
+					if (outcome === 'refuses') return Promise.reject(new Error('refused'));
+					return hanging()(a, opts);
+				});
+				const started = Date.now();
+				let settled: { answered: boolean; at: number } | null = null;
+				void askSteps(asks).then(
+					() => (settled = { answered: true, at: Date.now() - started }),
+					() => (settled = { answered: false, at: Date.now() - started })
+				);
+				const expected = timeline(outcomes);
+				// A moment before the model's time the reader still waits.
+				if (expected.at > 0) {
+					await vi.advanceTimersByTimeAsync(expected.at - 1);
+					expect(settled).toBeNull();
+				}
+				await vi.advanceTimersByTimeAsync(1);
+				expect(settled).toEqual({ answered: expected.answered, at: expected.at });
+				expect(asked).toBe(expected.asked);
+			} finally {
+				timeout.mockRestore();
+				api.availabilitySteps.mockReset();
+				vi.useRealTimers();
+			}
+		}
+	);
+});
