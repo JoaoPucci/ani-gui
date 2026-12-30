@@ -13,14 +13,17 @@
 //! The second check reads the sites from the descriptors, then asks of
 //! each file it covers whether the file's text holds a site's name: a
 //! substring found or not, wherever it sits (code, comment, string).
-//! It covers the backend's Rust under `backend/src` outside those two
-//! trees, the renderer's code under `frontend/src`, and the Electron
+//! It covers every file under `backend/src` outside those two trees
+//! and under `backend/migrations`, which the binary embeds; every file
+//! under `frontend/src`, `frontend/messages` (the copy the generated
+//! messages are made from) and `frontend/static`; and the Electron
 //! shell's packaged code (`electron/main.js`, `electron/preload.js`,
 //! `electron/oauth-server.js`, `electron/lib/` and `electron/splash/`).
 //! A file it covers that cannot be read fails it. Test code that sits
-//! in those trees without a test's name is read like the rest: the
-//! backend's inline `#[cfg(test)]` modules, `flags/test_decls.rs`, and
-//! the e2e harness under `electron/lib/` (`e2e-*.cjs`), which ships.
+//! in those trees without a test's name is read like the rest, for
+//! example the backend's `#[cfg(test)]` modules inside files of other
+//! names, `flags/test_decls.rs`, `frontend/src/lib/testing/`, and the
+//! e2e harness under `electron/lib/` (`e2e-*.cjs`), which ships.
 //! It does not cover:
 //! - test code by its name or its folder, which names sites to stand
 //!   them in: files named `*_test.rs`, `*_test_support.rs`, `*.test.*`
@@ -28,8 +31,10 @@
 //!   the shell's fixtures under `electron/lib/fixtures/` (the trees
 //!   `backend/tests/`, `frontend/tests/` and `electron/e2e/` are not
 //!   walked);
-//! - the renderer's generated messages (`frontend/src/lib/paraglide/`),
-//!   and a link, to a file or a folder, which is not followed;
+//! - the renderer's generated messages (`frontend/src/lib/paraglide/`)
+//!   and anything under a `node_modules` folder;
+//! - a link inside a walked tree, to a file or a folder, which is not
+//!   followed (a listed file or tree that is itself a link is);
 //! - a site's name assembled at run time, or spelled otherwise (an
 //!   address with a port, a mirror's numbered host);
 //! - the hosts a play reaches through a site's answer, which no
@@ -135,7 +140,10 @@ fn no_code_outside_the_sources_names_a_site() {
     let mut files = Vec::new();
     for tree in [
         "backend/src",
+        "backend/migrations",
         "frontend/src",
+        "frontend/messages",
+        "frontend/static",
         "electron/lib",
         "electron/splash",
     ] {

@@ -6,9 +6,11 @@
  * hosts, and a test launch's proxy refuses every connection beyond
  * this machine and records it (launch.ts, `outboundAttempts`), so the
  * record, read once the app has stopped, is every host the app tried
- * from its launch on, whichever of its parts tried it
- * (the backend's card checks, its play plan, its warm work) and no
- * site is reached. The pages' own lists are stubbed (Home's rows, the
+ * from its launch until its main process exited, whichever of its
+ * parts tried it (the backend's card checks, its play plan, its warm
+ * work), and no site is reached. The launch closes its proxy as the
+ * main process exits: what the backend tries while it stops after that
+ * is refused and not recorded. The pages' own lists are stubbed (Home's rows, the
  * search, the show's entry), and every availability request, the
  * show page's other reads and the play go to the backend, as in
  * video_sources_card_checks.spec.ts.
@@ -220,7 +222,7 @@ test('with the switch on, the app tries the sources’ own sites and the metadat
 		await stopApp(app);
 	}
 	// Read once the app has stopped: whatever it started after the
-	// play's answer is in the record too.
+	// play's answer, up to its exit, is in the record too.
 	const tried = hostsTried(app);
 	for (const site of BY_NUMBER) expect(tried, `${site} is asked by number`).toContain(site);
 	expect(
