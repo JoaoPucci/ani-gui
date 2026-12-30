@@ -22,6 +22,15 @@
  *     Portuguese at the smallest window, and English with its letters
  *     set wider, as a wider face draws them (./wider-letters): it moved
  *     in DejaVu Sans when machines drew their own fonts).
+ *   - A show's page for a show the history has watched, while where
+ *     Play goes is asked: the placeholder says a plain "Play" and the
+ *     button then names the episode ("Continue · Episode 9"), wider,
+ *     which put Download on a row of its own at the smallest window and
+ *     moved everything under the row (in every language, the video
+ *     sources' switch off or on). The placeholder is laid out with the
+ *     label the button will most likely name, its words not drawn, so
+ *     it wraps where the button will. Walked at the smallest window and
+ *     the largest.
  *   - A show's page while its episodes are read: the episode list's
  *     heading row is as tall without its jump field as with it, and
  *     the list's placeholder holds as many tiles as the page shows
@@ -68,6 +77,7 @@ import {
 	topRated,
 	trending
 } from './fixtures/kitsu';
+import { SWITCH_STATES, expectSwitch, sourcesSwitch } from './flags-file';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { answer } from './stubs';
 import { widened, widerLetters, WIDER_EM } from './wider-letters';
@@ -138,7 +148,16 @@ class Held {
 	}
 }
 
-type Launch = { locale: string; wider?: boolean };
+type Launch = {
+	locale: string;
+	wider?: boolean;
+	/** The video sources' rollout switch: off unless said. */
+	on?: boolean;
+	/** The last episode the history has watched of the show, and the
+	 *  count the catalogue answers for it (12 unless said). */
+	watched?: number;
+	count?: number;
+};
 
 async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplication) => void) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-e2e-land-in-place-${process.pid}-${Date.now()}`);
@@ -152,9 +171,10 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		XDG_DATA_HOME: path.join(tmp, 'data'),
 		ANI_GUI_UNATTENDED: '1'
 	};
-	const app = await launchPackagedApp(env, { profile: tmp });
+	const app = await launchPackagedApp(env, { profile: tmp, ...sourcesSwitch(tmp, l.on ?? false) });
 	onLaunch(app);
 	const page = await appWindow(app);
+	await expectSwitch(page, l.on ?? false);
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		const j = (b: unknown) =>
@@ -177,11 +197,23 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		if (p === `/api/kitsu/franchise/${shortShow.id}/first-hop`) return j({ signal: 'none' });
 		if (p === '/api/availability') {
 			const short = /"43"/.test(r.request().postData() ?? '');
-			return j({ available: true, episode_count: short ? 14 : 12, extra_episodes: [] });
+			return j({
+				available: true,
+				episode_count: short ? 14 : (l.count ?? 12),
+				extra_episodes: []
+			});
 		}
 		if (p === '/api/kitsu/search') return j(similar);
 		if (p === `/api/kitsu/franchise/${show.id}/first-hop`) return j({ signal: 'none' });
 		if (p === '/api/history') return j([]);
+		if (p === `/api/history/by-kitsu/${show.id}` && l.watched) {
+			return j({
+				ep_no: String(l.watched),
+				id: 'source:saga-second-arc',
+				title: show.canonical_title,
+				kitsu_id: show.id
+			});
+		}
 		if (p === '/api/history/card-lines') return j({});
 		if (p === '/api/watched-at') return j({});
 		if (p === '/api/update-check') return answer(r, { status: 204 });
@@ -359,6 +391,10 @@ type Case = {
 	/** What makes the case: once landed, `box` is taller than `than`
 	 *  times `by`. */
 	taller?: { box: string; than: string; by: number; says: string };
+	/** What `landed` says once the page has all it waits for: Play
+	 *  names its episode only after the count is in and where it goes
+	 *  has been asked. */
+	says?: RegExp;
 	/** The placeholder fits the window and the landed page does not:
 	 *  the scrollbar arrives with the page. */
 	scrollArrives?: boolean;
@@ -405,29 +441,56 @@ const CASES: Case[] = [
 		frame: true,
 		scrollArrives: true
 	},
-	...(['es-419', 'pt-BR'] as const).map(
-		(locale): Case => ({
-			title: `a show's buttons, in ${locale} at the smallest window`,
-			launch: { locale },
+	...SWITCH_STATES.flatMap(({ on, label }): Case[] => [
+		...(['es-419', 'pt-BR'] as const).map(
+			(locale): Case => ({
+				title: `a show's buttons, in ${locale} at the smallest window${label}`,
+				launch: { locale, on },
+				sizes: [[960, 600]],
+				url: '/anime/42',
+				hold: [/^\/api\/availability$/],
+				waiting: '.actions-loading',
+				landed: '.actions button.btn',
+				taller: BUTTONS_WRAP,
+				edgeless: '.actions-loading .action-skel'
+			})
+		),
+		{
+			title: `a show's buttons, with wider letters at the smallest window${label}`,
+			launch: { locale: 'en', wider: true, on },
 			sizes: [[960, 600]],
 			url: '/anime/42',
 			hold: [/^\/api\/availability$/],
 			waiting: '.actions-loading',
 			landed: '.actions button.btn',
-			taller: BUTTONS_WRAP,
-			edgeless: '.actions-loading .action-skel'
-		})
+			widened: '.actions button.btn'
+		}
+	]),
+	// A show the history has watched to episode 8: Play names where it
+	// goes once the catalogue's count is in, the next episode when it
+	// plays (12 counted); with the switch off, a count of 7 caps it. In
+	// each language, at the smallest window and the largest, nothing
+	// under the row moves. (With the switch on, a count of 7 holds the
+	// episode instead, which the cases below do not take.)
+	...SWITCH_STATES.flatMap(({ on, label }) =>
+		(['en', 'es-419', 'pt-BR', 'ru'] as const).flatMap((locale) =>
+			([12, 7] as const).filter((count) => !(on && count === 7)).map(
+				(count): Case => ({
+					title: `a show's buttons, Play naming an episode, ${count} counted, in ${locale}${label}`,
+					launch: { locale, on, watched: 8, count },
+					sizes: [
+						[960, 600],
+						[1920, 1080]
+					],
+					url: '/anime/42',
+					hold: [/^\/api\/availability$/],
+					waiting: '.actions-loading',
+					landed: '.actions button.btn',
+					says: /\d/
+				})
+			)
+		)
 	),
-	{
-		title: "a show's buttons, with wider letters at the smallest window",
-		launch: { locale: 'en', wider: true },
-		sizes: [[960, 600]],
-		url: '/anime/42',
-		hold: [/^\/api\/availability$/],
-		waiting: '.actions-loading',
-		landed: '.actions button.btn',
-		widened: '.actions button.btn'
-	},
 	{
 		title: "a show's episodes",
 		launch: { locale: 'en' },
@@ -504,7 +567,11 @@ for (const c of CASES) {
 				expect(await mark(page, c.from ?? c.waiting)).toBeGreaterThan(0);
 				const search = await searchBox(page);
 				held.release();
-				await page.locator(c.landed).first().waitFor();
+				await page
+					.locator(c.landed)
+					.filter(c.says ? { hasText: c.says } : {})
+					.first()
+					.waitFor();
 				await page.waitForTimeout(300);
 				await settled(page);
 				if (c.scrollArrives) {

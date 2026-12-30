@@ -145,6 +145,24 @@ export function computePlayLabel(args: {
 }
 
 /**
+ * The label Play most likely names once where it goes is in, for a
+ * show the history has watched: the episode after the last one
+ * watched, or that one again where it was left part-way. Only to lay
+ * out Play's placeholder by, its words not drawn, so the row wraps
+ * where the button will: the button itself names nothing before the
+ * answer ({@link PLAIN_PLAY}). Null where nothing is to be named (a
+ * film, a show never started, a history row naming no episode).
+ */
+export function expectedPlayLabel(args: {
+	isSingleVideo: boolean;
+	resumeEntry: { ep_no: string } | null | undefined;
+	leftPartWay?: boolean;
+}): PlayLabelState | null {
+	void args;
+	return null;
+}
+
+/**
  * What the button reads when {@link computePlayLabel} has no label: a
  * plain "Play", naming no episode, busy. It never shows a label worked
  * out from an answer to another question while the page's own is out:

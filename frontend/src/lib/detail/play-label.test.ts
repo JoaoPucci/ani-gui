@@ -18,7 +18,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { isSingleVideo, computePlayLabel, labelEpisode, type PlayLabelState } from './play-label';
+import {
+	isSingleVideo,
+	computePlayLabel,
+	expectedPlayLabel,
+	labelEpisode,
+	type PlayLabelState
+} from './play-label';
 
 /** What the button reads with no label: a plain Play. */
 const PLAIN: PlayLabelState = { kind: 'play' };
@@ -470,6 +476,42 @@ describe('computePlayLabel — while where Play goes is not known', () => {
 					}
 				}
 			)
+		);
+	});
+});
+
+describe('expectedPlayLabel', () => {
+	it('names the episode after the last one watched', () => {
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '8' } })).toEqual({
+			kind: 'resume',
+			episode: 9
+		});
+	});
+
+	it('names the last one watched again where it was left part-way', () => {
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '8' }, leftPartWay: true })
+		).toEqual({ kind: 'resume', episode: 8 });
+	});
+
+	it('names nothing for a film, a show never started, or a row naming no episode', () => {
+		expect(expectedPlayLabel({ isSingleVideo: true, resumeEntry: { ep_no: '1' } })).toBeNull();
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: null })).toBeNull();
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: undefined })).toBeNull();
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '' } })).toBeNull();
+	});
+
+	it('for any last episode watched, names the next one, or that one where left part-way', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 5000 }), fc.boolean(), (last, partWay) => {
+				expect(
+					expectedPlayLabel({
+						isSingleVideo: false,
+						resumeEntry: { ep_no: String(last) },
+						leftPartWay: partWay
+					})
+				).toEqual({ kind: 'resume', episode: partWay ? last : last + 1 });
+			})
 		);
 	});
 });
