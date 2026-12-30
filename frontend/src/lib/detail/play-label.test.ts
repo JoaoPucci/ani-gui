@@ -9,7 +9,7 @@
  * computePlayLabel: given the single-video flag, an optional resume
  * entry from the history file, and the defaultEpisode the play
  * button would dispatch to, returns a discriminated state the
- * Svelte derived value maps to one of five i18n message keys.
+ * Svelte derived value maps to one of its i18n message keys.
  */
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';

@@ -1,8 +1,8 @@
 /**
  * Pure logic for the detail-page primary-action CTA label. The
  * Svelte derived value in routes/anime/[id]/+page.svelte maps the
- * returned state to one of five `m.detail_play_button_*()` i18n
- * messages.
+ * returned state to one of the `m.detail_play_button_*()` i18n
+ * messages, or, for none, to the plain busy Play.
  */
 
 import { parseHistoryEpisode } from '$lib/play/episode-number';
@@ -69,9 +69,9 @@ export function singleOf(
  *   - `resume` — multi-ep show, continuing past last watched → "Continue · Episode N"
  *   - `replay` — multi-ep show, last episode reached → "Replay · Episode N"
  *   - `continue` — single-video show left part-way → "Continue"
- *   - `play` — multi-ep show whose history row is not read yet, or
- *     with history where Play goes is not yet answered for what the
- *     page holds now → "Play"
+ *   - `play` — a show, film or series, whose history row is not read
+ *     yet, or a multi-ep show with history where Play goes is not yet
+ *     answered for what the page holds now → "Play"
  *   - `unchecked` — multi-ep show with history, the backend could not
  *     be asked where Play goes → "Play", the page saying it could not
  *     check
@@ -105,7 +105,7 @@ export type PlayLabelState =
  * Single-video shows ignore `defaultEpisode` entirely: with or
  * without a resume entry, there's only one video, so the CTA
  * reads "Watch", "Watch again" or, left part-way, "Continue" —
- * never with an episode number.
+ * never with an episode number — once the history row is read.
  */
 export function computePlayLabel(args: {
 	isSingleVideo: boolean;
@@ -115,7 +115,8 @@ export function computePlayLabel(args: {
 	/** Whether the backend could not be asked where Play goes. */
 	unanswered?: boolean;
 	/** Whether the show's history row is still being read: no row yet
-	 *  is not yet no history. */
+	 *  is not yet no history. A read that failed is passed as read, so
+	 *  with no row it reads as none found. */
 	historyUnread?: boolean;
 	/** The last episode of the video `episode` starts, when it holds the
 	 *  episodes after it too ($lib/availability/episode-joins); null
@@ -123,12 +124,15 @@ export function computePlayLabel(args: {
 	unitLast?: (episode: number) => number | null;
 }): PlayLabelState | null {
 	const { isSingleVideo, resumeEntry, defaultEpisode, leftPartWay = false } = args;
+	// No row yet is not yet no history: the label waits for the read,
+	// a film's as a series', so it never names one label and then
+	// another.
+	if (!resumeEntry && args.historyUnread) return null;
 	if (isSingleVideo) {
 		if (!resumeEntry) return { kind: 'watch' };
 		return leftPartWay ? { kind: 'continue' } : { kind: 'watch_again' };
 	}
-	// No row yet is not yet no history: the label waits for the read.
-	if (!resumeEntry) return args.historyUnread ? null : { kind: 'episode_one' };
+	if (!resumeEntry) return { kind: 'episode_one' };
 	// Where Play goes is the backend's answer; until it is in, the label
 	// that names it is not known, and once it could not be asked, the
 	// page says it could not check.

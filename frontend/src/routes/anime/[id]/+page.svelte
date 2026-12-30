@@ -2046,7 +2046,8 @@
 	 *  "Continue" with no episode number; multi-episode shows read
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
 	 *  from the resume entry and the backend's answer, and a plain
-	 *  "Play" while either is not in or the answer could not be had. */
+	 *  "Play" while either is not in or the answer could not be had.
+	 *  Both read the plain "Play" while the history row is still being read. */
 	// Named only from the answer to the question the page holds now:
 	// while a question is out, one with other inputs (another audio,
 	// count or history row) or the same one asked again because its
