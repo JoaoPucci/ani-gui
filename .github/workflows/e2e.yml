@@ -24,18 +24,20 @@ name: 'e2e (Playwright + Electron)'
 #   - `release-package` builds the package the release scripts build
 #     (`pnpm run dist`) and checks the backend it carries: statically
 #     linked, holding no test-run key, no reading of the video sites'
-#     stand-ins and no Debug page flag overrides.
+#     or AniList's stand-ins and no Debug page flag overrides.
 #     It then starts the package under Xvfb for one Playwright spec
 #     (e2e/flag-overrides-release.spec.ts): no overrides panel on the
 #     Debug page, no override route, a saved overrides file read by
 #     nothing, and no source label on the player, whose route the
 #     backend does not have either; and for one more
 #     (e2e/video-sites-release.spec.ts): a play asks none of the video
-#     sites' stand-ins its environment names.
+#     sites' stand-ins its environment names; and for a third
+#     (e2e/anilist-release.spec.ts): a cold Home asks AniList itself,
+#     not the stand-in its environment names.
 #   - `release-backend-windows` builds the Windows backend with the
 #     script a Windows release runs (`pnpm run build:backend`) and
 #     checks it holds no test-run key, no reading of the video sites'
-#     stand-ins and no flag overrides. This
+#     or AniList's stand-ins and no flag overrides. This
 #     workflow builds no Windows
 #     installer: the Packages workflow (packages.yml) does, and searches
 #     its backend for the key too, whenever it builds.
@@ -174,7 +176,8 @@ jobs:
         # The flags specs turn a flag on with a file signed by the
         # fixture test-run key, which only a backend built with the
         # `test-run-key` feature trusts, and stand the video sources'
-        # sites in through the variable only that feature reads. Found
+        # sites and AniList in through the variables only that feature
+        # reads. Found
         # here, each also shows the release-shaped jobs' search for the
         # same text can find it.
         working-directory: electron
@@ -188,6 +191,9 @@ jobs:
           # The switch-on play specs stand the video sites in through
           # the same feature (backend/src/sources/registry/stand_in.rs).
           grep -qaF -- ANI_GUI_TEST_VIDEO_SITES "$backend"
+          # The cold-Home order spec stands AniList in the same way
+          # (backend/src/meta/anilist_stand_in.rs).
+          grep -qaF -- ANI_GUI_TEST_ANILIST "$backend"
 
       - if: needs.filter.outputs.relevant == 'true'
         name: The e2e package's backend has the Debug page's flag overrides
@@ -639,9 +645,11 @@ jobs:
         # derive (backend/tests/fixtures/flags-signature/), declares
         # the probe flag the e2e suite drives, and reads the variable
         # that stands the video sources' sites in
-        # (ANI_GUI_TEST_VIDEO_SITES). The package here is built by the
+        # (ANI_GUI_TEST_VIDEO_SITES) and the one that stands AniList in
+        # (ANI_GUI_TEST_ANILIST). The package here is built by the
         # scripts a release uses, so none of them may be in it. The
-        # e2e-build job finds the same key in its own package, so this search is
+        # e2e-build job finds the same key in its own package, so this
+        # search is
         # one that can find it. tests/arch/test_run_key.sh holds the
         # scripts to that on both platforms; this checks the binary they
         # made on Linux, and release-backend-windows the one on Windows.
@@ -662,6 +670,10 @@ jobs:
           fi
           if grep -qaF -- ANI_GUI_TEST_VIDEO_SITES "$backend"; then
             echo "the packaged backend reads the video sites' stand-ins" >&2
+            exit 1
+          fi
+          if grep -qaF -- ANI_GUI_TEST_ANILIST "$backend"; then
+            echo "the packaged backend reads an AniList stand-in" >&2
             exit 1
           fi
 
@@ -691,11 +703,13 @@ jobs:
         # answers 404 as well (e2e/flag-overrides-release.spec.ts,
         # skipped in the e2e shards, whose package keeps them). And a play
         # asks none of the video sites' stand-ins a test run names
-        # (e2e/video-sites-release.spec.ts, skipped there too).
+        # (e2e/video-sites-release.spec.ts, skipped there too), and a
+        # cold Home's strip warm asks AniList itself, not the stand-in
+        # a test run names (e2e/anilist-release.spec.ts, likewise).
         working-directory: electron
         env:
           ANI_GUI_E2E_RELEASE_PACKAGE: ${{ github.workspace }}/electron/dist/linux-unpacked/ani-gui
-        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/flag-overrides-release.spec.ts e2e/video-sites-release.spec.ts
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/flag-overrides-release.spec.ts e2e/video-sites-release.spec.ts e2e/anilist-release.spec.ts
 
   release-backend-windows:
     needs: filter
@@ -737,7 +751,8 @@ jobs:
         name: The Windows release backend trusts no test-run key, and needs no VC++ runtime
         # The same key, probe and stand-in search the release-shaped job
         # makes on the Linux backend: no fixture test-run key, no probe
-        # flag and no reading of the video sites' stand-ins, which only a
+        # flag and no reading of the video sites' or AniList's stand-ins,
+        # which only a
         # build with the `test-run-key` feature has. The
         # key is embedded as the same bytes on either platform, and the
         # e2e-build job finds it in its own (Linux) backend, so the search is
@@ -763,6 +778,10 @@ jobs:
           fi
           if grep -qaF -- ANI_GUI_TEST_VIDEO_SITES "$backend"; then
             echo "the Windows release backend reads the video sites' stand-ins" >&2
+            exit 1
+          fi
+          if grep -qaF -- ANI_GUI_TEST_ANILIST "$backend"; then
+            echo "the Windows release backend reads an AniList stand-in" >&2
             exit 1
           fi
           if grep -qaiF -- vcruntime140 "$backend"; then
