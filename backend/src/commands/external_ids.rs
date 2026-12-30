@@ -24,20 +24,28 @@ use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
 use crate::error::Result;
 use crate::meta::kitsu::{ExternalIds, KitsuMappings};
 
-/// One async mutex per Kitsu id being read right now. Process-wide,
-/// like the account write locks, because the reads that race arrive as
-/// separate HTTP requests; a static rather than a field on `AppState`,
-/// which every test fixture constructs by hand. One entry per show
-/// read this run — negligible for a desktop session.
+/// One async mutex per Kitsu id being read right now, in each app
+/// state. Process-wide, like the account write locks, because the
+/// reads that race arrive as separate HTTP requests; a static rather
+/// than a field on `AppState`, which every test fixture constructs by
+/// hand. Keyed by the state as well as the id, as the detail reads in
+/// flight are: reads through the app's one state share a read, while
+/// two states (two tests, or a held-fill retry's clone of the state)
+/// never do, so one test's stalled read holds up no other test's. A
+/// retry's clone shares the cache, and a read of it that misses at the
+/// same moment as the state's own costs one more request to Kitsu. One
+/// entry per state and show read this run — negligible for a desktop
+/// session.
 type InFlight = Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
 
-fn in_flight(kitsu_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+fn in_flight(state: &AppState, kitsu_id: &str) -> Arc<tokio::sync::Mutex<()>> {
     static IN_FLIGHT: OnceLock<InFlight> = OnceLock::new();
     let mut map = IN_FLIGHT
         .get_or_init(InFlight::default)
         .lock()
         .expect("external-ids in-flight map poisoned");
-    Arc::clone(map.entry(kitsu_id.to_owned()).or_default())
+    let key = format!("{:p}\u{0}{kitsu_id}", std::ptr::from_ref(state));
+    Arc::clone(map.entry(key).or_default())
 }
 
 /// Cache key for one show's external ids. Versioned with the shape of
@@ -128,7 +136,7 @@ pub(crate) async fn external_ids_for(state: &AppState, kitsu_id: &str) -> Result
     if let Some(ids) = cached(&state.cache_pool, &key) {
         return Ok(ids);
     }
-    let lock = in_flight(kitsu_id);
+    let lock = in_flight(state, kitsu_id);
     let _reading = lock.lock().await;
     // A read that finished while this one waited wrote the row.
     if let Some(ids) = cached(&state.cache_pool, &key) {
