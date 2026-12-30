@@ -61,6 +61,7 @@ import { __resetSwitchAudioForTests } from '../../src/lib/play/switch-audio';
 const AUDIO_KEY = 'ani-gui.audio-choices';
 import { __resetHiddenRowsForTests } from '../../src/lib/history/in-place-link.svelte';
 import { recoveryResume } from '../../src/lib/play/resume-after-recovery';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 import { readKept, savePosition } from '../../src/lib/play/watch-position';
 import type {
 	AiringStatus,
@@ -1977,6 +1978,71 @@ describe('switching to the pick', () => {
 		await until(() => storedAudio(RIGHT) !== undefined, 'the audio carried');
 		expect(storedAudio(RIGHT)).toBe('dub');
 	});
+
+	for (const on of [false, true]) {
+		describe(`with the video sources ${on ? 'on' : 'off'}, a video that holds one episode`, () => {
+			type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+			let bridge: FlagsBridge['aniGui'] | null = null;
+			beforeEach(() => {
+				factsSeen(`change-show-plain-${on}-before`);
+				factsSeen(`change-show-plain-${on}`);
+				if (!on) return;
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			});
+			afterEach(() => {
+				if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+				bridge = null;
+			});
+
+			it('switched to from the slip while the stream is on its way to its resume point, picks up at that point', async () => {
+				// Episode 2 was left 25 minutes in, in a file of its own; the
+				// switch opens the card's episode and point.
+				savePosition(GUESS, 2, 1500, Number.NaN);
+				const asked: SwitchEpisodeRequest[] = [];
+				server.use(
+					http.post(`${API_BASE}/api/history/switch-episode`, async ({ request }) => {
+						asked.push((await request.json()) as SwitchEpisodeRequest);
+						return HttpResponse.json<SwitchEpisode>({ episode: null });
+					})
+				);
+				await openPlayer();
+				// The stream is still on its way there: its resume hold is on.
+				await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+				await openPicker();
+				await pickAndLink(RIGHT_TITLE);
+				await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+				expect(target.querySelector('.player-resuming')).not.toBeNull();
+				button(m.play_link_switch_now(), slip()!)!.click();
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				const play = new URL(pickPlay()!.url, 'http://x').searchParams;
+				expect(play.get('episode')).toBe('2');
+				// A file that holds the episode alone: no later place in it.
+				expect(play.get('place')).toBeNull();
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
+				vi.mocked(goto).mockImplementationOnce(async (href) => {
+					if (app) unmount(app);
+					app = null;
+					openPlayerAt(href);
+				});
+				pickPlay()!.dispatch(
+					'done',
+					JSON.stringify({
+						session_id: 'session-9',
+						master_url: '/s/u/file.mp4',
+						media_kind: 'mp4'
+					})
+				);
+				await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+				const landed = new URL(String(vi.mocked(goto).mock.calls.at(-1)?.[0]), 'http://x');
+				expect(landed.searchParams.get('episode')).toBe('2');
+				expect(landed.searchParams.get('covers')).toBeNull();
+				// The saved point, not the zero the video read on its way there.
+				expect(recoveryResume.consume(RIGHT, 2)).toBe(1500);
+			});
+		});
+	}
 
 	describe('before the settings arrive, the default Dub', () => {
 		let answer: () => void;
