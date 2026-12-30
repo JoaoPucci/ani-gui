@@ -64,8 +64,8 @@ const SLACK = 0.5;
  * row, under the reader's eyes. Owed its room from the start, the row
  * is settled once for the page, whatever its title turns out to be.
  *
- * Any other label is a page's own name (Search, Settings), which is no
- * title to trim: owed the title's minimum, Settings read "Configura…"
+ * Any other label is a fixed word of the app's (a page's own name, or
+ * the search the page was opened from), which is no title to trim: owed the title's minimum, Settings read "Configura…"
  * in Portuguese and Spanish while the row still had steps to take. It
  * is owed all of itself, and the row gives way until it has it.
  */

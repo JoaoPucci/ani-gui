@@ -21,11 +21,14 @@
  *     and 700, IBM's own complete files (@ibm/plex-mono 2.5.0).
  *   - Display, Russian letters: Literata, the variable upright and
  *     italic (weight and optical size) as its Cyrillic letters alone,
- *     the subset Google Fonts serves (@fontsource-variable/literata
- *     6.0.2; github.com/googlefonts/literata). Fraunces has no Cyrillic,
- *     so --font-display names Literata straight after it, and its
- *     unicode-range keeps it to those letters: Latin stays Fraunces.
- * All four are under the SIL Open Font License 1.1, unmodified.
+ *     the subset Google Fonts serves, taken unmodified from
+ *     @fontsource-variable/literata 6.0.2 (github.com/googlefonts/literata).
+ *     Fraunces has no Cyrillic, so --font-display names Literata straight
+ *     after it, and its unicode-range (the subset's own: those letters,
+ *     the spaces, the combining acute and №) keeps it to them: Latin
+ *     stays Fraunces.
+ * All four are under the SIL Open Font License 1.1; the first three are
+ * the projects' own files, unmodified.
  * Nothing is fetched over the network for type; the policy's font-src
  * is the app's own origin (electron/lib/renderer-csp.cjs). A face swaps
  * in once loaded so text is never held invisible, and the client hook
@@ -162,10 +165,10 @@
 	 * (declared above), the display chain with Literata for the
 	 * Cyrillic Fraunces lacks. The rest of each chain is what draws a
 	 * character the shipped faces lack, or everything, should a file
-	 * fail to load: editorial
-	 * serifs if installed, then the best-of system serifs by
-	 * platform (Iowan Old Style on macOS, Cambria on Windows, Noto
-	 * Serif on Linux), then ui-serif and generic serif. */
+	 * fail to load. For the display face: editorial serifs if
+	 * installed, then the best-of system serifs by platform (Iowan Old
+	 * Style on macOS, Cambria on Windows, Noto Serif on Linux), then
+	 * ui-serif and generic serif. */
 	--font-display:
 		'Fraunces', 'Literata', 'Libre Baskerville', 'Cormorant Garamond', 'Iowan Old Style',
 		'Hoefler Text', Charter, Cambria, 'Noto Serif', Georgia, ui-serif, serif;

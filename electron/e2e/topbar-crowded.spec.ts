@@ -123,7 +123,6 @@ function message(
 	return text.replace(/\{(\w+)\}/g, (_, name: string) => fill[name] ?? `{${name}}`);
 }
 
-
 /** How much of the row the show's title keeps, in rem, where it is
  *  longer than that (TITLE_MIN_REM in $lib/topbar/fold). */
 const TITLE_MIN_REM = 6;
@@ -615,7 +614,6 @@ async function walk(
 
 /** How many of the fold's steps a `data-fold` value takes. */
 const FOLD_ORDER_OF = (fold: string | null) => (fold ?? '').split(' ').filter(Boolean).length;
-
 
 async function launchOnce(
 	l: Launch,

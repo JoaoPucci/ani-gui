@@ -28,8 +28,9 @@ function bootLocale(): void {
 
 bootLocale();
 
-/** The longest the first render waits for the app's faces: as long as
- *  Chromium itself holds text back for a face that has not arrived. */
+/** The longest the first render waits for the app's faces: Chromium's
+ *  own longest hold on text for a face that has not arrived (3 s, for
+ *  `font-display: block` or `auto`; these faces are `swap`). */
 const FACES_BOUND_MS = 3000;
 
 /** SvelteKit runs this once, before the first render, and waits for it:

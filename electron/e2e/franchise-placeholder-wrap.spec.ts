@@ -61,12 +61,13 @@ import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } fr
 import { answer } from './stubs';
 import { widened, widerLetters, WIDER_EM } from './wider-letters';
 
-/** A name that takes more than one line at every size measured, in
- *  any face a machine drew it in before the app shipped its own: two
+/** A name that takes more than one line at every size walked, in the
+ *  display face the app ships (each case says so before it compares),
+ *  and in any face a machine drew it in before the app shipped one: two
  *  lines at 1920 wide even in a Times-metric serif (Liberation Serif,
  *  the narrowest of those measured, sets it 1.3 times the title's width
- *  there), two or more at 960 (three in the wider faces). The franchise's name alone, "That Time I Got Reincarnated
- *  as a Slime", fit one line at 1920 in such a face. */
+ *  there), two or more at 960. The franchise's name alone, "That Time I
+ *  Got Reincarnated as a Slime", fit one line at 1920 in such a face. */
 const LONG_NAME = 'That Time I Got Reincarnated as a Slime: Visions of Coleus';
 
 test.beforeAll(() => {

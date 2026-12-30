@@ -72,7 +72,6 @@ import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } fr
 import { answer } from './stubs';
 import { widened, widerLetters, WIDER_EM } from './wider-letters';
 
-
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
 		throw new Error(`prereq missing: ${packagedBinary}\nrun: cd electron && pnpm run package:e2e`);

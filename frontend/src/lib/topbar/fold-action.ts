@@ -27,8 +27,8 @@
  * page keeps its scrollbar's gutter whether it scrolls or not. A change
  * of the items' letter spacing alone (no text, no element, no width) is
  * not heard, nor is a face landing: the faces the app ships are loaded
- * before the first render ($lib/design/load-faces), so none lands after
- * the page.
+ * before the first render ($lib/design/load-faces), so within that
+ * load's bound none lands after the page.
  */
 import { FOLD_ORDER, foldAttr, kept, rowsFor, settle, type RowReading } from './fold';
 import { heard } from './row-changes';
