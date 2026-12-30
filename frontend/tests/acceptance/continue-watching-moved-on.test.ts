@@ -335,20 +335,6 @@ describe('a Continue click records its watch once the player opened', () => {
 		await until(() => marked === 1, 'the watch recorded');
 	});
 
-	it('records nothing when the navigation to the player fails, and lets the card go', async () => {
-		vi.mocked(goto).mockRejectedValueOnce(new Error('navigation failed'));
-		app = mount(HomePage, { target });
-		const stream = await clickAndHoldTheSession();
-
-		stream.dispatch('done', SESSION);
-		await clickOver();
-
-		expect(goto).toHaveBeenCalled();
-		await settled();
-		expect(marked).toBe(0);
-		expect(overlay()).toBeNull();
-	});
-
 	it('records nothing when a later navigation overtook the one to the player', async () => {
 		// SvelteKit's goto resolves, too, when a later navigation overtook
 		// it: the page is somewhere else, and the player never opened.
@@ -411,6 +397,62 @@ describe('a Continue click records its watch once the player opened', () => {
 		expect(markedEpisodes).toEqual(['9.50']);
 	});
 });
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+// A navigation to the player that fails leaves nothing behind: no watch
+// recorded, and Home drawn again shows the card as it was before the
+// click, in either state of the video sources' switch.
+for (const on of [false, true]) {
+	describe(`a Continue click whose navigation to the player fails, with the switch ${on ? 'on' : 'off'}`, () => {
+		let bridge: FlagsBridge['aniGui'];
+		beforeEach(() => {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: on } };
+		});
+		afterEach(() => {
+			(window as unknown as FlagsBridge).aniGui = bridge;
+		});
+
+		/** The Continue card once it has settled on what it shows. */
+		const drawnCard = () => {
+			const card = resumeButton();
+			return card && card.getAttribute('aria-busy') !== 'true' ? card : null;
+		};
+
+		it('records nothing, lets the card go, and Home drawn again shows the card as before', async () => {
+			vi.mocked(goto).mockRejectedValueOnce(new Error('navigation failed'));
+			app = mount(HomePage, { target });
+			await until(
+				() => drawnCard()?.textContent?.includes('Episode 4') === true,
+				'the card on its episode'
+			);
+			const before = drawnCard()!.textContent;
+			const stream = await clickAndHoldTheSession();
+
+			stream.dispatch('done', SESSION);
+			await clickOver();
+
+			expect(goto).toHaveBeenCalled();
+			await settled();
+			expect(marked).toBe(0);
+			expect(overlay()).toBeNull();
+
+			// Home drawn again from the same history.
+			unmount(app);
+			app = null;
+			target.replaceChildren();
+			app = mount(HomePage, { target });
+			await until(() => drawnCard() !== null, 'the card drawn again');
+			// The click marked its episode started before the resolve, as every
+			// click does ($lib/history/start-resume): a start, not a place left
+			// part-way, so the card names the same episode the same way.
+			expect(drawnCard()!.textContent).toBe(before);
+			expect(marked).toBe(0);
+		});
+	});
+}
 
 // The click reads its row again before it asks for a session. A viewer
 // who moved on during that read has abandoned the click before any
@@ -526,8 +568,6 @@ describe('home — the questions about where its Continue cards go', () => {
 		expect(asked).toBe(atLeave);
 	});
 });
-
-type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 
 for (const on of [false, true]) {
 	describe(`a Continue click whose watch the history does not take, with the switch ${on ? 'on' : 'off'}`, () => {
