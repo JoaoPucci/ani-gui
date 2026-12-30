@@ -1128,3 +1128,9 @@ async fn a_watch_token_this_backend_does_not_keep_is_not_on_record() {
         told.body
     );
 }
+
+#[path = "play_routes_switched_test.rs"]
+mod switched;
+
+#[path = "play_routes_remembered_test.rs"]
+mod remembered;
