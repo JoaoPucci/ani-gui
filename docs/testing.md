@@ -75,13 +75,24 @@ frontend/
 tests/bash/helpers/install-bats.sh    # one-time, pins bats-core + plugins
 tests/bash/helpers/run-suite.sh
 
-# Rust backend (on Linux and Windows it needs ffmpeg and ffprobe on
-# PATH: one case downloads through the real ffmpeg and reads the file
-# with ffprobe, backend/src/commands/download_audio_real_tools_test.rs;
-# CI's Windows leg uses the installer's build, the zip pinned in
-# INSTALL_TIME_DEPS in electron/scripts/fetch-windows-deps.mjs)
+# Rust backend (on Linux and Windows it needs yt-dlp, ffmpeg and
+# ffprobe on PATH: a few cases download through the real yt-dlp and
+# ffmpeg and read the file with ffprobe,
+# backend/src/commands/download_audio_real_tools_test.rs. CI runs the
+# yt-dlp the packages bundle, from the pin in DEPS in
+# electron/scripts/fetch-linux-deps.mjs and fetch-windows-deps.mjs,
+# through .github/actions/bundled-ytdlp; its Windows leg runs the
+# installer's ffmpeg, the zip pinned in INSTALL_TIME_DEPS in
+# electron/scripts/fetch-windows-deps.mjs)
 cd backend && cargo test --workspace
 cd backend && cargo test --test proptests
+# ... with the yt-dlp the packages bundle, as CI runs it (x86_64 Linux):
+# the Linux fetcher stages it beside the packages' other tools, so it
+# goes on PATH alone rather than with that folder
+(cd electron && pnpm run fetch:linux-deps)
+mkdir -p /tmp/ani-gui-ytdlp
+ln -sf "$PWD/electron/build-resources/linux/bin/yt-dlp" /tmp/ani-gui-ytdlp/yt-dlp
+cd backend && PATH="/tmp/ani-gui-ytdlp:$PATH" cargo test --workspace
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
 cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
