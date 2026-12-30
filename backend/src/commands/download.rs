@@ -1718,6 +1718,7 @@ where
             .arg(input)
             .arg("-c")
             .arg("copy")
+            .args(super::download_audio::ffmpeg_language_tag(audio))
             .arg(&scratch.path);
         cmd
     };

@@ -61,10 +61,15 @@ pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
     if members.iter().any(|&i| shares(i)) {
         return None;
     }
+    let audio = || {
+        alternatives
+            .iter()
+            .filter(|a| a.media_type == AlternativeMediaType::Audio)
+    };
+    let covers_all =
+        audio().all(|a| a.uri.is_some() && a.language.as_deref().is_some_and(is_plain_tag));
     let mut others: Vec<String> = Vec::new();
-    let tagged = alternatives
-        .iter()
-        .filter(|a| a.media_type == AlternativeMediaType::Audio)
+    let tagged = audio()
         .filter_map(|a| a.language.as_deref())
         .filter(|l| !l.eq_ignore_ascii_case(&language) && is_plain_tag(l));
     for other in tagged {
@@ -75,7 +80,7 @@ pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
     Some(AudioHint {
         language,
         others,
-        covers_all: false,
+        covers_all,
     })
 }
 
