@@ -11,13 +11,19 @@
  * 8px on the page. So the size is read where it ends up, in the
  * packaged app's Chromium.
  *
- * A launch per window size walks Home (with a Continue Watching
+ * A launch per case walks Home (with a Continue Watching
  * card), a show's page
  * (with an episode the catalogue does not list yet and one that has
  * not aired, the two tiles whose labels were small), a search's
  * results, Settings, About, Account and the player's page with its
  * controls up, at a common desktop size and at the smallest window the
- * app opens, where a stylesheet could shrink text to fit. On each
+ * app opens, where a stylesheet could shrink text to fit. The smallest
+ * is walked again in Russian, whose words run longest. Each case runs
+ * in both states of the video sources' rollout switch: with it on, the
+ * show's page and the player's strip hold the episode past the
+ * catalogue's count with a line offering to check again, Settings
+ * lists the sources, and the walk adds Diagnostics with the sources'
+ * section, all of which have to be among what was read. On each
  * page, every piece of text that is drawn has its size read from the
  * computed style of the element that holds it:
  *
@@ -48,9 +54,12 @@
  *   - text drawn smaller than its font size by a transform or `zoom`;
  *   - text in a picture, on a canvas or in an SVG's own `<text>`;
  *   - what the system draws: a tooltip, a native control's parts;
- *   - the app in a locale other than English: no stylesheet sizes text
- *     by language;
- *   - a window size other than the two walked.
+ *   - a locale other than English and Russian, and Russian at the
+ *     desktop size: no stylesheet sizes text by language, so a third
+ *     language would change which words wrap, not their size;
+ *   - a window size other than the two walked;
+ *   - the splash, which splash-stuck.spec.ts holds to the same floor
+ *     in English, Russian and Brazilian Portuguese.
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
@@ -63,6 +72,7 @@ import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { continueKitsuEpisode6, continueKitsuMatch, topRated } from './fixtures/kitsu';
+import { SWITCH_STATES, expectSwitch, sourcesSwitch } from './flags-file';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 import { answer } from './stubs';
@@ -114,9 +124,10 @@ const airing = {
 };
 
 /** Answers the show, its episodes, their pictures, the catalogue's
- *  count (seven of twelve), the schedule and a search; every other
- *  request, another picture's among them, falls back to the routes
- *  before. */
+ *  count (seven of twelve), the schedule and a search, and lets the
+ *  sources' list and their diagnostics ask the backend, which reads
+ *  them from the scratch profile; every other request, another
+ *  picture's among them, falls back to the routes before. */
 async function routePages(page: Page) {
 	await page.route('**/api/**', async (r) => {
 		const url = new URL(r.request().url());
@@ -130,6 +141,7 @@ async function routePages(page: Page) {
 			return j({ available: true, episode_count: 7, extra_episodes: [] });
 		}
 		if (p === '/api/kitsu/search/page') return j({ hits: topRated, next_offset: null });
+		if (p === '/api/sources' || p === '/api/sources/diagnostics') return r.continue();
 		if (p.startsWith('/api/image') && url.searchParams.get('url')?.startsWith(STILLS)) {
 			return answer(r, { status: 200, contentType: 'image/png', body: PIXEL });
 		}
@@ -288,13 +300,20 @@ const SIZES = [
 	{ label: 'smallest', width: 960, height: 600 }
 ] as const;
 
-for (const size of SIZES) {
-	test(`no text on the main pages is under the floor (${size.label})`, async () => {
+/** Each size in English, and the smallest in Russian, whose words run
+ *  longest, each in both states of the video sources' rollout switch. */
+const CASES = SWITCH_STATES.flatMap(({ on, label }) => [
+	...SIZES.map((size) => ({ size, locale: 'en', on, label: `${size.label}${label}` })),
+	{ size: SIZES[1], locale: 'ru', on, label: `${SIZES[1].label}, ru${label}` }
+]);
+
+for (const { size, locale, on, label } of CASES) {
+	test(`no text on the main pages is under the floor (${label})`, async () => {
 		test.setTimeout(240_000);
 		const media = await mediaServer();
 		try {
 			const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-type-floor-'));
-			writeReplayConfig(profile, 'locale = "en"\n');
+			writeReplayConfig(profile, `locale = "${locale}"\n`);
 			const app = await launchPackagedApp(
 				{
 					...process.env,
@@ -304,13 +323,14 @@ for (const size of SIZES) {
 					XDG_DATA_HOME: path.join(profile, 'data'),
 					ANI_GUI_UNATTENDED: '1'
 				},
-				{ profile }
+				{ profile, ...sourcesSwitch(profile, on) }
 			);
 			try {
 				const page = await appWindow(app);
+				await expectSwitch(page, on);
 				const play = await routeRealPlay(page, {
 					profile,
-					settings: { locale: 'en', use_custom_player_controls: true },
+					settings: { locale, use_custom_player_controls: true },
 					stream: {
 						upstreamUrl: `${media.origin}/master.m3u8`,
 						mediaKind: 'hls',
@@ -347,7 +367,13 @@ for (const size of SIZES) {
 				const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
 				await expect(tile(8)).toHaveClass(/ep-tile-recheck/, { timeout: 15_000 });
 				await expect(tile(10)).toHaveClass(/ep-tile-unaired/, { timeout: 15_000 });
-				await assertFloor(page, "a show's page", ['.ep-not-listed-label', '.ep-unaired-label']);
+				// With the switch on, a tile past the catalogue's count is held:
+				// its label says so, and offers to check again.
+				await assertFloor(page, "a show's page", [
+					'.ep-not-listed-label',
+					'.ep-unaired-label',
+					...(on ? ['.ep-held-again'] : [])
+				]);
 
 				await go('/search?q=fullmetal');
 				await expect(page.locator('a.card-link').first()).toBeVisible({ timeout: 15_000 });
@@ -355,11 +381,27 @@ for (const size of SIZES) {
 
 				await go('/settings');
 				await expect(page.locator('.seg-btn').first()).toBeVisible({ timeout: 15_000 });
-				await assertFloor(page, 'settings', ['.seg-btn']);
+				if (on) await expect(page.locator('li[data-source]')).toHaveCount(3, { timeout: 15_000 });
+				await assertFloor(page, 'settings', [
+					'.seg-btn',
+					...(on ? ['[data-testid="source-list"] li[data-source]'] : [])
+				]);
 				// A change, saved: the mark beside the page's title.
 				await page.locator('.seg-btn:not(.active)').first().click();
 				await expect(page.locator('.saved.visible')).toBeVisible({ timeout: 5_000 });
 				await assertFloor(page, 'settings, a change saved', ['.saved-mark']);
+
+				if (on) {
+					// The sources' section of Diagnostics, its tables and counts.
+					await go('/diagnostics');
+					await expect(
+						page.locator('[data-testid="sources-diagnostics"] [data-source]')
+					).toHaveCount(3, { timeout: 15_000 });
+					await assertFloor(page, 'diagnostics', [
+						'[data-testid="sources-diagnostics"] [data-source]',
+						'[data-testid="trust-row"]'
+					]);
+				}
 
 				await go('/about');
 				await expect(page.locator('.license-link').first()).toBeVisible({ timeout: 15_000 });
@@ -386,7 +428,11 @@ for (const size of SIZES) {
 				await expect(page.locator('.player-controls')).toHaveCSS('opacity', '1', {
 					timeout: 15_000
 				});
-				await assertFloor(page, 'the player', ['.ep-card-foot-row', '.pc-time']);
+				await assertFloor(page, 'the player', [
+					'.ep-card-foot-row',
+					'.pc-time',
+					...(on ? ['.ep-card-held'] : [])
+				]);
 				// Its captions menu, open.
 				await captions.click();
 				await expect(page.locator('#pc-cc-menu')).toBeVisible({ timeout: 5_000 });

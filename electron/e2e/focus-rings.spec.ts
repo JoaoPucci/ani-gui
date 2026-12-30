@@ -258,6 +258,7 @@ import {
 	stopApp,
 	stopDeadApp
 } from './launch';
+import { SWITCH_STATES, expectSwitch, sourcesSwitch } from './flags-file';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 import { answer } from './stubs';
 import { composite, contrastRatio, type Rgb } from '../../frontend/tests/lint/contrast';
@@ -274,7 +275,7 @@ const manyTopRated = Array.from({ length: 14 }, (_, i) =>
 	i === 0 ? topRated[0] : { ...topRated[0], id: `${topRated[0].id}${i}` }
 );
 
-async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
+async function launchOnce(onLaunch: (app: ElectronApplication) => void, on: boolean) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-focus-rings-${process.pid}-${Date.now()}`);
 	fs.mkdirSync(tmp, { recursive: true });
 	const app = await launchPackagedApp(
@@ -286,10 +287,11 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 			XDG_DATA_HOME: path.join(tmp, 'data'),
 			ANI_GUI_UNATTENDED: '1'
 		},
-		{ profile: tmp }
+		{ profile: tmp, ...sourcesSwitch(tmp, on) }
 	);
 	onLaunch(app);
 	const page = await appWindow(app);
+	await expectSwitch(page, on);
 
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
@@ -331,6 +333,10 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 		if (p === '/api/kitsu/search') return j([]);
 		if (p === '/api/kitsu/search/page') return j({ hits: manyTopRated, next_offset: null });
 		if (p.startsWith('/api/play/stream')) return answer(r, { status: 503 });
+		// With the switch on, Settings lists the sources the backend reads
+		// from the scratch profile; nothing presses a check, so no site is
+		// asked.
+		if (p === '/api/sources') return r.continue();
 		return j(null);
 	});
 
@@ -341,13 +347,15 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 	return { app, page };
 }
 
-async function launch() {
+/** Launches the app with the video sources' rollout switch `on`, or
+ *  off, the released app. */
+async function launch(on = false) {
 	let pending: ElectronApplication | null = null;
 	return withColdLaunchRetry(
 		async () => {
 			const launched = await launchOnce((app) => {
 				pending = app;
-			});
+			}, on);
 			pending = null;
 			return launched;
 		},
@@ -1985,7 +1993,9 @@ async function forcedColours(page: Page, on: boolean) {
 
 /** The pages every walk covers, each with how to reach it from Home
  *  and the controls it must reach. */
-function pagesOf(page: Page) {
+/** The pages walked. With the video sources switched on, Settings
+ *  holds the sources' list too, its switches and its Check now. */
+function pagesOf(page: Page, on = false) {
 	return [
 		{
 			label: 'home',
@@ -2026,7 +2036,9 @@ function pagesOf(page: Page) {
 		},
 		{
 			label: 'settings',
-			need: [],
+			need: on
+				? ['[data-testid="sources-check-on"]', 'li[data-source] input[type="checkbox"]']
+				: [],
 			required: ['winctl', 'brand', 'nav', 'rail-foot', 'seg'],
 			go: async () => {
 				await page.locator('a.nav-link[href$="/settings"]').click();
@@ -2034,6 +2046,10 @@ function pagesOf(page: Page) {
 				await expect(page.locator('select.select-input').first()).toBeVisible({
 					timeout: 15_000
 				});
+				if (on) {
+					await expect(page.locator('li[data-source]')).toHaveCount(3, { timeout: 15_000 });
+					await expect(page.locator('[data-testid="sources-check-on"]')).toBeVisible();
+				}
 			}
 		},
 		{
@@ -2056,16 +2072,20 @@ function pagesOf(page: Page) {
 	] as const;
 }
 
-test('every focus ring is drawn once and whole', async () => {
+for (const { on, label } of SWITCH_STATES) {
+	test(`every focus ring is drawn once and whole${label}`, () => everyRing(on));
+}
+
+async function everyRing(on: boolean) {
 	test.setTimeout(240_000);
 	const testInfo = test.info();
-	const { app, page } = await launch();
+	const { app, page } = await launch(on);
 	try {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(page.locator('.winctl-btn')).toHaveCount(3, {
 			timeout: 15_000
 		});
-		const pages = pagesOf(page);
+		const pages = pagesOf(page, on);
 		for (const maximized of [false, true]) {
 			await app.evaluate(({ BrowserWindow }, max) => {
 				const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible());
@@ -2141,7 +2161,7 @@ test('every focus ring is drawn once and whole', async () => {
 	} finally {
 		await stopApp(app);
 	}
-});
+}
 
 /** Shots of the window buttons and the rail's mark, each focused from
  *  the keyboard. */
