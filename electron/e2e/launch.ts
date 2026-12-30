@@ -17,12 +17,14 @@
  * desktop of whoever ran the suite before this, even under xvfb-run.
  * smoke.spec.ts asks the running app which platform it landed on.
  *
- * And every launch here keeps the backend off the network. A spec's
+ * And every launch here keeps the app off the network. A spec's
  * stubs answer only what the renderer asks after they are set, and the
  * first page asks before then. The launched app gets a proxy that
  * refuses every connection beyond this machine and records it
- * (outboundAttempts); smoke.spec.ts asks the backend for something
- * only GitHub knows and finds the attempt there.
+ * (outboundAttempts), the backend's and Chromium's alike;
+ * smoke.spec.ts asks the backend for something only GitHub knows and
+ * finds the attempt there, and chromium-proxy.spec.ts finds a request
+ * the main process's session made.
  *
  * Pre-condition: `pnpm run package:e2e` (or the chained `pnpm e2e`)
  * has produced `dist-e2e/linux-unpacked/`.
@@ -41,7 +43,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
 import { BootStall, isClosedTargetError, relaunchRefusal, retryBootStall, watchLaunch } from '../lib/cold-launch.cjs';
-import { appEnv } from '../lib/e2e-launch-env.cjs';
+import { appEnv, proxySwitches } from '../lib/e2e-launch-env.cjs';
 import { groupEmpty, statFields, stopOwnGroup } from '../lib/own-group.cjs';
 import {
 	expect,
@@ -309,7 +311,11 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  `switches` go on the command line after testLaunchSwitches, which
  *  they cannot take away: a spec that runs the app the way a machine
  *  without GPU acceleration does passes `--disable-gpu`
- *  (reveal-without-frames.spec.ts).
+ *  (reveal-without-frames.spec.ts). The refusing proxy's switch goes
+ *  last, so a spec's own `--proxy-server` cannot replace it. Other
+ *  proxy switches would still change it (`--no-proxy-server`,
+ *  `--proxy-pac-url`, `--proxy-auto-detect`, `--proxy-bypass-list`),
+ *  and no spec passes one.
  *  `profile` is the scratch directory the spec made for this launch
  *  (its HOME or XDG directories): it is removed, that path alone, once
  *  the app has exited, and again once its backend has had time to stop,
@@ -488,10 +494,12 @@ async function launchWatched(
 	},
 	onStall: () => void
 ): Promise<{ app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> }> {
-	// Whatever a spec stubs, the backend reaches no host beyond this
+	// Whatever a spec stubs, the app reaches no host beyond this
 	// machine: its proxy refuses every connection, and says which it
-	// refused (outboundAttempts). Set after the spec's environment, so
-	// no spec can lift it.
+	// refused (outboundAttempts). The backend gets it through the
+	// environment, set after the spec's, so no spec's environment can
+	// lift it; Chromium also gets it on its command line, after the
+	// spec's switches.
 	const proxy = await refusingProxy();
 	readSpawnsFromTheStart();
 	const seen: { child: ChildProcess | null; output: () => string } = { child: null, output: () => '' };
@@ -511,6 +519,7 @@ async function launchWatched(
 			launch: () =>
 				_electron.launch({
 					...options,
+					args: [...options.args, ...proxySwitches(proxy.origin)],
 					env: appEnv(env, { proxyOrigin: proxy.origin, ...named })
 				}),
 			output: () => seen.output(),
@@ -683,7 +692,7 @@ export async function spawnPackagedApp(
 	const refusal = launchRefusal(env);
 	if (refusal) throw new Error(refusal);
 	const proxy = await refusingProxy();
-	const command = [...via, packagedBinary, ...testLaunchSwitches];
+	const command = [...via, packagedBinary, ...testLaunchSwitches, ...proxySwitches(proxy.origin)];
 	let child: ChildProcess;
 	try {
 		child = unwrappedSpawn(command[0], command.slice(1), {
@@ -727,8 +736,9 @@ export async function spawnPackagedApp(
 
 /** Every connection the launched app tried to open to a host beyond
  *  this machine, as `CONNECT host:port` or `GET http://…`, in the
- *  order it tried them. The backend is what reads the proxy settings;
- *  Chromium may too, on some desktops. */
+ *  order it tried them, the backend's and Chromium's alike: the backend
+ *  reads the proxy variables, and Chromium is handed the proxy on its
+ *  command line as well (lib/e2e-launch-env.cjs, `proxySwitches`). */
 export function outboundAttempts(app: ElectronApplication): string[] {
 	const seen = refused.get(app);
 	if (!seen) throw new Error('outboundAttempts: not an app launchPackagedApp started');

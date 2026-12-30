@@ -155,15 +155,23 @@ switches, display check, environment (a flags file the shell left set
 dropped, `electron/lib/e2e-launch-env.cjs`) and policy guard (over the
 app's output alone, since Playwright is not attached to its pages).
 
-The same helper keeps the backend off the network. A spec can set its
+The same helper keeps the app off the network. A spec can set its
 stubs only once the app is up, by which time the first page has
-already made its requests. Every launch therefore points the backend's
-proxy settings at a local proxy that refuses every connection and
-records it (`outboundAttempts`). Loopback is exempt, so a spec's own
-local servers still answer. `smoke.spec.ts` checks that a request only
-GitHub could answer ends up at that proxy instead. A spec whose page
-should run on stubs alone does four things: it finds the app's window
-with `appWindow` before setting any route, sets `refuseUnstubbed`
+already made its requests. Every launch therefore points the app at a
+local proxy that refuses every connection and records it
+(`outboundAttempts`). The backend gets the proxy through the proxy
+variables. Chromium gets it on its command line too, because on a
+desktop whose proxy settings it reads (GNOME, KDE and the desktops
+built on them) Chromium follows those settings instead of the
+variables (`proxySwitches` in `electron/lib/e2e-launch-env.cjs`).
+Loopback is exempt, so a spec's own local servers still answer.
+`smoke.spec.ts` checks that a request only GitHub could answer ends up
+at that proxy instead. `chromium-proxy.spec.ts` checks the same for a
+request the main process's session makes. It launches the app on a
+KDE desktop of its own, set to use no proxy, so it fails without the
+switch on CI and on a developer's machine alike. A spec whose page should run
+on stubs alone does four things: it finds the app's window with
+`appWindow` before setting any route, sets `refuseUnstubbed`
 (which takes that window) before its stubs, mounts the page again with
 `remountFirstPage`, and asserts that no request was left unanswered.
 `smoke.spec.ts` and `keyring-unresponsive.spec.ts` do. The window comes

@@ -1,7 +1,8 @@
 // The environment an e2e launch gives the packaged app
 // (e2e/launch.ts, both launches): what the suite's shell holds, every
 // proxy variable pointed at the refusing proxy so no request leaves
-// the machine, and a test run's own variables over all of it.
+// the machine, and a test run's own variables over all of it. And the
+// command-line switch that names the same proxy to Chromium.
 //
 // A test run's flags file is named by the launch's `flagsFile` option
 // and by nothing else. A value inherited from the shell that runs the
@@ -48,7 +49,9 @@ const TEST_RUN_ENV = Object.freeze({ ANI_GUI_UNATTENDED: "1" });
  *  the backend's HTTP clients (reqwest) and the provider transport
  *  (curl) both read them, in either case. Loopback is exempt, so the
  *  backend still reaches a spec's own local servers (a media fixture,
- *  an upstream that never answers) and the renderer its backend. */
+ *  an upstream that never answers). Chromium is handed the proxy on
+ *  its command line instead (proxySwitches), which leaves these
+ *  variables unread. */
 function proxyEnv(origin) {
   const env = {};
   for (const name of ["http_proxy", "https_proxy", "all_proxy"]) {
@@ -59,6 +62,18 @@ function proxyEnv(origin) {
   env.no_proxy = loopback;
   env.NO_PROXY = loopback;
   return env;
+}
+
+/** The switches every test launch puts on Chromium's command line for
+ *  the proxy at `origin`. Chromium reads the proxy variables too, but
+ *  on a desktop whose own proxy settings it reads (GNOME, KDE and the
+ *  desktops built on them) it takes those instead, and its requests
+ *  went around the refusing proxy, unrecorded. A proxy named on the
+ *  command line wins over both.
+ *  Chromium sends loopback direct by itself, so the renderer still
+ *  reaches its backend. */
+function proxySwitches(origin) {
+  return [`--proxy-server=${origin}`];
 }
 
 /** The app's environment: `env` without a flags file, an onboarding
@@ -91,4 +106,4 @@ function appEnv(
   };
 }
 
-module.exports = { appEnv, TEST_RUN_ENV };
+module.exports = { appEnv, proxySwitches, TEST_RUN_ENV };
