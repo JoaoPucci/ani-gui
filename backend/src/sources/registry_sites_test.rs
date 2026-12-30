@@ -13,13 +13,23 @@
 //! The second check reads the sites from the descriptors, then asks of
 //! each file it covers whether the file's text holds a site's name: a
 //! substring found or not, wherever it sits (code, comment, string).
-//! It covers the backend's production Rust under `backend/src` outside
-//! those two trees, the renderer's code under `frontend/src`, and the
-//! Electron shell's code (`electron/main.js`, `electron/preload.js`,
-//! and `electron/lib/`). It does not cover:
-//! - test code, which names sites to stand them in: files named
-//!   `*_test.rs`, `*.test.*` or `*.spec.*`, `backend/tests/`,
-//!   `frontend/tests/` and `electron/e2e/`;
+//! It covers the backend's Rust under `backend/src` outside those two
+//! trees, the renderer's code under `frontend/src`, and the Electron
+//! shell's packaged code (`electron/main.js`, `electron/preload.js`,
+//! `electron/oauth-server.js`, `electron/lib/` and `electron/splash/`).
+//! A file it covers that cannot be read fails it. Test code that sits
+//! in those trees without a test's name is read like the rest: the
+//! backend's inline `#[cfg(test)]` modules, `flags/test_decls.rs`, and
+//! the e2e harness under `electron/lib/` (`e2e-*.cjs`), which ships.
+//! It does not cover:
+//! - test code by its name or its folder, which names sites to stand
+//!   them in: files named `*_test.rs`, `*_test_support.rs`, `*.test.*`
+//!   or `*.spec.*`, the renderer's fakes under `frontend/src/test/` and
+//!   the shell's fixtures under `electron/lib/fixtures/` (the trees
+//!   `backend/tests/`, `frontend/tests/` and `electron/e2e/` are not
+//!   walked);
+//! - the renderer's generated messages (`frontend/src/lib/paraglide/`),
+//!   and a link, to a file or a folder, which is not followed;
 //! - a site's name assembled at run time, or spelled otherwise (an
 //!   address with a port, a mirror's numbered host);
 //! - the hosts a play reaches through a site's answer, which no
@@ -76,11 +86,17 @@ fn is_test_code(relative: &Path) -> bool {
         .unwrap_or_default();
     let parts: Vec<&str> = relative.iter().filter_map(|p| p.to_str()).collect();
     name.ends_with("_test.rs")
+        || name.ends_with("_test_support.rs")
         || name.contains(".test.")
         || name.contains(".spec.")
-        || parts.starts_with(&["backend", "tests"])
-        || parts.starts_with(&["frontend", "tests"])
-        || parts.starts_with(&["electron", "e2e"])
+        || parts.starts_with(&["frontend", "src", "test"])
+        || parts.starts_with(&["electron", "lib", "fixtures"])
+}
+
+/// Whether `relative` is what installs and builds leave.
+fn is_generated(relative: &Path) -> bool {
+    let parts: Vec<&str> = relative.iter().filter_map(|p| p.to_str()).collect();
+    parts.contains(&"node_modules") || parts.starts_with(&["frontend", "src", "lib", "paraglide"])
 }
 
 /// Whether `relative` is under the sources' own code.
@@ -90,7 +106,7 @@ fn is_sources_code(relative: &Path) -> bool {
         || parts.starts_with(&["backend", "src", "scraper"])
 }
 
-/// Every file under `dir`, skipping what installs and builds leave.
+/// Every file under `dir`, links left out.
 fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     let entries =
         std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{} cannot be read: {e}", dir.display()));
@@ -101,10 +117,6 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
             .file_type()
             .unwrap_or_else(|e| panic!("{} cannot be read: {e}", path.display()));
         if kind.is_dir() {
-            let name = entry.file_name();
-            if name == "node_modules" || name == "paraglide" {
-                continue;
-            }
             files_under(&path, out);
         } else if kind.is_file() {
             out.push(path);
@@ -121,10 +133,19 @@ fn no_code_outside_the_sources_names_a_site() {
     assert!(!sites.is_empty(), "the sources declare no site");
 
     let mut files = Vec::new();
-    for tree in ["backend/src", "frontend/src", "electron/lib"] {
+    for tree in [
+        "backend/src",
+        "frontend/src",
+        "electron/lib",
+        "electron/splash",
+    ] {
         files_under(&root.join(tree), &mut files);
     }
-    for file in ["electron/main.js", "electron/preload.js"] {
+    for file in [
+        "electron/main.js",
+        "electron/preload.js",
+        "electron/oauth-server.js",
+    ] {
         files.push(root.join(file));
     }
 
@@ -132,16 +153,14 @@ fn no_code_outside_the_sources_names_a_site() {
     let mut naming = Vec::new();
     for path in &files {
         let relative = path.strip_prefix(&root).expect("under the root");
-        if is_test_code(relative) || is_sources_code(relative) {
+        if is_generated(relative) || is_test_code(relative) || is_sources_code(relative) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(path) else {
-            // A file that is not text holds no code.
-            continue;
-        };
+        let bytes = std::fs::read(path)
+            .unwrap_or_else(|e| panic!("{} cannot be read: {e}", relative.display()));
         covered += 1;
         for site in &sites {
-            if text.contains(site) {
+            if bytes.windows(site.len()).any(|w| w == site.as_bytes()) {
                 naming.push(format!("{} names {site}", relative.display()));
             }
         }

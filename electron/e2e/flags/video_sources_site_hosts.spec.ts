@@ -5,7 +5,8 @@
  * Nothing stands in for the sites here: the backend asks their own
  * hosts, and a test launch's proxy refuses every connection beyond
  * this machine and records it (launch.ts, `outboundAttempts`), so the
- * record is every host the app tried, whichever of its parts tried it
+ * record, read once the app has stopped, is every host the app tried
+ * from its launch on, whichever of its parts tried it
  * (the backend's card checks, its play plan, its warm work) and no
  * site is reached. The pages' own lists are stubbed (Home's rows, the
  * search, the show's entry), and every availability request, the
@@ -182,13 +183,17 @@ async function browseThenPlay(page: Page) {
 	await quiet();
 
 	await page.getByRole('link', { name: /^home$/i }).first().click();
-	const isPlay = (r: { url(): string }) => new URL(r.url()).pathname === '/api/play/stream';
+	const continueCard = page.getByRole('region', { name: /continue watching/i }).getByRole('button').first();
+	await expect(continueCard).toBeVisible({ timeout: 30_000 });
+	// The card's own play, not a warm-up of it (`prefetch`).
+	const isPlay = (r: { url(): string }) => {
+		const url = new URL(r.url());
+		return url.pathname === '/api/play/stream' && !url.searchParams.has('prefetch');
+	};
 	const over = Promise.race([
 		page.waitForEvent('requestfinished', { predicate: isPlay, timeout: 90_000 }),
 		page.waitForEvent('requestfailed', { predicate: isPlay, timeout: 90_000 })
 	]);
-	const continueCard = page.getByRole('region', { name: /continue watching/i }).getByRole('button').first();
-	await expect(continueCard).toBeVisible({ timeout: 30_000 });
 	await continueCard.click();
 	await over;
 }
@@ -211,15 +216,17 @@ test('with the switch on, the app tries the sources’ own sites and the metadat
 	try {
 		expect(await sitesListed(page), 'the sites the backend lists').toEqual(SITES);
 		await browseThenPlay(page);
-		const tried = hostsTried(app);
-		for (const site of BY_NUMBER) expect(tried, `${site} is asked by number`).toContain(site);
-		expect(
-			tried.filter((host) => !SITES.includes(host) && !METADATA.includes(host)),
-			'a host that is neither a source’s site nor a metadata service'
-		).toEqual([]);
 	} finally {
 		await stopApp(app);
 	}
+	// Read once the app has stopped: whatever it started after the
+	// play's answer is in the record too.
+	const tried = hostsTried(app);
+	for (const site of BY_NUMBER) expect(tried, `${site} is asked by number`).toContain(site);
+	expect(
+		tried.filter((host) => !SITES.includes(host) && !METADATA.includes(host)),
+		'a host that is neither a source’s site nor a metadata service'
+	).toEqual([]);
 });
 
 test('with the switch off, the app tries neither megaplay’s site nor zokoanime’s', async () => {
@@ -227,14 +234,14 @@ test('with the switch off, the app tries neither megaplay’s site nor zokoanime
 	const { app, page } = await launchOnSources(null, { on: false });
 	try {
 		await browseThenPlay(page);
-		const tried = hostsTried(app);
-		for (const site of BY_NUMBER) expect(tried, `${site} is not tried`).not.toContain(site);
-		expect(tried, 'the released resolver asks its site').toEqual(expect.arrayContaining(RELEASED));
-		expect(
-			tried.filter((host) => !RELEASED.includes(host) && !METADATA.includes(host)),
-			'a host that is neither the released resolver’s site nor a metadata service'
-		).toEqual([]);
 	} finally {
 		await stopApp(app);
 	}
+	const tried = hostsTried(app);
+	for (const site of BY_NUMBER) expect(tried, `${site} is not tried`).not.toContain(site);
+	expect(tried, 'the released resolver asks its site').toEqual(expect.arrayContaining(RELEASED));
+	expect(
+		tried.filter((host) => !RELEASED.includes(host) && !METADATA.includes(host)),
+		'a host that is neither the released resolver’s site nor a metadata service'
+	).toEqual([]);
 });
