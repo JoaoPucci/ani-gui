@@ -199,7 +199,15 @@ async function browseThenPlay(page: Page) {
 	await quiet();
 
 	await page.getByRole('link', { name: /^home$/i }).first().click();
-	const continueCard = page.getByRole('region', { name: /continue watching/i }).getByRole('button').first();
+	// The card itself. While its row is loading the card is not a
+	// button, and the region's first button is then the card's delete
+	// chip: at opacity 0, yet visible to Playwright. A click resolved
+	// to the chip keeps it for its retries, and the chip lets pointer
+	// events through to the card's poster, so the click never lands.
+	const continueCard = page
+		.getByRole('region', { name: /continue watching/i })
+		.locator('button.resume-card')
+		.first();
 	await expect(continueCard).toBeVisible({ timeout: 30_000 });
 	// The card's own play, not a warm-up of it (`prefetch`).
 	const isPlay = (r: { url(): string }) => {

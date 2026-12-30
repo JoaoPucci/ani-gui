@@ -523,8 +523,10 @@ test('Continue card during the availability-probe window is not a /search link',
 		const searchLinks = strip.locator('a[href*="/search"]');
 		expect(await searchLinks.count()).toBe(0);
 
-		// After the probe lands the card flips to its button form.
-		const card = strip.getByRole('button').first();
+		// After the probe lands the card flips to its button form. The
+		// card itself: while it loads, the region's first button is its
+		// delete chip, which Playwright counts visible at opacity 0.
+		const card = strip.locator('button.resume-card').first();
 		await expect(card).toBeVisible({ timeout: 10_000 });
 	} finally {
 		await stopApp(app);
