@@ -1,5 +1,7 @@
 //! The output template against a model of how yt-dlp reads one: `%%`
 //! is a literal `%`, `%(name)…` a field, and anything else itself.
+//! The model leaves out the environment-variable expansion yt-dlp
+//! applies to the path afterwards, so the folders here hold no `$`.
 
 use super::*;
 use proptest::prelude::*;
@@ -32,10 +34,11 @@ fn read(template: &str) -> (String, Vec<String>) {
 }
 
 proptest! {
-    /// Whatever the folder holds, yt-dlp reads it as written, and the
-    /// part's number is the template's one field, at its end.
+    /// Whatever `%`, parentheses and letters the folder holds, no
+    /// field is read out of it, and the part's number is the template's
+    /// one field, at its end.
     #[test]
-    fn the_folder_is_read_as_written(folder in "[a-zA-Z0-9 %()s.d_-]{0,24}") {
+    fn no_field_is_read_out_of_the_folder(folder in "[a-zA-Z0-9 %()s.d_-]{0,24}") {
         let scratch = Path::new(&folder).join("s.part.mp4");
         let template = output_template(&scratch);
         let (literal, fields) = read(&template.to_string_lossy());
@@ -55,5 +58,38 @@ proptest! {
         prop_assert_eq!(args.len(), 2);
         prop_assert_eq!(&args[0], "-f");
         prop_assert_eq!(args[1].clone(), format!("bv*,ba[language={language}]"));
+    }
+
+    /// Whatever the scratch is called, the join reads the first part
+    /// then the second, maps the first's video and the second's audio,
+    /// writes to the scratch last, and tags the audio only when the
+    /// hint covers every rendition.
+    #[test]
+    fn the_join_reads_both_parts_and_writes_the_scratch_last(
+        name in "[a-zA-Z0-9 ._-]{1,24}",
+        language in "(ja|en|es|xx)",
+        covers_all in any::<bool>(),
+    ) {
+        let scratch = Path::new("/d").join(format!("{name}.part.mp4"));
+        let hint = AudioHint { language, others: Vec::new(), covers_all };
+        let args = join_args(&scratch, Some(&hint));
+        let at = |flag: &str| args.iter().position(|a| a == flag);
+        let inputs: Vec<OsString> = args
+            .windows(2)
+            .filter(|w| w[0] == "-i")
+            .map(|w| w[1].clone())
+            .collect();
+        prop_assert_eq!(
+            inputs,
+            vec![
+                part(&scratch, VIDEO).into_os_string(),
+                part(&scratch, AUDIO).into_os_string()
+            ]
+        );
+        prop_assert!(args.windows(4).any(|w| w == ["-map", "0:v:0", "-map", "1:a:0"]));
+        prop_assert_eq!(args.last(), Some(&scratch.clone().into_os_string()));
+        let tagged = at("-metadata:s:a:0").is_some();
+        let known = hint.language != "xx";
+        prop_assert_eq!(tagged, covers_all && known);
     }
 }

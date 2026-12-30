@@ -115,7 +115,8 @@ fn ytdlp(log: &std::path::Path, signals: &Signals, steps: &[Yt]) -> String {
 enum Ff {
     /// Writes its output and exits cleanly.
     Writes,
-    /// Exits non-zero having written nothing, as on a full disk.
+    /// Writes part of its output and exits non-zero, as on a full
+    /// disk.
     Fails,
     /// Writes part of its output, marks `stage`, and waits for
     /// `release`.
@@ -125,7 +126,7 @@ enum Ff {
 fn ff_body(step: Ff, what: &str, s: &Signals) -> String {
     match step {
         Ff::Writes => format!("printf {what} > \"$last\"\nexit 0"),
-        Ff::Fails => "exit 1".into(),
+        Ff::Fails => "printf partial > \"$last\"\nexit 1".into(),
         Ff::Waits => format!(
             "printf {what} > \"$last\"\ntouch {stage}\nwhile [ ! -e {release} ]; do sleep 0.02; done\nexit 0",
             stage = sh_quote(&s.stage),
@@ -519,7 +520,12 @@ async fn a_join_that_fails_falls_back_with_the_parts_removed_first() {
     assert_eq!(case.fallbacks().len(), 1);
     let seen = case.seen_at_fallback();
     assert!(!holds_a_part(&seen), "the parts went first: {seen}");
+    assert!(
+        !seen.lines().any(|name| name.ends_with(".part.mp4")),
+        "the join's partial output went first: {seen}"
+    );
     assert_eq!(std::fs::read(case.target()).expect("published"), b"whole");
+    assert_eq!(visible(case.dest.path()), vec![format!("{STEM}.mp4")]);
 }
 
 #[tokio::test]
@@ -592,6 +598,7 @@ async fn a_download_taken_down_mid_part_resumes_that_part() {
     );
     assert_eq!(case.joins().len(), 1);
     assert_eq!(std::fs::read(case.target()).expect("published"), b"joined");
+    assert_eq!(visible(case.dest.path()), vec![format!("{STEM}.mp4")]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
