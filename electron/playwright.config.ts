@@ -30,7 +30,14 @@ export default defineConfig({
 	fullyParallel: false,
 	workers: 1,
 	retries: 0,
-	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+	// On CI, beside the list and the HTML report, a JSON report: the e2e
+	// workflow runs the suite in four shards, and its required job reads
+	// each shard's to hold that the shards ran every test the suite
+	// lists, each exactly once. It goes in test-results/, which a run
+	// empties when it starts and the JSON reporter writes when it ends.
+	reporter: process.env.CI
+		? [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/e2e-results.json' }]]
+		: 'list',
 	use: {
 		actionTimeout: 5_000,
 		// Take a screenshot on failure for post-mortem debugging in CI.
