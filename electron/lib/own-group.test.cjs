@@ -7,6 +7,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { spawn } = require('node:child_process');
 const fc = require('fast-check');
 
@@ -408,6 +410,49 @@ test('a leader that has died and awaits its reap gets no SIGTERM; its group is s
 	child.emit('exit', 0, null);
 	assert.equal(await stop, 'stopped');
 	assert.deepEqual(spy.calls, [[-4243, 'SIGKILL']]);
+});
+
+test('a stop that may not let the app quit kills its group outright: the leader gets no SIGTERM', async () => {
+	const { EventEmitter } = require('node:events');
+	const child = Object.assign(new EventEmitter(), { pid: 4244, exitCode: null, signalCode: null });
+	const spy = spyKill();
+	const stop = stopOwnGroup(child, {
+		exe: '/opt/app/bin',
+		quit: false,
+		kill: (pid, signal) => {
+			spy.kill(pid, signal);
+			if (signal === 'SIGKILL' && child.signalCode === null) {
+				setImmediate(() => {
+					child.signalCode = 'SIGKILL';
+					child.emit('exit', null, 'SIGKILL');
+				});
+			}
+		},
+		readFile: () => '4244 (app) S 1 4244 4244 0 -1',
+		readLink: () => '/opt/app/bin',
+	});
+	assert.equal(await stop, 'killed');
+	// The kill, then the sweep its exit's turn makes of the group.
+	assert.deepEqual(spy.calls, [
+		[-4244, 'SIGKILL'],
+		[-4244, 'SIGKILL'],
+	]);
+});
+
+test('a leader killed outright runs no quit of its own, and what it started in its group goes with it', linuxOnly, async () => {
+	// Its quit leaves a mark; a kill gives it no turn to.
+	const mark = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'own-group-quit-')), 'quit-ran');
+	const { child, line } = await leader(`trap ': > '"'${mark}'"'; exit 0' TERM; sleep 300 & echo $!; wait`);
+	const member = Number(line);
+	try {
+		assert.equal(await stopOwnGroup(child, { exe: shExe(), quit: false }), 'killed');
+		assert.equal(child.signalCode, 'SIGKILL');
+		assert.equal(fs.existsSync(mark), false, 'the leader ran its quit');
+		assert.equal(await until(() => !alive(member)), true, 'the member is gone');
+	} finally {
+		cleanup(child, member);
+		fs.rmSync(path.dirname(mark), { recursive: true, force: true });
+	}
 });
 
 test('an empty group reads as empty, a group with a member does not', linuxOnly, async () => {

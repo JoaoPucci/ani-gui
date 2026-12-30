@@ -73,6 +73,21 @@ function stallingTree(name: string, when: 'first' | 'every'): string {
 	return launcher;
 }
 
+/** Asserts that the record of an abandoned launch (`record`, all its
+ *  app wrote until it ended) shows the app killed outright, its quit
+ *  never run. An app that quits closes its windows first, which lets
+ *  Playwright's launch, still pending on it, go on to evaluate in the
+ *  main process while that process is on its way out. Playwright does
+ *  that from an event listener of its own, whose failure no caller can
+ *  catch, and the worker takes it for an unhandled error: it fails the
+ *  test and stops, tearing the test down under the relaunch still to
+ *  come, this spec's copies of the packaged tree included (CI run
+ *  52770688188: the relaunch's spawn found its launcher gone). */
+function killedOutright(record: string): void {
+	expect(record.split('\n')[0], 'the abandoned app was killed outright').toMatch(/: ended by SIGKILL$/);
+	expect(record, 'the abandoned app ran no quit').not.toContain('[main] splash closed before the boot was done');
+}
+
 /** A scratch profile holding a config file of the spec's own. */
 function scratchProfile() {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-boot-stall-'));
@@ -116,7 +131,7 @@ test('a launch whose boot stalls is abandoned and made once more, on the profile
 		const attached = test.info().attachments.find((a) => a.name === 'stalled launch: app output');
 		const stalled = attached?.body?.toString() ?? '';
 		expect(stalled, 'the stall attached').toContain('[main] splash stuck');
-		expect(stalled.split('\n')[0], 'the abandoned app had ended').toMatch(/: (exited with code|ended by) /);
+		killedOutright(stalled);
 		expect(test.info().timeout).toBeGreaterThan(timeoutBefore);
 
 		// The profile is the spec's again: its own file kept, the stalled
@@ -139,6 +154,7 @@ test('a launch whose boot stalls again fails, saying so', async () => {
 	expect(err?.message).toMatch(/boot stalled again on its one relaunch/);
 	expect(isBootStall(err?.output ?? ''), err?.output).toBe(true);
 	expect(appOutputs()).toHaveLength(2);
+	killedOutright(err?.record ?? '');
 });
 
 test('a stalled launch that names no profile is not made again', async () => {
@@ -153,6 +169,7 @@ test('a stalled launch that names no profile is not made again', async () => {
 		expect(err?.message).toMatch(/named no profile to start afresh/);
 		expect(isBootStall(err?.cause?.output ?? ''), err?.cause?.output).toBe(true);
 		expect(appOutputs()).toHaveLength(1);
+		killedOutright(err?.cause?.record ?? '');
 	} finally {
 		removeAfterExit(tmp);
 	}
