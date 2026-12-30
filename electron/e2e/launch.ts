@@ -362,11 +362,15 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  test it runs in waits for it, for a while (policy-guard.ts
  *  stopsItsApps): an app it hands over after its test's body has ended
  *  is stopped too. Being waited for handles its failure as well, so a
- *  caller that drops the promise is not told of one; every caller here
- *  awaits it. A launch asked for once its test has been torn down
- *  rejects at once, its profile removed: the body of a test the worker
- *  stopped goes on running, and an app started now would be recorded
- *  after the teardown had stopped the test's apps. */
+ *  caller that drops the promise is not told of one (the torn-down
+ *  specs drop theirs on purpose). A launch asked for while the current
+ *  test has been torn down rejects at once, its profile removed: the
+ *  body of a test the worker stopped goes on running, and an app
+ *  started now would be recorded after the teardown had stopped the
+ *  test's apps. The test asked is Playwright's current one, so a body
+ *  still running once its test has stopped being current is not
+ *  refused; its worker is exiting by then, and Playwright kills what it
+ *  launched as it does. */
 export function launchPackagedApp(...args: Parameters<typeof launchNow>): Promise<ElectronApplication> {
 	const [, options = {}] = args;
 	const info = runningTest();

@@ -353,10 +353,11 @@ export function recordLaunchUnderWay(launch: Promise<unknown>, binary: string): 
 }
 
 /** How long a test's teardown waits for the launches still under way:
- *  long enough for a stalled one its body abandons to be killed and
- *  refused its relaunch, short enough to leave the teardown's own
- *  window, at least the 30 s of a test's default timeout, room to stop
- *  what it hands over. */
+ *  usually long enough for a stalled one its body abandons to be killed
+ *  and refused its relaunch (an abandon can take longer, its relaunch
+ *  refused all the same, and is then named), short enough to leave the
+ *  teardown's own window, at least the 30 s of a test's default
+ *  timeout, room to stop what it hands over in the common case. */
 const UNDER_WAY_MS = 20_000;
 
 /** Waits up to `ms` for every launch under way to settle, and resolves

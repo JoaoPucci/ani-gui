@@ -445,12 +445,13 @@ cold-launch retry stopped waiting for, so the next test does not start
 beside it. It waits, too, for a launch the test left under way, for up
 to 20 s, and stops what that launch hands over; one still pending then
 fails the test, named. Once the teardown has begun, the launch helper
-starts no launch for that test: the body of a test the worker stopped
-on an unhandled error goes on running, and its app would be recorded
-after the teardown had stopped the test's apps
-(`torn-down.spec.ts`, `torn-down-launch.spec.ts`). `stop-app-guard.spec.ts` runs the guard's check. The guard
-runs the specs rather than reading them: whether a `.close()` ends the
-app depends on what its receiver is, which a `grep` cannot tell. It
+starts no launch for that test while it is Playwright's current one:
+the body of a test the worker stopped on an unhandled error goes on
+running, and its app would be recorded after the teardown had stopped
+the test's apps (`torn-down.spec.ts`, `torn-down-launch.spec.ts`).
+`stop-app-guard.spec.ts` runs the guard's check. The guard runs the
+specs rather than reading them: whether a `.close()` ends the app
+depends on what its receiver is, which a `grep` cannot tell. It
 does not see `spawnPackagedApp`'s children, which
 `terminal-closed.spec.ts` stops itself, nor an app launched in a
 `beforeAll`, outside any test; no spec launches one there.
