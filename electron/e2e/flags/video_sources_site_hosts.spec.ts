@@ -29,7 +29,17 @@
  *   the released resolver asks hianime's site alone.
  *
  * A host the app tries that is neither a source's site nor one of the
- * metadata services named below fails both. What a play then reaches
+ * metadata services named below fails both.
+ *
+ * Electron's spellchecker asks for nothing, in either state. Its
+ * session fetches a dictionary for the system's language from a Google
+ * host as it starts, and the app spell-checks nothing: the session is
+ * left no language to check, and once the walk is over the profile
+ * holds no dictionary. The proxy cannot be relied on for this one: on
+ * a GNOME desktop Chromium takes the desktop's proxy settings, not the
+ * launch's, and its fetch leaves the machine unrecorded, so the
+ * dictionary folder is read instead. A dictionary still being fetched
+ * when the walk ends is not seen; the language list is. What a play then reaches
  * through a site's answer (the embed hosts a listing names, a stream's
  * delivery network) cannot be seen here, since no site answers; the
  * backend's route tests hold which sources are asked for what
@@ -40,7 +50,8 @@
  */
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from '../policy-guard';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { appInfo, defaultSettings } from '../fixtures/kitsu';
 import { cardLinesAnswer, outboundAttempts, packagedBinary, remountFirstPage, stopApp } from '../launch';
 import { SETTINGS, SHOW, launchOnSources } from '../sources-play';
@@ -200,6 +211,18 @@ async function browseThenPlay(page: Page) {
 	await over;
 }
 
+/** Electron's spellchecker has asked for nothing: its session has no
+ *  language to check, and the profile holds no dictionary. */
+async function noDictionary(app: ElectronApplication, profile: string) {
+	const languages = await app.evaluate(({ session }) =>
+		session.defaultSession.getSpellCheckerLanguages()
+	);
+	expect(languages, 'the spellchecker has no language to check').toEqual([]);
+	const folder = path.join(profile, 'config', 'ani-gui', 'Dictionaries');
+	const held = existsSync(folder) ? readdirSync(folder) : [];
+	expect(held, 'the profile holds no spellchecker dictionary').toEqual([]);
+}
+
 /** The sources' sites, as the backend lists them. */
 async function sitesListed(page: Page): Promise<string[]> {
 	const listed = await page.evaluate(async () => {
@@ -214,10 +237,11 @@ async function sitesListed(page: Page): Promise<string[]> {
 
 test('with the switch on, the app tries the sources’ own sites and the metadata services, and no other host', async () => {
 	test.setTimeout(240_000);
-	const { app, page } = await launchOnSources(null, { on: true });
+	const { app, page, profile } = await launchOnSources(null, { on: true });
 	try {
 		expect(await sitesListed(page), 'the sites the backend lists').toEqual(SITES);
 		await browseThenPlay(page);
+		await noDictionary(app, profile);
 	} finally {
 		await stopApp(app);
 	}
@@ -233,9 +257,10 @@ test('with the switch on, the app tries the sources’ own sites and the metadat
 
 test('with the switch off, the app tries neither megaplay’s site nor zokoanime’s', async () => {
 	test.setTimeout(240_000);
-	const { app, page } = await launchOnSources(null, { on: false });
+	const { app, page, profile } = await launchOnSources(null, { on: false });
 	try {
 		await browseThenPlay(page);
+		await noDictionary(app, profile);
 	} finally {
 		await stopApp(app);
 	}

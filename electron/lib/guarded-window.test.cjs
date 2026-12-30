@@ -15,11 +15,13 @@ const { splashWindowOptions } = require("./splash.cjs");
 
 const APP = appDocumentFrom({ isDev: false });
 
-/** A BrowserWindow stand-in that records what was installed on it. */
-function fakeBrowserWindow() {
+/** A BrowserWindow stand-in that records what was installed on it, and
+ *  `log` the order windows were made in beside the session's calls. */
+function fakeBrowserWindow(log = []) {
   const made = [];
   class FakeWindow {
     constructor(options) {
+      log.push("window");
       this.options = options;
       const contents = new EventEmitter();
       contents.setWindowOpenHandler = (fn) => (contents.openHandler = fn);
@@ -35,15 +37,22 @@ function fakeBrowserWindow() {
 }
 
 function maker() {
-  const { FakeWindow, made } = fakeBrowserWindow();
+  const log = [];
+  const { FakeWindow, made } = fakeBrowserWindow(log);
   const opened = [];
+  // The default session every window shares, as far as the spellchecker
+  // goes: what its languages were set to, in order with the windows.
+  const defaultSession = {
+    setSpellCheckerLanguages: (languages) => log.push(["languages", languages]),
+  };
   const make = guardedWindowMaker({
     BrowserWindow: FakeWindow,
     app: APP,
     openExternal: (url) => opened.push(url),
     logError: () => {},
+    defaultSession: () => defaultSession,
   });
-  return { make, made, opened };
+  return { make, made, opened, log };
 }
 
 function navigate(win, event, url) {
@@ -58,7 +67,10 @@ test("the splash's window is made with its options, and guarded before it is han
   const win = make(options);
   assert.equal(made.length, 1);
   assert.equal(win, made[0]);
-  assert.equal(win.options, options);
+  assert.deepEqual(win.options, {
+    ...options,
+    webPreferences: { ...options.webPreferences, spellcheck: false },
+  });
   // Navigation: nothing but the app's document, a web page offered to
   // the system browser instead.
   assert.equal(navigate(win, "will-navigate", "file:///tmp/dropped.html"), true);
@@ -93,4 +105,47 @@ test("the app's window is guarded the same way, and its document keeps what it u
     requestingUrl: "app://localhost/play/1",
   });
   assert.equal(granted, true);
+});
+
+// The app spell-checks nothing. Electron's spellchecker is on for a
+// window that does not say otherwise: each window is made with it off.
+test("every window is made with the spellchecker off, whatever its options say", () => {
+  const { make, made } = maker();
+  const { appWindowOptions } = require("./app-window.cjs");
+  const app = appWindowOptions({
+    width: 1280,
+    height: 800,
+    preload: "/opt/ani-gui/preload.js",
+    additionalArguments: [],
+  });
+  for (const options of [
+    splashWindowOptions(),
+    app,
+    { show: false },
+    { webPreferences: { spellcheck: true, sandbox: true } },
+  ]) {
+    make(options);
+  }
+  assert.equal(made.length, 4);
+  for (const win of made) {
+    assert.equal(win.options.webPreferences.spellcheck, false);
+  }
+  // What else the options asked for is kept.
+  assert.equal(made[0].options.webPreferences.sandbox, true);
+  assert.equal(made[1].options.webPreferences.preload, "/opt/ani-gui/preload.js");
+  assert.equal(made[1].options.width, 1280);
+  assert.equal(made[3].options.webPreferences.sandbox, true);
+});
+
+// The download is the session's, not a window's: the default session
+// every window shares starts its spellchecker as it comes to be, and on
+// Linux it then fetches a dictionary for the system's language from a
+// Google host. With no language to check, it fetches none. The session
+// is told so before the first window is made, so no window's page can
+// be drawn while a dictionary is asked for.
+test("the session is left no spellchecker language before the first window is made, once", () => {
+  const { make, log } = maker();
+  make(splashWindowOptions());
+  make({ show: false });
+  assert.deepEqual(log, [["languages", []], "window", "window"]);
 });
