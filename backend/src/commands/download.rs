@@ -43,6 +43,8 @@ mod resume;
 use resume::resumed_partials;
 #[path = "download_scratch.rs"]
 mod scratch;
+#[path = "download_split.rs"]
+mod split;
 use scratch::*;
 
 /// A download's report while a play in the video sources is still
@@ -1491,11 +1493,27 @@ where
     // again.
     let mut relayed_run_failed = false;
     if let Some(exe) = ytdlp {
+        // A master whose audio sits in renditions of its own is fetched
+        // as two parts and joined by ffmpeg ([`split`]).
+        let plan = split::plan(
+            selection.separate_audio,
+            audio,
+            ffmpeg.as_deref(),
+            child_path.as_deref(),
+        )?;
         // Supervised: a run ends by exiting, by failing, or by playback
         // starting or stopping under it — then the tool is down and the
         // next run resumes its fragments at the other pace.
         let mut live = pacing.is_live();
         let (e, repackage_failed, failed_relayed) = loop {
+            // A split run taken down once both parts were whole has
+            // nothing left to fetch: the next step is the join.
+            if split::fetched(plan.as_ref(), &scratch.path) {
+                match split::exited(plan.as_ref(), &scratch, &target, deadline, on_line).await {
+                    split::Next::Done(done) => return done,
+                    split::Next::Fallback(e) => break (e, false, false),
+                }
+            }
             // Paced runs take the app's one lane in turn, so two
             // downloads beside the player put one yt-dlp against the
             // host, not one each. Waiting ends when the lane opens or
@@ -1549,13 +1567,13 @@ where
                 child_path.as_deref(),
                 run_referer,
                 source_url,
-                &scratch.path,
+                &split::output(plan.as_ref(), &scratch.path),
                 quality,
                 fragments,
                 rate,
                 relayed.is_some(),
             );
-            cmd.args(super::download_audio::ytdlp_format(audio));
+            cmd.args(split::format(plan.as_ref(), audio));
             tracing::info!(
                 fragments,
                 rate_limit = rate.unwrap_or("none"),
@@ -1584,7 +1602,7 @@ where
                 run_deadline,
                 on_line,
                 &mut repackage_failed,
-                resumed_partials(&scratch.path),
+                split::resumed_for(plan.as_ref(), &scratch.path),
                 pacing.until_live_changes(live),
             )
             .await;
@@ -1594,7 +1612,13 @@ where
                 deadline += started.elapsed();
             }
             match run {
-                Ok(ToolRun::Exited) => return finish(&scratch, &target, on_line).await,
+                Ok(ToolRun::Exited) => {
+                    match split::exited(plan.as_ref(), &scratch, &target, deadline, on_line).await {
+                        split::Next::Done(done) => return done,
+                        // A join that failed is not the relay's doing.
+                        split::Next::Fallback(e) => break (e, false, false),
+                    }
+                }
                 Ok(ToolRun::Interrupted) => {
                     live = pacing.is_live();
                     tracing::info!(

@@ -16,8 +16,15 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 const JAPANESE_DEFAULT: &str =
     include_str!("../../../tests/fixtures/hls/dual_audio_japanese_default.m3u8");
 
-/// The format yt-dlp is given for the English rendition.
+/// The format yt-dlp is given for the English rendition, of a master
+/// it downloads whole.
 const ENGLISH_FIRST: &str = "bv*+ba[language=en]/bv*+ba/b";
+
+/// The format yt-dlp is given for the English rendition of a master
+/// whose audio sits in renditions of its own, as this one's does: the
+/// video and the audio as two parts, which ffmpeg joins
+/// ([`super::split`]).
+const ENGLISH_APART: &str = "bv*,ba[language=en]";
 
 fn stage_tool(dir: &std::path::Path, name: &str, script: &str) {
     use std::os::unix::fs::PermissionsExt;
@@ -75,7 +82,7 @@ async fn spawn_with(bin: &std::path::Path, dest: &std::path::Path, audio: Option
         &super::super::download_pacing::Pacing::never(),
         &super::super::download_audio::ToolSelection {
             audio: audio.cloned(),
-            video_discards: Vec::new(),
+            ..Default::default()
         },
     )
     .await
@@ -226,6 +233,12 @@ async fn download_runs(episode: &str, mode: &str) -> Vec<Vec<String>> {
     let dest = tempfile::tempdir().expect("dest");
     let log = td.path().join("calls.log");
     stage_tool(bin.path(), "yt-dlp", &recording(&log));
+    // The ffmpeg that joins the parts yt-dlp fetches apart.
+    stage_tool(
+        bin.path(),
+        "ffmpeg",
+        &recording(&td.path().join("ffmpeg.log")),
+    );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
         "title": "Dub Show",
         "episode": episode,
@@ -248,7 +261,7 @@ fn format_of(run: &[String]) -> Option<&str> {
 async fn a_dub_download_starts_on_the_dubbed_audio() {
     let runs = download_runs("2", "dub").await;
     assert_eq!(runs.len(), 1);
-    assert_eq!(format_of(&runs[0]), Some(ENGLISH_FIRST), "{runs:?}");
+    assert_eq!(format_of(&runs[0]), Some(ENGLISH_APART), "{runs:?}");
 }
 
 #[tokio::test]
@@ -256,14 +269,14 @@ async fn each_episode_of_a_dub_range_starts_on_the_dubbed_audio() {
     let runs = download_runs("1-2", "dub").await;
     assert_eq!(runs.len(), 2);
     for run in &runs {
-        assert_eq!(format_of(run), Some(ENGLISH_FIRST), "{runs:?}");
+        assert_eq!(format_of(run), Some(ENGLISH_APART), "{runs:?}");
     }
 }
 
 /// A download at a set quality of a master whose audio sits in
 /// renditions of its own gets the master, the quality as yt-dlp's
-/// resolution sort and the dub's audio — not one variant, whose
-/// segments carry no audio at all.
+/// resolution sort and the dub's audio, fetched apart — not one
+/// variant, whose segments carry no audio at all.
 #[tokio::test]
 async fn a_set_quality_dub_download_keeps_the_audio() {
     let mock = serving_the_master().await;
@@ -285,6 +298,12 @@ async fn a_set_quality_dub_download_keeps_the_audio() {
     let dest = tempfile::tempdir().expect("dest");
     let log = td.path().join("calls.log");
     stage_tool(bin.path(), "yt-dlp", &recording(&log));
+    // The ffmpeg that joins the parts yt-dlp fetches apart.
+    stage_tool(
+        bin.path(),
+        "ffmpeg",
+        &recording(&td.path().join("ffmpeg.log")),
+    );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
         "title": "Dub Show",
         "episode": "1",
@@ -304,7 +323,7 @@ async fn a_set_quality_dub_download_keeps_the_audio() {
             .any(|w| w[0] == "-S" && w[1] == "res:720"),
         "{runs:?}"
     );
-    assert_eq!(format_of(&runs[0]), Some(ENGLISH_FIRST), "{runs:?}");
+    assert_eq!(format_of(&runs[0]), Some(ENGLISH_APART), "{runs:?}");
 }
 
 /// The ffmpeg fallback of a download at a set quality, from a master

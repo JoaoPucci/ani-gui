@@ -139,6 +139,7 @@ async fn tool_selection(
     super::download_audio::ToolSelection {
         audio: wanted.and_then(|w| crate::scraper::audio_track::hint(&master, w)),
         video_discards: super::download_audio::other_variant_bitrates(&master, quality),
+        separate_audio: false,
     }
 }
 

@@ -1,32 +1,46 @@
-//! A download at a set quality keeps its sound, with the real tools:
-//! the ffmpeg fallback downloads a dual-audio master whose variants'
-//! segments carry video only, and ffprobe reads what it wrote.
+//! A download keeps exactly the audio it was asked for, with the real
+//! tools: yt-dlp and ffmpeg download a master whose audio sits in
+//! renditions of its own and whose variants' segments carry video only,
+//! and ffprobe reads what they wrote. Two ways in: yt-dlp, the first
+//! choice, which fetches the video and the audio apart for ffmpeg to
+//! join, and the ffmpeg fallback alone, at a set quality.
 //!
-//! The masters are the recorded dual-audio fixtures, served from this
-//! machine with media made here by ffmpeg: each variant's one segment
-//! is video of its own size, and each audio rendition's one segment a
-//! tone at a sample rate of its own, so the file tells which
-//! rendition's bytes it holds. The language is read from that, and
-//! the file's language tag is read beside it: the audio must be tagged
-//! with the wanted language's ISO 639-2 code, since the mp4 muxer drops
-//! the two-letter `LANGUAGE` ffmpeg reads from the master.
+//! The masters are the recorded fixtures with separate audio — two
+//! whose variants list no `CODECS`, three whose variants do — served
+//! from this machine with media made here by ffmpeg: each variant's one
+//! segment is video of its own size, and each audio rendition's one
+//! segment a tone at a sample rate of its own language's, so the file
+//! tells which rendition's bytes it holds. Japanese and English, the
+//! two a download asks for, each have a rate no other language shares.
+//! The language is read from that, and the file's language tag is read
+//! beside it: the audio must be tagged with the wanted language's ISO
+//! 639-2 code, since the mp4 muxer drops the two-letter `LANGUAGE`
+//! ffmpeg reads from the master, and yt-dlp writes `und`.
 //!
-//! It runs with the ffmpeg each packaged platform downloads with. On
-//! Linux that is the distribution's: CI's `cargo test` and coverage
-//! jobs install it from apt, ffprobe with it, as the .deb recommends
-//! it. On Windows it is the build the installer downloads, gyan.dev's
-//! essentials build pinned in `INSTALL_TIME_DEPS` in
-//! `electron/scripts/fetch-windows-deps.mjs`: CI's Windows `cargo test`
-//! leg fetches that zip, checks its sha256, and puts its ffmpeg.exe and
-//! ffprobe.exe on PATH.
+//! It runs with the yt-dlp and the ffmpeg each packaged platform
+//! downloads with. The yt-dlp is the one the packages bundle, pinned in
+//! `DEPS` in `electron/scripts/fetch-linux-deps.mjs` and
+//! `electron/scripts/fetch-windows-deps.mjs`: CI's Linux and Windows
+//! `cargo test` legs and its coverage, CRAP and mutation jobs fetch it
+//! from that pin, check its sha256 and put it on PATH
+//! (`.github/actions/bundled-ytdlp`). The ffmpeg on Linux is the
+//! distribution's: those jobs install it from apt, ffprobe with it, as
+//! the .deb recommends it. On Windows it is the build the installer
+//! downloads, gyan.dev's essentials build pinned in `INSTALL_TIME_DEPS`
+//! in `electron/scripts/fetch-windows-deps.mjs`: CI's Windows
+//! `cargo test` leg fetches that zip, checks its sha256, and puts its
+//! ffmpeg.exe and ffprobe.exe on PATH.
 //!
 //! Deliberately incomplete: macOS is not a packaged platform (AGENTS.md
-//! §15 names Linux and Windows), so no ffmpeg build there is the one
-//! users download with, and CI's macOS leg installs none. The module is
-//! not compiled there, and the case is not counted as passed on macOS.
-//! Where it is compiled, the case fails, naming the tool, when ffmpeg
-//! or ffprobe is not on PATH: it never passes without having run them.
-//! Nor does it check which build it ran: the PATH CI sets decides that.
+//! §15 names Linux and Windows), so no build there is the one users
+//! download with, and CI's macOS leg installs none. The module is not
+//! compiled there, and the cases are not counted as passed on macOS.
+//! Where it is compiled, a case fails, naming the tool, when yt-dlp,
+//! ffmpeg or ffprobe is not on PATH: it never passes without having run
+//! them. Nor does it check which builds it ran: the PATH CI sets
+//! decides that. And the tools a download runs see the test's own PATH
+//! after the folder the case stages them in, so on Windows yt-dlp can
+//! find the ffprobe.exe CI puts there, which an install does not have.
 
 use super::*;
 use crate::scraper::table_provider::TableProvider;
@@ -41,12 +55,24 @@ const JAPANESE_DEFAULT: &str =
 const ENGLISH_DEFAULT: &str =
     include_str!("../../../tests/fixtures/hls/dual_audio_english_default.m3u8");
 
-/// The sample rate each language's tone is made at.
+/// Fifteen renditions, two of them Spanish, and variants that list no
+/// `CODECS`.
+const FIFTEEN_TRACKS: &str = include_str!("../../../tests/fixtures/hls/dub/fifteen_tracks.m3u8");
+
+/// Three renditions, and variants that list their `CODECS`.
+const THREE_TRACKS: &str = include_str!("../../../tests/fixtures/hls/dub/three_tracks.m3u8");
+
+/// Seventeen renditions, and variants that list their `CODECS`.
+const SEVENTEEN_TRACKS: &str =
+    include_str!("../../../tests/fixtures/hls/dub/seventeen_tracks.m3u8");
+
+/// The sample rate each language's tone is made at: one of its own for
+/// each language a download asks for, and one every other shares.
 fn sample_rate_of(language: &str) -> u32 {
     match language {
         "ja" => 48_000,
         "en" => 22_050,
-        other => panic!("no tone for {other}"),
+        _ => 16_000,
     }
 }
 
@@ -114,9 +140,12 @@ fn video_segment(dir: &std::path::Path, height: u64) -> Vec<u8> {
 }
 
 /// One segment of audio in `language`: a two-second tone at the
-/// language's own sample rate, and no video.
+/// language's own sample rate, and no video. Made once for each rate.
 fn audio_segment(dir: &std::path::Path, language: &str) -> Vec<u8> {
-    let out = dir.join(format!("a-{language}.ts"));
+    let out = dir.join(format!("a-{}.ts", sample_rate_of(language)));
+    if let Ok(made) = std::fs::read(&out) {
+        return made;
+    }
     ffmpeg(&[
         "-f",
         "lavfi",
@@ -161,27 +190,33 @@ async fn serve(mock: &MockServer, at: &str, body: Vec<u8>) {
 async fn serving(master: &str, dir: &std::path::Path) -> MockServer {
     let mock = MockServer::start().await;
     serve(&mock, "/x/master.m3u8", master.as_bytes().to_vec()).await;
+    serve_media(&mock, master, dir).await;
+    mock
+}
+
+/// Every playlist `master` names, at its path under `/x/` on `mock`,
+/// and their segments, made in `dir`.
+async fn serve_media(mock: &MockServer, master: &str, dir: &std::path::Path) {
     let parsed = m3u8_rs::parse_master_playlist_res(master.as_bytes()).expect("a master");
     for variant in parsed.variants.iter().filter(|v| !v.is_i_frame) {
         let height = variant.resolution.expect("a size").height;
         let segment = format!("/seg/v{height}.ts");
-        serve(&mock, &segment, video_segment(dir, height)).await;
+        serve(mock, &segment, video_segment(dir, height)).await;
         let playlist = media_playlist(&segment).into_bytes();
-        serve(&mock, &format!("/x/{}", variant.uri), playlist).await;
+        serve(mock, &format!("/x/{}", variant.uri), playlist).await;
     }
     for rendition in &parsed.alternatives {
         let language = rendition.language.as_deref().expect("a language");
         let segment = format!("/seg/a-{language}.ts");
-        serve(&mock, &segment, audio_segment(dir, language)).await;
+        serve(mock, &segment, audio_segment(dir, language)).await;
         let uri = rendition.uri.as_deref().expect("a playlist");
         serve(
-            &mock,
+            mock,
             &format!("/x/{uri}"),
             media_playlist(&segment).into_bytes(),
         )
         .await;
     }
-    mock
 }
 
 /// What ffprobe reads of each stream in `file`: its type, its sample
@@ -208,15 +243,17 @@ fn streams(file: &std::path::Path) -> Vec<serde_json::Value> {
     read["streams"].as_array().cloned().unwrap_or_default()
 }
 
-/// The real ffmpeg, the only tool in `dir`: linked on Linux, copied on
+/// The real `tools`, the only ones in `dir`: linked on Linux, copied on
 /// Windows, where a symbolic link needs a privilege a test cannot count
 /// on.
-fn ffmpeg_alone_in(dir: &std::path::Path) {
-    let ffmpeg = real_tool("ffmpeg");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&ffmpeg, dir.join("ffmpeg")).expect("link");
-    #[cfg(windows)]
-    std::fs::copy(&ffmpeg, dir.join("ffmpeg.exe")).expect("copy");
+fn tools_in(dir: &std::path::Path, tools: &[&str]) {
+    for name in tools {
+        let tool = real_tool(name);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&tool, dir.join(name)).expect("link");
+        #[cfg(windows)]
+        std::fs::copy(&tool, dir.join(format!("{name}.exe"))).expect("copy");
+    }
 }
 
 /// The state a download runs against: `provider` its one source, and
@@ -254,8 +291,37 @@ fn state_for(td: &tempfile::TempDir, provider: &std::sync::Arc<TableProvider>) -
 /// with the real ffmpeg alone on the download's PATH, and what ffprobe
 /// reads of each stream of the file it wrote.
 async fn downloaded(master: &str, mode: &str) -> Vec<serde_json::Value> {
+    // yt-dlp left out, so the download is the ffmpeg fallback's.
+    downloaded_with(master, mode, "720", &["ffmpeg"]).await
+}
+
+/// Download episode 1 of a show streaming `master` in `mode` at
+/// `quality`, with the real `tools` alone on the download's PATH, and
+/// what ffprobe reads of each stream of the file they wrote.
+async fn downloaded_with(
+    master: &str,
+    mode: &str,
+    quality: &str,
+    tools: &[&str],
+) -> Vec<serde_json::Value> {
     let media = tempfile::tempdir().expect("media");
     let mock = serving(master, media.path()).await;
+    download_from(&mock, master, mode, quality, tools)
+        .await
+        .expect("the download runs")
+}
+
+/// Download episode 1 of a show whose master is `master`, served on
+/// `mock`, in `mode` at `quality`, with the real `tools` alone on the
+/// download's PATH: what ffprobe reads of each stream of the file
+/// written, or why the download failed.
+async fn download_from(
+    mock: &MockServer,
+    master: &str,
+    mode: &str,
+    quality: &str,
+    tools: &[&str],
+) -> crate::error::Result<Vec<serde_json::Value>> {
     let url = format!("{}/x/master.m3u8", mock.uri());
     let provider = std::sync::Arc::new(
         TableProvider::one_show("", ("dub-show-31", "Dub Show"), &[(3101, 1)], &[], "")
@@ -264,24 +330,30 @@ async fn downloaded(master: &str, mode: &str) -> Vec<serde_json::Value> {
     );
     let td = tempfile::tempdir().expect("td");
     let state = state_for(&td, &provider);
-    // yt-dlp left out, so the download is the ffmpeg fallback's.
     let bin = tempfile::tempdir().expect("bin");
-    ffmpeg_alone_in(bin.path());
+    tools_in(bin.path(), tools);
     let dest = tempfile::tempdir().expect("dest");
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
         "title": "Dub Show",
         "episode": "1",
         "mode": mode,
-        "quality": "720",
+        "quality": quality,
         "download_dir": dest.path().to_string_lossy(),
     }))
     .expect("args");
-    download_with_tools(&state, &args, &bin.path().display().to_string(), |_| {})
-        .await
-        .expect("the download runs");
-    let file = dest.path().join("Dub Show").join("Dub Show Episode 1.mp4");
+    download_with_tools(&state, &args, &bin.path().display().to_string(), |_| {}).await?;
+    let show = dest.path().join("Dub Show");
+    let file = show.join("Dub Show Episode 1.mp4");
     assert!(file.exists(), "the episode was written");
-    streams(&file)
+    // Nothing of the download's own is left beside it.
+    let left: Vec<String> = std::fs::read_dir(&show)
+        .expect("the show's folder")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n != ".ani-gui-locks")
+        .collect();
+    assert_eq!(left, vec!["Dub Show Episode 1.mp4".to_string()]);
+    Ok(streams(&file))
 }
 
 #[tokio::test]
@@ -319,4 +391,148 @@ async fn a_set_quality_download_through_the_real_ffmpeg_keeps_one_audio_in_the_w
         assert_eq!(video.len(), 1, "{case}");
         assert_eq!(video[0]["height"], 72, "{case}");
     }
+}
+
+/// The language a download in `mode` keeps, and the code its file tags
+/// that language with.
+fn wanted(mode: &str) -> (&'static str, &'static str) {
+    if mode == "dub" {
+        ("en", code_of("en"))
+    } else {
+        ("ja", code_of("ja"))
+    }
+}
+
+/// The height of the video a download at `quality` keeps, a tenth of
+/// the variant's: 720 asked for, or the masters' highest, 1080.
+fn height_at(quality: &str) -> u64 {
+    if quality == "720" {
+        72
+    } else {
+        108
+    }
+}
+
+/// yt-dlp downloads `master` in sub and dub, at a set quality and at
+/// best, keeping exactly the audio asked for and the video of the
+/// quality asked for.
+async fn ytdlp_keeps_exactly_the_chosen_audio(master: &str, which: &str) {
+    for mode in ["sub", "dub"] {
+        for quality in ["720", "best"] {
+            let streams = downloaded_with(master, mode, quality, &["yt-dlp", "ffmpeg"]).await;
+            let case = format!("{which}, {mode}, {quality}: {streams:?}");
+            let audio: Vec<&serde_json::Value> = streams
+                .iter()
+                .filter(|s| s["codec_type"] == "audio")
+                .collect();
+            assert_eq!(audio.len(), 1, "exactly one audio stream: {case}");
+            let (language, _) = wanted(mode);
+            assert_eq!(
+                audio[0]["sample_rate"],
+                sample_rate_of(language).to_string(),
+                "the wanted language's rendition: {case}"
+            );
+            let video: Vec<&serde_json::Value> = streams
+                .iter()
+                .filter(|s| s["codec_type"] == "video")
+                .collect();
+            assert_eq!(video.len(), 1, "{case}");
+            assert_eq!(video[0]["height"], height_at(quality), "{case}");
+        }
+    }
+}
+
+/// yt-dlp's download of `master` tags its audio with the language kept,
+/// in sub and in dub.
+async fn ytdlp_tags_the_chosen_audio(master: &str, which: &str) {
+    for mode in ["sub", "dub"] {
+        let streams = downloaded_with(master, mode, "720", &["yt-dlp", "ffmpeg"]).await;
+        let case = format!("{which}, {mode}: {streams:?}");
+        let (_, code) = wanted(mode);
+        let tags: Vec<&serde_json::Value> = streams
+            .iter()
+            .filter(|s| s["codec_type"] == "audio")
+            .map(|s| &s["tags"]["language"])
+            .collect();
+        assert_eq!(tags, vec![&serde_json::Value::from(code)], "{case}");
+    }
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_chosen_audio_of_a_master_without_codecs_english_the_default() {
+    ytdlp_keeps_exactly_the_chosen_audio(ENGLISH_DEFAULT, "English default").await;
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_chosen_audio_of_a_master_without_codecs_of_fifteen_tracks() {
+    ytdlp_keeps_exactly_the_chosen_audio(FIFTEEN_TRACKS, "fifteen tracks").await;
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_chosen_audio_of_a_master_with_codecs_japanese_the_default() {
+    ytdlp_keeps_exactly_the_chosen_audio(JAPANESE_DEFAULT, "Japanese default").await;
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_chosen_audio_of_a_master_with_codecs_of_three_tracks() {
+    ytdlp_keeps_exactly_the_chosen_audio(THREE_TRACKS, "three tracks").await;
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_chosen_audio_of_a_master_with_codecs_of_seventeen_tracks() {
+    ytdlp_keeps_exactly_the_chosen_audio(SEVENTEEN_TRACKS, "seventeen tracks").await;
+}
+
+#[tokio::test]
+async fn ytdlp_tags_the_chosen_audio_of_a_master_without_codecs_english_the_default() {
+    ytdlp_tags_the_chosen_audio(ENGLISH_DEFAULT, "English default").await;
+}
+
+#[tokio::test]
+async fn ytdlp_tags_the_chosen_audio_of_a_master_without_codecs_of_fifteen_tracks() {
+    ytdlp_tags_the_chosen_audio(FIFTEEN_TRACKS, "fifteen tracks").await;
+}
+
+#[tokio::test]
+async fn ytdlp_tags_the_chosen_audio_of_a_master_with_codecs_japanese_the_default() {
+    ytdlp_tags_the_chosen_audio(JAPANESE_DEFAULT, "Japanese default").await;
+}
+
+#[tokio::test]
+async fn ytdlp_tags_the_chosen_audio_of_a_master_with_codecs_of_three_tracks() {
+    ytdlp_tags_the_chosen_audio(THREE_TRACKS, "three tracks").await;
+}
+
+#[tokio::test]
+async fn ytdlp_tags_the_chosen_audio_of_a_master_with_codecs_of_seventeen_tracks() {
+    ytdlp_tags_the_chosen_audio(SEVENTEEN_TRACKS, "seventeen tracks").await;
+}
+
+/// A dub download whose master names English when the app reads it,
+/// and no longer does when yt-dlp reads it, fails as unavailable in the
+/// chosen audio, writing nothing: it never keeps the Japanese instead.
+#[tokio::test]
+async fn ytdlp_never_takes_another_language_when_the_chosen_one_is_gone() {
+    let media = tempfile::tempdir().expect("media");
+    let mock = MockServer::start().await;
+    // The app's read, before the tool starts: English is there.
+    Mock::given(method("GET"))
+        .and(path("/x/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(ENGLISH_DEFAULT))
+        .up_to_n_times(1)
+        .mount(&mock)
+        .await;
+    // Every read after it, yt-dlp's: only the Japanese is left.
+    let japanese_only: String = ENGLISH_DEFAULT
+        .lines()
+        .filter(|l| !l.contains("LANGUAGE=\"en\""))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    serve(&mock, "/x/master.m3u8", japanese_only.into_bytes()).await;
+    serve_media(&mock, ENGLISH_DEFAULT, media.path()).await;
+    let got = download_from(&mock, ENGLISH_DEFAULT, "dub", "720", &["yt-dlp", "ffmpeg"]).await;
+    assert!(
+        matches!(got, Err(crate::error::AniError::EpisodeUnavailable)),
+        "{got:?}"
+    );
 }
