@@ -69,8 +69,8 @@
 #     `/api/flags/overrides`;
 #   - in e2e.yml, the release-shaped Linux job (`pnpm run dist`), the
 #     release-shaped Windows job (`pnpm run build:backend`) and the e2e
-#     package build job (`pnpm run package:e2e`) each have a later step naming the
-#     binary that build makes and the marker.
+#     package build job (`pnpm run package:e2e`) each have a later step
+#     naming the binary that build makes and the marker.
 #
 # What those later steps do with the marker — that a release shape's
 # binary must not hold it and a branch shape's must — is theirs; this
