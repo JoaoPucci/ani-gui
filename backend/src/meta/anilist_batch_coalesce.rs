@@ -20,7 +20,8 @@
 //! the gate's queue ([`crate::meta::anilist_gate::Place`]), as a request
 //! waiting there does, and hands it to the request it sends: lookups
 //! gathering for a window are waiting for their turn, and no retry or
-//! spare request takes it ahead of them.
+//! spare request takes it ahead of them. A lane of spare or retry
+//! lookups holds none, since they stand back themselves.
 //!
 //! A background lookup the gate would hold back for a turn anyway — a
 //! quarter second after the request before it, say — gains nothing by
@@ -29,12 +30,9 @@
 //! a window waits there too, until the gate's turn is a moment
 //! ([`CLOSED_POLL`]) away: the MAL lookups that arrive meanwhile join
 //! it, and the batch waits out the rest in the gate's own queue, so it
-//! leaves at the turn it would have taken alone. The lane holds a place
-//! in the gate's queue while it waits
-//! ([`crate::meta::anilist_gate::Place`]), so no retry or spare request
-//! takes the turn ahead of it, and hands that place to the request it
-//! sends — but a lane of spare lookups holds none, since nothing stands
-//! back for a spare request. Its wait
+//! leaves at the turn it would have taken alone. The place the lane
+//! holds keeps any retry or spare request from taking the turn ahead of
+//! it all the while. Its wait
 //! counts against the lookups' own, from when it began or its last
 //! lookup joined, whichever is later: past it the batch is handed over
 //! with that deadline, and the gate turns it away, as it would have

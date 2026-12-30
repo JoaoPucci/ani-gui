@@ -37,8 +37,10 @@
 //! share one gate: if the budgets are separate, sharing costs some
 //! headroom; if they are one, keeping two would spend it twice.
 //!
-//! The gate is chosen by the request's host. AniList's API host has
-//! one for the life of the process. Any other host — in practice only
+//! The gate is chosen by the request's host. AniList's API host — or,
+//! in a test run that stands AniList in, the stand-in's
+//! ([`crate::meta::anilist::stand_in`]) — has one for the life of the
+//! process. Any other host — in practice only
 //! a test's mock server — gets a fresh gate per call unless a test
 //! shares one
 //! ([`share_for_tests`]), so tests that never asked for pacing do not
@@ -73,8 +75,9 @@ struct Gate {
     pace: Pace,
     ledger: Mutex<Ledger>,
     /// Requests other than retries and spare ones waiting for their turn
-    /// now, and lanes holding lookups for one ([`Place`]). While any
-    /// waits, no retry or spare request takes a turn.
+    /// now, and lanes holding lookups, gathering them or held for a turn
+    /// ([`Place`]), one each. While any waits, no retry or spare request
+    /// takes a turn.
     fresh_waiting: AtomicUsize,
     /// Held-back fills whose retry ranks to go, or runs, now
     /// ([`RetryPlace`]).

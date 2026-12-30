@@ -11,9 +11,7 @@ use tokio::time::Instant;
 use super::turn::{batch_deadline, next_look, Handoff};
 use super::{deliver, Closing, Reply, WINDOW};
 use crate::meta::anilist_batch::{Kind, Want};
-use crate::meta::anilist_gate::{
-    handing, in_class, place, stands_back, turn_in, wait_for, Class, Place,
-};
+use crate::meta::anilist_gate::{handing, in_class, turn_in, wait_for, Class, Place};
 
 /// The task gathering one lane's batches.
 pub(super) struct Driver<K> {
@@ -55,10 +53,9 @@ impl<K: Kind> Driver<K> {
             let base = self.base.clone();
             tokio::spawn(in_class(
                 self.class,
-                // The lane's place goes with its lookups to the gate,
-                // unless the wait for a turn took one of its own.
+                // The lane's place goes with its lookups to the gate.
                 handing(
-                    handoff.place.or(gathering),
+                    gathering,
                     handoff.deadline,
                     deliver::<K>(client, base, wants, replies),
                 ),
@@ -67,9 +64,10 @@ impl<K: Kind> Driver<K> {
     }
 
     /// Wait, while what the lane gathered would be held back for a turn
-    /// inside its wait, for that turn, holding a place in the gate's
-    /// queue; callers that stop waiting meanwhile are let go. The place,
-    /// if one was taken; `None`, and the lane closed, once nobody waits.
+    /// inside its wait, for that turn — the lane holds its place in the
+    /// gate's queue all the while it holds lookups ([`super::Gathering`]);
+    /// callers that stop waiting meanwhile are let go. `None`, and the
+    /// lane closed, once nobody waits.
     ///
     /// The wait counts against the lookups' own: past what is left of it
     /// the batch is handed to the gate, with that deadline
@@ -80,7 +78,6 @@ impl<K: Kind> Driver<K> {
     async fn until_turn(&self) -> Option<Handoff> {
         let started = Instant::now();
         let budget = wait_for(&self.url, self.class);
-        let mut held = None;
         loop {
             if !self.still_wanted() {
                 return None;
@@ -91,22 +88,14 @@ impl<K: Kind> Driver<K> {
             // would wait for the MAL page of lookups that joined after it.
             let Some(last_join) = self.hold() else {
                 return Some(Handoff {
-                    place: None,
                     deadline: started + budget,
                 });
             };
             let deadline = batch_deadline(started, last_join, budget);
             let left = deadline.saturating_duration_since(Instant::now());
             let Some(nap) = next_look(self.class, turn_in(&self.url, self.class), left) else {
-                return Some(Handoff {
-                    place: held,
-                    deadline,
-                });
+                return Some(Handoff { deadline });
             };
-            // Spare lookups hold no place: nothing stands back for them.
-            if held.is_none() && !stands_back(self.class) {
-                held = Some(place(&self.url));
-            }
             tokio::time::sleep(nap).await;
         }
     }
