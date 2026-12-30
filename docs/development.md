@@ -32,6 +32,9 @@ sudo curl -sSL -o /usr/local/bin/shfmt \
 # Rust sidecar backend
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 sudo apt install -y build-essential libssl-dev pkg-config
+# On Linux `cargo test` runs one download through the real ffmpeg and
+# reads it with ffprobe, and fails naming the tool without them
+sudo apt install -y ffmpeg
 ```
 
 ```sh

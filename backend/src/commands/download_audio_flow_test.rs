@@ -307,3 +307,7 @@ async fn the_ffmpeg_fallback_keeps_a_set_quality() {
         .iter()
         .any(|a| a == "-discard:v:m:variant_bitrate:2800000"));
 }
+
+#[cfg(target_os = "linux")]
+#[path = "download_audio_real_tools_test.rs"]
+mod real_tools;
