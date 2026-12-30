@@ -8101,15 +8101,13 @@
 	   cards dim to 0.35 with asymmetric timing (fast dim-in, slow
 	   restore-out) so the spotlight engages decisively and unwinds
 	   gracefully as the highlight ends. Reduced-motion users see a
-	   static accent ring with no dim. */
+	   static accent ring with no dim. The dim sets only the opacity's
+	   duration, which the card's own list reads, rather than a list of
+	   its own: a transition list is replaced whole, and a dimmed card
+	   keeps easing its hover lift. */
 	.ep-row:has(li.ep-highlight) > li:not(.ep-highlight) .ep-card {
 		opacity: 0.35;
-		transition: opacity 0.4s var(--ease-out-soft);
-	}
-	.ep-card {
-		transition:
-			transform var(--dur-fast) var(--ease-out-soft),
-			opacity 1.4s var(--ease-out-soft);
+		--spotlight-fade: 0.4s;
 	}
 	.ep-row > li.ep-highlight .ep-card-thumb {
 		box-shadow:
@@ -8168,13 +8166,22 @@
 		text-align: start;
 		cursor: pointer;
 		isolation: isolate;
-		transition: transform var(--dur-fast) var(--ease-out-soft);
+		/* The opacity is the spotlight's slow restore-out, and its fast
+		   dim-in while the spotlight's rule (above) sets the duration. It
+		   lives in this one list because a transition list is replaced
+		   whole: a second one for the card would drop it. */
+		transition:
+			transform var(--dur-fast) var(--ease-out-soft),
+			opacity var(--spotlight-fade, 1.4s) var(--ease-out-soft);
 	}
 	.ep-card:hover:not(:disabled) {
 		transform: translateY(-2px);
 	}
+	/* Half opacity through a filter, not `opacity`: the card's
+	   opacity carries the spotlight's slow fade back, while a card
+	   that a switch in flight disables greys and comes back at once. */
 	.ep-card:disabled {
-		opacity: 0.5;
+		filter: opacity(0.5);
 		cursor: not-allowed;
 	}
 	.ep-card-thumb {
