@@ -11,7 +11,7 @@ export interface PlayPressDeps<S extends { resume: { episode: number } }> {
 	/** Whether Play has nothing to act on: nothing of the show has aired,
 	 *  or what has aired is still being read. */
 	held: () => boolean;
-	/** Whether the row Play goes on from is being read again. */
+	/** Whether the row Play goes on from is being read, first or again. */
 	refreshing: () => boolean;
 	/** Waits for that, busy; whether the press still holds the page. */
 	rowSettled: () => Promise<boolean>;

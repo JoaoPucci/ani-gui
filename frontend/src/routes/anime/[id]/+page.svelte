@@ -2264,6 +2264,12 @@
 	 *  the resume row being read again. */
 	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
 
+	/** The same for Play, which also waits while the page's first read of
+	 *  the history row is out: a press before it lands would go on as for
+	 *  a show never watched. A read that fails is over, and Play goes on
+	 *  as for one. */
+	const resumeFirstRead = withLookup(resumeKnown, () => !resumeRead);
+
 	/** The same for Change, which waits for the settings only as Play's
 	 *  episode does (`playKnown`): a row left unwarmed until they are in
 	 *  is not right yet either. */
@@ -2271,7 +2277,7 @@
 
 	/** Waits, busy, while what Play goes on from is out, for at most a
 	 *  bound; whether the click still belongs to this visit after. */
-	async function resumeRowSettled(known = resumeKnown): Promise<boolean> {
+	async function resumeRowSettled(known: typeof resumeKnown): Promise<boolean> {
 		// The play claims afresh after the wait, too late to notice a
 		// navigation away started during it.
 		const current = claimVisit();
@@ -2359,8 +2365,8 @@
 	function playPressed() {
 		return pressPlay({
 			held: () => playUnaired || airingIsPending,
-			refreshing: () => resumeKnown.refreshing(),
-			rowSettled: () => resumeRowSettled(),
+			refreshing: () => resumeFirstRead.refreshing(),
+			rowSettled: () => resumeRowSettled(resumeFirstRead),
 			known: () => playKnown,
 			unlisted: () => availability === false,
 			ask: (from) => actOnAnswer(playTarget('play', actions.click()), from, notifyUnchecked),
