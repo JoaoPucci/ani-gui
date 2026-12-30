@@ -339,7 +339,11 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  to stand the video sources' sites in with a spec's own servers
  *  (`ANI_GUI_TEST_VIDEO_SITES`, the value video-sites.ts's servers
  *  hand over); without it a launch asks the real sites, which the
- *  refusing proxy turns away.
+ *  refusing proxy turns away. `anilist` is, the same way, the only way
+ *  to stand AniList in with a spec's own server
+ *  (`ANI_GUI_TEST_ANILIST`, the origin anilist-stand-in.ts's server
+ *  hands over); without it a launch asks AniList itself, which the
+ *  refusing proxy turns away too.
  *
  *  A launch whose app hits CI's boot stall (lib/cold-launch.cjs: the
  *  backend ready, the splash stuck without ever having painted, the
@@ -364,6 +368,7 @@ export async function launchPackagedApp(
 		onboardingRegistry,
 		flagOverrides,
 		videoSites,
+		anilist,
 		switches = [],
 		cwd,
 		keepProfile = false
@@ -376,6 +381,7 @@ export async function launchPackagedApp(
 		onboardingRegistry?: string;
 		flagOverrides?: boolean;
 		videoSites?: string;
+		anilist?: string;
 		switches?: readonly string[];
 		/** The directory the app is started in; the runner's own when unset. */
 		cwd?: string;
@@ -402,7 +408,8 @@ export async function launchPackagedApp(
 		onboardingVersion,
 		onboardingRegistry,
 		flagOverrides,
-		videoSites
+		videoSites,
+		anilist
 	};
 	// The profile as the spec left it, for a relaunch after a boot stall
 	// to start from.
@@ -485,6 +492,7 @@ async function launchWatched(
 		onboardingRegistry?: string;
 		flagOverrides?: boolean;
 		videoSites?: string;
+		anilist?: string;
 	},
 	onStall: () => void
 ): Promise<{ app: ElectronApplication; proxy: Awaited<ReturnType<typeof refusingProxy>> }> {
