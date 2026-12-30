@@ -333,8 +333,7 @@ async function recordFirstRender(page: Page) {
 	await page.addInitScript(() => {
 		const w = window as unknown as { __firstRender: FirstRender };
 		w.__firstRender = { walk: null, render: null };
-		// The set's own prototype: Chromium does not name its interface
-		// on the window.
+		// The prototype of the set the hook walks.
 		const set = Object.getPrototypeOf(document.fonts) as FontFaceSet;
 		const walk = set.forEach;
 		const faces = () => {
@@ -350,9 +349,16 @@ async function recordFirstRender(page: Page) {
 			}
 			return walk.apply(this, args as Parameters<typeof walk>);
 		} as typeof walk;
+		// The first element added under #app once the hook has walked the
+		// faces: the parser's own nodes there (the script that starts the
+		// app, the whitespace around it) come before the walk.
 		new MutationObserver((records, observer) => {
+			if (!w.__firstRender.walk) return;
 			for (const r of records) {
-				if ((r.target as Element).id === 'app' && r.addedNodes.length > 0) {
+				const added = [...r.addedNodes].some(
+					(n) => n.nodeType === Node.ELEMENT_NODE && n.nodeName !== 'SCRIPT'
+				);
+				if ((r.target as Element).id === 'app' && added) {
 					w.__firstRender.render = faces();
 					observer.disconnect();
 					return;
@@ -404,6 +410,12 @@ test('the first page is drawn once the faces it ships have loaded, on a fresh lo
 			).toContain(family);
 		}
 		expect(seen.render, 'the first render added an element').not.toBeNull();
+		for (const family of [...SHIPPED, 'Literata']) {
+			expect(
+				seen.render?.map((f) => f.family),
+				`${family} is declared when the first page is drawn`
+			).toContain(family);
+		}
 		const unloaded = (seen.render ?? []).filter(
 			(f) => [...SHIPPED, 'Literata'].includes(f.family) && f.status !== 'loaded'
 		);
