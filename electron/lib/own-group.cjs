@@ -23,6 +23,11 @@
 // crash reporter is called for). Only SIGKILL, which nothing handles
 // and which leaves no core, goes to the group.
 //
+// A stop told the app may not quit (`quit: false`) sends no SIGTERM at
+// all and kills the group outright. That is for an app whose own quit
+// does harm: the stalled launch e2e/launch.ts abandons while
+// Playwright's launch is still pending on it (abandonStalled says why).
+//
 // A group id is only worth signalling while it is provably the app's:
 //
 //   - While Node has not reaped the main process. `exitCode` and
@@ -135,6 +140,8 @@ function within(promise, ms) {
  *     exiting and exited without one.
  *   - 'killed': it outlived SIGTERM by `termMs`, and exited after
  *     SIGKILL to its group — or, found exiting by then, without one.
+ *     With `quit: false` there is no SIGTERM: the group is killed at
+ *     once, and a leader found exiting is left to its reap.
  *
  * Whatever the app leaves in its group when it exits is killed in the
  * turn its exit is reported. Throws, signalling nothing further, when
@@ -153,6 +160,7 @@ async function stopOwnGroup(
 		exe,
 		termMs = 5000,
 		killMs = 5000,
+		quit = true,
 		kill = (pid, signal) => process.kill(pid, signal),
 		readFile = fs.readFileSync,
 		readLink = fs.readlinkSync,
@@ -199,11 +207,13 @@ async function stopOwnGroup(
 			resolve();
 		});
 	});
-	if (first === 'running') {
-		sent.add('SIGTERM');
-		signal('SIGTERM', pid);
+	if (quit) {
+		if (first === 'running') {
+			sent.add('SIGTERM');
+			signal('SIGTERM', pid);
+		}
+		if (await within(gone, termMs)) return ended('stopped');
 	}
-	if (await within(gone, termMs)) return ended('stopped');
 	const second = leaderState(child, io);
 	if (second === 'exited') return ended('stopped');
 	if (second === 'running') {

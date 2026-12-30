@@ -16,9 +16,10 @@
  * longer holds. Everything else is the packaged app's own.
  *
  * Processes: each app is stopped through stopApp, or by the helper's
- * own abandon of a stalled launch, which stops it the same way (its
- * own process group, while provably the app's). The profiles are
- * scratch directories the helper removes once their app has exited.
+ * own abandon of a stalled launch, which kills it outright through its
+ * own process group, while provably the app's, rather than ask it to
+ * quit (killedOutright says why). The profiles are scratch directories
+ * the helper removes once their app has exited.
  */
 import { expect, test, appOutputs } from './policy-guard';
 import { execFileSync } from 'node:child_process';

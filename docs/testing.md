@@ -273,9 +273,12 @@ already gone stuck without having painted, which no healthy launch
 does. While Playwright's launch is pending, the helper watches the
 app's output for that signature (`isBootStall` in
 `electron/lib/cold-launch.cjs`, tested on recorded CI output). When it
-appears, the helper stops that app through its own process group,
-waits for its backend to stop and restores the profile as the spec
-left it. Then it launches once more. A second stall fails the test, as
+appears, the helper kills that app outright through its own process
+group, waits for its backend to stop and restores the profile as the
+spec left it. It never asks the app to quit: a quit lets Playwright's
+pending launch go on against a main process on its way out, and
+Playwright's own listener then fails in a way nothing can catch, which
+fails the test and tears it down under the relaunch. Then it launches once more. A second stall fails the test, as
 does a stall in a launch that names no `profile`. Any other failure
 propagates as it came. The relaunch is written to the test's stderr
 with the abandoned launch's output, which the CI log shows even when
