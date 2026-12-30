@@ -3,8 +3,8 @@
  *
  * Scope: the bits the About page is actually about — the upstream
  * binaries the packages ship or fetch so playback and downloads work
- * without the user installing anything, and editorial assets (Lottie
- * animation, eventually fonts / illustrations). Frontend + backend
+ * without the user installing anything, and editorial assets (the
+ * Lottie animation, the typefaces). Frontend + backend
  * dep lists are not credited here — they are dev-facing, and
  * surfacing them turned the page into a build dashboard rather than
  * an "about this app" surface.
@@ -138,11 +138,17 @@ export const BUNDLED_TOOLS: BundledTool[] = [
 /** Assets the page credits separately from upstream binaries —
  *  illustrations, animations, fonts that aren't shipped as separate
  *  packages but are baked into the bundle. */
-export type AssetNoteId = 'lottie_loading';
+export type AssetNoteId =
+	| 'lottie_loading'
+	| 'font_fraunces'
+	| 'font_inter'
+	| 'font_plex_mono'
+	| 'font_literata';
 
 export interface AssetCredit {
-	/** Stable identifier for the entry. Not shown: the page's label
-	 *  comes from `assetName(noteId)`, in the reader's locale. */
+	/** Stable identifier for the entry. A typeface's is its own name,
+	 *  which the page shows as its label; any other asset's label comes
+	 *  from the catalogue, in the reader's locale (`assetName`). */
 	name: string;
 	/** Author or studio name. */
 	author: string;
@@ -175,15 +181,58 @@ export const ASSETS: AssetCredit[] = [
 		license: 'Lottie Simple License',
 		url: 'https://lottiefiles.com/free-animation/loading-OkRMnK50fl',
 		noteId: 'lottie_loading'
+	},
+	// The typefaces the app ships (static/fonts, beside their licences;
+	// $lib/design/tokens.css declares them). Each is credited by its
+	// own name; credits.test.ts holds this list to the @font-face rules.
+	{
+		// i18n-ignore: the typeface's own name
+		name: 'Fraunces',
+		// i18n-ignore: the foundry's name
+		author: 'Undercase Type',
+		license: 'OFL-1.1',
+		url: 'https://github.com/undercasetype/Fraunces',
+		noteId: 'font_fraunces'
+	},
+	{
+		// i18n-ignore: the typeface's own name
+		name: 'Inter',
+		// i18n-ignore: the designer's name
+		author: 'Rasmus Andersson',
+		license: 'OFL-1.1',
+		url: 'https://github.com/rsms/inter',
+		noteId: 'font_inter'
+	},
+	{
+		name: 'IBM Plex Mono',
+		author: 'IBM',
+		license: 'OFL-1.1',
+		url: 'https://github.com/IBM/plex',
+		noteId: 'font_plex_mono'
+	},
+	{
+		// i18n-ignore: the typeface's own name
+		name: 'Literata',
+		// i18n-ignore: the foundry's name
+		author: 'TypeTogether',
+		license: 'OFL-1.1',
+		url: 'https://github.com/googlefonts/literata',
+		noteId: 'font_literata'
 	}
 ];
 
-/** The label the About page shows for an asset, from the message
- *  catalogue. */
+/** The label the About page shows for an asset: a typeface's own name,
+ *  the same in every language, or for an asset known by a description,
+ *  the catalogue's, in the reader's locale. */
 export function assetName(id: AssetNoteId): string {
 	switch (id) {
 		case 'lottie_loading':
 			return m.about_asset_name_lottie_loading();
+		case 'font_fraunces':
+		case 'font_inter':
+		case 'font_plex_mono':
+		case 'font_literata':
+			return ASSETS.find((a) => a.noteId === id)?.name ?? id;
 	}
 }
 

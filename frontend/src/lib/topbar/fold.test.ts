@@ -15,10 +15,12 @@ import {
 	type RowReading
 } from './fold';
 
+/** A reading of a row whose label that gives way is a show's title,
+ *  unless the case says otherwise. */
 const reading = (over: Partial<RowReading> = {}): RowReading => ({
 	titleRoom: 120,
 	titleWhole: 260,
-	titleSlot: false,
+	titleSlot: true,
 	othersCut: false,
 	overflow: false,
 	...over
@@ -29,9 +31,20 @@ describe('what the label that gives way is owed', () => {
 		expect(TITLE_MIN_REM).toBe(6);
 	});
 
-	it('owes a label its minimum, or its whole width where that is less', () => {
-		expect(owed(reading({ titleWhole: 260 }), 96)).toBe(96);
-		expect(owed(reading({ titleWhole: 40 }), 96)).toBe(40);
+	it("owes a label that is not a show's title its whole width", () => {
+		// A page's own name ("Configurações") is not a title to trim: cut
+		// to the title's minimum, it read "Configura…" beside a search
+		// pill that still showed its key hint.
+		const name = (titleWhole: number) => reading({ titleWhole, titleSlot: false });
+		expect(owed(name(260), 96)).toBe(260);
+		expect(owed(name(110), 96)).toBe(110);
+		expect(owed(name(40), 96)).toBe(40);
+	});
+
+	it("holds a page's own name to all of itself", () => {
+		const name = reading({ titleWhole: 110, titleSlot: false });
+		expect(rowFits({ ...name, titleRoom: 96 }, 96)).toBe(false);
+		expect(rowFits({ ...name, titleRoom: 110 }, 96)).toBe(true);
 	});
 
 	it("owes a show's title its minimum whatever it says yet", () => {
@@ -42,8 +55,9 @@ describe('what the label that gives way is owed', () => {
 	});
 
 	it('owes a row with no trail nothing', () => {
-		expect(owed(reading({ titleWhole: 0 }), 96)).toBe(0);
-		expect(rowFits(reading({ titleRoom: 0, titleWhole: 0 }), 96)).toBe(true);
+		const none = { titleRoom: 0, titleWhole: 0, titleSlot: false };
+		expect(owed(reading(none), 96)).toBe(0);
+		expect(rowFits(reading(none), 96)).toBe(true);
 	});
 });
 
@@ -81,7 +95,7 @@ describe('whether the row fits', () => {
 				}),
 				fc.integer({ min: 1, max: 320 }),
 				(r, min) => {
-					const due = r.titleSlot ? min : Math.min(min, r.titleWhole);
+					const due = r.titleSlot ? min : r.titleWhole;
 					expect(rowFits(r, min)).toBe(!r.othersCut && !r.overflow && r.titleRoom + 0.5 >= due);
 				}
 			)
