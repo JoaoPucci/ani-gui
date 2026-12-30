@@ -169,7 +169,7 @@ async function stopOwnGroup(
 	const io = { exe, readFile, readLink };
 	const sent = new Set();
 	// How the leader ended, once it has. A signal the stop did not send
-	// is a failure: before the stop asked it to quit, when nothing was
+	// is a failure: before the stop signalled it, when nothing was
 	// sent yet, a crash or a kill from outside the stop (Playwright's own
 	// close SIGKILLs the group when it gives up); after, a crash as it
 	// quit.
@@ -178,7 +178,7 @@ async function stopOwnGroup(
 		if (by && !sent.has(by)) {
 			throw new Error(
 				sent.size === 0
-					? `process ${pid} ended by ${by} before the stop asked it to quit: a crash, or a kill from outside the stop`
+					? `process ${pid} ended by ${by} before the stop signalled it: a crash, or a kill from outside the stop`
 					: `process ${pid} ended by ${by}, a signal the stop did not send: it crashed as it quit`,
 			);
 		}

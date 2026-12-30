@@ -329,13 +329,26 @@ const tornDownTests = new WeakSet<TestInfo>();
 
 /** Whether the test `info` has been torn down: its body has ended, or
  *  been left running by a worker that stopped on an unhandled error,
- *  which fails the test and tears it down at once with its status at
- *  'failed', as a soft assertion leaves it. Read by the launch helper,
- *  which makes no relaunch for a test in that state (lib/cold-launch.cjs
- *  relaunchRefusal). Marked as the first fixture's teardown begins
- *  (stopsItsApps). */
+ *  which fails the test and tears it down, its afterEach hooks first,
+ *  with its status at 'failed', as a soft assertion leaves it. Read by
+ *  the launch helper, which makes no relaunch for a test in that state
+ *  (lib/cold-launch.cjs relaunchRefusal). Marked as the first fixture's
+ *  teardown begins (stopsItsApps). */
 export function tornDown(info: TestInfo): boolean {
 	return tornDownTests.has(info);
+}
+
+/** The shared launch helper's launches still under way
+ *  (launchPackagedApp), each until it settles. */
+const underWay = new Set<Promise<unknown>>();
+
+/** Records `launch`, one of launchPackagedApp's, as under way until it
+ *  settles, for the teardown of the test it runs in to wait for
+ *  (stopsItsApps). */
+export function recordLaunchUnderWay(launch: Promise<unknown>): void {
+	underWay.add(launch);
+	const settled = () => underWay.delete(launch);
+	launch.then(settled, settled);
 }
 
 export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsApps: void }>({
@@ -430,13 +443,18 @@ export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsAp
 	// a test failed here still has its apps' output in its report.
 	// Declared last, so torn down first: the test reads as torn down
 	// (tornDown) before any other fixture is, and before an afterAll
-	// hook runs.
+	// hook runs. Then a launch still under way is waited for, so the app
+	// it hands over is among those stopped here, and nothing the test
+	// set up is removed under it. A body the worker left running can
+	// still be launching: a stalled launch it abandons is then refused
+	// its relaunch, and fails.
 	stopsItsApps: [
 		// eslint-disable-next-line no-empty-pattern
 		async ({}, use, testInfo) => {
 			launches.length = 0;
 			await use();
 			tornDownTests.add(testInfo);
+			await Promise.allSettled([...underWay]);
 			const lines = await stopUnstoppedLaunches();
 			expect(
 				lines,

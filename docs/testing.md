@@ -278,9 +278,13 @@ group, waits for its backend to stop and restores the profile as the
 spec left it. It never asks the app to quit: a quit lets Playwright's
 pending launch go on against a main process on its way out, and
 Playwright's own listener then fails in a way nothing can catch, which
-fails the test and tears it down under the relaunch. Then it launches once more. A second stall fails the test, as
-does a stall in a launch that names no `profile`. Any other failure
-propagates as it came. The relaunch is written to the test's stderr
+fails the test and tears it down under the relaunch. Then it launches
+once more. A second stall fails the test, as does a stall in a launch
+that names no `profile`, or one whose test has already been torn down
+(`tornDown` in `electron/e2e/policy-guard.ts`), and a test's teardown
+waits for any launch still under way before it stops the test's apps,
+so nothing the test set up is removed under that launch. Any other
+failure propagates as it came. The relaunch is written to the test's stderr
 with the abandoned launch's output, which the CI log shows even when
 the test passes, and is attached to the test's report. As soon as the
 stall is seen, the test's timeout grows by the time the stalled launch
@@ -397,7 +401,9 @@ in a process group of its own; `electron/lib/own-group.cjs` sends
 SIGTERM to the app's main process alone, then SIGKILL to its group if
 the app is still there, and only while the group is provably the app's:
 its main process not yet reaped, leading the group, running the binary
-it was launched from. SIGTERM to the whole group would kill Chromium's
+it was launched from. (The abandon of a stalled launch, above, is the
+one stop that sends no SIGTERM and kills the group at once.) SIGTERM to
+the whole group would kill Chromium's
 helpers in the same instant as the main process, and the app would
 usually end by that signal instead of quitting
 (`electron/lib/termination-signals.cjs`, which keeps Chromium from

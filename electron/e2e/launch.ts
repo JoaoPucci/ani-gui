@@ -50,6 +50,7 @@ import {
 	guardSpawned,
 	recordAppOutput,
 	recordLaunch,
+	recordLaunchUnderWay,
 	test,
 	tornDown
 } from './policy-guard';
@@ -355,8 +356,20 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  stall seen after the test's timeout, which a launch started less
  *  than about 16 s before it meets, or after the test was torn down
  *  (policy-guard.ts tornDown). Every other launch failure fails it as
- *  it came. */
-export async function launchPackagedApp(
+ *  it came.
+ *
+ *  The launch is under way until it settles, and the teardown of the
+ *  test it runs in waits for it (policy-guard.ts stopsItsApps): an app
+ *  it hands over after its test's body has ended is stopped with the
+ *  test's others. */
+export function launchPackagedApp(...args: Parameters<typeof launchNow>): Promise<ElectronApplication> {
+	const launch = launchNow(...args);
+	recordLaunchUnderWay(launch);
+	return launch;
+}
+
+/** launchPackagedApp's launch, recorded there as under way. */
+async function launchNow(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
 		binary = packagedBinary,
@@ -564,9 +577,11 @@ async function launchWatched(
  *  the test on it and stops, tearing the test down while its body is
  *  still abandoning the launch, and the relaunch then starts from what
  *  the teardown removed (CI run 52770688188: a spawn of boot-stall.spec's
- *  own copy of the packaged tree, ENOENT). Killed, the main process
- *  answers nothing more, so the launch can only fail, and it fails to
- *  its own caller, which watchLaunch waits on (lib/cold-launch.cjs).
+ *  own copy of the packaged tree, ENOENT). Killed while the launch is
+ *  still waiting on its pages, before it has asked the main process for
+ *  anything, the main process answers nothing more: Playwright's
+ *  listener never fires, and the launch fails to its own caller, which
+ *  watchLaunch waits on (lib/cold-launch.cjs).
  *
  *  The profile's writers can be read only while the app's main process
  *  is unreaped: an app that had already exited and been reaped (its
@@ -651,7 +666,9 @@ const ABANDON_MS = 2_000 + BACKEND_STOP_MS + 5_000 + 2_000;
  *  the test was written for. A test that timed out or was interrupted
  *  before the stall was seen has ended, and is not given more. */
 function allowForStall(info: ReturnType<typeof test.info> | null, elapsedMs: number): void {
-	if (!info || info.timeout === 0 || relaunchRefusal({ profile: true, status: info.status })) return;
+	if (!info || info.timeout === 0 || relaunchRefusal({ profile: true, status: info.status, ended: tornDown(info) })) {
+		return;
+	}
 	info.setTimeout(info.timeout + elapsedMs + ABANDON_MS);
 }
 
