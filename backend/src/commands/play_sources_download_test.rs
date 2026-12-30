@@ -964,3 +964,7 @@ fn one_folder_written_two_ways_keeps_one_name() {
     assert_eq!(kept_name_key("1", &plain), kept_name_key("1", &slashed));
     assert_eq!(kept_name_key("1", &plain), kept_name_key("1", &dotted));
 }
+
+#[cfg(unix)]
+#[path = "play_sources_download_down_test.rs"]
+mod down;
