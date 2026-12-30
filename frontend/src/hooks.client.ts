@@ -2,6 +2,11 @@ import { setLocale, getLocale, getTextDirection, locales } from '$lib/paraglide/
 import { bootLocaleFromConfig } from '$lib/settings/boot-locale';
 import { applyDocumentLocale } from '$lib/settings/document-locale';
 import { loadFaces } from '$lib/design/load-faces';
+// The app's stylesheet, which declares the faces `init` loads. Brought
+// here and not left to the root layout alone: the layout loads after
+// `init` has run, so the faces would not be declared when it walks
+// them, and the first page would be laid out in the fallback faces.
+import '$lib/design/tokens.css';
 
 // Pins the session's locale to config.toml's before the first render,
 // then tells the document which language that is. The decisions are
