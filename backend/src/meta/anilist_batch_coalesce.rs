@@ -171,7 +171,7 @@ pub(crate) async fn coalesced<K: Kind>(
     // too.
     let gather = GATHER.try_with(|g| *g).unwrap_or(false);
     let url = base_override
-        .unwrap_or(crate::meta::anilist::ANILIST_API)
+        .unwrap_or(crate::meta::anilist::stand_in::api())
         .to_owned();
     // Held back for a turn anyway, a lookup with a MAL id waits for it
     // in its lane, where the next ones join it, and leaves when it would

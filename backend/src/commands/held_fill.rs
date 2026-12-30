@@ -128,7 +128,7 @@ fn key(state: &AppState, fill: Fill, kitsu_id: &str, anilist_base: Option<&str>)
 }
 
 fn url(anilist_base: Option<&str>) -> &str {
-    anilist_base.unwrap_or(crate::meta::anilist::ANILIST_API)
+    anilist_base.unwrap_or(crate::meta::anilist::stand_in::api())
 }
 
 /// The request being served joins `fill`'s pending retry, if it has

@@ -218,7 +218,7 @@ pub async fn trending(
     limit: u8,
     base_override: Option<&str>,
 ) -> Result<Vec<AniListAnimeRef>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let body = serde_json::json!({
         "query": TRENDING_GQL,
         "variables": { "perPage": limit },
@@ -239,7 +239,7 @@ pub async fn banner_for_mal_id(
     mal_id: u32,
     base_override: Option<&str>,
 ) -> Result<Option<String>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let body = serde_json::json!({
         "query": BANNER_BY_MAL_GQL,
         "variables": { "idMal": mal_id },
@@ -283,7 +283,7 @@ pub(crate) async fn media_id_for_mal_as(
     base_override: Option<&str>,
     purpose: Purpose,
 ) -> Result<Option<u32>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let body = serde_json::json!({
         "query": MEDIA_ID_BY_MAL_GQL,
         "variables": { "idMal": mal_id },
@@ -315,7 +315,7 @@ pub async fn mal_id_for_media_id(
     media_id: u32,
     base_override: Option<&str>,
 ) -> Result<Option<u32>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let body = serde_json::json!({
         "query": MAL_ID_BY_MEDIA_GQL,
         "variables": { "id": media_id },
@@ -358,7 +358,7 @@ pub async fn media_listed_for_mals(
     base_override: Option<&str>,
 ) -> Result<std::collections::HashMap<u32, Vec<u32>>> {
     use super::anilist_pages::{whole_pages, Page};
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let pages = whole_pages(
         mal_ids,
         |chunk| async move {
@@ -392,7 +392,7 @@ pub async fn media_ids_recording_mal(
     mal_id: u32,
     base_override: Option<&str>,
 ) -> Result<Vec<u32>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let body = serde_json::json!({
         "query": MEDIA_IDS_BY_MALS_GQL,
         "variables": { "idMals": [mal_id] },

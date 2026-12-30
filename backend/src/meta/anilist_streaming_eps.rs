@@ -14,7 +14,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AniError, Result};
-use crate::meta::anilist::ANILIST_API;
 use crate::meta::anilist_media::{media_is_absent, with_missing_retry, MediaRef};
 
 #[path = "anilist_streaming_eps_parse.rs"]
@@ -77,7 +76,7 @@ async fn post_streaming_episodes(
     body: &serde_json::Value,
     base_override: Option<&str>,
 ) -> Result<Option<StreamingListing>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     // The same transport, and so the same budget, as every other
     // public AniList request.
     let ask = crate::meta::anilist_gate::Ask::one(crate::meta::anilist_gate::Purpose::Stills);

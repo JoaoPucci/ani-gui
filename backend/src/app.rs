@@ -180,6 +180,8 @@ impl AppState {
         // their lifetime nothing reads past it — reported through the
         // diagnostics page.
         let (cache_pool, cache_reclaim) = crate::cache::open_pool_reclaiming(&metadata_db)?;
+        // A test run's AniList stand-in, read before anything asks AniList.
+        crate::meta::anilist::stand_in::launch();
         let meta_http = crate::proxy::upstream::build_meta_client();
         let kitsu = KitsuClient::new(meta_http.clone());
         let state_dir = state_root;

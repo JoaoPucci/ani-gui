@@ -26,7 +26,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 
 use crate::account::credentials::{
-    ANILIST_API, ANILIST_AUTH_URL, ANILIST_CLIENT_ID, ANILIST_CLIENT_SECRET, ANILIST_REDIRECT_URI,
+    ANILIST_AUTH_URL, ANILIST_CLIENT_ID, ANILIST_CLIENT_SECRET, ANILIST_REDIRECT_URI,
     ANILIST_TOKEN_URL,
 };
 use crate::account::pkce::Pkce;
@@ -132,7 +132,7 @@ const MEDIA_LIST_GQL: &str = "query MediaList($userId: Int!, $chunk: Int!) { \
 pub struct AniListProvider {
     client: reqwest::Client,
     /// Override for the GraphQL endpoint. `None` → production
-    /// [`ANILIST_API`]. Tests pass a wiremock URI.
+    /// [`crate::meta::anilist::stand_in::api`]. Tests pass a wiremock URI.
     api_base: Option<String>,
     /// Override for the OAuth token endpoint. `None` → production
     /// [`ANILIST_TOKEN_URL`]. Tests pass a wiremock URI.
@@ -162,7 +162,9 @@ impl AniListProvider {
     }
 
     fn api_url(&self) -> &str {
-        self.api_base.as_deref().unwrap_or(ANILIST_API)
+        self.api_base
+            .as_deref()
+            .unwrap_or(crate::meta::anilist::stand_in::api())
     }
 
     fn token_url(&self) -> &str {

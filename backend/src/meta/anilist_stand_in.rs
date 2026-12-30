@@ -32,8 +32,7 @@ pub const ENV: &str = "ANI_GUI_TEST_ANILIST";
 /// The endpoint AniList is asked at: the stand-in `launched` names, or
 /// AniList's own API.
 pub(crate) fn api_of(launched: Option<&str>) -> &str {
-    let _ = launched;
-    ANILIST_API
+    launched.unwrap_or(ANILIST_API)
 }
 
 /// The endpoint this launch asks AniList at ([`api_of`] of what
@@ -51,17 +50,51 @@ pub(crate) fn api() -> &'static str {
 /// stand-in that does not read.
 #[must_use]
 pub fn launch_of(unattended: Option<&OsStr>, named: Option<&OsStr>) -> Option<String> {
-    let _ = (unattended, named);
-    None
+    #[cfg(feature = "test-run-key")]
+    {
+        if unattended != Some(OsStr::new("1")) {
+            return None;
+        }
+        let named = named?;
+        let read = named
+            .to_str()
+            .ok_or_else(|| String::from("is not UTF-8"))
+            .and_then(crate::sources::registry::stand_in::loopback_origin);
+        Some(read.unwrap_or_else(|e| panic!("{ENV}: {e}")))
+    }
+    #[cfg(not(feature = "test-run-key"))]
+    {
+        let _ = (unattended, named);
+        None
+    }
 }
 
+/// The stand-in [`launch`] read, once read.
+#[cfg(feature = "test-run-key")]
+static LAUNCHED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 fn launched() -> Option<&'static str> {
+    #[cfg(feature = "test-run-key")]
+    return LAUNCHED.get().map(String::as_str);
+    #[cfg(not(feature = "test-run-key"))]
     None
 }
 
 /// Read this launch's stand-in from its environment, once, before any
 /// request is sent. Only a `test-run-key` build reads the variable.
-pub fn launch() {}
+///
+/// # Panics
+/// As [`launch_of`].
+pub fn launch() {
+    #[cfg(feature = "test-run-key")]
+    {
+        let unattended = std::env::var_os(crate::flags::launch::UNATTENDED_ENV);
+        let named = std::env::var_os(ENV);
+        if let Some(origin) = launch_of(unattended.as_deref(), named.as_deref()) {
+            let _ = LAUNCHED.set(origin);
+        }
+    }
+}
 
 #[cfg(test)]
 #[path = "anilist_stand_in_test.rs"]

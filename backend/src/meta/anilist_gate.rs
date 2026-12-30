@@ -172,7 +172,7 @@ impl Gate {
 static SHARED: LazyLock<Mutex<HashMap<String, Arc<Gate>>>> = LazyLock::new(|| {
     let mut gates = HashMap::new();
     gates.insert(
-        authority(crate::meta::anilist::ANILIST_API),
+        authority(crate::meta::anilist::stand_in::api()),
         Arc::new(Gate::new(ANILIST)),
     );
     Mutex::new(gates)
