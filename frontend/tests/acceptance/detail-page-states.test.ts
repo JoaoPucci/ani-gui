@@ -503,11 +503,13 @@ describe('a show page with the video sources on', () => {
 		)[0];
 		other.click();
 		await vi.waitFor(() => expect(stepsOut).toBeGreaterThan(0), { timeout: 5000 });
-		await new Promise((r) => setTimeout(r, 50));
 		// The answer Play had is the other audio's: while this audio's is
-		// out, Play reads a plain "Play", busy, and says nothing is held.
-		expect(play()?.textContent).toContain(m.detail_play_button_play());
-		expect(play()?.textContent).not.toContain(resume);
+		// out, Play reads a plain "Play", busy, naming no episode, and says
+		// nothing is held.
+		const words = () => play()?.textContent?.replace('▸', '').trim();
+		await vi.waitFor(() => expect(words()).toBe(m.detail_play_button_play()), {
+			timeout: 5000
+		});
 		expect(play()?.textContent).not.toContain(m.detail_ep_held());
 		expect(play()?.getAttribute('aria-busy')).toBe('true');
 		answerSteps();
