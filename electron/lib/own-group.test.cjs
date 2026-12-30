@@ -439,6 +439,25 @@ test('a stop that may not let the app quit kills its group outright: the leader 
 	]);
 });
 
+test('a leader found dying by a stop that may not let it quit gets no signal; its group is swept as it is reaped', async () => {
+	const { EventEmitter } = require('node:events');
+	const child = Object.assign(new EventEmitter(), { pid: 4245, exitCode: null, signalCode: null });
+	const spy = spyKill();
+	const stop = stopOwnGroup(child, {
+		exe: '/opt/app/bin',
+		quit: false,
+		kill: spy.kill,
+		readFile: () => '4245 (app) Z 1 4245 4245 0 -1',
+		readLink: () => {
+			throw new Error('a zombie has no exe');
+		},
+	});
+	child.exitCode = 0;
+	child.emit('exit', 0, null);
+	assert.equal(await stop, 'killed');
+	assert.deepEqual(spy.calls, [[-4245, 'SIGKILL']]);
+});
+
 test('a leader killed outright runs no quit of its own, and what it started in its group goes with it', linuxOnly, async () => {
 	// Its quit leaves a mark; a kill gives it no turn to.
 	const mark = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'own-group-quit-')), 'quit-ran');
