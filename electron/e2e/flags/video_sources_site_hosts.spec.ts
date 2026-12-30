@@ -31,15 +31,17 @@
  * A host the app tries that is neither a source's site nor one of the
  * metadata services named below fails both.
  *
- * Electron's spellchecker asks for nothing, in either state. Its
- * session fetches a dictionary for the system's language from a Google
- * host as it starts, and the app spell-checks nothing: the session is
- * left no language to check, and once the walk is over the profile
- * holds no dictionary. The proxy cannot be relied on for this one: on
- * a GNOME desktop Chromium takes the desktop's proxy settings, not the
- * launch's, and its fetch leaves the machine unrecorded, so the
- * dictionary folder is read instead. A dictionary still being fetched
- * when the walk ends is not seen; the language list is. What a play then reaches
+ * Electron's spellchecker fetches no dictionary, in either state. On
+ * every launch its session starts with the system's language and
+ * begins loading a dictionary from a Google host, and the app
+ * spell-checks nothing: once the walk is over the session has no
+ * language to check and the app's profile holds no dictionary. Where
+ * Chromium takes the launch's proxy settings (CI's runner), a fetch
+ * would also fail the host check above. On a GNOME desktop it takes the
+ * desktop's settings instead, and its fetch leaves the machine
+ * unrecorded, so the dictionary folder is what sees it there. A
+ * dictionary still being fetched when the walk ends is not seen; the
+ * language list is. What a play then reaches
  * through a site's answer (the embed hosts a listing names, a stream's
  * delivery network) cannot be seen here, since no site answers; the
  * backend's route tests hold which sources are asked for what
@@ -211,14 +213,17 @@ async function browseThenPlay(page: Page) {
 	await over;
 }
 
-/** Electron's spellchecker has asked for nothing: its session has no
- *  language to check, and the profile holds no dictionary. */
-async function noDictionary(app: ElectronApplication, profile: string) {
-	const languages = await app.evaluate(({ session }) =>
-		session.defaultSession.getSpellCheckerLanguages()
-	);
+/** Electron's spellchecker has fetched nothing: its session has no
+ *  language to check, and the app's profile, as the app names it,
+ *  holds no dictionary. */
+async function noDictionary(app: ElectronApplication) {
+	const { languages, userData } = await app.evaluate(({ app: main, session }) => ({
+		languages: session.defaultSession.getSpellCheckerLanguages(),
+		userData: main.getPath('userData')
+	}));
 	expect(languages, 'the spellchecker has no language to check').toEqual([]);
-	const folder = path.join(profile, 'config', 'ani-gui', 'Dictionaries');
+	expect(existsSync(userData), `the app's profile is at ${userData}`).toBe(true);
+	const folder = path.join(userData, 'Dictionaries');
 	const held = existsSync(folder) ? readdirSync(folder) : [];
 	expect(held, 'the profile holds no spellchecker dictionary').toEqual([]);
 }
@@ -237,11 +242,11 @@ async function sitesListed(page: Page): Promise<string[]> {
 
 test('with the switch on, the app tries the sources’ own sites and the metadata services, and no other host', async () => {
 	test.setTimeout(240_000);
-	const { app, page, profile } = await launchOnSources(null, { on: true });
+	const { app, page } = await launchOnSources(null, { on: true });
 	try {
 		expect(await sitesListed(page), 'the sites the backend lists').toEqual(SITES);
 		await browseThenPlay(page);
-		await noDictionary(app, profile);
+		await noDictionary(app);
 	} finally {
 		await stopApp(app);
 	}
@@ -257,10 +262,10 @@ test('with the switch on, the app tries the sources’ own sites and the metadat
 
 test('with the switch off, the app tries neither megaplay’s site nor zokoanime’s', async () => {
 	test.setTimeout(240_000);
-	const { app, page, profile } = await launchOnSources(null, { on: false });
+	const { app, page } = await launchOnSources(null, { on: false });
 	try {
 		await browseThenPlay(page);
-		await noDictionary(app, profile);
+		await noDictionary(app);
 	} finally {
 		await stopApp(app);
 	}
