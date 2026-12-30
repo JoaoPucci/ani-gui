@@ -13,7 +13,7 @@
 	"donate_copied_toast": "Dirección copiada al portapapeles.",
 	"donate_copy_failed_toast": "No se pudo acceder al portapapeles. Copia la dirección a mano.",
 	"section_assets_title": "Recursos visuales",
-	"section_assets_hint": "Animaciones e ilustraciones",
+	"section_assets_hint": "Animaciones, ilustraciones y tipografías",
 	"section_bundled_tools_title": "Herramientas que usa la aplicación",
 	"section_bundled_tools_hint": "Incluidas con la aplicación o instaladas junto a ella",
 	"section_license_title": "Licencia",
@@ -32,6 +32,10 @@
 	"install_download_source_link": "código fuente de {name} {version}",
 	"asset_note_lottie_loading": "Se muestra mientras carga un episodio y en otras esperas.",
 	"asset_name_lottie_loading": "Animación de carga (LottieFiles)",
+	"asset_note_font_fraunces": "Títulos, encabezados y el logotipo.",
+	"asset_note_font_inter": "La mayor parte del texto de la app.",
+	"asset_note_font_plex_mono": "Etiquetas pequeñas y números.",
+	"asset_note_font_literata": "Letras rusas en los encabezados.",
 	"section_in_this_version_title": "En esta versión",
 	"section_in_this_version_hint": "Los consejos sobre lo nuevo"
 }

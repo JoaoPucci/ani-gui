@@ -6,9 +6,10 @@
  * ($lib/watch-order/FranchiseSkeleton), and the rows under its
  * masthead stand where the masthead's words end. The franchise's
  * name and the line under it about the watch order are the two that
- * wrap: a long name, a narrow window, a wide font (DejaVu Sans, what
- * a machine with few fonts draws the page in) and a longer language
- * each take one of them onto a second line. A placeholder holding one
+ * wrap: a long name, a narrow window, a wide face (DejaVu Sans, what
+ * a machine with few fonts drew the page in before the app shipped its
+ * own) and a longer language each take one of them onto a second
+ * line. A placeholder holding one
  * line for each then had the rows, and the masthead's lower lines,
  * move down by that line when the page landed.
  *
@@ -24,9 +25,9 @@
  *     the app opens and at two desktop sizes;
  *   - the order note ("linked", the default and the longer of the two)
  *     in Portuguese and in Russian, at the smallest window;
- *   - the long name again when the machine's only fonts are DejaVu
- *     (a fontconfig of that alone), wider than most, at the smallest
- *     window and a desktop size;
+ *   - the long name again with its letters set wider, as a wider face
+ *     draws them (./wider-letters), at the smallest window and a
+ *     desktop size;
  *   - a title being watched, whose caption the page sets beside its
  *     button and the placeholder cannot know of, at the smallest
  *     window and a desktop size.
@@ -58,15 +59,16 @@ import path from 'node:path';
 import { appInfo, defaultSettings, topRated } from './fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { answer } from './stubs';
+import { widened, widerLetters, WIDER_EM } from './wider-letters';
 
-/** A name that takes more than one line at every size measured, in
- *  any face the machine might draw it in: two lines at 1920 wide even
- *  in a Times-metric serif (Liberation Serif, the narrowest of those
- *  measured, sets it 1.3 times the title's width there), two or more at
- *  960 (three in the wider faces). The franchise's name alone, "That Time I Got Reincarnated
- *  as a Slime", fit one line at 1920 in such a face. */
+/** A name that takes more than one line at every size walked, in the
+ *  display face the app ships (each case says so before it compares),
+ *  and in any face a machine drew it in before the app shipped one: two
+ *  lines at 1920 wide even in a Times-metric serif (Liberation Serif,
+ *  the narrowest of those measured, sets it 1.3 times the title's width
+ *  there), two or more at 960. The franchise's name alone, "That Time I
+ *  Got Reincarnated as a Slime", fit one line at 1920 in such a face. */
 const LONG_NAME = 'That Time I Got Reincarnated as a Slime: Visions of Coleus';
-const DEJAVU = '/usr/share/fonts/truetype/dejavu';
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -135,7 +137,7 @@ class Held {
 	}
 }
 
-type Launch = { locale: string; dejavu: boolean; name: string; resuming?: string };
+type Launch = { locale: string; wider?: boolean; name: string; resuming?: string };
 
 async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplication) => void) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-e2e-franchise-wrap-${process.pid}-${Date.now()}`);
@@ -150,27 +152,6 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		XDG_DATA_HOME: path.join(tmp, 'data'),
 		ANI_GUI_UNATTENDED: '1'
 	};
-	if (l.dejavu) {
-		// A machine whose only fonts are DejaVu: every family the page
-		// asks for falls back to DejaVu Sans, Serif or Sans Mono.
-		const conf = path.join(tmp, 'fonts.conf');
-		fs.writeFileSync(
-			conf,
-			[
-				'<?xml version="1.0"?>',
-				'<!DOCTYPE fontconfig SYSTEM "fonts.dtd">',
-				'<fontconfig>',
-				`<dir>${DEJAVU}</dir>`,
-				`<cachedir>${path.join(tmp, 'fontconfig')}</cachedir>`,
-				'<alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>',
-				'<alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>',
-				'<alias><family>monospace</family><prefer><family>DejaVu Sans Mono</family></prefer></alias>',
-				'</fontconfig>',
-				''
-			].join('\n')
-		);
-		env.FONTCONFIG_FILE = conf;
-	}
 	const app = await launchPackagedApp(env, { profile: tmp });
 	onLaunch(app);
 	const page = await appWindow(app);
@@ -327,32 +308,6 @@ function lineHeight(page: Page, selector: string) {
 		});
 }
 
-/** Whether every family the page names is drawn in DejaVu: each named
- *  family of the body's stack sets text exactly as DejaVu Sans does,
- *  and each of the display's as DejaVu Serif, so none of them is on the
- *  machine but DejaVu's own. */
-function drawnInDejavu(page: Page) {
-	return page.evaluate(() => {
-		const c = document.createElement('canvas').getContext('2d')!;
-		const width = (family: string) => {
-			c.font = `16px ${family}`;
-			return c.measureText('The franchise page lands where it waited').width;
-		};
-		const named = (stack: string) =>
-			stack
-				.split(',')
-				.map((f) => f.trim())
-				.filter((f) => /^['"]/.test(f));
-		const css = getComputedStyle(document.documentElement);
-		const sans = width('"DejaVu Sans"');
-		const serif = width('"DejaVu Serif"');
-		return (
-			named(css.getPropertyValue('--font-body')).every((f) => width(`${f}, sans-serif`) === sans) &&
-			named(css.getPropertyValue('--font-display')).every((f) => width(`${f}, serif`) === serif)
-		);
-	});
-}
-
 /** Opens the show page, then its franchise link with the franchise's
  *  answer held; returns what the placeholder drew and what the page
  *  then drew. */
@@ -393,7 +348,7 @@ type Case = {
 const CASES: Case[] = [
 	{
 		title: 'a name that takes more than one line',
-		launch: { locale: 'en', dejavu: false, name: LONG_NAME },
+		launch: { locale: 'en', name: LONG_NAME },
 		sizes: [
 			[960, 600],
 			[1280, 800],
@@ -403,19 +358,19 @@ const CASES: Case[] = [
 	},
 	{
 		title: 'the order note in Portuguese',
-		launch: { locale: 'pt-BR', dejavu: false, name: 'Saga' },
+		launch: { locale: 'pt-BR', name: 'Saga' },
 		sizes: [[960, 600]],
 		wraps: 'note'
 	},
 	{
 		title: 'the order note in Russian',
-		launch: { locale: 'ru', dejavu: false, name: 'Saga' },
+		launch: { locale: 'ru', name: 'Saga' },
 		sizes: [[960, 600]],
 		wraps: 'note'
 	},
 	{
-		title: 'a name that takes more than one line in DejaVu',
-		launch: { locale: 'en', dejavu: true, name: LONG_NAME },
+		title: 'a name that takes more than one line, with wider letters',
+		launch: { locale: 'en', wider: true, name: LONG_NAME },
 		sizes: [
 			[960, 600],
 			[1280, 800]
@@ -429,7 +384,6 @@ const CASES: Case[] = [
 		title: 'a title being watched, captioned beside the button',
 		launch: {
 			locale: 'en',
-			dejavu: false,
 			name: 'Saga',
 			resuming: 'Saga: The Final Arc of the Long Journey Home, Part Two'
 		},
@@ -444,22 +398,24 @@ const CASES: Case[] = [
 for (const c of CASES) {
 	test(`opened from a show page, the page lands where its placeholder waited: ${c.title}`, async () => {
 		test.setTimeout(180_000);
-		if (c.launch.dejavu) {
-			expect(existsSync(DEJAVU), `the DejaVu fonts are at ${DEJAVU}`).toBe(true);
-		}
 		const held = new Held();
 		const { app, page } = await launch(held, c.launch);
 		try {
 			await page.emulateMedia({ reducedMotion: 'no-preference' });
 			expect(await page.evaluate(() => document.documentElement.lang)).toBe(c.launch.locale);
-			if (c.launch.dejavu)
-				expect(await drawnInDejavu(page), 'the page is drawn in DejaVu').toBe(true);
+			if (c.launch.wider) await widerLetters(page, true);
 			for (const [width, height] of c.sizes) {
 				await resize(app, page, width, height);
 				await page.evaluate(() => window.scrollTo(0, 0));
 				const { waiting, landed } = await openFromShowPage(page, held);
 				for (const [part, measured] of Object.entries(landed)) {
 					expect(measured, `the page has its ${part}`).not.toBeNull();
+				}
+				if (c.launch.wider) {
+					expect(
+						await widened(page, '.masthead .title'),
+						`the name is drawn wider at ${width}x${height}, so the case is made`
+					).toBeCloseTo(WIDER_EM, 3);
 				}
 				if (c.wraps) {
 					const selector = c.wraps === 'title' ? '.masthead .title' : '.masthead .order-note';
@@ -482,7 +438,7 @@ for (const c of CASES) {
 test('opened with nothing naming the franchise yet, the placeholder draws no word and the page lands around it', async () => {
 	test.setTimeout(120_000);
 	const held = new Held();
-	const { app, page } = await launch(held, { locale: 'en', dejavu: false, name: LONG_NAME });
+	const { app, page } = await launch(held, { locale: 'en', name: LONG_NAME });
 	try {
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		for (const [width, height] of [
@@ -543,7 +499,7 @@ test('opened with nothing naming the franchise yet, the placeholder draws no wor
 test("the placeholder's words stay undrawn in a forced-colours theme and cannot be selected", async () => {
 	test.setTimeout(120_000);
 	const held = new Held();
-	const { app, page } = await launch(held, { locale: 'en', dejavu: false, name: LONG_NAME });
+	const { app, page } = await launch(held, { locale: 'en', name: LONG_NAME });
 	try {
 		await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'active' });
 		await resize(app, page, 1280, 800);

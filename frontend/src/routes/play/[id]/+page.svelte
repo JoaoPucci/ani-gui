@@ -6912,11 +6912,12 @@
 	   a one-digit episode number: above the first, the whole row leaves
 	   the title ten rem or more; between the two, the row without the
 	   auto-play label does; under the second, the row with arrows alone
-	   does down to the smallest window. The app ships no font, so the
-	   labels are as wide as the system's face makes them: the widths
-	   were taken under Noto Sans and under the wider DejaVu Sans, and
-	   leave the title about fifty pixels over ten rem just above either
-	   step under the wider one. That is also what a longer episode
+	   does down to the smallest window. The widths were taken before
+	   the app shipped its faces, under Noto Sans and under the wider
+	   DejaVu Sans, and left the title about fifty pixels over ten rem
+	   just above either step under the wider one; the labels are now
+	   drawn in the body face the app ships, whose row the spec named
+	   below measures. That margin is also what a longer episode
 	   number draws on: each further digit widens every pill that shows
 	   the number, and the title gives up that much, still ending in an
 	   ellipsis.
@@ -8428,7 +8429,7 @@
 	   words fit on one line, and the dot alone, in a round pill, where
 	   they do not. The thumbnail is a fifth of the column under the
 	   player, 97px at the smallest window, and the words are as long
-	   as the locale and the system's face make them ("EN REPRODUCCIÓN"
+	   as the locale and the face make them ("EN REPRODUCCIÓN"
 	   is a third longer than "NOW PLAYING"), so which of the two
 	   shows is decided by the words' own width, not by a width written
 	   here.
