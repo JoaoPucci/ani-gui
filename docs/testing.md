@@ -538,7 +538,7 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |
 | `rust.yml`, job `steps oracle agreement` | the same changes as the Rust pipeline; puts the grid `tests/steps-oracle/oracle.py` generates to the steps route in both switch states | its job always reports; whether it is required is the repository's ruleset |
 | `frontend.yml` | PR touches `frontend/**` | yes |
-| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; `Playwright + _electron` passes only when the e2e package build and its four shards did ([below](#the-e2e-suite-in-ci-in-four-shards)); the build, the shards, and the release-shaped package and Windows backend jobs report without being required checks themselves |
+| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and otherwise report a no-op (the e2e shards are skipped instead) | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; `Playwright + _electron` passes only when the e2e package build and its four shards did ([below](#the-e2e-suite-in-ci-in-four-shards)); the build, the shards, and the release-shaped package and Windows backend jobs report without being required checks themselves |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
 | `release-gate.yml` | every PR; the gate on stale trust evidence (`tools/trust-evidence-gate.sh`, which `tests/bash/arch/trust_evidence_gate.bats` runs) runs only when the PR changes the version in `electron/package.json`, as a release or a hotfix does — decided by `tools/release-filter.sh`, which `tests/bash/arch/release_filter.bats` runs, from the PR's own changes since it branched | its `release gate (trust evidence)` job always reports, passing when the gate passed or was not needed; whether it is required is the repository's ruleset |
@@ -555,9 +555,13 @@ unpacking it, so all four test the same build. Each shard runs its
 part with `playwright test --shard=N/4`, on a runner of its own.
 Playwright deals out whole spec files, in order, by test count rather
 than by time, so a long spec file stays whole in one shard and the
-slowest shard sets how long the suite takes. Inside a shard nothing
-differs from one run of the whole suite: one worker, so one app at a
-time on the shard's own Xvfb display, and no retries.
+slowest shard sets how long the suite takes. A shard runs under the
+configuration the whole suite ran under: one worker, so one app at a
+time on the shard's own Xvfb display, and no retries. What differs is
+that each shard starts on a fresh runner, and a spec file may follow
+other files than it did in one run of the whole suite. On CI the
+config also forbids `test.only`, which would narrow both the run and
+the list it is counted against to one test.
 
 The required check `Playwright + _electron` is a job of its own that
 waits for the filter, the build and the shards, and reports however
@@ -569,9 +573,10 @@ each exactly once. On CI the config writes a JSON report beside the
 list and HTML ones (`electron/test-results/e2e-results.json`), and the
 check reads each shard's: a listed test no shard ran, a test two
 shards ran, a test with other than one result, a test the list does
-not have, or a shard that tested a package with another checksum
-fails it. Its log gives each shard's passed, failed, flaky and skipped
-counts beside the list's total. A failing shard uploads its HTML report
+not have, or a shard whose downloaded tarball, hashed again after its
+run, has another checksum fails it. This part runs whenever the build
+succeeded, a failed shard included, and its log gives each shard's
+passed, failed, flaky and skipped counts beside the list's total. A failing shard uploads its HTML report
 as `playwright-report-shard-N`.
 
 ### The Electron helper tests in CI
