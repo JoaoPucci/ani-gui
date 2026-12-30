@@ -1606,3 +1606,61 @@ describe('the change-show picker, opened while the page goes', () => {
 		expect(target.querySelector('dialog')).toBeNull();
 	});
 });
+
+describe('Change, pressed before the page has read its history row', () => {
+	// The page's own first read of its history row is held. A press of
+	// Change waits for it, held, as Play's does, so the picker names
+	// where the page's Play goes from that row rather than the card's
+	// line. A read that fails lets it open on the card's line, as for a
+	// page that resumes no row. Episode 9, which no other case here
+	// stands at: answers are kept for the session.
+	let release: () => void = () => {};
+	afterEach(() => release());
+
+	function holdFirstRead(fails: boolean) {
+		rows = [
+			...rows,
+			{ ep_no: '9', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
+		const held = new Promise<void>((r) => (release = r));
+		let asked = false;
+		server.use(
+			http.get(`${API_BASE}/api/history/by-kitsu/:id`, async ({ params }) => {
+				asked = true;
+				await held;
+				if (fails) return new HttpResponse(null, { status: 500 });
+				return HttpResponse.json<HistoryRowByKitsu | null>(
+					rows.find((r) => r.kitsu_id === params.id) ?? null
+				);
+			})
+		);
+		return () => asked;
+	}
+
+	async function pressedWhileOut(asked: () => boolean, held: boolean): Promise<string> {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await until(asked, 'the history row asked');
+		await pressChange();
+		if (held) await until(() => button(m.detail_link_change())!.disabled, 'Change held');
+		release();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		return target.querySelector('dialog')!.textContent ?? '';
+	}
+
+	it("opens on where the page's Play goes from the row read", async () => {
+		const asked = holdFirstRead(false);
+		expect(await pressedWhileOut(asked, true)).toContain(
+			m.detail_link_dialog_body({ episode: '10', title: TITLE })
+		);
+	});
+
+	it("opens on the card's line when the read fails", async () => {
+		// Pinned as it is: that the press waits for a read that fails is
+		// the case above.
+		const asked = holdFirstRead(true);
+		expect(await pressedWhileOut(asked, false)).toContain(
+			m.detail_link_dialog_body({ episode: '6', title: TITLE })
+		);
+	});
+});
