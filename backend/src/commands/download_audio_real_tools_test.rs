@@ -91,9 +91,9 @@ fn real_tool(name: &str) -> std::path::PathBuf {
     let path = std::env::var("PATH").unwrap_or_default();
     find_tool(&path, name, crate::scraper::fetch::EXE_SUFFIXES).unwrap_or_else(|| {
         panic!(
-            "{name} is not on PATH: this case runs the real tool, as CI's Linux \
-             test and coverage jobs install it, and its Windows test leg the \
-             installer's build"
+            "{name} is not on PATH: this case runs the real tool, which CI's \
+             Linux and Windows test legs put there; docs/development.md says \
+             which build of each, and docs/testing.md how to run the case locally"
         )
     })
 }
