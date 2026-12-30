@@ -227,6 +227,58 @@ async fn two_concurrent_cold_reads_of_one_show_cost_one_kitsu_request() {
     // `.expect(1)`: one Kitsu request served both.
 }
 
+/// Two app states reading one show at once each ask their own Kitsu,
+/// and neither waits for the other: a read in flight is shared within
+/// a state, whose cache the read that waited then reads, never across
+/// two, which share no cache. The backend runs one state, but the test
+/// binary's states each keep their own, nearly all of them read show 1,
+/// and one wait per show for every state queued each test's read
+/// behind whatever held up every other test's.
+#[tokio::test]
+async fn two_states_reading_one_show_at_once_do_not_wait_on_each_other() {
+    let body = mappings_body("14", &[("myanimelist/anime", 31)]);
+    let held_kitsu = MockServer::start().await;
+    let (hold, gate) = crate::held::gate();
+    Mock::given(method("GET"))
+        .and(path("/anime/14"))
+        .respond_with(crate::held::Held::new(
+            hold,
+            ResponseTemplate::new(200).set_body_string(body.clone()),
+        ))
+        .mount(&held_kitsu)
+        .await;
+    let free_kitsu =
+        kitsu_answering("14", ResponseTemplate::new(200).set_body_string(body), 1).await;
+    let held = state_with_kitsu(&held_kitsu.uri());
+    let free = state_with_kitsu(&free_kitsu.uri());
+
+    let first = external_ids_for(&held, "14");
+    let second = async {
+        // The first state's read is out, and held at its Kitsu.
+        gate.asked().await;
+        let read = external_ids_for(&free, "14");
+        tokio::pin!(read);
+        // Given as long as the held helpers give a waiter to come, and
+        // then let go, so a read that waits ends the test rather than
+        // hanging it.
+        let read = tokio::select! {
+            ids = &mut read => Some(ids),
+            () = tokio::time::sleep(std::time::Duration::from_secs(30)) => None,
+        };
+        gate.release();
+        read
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    let want = ExternalIds {
+        mal: Some(31),
+        anilist: None,
+    };
+    let second = second.expect("the second state's read waited for the first state's");
+    assert_eq!(second.expect("second read"), want);
+    assert_eq!(first.expect("first read"), want);
+}
+
 /// A v1 row with no ids may be what an earlier build kept from a reply
 /// that was not Kitsu's anime document at all, read then as a show
 /// with no mappings. Nothing in the row tells the two apart, so v1 rows
