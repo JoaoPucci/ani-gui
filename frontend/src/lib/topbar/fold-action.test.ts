@@ -37,10 +37,12 @@ class FakeMutation {
 		this.target = null;
 	}
 }
+/** A reading of a row whose label that gives way is a show's title,
+ *  unless the case says otherwise. */
 const fits = (over: Partial<RowReading> = {}): RowReading => ({
 	titleRoom: 200,
 	titleWhole: 200,
-	titleSlot: false,
+	titleSlot: true,
 	othersCut: false,
 	overflow: false,
 	...over

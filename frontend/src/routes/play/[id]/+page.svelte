@@ -6911,11 +6911,12 @@
 	   a one-digit episode number: above the first, the whole row leaves
 	   the title ten rem or more; between the two, the row without the
 	   auto-play label does; under the second, the row with arrows alone
-	   does down to the smallest window. The app ships no font, so the
-	   labels are as wide as the system's face makes them: the widths
-	   were taken under Noto Sans and under the wider DejaVu Sans, and
-	   leave the title about fifty pixels over ten rem just above either
-	   step under the wider one. That is also what a longer episode
+	   does down to the smallest window. The widths were taken before
+	   the app shipped its faces, under Noto Sans and under the wider
+	   DejaVu Sans, and left the title about fifty pixels over ten rem
+	   just above either step under the wider one; the labels are now
+	   drawn in the body face the app ships, whose row the spec named
+	   below measures. That margin is also what a longer episode
 	   number draws on: each further digit widens every pill that shows
 	   the number, and the title gives up that much, still ending in an
 	   ellipsis.
@@ -8101,15 +8102,13 @@
 	   cards dim to 0.35 with asymmetric timing (fast dim-in, slow
 	   restore-out) so the spotlight engages decisively and unwinds
 	   gracefully as the highlight ends. Reduced-motion users see a
-	   static accent ring with no dim. */
+	   static accent ring with no dim. The dim sets only the opacity's
+	   duration, which the card's own list reads, rather than a list of
+	   its own: a transition list is replaced whole, and a dimmed card
+	   keeps easing its hover lift. */
 	.ep-row:has(li.ep-highlight) > li:not(.ep-highlight) .ep-card {
 		opacity: 0.35;
-		transition: opacity 0.4s var(--ease-out-soft);
-	}
-	.ep-card {
-		transition:
-			transform var(--dur-fast) var(--ease-out-soft),
-			opacity 1.4s var(--ease-out-soft);
+		--spotlight-fade: 0.4s;
 	}
 	.ep-row > li.ep-highlight .ep-card-thumb {
 		box-shadow:
@@ -8168,13 +8167,22 @@
 		text-align: start;
 		cursor: pointer;
 		isolation: isolate;
-		transition: transform var(--dur-fast) var(--ease-out-soft);
+		/* The opacity is the spotlight's slow restore-out, and its fast
+		   dim-in while the spotlight's rule (above) sets the duration. It
+		   lives in this one list because a transition list is replaced
+		   whole: a second one for the card would drop it. */
+		transition:
+			transform var(--dur-fast) var(--ease-out-soft),
+			opacity var(--spotlight-fade, 1.4s) var(--ease-out-soft);
 	}
 	.ep-card:hover:not(:disabled) {
 		transform: translateY(-2px);
 	}
+	/* Half opacity through a filter, not `opacity`: the card's
+	   opacity carries the spotlight's slow fade back, while a card
+	   that a switch in flight disables greys and comes back at once. */
 	.ep-card:disabled {
-		opacity: 0.5;
+		filter: opacity(0.5);
 		cursor: not-allowed;
 	}
 	.ep-card-thumb {
@@ -8420,7 +8428,7 @@
 	   words fit on one line, and the dot alone, in a round pill, where
 	   they do not. The thumbnail is a fifth of the column under the
 	   player, 97px at the smallest window, and the words are as long
-	   as the locale and the system's face make them ("EN REPRODUCCIÓN"
+	   as the locale and the face make them ("EN REPRODUCCIÓN"
 	   is a third longer than "NOW PLAYING"), so which of the two
 	   shows is decided by the words' own width, not by a width written
 	   here.

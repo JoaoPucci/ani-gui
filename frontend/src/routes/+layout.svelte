@@ -2,6 +2,8 @@
   Root layout — the app shell.
   - Imports tokens.css globally (hotfix from M3.1: ensures the warm-ink
     baseline applies on /, not just on routes that imported it themselves).
+    The client hook imports it too, so the faces it declares are there
+    before the hook loads them (hooks.client.ts).
   - Persistent narrow left rail with home / search / continue / settings
     / diagnostics. Active item gets a 2px accent rule and bone-100 type;
     everything else is hairlined and quiet.

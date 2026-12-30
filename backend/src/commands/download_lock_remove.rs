@@ -3,14 +3,20 @@
 
 use super::os;
 
-/// How many times a lock file's delete is tried, and how long apart,
-/// while [`os::delete_refused_for_now`] says the refusal may pass. A
+/// How many times a lock file's delete is tried, and the pause before
+/// the first retry, which doubles before each one after: 10 ms, then
+/// 20, up to 1.28 s, about 2.5 s in all. This runs while
+/// [`os::delete_refused_for_now`] says the refusal may pass. A
 /// waiter's handle refuses every try, and that case costs nothing but
 /// a blocking-pool thread for the window: the waiter removes the file
 /// itself when its own download ends. What the retries outlast is an
 /// outside handle held for a moment, such as a scanner's or an
-/// indexer's on the file just created.
-const DELETE_TRIES: u32 = 8;
+/// indexer's on the file just closed. Such a handle is the likely
+/// reason a Windows run once kept a cancelled acquisition's file, with
+/// its lock free, past a window of about 70 ms, the length this once
+/// had. The doubling keeps the first tries as quick and reaches past
+/// a second.
+const DELETE_TRIES: u32 = 9;
 const DELETE_PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
 
 /// Delete the lock file at `path`, and record a delete that did not
@@ -64,8 +70,10 @@ fn retry_off_caller(path: std::path::PathBuf, passing: Refusal) {
 /// The tries after the first refusal, each after a pause.
 fn retry_delete(path: &std::path::Path, passing: Refusal) {
     let mut removed = Ok(());
+    let mut pause = DELETE_PAUSE;
     for _ in 1..DELETE_TRIES {
-        std::thread::sleep(DELETE_PAUSE);
+        std::thread::sleep(pause);
+        pause *= 2;
         removed = std::fs::remove_file(path);
         if !removed.as_ref().is_err_and(passing) {
             break;

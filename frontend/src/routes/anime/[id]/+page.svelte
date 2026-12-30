@@ -4030,13 +4030,13 @@
 		   highlight class is removed from the parent grid, sibling
 		   tiles fade back to full over 1.4s, so the spotlight ends
 		   with a graceful unwind, not a hard cut. The fast dim-in
-		   timing is set on the active rule below. */
+		   duration is set on the active rule below. */
 		transition:
 			transform var(--dur-med) var(--ease-out-elastic),
 			border-color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft),
-			opacity 1.4s var(--ease-out-soft);
+			opacity var(--spotlight-fade, 1.4s) var(--ease-out-soft);
 	}
 	.ep-tile:hover:not(.ep-tile-disabled) {
 		/* More expressed pop: lift, scale, accent-tinted shadow halo. */
@@ -4063,10 +4063,13 @@
 
 	/* Availability gate — when the provider doesn't index the show, the
 	   tiles still render (Kitsu metadata) but as read-only thumbs. */
+	/* Dimmed through the filter, not `opacity`: a spotlight's rule sets
+	   the other tiles' opacity, under reduced motion to full, and the
+	   tile's opacity carries the spotlight's slow fade back, which an
+	   episode turning unplayable does not take. */
 	.ep-tile-disabled {
 		cursor: not-allowed;
-		opacity: 0.55;
-		filter: saturate(0.6);
+		filter: opacity(0.55) saturate(0.6);
 	}
 
 	/* Aired, but above the episode count the provider last reported. Its
@@ -4128,10 +4131,10 @@
 		:is(.ep-frame-num-key, .ep-frame-num-val) {
 		color: var(--bone-400);
 	}
-	/* Capitals, the text's own and not asked of the face: the app ships
-	   no font, and many faces carry small capitals for Latin letters
-	   alone, so on those the Russian label stayed lower-case beside an
-	   English one in small capitals. They are the size of the line they
+	/* Capitals, the text's own and not asked of the face: many faces
+	   carry small capitals for Latin letters alone, so on those (the
+	   machine's, before the app shipped its own) the Russian label
+	   stayed lower-case beside an English one in small capitals. They are the size of the line they
 	   stand on, the scale's smallest step, like the length on the tile
 	   beside them: set at two thirds of it they were 8px, too small to
 	   read. The space between letters is the line's. */
@@ -4170,10 +4173,13 @@
 	   spotlight engages decisively; the dim-out is the longer 1.4s
 	   transition on `.ep-tile` itself, so when the highlight class
 	   clears the surrounding tiles fade back up gradually instead of
-	   snapping. */
+	   snapping. The rule sets only the opacity's duration, which
+	   `.ep-tile`'s own list reads, rather than a list of its own: a
+	   transition list is replaced whole, and a dimmed tile keeps easing
+	   its hover lift and edge. */
 	.ep-grid:has(li.ep-highlight) li:not(.ep-highlight) .ep-tile {
 		opacity: 0.35;
-		transition: opacity 0.4s var(--ease-out-soft);
+		--spotlight-fade: 0.4s;
 	}
 
 	/* Jump highlight: when the user submits the Jump field, the matching
