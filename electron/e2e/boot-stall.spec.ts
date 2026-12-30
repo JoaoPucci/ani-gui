@@ -213,6 +213,7 @@ test('a stalled launch whose test is torn down under it is not made again', asyn
 });
 
 test('the launch of the test torn down under it was refused, and nothing else was launched', () => {
+	expect(existsSync(tornDownOutcome()), 'what the test before this one left (the two run together)').toBe(true);
 	const said = JSON.parse(fs.readFileSync(tornDownOutcome(), 'utf8'));
 	fs.rmSync(tornDownOutcome(), { force: true });
 	expect(said.error).toMatch(/not launched again: its test had been torn down/);

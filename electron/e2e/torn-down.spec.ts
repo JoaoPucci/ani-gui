@@ -17,8 +17,8 @@ import type { ChildProcess } from 'node:child_process';
 import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, tornDown } from './policy-guard';
-import { launchPackagedApp, packagedBinary } from './launch';
+import { expect, settleLaunchesUnderWay, test, tornDown } from './policy-guard';
+import { launchPackagedApp, packagedBinary, stopApp } from './launch';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -69,4 +69,29 @@ test('the app of a launch its test left under way had been stopped when that tes
 	const child = await handedOver;
 	expect(child, 'the launch handed its app over').toBeDefined();
 	expect(child?.exitCode !== null || child?.signalCode !== null, 'the app had ended').toBe(true);
+});
+
+test('a launch still under way past the bound of its wait is named once, and not waited on again', async () => {
+	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-torn-down-'));
+	const launch = launchPackagedApp(
+		{
+			...process.env,
+			HOME: profile,
+			XDG_CONFIG_HOME: path.join(profile, 'config'),
+			XDG_CACHE_HOME: path.join(profile, 'cache'),
+			XDG_STATE_HOME: path.join(profile, 'state'),
+			XDG_DATA_HOME: path.join(profile, 'data'),
+			ANI_GUI_UNATTENDED: '1'
+		},
+		{ profile }
+	);
+	try {
+		// No launch is done in a millisecond.
+		expect(await settleLaunchesUnderWay(1)).toEqual([
+			expect.stringMatching(/^a launch of .*\/ani-gui still under way 1 ms after its test ended$/)
+		]);
+		expect(await settleLaunchesUnderWay(1), 'named once').toEqual([]);
+	} finally {
+		await stopApp(await launch);
+	}
 });
