@@ -4,7 +4,9 @@
 // A click on an episode that cannot be played right now checks the show
 // again under the page's loading overlay. A check the backend took and
 // never answered held the page for good. Past the check's bound the page
-// is free, says it could not check, and the tile checks again.
+// is free, says it could not check, and the tile checks again. With the
+// video sources off the tile is one the catalogue does not list yet, and
+// with them on one that cannot be played right now: both are checked.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -35,12 +37,15 @@ import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 import type {
 	AiringStatus,
+	AvailabilityResponse,
 	Config,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
+import { availabilityAnswer } from '../answers';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 const KITSU_ID = '42';
 
@@ -50,8 +55,13 @@ let app: ReturnType<typeof mount> | null = null;
 type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 let bridge: FlagsBridge['aniGui'] | null = null;
 
-/** The window launched with the video sources on. */
-function launchWithSources(): void {
+/** The video sources' switch in the state `on` names, and a backend
+ *  launched in it: no steps answer kept from another case is taken
+ *  again. */
+function switchState(on: boolean, name: string) {
+	factsSeen(`${name}-${on}-before`);
+	factsSeen(`${name}-${on}`);
+	if (!on) return;
 	const w = window as unknown as FlagsBridge;
 	bridge = w.aniGui;
 	w.aniGui = { ...bridge, flags: { ...bridge?.flags, video_sources: true } };
@@ -77,8 +87,11 @@ afterEach(() => {
 	setUrl(page.url.pathname);
 });
 
-/** One to four play, five is a hole nobody has, six to ten play. */
-function offer(): ShowOffer {
+/** With the sources on: one to four play, five is a hole nobody has,
+ *  six to ten play. With them off, the catalogue lists four of the ten
+ *  aired, so five to ten are not listed yet. */
+function offer(on: boolean): ShowOffer | AvailabilityResponse {
+	if (!on) return availabilityAnswer({ available: true, episode_count: 4 });
 	return {
 		available: true,
 		episode_count: 4,
@@ -110,10 +123,13 @@ function episodes(upto: number): KitsuEpisode[] {
  *  is answered. */
 let again = 0;
 let answers = false;
+/** The signals of the checks again left unanswered. */
+let hung: AbortSignal[] = [];
 
-function useBackend() {
+function useBackend(on: boolean) {
 	again = 0;
 	answers = false;
+	hung = [];
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -126,9 +142,12 @@ function useBackend() {
 			const body = (await request.json()) as { bypass_cache?: boolean };
 			if (body.bypass_cache === true) {
 				again += 1;
-				if (!answers) await new Promise<never>(() => {});
+				if (!answers) {
+					hung.push(request.signal);
+					await new Promise<never>(() => {});
+				}
 			}
-			return HttpResponse.json<ShowOffer>(offer());
+			return HttpResponse.json<ShowOffer | AvailabilityResponse>(offer(on));
 		}),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
@@ -157,27 +176,39 @@ const tile = (n: number) =>
 const toasts = () => toastStore.items.map((t) => t.message);
 
 describe('show page — a check again that never answers', () => {
-	it('lets the page go past the bound and says so, and the tile checks again', async () => {
-		launchWithSources();
-		useBackend();
-		app = mount(DetailPage, { target });
-		await vi.waitFor(() => expect(tile(5)?.textContent).toContain(m.detail_ep_held_again()), {
-			timeout: 5000
-		});
+	for (const on of [false, true]) {
+		it(`lets the page go past the bound and says so, and the tile checks again, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'recheck-bound');
+			useBackend(on);
+			app = mount(DetailPage, { target });
+			await vi.waitFor(
+				() =>
+					expect(tile(5)?.textContent).toContain(
+						on ? m.detail_ep_held_again() : m.detail_ep_not_listed()
+					),
+				{ timeout: 5000 }
+			);
 
-		tile(5)!.click();
-		await vi.waitFor(() => expect(overlay()).not.toBeNull(), { timeout: 3000 });
-		await vi.waitFor(() => expect(toasts()).toEqual([m.detail_ep_recheck_failed()]), {
-			timeout: 5000
-		});
-		expect(overlay()).toBeNull();
+			tile(5)!.click();
+			await vi.waitFor(() => expect(overlay()).not.toBeNull(), { timeout: 3000 });
+			await vi.waitFor(() => expect(toasts()).toEqual([m.detail_ep_recheck_failed()]), {
+				timeout: 5000
+			});
+			expect(overlay()).toBeNull();
+			// The one check this click sent, ended at the bound.
+			expect(again).toBe(1);
+			expect(hung.map((s) => s.aborted)).toEqual([true]);
 
-		answers = true;
-		tile(5)!.click();
-		await vi.waitFor(() => expect(toasts()).toContain(m.detail_ep_held_still({ episode: '5' })), {
-			timeout: 5000
+			answers = true;
+			tile(5)!.click();
+			const still = on
+				? m.detail_ep_held_still({ episode: '5' })
+				: m.detail_ep_recheck_still_gated();
+			await vi.waitFor(() => expect(toasts()).toEqual([m.detail_ep_recheck_failed(), still]), {
+				timeout: 5000
+			});
+			expect(again).toBe(2);
+			expect(overlay()).toBeNull();
 		});
-		expect(again).toBe(2);
-		expect(overlay()).toBeNull();
-	});
+	}
 });

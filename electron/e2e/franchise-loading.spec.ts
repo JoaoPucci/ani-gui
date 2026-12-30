@@ -121,8 +121,9 @@ async function launchOnce(held: Held, onLaunch: (app: ElectronApplication) => vo
 	onLaunch(app);
 	const page = await appWindow(app);
 	// The note for the order "as released", the shorter of the two.
-	// The other takes two lines at 960 wide in DejaVu Sans, which is
-	// what a machine with few fonts draws the page in.
+	// The other is the longer, and took two lines at 960 wide in DejaVu
+	// Sans, which a machine with few fonts drew the page in before the
+	// app shipped its faces.
 	const body = { ...(franchiseAnswer() as object), order: 'released' };
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;

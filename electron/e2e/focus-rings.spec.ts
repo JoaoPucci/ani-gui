@@ -1828,6 +1828,9 @@ async function assertJumpedRing(page: Page, at: string, target: string, drawn: s
 	await expect(page.locator('li.ep-highlight')).toHaveCount(0, { timeout: 10_000 });
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	try {
+		// The pointer leaves the episodes: the one beside the jumped-to
+		// episode gives the resting edge, and a hover would change it.
+		await page.mouse.move(1, 1);
 		await page.locator('input.jump-input').first().fill('3');
 		await page.locator('.ep-jump-go').first().focus();
 		await page.keyboard.press('Enter');
@@ -1843,6 +1846,19 @@ async function assertJumpedRing(page: Page, at: string, target: string, drawn: s
 			.soft(pulsing, `${at}: the jumped-to episode pulses while it is not focused`)
 			.not.toBe('none');
 		await jumped.focus();
+		// With motion on, focus eases the highlighted episode's look to
+		// a focused one's: a show page's tile its edge and shadow, the
+		// player's card its picture's shadow. A read within those
+		// transitions gets a value partway, so they end first.
+		await jumped.evaluate(
+			(el, drawn) =>
+				Promise.all(
+					[el, drawn ? el.querySelector(drawn) : null]
+						.flatMap((node) => node?.getAnimations() ?? [])
+						.map((a) => a.finished.catch(() => {}))
+				),
+			drawn
+		);
 		const read = await jumped.evaluate(
 			(el, { drawn, target }) => {
 				const on = drawn ? el.querySelector(drawn) : el;

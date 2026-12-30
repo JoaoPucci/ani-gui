@@ -573,9 +573,12 @@
 		white-space: nowrap;
 		flex-shrink: 0;
 	}
+	/* The episode moves as episodes land: digits of one width keep the
+	   row's title from shifting beside it. */
 	.dl-row-ep {
 		font-family: var(--font-body);
 		font-size: var(--type-meta);
+		font-variant-numeric: tabular-nums;
 		color: var(--brand);
 		white-space: nowrap;
 		flex-shrink: 0;

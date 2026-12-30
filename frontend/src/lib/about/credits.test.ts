@@ -30,6 +30,7 @@ import { isValidEthAddress } from './eth';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import postcss from 'postcss';
 
 /** A fetcher's declared lists, imported: an entry's dep, version and
  *  URL are fields of a parsed object, not text to pick out of the
@@ -66,6 +67,35 @@ const FETCHED = {
 /** Every pin a package provides, carried or downloaded at install time. */
 const PINNED = [...FETCHED.linux, ...FETCHED.windows, ...FETCHED.windowsInstallTime];
 const README = readFileSync(path.resolve(SCRIPTS, '../../README.md'), 'utf8');
+
+/** The families the app ships a face for: every @font-face of the type
+ *  tokens, parsed. */
+const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const SHIPPED_FACES = (() => {
+	const families = new Set<string>();
+	postcss
+		.parse(readFileSync(path.join(FRONTEND, 'src/lib/design/tokens.css'), 'utf8'))
+		.walkAtRules('font-face', (rule) => {
+			rule.walkDecls('font-family', (d) => {
+				families.add(d.value.replace(/^['"]|['"]$/g, ''));
+			});
+		});
+	return [...families];
+})();
+/** Each locale's About messages (messages/<locale>/about.json, the
+ *  source the catalogue is compiled from), by locale. */
+const CATALOGUES = Object.fromEntries(
+	(
+		JSON.parse(readFileSync(path.join(FRONTEND, 'project.inlang/settings.json'), 'utf8')) as {
+			locales: string[];
+		}
+	).locales.map((locale) => [
+		locale,
+		JSON.parse(
+			readFileSync(path.join(FRONTEND, `messages/${locale}/about.json`), 'utf8')
+		) as Record<string, string>
+	])
+);
 
 /** The `dep` names the packages provide: staged by either fetcher, or
  *  downloaded by the Windows installer. */
@@ -211,6 +241,40 @@ describe('credits — assets', () => {
 	});
 });
 
+describe('credits — fonts', () => {
+	it('reads the faces the app ships', () => {
+		expect(SHIPPED_FACES).toEqual(
+			expect.arrayContaining(['Fraunces', 'Literata', 'Inter', 'IBM Plex Mono'])
+		);
+	});
+
+	for (const family of SHIPPED_FACES) {
+		it(`credits ${family}, by its own name, under the licence it ships with`, () => {
+			const entry = ASSETS.find((a) => a.name === family);
+			expect(entry, `an asset credit named ${family}`).toBeTruthy();
+			expect(entry!.license, `${family}: an SPDX id`).toBe('OFL-1.1');
+			expect(entry!.url, `${family}: its project`).toMatch(/^https:\/\//);
+			expect(entry!.author, `${family}: who made it`).toBeTruthy();
+		});
+
+		it(`says what ${family} draws, in every language`, () => {
+			const entry = ASSETS.find((a) => a.name === family);
+			expect(entry).toBeTruthy();
+			for (const [locale, messages] of Object.entries(CATALOGUES)) {
+				expect(
+					messages[`asset_note_${entry!.noteId}`],
+					`${locale}/about.json: asset_note_${entry!.noteId}`
+				).toBeTruthy();
+			}
+		});
+	}
+
+	it('credits no face the app does not ship', () => {
+		const credited = ASSETS.filter((a) => a.license === 'OFL-1.1').map((a) => a.name);
+		expect(credited.sort()).toEqual([...SHIPPED_FACES].sort());
+	});
+});
+
 describe('credits — donation address', () => {
 	it('matches the EIP-55 address shape', () => {
 		expect(isValidEthAddress(DONATION_ETH_ADDRESS)).toBe(true);
@@ -225,12 +289,21 @@ describe('assetName', () => {
 		overwriteGetLocale(originalGetLocale);
 	});
 
-	it('labels every credited asset from the message catalogue', () => {
+	it('labels a described asset from the message catalogue, and a typeface by its own name', () => {
+		// A typeface's name is a proper name, the same in every language;
+		// an asset known by a description (the loading animation) is
+		// labelled in the reader's.
+		const faces = new Set(SHIPPED_FACES);
 		for (const asset of ASSETS) {
 			overwriteGetLocale(() => 'pt-BR');
 			const portuguese = assetName(asset.noteId);
 			overwriteGetLocale(() => 'en');
-			expect(portuguese, asset.noteId).not.toBe(assetName(asset.noteId));
+			if (faces.has(asset.name)) {
+				expect(portuguese, asset.noteId).toBe(asset.name);
+				expect(assetName(asset.noteId), asset.noteId).toBe(asset.name);
+			} else {
+				expect(portuguese, asset.noteId).not.toBe(assetName(asset.noteId));
+			}
 		}
 		overwriteGetLocale(() => 'pt-BR');
 		expect(assetName('lottie_loading')).toBe(

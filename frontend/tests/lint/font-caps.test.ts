@@ -1,9 +1,10 @@
 // Capitals come from the text, never from a font's small capitals.
 //
-// The app bundles no font. Every face on screen is whichever one the
-// system resolves from the chains in `tokens.css`, and small capitals
-// are a feature of the face: many carry them for Latin letters and for
-// no other script. Noto Sans and Noto Sans Mono are two. A label styled
+// Small capitals are a feature of the face, and many carry them for
+// Latin letters and for no other script: Noto Sans and Noto Sans Mono
+// are two, and machines drew the app in faces like them before it
+// shipped its own. The faces it ships now draw its text, but a glyph
+// they lack, or a face that fails to load, is still the machine's. A label styled
 // `font-variant-caps: all-small-caps` then reads as small capitals in
 // English and as plain lower-case in Russian, on the same machine, and
 // on a face with no small capitals at all Chromium draws scaled-down

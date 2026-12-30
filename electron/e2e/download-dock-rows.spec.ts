@@ -27,8 +27,8 @@
  * rows inside it are the same at both. The display scales Windows
  * offers by default (125 % and 150 %) check sub-pixel rounding only:
  * Chromium on Linux does not rasterize or measure text as Windows
- * does. Letters spaced a fifth wider stand in for a wider face on
- * another platform (Segoe UI on Windows is not on a Linux runner).
+ * does. Letters spaced a fifth wider stand in for a wider face, should
+ * the type change (every platform draws the faces the app ships).
  * Every locale the app ships is left-to-right, and the geometry is
  * read that way: a right-to-left locale would fail here, not pass.
  */
