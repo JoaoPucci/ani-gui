@@ -110,6 +110,40 @@ fn every_name_the_parts_take_is_a_valid_windows_name() {
     assert!(portable(&filled), "{name}");
 }
 
+/// A path's length in UTF-16 code units, the unit Windows measures
+/// paths in, and so its `MAX_PATH`.
+fn units(path: &Path) -> usize {
+    path.as_os_str().to_string_lossy().encode_utf16().count()
+}
+
+#[test]
+fn the_split_lengthens_the_longest_path_yt_dlp_writes_by_the_part_number_alone() {
+    // The app does not bound the download folder's own depth; the show
+    // folder's bound is what keeps the bundled tools' paths short
+    // (`download_folder_name`). The split must not spend more of what
+    // is left under Windows' `MAX_PATH` than the six units of `.1.mp4`:
+    // every name yt-dlp derives while fetching a part — its partial,
+    // a fragment in flight, its resume state — is the one-file path's
+    // own, with the part number before it.
+    let dest = tempfile::tempdir().expect("dest");
+    let hold = crate::commands::download::parts::Hold::take(dest.path(), false).expect("hold");
+    let scratch = super::super::scratch::scratch_path(&hold);
+    let added = ".1.mp4".encode_utf16().count();
+    for derived in ["", ".part", ".part-Frag99999.part", ".ytdl"] {
+        let one_file = named(&scratch, derived);
+        for n in [VIDEO, AUDIO] {
+            let split = named(&part(&scratch, n), derived);
+            assert_eq!(
+                units(&split),
+                units(&one_file) + added,
+                "{} against {}",
+                split.display(),
+                one_file.display()
+            );
+        }
+    }
+}
+
 fn write(path: &Path, len: usize) {
     std::fs::write(path, vec![b'x'; len]).expect("write");
 }
