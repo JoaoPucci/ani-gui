@@ -350,7 +350,3 @@ async fn the_ffmpeg_fallback_keeps_a_set_quality() {
     // English for the file.
     assert_tagged_before_the_output(run, "eng");
 }
-
-#[cfg(target_os = "linux")]
-#[path = "download_audio_real_tools_test.rs"]
-mod real_tools;

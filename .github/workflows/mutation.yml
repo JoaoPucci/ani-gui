@@ -21,6 +21,15 @@ jobs:
           workspaces: backend
       - name: Install cargo-mutants
         run: cargo install cargo-mutants --locked
+      - name: Install runtime deps
+        # The tools rust.yml's Linux test job installs, for the same
+        # tests: the real-ffmpeg download test
+        # (backend/src/commands/download_audio_real_tools_test.rs) fails
+        # without ffmpeg and ffprobe, and a failing unmutated run leaves
+        # the report empty.
+        uses: ./.github/actions/apt-install
+        with:
+          packages: curl mpv ffmpeg aria2
       - name: Fetch the crates before the network is refused
         working-directory: backend
         run: cargo fetch --locked
