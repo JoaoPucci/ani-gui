@@ -73,8 +73,10 @@ async fn spawn_with(bin: &std::path::Path, dest: &std::path::Path, audio: Option
         std::time::Duration::from_secs(10),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
-        audio,
-        &[],
+        &super::super::download_audio::ToolSelection {
+            audio: audio.cloned(),
+            video_discards: Vec::new(),
+        },
     )
     .await
     .expect("the transfer runs");

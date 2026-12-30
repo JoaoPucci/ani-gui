@@ -1315,8 +1315,7 @@ where
         timeout,
         on_line,
         pacing,
-        None,
-        &[],
+        &super::download_audio::ToolSelection::default(),
     )
     .await
 }
@@ -1346,10 +1345,12 @@ where
 /// `path_env` is the PATH searched for the tools — the caller passes
 /// the process environment; tests stage stub executables.
 ///
-/// `audio` is the audio the download starts on: yt-dlp selects that
-/// language's rendition, and the ffmpeg fallback discards the others'
-/// ([`super::download_audio`]). `None` leaves both tools to the
-/// master's default.
+/// `selection` is what the tools are told of the master
+/// ([`super::download_audio::ToolSelection`]): the audio the download
+/// starts on, which yt-dlp selects by language and the ffmpeg fallback
+/// keeps by discarding the others' ([`super::download_audio`]) — with
+/// no hint, both tools keep the master's default — and the variants a
+/// set quality leaves out of the fallback's selection.
 ///
 /// # Errors
 /// [`AniError::ParseFailed`] when the stream is not an http(s) URL
@@ -1376,12 +1377,12 @@ pub(crate) async fn spawn_download_tool_for<F>(
     timeout: std::time::Duration,
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
-    audio: Option<&crate::scraper::audio_track::AudioHint>,
-    video_discards: &[u64],
+    selection: &super::download_audio::ToolSelection,
 ) -> Result<Transferred>
 where
     F: FnMut(&str) + Send,
 {
+    let audio = selection.audio.as_ref();
     let master_url = source.master_url.as_str();
     // yt-dlp takes the stream as a bare argument among its options: one
     // from the provider's answer that is not an http(s) URL could read
@@ -1713,7 +1714,9 @@ where
             .args(ffmpeg_referer_args(input_referer))
             .args(ffmpeg_pace_args(live && relayed.is_none()))
             .args(super::download_audio::ffmpeg_discards(audio))
-            .args(super::download_audio::ffmpeg_video_discards(video_discards))
+            .args(super::download_audio::ffmpeg_video_discards(
+                &selection.video_discards,
+            ))
             .arg("-i")
             .arg(input)
             .arg("-c")

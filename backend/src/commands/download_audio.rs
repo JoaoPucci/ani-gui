@@ -11,6 +11,18 @@
 
 use crate::scraper::audio_track::AudioHint;
 
+/// What the tools are told of a download's master, from one read of it
+/// before the tool starts ([`super::download_transfer`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ToolSelection {
+    /// The audio the download starts on; `None` keeps the master's
+    /// default.
+    pub(crate) audio: Option<AudioHint>,
+    /// The `BANDWIDTH`s of the variants a set quality leaves out of the
+    /// ffmpeg fallback's selection ([`other_variant_bitrates`]).
+    pub(crate) video_discards: Vec<u64>,
+}
+
 /// yt-dlp's arguments: a format whose first choice is the best video
 /// with the hinted language's audio, then yt-dlp's own default
 /// (`bv*+ba/b`) when no rendition carries that language. Nothing when
