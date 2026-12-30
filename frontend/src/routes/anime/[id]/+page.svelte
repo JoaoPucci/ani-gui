@@ -186,6 +186,7 @@
 	import { followPlayed } from '$lib/play/played-episode';
 	import {
 		computePlayLabel,
+		expectedPlayLabel,
 		isSingleVideo,
 		labelEpisode,
 		PLAIN_PLAY
@@ -2070,6 +2071,21 @@
 		}) ?? PLAIN_PLAY
 	);
 	const playLabel = $derived(playLabelText(playState));
+	/** What Play's placeholder is laid out with, its words not drawn:
+	 *  while where Play goes is asked, the button says a plain "Play",
+	 *  and on a show the history has watched it then names the episode,
+	 *  wider. Laid out with that label, the placeholder wraps where the
+	 *  button will, and nothing under the row moves when it lands
+	 *  ($lib/detail/play-label `expectedPlayLabel`). */
+	const placeholderPlayText = $derived.by(() => {
+		if (playUnaired || playState.kind !== 'play') return playText;
+		const expected = expectedPlayLabel({
+			isSingleVideo: singleVideo,
+			resumeEntry,
+			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
+		});
+		return expected ? playLabelText(expected) : playText;
+	});
 
 	/** Whether the episode Play names cannot be played right now: drawn
 	 *  on the button as its tile draws it, and checked again on a click.
@@ -2713,7 +2729,7 @@
 													>
 												</span>
 											{:else}
-												<span>{playText}</span>
+												<span>{placeholderPlayText}</span>
 											{/if}
 										</span>
 										<span class="btn action-skel" aria-hidden="true">

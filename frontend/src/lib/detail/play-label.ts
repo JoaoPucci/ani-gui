@@ -158,8 +158,10 @@ export function expectedPlayLabel(args: {
 	resumeEntry: { ep_no: string } | null | undefined;
 	leftPartWay?: boolean;
 }): PlayLabelState | null {
-	void args;
-	return null;
+	if (args.isSingleVideo || !args.resumeEntry) return null;
+	const last = parseHistoryEpisode(args.resumeEntry.ep_no);
+	if (last === null) return null;
+	return { kind: 'resume', episode: args.leftPartWay ? last : last + 1 };
 }
 
 /**
