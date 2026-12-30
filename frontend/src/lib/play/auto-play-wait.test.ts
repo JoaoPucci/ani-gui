@@ -269,3 +269,102 @@ describe('createAutoPlayWait — a callback that throws', () => {
 		expect(logged).toHaveBeenCalledTimes(2);
 	});
 });
+
+// Every order of presses of the switch and episode ends, up to five
+// before the settings settle and two after, against each way they
+// settle: in (or their read failed, which the wait reports the same),
+// too late, or the viewer gone. The model: one press waits at a time
+// and the rest made meanwhile are refused; a press that waited turns
+// the switch once the settings are in, and says it gave up when they
+// came too late; every end decides once, after the press that waited,
+// by the value the switch then holds, and decides nothing for a viewer
+// who left. Past the settle, a press turns at once while the settings
+// are in, and otherwise waits on the same outcome.
+describe('createAutoPlayWait against its model (every order)', () => {
+	type Event = 'press' | 'end';
+	const OUTCOMES: readonly SettingsWait[] = ['in', 'late', 'left'];
+
+	/** Every sequence of `Event`s from `min` to `max` long. */
+	function sequences(min: number, max: number): Event[][] {
+		const out: Event[][] = [];
+		let layer: Event[][] = [[]];
+		for (let length = 0; length <= max; length += 1) {
+			if (length >= min) out.push(...layer);
+			layer = layer.flatMap((s) => [
+				[...s, 'press'],
+				[...s, 'end']
+			]);
+		}
+		return out;
+	}
+
+	interface Seen {
+		decided: boolean[];
+		turns: number;
+		gaveUp: number;
+		busy: boolean[];
+	}
+
+	function model(before: readonly Event[], to: SettingsWait, after: readonly Event[]): Seen {
+		let on = false;
+		const seen: Seen = { decided: [], turns: 0, gaveUp: 0, busy: [] };
+		const pressed = before.includes('press');
+		if (pressed) seen.busy.push(true, false);
+		if (pressed && to === 'in') {
+			on = !on;
+			seen.turns += 1;
+		}
+		if (pressed && to === 'late') seen.gaveUp += 1;
+		if (to !== 'left') for (const e of before) if (e === 'end') seen.decided.push(on);
+		for (const e of after) {
+			if (e === 'end') {
+				if (to !== 'left') seen.decided.push(on);
+			} else if (to === 'in') {
+				on = !on;
+				seen.turns += 1;
+			} else {
+				seen.busy.push(true, false);
+				if (to === 'late') seen.gaveUp += 1;
+			}
+		}
+		return seen;
+	}
+
+	const before = sequences(0, 5);
+	const after = sequences(0, 2);
+
+	it('enumerates 63 orders before the settle and 7 after', () => {
+		expect([before.length, after.length]).toEqual([63, 7]);
+	});
+
+	for (const to of OUTCOMES) {
+		it(`turns, gives up and decides as the model says, the settings ${to}`, async () => {
+			for (const pre of before) {
+				for (const post of after) {
+					const { read, busy, wait } = harness();
+					let on = false;
+					const seen: Seen = { decided: [], turns: 0, gaveUp: 0, busy };
+					const act = (e: Event) =>
+						e === 'press'
+							? wait.press(
+									() => {
+										on = !on;
+										seen.turns += 1;
+									},
+									() => (seen.gaveUp += 1)
+								)
+							: wait.end(() => seen.decided.push(on));
+					for (const e of pre) act(e);
+					read.land(to);
+					await flush();
+					for (const e of post) {
+						act(e);
+						await flush();
+					}
+					const label = `${pre.join(' ') || '-'} | ${to} | ${post.join(' ') || '-'}`;
+					expect(seen, label).toEqual(model(pre, to, post));
+				}
+			}
+		});
+	}
+});
