@@ -32,8 +32,9 @@
  * metadata services named below fails both.
  *
  * Electron's spellchecker fetches no dictionary, in either state. On
- * every launch its session starts with the system's language and
- * begins loading a dictionary from a Google host, and the app
+ * every launch, as the main process first reaches its session, it
+ * starts with the system's language and begins loading a dictionary
+ * from a Google host, and the app
  * spell-checks nothing: once the walk is over the session has no
  * language to check and the app's profile holds no dictionary. Where
  * Chromium takes the launch's proxy settings (CI's runner), a fetch

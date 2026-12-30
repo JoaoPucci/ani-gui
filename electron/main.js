@@ -201,7 +201,11 @@ process.title = APP_NAME;
 // process must not wait on. After setName, which names the keyring
 // entry, so the helper reads the one the app wrote; before the
 // single-instance claim, the backend and every window, none of which
-// it has. Its Chromium profile is a directory of its own.
+// it has. Its Chromium profile is a directory of its own. It never
+// reaches `session`: the spellchecker starts as the session is first
+// reached, and nothing here would clear its languages
+// (lib/guarded-window.cjs). Measured: the helper's profile holds no
+// Dictionaries folder.
 if (process.argv.includes(KEYRING_HELPER_SWITCH)) {
   // Named for what it is in a process list, where it sits beside the app.
   process.title = `${APP_NAME}-keyring-helper`;

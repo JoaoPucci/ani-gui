@@ -14,19 +14,21 @@
 // other.
 //
 // The spellchecker is that session's too, and the app spell-checks
-// nothing. On every launch the session starts with the system's
-// language and begins loading its dictionary. On Linux and Windows
-// that is a Hunspell dictionary fetched from a Google host: a request
-// the app never asks for, to a host that is not one of its own (macOS
-// uses its own spellchecker and fetches nothing). A window made with
-// spellcheck off does not stop the fetch, which is the session's. So
-// the session's languages are cleared once, before the first window,
-// in the ready task: that drops the load before it reaches the
-// network. Electron's documentation says an empty list falls back to
-// en-US; measured on Electron 33 on Linux, it fetches nothing (the
-// profile's Dictionaries folder stays empty). Windows was not
-// measured. Each window is still made with spellcheck off, so none
-// underlines what is typed in it.
+// nothing. On every launch, as the main process first reaches the
+// session, the spellchecker starts with the system's language and
+// begins loading its dictionary. On Linux and Windows that is a
+// Hunspell dictionary fetched from a Google host: a request the app
+// never asks for, to a host that is not one of its own (macOS uses its
+// own spellchecker and fetches nothing). A window made with spellcheck
+// off does not stop the fetch, which is the session's. So the session's
+// languages are cleared once, before the first window. That holds only
+// while nothing reaches the session and then yields before the first
+// window is made: today the splash is made in the ready task, before
+// the backend is started and the app's protocol registered. Electron's
+// documentation says an empty list falls back to en-US; measured on
+// Electron 33 on Linux, nothing is fetched (the profile's Dictionaries
+// folder stays empty). Windows was not measured. Each window is still made with
+// spellcheck off, so none underlines what is typed in it.
 
 const { guardWindow } = require("./window-guard.cjs");
 const { guardPermissions } = require("./permissions.cjs");

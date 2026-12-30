@@ -137,12 +137,12 @@ test("every window is made with the spellchecker off, whatever its options say",
   assert.equal(made[3].options.webPreferences.sandbox, true);
 });
 
-// The download is the session's, not a window's. On every launch the
-// default session every window shares starts with the system's
-// language and begins loading its dictionary, which on Linux and
-// Windows (Hunspell) is fetched from a Google host. Its languages are
-// cleared in the ready task, before the first window, which drops that
-// load before it reaches the network.
+// The download is the session's, not a window's. On every launch,
+// as the main process first reaches the default session every window
+// shares, its spellchecker starts with the system's language and
+// begins loading a dictionary, which on Linux and Windows (Hunspell) is
+// fetched from a Google host. Its languages are cleared before the
+// first window, and nothing is then fetched.
 test("the session is left no spellchecker language before the first window is made, once", () => {
   const { make, log } = maker();
   make(splashWindowOptions());
