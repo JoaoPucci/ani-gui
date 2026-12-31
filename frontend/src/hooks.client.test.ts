@@ -85,3 +85,41 @@ describe('the client hook', () => {
 		await expect(import('./hooks.client')).resolves.toBeDefined();
 	});
 });
+
+// The first render waits for the faces the app ships: `init` walks the
+// document's faces and loads each ($lib/design/load-faces). The walk
+// loads only what is declared by then, and the faces are declared by
+// the app's stylesheet ($lib/design/tokens.css). A stylesheet that only
+// the root layout imports arrives with the layout, after `init` has
+// run: under the dev server that is always so, and in a build only for
+// as long as the static adapter happens to link the layout's styles
+// into the page it serves. The walk then finds no face, the first page
+// is laid out in the fallback faces, and what it measured there (the
+// top bar's fold, a title's cut tooltip) stays measured in a face no
+// longer drawn. So the hook brings the stylesheet itself, and it is
+// evaluated before the walk. The packaged app's first render is
+// electron/e2e/bundled-faces.spec.ts's to read.
+describe('the faces the first render waits for', () => {
+	afterEach(() => {
+		vi.doUnmock('$lib/design/tokens.css');
+		vi.doUnmock('$lib/design/load-faces');
+	});
+
+	test('are declared before the hook walks them', async () => {
+		const order: string[] = [];
+		vi.resetModules();
+		vi.doMock('$lib/design/tokens.css', () => {
+			order.push('declared');
+			return {};
+		});
+		vi.doMock('$lib/design/load-faces', () => ({
+			loadFaces: async () => {
+				order.push('walked');
+			}
+		}));
+		vi.stubGlobal('document', { documentElement: { lang: '', dir: '' }, fonts: {} });
+		const hooks = await import('./hooks.client');
+		await hooks.init();
+		expect(order).toEqual(['declared', 'walked']);
+	});
+});

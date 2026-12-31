@@ -25,4 +25,13 @@ impl<T> Lanes<T> {
             .filter(|key| key.starts_with(&prefix))
             .count()
     }
+
+    /// Whether a lane under `lane` holds its lookups for the gate's turn
+    /// now, rather than gathering them for its window.
+    pub(crate) fn held(&self, lane: &str) -> bool {
+        let prefix = format!("{lane}\u{0}");
+        self.open()
+            .iter()
+            .any(|(key, lane)| key.starts_with(&prefix) && lane.held)
+    }
 }

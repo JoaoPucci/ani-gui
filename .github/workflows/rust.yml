@@ -102,9 +102,9 @@ jobs:
         # route is served (api/flag_overrides_absent_test.rs), and a
         # saved overrides file changes nothing
         # (flags/launch_no_overrides_test.rs). And the video sites'
-        # stand-ins: a launch built without `test-run-key` asks none,
-        # whatever its environment names
-        # (sources/registry/stand_in_test.rs).
+        # stand-ins and AniList's: a launch built without `test-run-key`
+        # asks none, whatever its environment names
+        # (sources/registry/stand_in_test.rs, meta/anilist_stand_in_test.rs).
         working-directory: backend
         run: cargo test --workspace --no-default-features --lib -- flag stand_in
 
