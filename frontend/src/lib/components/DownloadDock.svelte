@@ -487,9 +487,11 @@
 		/* Wide enough that the widest episode label a show of 1100
 		   episodes gives a row, a range from a later episode ("Ep 1098
 		   (1090 of 1092)"), leaves more than 32px of the title on show
-		   with wider letter spacing in every locale
-		   (electron/e2e/download-dock-rows.spec.ts). */
-		inline-size: 28rem;
+		   in every locale, in the faces the app ships, with wider letter
+		   spacing and a list long enough to scroll (its scrollbar takes
+		   from every row). The tightest is Russian, at 44px; 28rem left
+		   it 28px (electron/e2e/download-dock-rows.spec.ts). */
+		inline-size: 29rem;
 		max-block-size: 28rem;
 		overflow-x: hidden;
 		overflow-y: auto;
