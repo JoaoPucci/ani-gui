@@ -74,3 +74,7 @@ where
         lookups.run(key, start).await
     }
 }
+
+#[cfg(test)]
+#[path = "fill_lookups_prop_test.rs"]
+mod prop_tests;
