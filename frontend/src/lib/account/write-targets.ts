@@ -12,6 +12,7 @@ import type { Provider } from './types';
 import { accountStore } from './store.svelte';
 import { freshBearerFor } from './fresh-bearer';
 import { midChange } from './account-settle';
+import { listAccounts, type ListedAccount } from './held-account';
 
 /** Whether a save made now to `provider` waits for a change of its
  *  account that began from a user. */
@@ -32,4 +33,11 @@ export async function writeBearer(provider: Provider): Promise<string | null> {
 	const now = await freshBearerFor(provider);
 	if (now !== null || !waitsOnChange(provider)) return now;
 	return accountStore.changeOrigin[provider]?.access_token ?? null;
+}
+
+/** The accounts a list-editor save or removal made now is listed under,
+ *  read before anything is awaited: the flight that locks the show's
+ *  editor, and the partial retry it may leave, are bound to them. */
+export function listWriteTargets(): Record<string, ListedAccount> {
+	return listAccounts(accountStore.connected);
 }
