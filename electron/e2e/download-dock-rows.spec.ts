@@ -514,8 +514,9 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 			// Then the rest, one row per state.
 			// 1: a range from a later episode, under way, with speed, with
 			// the widest label a show of 1100 episodes gives a row:
-			// "Ep 1098 (1090 of 1092)". Every number has four digits, and
-			// no 1 but the first, the narrowest digit in most faces.
+			// "Ep 1098 (1090 of 1092)". The label's digits are all one
+			// width (tabular figures), so any label whose three numbers
+			// have four digits each is exactly as wide as this one.
 			await startDownload(page, locale, SHOWS.bleach, false, { from: 9, to: 1100 });
 			await progress(page, 1, 'Playing episode 1098');
 			await progress(page, 1, 'status.download.rate 9856000');
