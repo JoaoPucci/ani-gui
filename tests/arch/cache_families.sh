@@ -55,7 +55,13 @@
 #      the column-zero line `pub fn live() -> Vec<Family> {` up to the
 #      next `}` at column zero. A `const` or a `static` declared at
 #      column zero in another shape fails the run as one the check
-#      cannot read.
+#      cannot read, and so does any other function at column zero
+#      (`pub fn NAME() -> String`, one returning `&'static str`, one
+#      with an argument) unless the check's own list of functions
+#      that declare no family names it: `title_match_at`, which
+#      names earlier versions, and `live`, `fate` and `declared`, the
+#      registry and its readers. A name on that list that is no
+#      longer declared fails too.
 #
 # A file under the sources that cannot be read, a `families.rs` or a
 # `live()` that is not there, and a grep that exits above 1 each stop
@@ -77,9 +83,8 @@
 #   - whether the family is declared as read past its lifetime when a
 #     reader takes its rows whatever their age. That is
 #     `families.rs`'s own documentation and review's job;
-#   - a family declared by a function that takes an argument
-#     (`title_match_at`): it names versions other than the current,
-#     which `live()` must not list.
+#   - a family declared away from column zero, in an `impl` block or
+#     a nested module: rule 2 reads column zero only.
 # A green run means that no Rust file of the sources but a test file
 # spells a versioned or `source-` key prefix, and that every family
 # `families.rs` declares in the two shapes above is named once in
@@ -93,6 +98,10 @@ cd "$REPO_ROOT"
 SOURCES=backend/src/sources
 FAMILIES=backend/src/cache/families.rs
 LIVE_OPENS='pub fn live() -> Vec<Family> {'
+# The functions at column zero in families.rs that declare no family:
+# the registry itself and its readers, and the title matches at a
+# version other than the current, which live() must not list.
+NOT_FAMILIES='title_match_at live fate declared'
 
 failed=0
 fail() {
@@ -195,6 +204,7 @@ fi
 # the check would not know its name.
 declared=''
 odd=''
+seen_not_families=''
 while IFS= read -r line || [ -n "$line" ]; do
     name=''
     case "$line" in
@@ -212,6 +222,20 @@ while IFS= read -r line || [ -n "$line" ]; do
             odd="$odd$nl  $line"
             continue
             ;;
+        'fn '* | 'pub fn '* | 'pub('*') fn '* | 'pub('*') const fn '* | \
+            'async fn '* | 'pub async fn '* | 'pub('*') async fn '* | 'unsafe fn '* | 'pub unsafe fn '* | \
+            'pub('*') unsafe fn '*)
+            # Any other function at column zero is one of the module's
+            # own, named on the list, or refused: it may be a family
+            # declared in a shape rule 2 does not read.
+            rest=${line#*fn }
+            fn_name=${rest%%[(<]*}
+            case " $NOT_FAMILIES " in
+                *" $fn_name "*) seen_not_families="$seen_not_families $fn_name" ;;
+                *) odd="$odd$nl  $line" ;;
+            esac
+            continue
+            ;;
         *) continue ;;
     esac
     case "$name" in
@@ -224,8 +248,14 @@ while IFS= read -r line || [ -n "$line" ]; do
     declared="$declared$nl$name"
 done <"$FAMILIES"
 if [ -n "$odd" ]; then
-    fail "$FAMILIES declares something at column zero in a shape the check cannot read a name from:$odd"
+    fail "$FAMILIES declares something at column zero in a shape the check cannot read a name from, or a function NOT_FAMILIES does not name:$odd"
 fi
+for name in $NOT_FAMILIES; do
+    case " $seen_not_families " in
+        *" $name "*) ;;
+        *) fail "NOT_FAMILIES in this check names $name, which $FAMILIES no longer declares at column zero: take it off" ;;
+    esac
+done
 if [ -z "$declared" ]; then
     fail "$FAMILIES declares no family in a shape the check reads, so rule 2 would pass about nothing"
     exit 1
