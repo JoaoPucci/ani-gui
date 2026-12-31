@@ -281,21 +281,28 @@ already gone stuck without having painted, which no healthy launch
 does. While Playwright's launch is pending, the helper watches the
 app's output for that signature (`isBootStall` in
 `electron/lib/cold-launch.cjs`, tested on recorded CI output). When it
-appears, the helper stops that app through its own process group,
-waits for its backend to stop and restores the profile as the spec
-left it. Then it launches once more. A second stall fails the test, as
-does a stall in a launch that names no `profile`. Any other failure
-propagates as it came. The relaunch is written to the test's stderr
-with the abandoned launch's output, which the CI log shows even when
-the test passes, and is attached to the test's report. As soon as the
+appears, the helper kills that app outright through its own process
+group, waits for its backend to stop and restores the profile as the
+spec left it. It never asks the app to quit: a quit lets Playwright's
+pending launch go on against a main process on its way out, and
+Playwright's own listener then fails in a way nothing can catch, which
+fails the test and tears it down under the relaunch. Then it launches
+once more. A second stall fails the test, as does a stall in a launch
+that names no `profile`. A stall in a launch whose test has already
+been torn down (`tornDown` in `electron/e2e/policy-guard.ts`) fails
+that launch with no relaunch, the test having failed already. Any
+other failure propagates as it came. The relaunch is written to the
+test's stderr with the abandoned launch's output, which the CI log
+shows even when the test passes, and is attached to the test's
+report. As soon as the
 stall is seen, the test's timeout grows by the time the stalled launch
 has taken and the most stopping it can take. A launch started less
 than about 16 s before its test's timeout is not rescued: the timeout
 comes before the stall can be seen.
 `boot-stall.spec.ts` makes the stall in the packaged app with
 Chromium's `--renderer-startup-dialog`, which pauses every renderer as
-it starts, and runs the relaunch, a second stall and a launch without
-a profile.
+it starts, and runs the relaunch, a second stall, a launch without a
+profile, and a stall whose test is torn down during the abandon.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
@@ -402,7 +409,9 @@ in a process group of its own; `electron/lib/own-group.cjs` sends
 SIGTERM to the app's main process alone, then SIGKILL to its group if
 the app is still there, and only while the group is provably the app's:
 its main process not yet reaped, leading the group, running the binary
-it was launched from. SIGTERM to the whole group would kill Chromium's
+it was launched from. (The abandon of a stalled launch, above, is the
+one stop that sends no SIGTERM and kills the group at once.) SIGTERM to
+the whole group would kill Chromium's
 helpers in the same instant as the main process, and the app would
 usually end by that signal instead of quitting
 (`electron/lib/termination-signals.cjs`, which keeps Chromium from
@@ -441,9 +450,16 @@ it quits. A spec may still call `app.close()` to watch the app quit by
 itself (`keyring-unresponsive.spec.ts`), as long as `stopApp` follows.
 The teardown also waits for any stop still under way, such as one the
 cold-launch retry stopped waiting for, so the next test does not start
-beside it. `stop-app-guard.spec.ts` runs the guard's check. The guard
-runs the specs rather than reading them: whether a `.close()` ends the
-app depends on what its receiver is, which a `grep` cannot tell. It
+beside it. It waits, too, for a launch the test left under way, for up
+to 20 s, and stops what that launch hands over; one still pending then
+fails the test, named. Once the teardown has begun, the launch helper
+starts no launch for that test while it is Playwright's current one:
+the body of a test the worker stopped on an unhandled error goes on
+running, and its app would be recorded after the teardown had stopped
+the test's apps (`torn-down.spec.ts`, `torn-down-launch.spec.ts`).
+`stop-app-guard.spec.ts` runs the guard's check. The guard runs the
+specs rather than reading them: whether a `.close()` ends the app
+depends on what its receiver is, which a `grep` cannot tell. It
 does not see `spawnPackagedApp`'s children, which
 `terminal-closed.spec.ts` stops itself, nor an app launched in a
 `beforeAll`, outside any test; no spec launches one there.

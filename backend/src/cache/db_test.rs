@@ -950,3 +950,6 @@ fn opening_the_cache_carries_no_play_row_an_earlier_picker_resolved() {
         .collect();
     assert_eq!(carried, Vec::<String>::new(), "under {current}");
 }
+
+#[path = "db_write_ahead_busy_test.rs"]
+mod write_ahead_busy;
