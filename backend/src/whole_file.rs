@@ -29,12 +29,15 @@
 //! something a write leaves, and the write fails rather than delete it.
 //!
 //! **A write that fails** after its sidecar exists removes the sidecar,
-//! and the file is as it was. The failure is logged here, with the
-//! file's path, the step that failed, the operating system's reason and
-//! whether the file being replaced is read-only, and returned with the
-//! same kind and a message naming the step and the path; each caller
-//! then does what it did before with a failed write, including any line
-//! of its own it logs.
+//! and the file is as it was. The failure is logged here, with the step
+//! that failed, the path of the file that step acted on, whether that
+//! file was read-only when it failed, and the operating system's
+//! reason: the folder for creating the folder, the sidecar for clearing
+//! a leftover, creating, writing and syncing it, and the file being
+//! replaced for the rename. It is returned with the same kind and a
+//! message naming the step and that same path; each caller then does
+//! what it did before with a failed write, including any line of its
+//! own it logs.
 //!
 //! **A read-only file** is not made writable. Windows refuses a rename
 //! over a file with the read-only attribute, and the attribute is the
@@ -58,12 +61,13 @@ use std::path::{Path, PathBuf};
 /// see the module documentation for what each failure leaves.
 ///
 /// # Errors
-/// The I/O error that stopped the write, with the step and the path in
-/// its message and the operating system's kind.
+/// The I/O error that stopped the write, with the step and the path of
+/// the file it acted on in its message, and the operating system's
+/// kind.
 pub fn replace(path: &Path, suffix: &str, bytes: &[u8]) -> std::io::Result<()> {
     let sidecar = sidecar(path, suffix);
     let _turn = Turn::take(&sidecar);
-    attempt(path, &sidecar, bytes).map_err(|(step, error)| reported(path, step, &error))
+    attempt(path, &sidecar, bytes).map_err(reported)
 }
 
 /// [`replace`], off the async runtime's threads.
@@ -87,24 +91,42 @@ fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// What failed, and why.
-type Failed = (&'static str, Error);
+/// What failed: the step, the file it acted on and whether that file
+/// was read-only when it failed, and why.
+struct Failed {
+    step: &'static str,
+    file: PathBuf,
+    read_only: bool,
+    error: Error,
+}
 
-/// The failure of `step`, for `map_err`.
-fn at(step: &'static str) -> impl FnOnce(Error) -> Failed {
-    move |error| (step, error)
+/// The failure of `step` on `file`, for `map_err`: whether `file` is
+/// read-only is read as the step fails, before any cleanup.
+fn at<'a>(step: &'static str, file: &'a Path) -> impl FnOnce(Error) -> Failed + 'a {
+    move |error| Failed {
+        step,
+        file: file.to_path_buf(),
+        read_only: read_only(file),
+        error,
+    }
+}
+
+/// Whether the file at `path` itself, not one a link there points at,
+/// is read-only.
+fn read_only(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.permissions().readonly())
 }
 
 fn attempt(path: &Path, sidecar: &Path, bytes: &[u8]) -> Result<(), Failed> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(at("create the folder"))?;
+        std::fs::create_dir_all(dir).map_err(at("create the folder", dir))?;
     }
-    cleared(sidecar).map_err(at("clear an unfinished write"))?;
+    cleared(sidecar).map_err(at("clear an unfinished write", sidecar))?;
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(sidecar)
-        .map_err(at("create the sidecar"))?;
+        .map_err(at("create the sidecar", sidecar))?;
     let put = put_in_place(file, bytes, sidecar, path);
     if put.is_err() {
         let _ = std::fs::remove_file(sidecar);
@@ -122,10 +144,10 @@ fn put_in_place(
     sidecar: &Path,
     path: &Path,
 ) -> Result<(), Failed> {
-    file.write_all(bytes).map_err(at("write"))?;
-    file.sync_all().map_err(at("sync"))?;
+    file.write_all(bytes).map_err(at("write", sidecar))?;
+    file.sync_all().map_err(at("sync", sidecar))?;
     drop(file);
-    std::fs::rename(sidecar, path).map_err(at("rename"))
+    std::fs::rename(sidecar, path).map_err(at("rename", path))
 }
 
 /// Nothing at `sidecar` any more but what [`attempt`] creates. A file
@@ -156,12 +178,17 @@ fn folder_synced(path: &Path) {
 #[cfg(not(unix))]
 const fn folder_synced(_path: &Path) {}
 
-/// Log the failure with the path, the step and the reason, and return
-/// it with the same kind.
-fn reported(path: &Path, step: &'static str, error: &Error) -> Error {
-    let read_only = std::fs::symlink_metadata(path).is_ok_and(|m| m.permissions().readonly());
+/// Log the failure with the file its step acted on, the step and the
+/// reason, and return it with the same kind.
+fn reported(failed: Failed) -> Error {
+    let Failed {
+        step,
+        file,
+        read_only,
+        error,
+    } = failed;
     tracing::warn!(
-        path = %path.display(),
+        path = %file.display(),
         step = %step,
         read_only,
         error = %error,
@@ -169,7 +196,7 @@ fn reported(path: &Path, step: &'static str, error: &Error) -> Error {
     );
     Error::new(
         error.kind(),
-        format!("{step} for {}: {error}", path.display()),
+        format!("{step} at {}: {error}", file.display()),
     )
 }
 
