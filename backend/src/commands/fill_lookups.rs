@@ -23,6 +23,9 @@ pub struct FillLookups {
     /// Shows' thumbnail listings, by endpoint and show
     /// ([`crate::commands::anilist_eps_thumbs`]).
     pub(crate) thumbs: Arc<Inflight<crate::commands::anilist_eps_thumbs::Looked>>,
+    /// Shows' AniList banners, by endpoint and show
+    /// ([`crate::commands::anilist_banner_fill`]).
+    pub(crate) banners: Arc<Inflight<crate::error::Result<Option<String>>>>,
 }
 
 impl FillLookups {
