@@ -121,13 +121,14 @@ pub(super) fn output_template(scratch: &Path) -> PathBuf {
     PathBuf::from(template)
 }
 
-/// What a yt-dlp run writes to: the template under `plan`, `scratch`
-/// otherwise.
+/// What a yt-dlp run writes to: the template under `plan`, otherwise
+/// `scratch` itself. yt-dlp reads either as a template, so `scratch`
+/// goes with every `%` doubled as well.
 #[must_use]
 pub(super) fn output(plan: Option<&Plan>, scratch: &Path) -> PathBuf {
     match plan {
         Some(_) => output_template(scratch),
-        None => scratch.to_path_buf(),
+        None => PathBuf::from(escaped(scratch.as_os_str())),
     }
 }
 
