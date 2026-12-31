@@ -13,8 +13,10 @@
 //! one test's stalled lookup holds up no other test's. Nothing is kept
 //! once a lookup's answer is out.
 
+use std::future::Future;
 use std::sync::Arc;
 
+use crate::meta::anilist_gate::{current_class, Class};
 use crate::meta::inflight::Inflight;
 
 /// The fill lookups in flight in one app state.
@@ -33,5 +35,29 @@ impl FillLookups {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+}
+
+/// Run `start` under `key` in `lookups`, or take the answer of the
+/// lookup already running under it, shared one way for a held-back
+/// fill's retry ([`Class::Retry`]): a retry takes the answer of a
+/// lookup already out under `key`, while one it leads runs under a key
+/// of its own, which no other caller looks under. Its AniList request
+/// goes at a retry's rank, which stands back for every other request
+/// and is refused where a page's would be sent, and a page handed that
+/// refusal would be served without its fill. For the fill lookups here
+/// and for the detail reads ([`crate::commands::DetailReads`]), whose
+/// banner backfill is such a request.
+pub(crate) async fn run_one_way<V, F, Fut>(lookups: &Inflight<V>, key: String, start: F) -> V
+where
+    V: Clone,
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = V>,
+{
+    if current_class() == Class::Retry {
+        let led = format!("retry:{key}");
+        lookups.run_joining(Some(&key), led, start).await
+    } else {
+        lookups.run(key, start).await
     }
 }

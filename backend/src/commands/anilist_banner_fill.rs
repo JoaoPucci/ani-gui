@@ -25,7 +25,8 @@ pub(crate) async fn banner_for_show(
 ) -> Result<Option<String>> {
     // Shared within the state ([`crate::commands::FillLookups`]): a
     // held-fill retry's copy of the state joins a lookup (never the
-    // reverse, below), while two states (two tests) never share.
+    // reverse: `fill_lookups::run_one_way`), while two states (two
+    // tests) never share.
     let shared = shared_key(kitsu_id, anilist_base);
     let lane = crate::commands::strip_warm::fill_lane(state, anilist_base);
     let lookup = || async {
@@ -48,18 +49,7 @@ pub(crate) async fn banner_for_show(
         ))
         .await
     };
-    let lookups = &state.fill_lookups.banners;
-    if crate::meta::anilist_gate::current_class() == crate::meta::anilist_gate::Class::Retry {
-        // A retry takes the answer of a page's or the warm's lookup
-        // already out, but a lookup it leads is its own: its request goes
-        // at a retry's rank, which stands back for every other request
-        // and is refused where a page's would be sent, and a page handed
-        // that refusal would be served without its banner.
-        let led = format!("retry:{shared}");
-        lookups.run_joining(Some(&shared), led, lookup).await
-    } else {
-        lookups.run(shared, lookup).await
-    }
+    crate::commands::fill_lookups::run_one_way(&state.fill_lookups.banners, shared, lookup).await
 }
 
 /// The key a show's banner lookup is shared under, within its state:

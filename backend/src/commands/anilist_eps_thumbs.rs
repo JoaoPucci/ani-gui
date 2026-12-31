@@ -86,23 +86,13 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
     // mappings, one AniList request. Shared within the state
     // ([`crate::commands::FillLookups`]): the routes share the app's one
     // state, and a held-fill retry's copy of the state joins a lookup
-    // (never the reverse, below), while two states (two tests) never
-    // share.
+    // (never the reverse: `fill_lookups::run_one_way`), while two states
+    // (two tests) never share.
     let shared = shared_key(kitsu_id, anilist_base);
     let lookup = || thumbs_for_show_once(state, kitsu_id, anilist_base);
-    let lookups = &state.fill_lookups.thumbs;
     let (listing, held) =
-        if crate::meta::anilist_gate::current_class() == crate::meta::anilist_gate::Class::Retry {
-            // A retry takes the answer of a page's lookup already out, but
-            // a lookup it leads is its own: its request goes at a retry's
-            // rank, which stands back for every other request and is
-            // refused where a page's would be sent, and a page handed that
-            // refusal would keep its placeholder stills.
-            let led = format!("retry:{shared}");
-            lookups.run_joining(Some(&shared), led, lookup).await
-        } else {
-            lookups.run(shared, lookup).await
-        };
+        crate::commands::fill_lookups::run_one_way(&state.fill_lookups.thumbs, shared, lookup)
+            .await;
     if let Some(e) = &held {
         // Each caller sharing the lookup acts on a listing held back on
         // it in its own task: whichever ran the lookup, a page that
