@@ -144,8 +144,21 @@ describe('progressTitle', () => {
 		expect(progressTitle(it_)).toBe(m.download_status_retry_ffmpeg());
 	});
 
-	it('falls back to the raw tool line', () => {
-		expect(progressTitle(item({ progress: '[download] 42%' }))).toBe('[download] 42%');
+	it('never shows a line it cannot translate', () => {
+		// A tool's own output is English whatever the locale, and the
+		// dock shows only the app's words.
+		// A report name this build does not know is no better.
+		const raw = [
+			'[download] 42%',
+			'WARNING: Your yt-dlp version (2025.09.26) is older than 90 days!',
+			'ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden',
+			'status.download.brand_new_report'
+		];
+		for (const line of raw) {
+			expect(
+				progressTitle(item({ progress: line, progressStatus: parseProgressStatus(line) }))
+			).toBe('');
+		}
 		expect(progressTitle(item({}))).toBe('');
 	});
 });
