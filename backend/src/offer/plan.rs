@@ -220,3 +220,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "plan_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "plan_table_test.rs"]
+mod table_tests;
