@@ -67,11 +67,11 @@ export async function untilSettled(deps: SettleDeps): Promise<boolean> {
 		const left = deadline - deps.now();
 		if (left <= 0) return false;
 		const listen = new AbortController();
-		let stop = () => {};
-		await new Promise<void>((resolve) => {
-			stop = deps.after(Math.min(step, left), resolve);
-			void deps.nextChange(listen.signal).then(resolve);
-		});
+		let wake!: () => void;
+		const woken = new Promise<void>((resolve) => (wake = resolve));
+		const stop = deps.after(Math.min(step, left), wake);
+		void deps.nextChange(listen.signal).then(wake);
+		await woken;
 		stop();
 		listen.abort();
 	}

@@ -60,13 +60,13 @@ export interface WriteNotice {
 /** The notices of one write for `key`. */
 export function writeNotice(
 	key: string,
-	declared: readonly WriteField[] = [],
+	declared: readonly WriteField[],
 	/** The user whose list the write is for. */
-	who?: string | null,
+	who: string | null | undefined,
 	/** Whether the write is still waiting to go: `busy-save.ts` asks
 	 *  whether newer writes left it a field and its account is still
 	 *  there to come back to. */
-	waiting: () => boolean = () => true
+	waiting: () => boolean
 ): WriteNotice {
 	writes += 1;
 	const seq = writes;
