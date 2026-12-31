@@ -134,9 +134,10 @@ class AccountStore {
 	private changes = new AccountChanges();
 
 	/** Resolves at the provider's next state change made through a
-	 *  setter (each passes through `setChanging`). */
-	nextChange(provider: Provider): Promise<void> {
-		return this.changes.next(provider);
+	 *  setter (each passes through `setChanging`), or once `signal`
+	 *  aborts. */
+	nextChange(provider: Provider, signal?: AbortSignal): Promise<void> {
+		return this.changes.next(provider, signal);
 	}
 
 	/**

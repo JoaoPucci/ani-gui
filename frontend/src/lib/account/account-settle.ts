@@ -33,49 +33,62 @@ export function midChange(provider: Provider): boolean {
 export interface SettleDeps {
 	/** Whether the account is being changed now. */
 	changing: () => boolean;
-	/** Resolves at the account's next change. */
-	nextChange: () => Promise<void>;
+	/** Resolves at the account's next change, or once `signal` aborts. */
+	nextChange: (signal?: AbortSignal) => Promise<void>;
+	/** Whether the write is still worth waiting for; always, when
+	 *  omitted. */
+	wanted?: () => boolean;
 	/** A one-shot timer; returns its cancel. */
 	after: (ms: number, tick: () => void) => () => void;
 	/** The clock the cap is measured on, in milliseconds. */
 	now: () => number;
 	/** The longest wait; {@link SETTLE_CAP_MS} when omitted. */
 	capMs?: number;
+	/** How often the wait looks whether the write is still wanted;
+	 *  every second when omitted. */
+	checkEvery?: number;
 }
 
 /**
  * Wait until the account is no longer being changed. True once it is
- * — at once when it was not — and false when the cap passes with the
- * change still under way. The cap is a deadline on the `now` clock, so
- * a timer that wakes late does not stretch it.
+ * — at once when it was not — or once the write is no longer `wanted`,
+ * looked at every `checkEvery` ms, as a held write's wait looks: a write
+ * nothing the change ends on can bring back is let go of then, not at
+ * the cap. False when the cap passes with the change still under way.
+ * The cap is a deadline on the `now` clock, so a timer that wakes late
+ * does not stretch it. Each listen for the next change is given up once
+ * the wait stops waiting on it, so none is left with the store.
  */
 export async function untilSettled(deps: SettleDeps): Promise<boolean> {
 	const deadline = deps.now() + (deps.capMs ?? SETTLE_CAP_MS);
-	while (deps.changing()) {
+	const step = deps.checkEvery ?? 1000;
+	const wanted = deps.wanted ?? (() => true);
+	while (wanted() && deps.changing()) {
 		const left = deadline - deps.now();
 		if (left <= 0) return false;
+		const listen = new AbortController();
 		let stop = () => {};
 		await new Promise<void>((resolve) => {
-			stop = deps.after(left, resolve);
-			void deps.nextChange().then(resolve);
+			stop = deps.after(Math.min(step, left), resolve);
+			void deps.nextChange(listen.signal).then(resolve);
 		});
 		stop();
+		listen.abort();
 	}
 	return true;
 }
 
 /** `untilSettled` for `provider`'s account as the store holds it, for a
- *  write still `wanted`; true at once for one that is not, since nothing
- *  the change ends on can bring it back. */
+ *  write while it is still `wanted`. */
 export function accountSettled(
 	provider: Provider,
 	wanted: () => boolean,
 	clock: Pick<SettleDeps, 'after' | 'now'>
 ): Promise<boolean> {
-	if (!wanted()) return Promise.resolve(true);
 	return untilSettled({
 		changing: () => midChange(provider),
-		nextChange: () => accountStore.nextChange(provider),
+		nextChange: (signal) => accountStore.nextChange(provider, signal),
+		wanted,
 		...clock
 	});
 }
