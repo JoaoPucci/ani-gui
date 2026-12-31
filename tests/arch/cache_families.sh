@@ -49,7 +49,7 @@
 #      An inline `#[cfg(test)]` module is read like the rest of its
 #      file: a grep cannot tell where one ends.
 #   2. In `families.rs`, every family declared at column zero as
-#      `pub(crate) const NAME: &str = …` or as
+#      `pub(crate) const NAME: …` or as
 #      `pub(crate) fn NAME() -> String {` is named, as a whole word,
 #      on exactly one line of the body of `live()`: the lines after
 #      the column-zero line `pub fn live() -> Vec<Family> {` up to the

@@ -15,10 +15,9 @@
 # That module replaces a file whole: the bytes go to a sidecar, the
 # sidecar is synced and renamed over the file, and a sidecar a crash
 # left behind is removed before the next write. A file opened for
-# writing anywhere else gets none of that. It is how a read-only
-# temporary file left by a crash came to refuse every later save:
-# the writer that broke opened its sidecar by hand, and the leftover
-# was in the way of each write after it.
+# writing anywhere else gets none of that, and writing one that way
+# is how a read-only temporary file a crash left behind came to
+# refuse saves.
 #
 # The rule is fixed strings, per the AGENTS.md rule on how these
 # checks may read source. These texts open a file for writing:
