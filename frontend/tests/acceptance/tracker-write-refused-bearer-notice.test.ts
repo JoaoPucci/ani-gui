@@ -5,11 +5,12 @@
 // it (tracker-write-refused-bearer.test.ts pins the end and the log
 // line). What the viewer sees of that end is the layout's sign-in
 // notice, which is otherwise pinned only for a sign-in that ran out
-// before launch and for MyAnimeList's reads and renewals. Each call the
-// viewer makes, the progress write a watched episode sends and the list
-// editor's save and removal, meets the refusal on the page as the app
-// runs it: the layout boots the sign-in from the keychain and shows the
-// sign-in notice, and the backend answers the write.
+// before launch and for MyAnimeList's reads and renewals. Each call
+// meets the refusal on the page as the app runs it — the progress write
+// through the call a watched episode makes (`syncWatchedToTrackers`),
+// the list editor's save and removal through the editor's controls:
+// the layout boots the sign-in from the keychain and shows the sign-in
+// notice, and the backend answers the write.
 //
 // "Once" is asked at three points. Right after the refusal, the notice
 // is on the stack. A burst of later toasts does not push it off. And a
@@ -64,8 +65,8 @@ const SIGNED_IN: PersistedAccount = {
 	avatar_url: null
 };
 
-/** The calls a refused bearer is met on, each made as the viewer makes
- *  it. */
+/** The calls a refused bearer is met on: the progress write a watched
+ *  episode sends, and the list editor's save and removal. */
 type Call = 'progress write' | 'list save' | 'list removal';
 const CALLS: Call[] = ['progress write', 'list save', 'list removal'];
 
@@ -177,8 +178,9 @@ async function boot(on: boolean) {
 	);
 }
 
-/** Make `call` once, as the viewer does, and wait until the page has
- *  told the viewer it failed. */
+/** Make `call` once — the progress write through the call a watched
+ *  episode makes, the editor's through its controls — and wait until
+ *  the page has told the viewer it failed. */
 async function make(call: Call) {
 	const already = count(failed(call));
 	if (call === 'progress write') {

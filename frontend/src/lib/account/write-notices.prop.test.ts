@@ -15,11 +15,15 @@
 // and one taken over ends saying nothing; and a write that ends, landed
 // or not, lets go of its notice. A newer write of the other field
 // leaves the older write a field of its own, so both can be waiting at
-// once, in either order.
+// once, in either order. A write here stops waiting only by being taken
+// over or ending: the other half of what `busy-save.ts` asks, whether
+// the write's tracker account has left, is not driven, and the account
+// cases in `busy-save-drop.test.ts` and `busy-save.test.ts` hold it.
 //
 // The model is the rule as `write-notices.ts`, `notice-stack.ts`,
-// `unsaved-notices.ts` and `busy-notice.ts` state it. Each show has at
-// most two notices up: the one its waiting writes have, busy or being
+// `unsaved-notices.ts` and `busy-notice.ts` state it. The notices are
+// kept per tracker and show, a key such as `anilist:1`, and "a show"
+// below means one such key. Each show has at most two notices up: the one its waiting writes have, busy or being
 // tried again; and the one saying a write could not be saved. The first
 // is that of the newest write still waiting — not taken over, not ended
 // — with something to say, and not kept quiet by the viewer: put up
@@ -503,8 +507,8 @@ const EXAMPLES: Step[][] = [
 		new Land(0)
 	],
 	// Closed while an older write's "not saved" notice for the show is up,
-	// beside another show's: every try dropped, and that notice says so
-	// where it stands.
+	// beside the other tracker's: every try dropped, and that notice says
+	// so where it stands.
 	[
 		new Start('mal:1', 'progress', 1, 'user-1'),
 		new Drop(0),

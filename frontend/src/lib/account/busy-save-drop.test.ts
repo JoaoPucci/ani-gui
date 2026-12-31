@@ -368,8 +368,8 @@ describe('a dropped write whose account leaves', () => {
 	it('says it is being tried again when it drops during an account change that ends on the same user, and goes once it lands', async () => {
 		// The save's try is out when the account change starts, and its
 		// connection drops while the change is under way. The change may end
-		// on the same user, and the save is tried again meanwhile: the
-		// viewer is told so.
+		// on the same user before the next try is due, and then the save is
+		// tried again: the viewer is told so from the drop.
 		let answer: (e: unknown) => void = () => {};
 		const write = vi
 			.fn<() => Promise<string>>()
