@@ -1761,6 +1761,11 @@
 		// cap as unbounded, so the warm would resolve
 		// aired-but-uncatalogued padded tiles.
 		if (!availabilityResolved) return;
+		// ...and for the page's first read of the history row: until it is
+		// in, where Play goes is answered as for a show never watched, and
+		// the warm would resolve an episode Play does not open. A read that
+		// fails is over, and the warm goes on as for such a show.
+		if (!resumeRead) return;
 		// ...and for where Play goes, as the backend answers it: the hero
 		// target. The warm runs again once it is in.
 		const heroEpisode = pageSteps.now('page')?.resume.episode;
@@ -4131,10 +4136,10 @@
 		:is(.ep-frame-num-key, .ep-frame-num-val) {
 		color: var(--bone-400);
 	}
-	/* Capitals, the text's own and not asked of the face: the app ships
-	   no font, and many faces carry small capitals for Latin letters
-	   alone, so on those the Russian label stayed lower-case beside an
-	   English one in small capitals. They are the size of the line they
+	/* Capitals, the text's own and not asked of the face: many faces
+	   carry small capitals for Latin letters alone, so on those (the
+	   machine's, before the app shipped its own) the Russian label
+	   stayed lower-case beside an English one in small capitals. They are the size of the line they
 	   stand on, the scale's smallest step, like the length on the tile
 	   beside them: set at two thirds of it they were 8px, too small to
 	   read. The space between letters is the line's. */

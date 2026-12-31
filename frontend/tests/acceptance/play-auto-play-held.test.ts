@@ -139,6 +139,10 @@ interface Show {
 	autoPlay?: boolean;
 	/** Holds every steps answer until it settles. */
 	stepsHeld?: Promise<void>;
+	/** Whether the hole still stands when the steps are asked; the
+	 *  answer is asked again `recheck_in` seconds on (60 by default). */
+	holeStands?: () => boolean;
+	recheckIn?: number;
 }
 
 /** The sources' offer: `count` play, and `withheld` held back. */
@@ -165,12 +169,13 @@ function useHandlers(show: Show): { asked: () => number } {
 			const steps = fakeSteps(body.asks).map((answer, i) => {
 				const playing = body.asks[i]?.playing;
 				if (!show.hole || playing !== PLAYING || !answer.around) return answer;
+				if (show.holeStands && !show.holeStands()) return answer;
 				// The backend's plain hole: the step on closed, held, and
 				// asked again within the minute.
 				return {
 					...answer,
 					around: { ...answer.around, next: { episode: HELD, open: false } },
-					recheck_in: 60,
+					recheck_in: show.recheckIn ?? 60,
 					next_held: true
 				};
 			});
@@ -274,6 +279,35 @@ describe('play route — auto-play at the end of the episode before a held one, 
 		await until(() => said().includes(heldNotice), 'auto-play to say so');
 		expect(stepped(before, HELD)).toBe(false);
 		expect(said()).not.toContain(m.detail_ep_recheck_failed());
+	});
+
+	// The Up next card is the backend's to offer, at a show's finale only
+	// (watch_order/up_next.rs `is_finale`; its own tests hold it), so it
+	// is not asserted here.
+	it('opens Next on the held episode once the steps asked again find it', async () => {
+		switchState(true, 'hole-opens');
+		let stands = true;
+		const seen = useHandlers({
+			check: offer(12),
+			hole: true,
+			holeStands: () => stands,
+			recheckIn: 1
+		});
+		await mountPlaying();
+		const before = await endBeforeTheHeld(seen);
+		await until(() => said().includes(heldNotice), 'auto-play to say so');
+		expect(stepped(before, HELD)).toBe(false);
+
+		// A site has the episode by the time the answer is asked again.
+		const asked = seen.asked();
+		stands = false;
+		await until(() => seen.asked() > asked, 'the steps asked again');
+		await until(
+			() =>
+				nextButton()?.disabled === false &&
+				(nextButton()?.textContent ?? '').includes(String(HELD)),
+			'Next to open on the episode'
+		);
 	});
 
 	it('says the episode the check withholds past the count cannot be played right now', async () => {

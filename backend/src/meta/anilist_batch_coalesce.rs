@@ -16,7 +16,12 @@
 //! lane gathered goes out as one batch ([`super::batch_each`]) in a task
 //! of its own, without waiting for the batch before it; a window that
 //! gathers nothing closes the lane. Each caller is answered as soon as
-//! its own answer is in.
+//! its own answer is in. While a lane holds lookups it holds a place in
+//! the gate's queue ([`crate::meta::anilist_gate::Place`]), as a request
+//! waiting there does, and hands it to the request it sends: lookups
+//! gathering for a window are waiting for their turn, and no retry or
+//! spare request takes it ahead of them. A lane of spare or retry
+//! lookups holds none, since they stand back themselves.
 //!
 //! A background lookup the gate would hold back for a turn anyway — a
 //! quarter second after the request before it, say — gains nothing by
@@ -25,12 +30,9 @@
 //! a window waits there too, until the gate's turn is a moment
 //! ([`CLOSED_POLL`]) away: the MAL lookups that arrive meanwhile join
 //! it, and the batch waits out the rest in the gate's own queue, so it
-//! leaves at the turn it would have taken alone. The lane holds a place
-//! in the gate's queue while it waits
-//! ([`crate::meta::anilist_gate::Place`]), so no retry or spare request
-//! takes the turn ahead of it, and hands that place to the request it
-//! sends — but a lane of spare lookups holds none, since nothing stands
-//! back for a spare request. Its wait
+//! leaves at the turn it would have taken alone. The place the lane
+//! holds keeps any retry or spare request from taking the turn ahead of
+//! it all the while. Its wait
 //! counts against the lookups' own, from when it began or its last
 //! lookup joined, whichever is later: past it the batch is handed over
 //! with that deadline, and the gate turns it away, as it would have
@@ -68,8 +70,7 @@ use tokio::sync::oneshot;
 
 use super::{batch_each, Kind, Want};
 use crate::error::{AniError, Result};
-use crate::meta::anilist_gate::{current_class, in_class, turn_in};
-use tokio::time::Instant;
+use crate::meta::anilist_gate::{current_class, in_class, place, stands_back, turn_in};
 
 /// How long a lane gathers lookups before its batch goes out: under the
 /// gate's least gap between two requests (250 ms), so the MAL-id page a
@@ -83,32 +84,9 @@ type Reply<T> = oneshot::Sender<Result<T>>;
 /// Each open lane's lookups not yet sent, by lane.
 type Open<T> = HashMap<String, Gathering<T>>;
 
-/// One open lane's lookups not yet sent.
-struct Gathering<T> {
-    pending: Vec<(Want, Reply<T>)>,
-    /// Waiting for the gate's turn rather than for its window. A lookup
-    /// Kitsu maps to AniList alone does not join it: its page goes only
-    /// once the MAL page has answered, later than it would have alone.
-    held: bool,
-    /// When the last lookup joined: a held batch waits no longer than
-    /// that lookup's own wait would have let it.
-    last_join: Instant,
-}
-
-impl<T> Gathering<T> {
-    fn new(pending: Vec<(Want, Reply<T>)>, held: bool) -> Self {
-        Self {
-            pending,
-            held,
-            last_join: Instant::now(),
-        }
-    }
-
-    fn join(&mut self, want: Want, reply: Reply<T>) {
-        self.pending.push((want, reply));
-        self.last_join = Instant::now();
-    }
-}
+#[path = "anilist_batch_gathering.rs"]
+mod gathering;
+use gathering::Gathering;
 
 /// A kind's open lanes: each one's lookups not yet sent, by lane. A lane
 /// is here exactly while its driver runs.
@@ -171,7 +149,7 @@ pub(crate) async fn coalesced<K: Kind>(
     // too.
     let gather = GATHER.try_with(|g| *g).unwrap_or(false);
     let url = base_override
-        .unwrap_or(crate::meta::anilist::ANILIST_API)
+        .unwrap_or(crate::meta::anilist::stand_in::api())
         .to_owned();
     // Held back for a turn anyway, a lookup with a MAL id waits for it
     // in its lane, where the next ones join it, and leaves when it would
@@ -179,21 +157,25 @@ pub(crate) async fn coalesced<K: Kind>(
     // page it would wait for the MAL page's answer.
     let by_mal = want.mal.is_some();
     let behind = by_mal && waits_for_turn(class, turn_in(&url, class));
+    let waiting = || (!stands_back(class)).then(|| place(&url));
     let (opened, first) = {
         let mut lanes = K::lanes().open();
         match lanes.get_mut(&lane) {
             Some(open) if by_mal || !open.held => {
-                open.join(want, reply);
+                open.join(want, reply, waiting);
                 (false, None)
             }
             // Beside a lane held for the gate's turn: alone, at once.
             Some(_) => (false, Some(reply)),
             None if gather || behind => {
-                lanes.insert(lane.clone(), Gathering::new(vec![(want, reply)], behind));
+                lanes.insert(
+                    lane.clone(),
+                    Gathering::new(vec![(want, reply)], behind, waiting()),
+                );
                 (true, None)
             }
             None => {
-                lanes.insert(lane.clone(), Gathering::new(Vec::new(), false));
+                lanes.insert(lane.clone(), Gathering::new(Vec::new(), false, None));
                 (true, Some(reply))
             }
         }
@@ -318,3 +300,7 @@ impl<K: Kind> Drop for Closing<K> {
 #[cfg(test)]
 #[path = "anilist_batch_coalesce_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "anilist_batch_gathering_test.rs"]
+mod gathering_tests;

@@ -105,13 +105,19 @@ fn shown(view: &Value) -> Vec<&str> {
 /// The rail's answer for one played-through row of First Night read as a
 /// film Kitsu counts as `count` episodes, as Home sends it.
 fn film_rail(count: Value) -> Value {
+    single_rail("movie", count, 1, false)
+}
+
+/// The rail for one finished entry of `subtype` Kitsu counts `count`
+/// episodes of, watched to 1, its source listing `playable`.
+fn single_rail(subtype: &str, count: Value, playable: u32, left_part_way: bool) -> Value {
     let req = json!({
         "rows": [{
             "row_id": "p-first",
-            "matched": { "id": "10", "status": "finished", "episode_count": count, "subtype": "movie" },
+            "matched": { "id": "10", "status": "finished", "episode_count": count, "subtype": subtype },
             "ep_no": "1",
-            "playable_count": 1,
-            "left_part_way": false,
+            "playable_count": playable,
+            "left_part_way": left_part_way,
         }],
         "history": [{ "id": "p-first", "kitsu_id": "10" }],
         "matches": {},
@@ -128,6 +134,24 @@ fn a_film_played_through_asks_for_its_series_whatever_kitsu_counts() {
     for count in [json!(3), Value::Null] {
         assert_eq!(film_rail(count.clone())["asks"]["p-first"], "10", "{count}");
     }
+}
+
+#[test]
+fn a_film_left_part_way_asks_for_no_series() {
+    // What "keeps offering a film Kitsu counts as 3 left part-way"
+    // sends: its one video has not ended.
+    assert!(single_rail("movie", json!(3), 1, true)["asks"]["p-first"].is_null());
+}
+
+#[test]
+fn a_one_episode_ova_played_through_asks_for_its_series_though_its_source_lists_more() {
+    // What "moves a finished OVA Kitsu counts as 1 on" sends: a finished
+    // entry of one episode is a single video, ended once it has been
+    // played, whatever its source lists.
+    assert_eq!(
+        single_rail("OVA", json!(1), 3, false)["asks"]["p-first"],
+        "10"
+    );
 }
 
 // ---- the hand-off route ------------------------------------------------

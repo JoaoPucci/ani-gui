@@ -1,15 +1,18 @@
 /**
  * The top bar leaves the show's title its room in the most crowded row
- * it can hold, at every window, in every language and in a wide face.
+ * it can hold, at every window, in every language and with its letters
+ * set wider.
  *
  * The row holds the trail (Home · the show · the episode), the search
  * pill, and, when there are any, an update badge, the download dock and
  * a signed-in account's chip, then the window's buttons. Each of those
  * took room from the show's title, which at the smallest window was
  * left a letter or two, or nothing at all. The title is owed six rem of
- * the row, about twelve letters, whatever its length (a label that is
- * not the show's title is owed six rem, or all of itself where less);
- * the walk holds it to at least six rem, or all of itself.
+ * the row, about twelve letters, whatever its length; the walk holds it
+ * to at least six rem, or all of itself. A label that is not a show's
+ * title (a page's own name: Search, Settings) is owed all of itself: it
+ * was owed six rem, and Settings read "Configura…" in Portuguese and
+ * Spanish beside a search pill still showing its key hint.
  * When the row runs short of that, the rest of it gives way in a set
  * order ($lib/topbar/fold): the gaps between the items narrow, the
  * search's key hint goes, the account's chip shows its picture alone,
@@ -29,15 +32,15 @@
  *   - on the player, at episode 1024, and at episode 148 in Russian,
  *     whose labels are the longest;
  *   - in each language the app ships (read from the frontend's inlang
- *     project), in the machine's face and with DejaVu as the machine's
- *     only fonts, wider than most;
+ *     project), in the faces the app ships;
  *   - and at each window walked, the pill idle, focused, and left
  *     holding a query, in the face as drawn and then with every label
  *     in the row set wider, as a face wider still would draw it.
  *
  * In every one of those readings:
  *   - the show's title shows at least six rem, or all of itself where
- *     it is shorter; no other label is cut; every label is on one line,
+ *     it is shorter, and a page's own name all of itself; no other
+ *     label is cut; every label is on one line,
  *     and the title carries its whole text as a tooltip exactly while it
  *     is cut;
  *   - the search field shows its placeholder whole, and the pill is as
@@ -56,7 +59,8 @@
  * trail (a show's page opened from a search, its franchise page,
  * Search, Settings, the account page and Home), at the smallest
  * window, at 1152 and at 1280 wide, with the same row, and how many
- * rows each takes there.
+ * rows each takes there; the pages that name themselves alone
+ * (Search, Settings, the account page) at every window between too.
  *
  * And a page landing moves no item of the bar. While a show's page or
  * a franchise page reads its show, the trail holds the title's place
@@ -118,8 +122,6 @@ function message(
 	if (typeof text !== 'string') throw new Error(`${locale}/${namespace}.json has no ${key}`);
 	return text.replace(/\{(\w+)\}/g, (_, name: string) => fill[name] ?? `{${name}}`);
 }
-
-const DEJAVU = '/usr/share/fonts/truetype/dejavu';
 
 /** How much of the row the show's title keeps, in rem, where it is
  *  longer than that (TITLE_MIN_REM in $lib/topbar/fold). */
@@ -332,7 +334,7 @@ async function follow(page: Page, href: string) {
 	await page.waitForURL((u) => u.pathname + u.search === href, { timeout: 20_000 });
 }
 
-type Launch = { locale: string; dejavu: boolean; episode: number };
+type Launch = { locale: string; episode: number };
 
 interface Box {
 	left: number;
@@ -471,7 +473,7 @@ function expectGuarantee(bar: Bar, at: string, oneRow: number | null) {
 	const title = bar.labels.find((l) => l.yields);
 	expect(title, `${at}: a label gives way`).toBeDefined();
 	if (!title) return;
-	const owed = Math.min(TITLE_MIN_REM * bar.rem, title.whole);
+	const owed = title.titleSlot ? Math.min(TITLE_MIN_REM * bar.rem, title.whole) : title.whole;
 	expect(
 		title.shown,
 		`${at}: "${title.text}" shows ${title.shown.toFixed(1)}px of ${title.whole}px (owed ${owed.toFixed(1)}px; fold "${bar.fold}")`
@@ -613,27 +615,6 @@ async function walk(
 /** How many of the fold's steps a `data-fold` value takes. */
 const FOLD_ORDER_OF = (fold: string | null) => (fold ?? '').split(' ').filter(Boolean).length;
 
-/** Whether every family the page names is drawn in DejaVu. */
-function drawnInDejavu(page: Page) {
-	return page.evaluate(() => {
-		const c = document.createElement('canvas').getContext('2d')!;
-		const width = (family: string) => {
-			c.font = `16px ${family}`;
-			return c.measureText('The top bar leaves the title its room').width;
-		};
-		const named = (stack: string) =>
-			stack
-				.split(',')
-				.map((f) => f.trim())
-				.filter((f) => /^['"]/.test(f));
-		const css = getComputedStyle(document.documentElement);
-		const sans = width('"DejaVu Sans"');
-		return named(css.getPropertyValue('--font-body')).every(
-			(f) => width(`${f}, sans-serif`) === sans
-		);
-	});
-}
-
 async function launchOnce(
 	l: Launch,
 	held: { show: Held; franchise: Held },
@@ -649,27 +630,6 @@ async function launchOnce(
 		XDG_DATA_HOME: path.join(profile, 'data'),
 		ANI_GUI_UNATTENDED: '1'
 	};
-	if (l.dejavu) {
-		// A machine whose only fonts are DejaVu: every family the page asks
-		// for falls back to DejaVu Sans, Serif or Sans Mono.
-		const conf = path.join(profile, 'fonts.conf');
-		fs.writeFileSync(
-			conf,
-			[
-				'<?xml version="1.0"?>',
-				'<!DOCTYPE fontconfig SYSTEM "fonts.dtd">',
-				'<fontconfig>',
-				`<dir>${DEJAVU}</dir>`,
-				`<cachedir>${path.join(profile, 'fontconfig')}</cachedir>`,
-				'<alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>',
-				'<alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>',
-				'<alias><family>monospace</family><prefer><family>DejaVu Sans Mono</family></prefer></alias>',
-				'</fontconfig>',
-				''
-			].join('\n')
-		);
-		env.FONTCONFIG_FILE = conf;
-	}
 	const app = await launchPackagedApp(env, { profile });
 	onLaunch(app);
 	// Signed in to MyAnimeList, as the keyring answers the main process.
@@ -783,10 +743,6 @@ async function onTheCrowdedPlayer(
 			await page.goto(url, { waitUntil: 'domcontentloaded' });
 			await playDownloadStreams(page);
 			await sizeViewport(page, 1280, 800);
-			if (l.dejavu) {
-				expect(existsSync(DEJAVU), `the DejaVu fonts are at ${DEJAVU}`).toBe(true);
-				expect(await drawnInDejavu(page), 'the page is drawn in DejaVu').toBe(true);
-			}
 
 			// A download, started from the show's page as a reader starts one.
 			await follow(page, `/anime/${show.id}`);
@@ -841,13 +797,14 @@ async function onTheCrowdedPlayer(
 	}
 }
 
-const LAUNCHES: Launch[] = LOCALES.flatMap((locale) =>
-	[false, true].map((dejavu) => ({ locale, dejavu, episode: 1024 }))
-).concat([false, true].map((dejavu) => ({ locale: 'ru', dejavu, episode: 148 })));
+const LAUNCHES: Launch[] = [
+	...LOCALES.map((locale) => ({ locale, episode: 1024 })),
+	{ locale: 'ru', episode: 148 }
+];
 
 for (const l of LAUNCHES) {
-	const face = l.dejavu ? 'DejaVu' : "the machine's face";
-	test(`the top bar's most crowded row leaves the title its room (${l.locale}, ${face}, episode ${l.episode})`, async () => {
+	const face = 'the faces the app ships';
+	test(`the top bar's most crowded row leaves the title its room (${l.locale}, episode ${l.episode})`, async () => {
 		test.setTimeout(420_000);
 		await onTheCrowdedPlayer(l, async (page, held) => {
 			const episodeLabel = message(l.locale, 'play', 'head_title_episode_prefix', {
@@ -986,11 +943,18 @@ for (const l of LAUNCHES) {
 				['the account page', () => follow(page, '/account'), { 960: 2, 1152: 1, 1280: 1 }],
 				['Home', () => follow(page, '/'), { 960: 1, 1152: 1, 1280: 1 }]
 			];
+			// A page that names itself alone is walked at every window to
+			// 1280: its name is owed all of itself, which the row may only
+			// have on one row somewhere between.
+			const ALONE = ['Search', 'Settings', 'the account page'];
 			for (const [name, go, rows] of pages) {
 				await go();
 				await settle(page);
 				const at = `${l.locale}, ${face}, ${name}`;
-				const seen = await walk(page, at, [SMALLEST, [1152, 720], [1280, 800]]);
+				const windows = ALONE.includes(name)
+					? WINDOWS.filter(([w]) => w <= 1280)
+					: [SMALLEST, [1152, 720] as const, [1280, 800] as const];
+				const seen = await walk(page, at, windows);
 				for (const [width, n] of Object.entries(rows)) {
 					expect(seen[width]?.split('|')[1], `${at}, ${width}: rows (${seen[width]})`).toBe(
 						String(n)

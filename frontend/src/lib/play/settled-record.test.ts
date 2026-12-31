@@ -179,3 +179,84 @@ describe('createSettledRecord', () => {
 		);
 	});
 });
+
+// The record gate as a state machine, every interleaving of its events
+// up to six long against a reference model: the settle landing (once),
+// the show's detail arriving (the page retries then), the viewer
+// leaving the session, and a plain retry. The record is made once the
+// settle has landed and the detail is in, unless the viewer left first;
+// never twice; and the page is told exactly when it is made.
+describe('createSettledRecord against its model (every interleaving)', () => {
+	type Event = 'landed' | 'shown' | 'left' | 'retry';
+	const EVENTS: readonly Event[] = ['landed', 'shown', 'left', 'retry'];
+
+	/** How many records the model makes for `events`. */
+	function model(events: readonly Event[]): number {
+		let ready = false;
+		let waiting = false;
+		let left = false;
+		let made = 0;
+		const attempt = () => {
+			if (waiting && ready) {
+				made += 1;
+				waiting = false;
+			}
+		};
+		for (const e of events) {
+			if (e === 'landed' && !left) {
+				waiting = true;
+				attempt();
+			} else if (e === 'shown') {
+				ready = true;
+				attempt();
+			} else if (e === 'left') {
+				left = true;
+				waiting = false;
+			} else if (e === 'retry') attempt();
+		}
+		return made;
+	}
+
+	const sequences: Event[][] = [[]];
+	for (let length = 1; length <= 6; length += 1)
+		for (const prefix of sequences.filter((s) => s.length === length - 1))
+			for (const e of EVENTS)
+				// The settle lands once.
+				if (e !== 'landed' || !prefix.includes('landed')) sequences.push([...prefix, e]);
+
+	it('enumerates every sequence: 3^n with no settle, n·3^(n-1) with one, n up to 6', () => {
+		expect(sequences.length).toBe(3098);
+		expect(new Set(sequences.map((s) => s.join(' '))).size).toBe(sequences.length);
+	});
+
+	for (const unverified of [false, true]) {
+		it(`records as the model says over every interleaving, unverified ${unverified}`, () => {
+			for (const events of sequences) {
+				let ready = false;
+				const records: boolean[] = [];
+				let told = 0;
+				const session = new AbortController();
+				const settled = createSettledRecord((asked) => {
+					if (ready) records.push(asked);
+					return ready;
+				});
+				for (const e of events) {
+					if (e === 'landed') settled.landed(unverified, session.signal, () => (told += 1));
+					else if (e === 'shown') {
+						ready = true;
+						settled.retry();
+					} else if (e === 'left') session.abort();
+					else settled.retry();
+				}
+				const expected = model(events);
+				expect(records.length, events.join(' ')).toBe(expected);
+				expect(told, events.join(' ')).toBe(expected);
+				// The record carries the settle's own `unverified`.
+				expect(
+					records.every((asked) => asked === unverified),
+					events.join(' ')
+				).toBe(true);
+			}
+		});
+	}
+});
