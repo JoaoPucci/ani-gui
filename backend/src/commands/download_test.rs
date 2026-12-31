@@ -26,8 +26,11 @@ fn dir_with_a_findable_tool() -> tempfile::TempDir {
 }
 
 #[cfg(unix)]
-/// Shell that writes `body` to whatever path the tool is handed after
-/// `-o`, which is where a real downloader puts its output.
+/// Shell that writes `body` to the path the tool is handed after `-o`,
+/// read as yt-dlp reads its output template, every `%%` a single `%`:
+/// where a real downloader puts its output. Every stub here that writes
+/// to `-o` reads it the same way, so a `%` the app doubles in the path
+/// lands where yt-dlp would write it.
 ///
 /// Stubs used to hardcode the target name, which was the same thing
 /// while the tools wrote there directly. It is not any more: a
@@ -36,7 +39,7 @@ fn dir_with_a_findable_tool() -> tempfile::TempDir {
 /// standing in for something no tool does.
 fn writes_its_output(body: &str) -> String {
     format!(
-        "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then          printf '{body}' > \"$a\"; fi; prev=\"$a\"; done"
+        "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g');          printf '{body}' > \"$a\"; fi; prev=\"$a\"; done"
     )
 }
 
@@ -1333,7 +1336,7 @@ async fn the_ffmpeg_retry_never_meets_what_ytdlp_left() {
         &format!(
             // A real MP4 header, not MPEG-TS: the shape that used to
             // survive the discard and block the retry.
-            "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then \
+            "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); \
              printf '%s\\n' \"$a\" >> {seen}; printf '\\000\\000\\000\\040ftypmp42' > \"$a\"; fi; prev=\"$a\"; done\n\
              echo 'WARNING: out: Possible MPEG-TS in MP4 container or malformed AAC timestamps. Install ffmpeg to fix this automatically' >&2\n\
              exit 0",
@@ -2273,7 +2276,7 @@ async fn a_successful_download_leaves_only_the_episode() {
         concat!(
             "prev=\"\"\n",
             "for a in \"$@\"; do\n",
-            "  if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; : > \"$a.probe\"; fi\n",
+            "  if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; : > \"$a.probe\"; fi\n",
             "  prev=\"$a\"\n",
             "done\n",
             "exit 0"
@@ -2384,7 +2387,7 @@ async fn cancelling_takes_the_tools_own_temporaries_with_it() {
         bin.path(),
         "yt-dlp",
         "prev=\"\"\nfor a in \"$@\"; do \
-         if [ \"$prev\" = \"-o\" ]; then \
+         if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); \
          printf 'half an episode' > \"$a.part\"; \
          printf 'resume state' > \"$a.ytdl\"; \
          printf 'a fragment' > \"$a.part-Frag7\"; \
@@ -2565,7 +2568,7 @@ async fn the_tool_writes_somewhere_other_than_the_target() {
         "yt-dlp",
         &format!(
             "printf '%s\n' \"$@\" > {argv}\nprev=\"\"\nfor a in \"$@\"; do \
-             if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
+             if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
             argv = crate::stub_file::sh_quote(&argv)
         ),
     );
@@ -2616,7 +2619,7 @@ async fn a_file_that_appears_mid_transfer_is_not_replaced() {
         "yt-dlp",
         &format!(
             "printf 'winner' > {target}\nprev=\"\"\nfor a in \"$@\"; do \
-             if [ \"$prev\" = \"-o\" ]; then printf 'loser' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
+             if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'loser' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
             target = crate::stub_file::sh_quote(&target)
         ),
     );
@@ -5158,7 +5161,7 @@ async fn a_cancelled_download_leaves_nothing_its_dying_tool_wrote() {
         bin.path(),
         "yt-dlp",
         &format!(
-            "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then out=\"$a\"; fi; prev=\"$a\"; done\n\
+            "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); out=\"$a\"; fi; prev=\"$a\"; done\n\
              touch {started}\n\
              ( while :; do printf x >> \"$out.part\"; sleep 0.02; done ) &\nwait",
             started = crate::stub_file::sh_quote(&started)
@@ -5515,10 +5518,11 @@ async fn a_failed_tools_helpers_are_gone_before_the_retry_starts() {
 /// destination each spawn's output path sits in.
 #[cfg(unix)]
 fn spawn_into<'a>(lines: &'a [String], dest: &std::path::Path) -> Option<&'a String> {
+    // Read as yt-dlp reads its `-o`: every `%%` a single `%`.
     let needle = format!("-o {}/", dest.display());
     lines
         .iter()
-        .find(|l| !l.starts_with("done") && l.contains(&needle))
+        .find(|l| !l.starts_with("done") && l.replace("%%", "%").contains(&needle))
 }
 
 #[cfg(unix)]

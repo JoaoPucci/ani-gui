@@ -39,7 +39,7 @@ fn stage_tool(dir: &std::path::Path, name: &str, script: &str) {
 /// after, to `log`, and writes a file where it was told to.
 fn recording(log: &std::path::Path) -> String {
     format!(
-        "printf '%s\\n' \"$@\" '' >> {}\nprev=\"\"\nlast=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf video > \"$a\"; fi; prev=\"$a\"; last=\"$a\"; done\ncase \"$0\" in *ffmpeg) printf video > \"$last\";; esac\nexit 0",
+        "printf '%s\\n' \"$@\" '' >> {}\nprev=\"\"\nlast=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf video > \"$a\"; fi; prev=\"$a\"; last=\"$a\"; done\ncase \"$0\" in *ffmpeg) printf video > \"$last\";; esac\nexit 0",
         crate::stub_file::sh_quote(log)
     )
 }

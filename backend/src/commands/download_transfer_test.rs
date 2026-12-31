@@ -22,9 +22,10 @@ impl Respond for UntilFlag {
 fn stage_tool(dir: &std::path::Path, script: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let p = dir.join("yt-dlp");
-    // Writes `video` to whatever path follows `-o`, where a real
+    // Writes `video` to the path that follows `-o`, read as yt-dlp reads
+    // its output template: every `%%` a single `%`. That is where a real
     // downloader puts its output.
-    let writes_output = "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done";
+    let writes_output = "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; fi; prev=\"$a\"; done";
     std::fs::write(
         &p,
         format!("#!/bin/sh\n{script}\n{writes_output}\nexit 0\n"),
