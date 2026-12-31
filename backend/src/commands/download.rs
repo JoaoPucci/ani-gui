@@ -2011,14 +2011,17 @@ fn ytdlp_command(
     rate_limit: Option<&str>,
     relayed: bool,
 ) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(exe);
+    let mut cmd = tokio::process::Command::new(ytdlp_output::anchored(exe));
     if let Some(p) = child_path {
-        cmd.env("PATH", p);
+        cmd.env("PATH", ytdlp_output::anchored_search_path(p));
     }
     // The run the app built, not one a user's configuration file
     // reshapes: a configured --no-progress, --quiet or downloader
     // silences the progress line the meter reads.
     cmd.arg("--ignore-config")
+        // No update check, so no notice that this yt-dlp is old: four
+        // raw English lines on stderr, which would reach the dock.
+        .arg("--no-update")
         .args(ytdlp_referer_args(referer))
         .arg(master_url)
         // Every download is a finished episode. yt-dlp guesses live
@@ -2054,7 +2057,13 @@ fn ytdlp_command(
         cmd.arg("--proxy").arg("");
         never_proxy_the_relay(&mut cmd);
     }
-    cmd.arg("-o").arg(scratch);
+    // In the scratch's folder, with its bare name: yt-dlp expands
+    // variables in an -o, and the folder's name is the user's.
+    let (folder, name) = ytdlp_output::ytdlp_output(scratch);
+    if let Some(folder) = folder {
+        cmd.current_dir(folder);
+    }
+    cmd.arg("-o").arg(name);
     // v5 downloads the variant select_quality chose; the same
     // preference expressed through yt-dlp's format sort.
     match quality {

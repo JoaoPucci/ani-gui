@@ -5,48 +5,140 @@
 //! `os.path.expandvars`: `$NAME` and `${NAME}`, and on Windows `%NAME%`
 //! too. A download folder whose name holds such a pattern, `$USER-anime`
 //! or `%USERPROFILE%`, would send the transfer to another folder, where
-//! the app then finds nothing. A `%%` in the template keeps a percent,
-//! but nothing keeps a dollar sign: yt-dlp passes `$$` through as two.
+//! the app then finds nothing. A folder named like one of yt-dlp's own
+//! fields, `%(id)s`, is filled in as one. Doubling escapes a percent,
+//! but yt-dlp keeps a doubled dollar sign doubled, so no escape covers
+//! `$`.
 //!
 //! So the folder is never in the `-o`. yt-dlp runs in the scratch's
-//! folder and is given only the scratch's own name, which the app makes
+//! folder and is given only the scratch's own name (or, for a folder
+//! too deep for Windows to run a process in, see
+//! [`ytdlp_output_within`]), which the app makes
 //! ([`super::parts::Hold::part`], `.ani-gui-<pid>-<random>-<n>` and a
-//! suffix) out of characters no expansion reads.
+//! suffix) out of characters no expansion reads. What yt-dlp derives
+//! from the name, its `.part`, its fragments and its resume state, it
+//! writes beside it, in the folder it runs in.
+//!
+//! Running elsewhere makes a relative path ambiguous. The search path
+//! can name a folder relative to the app's working folder, and whether
+//! a relative program path is read from the parent's working folder or
+//! the child's is, by Rust's own documentation of `current_dir`, left to
+//! the platform. So the tool is spawned by an [`anchored`] path, and
+//! the search path it is given has each of its folders anchored too.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 /// The longest working folder Windows starts a process in, in UTF-16
-/// units: `MAX_PATH` less the trailing separator and the terminator.
-// Not read yet: the red commit pins what the functions below answer.
-#[cfg_attr(not(test), allow(dead_code))]
+/// units: `MAX_PATH` less the trailing separator and the terminator. A
+/// child given a longer one does not start. Measured with the bundled
+/// yt-dlp.exe spawned from Rust under wine, 258 starts and 259 does
+/// not, and a test pins the same boundary on the Windows runner.
+/// Elsewhere a working folder is capped only as every path is, which
+/// the `-o` was too.
 pub(crate) const WINDOWS_WORKING_FOLDER_MAX: usize = 258;
 
+/// The cap [`ytdlp_output`] works under on this platform.
+const WORKING_FOLDER_MAX: Option<usize> = if cfg!(windows) {
+    Some(WINDOWS_WORKING_FOLDER_MAX)
+} else {
+    None
+};
+
 /// The folder yt-dlp runs in, and the `-o` it is given, for a download
-/// written to `scratch`.
-#[cfg_attr(not(test), allow(dead_code))]
+/// written to `scratch`, under this platform's cap on a working folder.
+/// The scratch is [`anchored`] first: Windows measures a working folder
+/// as the full path it names.
 #[must_use]
 pub(crate) fn ytdlp_output(scratch: &Path) -> (Option<PathBuf>, OsString) {
-    let (dir, output) = ytdlp_output_within(scratch, None);
+    let scratch = anchored(scratch);
+    let (dir, output) = ytdlp_output_within(&scratch, WORKING_FOLDER_MAX);
     (dir.map(Path::to_path_buf), output)
 }
 
-/// `path` anchored to the app's own working folder.
-#[cfg_attr(not(test), allow(dead_code))]
+/// [`ytdlp_output`] under a cap of `max` UTF-16 units, if any, on the
+/// working folder, measuring `scratch` as it is given.
+///
+/// The scratch's own folder and its bare name, when the folder is
+/// within the cap. Past it, the deepest of the folder's ancestors that
+/// is within it, with the rest of the path as the `-o`, which yt-dlp
+/// reads as a template and expands as it used to expand the folder:
+///
+/// - a percent is doubled, which keeps it from reading as `%NAME%` or
+///   as one of yt-dlp's fields;
+/// - the rest starts with `.` and a separator, which keeps a first
+///   folder named `~name` from reading as that user's home;
+/// - a dollar sign has no escape, so a `$NAME` in the rest, the part
+///   of the path past the cap, is still expanded.
+///
+/// That last is what is left, and only on Windows, for a folder deeper
+/// than a working folder can be. A path with no folder at all is
+/// handed over whole, its percents doubled; no scratch is one.
 #[must_use]
-pub(crate) fn anchored(path: &Path) -> PathBuf {
-    path.to_path_buf()
+pub(crate) fn ytdlp_output_within(scratch: &Path, max: Option<usize>) -> (Option<&Path>, OsString) {
+    let fits = |dir: &Path| !dir.as_os_str().is_empty() && max.is_none_or(|max| units(dir) <= max);
+    let Some(dir) = scratch.ancestors().skip(1).find(|dir| fits(dir)) else {
+        return (None, percent_doubled(scratch.as_os_str()));
+    };
+    let rest = scratch.strip_prefix(dir).unwrap_or(scratch);
+    let output = if Some(dir) == scratch.parent() {
+        percent_doubled(rest.as_os_str())
+    } else {
+        percent_doubled(Path::new(".").join(rest).as_os_str())
+    };
+    (Some(dir), output)
 }
 
-/// [`ytdlp_output`] under a cap of `max` UTF-16 units, if any, on the
-/// working folder.
-#[cfg_attr(not(test), allow(dead_code))]
+/// A path's length in UTF-16 units, the unit Windows measures it in. A
+/// unit that is not Unicode counts as one, as it does there.
+fn units(path: &Path) -> usize {
+    path.as_os_str().to_string_lossy().encode_utf16().count()
+}
+
+/// `units` with every percent doubled.
+fn doubled<T: Copy + PartialEq>(units: impl Iterator<Item = T>, percent: T) -> Vec<T> {
+    units
+        .flat_map(|u| std::iter::repeat_n(u, if u == percent { 2 } else { 1 }))
+        .collect()
+}
+
+/// `text` with every percent doubled, which yt-dlp reads back as one,
+/// whether or not the rest of it is Unicode.
+#[cfg(windows)]
+fn percent_doubled(text: &OsStr) -> OsString {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    OsString::from_wide(&doubled(text.encode_wide(), u16::from(b'%')))
+}
+
+/// `text` with every percent doubled, which yt-dlp reads back as one,
+/// whether or not the rest of it is Unicode.
+#[cfg(unix)]
+fn percent_doubled(text: &OsStr) -> OsString {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    OsString::from_vec(doubled(text.as_bytes().iter().copied(), b'%'))
+}
+
+/// `path` anchored to the app's own working folder when it is relative,
+/// for a tool that runs in another one. An empty one, which a search
+/// path reads as the working folder, is that folder. A path that
+/// cannot be anchored is kept as it is.
 #[must_use]
-pub(crate) fn ytdlp_output_within(
-    scratch: &Path,
-    _max: Option<usize>,
-) -> (Option<&Path>, OsString) {
-    (None, scratch.as_os_str().to_os_string())
+pub(crate) fn anchored(path: &Path) -> PathBuf {
+    let anchored = if path.as_os_str().is_empty() {
+        std::env::current_dir()
+    } else {
+        std::path::absolute(path)
+    };
+    anchored.unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// A search path with each of its folders [`anchored`]: the PATH
+/// yt-dlp looks for ffmpeg through, from the folder it runs in. One
+/// that cannot be joined again is kept as it is.
+#[must_use]
+pub(crate) fn anchored_search_path(search: &OsStr) -> OsString {
+    std::env::join_paths(std::env::split_paths(search).map(|p| anchored(&p)))
+        .unwrap_or_else(|_| search.to_os_string())
 }
 
 #[cfg(test)]
