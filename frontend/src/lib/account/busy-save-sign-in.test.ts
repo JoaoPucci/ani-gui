@@ -5,12 +5,12 @@
 // stubbed, for a save whose connection dropped and one AniList held
 // back. The save waits for the change, and then goes on for the same
 // user or is let go of without a word; its notice never stays up for
-// good. The ledger's own rules, and the cap for a try after a wait, are
-// in busy-save.test.ts and busy-save-drop.test.ts.
+// good. The ledger's own rules are in busy-save.test.ts and
+// busy-save-drop.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { saveWhenTrackerAllows, type DropWords } from './busy-save';
+import { saveWhenTrackerAllows, UnreachedError, type DropWords } from './busy-save';
 import { SupersededError } from './save-when-allowed';
 import { DROP_RETRY_GAPS_S } from './connection-drop';
 import { SETTLE_CAP_MS, StillChangingError } from './account-settle';
@@ -316,7 +316,7 @@ describe.each(PATHS)('$name, its next try due during an account change', (path) 
 		expect(told).toEqual([m.account_disconnect_error_token_clear()]);
 	});
 
-	it('is not saved, and its notice goes, when the sign-in is still open at the cap', async () => {
+	it('is not saved, and its notice stops saying it waits, when the sign-in is still open at the cap', async () => {
 		const s = await saveThrough(() => signIn('u1'));
 		await vi.advanceTimersByTimeAsync(SETTLE_CAP_MS);
 		const ended = await s.pending;
@@ -333,7 +333,9 @@ describe.each(PATHS)('$name, its next try due during an account change', (path) 
 });
 
 describe('a save whose last try drops during a sign-in', () => {
-	it('is let go of without a word once the sign-in succeeds as another user', async () => {
+	/** A save whose every try dropped, its last while a sign-in as
+	 *  `user` was under way; returns the save and the sign-in. */
+	async function lastDropDuring(user: string, id: string) {
 		let answer: (e: unknown) => void = () => {};
 		let tries = 0;
 		const write = vi.fn<() => Promise<string>>(() =>
@@ -343,7 +345,7 @@ describe('a save whose last try drops during a sign-in', () => {
 		);
 		const pending = saveWhenTrackerAllows(
 			'anilist',
-			'last-drop',
+			id,
 			write,
 			['progress'],
 			{ user: 'u1' },
@@ -351,11 +353,25 @@ describe('a save whose last try drops during a sign-in', () => {
 		).catch((e: unknown) => e);
 		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S.reduce((a, b) => a + b, 0) * 1000);
 		expect(write).toHaveBeenCalledTimes(DROP_RETRY_GAPS_S.length + 1);
-		const sign = signIn('u2');
+		const sign = signIn(user);
 		await vi.advanceTimersByTimeAsync(0);
 		answer(dropped());
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(notices(), 'the notice stays up through the sign-in').toEqual([words.retrying]);
+		return { pending, sign };
+	}
+
+	it('says it was not saved when the sign-in is still open at the cap', async () => {
+		const { pending, sign } = await lastDropDuring('u1', 'last-drop-cap');
+		await vi.advanceTimersByTimeAsync(SETTLE_CAP_MS);
+		expect(await pending).toBeInstanceOf(UnreachedError);
+		expect(notices()).toEqual([words.failed]);
+		sign.oauth.resolve({ ok: false, kind: 'timeout' });
+		await sign.running;
+	});
+
+	it('is let go of without a word once the sign-in succeeds as another user', async () => {
+		const { pending, sign } = await lastDropDuring('u2', 'last-drop');
 		sign.oauth.resolve({ ok: true, code: 'code', state: 'st' });
 		await sign.running;
 		await vi.advanceTimersByTimeAsync(0);
