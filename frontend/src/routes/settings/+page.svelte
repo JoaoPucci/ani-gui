@@ -171,7 +171,10 @@
 			// reliable way to draw every `m.foo()` call again.
 			reload: (next) => {
 				try {
-					paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);
+					// A promise only through a custom strategy, and the project
+					// declares none: the call is synchronous, and the catch
+					// sees what it throws.
+					void paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);
 				} catch {
 					/* unknown locale — fall through; the picker's `disabled`
 					   guard should keep this branch unreachable. */
