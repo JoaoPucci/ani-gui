@@ -36,8 +36,10 @@ export async function writeBearer(provider: Provider): Promise<string | null> {
 }
 
 /** The accounts a list-editor save or removal made now is listed under,
- *  read before anything is awaited: the flight that locks the show's
- *  editor, and the partial retry it may leave, are bound to them. */
+ *  read before anything is awaited: those of the trackers it goes to
+ *  (`writeTargets`), a tracker mid-change under the user the change
+ *  began from. The flight that locks the show's editor, and the partial
+ *  retry it may leave, are bound to them. */
 export function listWriteTargets(): Record<string, ListedAccount> {
-	return listAccounts(accountStore.connected);
+	return listAccounts(writeTargets());
 }
