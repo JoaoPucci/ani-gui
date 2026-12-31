@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { writeRange, type RangeField } from './range-focus';
+import { writeRange, type RangeField } from './written-field';
 
 /** A field that records, in `log`, when it was selected. */
 function field(name: string, log: string[]): RangeField {

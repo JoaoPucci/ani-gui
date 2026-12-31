@@ -10,7 +10,7 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
-	import { flushSync, onDestroy, untrack } from 'svelte';
+	import { flushSync, onDestroy, tick, untrack } from 'svelte';
 	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
 	import { startPress, type StartNotice } from '$lib/download/start-press';
@@ -19,9 +19,9 @@
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
 	import { allOffReason, namesNothingYet } from '$lib/download/count-wait';
 	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
-	import { folderFill } from '$lib/download/folder-fill';
+	import { folderFollower } from '$lib/download/folder-fill';
 	import { rangeSeed, seedLook } from '$lib/download/range-seed';
-	import { writeRange } from '$lib/download/range-focus';
+	import { selectSettled, writeRange } from '$lib/download/written-field';
 	import {
 		inputsInvalid,
 		rangeError as rangeErrorFor,
@@ -174,7 +174,7 @@
 		// Range asks once they are in, if there are any.
 		inRange: () => mode === 'range' && !rangeHeld,
 		// Written into fields the viewer may already be in
-		// ($lib/download/range-focus).
+		// ($lib/download/written-field).
 		apply: (range) =>
 			writeRange(
 				() => {
@@ -218,6 +218,8 @@
 	}
 
 	let dir = $state('');
+	// The folder field, while drawn.
+	let dirField = $state<HTMLInputElement | null>(null);
 	// Start download was pressed, and waits (`waitToStart`).
 	let starting = $state(false);
 	// Why the last press started nothing, if it said so
@@ -260,10 +262,21 @@
 	// the pages read the default once and may hand it after the dialog
 	// opened, and that moves neither the choice of episodes nor Range's
 	// question.
-	const fillFolder = folderFill();
+	// A folder handed late lands where the viewer may already be
+	// ($lib/download/written-field).
+	const fillFolder = folderFollower();
 	$effect(() => {
 		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
-		dir = untrack(() => fillFolder(isOpen, handed, dir));
+		untrack(() => {
+			const fill = fillFolder(isOpen, handed, dir);
+			dir = fill.folder;
+			if (fill.late) {
+				void selectSettled(tick, {
+					fields: [dirField],
+					focused: () => document.activeElement
+				});
+			}
+		});
 	});
 	// What it opens on, made again when a count comes or goes.
 	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode, single }));
@@ -694,6 +707,7 @@
 						class="dl-input"
 						type="text"
 						bind:value={dir}
+						bind:this={dirField}
 						spellcheck="false"
 						autocomplete="off"
 					/>

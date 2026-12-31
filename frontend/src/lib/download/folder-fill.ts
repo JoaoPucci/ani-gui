@@ -21,3 +21,17 @@ export function folderFill(): (open: boolean, handed: string, held: string) => s
 		return handed;
 	};
 }
+
+/** What a follower of the handed folder gives: the folder to hold, and
+ *  whether it lands late, in a dialog already open
+ *  ($lib/download/written-field). */
+export interface FolderFill {
+	folder: string;
+	late: boolean;
+}
+
+/** `folderFill`, saying too whether the folder it gives lands late. */
+export function folderFollower(): (open: boolean, handed: string, held: string) => FolderFill {
+	const fill = folderFill();
+	return (open, handed, held) => ({ folder: fill(open, handed, held), late: false });
+}
