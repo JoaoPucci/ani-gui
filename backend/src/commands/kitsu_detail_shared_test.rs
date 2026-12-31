@@ -89,3 +89,79 @@ async fn reads_of_two_details_each_ask_kitsu() {
     assert_eq!(b.expect("13").id, "13");
     server.verify().await;
 }
+
+/// `server` answering `/anime/12` with the detail, the answer held at
+/// `hold` until the test lets it go. The test declares the gate after
+/// the server, so that the gate goes first however the test ends.
+async fn held_detail(server: &MockServer, hold: crate::held::Hold) {
+    Mock::given(method("GET"))
+        .and(path("/anime/12"))
+        .respond_with(crate::held::Held::new(
+            hold,
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/vnd.api+json")
+                .set_body_bytes(DETAIL.to_vec()),
+        ))
+        .mount(server)
+        .await;
+}
+
+/// How many times `server` was asked for `/anime/12`.
+async fn detail_requests(server: &MockServer) -> usize {
+    server
+        .received_requests()
+        .await
+        .expect("requests recorded")
+        .iter()
+        .filter(|request| request.url.path() == "/anime/12")
+        .count()
+}
+
+/// Two app states reading one detail at once each ask their own Kitsu,
+/// and neither waits for the other: a read in flight is shared within
+/// a state, never across two, which each keep their own cache. The
+/// backend runs one state, but the test binary's states each keep
+/// their own, and nearly all of them read the same few shows.
+#[tokio::test]
+async fn two_states_reading_one_detail_at_once_do_not_wait_on_each_other() {
+    let held_kitsu = MockServer::start().await;
+    let free_kitsu = MockServer::start().await;
+    let (hold, gate) = crate::held::gate();
+    held_detail(&held_kitsu, hold).await;
+    Mock::given(method("GET"))
+        .and(path("/anime/12"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/vnd.api+json")
+                .set_body_bytes(DETAIL.to_vec()),
+        )
+        .expect(1)
+        .mount(&free_kitsu)
+        .await;
+    let held = state_with_kitsu_at(&held_kitsu.uri());
+    let free = state_with_kitsu_at(&free_kitsu.uri());
+
+    let first = kitsu_anime_detail(&held, "12");
+    let second = async {
+        // The first state's read is out, and held at its Kitsu.
+        gate.asked().await;
+        let read = kitsu_anime_detail(&free, "12");
+        tokio::pin!(read);
+        // Given as long as the held helpers give a waiter to come, and
+        // then let go, so a read that waits ends the test rather than
+        // hanging it.
+        let read = tokio::select! {
+            detail = &mut read => Some(detail),
+            () = tokio::time::sleep(std::time::Duration::from_secs(30)) => None,
+        };
+        gate.release();
+        read
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    let second = second.expect("the second state's read waited for the first state's");
+    assert_eq!(second.expect("second read").id, "12");
+    assert_eq!(first.expect("first read").id, "12");
+    assert_eq!(detail_requests(&held_kitsu).await, 1);
+    free_kitsu.verify().await;
+}
