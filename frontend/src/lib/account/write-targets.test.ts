@@ -4,7 +4,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { writeBearer, writeTargets } from './write-targets';
+import { listWriteTargets, writeBearer, writeTargets } from './write-targets';
+import { editorFlights } from './editor-flights.svelte';
+import type { Flight } from './editor-flight';
 import { accountStore } from './store.svelte';
 import { __resetInFlightRefreshes } from './fresh-bearer';
 import type { PersistedAccount } from './types';
@@ -65,5 +67,34 @@ describe('writeBearer', () => {
 	it('is none for a first Connect', async () => {
 		accountStore.setConnecting('anilist');
 		expect(await writeBearer('anilist')).toBeNull();
+	});
+});
+
+describe('listWriteTargets', () => {
+	it('lists a tracker signing in again under the user it had, beside the connected ones', () => {
+		accountStore.setConnected('mal', as('m1'));
+		accountStore.setExpired('anilist', as('u1'));
+		accountStore.setConnecting('anilist');
+		expect(listWriteTargets()).toEqual({ anilist: { user: 'u1' }, mal: { user: 'm1' } });
+	});
+
+	it("keeps a show's editor locked on a save made during a sign-in, whatever the other tracker does", () => {
+		accountStore.setConnected('mal', as('m1'));
+		accountStore.setExpired('anilist', as('u1'));
+		accountStore.setConnecting('anilist');
+		const flight: Flight = { kind: 'saving', owner: Symbol('editor'), listed: listWriteTargets() };
+		editorFlights.begin('900', flight);
+		try {
+			accountStore.setConnected('mal', as('m2'));
+			expect(editorFlights.locking('900'), 'MAL signed in as someone else').toBe(flight);
+			accountStore.setDisconnected('mal');
+			expect(editorFlights.locking('900'), 'MAL disconnected').toBe(flight);
+			accountStore.setConnected('anilist', as('u1'));
+			expect(editorFlights.locking('900'), 'the sign-in ended on the same user').toBe(flight);
+			accountStore.setConnected('anilist', as('u2'));
+			expect(editorFlights.locking('900'), 'AniList signed in as someone else').toBeNull();
+		} finally {
+			editorFlights.end('900', flight);
+		}
 	});
 });

@@ -24,6 +24,11 @@
 // waits are the app's own timers, run by the case. Nothing on this path
 // reads the video-sources switch; every case runs in both its states to
 // show the lock does not depend on it.
+//
+// A save made while the sign-in is under way waits for it too, and
+// locks the editor the same way: the lock is AniList's while its save
+// waits, so MAL being signed in as someone else meanwhile does not lift
+// it.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -96,6 +101,8 @@ let accountPage: ReturnType<typeof mount> | null = null;
 let toasts: ReturnType<typeof mount> | null = null;
 /** The list saves AniList received. */
 let saves: number;
+/** The reads of MAL's entry the page made. */
+let malReads: number;
 /** The state the sign-in asked the browser to carry back. */
 let asked: string;
 /** The browser's answer to the sign-in, given when the case says. */
@@ -103,13 +110,20 @@ let answerBrowser: (answer: { ok: true; code: string; state: string }) => void;
 
 type Bridge = { aniGui?: unknown };
 
-function installBridge(on: boolean) {
+/** The bridge; the keychain holds AniList's sign-in, and MAL's too when
+ *  `malSaved`. */
+function installBridge(on: boolean, malSaved = false) {
+	const saved: Partial<Record<Provider, PersistedAccount>> = malSaved
+		? { anilist: ANILIST, mal: MAL }
+		: { anilist: ANILIST };
 	(window as unknown as Bridge).aniGui = {
 		apiBase: API_BASE,
 		flags: { video_sources: on },
 		account: {
-			getToken: async (provider: Provider) =>
-				provider === 'anilist' ? { ok: true, payload: ANILIST } : { ok: false, kind: 'not_found' },
+			getToken: async (provider: Provider) => {
+				const payload = saved[provider];
+				return payload ? { ok: true, payload } : { ok: false, kind: 'not_found' };
+			},
 			setToken: async () => ({ ok: true }),
 			clearToken: async () => ({ ok: true }),
 			openOAuth: () =>
@@ -165,7 +179,22 @@ function backend() {
 		http.get(`${API_BASE}/api/account/entry/anilist`, () =>
 			entry(saves >= 2 ? 'dropped' : 'watching')
 		),
-		http.get(`${API_BASE}/api/account/entry/mal`, () => entry('watching')),
+		http.get(`${API_BASE}/api/account/entry/mal`, () => {
+			malReads += 1;
+			return entry('watching');
+		}),
+		http.post(`${API_BASE}/api/account/set/mal`, () =>
+			HttpResponse.json<ListEntry | null>({
+				provider: 'mal',
+				media_id: 7,
+				mal_id: 21,
+				status: 'dropped',
+				progress_episodes: 3,
+				score_0_to_100: null,
+				updated_at_epoch_s: 0,
+				title: 'x'
+			})
+		),
 		http.post(`${API_BASE}/api/account/set/anilist`, () => {
 			saves += 1;
 			if (saves === 1) {
@@ -257,6 +286,7 @@ beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
 	window.localStorage.clear();
 	saves = 0;
+	malReads = 0;
 	asked = '';
 	answerBrowser = () => {};
 	for (const level of ['debug', 'log', 'info', 'warn', 'error'] as const)
@@ -338,6 +368,44 @@ for (const on of [false, true]) {
 				'the saved toast'
 			);
 			expect(saves, 'the save went once the sign-in ended on the same user').toBe(2);
+			await until(() => statusSelect() === null, 'the popover on the sent form to close');
+			expect(await openEditor(), 'the editor is free once the save landed').toBe('free');
+		});
+
+		it('keeps the editor locked on a save made during the sign-in, though MAL then changes user', async () => {
+			installBridge(on, true);
+			backend();
+			detail = mount(DetailPage, { target: detailTarget });
+			accountPage = mount(AccountPage, { target: pageTarget });
+			await until(() => accountStore.byProvider.mal.kind === 'connected', "MAL's sign-in to load");
+
+			// AniList's sign-in is found expired, and the viewer signs in
+			// again; the browser is slow to answer.
+			accountStore.setExpired('anilist', ANILIST);
+			await until(() => signInAgain() !== null, 'the Sign in again control');
+			signInAgain()!.click();
+			await until(() => asked !== '', 'the browser sign-in to open');
+
+			// Saved meanwhile: MAL takes it, AniList's waits for the sign-in.
+			expect(await openEditor()).toBe('free');
+			const select = statusSelect()!;
+			select.value = 'dropped';
+			select.dispatchEvent(new Event('change', { bubbles: true }));
+			await until(() => saveButton() !== null, 'the Save control');
+			saveButton()!.click();
+			await until(() => statusSelect()?.disabled === true, 'the editor locked on the save');
+
+			// MAL is signed in as someone else, and the page reads the entry
+			// for the new account; AniList's save is still out.
+			const readsBefore = malReads;
+			accountStore.setConnected('mal', { ...MAL, user_id: 'mal-2', access_token: 'mal-bearer-2' });
+			await until(() => malReads > readsBefore, "the new account's read");
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(saves, 'nothing is sent to AniList during its sign-in').toBe(0);
+			expect(await openEditor(), "the editor stays locked on AniList's save").toBe('locked');
+
+			answerBrowser({ ok: true, code: 'code', state: asked });
+			await until(() => saves >= 2, "AniList's save, once the sign-in ended on the same user");
 			await until(() => statusSelect() === null, 'the popover on the sent form to close');
 			expect(await openEditor(), 'the editor is free once the save landed').toBe('free');
 		});
