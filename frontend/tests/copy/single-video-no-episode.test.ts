@@ -9,8 +9,10 @@
 // whose English names an episode, outside the `*_single` ones, names
 // one in its locale's words too, unless it is on that locale's short
 // list of messages that leave the word out. A word a translator brings
-// in for "episode" fails that case until it is added here, so the
-// list follows the catalogue rather than a guess at it. Beside them:
+// in for "episode" in such a message fails that case until it is added
+// here, so the list follows the catalogue rather than a guess at it.
+// A word used only in `*_single` messages, or only where the English
+// names no episode, is not seen by that case. Beside them:
 //   - the English words in every locale, since every catalogue keeps
 //     English where a text is a name (the download's file-name
 //     template keeps "Episode N");
