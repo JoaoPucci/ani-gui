@@ -115,8 +115,8 @@ function signIn(user: string, overrides: Partial<ConnectFlowDeps> = {}) {
 }
 
 /** A disconnect from the chip whose token clear answers when the case
- *  says. */
-function disconnect() {
+ *  says; `setDisconnected` stands in for the store's, to make it throw. */
+function disconnect(setDisconnected = (p: Provider) => accountStore.setDisconnected(p)) {
 	const clear = deferred<boolean>();
 	const prev = accountStore.byProvider.anilist;
 	const running = handleChipDisconnect(
@@ -131,7 +131,7 @@ function disconnect() {
 		},
 		{
 			setError: (p, message) => accountStore.setError(p, message),
-			setDisconnected: (p) => accountStore.setDisconnected(p),
+			setDisconnected,
 			pushToast,
 			dismissToast: () => {},
 			unknownErrorMessage: () => m.account_connect_error_unknown(),
@@ -314,6 +314,63 @@ describe.each(PATHS)('$name, its next try due during an account change', (path) 
 		expect(accountStore.byProvider.anilist.kind).toBe('error');
 		await sent(s);
 		expect(told).toEqual([m.account_disconnect_error_token_clear()]);
+	});
+
+	it('goes once a sign-in whose save to the keychain failed is put back, still naming the user', async () => {
+		const s = await saveThrough(() =>
+			signIn('u1', { persistAccount: async () => ({ ok: false, kind: 'io_error' }) })
+		);
+		s.changing.oauth.resolve({ ok: true, code: 'code', state: 'st' });
+		await s.changing.running;
+		const now = accountStore.byProvider.anilist;
+		expect(now.kind).toBe('error');
+		expect('account' in now && now.account?.user_id).toBe('u1');
+		await sent(s);
+		expect(told).toEqual([m.account_connect_error_unknown()]);
+	});
+
+	it('goes once a sign-in whose step threw is put back and read again from the disk', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		disk.anilist = as('u1');
+		const take = vi.spyOn(accountStore, 'setConnected').mockImplementationOnce(() => {
+			throw new Error('taking the sign-in threw');
+		});
+		const s = await saveThrough(() => signIn('u1'));
+		s.changing.oauth.resolve({ ok: true, code: 'code', state: 'st' });
+		await vi.advanceTimersByTimeAsync(0);
+		await s.changing.running;
+		expect(take).toHaveBeenCalled();
+		take.mockRestore();
+		await sent(s);
+		vi.mocked(console.error).mockRestore();
+	});
+
+	it('goes once a disconnect whose bridge call rejected is put in its error state, the account kept', async () => {
+		disk.anilist = as('u1');
+		const s = await saveThrough(() => disconnect());
+		s.changing.clear.reject(new Error('ipc gone'));
+		await vi.advanceTimersByTimeAsync(0);
+		await s.changing.running;
+		await sent(s);
+		const now = accountStore.byProvider.anilist;
+		expect('account' in now && now.account?.user_id).toBe('u1');
+	});
+
+	it('goes once a disconnect whose step threw is put in its error state, the account kept', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		disk.anilist = as('u1');
+		const s = await saveThrough(() =>
+			disconnect(() => {
+				throw new Error('taking the disconnect threw');
+			})
+		);
+		s.changing.clear.resolve(true);
+		await vi.advanceTimersByTimeAsync(0);
+		await s.changing.running;
+		await sent(s);
+		const now = accountStore.byProvider.anilist;
+		expect('account' in now && now.account?.user_id).toBe('u1');
+		vi.mocked(console.error).mockRestore();
 	});
 
 	it('is not saved, and its notice stops saying it waits, when the sign-in is still open at the cap', async () => {
