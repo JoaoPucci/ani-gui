@@ -40,6 +40,29 @@ describe('editorFlights', () => {
 		expect(editorFlights.locking('A')).toBeNull();
 	});
 
+	it('keeps the show locked while a sign-in or an account change is under way, and decides once it settles', () => {
+		// The save waits for the change and goes on if it ends on the same
+		// user: an editor freed meanwhile would take an edit the older save
+		// then lands over, on this tracker and not on the others.
+		const flight: Flight = { kind: 'saving', listed: { anilist: { user: 'u1' } } };
+		editorFlights.begin('A', flight);
+		accountStore.setConnecting('anilist');
+		expect(editorFlights.locking('A'), 'during a sign-in').toBe(flight);
+		accountStore.setConnected('anilist', account('u1'));
+		expect(editorFlights.locking('A'), 'signed in as the same user').toBe(flight);
+		accountStore.beginAccountChange('anilist');
+		expect(editorFlights.locking('A'), 'during an account change').toBe(flight);
+		accountStore.setDisconnected('anilist');
+		expect(editorFlights.locking('A'), 'once it ends signed out').toBeNull();
+	});
+
+	it('frees the show once a sign-in under way ends on another user', () => {
+		editorFlights.begin('A', { kind: 'saving', listed: { anilist: { user: 'u1' } } });
+		accountStore.setConnecting('anilist');
+		accountStore.setConnected('anilist', account('u2'));
+		expect(editorFlights.locking('A')).toBeNull();
+	});
+
 	it('ends the flight that settled and not a newer one for the same show', () => {
 		const older: Flight = { kind: 'saving' };
 		const newer: Flight = { kind: 'saving' };
