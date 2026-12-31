@@ -10,7 +10,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { updateProgress, getEntry, setEntry } = vi.hoisted(() => ({
+const { updateProgress, getEntry, setEntry, removeEntry } = vi.hoisted(() => ({
+	removeEntry: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
 	updateProgress: vi.fn<(...args: unknown[]) => Promise<null>>(async () => null),
 	getEntry: vi.fn<(...args: unknown[]) => Promise<{ status: string; progress: number }>>(
 		async () => ({ status: 'watching', progress: 3 })
@@ -33,11 +34,12 @@ vi.mock('./api', async (original) => ({
 vi.mock('./entry-api', async (original) => ({
 	...(await original<typeof import('./entry-api')>()),
 	getEntry,
-	setEntry
+	setEntry,
+	removeEntry
 }));
 
 import { syncWatchedToTrackers } from './push-watched';
-import { syncSetEntry } from './set-entry';
+import { syncRemoveEntry, syncSetEntry } from './set-entry';
 import { accountStore } from './store.svelte';
 import { SETTLE_CAP_MS } from './account-settle';
 import { DROP_RETRY_GAPS_S } from './connection-drop';
@@ -80,6 +82,7 @@ beforeEach(() => {
 	updateProgress.mockReset().mockResolvedValue(null);
 	getEntry.mockClear();
 	setEntry.mockClear();
+	removeEntry.mockClear();
 	for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -221,5 +224,63 @@ describe('a list-editor save made while "Sign in again" is under way for one of 
 		expect(toAniList()).toHaveLength(1);
 		expect(toAniList()[0][1]).toBe('anilist-tok-u1');
 		expect(outcome).toMatchObject({ written: 2, failed: 0 });
+	});
+});
+
+describe('a list-editor save made while "Sign in again" is under way, ending another way', () => {
+	const save = { status: 'paused' as const, statusChanged: true, progress: 3 };
+	const toAniList = () => setEntry.mock.calls.filter((c) => c[0] === 'anilist');
+
+	it('is not saved, and counted failed, when the sign-in is still open at the cap', async () => {
+		signingInAgain();
+		const saving = syncSetEntry('42', save);
+		await vi.advanceTimersByTimeAsync(SETTLE_CAP_MS + 1000);
+		expect(await saving).toEqual({ written: 0, failed: 1 });
+		expect(toAniList()).toEqual([]);
+	});
+
+	it('is let go of, counted neither written nor failed, when the sign-in ends on another user', async () => {
+		signingInAgain();
+		const saving = syncSetEntry('42', save);
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setConnected('anilist', as('u2'));
+		expect(await saving).toEqual({ written: 0, failed: 0, superseded: true });
+		expect(toAniList()).toEqual([]);
+		expect(getEntry, "the new account's row is not read for it").not.toHaveBeenCalled();
+	});
+
+	it('is written once a cancelled sign-in puts the expired one back, the same user behind it', async () => {
+		signingInAgain();
+		const saving = syncSetEntry('42', save);
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setExpired('anilist', as('u1'));
+		expect(await saving).toMatchObject({ written: 1, failed: 0 });
+		expect(toAniList()).toHaveLength(1);
+		expect(toAniList()[0][1]).toBe('anilist-tok-u1');
+	});
+});
+
+describe('a removal from the list made while "Sign in again" is under way', () => {
+	const fromAniList = () => removeEntry.mock.calls.filter((c) => c[0] === 'anilist');
+
+	it('waits for the sign-in, and removes the row once it ends on the same user', async () => {
+		signingInAgain();
+		const removing = syncRemoveEntry('42');
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(fromAniList(), 'nothing is removed during the sign-in').toEqual([]);
+		accountStore.setConnected('anilist', as('u1'));
+		expect(await removing).toMatchObject({ removed: 1, failed: 0 });
+		expect(fromAniList()).toHaveLength(1);
+		expect(fromAniList()[0][1]).toBe('anilist-tok-u1');
+	});
+
+	it('removes nothing when the sign-in ends on another user', async () => {
+		signingInAgain();
+		const removing = syncRemoveEntry('42');
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setConnected('anilist', as('u2'));
+		expect(await removing).toMatchObject({ removed: 0, failed: 0 });
+		expect(fromAniList()).toEqual([]);
+		expect(getEntry).not.toHaveBeenCalled();
 	});
 });
