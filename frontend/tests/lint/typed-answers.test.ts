@@ -47,6 +47,7 @@ import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
 import { ruleMessages } from './rule-messages';
+import { untyped } from './untyped';
 
 const FRONTEND = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -60,14 +61,11 @@ const head = `import { http, HttpResponse } from 'msw';\nimport type { KitsuAnim
 // coverage run's V8 coverage, and on a shared CI runner it went over
 // the case's 30 s budget. The rules these cases hold are syntax rules,
 // which read the AST, and the AST is the same with or without a
-// program, so the cases lint without one. Every real component still
-// parses under the project service in `pnpm lint`.
+// program, so the cases lint without one (`./untyped`). Every
+// real component still parses under the project service in `pnpm lint`.
 const eslint = new ESLint({
 	cwd: FRONTEND,
-	overrideConfig: {
-		files: ['**/*.svelte'],
-		languageOptions: { parserOptions: { projectService: false } }
-	}
+	overrideConfig: untyped
 });
 
 async function messages(code: string, filePath: string, rules: string[]): Promise<string[]> {
