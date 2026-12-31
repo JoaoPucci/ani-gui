@@ -424,7 +424,12 @@ async fn a_batch_every_caller_left_is_not_sent() {
         ))
     };
     assert!(ask(1).await.is_ok());
-    let queued = crate::held::until("the batch waits for its turn", || gate.waiting() == 1);
+    // Held for the turn, not still gathering: a lane counts as waiting
+    // from its first lookup.
+    let queued = crate::held::until("the batch waits for its turn", || {
+        <super::Streaming as crate::meta::anilist_batch::Kind>::lanes().held(lane)
+            && gate.waiting() == 1
+    });
     // Gathered, so the two go as one batch whether or not the first's
     // lane is still open.
     tokio::select! {

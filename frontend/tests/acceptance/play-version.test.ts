@@ -40,6 +40,7 @@ import { externalOpenLabel } from '../../src/lib/play/external-label';
 import { applyChoice } from '../../src/lib/versions/version-choice';
 import { rememberAudio } from '../../src/lib/play/audio-choice';
 import { rememberCaption } from '../../src/lib/play/caption-choice';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 import type {
 	AiringStatus,
@@ -414,3 +415,53 @@ describe("play route — the show's own audio", () => {
 		expect(posted.syncplay[0].mode).toBe('dub');
 	});
 });
+
+// An episode of a dub show that has no dub plays in the subtitles, and
+// its address says so (`audio=sub`). Handed to another player, it is
+// the same play: the sub, in the copy remembered for the show, with the
+// captions the sub plays picked.
+for (const on of [false, true]) {
+	describe(`play route — a play subtitled for want of a dub, handed off, with the switch ${on ? 'on' : 'off'}`, () => {
+		type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+		let bridge: FlagsBridge['aniGui'] | null = null;
+		beforeEach(() => {
+			factsSeen(`subbed-handoff-${on}-before`);
+			factsSeen(`subbed-handoff-${on}`);
+			if (!on) return;
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		});
+		afterEach(() => {
+			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+			bridge = null;
+		});
+
+		it('asks both players for the sub, the same copy, and the sub plays’ captions', async () => {
+			rememberAudio(KITSU_ID, 'dub');
+			applyChoice(KITSU_ID, 'standard');
+			rememberCaption(KITSU_ID, 'sub', 'es-419');
+			const posted = fresh();
+			useHandlers(posted);
+			setUrl(`/play/${KITSU_ID}`, {
+				session: 'session-1',
+				episode: '3',
+				kind: 'mp4',
+				audio: 'sub'
+			});
+			app = mount(PlayPage, { target });
+			await until(() => moreButton() !== null, 'the More actions button under the player');
+
+			await clickMenuItem(externalOpenLabel('mpv'));
+			await until(() => posted.external.length === 1, 'the external-player request');
+			await clickMenuItem(m.play_hamburger_syncplay_label());
+			await until(() => posted.syncplay.length === 1, 'the Syncplay request');
+			for (const sent of [posted.external[0], posted.syncplay[0]]) {
+				expect(sent.mode).toBe('sub');
+				expect(sent.episode).toBe('3');
+				expect(sent.version).toBe('standard');
+				expect(sent.caption).toBe('es-419');
+			}
+		});
+	});
+}

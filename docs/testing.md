@@ -140,10 +140,10 @@ runs, so a flags file signed by the fixture test-run key can turn a
 flag on. Every declared flag has a spec under `electron/e2e/flags/`
 that runs it off and on ([Remote flags](./development.md#remote-flags)).
 The e2e workflow also builds the release-shaped package in a job of
-its own, checks its backend, and drives it with the two specs that
+its own, checks its backend, and drives it with the three specs that
 hold what a release must not have (`flag-overrides-release.spec.ts`,
-`video-sites-release.spec.ts`), and those alone; in the e2e job they
-skip, saying so. Every
+`video-sites-release.spec.ts`, `anilist-release.spec.ts`), and those
+alone; in the e2e suite's own run they skip, saying so. Every
 spec launches the e2e package through
 `electron/e2e/launch.ts`, which mutes it and refuses to open it on a
 display someone may be looking at (`electron/lib/e2e-display.cjs`).
@@ -185,7 +185,15 @@ backend reads that variable (at launch, in
 parses); a release's backend is built without the code. Every release-shaped
 job, Linux and Windows, searches its backend for the name, and the
 Linux release-shaped package is also run under
-`video-sites-release.spec.ts`. The catalogue's rows that place a show
+`video-sites-release.spec.ts`. AniList is stood in the same way, for a
+spec that watches what the backend asks it and when
+(`flags/video_sources_home_anilist_order.spec.ts`):
+`electron/e2e/anilist-stand-in.ts` serves one origin that records every request and holds its answers,
+named through `launchPackagedApp`'s `anilist`, which sets
+`ANI_GUI_TEST_ANILIST`, read at launch by a test run of the e2e
+package's backend alone (`backend/src/meta/anilist_stand_in.rs`).
+The same release-shaped jobs search for that name, and
+`anilist-release.spec.ts` runs the Linux one. The catalogue's rows that place a show
 for such a play, and hianime's memory of a show with a recap, are
 seeded from fixtures the backend's tests hold to what it reads
 (`electron/lib/e2e-catalogue.cjs`). `electron/e2e/sources-play.ts`
@@ -554,17 +562,52 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |
 | `rust.yml`, job `steps oracle agreement` | the same changes as the Rust pipeline; puts the grid `tests/steps-oracle/oracle.py` generates to the steps route in both switch states | its job always reports; whether it is required is the repository's ruleset |
 | `frontend.yml` | PR touches `frontend/**` | yes |
-| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; the release-shaped package and Windows backend jobs report without being required checks |
+| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and otherwise report a no-op (the e2e shards are skipped instead) | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; `Playwright + _electron` passes only when the e2e package build and its four shards did ([below](#the-e2e-suite-in-ci-in-four-shards)); the build, the shards, and the release-shaped package and Windows backend jobs report without being required checks themselves |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
 | `release-gate.yml` | every PR; the gate on stale trust evidence (`tools/trust-evidence-gate.sh`, which `tests/bash/arch/trust_evidence_gate.bats` runs) runs only when the PR changes the version in `electron/package.json`, as a release or a hotfix does — decided by `tools/release-filter.sh`, which `tests/bash/arch/release_filter.bats` runs, from the PR's own changes since it branched | its `release gate (trust evidence)` job always reports, passing when the gate passed or was not needed; whether it is required is the repository's ruleset |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
 
+### The e2e suite in CI, in four shards
+
+`e2e.yml` builds the e2e package once, in its `e2e package build` job,
+which also runs the Electron helper tests and lists every test in the
+suite (`playwright test --list`). It hands the package to the four
+`e2e shard (N)` jobs as one tarball and records the tarball's
+checksum; each shard checks its copy against that checksum before
+unpacking it, so all four test the same build. Each shard runs its
+part with `playwright test --shard=N/4`, on a runner of its own.
+Playwright deals out whole spec files, in order, by test count rather
+than by time, so a long spec file stays whole in one shard and the
+slowest shard sets how long the suite takes. A shard runs under the
+configuration the whole suite ran under: one worker, so one app at a
+time on the shard's own Xvfb display, and no retries. What differs is
+that each shard starts on a fresh runner, and a spec file may follow
+other files than it did in one run of the whole suite. On CI the
+config also forbids `test.only`, which would narrow both the run and
+the list it is counted against to what it focuses.
+
+The required check `Playwright + _electron` is a job of its own that
+waits for the filter, the build and the shards, and reports however
+they ended. It passes in two cases. When the filter sent the pull
+request nowhere, the build reports its no-op and the shards are
+skipped. Otherwise the build and all four shards have to succeed, and
+between them the shards have to have run every test the build listed,
+each exactly once. On CI the config writes a JSON report beside the
+list and HTML ones (`electron/test-results/e2e-results.json`), and the
+check reads each shard's: a listed test no shard ran, a test two
+shards ran, a test with other than one result, a test the list does
+not have, or a shard whose downloaded tarball, hashed again after its
+run, has another checksum fails it. This part runs whenever the build
+succeeded, a failed shard included, and its log gives each shard's
+passed, failed, flaky and skipped counts beside the list's total. A
+failing shard uploads its HTML report as `playwright-report-shard-N`.
+
 ### The Electron helper tests in CI
 
 The main process's helper tests (`pnpm test` in `electron/`, node:test
 over `electron/lib/*.test.cjs`) run twice in `e2e.yml`: as a step of
-the `Playwright + _electron` job on `ubuntu-latest`, and as the job
+the `e2e package build` job on `ubuntu-latest`, and as the job
 `Electron helper tests (windows-latest)`. Much of the main process
 branches on the platform it runs on, and the Windows job is what runs
 those branches under Windows' own path module, file system and process
@@ -574,8 +617,9 @@ the session watcher, process groups read from `/proc`, a POSIX shell)
 skips there through node:test's `skip`, giving its reason, so the
 run's report lists what it did not run and why; every other case runs
 on both.
-`tests/arch/electron_unit.sh` holds that both jobs run the suite. Both
-are required checks.
+`tests/arch/electron_unit.sh` holds that both jobs run the suite. The
+Windows job is a required check; the build job is not one itself, but
+the required `Playwright + _electron` fails unless it passed.
 
 ### Packages built in CI
 

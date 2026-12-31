@@ -263,8 +263,11 @@ async fn a_warm_whose_caller_left_sends_nothing_more() {
             ..crate::meta::anilist_gate::ANILIST
         },
     );
+    // Its first request sent, and its next one waiting: a lane
+    // gathering lookups counts as waiting too, from before anything is
+    // sent.
     let queued = crate::held::until("the warm's next request waits for its turn", || {
-        gate.waiting() > 0
+        gate.let_go().len() == 1 && gate.waiting() > 0
     });
     tokio::select! {
         () = warm_strip(&state, &ids, Some(&base)) => panic!("the warm ended inside the gap"),
