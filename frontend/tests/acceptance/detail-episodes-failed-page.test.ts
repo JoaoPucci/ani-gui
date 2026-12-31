@@ -17,6 +17,7 @@ import { mount, unmount } from 'svelte';
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
+import { afterRead, watchPageFetches } from './page-fetches';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -36,6 +37,7 @@ import { m } from '../../src/lib/paraglide/messages';
 
 import type { AvailabilityResponse, Config, KitsuAnimeRef, KitsuEpisode } from '../../src/lib/api';
 import { availabilityAnswer, errorAnswer } from '../answers';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 
 const KITSU_ID = '41371';
 const TITLE = 'Failing Episodes Show';
@@ -43,9 +45,26 @@ const EPISODE_COUNT = 30;
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
+let fetches: ReturnType<typeof watchPageFetches>;
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+/** The video sources' switch in the state `on` names, and a backend
+ *  launched in it: no steps answer kept from another case is taken
+ *  again. */
+function switchState(on: boolean, name: string) {
+	factsSeen(`${name}-${on}-before`);
+	factsSeen(`${name}-${on}`);
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
+	fetches = watchPageFetches();
 	setParams({ id: KITSU_ID });
 	target = document.createElement('div');
 	document.body.appendChild(target);
@@ -56,6 +75,8 @@ afterEach(() => {
 	app = null;
 	target.remove();
 	setUrl('/search');
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
 });
 
 async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
@@ -67,7 +88,25 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
 }
 
-const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Once nothing the page asked is out, or being read, across a whole
+ *  turn, and what the last answer set off has been drawn: a page that
+ *  asked again as a failure landed, or as the grid redrew for it, would
+ *  still have that request out (page-fetches.ts). A wait that ends on
+ *  time instead lets "not asked again" pass on a slow run before the
+ *  page has acted. A request the page puts off on a timer of its own is
+ *  not followed. The one timer that sets off grid reads is the
+ *  availability lookup's give-up bound (CHECK_BOUND_MS, through the
+ *  reads past the page), and the lookup here answers before it. */
+async function settled() {
+	await fetches.settled('the page to settle');
+	await afterRead();
+}
+/** The episode pages the page asked for, counted as it asks: `p` is
+ *  Kitsu's page. */
+const pageAsks = (p: number) =>
+	fetches.sent.filter(
+		(f) => f.path.startsWith('/api/kitsu/episodes/') && Number(f.query.get('page') ?? '1') === p
+	).length;
 
 function episode(n: number): KitsuEpisode {
 	return {
@@ -145,40 +184,52 @@ const tryAgain = () =>
 	) ?? null;
 
 describe('detail route — an episode page that fails to load', () => {
-	it('opened on that page, settles on its note and is not asked for again', async () => {
-		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
-		const kitsu = serve(() => 'fail');
+	for (const on of [false, true]) {
+		it(`opened on that page, settles on its note and is not asked for again, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'failed-page-opened');
+			setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+			const kitsu = serve(() => 'fail');
 
-		app = mount(DetailPage, { target });
-		await until(() => note() !== null, 'the episodes note');
-		const settled = kitsu.asked(2);
+			app = mount(DetailPage, { target });
+			await until(() => note() !== null, 'the episodes note');
+			await settled();
+			// Asked once, failed, and not asked again: the page holds no
+			// request out, so a page that asked again as each failure
+			// landed would still be asking.
+			expect(pageAsks(2)).toBe(1);
+			expect(kitsu.asked(2)).toBe(1);
+			expect(note()).not.toBeNull();
+			// The grid shows the page the URL names, from what the page
+			// knows without Kitsu: episode 13 opens page 2.
+			expect(tile(13)).not.toBeNull();
+			expect(tile(1)).toBeNull();
+		});
 
-		await settle(600);
-		expect(kitsu.asked(2)).toBe(settled);
-		// The grid shows the page the URL names, from what the page
-		// knows without Kitsu: episode 13 opens page 2.
-		expect(tile(13)).not.toBeNull();
-		expect(tile(1)).toBeNull();
-	});
+		it(`reached from the page before, settles on its note and is not asked for again, with the switch ${on ? 'on' : 'off'}`, async () => {
+			switchState(on, 'failed-page-reached');
+			setUrl(`/anime/${KITSU_ID}`);
+			const kitsu = serve((p) => (p === 2 ? 'fail' : 'ok'));
 
-	it('reached from the page before, settles on its note and is not asked for again', async () => {
-		setUrl(`/anime/${KITSU_ID}`);
-		const kitsu = serve((p) => (p === 2 ? 'fail' : 'ok'));
+			app = mount(DetailPage, { target });
+			await until(() => tile(1) !== null, 'the first page');
+			// Adjacent pages are warmed after a page lands: every read the
+			// first page set off is in.
+			await settled();
+			// Page 2 is among them, and fails.
+			expect(pageAsks(2)).toBe(1);
 
-		app = mount(DetailPage, { target });
-		await until(() => tile(1) !== null, 'the first page');
-		// Adjacent pages are warmed after a page lands; let that settle.
-		await settle(200);
-
-		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
-		await until(() => note() !== null, 'the episodes note');
-		const settled = kitsu.asked(2);
-
-		await settle(600);
-		expect(kitsu.asked(2)).toBe(settled);
-		expect(tile(13)).not.toBeNull();
-		expect(tile(1)).toBeNull();
-	});
+			setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+			await until(() => note() !== null, 'the episodes note');
+			await settled();
+			// Turned to, the page that failed its warm is asked once more,
+			// and no more.
+			expect(pageAsks(2)).toBe(2);
+			expect(kitsu.asked(2)).toBe(pageAsks(2));
+			expect(note()).not.toBeNull();
+			expect(tile(13)).not.toBeNull();
+			expect(tile(1)).toBeNull();
+		});
+	}
 
 	it('is asked for again when the viewer asks, and lands', async () => {
 		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
@@ -300,7 +351,7 @@ describe('detail route — a page past the end', () => {
 
 		app = mount(DetailPage, { target });
 		await until(() => kitsu.asked(5) > 0, "the page's read");
-		await settle(200);
+		await settled();
 		const range = target.querySelector('.ep-range')?.textContent?.trim();
 		expect(range).not.toBe(m.detail_episodes_range_loading());
 		expect(range).toBe(m.detail_episodes_range_unavailable());
@@ -318,7 +369,8 @@ describe('detail route — opening a show', () => {
 
 		app = mount(DetailPage, { target });
 		await until(() => tile(1) !== null, 'the first page');
-		await settle(300);
+		await settled();
+		expect(pageAsks(1)).toBe(1);
 		expect(kitsu.asked(1)).toBe(1);
 	});
 });

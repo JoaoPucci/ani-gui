@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
+import { CHECK_BOUND_MS } from '$lib/availability/check-bound';
 import {
 	airingAsked,
+	boundedClickCount,
 	clickCap,
 	clickCount,
 	clickMode,
@@ -77,6 +79,64 @@ describe('clickCount', () => {
 			throw new Error('down');
 		};
 		expect(await clickCount(deps, 'r1', failing)).toEqual({ count: 13, approximate: false });
+	});
+});
+
+describe('boundedClickCount', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('gives a lookup still out at the check bound up: no count at all, and its request ended', async () => {
+		vi.useFakeTimers();
+		let signal: AbortSignal | undefined;
+		const fetch = vi.fn((s: AbortSignal) => {
+			signal = s;
+			return new Promise<{ count: number | null; approximate: boolean }>(() => {});
+		});
+		let settled: unknown = 'pending';
+		void boundedClickCount(
+			{ getPlayableCount: () => 12, isPlayableCountApproximate: () => true },
+			'r1',
+			fetch
+		).then((answer) => (settled = answer));
+		await vi.advanceTimersByTimeAsync(CHECK_BOUND_MS - 1);
+		// A moment before the bound the lookup still stands, its request open.
+		expect(settled).toBe('pending');
+		expect(signal?.aborted).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(settled).toBeNull();
+		expect(signal?.aborted).toBe(true);
+		expect(fetch).toHaveBeenCalledOnce();
+	});
+
+	it("goes by the card's known count when the lookup fails within the bound", async () => {
+		const answer = await boundedClickCount(
+			{ getPlayableCount: () => 12, isPlayableCountApproximate: () => true },
+			'r1',
+			() => Promise.reject(new Error('down'))
+		);
+		// The card's count was approximate and nobody confirmed it: kept, still unconfirmed.
+		expect(answer).toEqual({ count: 12, approximate: true });
+	});
+
+	it('goes by a count the card was given while the failed lookup was out', async () => {
+		let count: number | null = null;
+		const answer = await boundedClickCount({ getPlayableCount: () => count }, 'r1', async () => {
+			count = 13;
+			throw new Error('down');
+		});
+		expect(answer).toEqual({ count: 13, approximate: false });
+	});
+
+	it('goes by the answer a lookup gives within the bound, and ends nothing', async () => {
+		let signal: AbortSignal | undefined;
+		const answer = await boundedClickCount({ getPlayableCount: () => null }, 'r1', async (s) => {
+			signal = s;
+			return { count: 24, approximate: false };
+		});
+		expect(answer).toEqual({ count: 24, approximate: false });
+		expect(signal?.aborted).toBe(false);
 	});
 });
 

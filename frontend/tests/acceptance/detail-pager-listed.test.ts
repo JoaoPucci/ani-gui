@@ -18,6 +18,8 @@ import { appConfig, kitsuRef } from './home-handlers';
 import { forgetNavigationListeners } from './navigation';
 import { m } from '../../src/lib/paraglide/messages';
 import { fakeSteps } from '../../src/test/steps-fake';
+import { watchPageFetches, type PageFetch } from './page-fetches';
+import { animationsInFlight } from './stubs/element-animate';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -104,6 +106,50 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 
 const seq = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
+/** What the page has asked of the network in this case. */
+let fetches: ReturnType<typeof watchPageFetches>;
+/** The requests the case holds on purpose, while it holds them, by
+ *  path and the page of Kitsu's list asked. */
+let holds = new Map<string, number>();
+const holdKey = (path: string, query: URLSearchParams) => `${path}?${query.get('page') ?? ''}`;
+const heldOnPurpose = (f: PageFetch) => holds.has(holdKey(f.path, f.query));
+/** Waits for `until`, marking `request` held by the case meanwhile;
+ *  the handler answers it after. */
+async function holding(request: Request, until: Promise<unknown>) {
+	const mine = holds;
+	const { pathname, searchParams } = new URL(request.url);
+	const key = holdKey(pathname, searchParams);
+	mine.set(key, (mine.get(key) ?? 0) + 1);
+	try {
+		await until;
+	} finally {
+		const left = mine.get(key)! - 1;
+		if (left > 0) mine.set(key, left);
+		else mine.delete(key);
+	}
+}
+
+/**
+ * Waits for the page to come to rest: every request it sent is
+ * answered and read, but for those the case holds, and nothing on the
+ * page is moving, the tiles a change of page draws in or takes out
+ * among them. An outgoing tile stays in the grid until its exit motion
+ * ends, so the grid read before that holds two pages at once; and a
+ * page whose read lands late is not on screen yet. Nothing here waits
+ * a fixed time: under load a sleep ends first.
+ */
+async function atRest(what: string) {
+	const deadline = Date.now() + 8000;
+	for (;;) {
+		await fetches.settled(what, { except: heldOnPurpose });
+		await until(() => animationsInFlight() === 0, `${what} to stop moving`);
+		// Anything sent while the motion was waited for is answered too.
+		await fetches.settled(what, { except: heldOnPurpose });
+		if (animationsInFlight() === 0) return;
+		if (Date.now() > deadline) throw new Error(`timed out waiting for ${what} to come to rest`);
+	}
+}
+
 function answer(
 	on: boolean,
 	count: number | null,
@@ -171,6 +217,8 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 	const datedTo = show.datedTo ?? aired;
 	const { fails = [], late, stills } = show;
 	asks = [];
+	holds = new Map();
+	fetches = watchPageFetches();
 	const rows = listed.map((n) => ({
 		id: `ep-${n}`,
 		number: n,
@@ -203,7 +251,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 			const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
 			asked.add(p);
 			asks.push(p);
-			if (late?.page === p) await late.until;
+			if (late?.page === p) await holding(request, late.until);
 			if (fails.includes(p)) return errorAnswer(503);
 			const served = rows
 				.slice((p - 1) * KITSU_PAGE, p * KITSU_PAGE)
@@ -224,15 +272,15 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>(null)
 		),
-		http.post(`${API_BASE}/api/availability`, async () => {
-			await held;
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+			if (held) await holding(request, held);
 			return HttpResponse.json<AvailabilityResponse | ShowOffer>(
 				{ ...answer(on, count, joined), ...(versions && { versions, pending: true }) },
 				{ headers: versions ? { 'x-ani-gui-refill': '9' } : {} }
 			);
 		}),
-		http.post(`${API_BASE}/api/refills/wait`, async () => {
-			await (stills?.until ?? new Promise<never>(() => {}));
+		http.post(`${API_BASE}/api/refills/wait`, async ({ request }) => {
+			await holding(request, stills?.until ?? new Promise<never>(() => {}));
 			return HttpResponse.json<RefillEnded[]>([{ ticket: STILLS, landed: true }]);
 		}),
 		http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 })),
@@ -245,7 +293,7 @@ async function open(on: boolean, show: Show): Promise<Set<number>> {
 	app = mount(DetailPage, { target });
 	// A page past the end draws none, and leads back.
 	await until(() => tiles().length > 0 || previous()?.disabled === false, 'the episodes');
-	await pause(80);
+	await atRest('the episodes');
 	return asked;
 }
 
@@ -273,12 +321,17 @@ const unaired = () =>
 	Array.from(target.querySelectorAll('[data-ep-num]'))
 		.filter((e) => e.querySelector('.ep-tile-unaired'))
 		.map((e) => Number(e.getAttribute('data-ep-num')));
+/** The tiles drawn dimmed, as an episode to check again. */
+const dimmed = () =>
+	Array.from(target.querySelectorAll('[data-ep-num]'))
+		.filter((e) => e.querySelector('.ep-tile-recheck'))
+		.map((e) => Number(e.getAttribute('data-ep-num')));
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 async function press(button: HTMLButtonElement | null) {
 	expect(button?.disabled).toBe(false);
 	button!.click();
 	flushSync();
-	await pause(80);
+	await atRest('the page turned to');
 }
 const jumpBox = () => target.querySelector<HTMLInputElement>('.jump-input')!;
 async function jump(to: string) {
@@ -287,7 +340,7 @@ async function jump(to: string) {
 	flushSync();
 	jumpBox().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 	flushSync();
-	await pause(80);
+	await atRest(`the jump to ${to}`);
 }
 /** A browser puts the viewer in the box it refuses. */
 const refusesAsBrowsersDo = () =>
@@ -310,7 +363,7 @@ async function submitJump(to: string) {
 	type(to);
 	jumpGo().click();
 	flushSync();
-	await pause(80);
+	await atRest(`the jump to ${to}`);
 }
 /** Every page there is, pressing Next to the end. */
 async function everyPage(): Promise<number[][]> {
@@ -347,6 +400,18 @@ for (const on of [false, true]) {
 			// reads ahead.
 			const lastPage = Math.ceil(Math.max(...show.listed) / 12);
 			expect(Math.max(...asked)).toBeLessThanOrEqual(Math.ceil(((lastPage + 1) * 12) / KITSU_PAGE));
+		});
+
+		it("dims the tiles past the source's count, and none within it", async () => {
+			await open(on, { listed: seq(1, 24), announced: 24, count: 12 });
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(dimmed()).toEqual([]);
+			await press(next());
+			expect(tiles()).toEqual(seq(13, 24));
+			expect(dimmed()).toEqual(seq(13, 24));
+			await press(previous());
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(dimmed()).toEqual([]);
 		});
 
 		it('ends at the last episode of a list no count is known for', async () => {
@@ -436,7 +501,6 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(1, 130), announced: 12 });
 			expect(Number(jumpBox().max)).toBe(40);
 			await jump('500');
-			await pause(300);
 			expect(jumpBox().validity.rangeOverflow).toBe(true);
 			expect(tiles()).toEqual(seq(1, 12));
 		});
@@ -466,11 +530,10 @@ for (const on of [false, true]) {
 				const held = new Promise<void>((r) => (land = r));
 				const asked = await open(on, { listed: [1, ...seq(3, 130)], count, held });
 				await jump('100');
-				await pause(300);
 				expect(tiles()).toEqual(seq(97, 108));
 				const before = [...asked];
 				land();
-				await pause(400);
+				await atRest('the read held back');
 				expect(tiles()).toEqual(seq(97, 108));
 				expect([...asked]).toEqual(before);
 			}
@@ -485,7 +548,6 @@ for (const on of [false, true]) {
 		it('goes back to the list from a page past its end, with nothing counting it', async () => {
 			setUrl(`/anime/${KITSU_ID}`, { page: '50' });
 			await open(on, { listed: seq(1, 24) });
-			await pause(300);
 			await press(previous());
 			expect(tiles()).toEqual(seq(13, 24));
 		});
@@ -506,21 +568,18 @@ for (const on of [false, true]) {
 		])('takes an episode listed further on than was read, past %s', async (_what, count) => {
 			await open(on, { listed: seq(1, 100), ...count });
 			await submitJump('70');
-			await pause(300);
 			expect(tiles()).toEqual(seq(61, 72));
 		});
 
 		it('finds one a gap put earlier in the list', async () => {
 			await open(on, { listed: [...seq(1, 20), ...seq(60, 100)], announced: 48 });
 			await submitJump('90');
-			await pause(300);
 			expect(tiles()).toEqual(seq(85, 96));
 		});
 
 		it('refuses one the list does not have, as the box did', async () => {
 			await open(on, { listed: seq(1, 48), announced: 48 });
 			await submitJump('70');
-			await pause(300);
 			expect(tiles()).toEqual(seq(1, 12));
 			expect(jumpBox().validity.rangeOverflow).toBe(true);
 			expect(jumpBox().value).toBe('70');
@@ -530,7 +589,6 @@ for (const on of [false, true]) {
 		it('turns to the last page for one past the end of a list nothing counts', async () => {
 			await open(on, { listed: seq(1, 130) });
 			await submitJump('500');
-			await pause(400);
 			expect(titled()).toEqual(seq(121, 130));
 		});
 
@@ -545,14 +603,14 @@ for (const on of [false, true]) {
 			it('drops it when the page is turned', async () => {
 				await press(next());
 				land();
-				await pause(300);
+				await atRest('the read held back');
 				expect(tiles()).toEqual(seq(13, 24));
 			});
 
 			it('takes no second one of it', async () => {
 				expect(jumpGo().disabled).toBe(true);
 				land();
-				await pause(300);
+				await atRest('the read held back');
 				expect(tiles()).toEqual(seq(61, 72));
 				expect(asks.filter((p) => p === 4)).toEqual([4]);
 			});
@@ -560,7 +618,7 @@ for (const on of [false, true]) {
 			it('goes by the later jump', async () => {
 				await submitJump('5');
 				land();
-				await pause(300);
+				await atRest('the read held back');
 				expect(tiles()).toEqual(seq(1, 12));
 			});
 
@@ -568,7 +626,7 @@ for (const on of [false, true]) {
 				type('3');
 				expect(jumpGo().disabled).toBe(false);
 				land();
-				await pause(300);
+				await atRest('the read held back');
 				expect(tiles()).toEqual(seq(1, 12));
 				expect(jumpBox().value).toBe('3');
 			});
@@ -583,7 +641,7 @@ for (const on of [false, true]) {
 			next()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 			next()!.focus();
 			land();
-			await pause(300);
+			await atRest('the read held back');
 			expect(document.activeElement).toBe(next()!);
 			expect(jumpBox().value).toBe('70');
 			expect(tiles()).toEqual(seq(1, 12));
@@ -603,7 +661,6 @@ for (const on of [false, true]) {
 			refusesAsBrowsersDo();
 			jumpGo().focus();
 			await submitJump('70');
-			await pause(300);
 			expect(document.activeElement).toBe(jumpBox());
 		});
 
@@ -617,9 +674,9 @@ for (const on of [false, true]) {
 			await submitJump('25');
 			await submitJump('70');
 			answerNow();
-			await pause(300);
+			await atRest("the source's answer");
 			land();
-			await pause(300);
+			await atRest('the read held back');
 			expect(tiles()).toEqual(seq(61, 72));
 		});
 
@@ -630,10 +687,9 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(1, 48), announced: 48, count: 48, joined, held });
 			await submitJump('25');
 			await submitJump('70');
-			await pause(300);
 			expect(tiles()[0]).toBe(25);
 			answerNow();
-			await pause(300);
+			await atRest("the source's answer");
 			expect(tiles()[0]).toBe(13);
 		});
 
@@ -650,11 +706,11 @@ for (const on of [false, true]) {
 				await submitJump('70');
 				audioButton('DUB').click();
 				flushSync();
-				await pause(100);
+				await atRest('the page');
 				answerNow();
-				await pause(200);
+				await atRest("the source's answer");
 				land();
-				await pause(300);
+				await atRest('the read held back');
 				expect(tiles()[0]).toBe(13);
 			}
 		);
@@ -669,12 +725,12 @@ for (const on of [false, true]) {
 			await submitJump('25');
 			await submitJump('70');
 			answerNow();
-			await pause(300);
+			await atRest("the source's answer");
 			expect(tiles()[0]).toBe(13);
 			// The later jump is still looked for.
 			expect(jumpGo().disabled).toBe(true);
 			land();
-			await pause(300);
+			await atRest('the read held back');
 			expect(tiles()).toEqual(seq(61, 72));
 		});
 
@@ -687,10 +743,10 @@ for (const on of [false, true]) {
 			await submitJump('70');
 			setUrl(`/anime/${KITSU_ID}`);
 			flushSync();
-			await pause(200);
+			await atRest('the page');
 			expect(tiles()).toEqual(seq(1, 12));
 			land();
-			await pause(300);
+			await atRest('the read held back');
 			expect(tiles()).toEqual(seq(1, 12));
 			expect(jumpGo().disabled).toBe(false);
 		});
@@ -699,7 +755,6 @@ for (const on of [false, true]) {
 			await open(on, { listed: seq(1, 48), announced: 48 });
 			const before = [...asks];
 			await submitJump(to);
-			await pause(200);
 			expect(tiles()).toEqual(seq(1, 12));
 			expect(jumpBox().value).toBe(to);
 			expect(asks).toEqual(before);
@@ -710,7 +765,6 @@ for (const on of [false, true]) {
 		const openAt = async (p: number, show: Show) => {
 			setUrl(`/anime/${KITSU_ID}`, { page: String(p) });
 			await open(on, show);
-			await pause(400);
 		};
 
 		it.each([
@@ -735,7 +789,7 @@ for (const on of [false, true]) {
 			const held = new Promise<void>((r) => (land = r));
 			await openAt(5, { listed: seq(1, 61), announced: 48, count: 60, held });
 			land();
-			await pause(300);
+			await atRest('the read held back');
 			await press(next());
 			expect(tiles()).toEqual([61]);
 			expect(asks.filter((p) => p === 4)).toEqual([4]);
@@ -754,7 +808,6 @@ for (const on of [false, true]) {
 			expect(asks.filter((p) => p === 4)).toEqual([4]);
 			await press(previous());
 			await press(next());
-			await pause(300);
 			expect(asks.filter((p) => p === 4)).toEqual([4, 4]);
 		});
 
@@ -793,9 +846,8 @@ for (const on of [false, true]) {
 			const late = { page: 3, until: new Promise<void>((r) => (land = r)) };
 			await openAt(8, { listed: [...seq(1, 12), ...seq(60, 300)], late });
 			await press(previous());
-			await pause(200);
 			land();
-			await pause(400);
+			await atRest('the read held back');
 			expect(titled()).toEqual(seq(73, 84));
 		});
 
@@ -814,7 +866,6 @@ for (const on of [false, true]) {
 			const stills = { page: 4, until: new Promise<void>((r) => (land = r)) };
 			await openAt(5, { listed: seq(1, 80), announced: 60, count: 60, stills });
 			await press(next());
-			await pause(300);
 			land();
 			await until(() => pictured().length > 0, 'a still', 1500);
 			expect(pictured()).toEqual(seq(61, 72));

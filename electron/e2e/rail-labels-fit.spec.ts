@@ -14,11 +14,12 @@
  * They carry a soft hyphen where the word breaks, which draws nothing
  * where the word fits and a hyphen where it wraps to a second line.
  *
- * A mono face's letters are about six tenths of its size wide in the
- * faces the chain names (IBM Plex Mono, JetBrains Mono, DejaVu Sans
- * Mono, Liberation Mono), so the widths read on this machine are the
- * widths on the others within a pixel or two; Cascadia Mono and
- * Consolas are a little narrower, which only leaves more room.
+ * The labels are drawn in IBM Plex Mono, which the app ships, so the
+ * widths read on this machine are the widths on every other. Should
+ * its file fail to load, the chain's other mono faces (JetBrains Mono,
+ * DejaVu Sans Mono, Liberation Mono) set letters about as wide, six
+ * tenths of the size, and Cascadia Mono and Consolas a little
+ * narrower, which only leaves more room.
  *
  * Layout is the subject, so this runs the packaged app in each locale
  * it ships (read from the frontend's inlang project, so a locale added
