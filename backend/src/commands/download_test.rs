@@ -2572,6 +2572,55 @@ async fn the_tool_writes_somewhere_other_than_the_target() {
     );
 }
 
+#[test]
+fn yt_dlp_runs_in_the_scratch_folder_by_an_absolute_path_with_no_update_check() {
+    // yt-dlp expands variables in its -o, so the folder never goes in
+    // it; and in another working folder anything relative the app
+    // found through its search path has to have been made absolute.
+    let dest = tempfile::tempdir().expect("dest");
+    let hold = parts::Hold::take(dest.path(), false).expect("hold");
+    let scratch = super::scratch::scratch_path(&hold);
+    let search = std::env::join_paths([
+        std::path::PathBuf::from("relative-bin"),
+        dest.path().to_path_buf(),
+    ])
+    .expect("a search path");
+    let cmd = ytdlp_command(
+        std::path::Path::new("relative-bin/yt-dlp"),
+        Some(search.as_os_str()),
+        None,
+        "https://cdn.example/x/master.m3u8",
+        &scratch,
+        None,
+        1,
+        None,
+        false,
+    );
+    let cmd = cmd.as_std();
+    assert!(
+        std::path::Path::new(cmd.get_program()).is_absolute(),
+        "{:?}",
+        cmd.get_program()
+    );
+    assert_eq!(cmd.get_current_dir(), scratch.parent());
+    let args: Vec<&std::ffi::OsStr> = cmd.get_args().collect();
+    let output = args
+        .iter()
+        .skip_while(|a| **a != "-o")
+        .nth(1)
+        .expect("an -o");
+    assert_eq!(Some(*output), scratch.file_name());
+    assert!(args.iter().any(|a| *a == "--no-update"), "{args:?}");
+    let path = cmd
+        .get_envs()
+        .find(|(k, _)| *k == "PATH")
+        .and_then(|(_, v)| v)
+        .expect("the search path is the tool's PATH");
+    for entry in std::env::split_paths(path) {
+        assert!(entry.is_absolute(), "{}", entry.display());
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_file_that_appears_mid_transfer_is_not_replaced() {
@@ -4509,7 +4558,8 @@ async fn a_range_start_the_remembered_provider_lacks_keeps_the_episode_verdict_a
 
 // ── a download yields to live playback ──────────────────────────────
 
-/// A yt-dlp stub that logs its pid and arguments, then waits for
+/// A yt-dlp stub that logs its pid, its arguments and the folder it
+/// runs in, then waits for
 /// `go` before writing its output and logging that it finished — so a
 /// test can watch which spawn ran with which concurrency, release the
 /// one it wants to finish, and tell a spawn that was killed (it never
@@ -4520,7 +4570,7 @@ fn stage_waiting_ytdlp(bin: &std::path::Path, log: &std::path::Path, go: &std::p
         bin,
         "yt-dlp",
         &format!(
-            "printf '%s\\n' \"$$ $*\" >> {log}\nwhile [ ! -f {go} ]; do sleep 0.05; done\n{write}\nprintf '%s\\n' \"done $$\" >> {log}\nexit 0",
+            "printf '%s\\n' \"$$ $* @ $PWD\" >> {log}\nwhile [ ! -f {go} ]; do sleep 0.05; done\n{write}\nprintf '%s\\n' \"done $$\" >> {log}\nexit 0",
             log = crate::stub_file::sh_quote(log),
             go = crate::stub_file::sh_quote(go),
             write = writes_its_output("video")),
@@ -5470,10 +5520,15 @@ async fn a_failed_tools_helpers_are_gone_before_the_retry_starts() {
 /// destination each spawn's output path sits in.
 #[cfg(unix)]
 fn spawn_into<'a>(lines: &'a [String], dest: &std::path::Path) -> Option<&'a String> {
-    let needle = format!("-o {}/", dest.display());
+    // A yt-dlp given its whole output path names `dest` in its -o; one
+    // run in the folder it writes to names it in the folder the stub
+    // logs, which the shell reads with every link resolved.
+    let named = format!("-o {}/", dest.display());
+    let real = dest.canonicalize().unwrap_or_else(|_| dest.to_path_buf());
+    let ran_in = format!("@ {}/", real.display());
     lines
         .iter()
-        .find(|l| !l.starts_with("done") && l.contains(&needle))
+        .find(|l| !l.starts_with("done") && (l.contains(&named) || l.contains(&ran_in)))
 }
 
 #[cfg(unix)]

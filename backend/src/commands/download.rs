@@ -2236,6 +2236,9 @@ where
     tool_end::taken_down(&mut child, outcome).await
 }
 
+#[path = "download_ytdlp_output.rs"]
+mod ytdlp_output;
+
 #[cfg(test)]
 #[path = "download_prop_test.rs"]
 mod prop_tests;
@@ -2247,6 +2250,9 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "download_parts_flow_test.rs"]
 mod parts_flow_tests;
+#[cfg(all(test, unix))]
+#[path = "download_ytdlp_output_flow_test.rs"]
+mod ytdlp_output_flow_tests;
 
 #[cfg(all(test, unix))]
 #[path = "download_audio_flow_test.rs"]
