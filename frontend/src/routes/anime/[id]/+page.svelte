@@ -2071,18 +2071,22 @@
 		}) ?? PLAIN_PLAY
 	);
 	const playLabel = $derived(playLabelText(playState));
-	/** What Play's placeholder is laid out with, its words not drawn:
-	 *  while where Play goes is asked, the button says a plain "Play",
-	 *  and on a show the history has watched it then names the episode,
-	 *  wider. Laid out with that label, the placeholder wraps where the
-	 *  button will, and nothing under the row moves when it lands
+	/** What Play is laid out with while where it goes is asked, its
+	 *  words not drawn: the placeholder before the check, and the plain
+	 *  "Play" the button says between the check and the answer. On a
+	 *  show the history has watched it then names the episode, wider.
+	 *  Laid out with that label, the row wraps where the button will,
+	 *  and nothing under it moves when the label lands
 	 *  ($lib/detail/play-label `expectedPlayLabel`). */
 	const placeholderPlayText = $derived.by(() => {
 		if (playUnaired || playState.kind !== 'play') return playText;
 		const expected = expectedPlayLabel({
 			isSingleVideo: singleVideo,
 			resumeEntry,
-			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
+			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
+			// The count Play's steps are asked with, so the label laid out
+			// is the one that answer names.
+			episodeCount: stepsCap()
 		});
 		return expected ? playLabelText(expected) : playText;
 	});
@@ -2767,6 +2771,15 @@
 											<span class="play-held"
 												>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
 											>
+										</span>
+									{:else if placeholderPlayText !== playText}
+										<!-- A plain "Play" while where it goes is asked, laid out
+										     with the label it most likely names, so the row stays
+										     when that lands. -->
+										<span class="play-sized" class:play-reserve={sourcesOn}>
+											<span>{playText}</span>
+											<span class="play-sizer" aria-hidden="true" data-words={placeholderPlayText}
+											></span>
 										</span>
 									{:else}
 										<span class:play-reserve={sourcesOn}>{playText}</span>
@@ -4797,6 +4810,24 @@
 		display: inline-flex;
 		align-items: center;
 		min-block-size: calc((1em + 0.75em) * 1.15);
+	}
+	/* The plain "Play" and the label laid out under it share one cell:
+	   the button is as wide as the wider, and draws only "Play". The
+	   label is generated content, so it is no part of the button's text
+	   for anything that reads it. Set after .play-reserve, whose
+	   display this one overrides; the reserved height still holds. */
+	.play-sized {
+		display: inline-grid;
+		align-items: center;
+	}
+	.play-sized > * {
+		grid-area: 1 / 1;
+	}
+	.play-sizer {
+		visibility: hidden;
+	}
+	.play-sizer::before {
+		content: attr(data-words);
 	}
 	.play-held {
 		font-size: 0.75em;

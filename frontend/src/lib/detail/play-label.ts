@@ -146,11 +146,12 @@ export function computePlayLabel(args: {
 
 /**
  * The label Play most likely names once where it goes is in, for a
- * show the history has watched: the episode after the last one
- * watched, or that one again where it was left part-way. Only to lay
- * out Play's placeholder by, its words not drawn, so the row wraps
- * where the button will: the button itself names nothing before the
- * answer ({@link PLAIN_PLAY}). Null where nothing is to be named (a
+ * show the history has watched: the whole episode after the last one
+ * watched; that one where it was left part-way; that one again where
+ * the history has reached the show's known count. Only to lay out Play
+ * by while where it goes is asked, its words not drawn, so the row
+ * wraps where the button will: the button itself names nothing before
+ * the answer ({@link PLAIN_PLAY}). Null where nothing is to be named (a
  * film, a show never started, a history row naming no episode).
  */
 export function expectedPlayLabel(args: {
@@ -163,7 +164,10 @@ export function expectedPlayLabel(args: {
 	if (args.isSingleVideo || !args.resumeEntry) return null;
 	const last = parseHistoryEpisode(args.resumeEntry.ep_no);
 	if (last === null) return null;
-	return { kind: 'resume', episode: args.leftPartWay ? last : last + 1 };
+	if (args.leftPartWay) return { kind: 'resume', episode: last };
+	const count = args.episodeCount ?? null;
+	if (count !== null && last >= count) return { kind: 'replay', episode: last };
+	return { kind: 'resume', episode: Math.floor(last) + 1 };
 }
 
 /**
