@@ -1,0 +1,35 @@
+// Which trackers a save fans out to, and the bearer it starts with:
+// every connected tracker, and one in the middle of a sign-in or an
+// account change that began from a user (`change-origin.ts`). A save
+// made then is listed under that user, waits for the change to settle
+// before its first try (`account-settle.ts`), and goes only if the
+// change ends on that user; its first try reads the bearer again. The
+// bearer handed out for such a tracker before then is the one its
+// account had as the change began, and is never sent: no try is made
+// until the change has settled.
+
+import type { Provider } from './types';
+import { accountStore } from './store.svelte';
+import { freshBearerFor } from './fresh-bearer';
+import { midChange } from './account-settle';
+
+/** Whether a save made now to `provider` waits for a change of its
+ *  account that began from a user. */
+function waitsOnChange(provider: Provider): boolean {
+	return midChange(provider) && accountStore.changeOrigin[provider] !== null;
+}
+
+/** The trackers a save made now fans out to. */
+export function writeTargets(): Provider[] {
+	return (Object.keys(accountStore.byProvider) as Provider[]).filter(
+		(p) => accountStore.byProvider[p].kind === 'connected' || waitsOnChange(p)
+	);
+}
+
+/** The bearer a save to `provider` goes with (`freshBearerFor`), or,
+ *  while it waits on a change, the one the change began from. */
+export async function writeBearer(provider: Provider): Promise<string | null> {
+	const now = await freshBearerFor(provider);
+	if (now !== null || !waitsOnChange(provider)) return now;
+	return accountStore.changeOrigin[provider]?.access_token ?? null;
+}

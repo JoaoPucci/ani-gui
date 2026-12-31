@@ -9,8 +9,7 @@ import { forgetCachedUnder } from './forget-cached';
 import { failedWith, outcomeFlags, tallyFanout, type FanoutResult } from './set-entry-outcome';
 import { ALL_FIELDS, type HeldWrite, type WriteField } from './save-when-allowed';
 import { bearerNow, sendRemoval, sendSave } from './set-entry-send';
-import { accountStore } from './store.svelte';
-import { freshBearerFor } from './fresh-bearer';
+import { writeBearer, writeTargets } from './write-targets';
 import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
 import { saveWhenTrackerAllows } from './busy-save';
@@ -216,13 +215,15 @@ export async function removeEntryAcrossTrackers(
  * planning boundary). Returns the success count for toast feedback.
  */
 export async function syncSetEntry(kitsuId: string, save: EditorSave): Promise<SetOutcome> {
-	const connected = accountStore.connected;
+	// Every connected tracker, and one whose sign-in or account change is
+	// under way from a user, which the save waits for (`write-targets.ts`).
+	const connected = writeTargets();
 	const listed = listAccounts(connected);
 	const ends: Partial<Record<Provider, WriteEnd>> = {};
 	const outcome = await setEntryAcrossTrackers(
 		{
 			connected,
-			bearerFor: (provider) => freshBearerFor(provider),
+			bearerFor: (provider) => writeBearer(provider),
 			getEntry,
 			setEntry,
 			noteFailure: (provider, error, bearer) =>
@@ -247,13 +248,15 @@ export async function syncSetEntry(kitsuId: string, save: EditorSave): Promise<S
  *  the split outcome so the editor only reports a clean removal when no
  *  tracker that had the row was left behind. */
 export async function syncRemoveEntry(kitsuId: string): Promise<RemoveOutcome> {
-	const connected = accountStore.connected;
+	// Every connected tracker, and one whose sign-in or account change is
+	// under way from a user, which the save waits for (`write-targets.ts`).
+	const connected = writeTargets();
 	const listed = listAccounts(connected);
 	const ends: Partial<Record<Provider, WriteEnd>> = {};
 	const outcome = await removeEntryAcrossTrackers(
 		{
 			connected,
-			bearerFor: (provider) => freshBearerFor(provider),
+			bearerFor: (provider) => writeBearer(provider),
 			getEntry,
 			removeEntry,
 			// Under the user the removal was made for, read before any await.

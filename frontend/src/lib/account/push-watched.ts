@@ -5,8 +5,7 @@
 
 import type { ListEntry, Provider } from './types';
 import { updateProgress } from './api';
-import { accountStore } from './store.svelte';
-import { freshBearerFor } from './fresh-bearer';
+import { writeBearer, writeTargets } from './write-targets';
 import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
 import { reportProgressNotSaved, saveWhenTrackerAllows, UnreachedError } from './busy-save';
@@ -159,7 +158,9 @@ export async function syncWatchedToTrackers(
 	seriesFinished: boolean = false,
 	show?: ShowName
 ): Promise<void> {
-	const connected = accountStore.connected;
+	// Every connected tracker, and one whose sign-in or account change is
+	// under way from a user, which the save waits for (`write-targets.ts`).
+	const connected = writeTargets();
 	// The account each tracker is listed under, read before any await.
 	const listed = listAccounts(connected);
 	const ends: Partial<Record<Provider, WriteEnd>> = {};
@@ -169,7 +170,7 @@ export async function syncWatchedToTrackers(
 			connected,
 			// Refresh a near-expiry token before the write so a long-open
 			// session doesn't push progress with a stale bearer.
-			bearerFor: (provider) => freshBearerFor(provider),
+			bearerFor: (provider) => writeBearer(provider),
 			updateProgress: (provider, bearer, body) => {
 				attempted.add(provider);
 				return updateProgress(provider, bearer, body);

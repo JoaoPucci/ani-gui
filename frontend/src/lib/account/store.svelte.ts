@@ -20,6 +20,7 @@ import { refreshExpiredAccounts } from './refresh-expired';
 import { beginOwnWrite } from './own-writes';
 import { NO_RENEWAL_FAILURES, type RenewalFailure, type RenewalFailures } from './renewal-failure';
 import { failuresAfterRetry, withFailure } from './hydrated-state';
+import { withOrigin, withoutOrigin, type ChangeOrigins } from './change-origin';
 
 class AccountStore {
 	byProvider = $state<Record<Provider, ProviderState>>({
@@ -67,6 +68,16 @@ class AccountStore {
 	 */
 	accountChanging: Record<Provider, boolean> = { anilist: false, mal: false, inhouse: false };
 
+	/**
+	 * Per provider, the account it had as a change under way began — a
+	 * disconnect (`beginAccountChange`), or a sign-in over an expired or
+	 * failed one (`setConnecting`) — until the change resolves; `null`
+	 * with no change under way, or one that began from no account. A
+	 * save made meanwhile is listed under its user (`held-account.ts`,
+	 * `write-targets.ts`).
+	 */
+	changeOrigin: ChangeOrigins = { anilist: null, mal: null, inhouse: null };
+
 	/** Move a provider's generation: its account changed. */
 	bumpGeneration(provider: Provider): void {
 		this.accountGeneration = {
@@ -90,6 +101,7 @@ class AccountStore {
 	 * off. Synchronous and side-effect-free beyond those flags.
 	 */
 	beginAccountChange(provider: Provider): void {
+		this.changeOrigin = withOrigin(this.changeOrigin, provider, this.byProvider[provider]);
 		this.bumpGeneration(provider);
 		this.setChanging(provider, true);
 	}
@@ -199,6 +211,7 @@ class AccountStore {
 	}
 
 	setConnecting(provider: Provider): void {
+		this.changeOrigin = withOrigin(this.changeOrigin, provider, this.byProvider[provider]);
 		this.bumpGeneration(provider);
 		this.setChanging(provider, false);
 		// The failure stays while the new sign-in is under way: a
@@ -208,6 +221,7 @@ class AccountStore {
 	}
 
 	setConnected(provider: Provider, account: PersistedAccount): void {
+		this.changeOrigin = withoutOrigin(this.changeOrigin, provider);
 		this.bumpGeneration(provider);
 		this.setChanging(provider, false);
 		this.clearRenewalFailure(provider);
@@ -218,6 +232,7 @@ class AccountStore {
 	}
 
 	setDisconnected(provider: Provider): void {
+		this.changeOrigin = withoutOrigin(this.changeOrigin, provider);
 		this.bumpGeneration(provider);
 		this.setChanging(provider, false);
 		this.clearRenewalFailure(provider);
@@ -225,12 +240,14 @@ class AccountStore {
 	}
 
 	setExpired(provider: Provider, account: PersistedAccount): void {
+		this.changeOrigin = withoutOrigin(this.changeOrigin, provider);
 		this.bumpGeneration(provider);
 		this.setChanging(provider, false);
 		this.byProvider = { ...this.byProvider, [provider]: { kind: 'expired', account } };
 	}
 
 	setError(provider: Provider, message: string): void {
+		this.changeOrigin = withoutOrigin(this.changeOrigin, provider);
 		this.setChanging(provider, false);
 		// Preserve the account from prior
 		// `error`-with-account too, not just connected / expired. If

@@ -22,10 +22,18 @@ function accountUser(provider: Provider): string | null | undefined {
 	return state && 'account' in state && state.account ? state.account.user_id : null;
 }
 
+/** The user a fan-out lists `provider` under: the one its account names,
+ *  or, while a sign-in or an account change is under way, the one it had
+ *  as the change began (`changeOrigin`), for which the save waits. */
+function listedUser(provider: Provider): string | null | undefined {
+	if (!midChange(provider)) return accountUser(provider);
+	return accountStore.changeOrigin[provider]?.user_id ?? null;
+}
+
 /** The account each of `providers` is listed under, read at once — the
  *  moment a fan-out lists them, before anything it awaits. */
 export function listAccounts(providers: readonly Provider[]): Record<string, ListedAccount> {
-	return Object.fromEntries(providers.map((p) => [p, { user: accountUser(p) }]));
+	return Object.fromEntries(providers.map((p) => [p, { user: listedUser(p) }]));
 }
 
 /**
