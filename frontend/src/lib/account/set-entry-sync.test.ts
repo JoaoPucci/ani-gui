@@ -55,6 +55,12 @@ vi.mock('./store.svelte', () => ({
 		},
 		accountGeneration: { anilist: 0, mal: 0, inhouse: 0 } as Record<string, number>,
 		accountChanging: { anilist: false, mal: false, inhouse: false } as Record<string, boolean>,
+		// The account a change under way began from, as `beginAccountChange`
+		// records it; set by the cases that start one.
+		changeOrigin: { anilist: null, mal: null, inhouse: null } as Record<
+			string,
+			{ access_token: string; user_id: string } | null
+		>,
 		nextChange: () => new Promise<void>((resolve) => changeWaiters.push(resolve)),
 		setConnected: vi.fn()
 	}
@@ -419,24 +425,44 @@ describe('a held write whose tracker account changes during the wait', () => {
 	});
 });
 
+/** The mocked store's record of the account a change began from. */
+const origin = (accountStore as unknown as { changeOrigin: Record<string, unknown> }).changeOrigin;
+
+/** A disconnect of AniList begins, from the account `byProvider` holds. */
+function beginDisconnect() {
+	accountStore.accountChanging.anilist = true;
+	const account = byProvider.anilist?.account;
+	origin.anilist = account
+		? { access_token: account.access_token, user_id: account.user_id ?? '' }
+		: null;
+}
+
+/** The change of AniList resolves: `beginDisconnect` undone. */
+function changeResolved() {
+	accountStore.accountChanging.anilist = false;
+	origin.anilist = null;
+	for (const wake of changeWaiters.splice(0)) wake();
+}
+
 describe('a held write and the account around it, further', () => {
 	afterEach(() => {
 		vi.useRealTimers();
-		accountStore.accountChanging.anilist = false;
+		changeResolved();
 	});
 
 	const save = { status: 'dropped' as const, statusChanged: true, progress: 5 };
 
-	it('is not sent at all when it starts while the account is being changed', async () => {
+	it('is not sent when it starts while a disconnect is under way that then completes', async () => {
 		// The save fires while a disconnect is under way: the tracker is
-		// still listed, but the account it would be sent for is going.
+		// still listed, and the save waits for the disconnect, which takes
+		// the account it was made for.
 		vi.useFakeTimers();
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
-		accountStore.accountChanging.anilist = true;
+		beginDisconnect();
 		const held = syncSetEntry('kitsu-60', save);
 		await vi.advanceTimersByTimeAsync(0);
 		byProvider.anilist = { kind: 'disconnected' };
-		accountStore.accountChanging.anilist = false;
+		changeResolved();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(await held).toEqual({ written: 0, failed: 0, superseded: true });
 		expect(getEntry).not.toHaveBeenCalled();
@@ -496,17 +522,17 @@ describe('a write whose account goes before it starts', () => {
 	});
 });
 
-describe('a write dropped mid-change still counts as the newer write', () => {
+describe('a write made mid-change is the newer write', () => {
 	afterEach(() => {
 		vi.useRealTimers();
-		accountStore.accountChanging.anilist = false;
+		changeResolved();
 	});
 
-	it('keeps an older held write from re-sending what the dropped one set', async () => {
+	it('is the one sent once the change ends on the same user, and the older held write is not', async () => {
 		// An older save waits; the user saves again while a disconnect is
-		// under way, and that save is dropped. The disconnect then fails and
-		// the account stays: the older save must not put back what the
-		// user changed since.
+		// under way, and that save waits for the disconnect. The disconnect
+		// then fails and the account stays: the newer save goes, and the
+		// older one must not put back what the user changed since.
 		vi.useFakeTimers();
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
@@ -516,16 +542,23 @@ describe('a write dropped mid-change still counts as the newer write', () => {
 			progress: 5
 		});
 		await vi.advanceTimersByTimeAsync(0);
-		accountStore.accountChanging.anilist = true;
-		await syncSetEntry('kitsu-80', {
+		beginDisconnect();
+		const newer = syncSetEntry('kitsu-80', {
 			status: 'watching' as const,
 			statusChanged: true,
 			progress: 6
 		});
-		accountStore.accountChanging.anilist = false;
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(
+			setEntry,
+			'nothing more is sent while the disconnect is under way'
+		).toHaveBeenCalledTimes(1);
+		changeResolved();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(await older).toEqual({ written: 0, failed: 0, superseded: true });
-		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(await newer).toMatchObject({ written: 1, failed: 0 });
+		expect(setEntry).toHaveBeenCalledTimes(2);
+		expect(setEntry.mock.calls[1][2]).toMatchObject({ kitsu_id: 'kitsu-80', progress: 6 });
 	});
 });
 
