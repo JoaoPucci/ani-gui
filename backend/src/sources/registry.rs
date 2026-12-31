@@ -217,3 +217,7 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "registry/card_test.rs"]
 mod card_tests;
+
+#[cfg(test)]
+#[path = "registry_sites_test.rs"]
+mod sites_tests;

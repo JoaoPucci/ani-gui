@@ -41,7 +41,7 @@ describe('pressPlay', () => {
 		expect(deps.ask).not.toHaveBeenCalled();
 	});
 
-	it('waits for a row read again, and does nothing when the press lost the page meanwhile', async () => {
+	it('waits for a row read again, and does nothing when the press lost the page or the wait ran out', async () => {
 		const settled = playPage({ refreshing: () => true });
 		await pressPlay(settled);
 		expect(settled.rowSettled).toHaveBeenCalledTimes(1);
