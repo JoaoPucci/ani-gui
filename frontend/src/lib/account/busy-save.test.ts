@@ -514,13 +514,21 @@ describe('a held write dropped while it waits', () => {
 		expect(write).toHaveBeenCalledTimes(1);
 	});
 
-	it('is dropped at the end of its wait while the reconnect is still under way', async () => {
+	it('waits past the end of its wait for a reconnect still under way, and goes when it ends on the same user', async () => {
 		const { write, pending } = heldUnderU1('94', 5);
 		await vi.advanceTimersByTimeAsync(0);
 		accountStore.setConnecting('anilist');
-		await vi.advanceTimersByTimeAsync(5000);
-		expect(await pending).toBeInstanceOf(SupersededError);
-		expect(write).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(5000 + 30_000);
+		expect(write, 'nothing is sent while the reconnect is under way').toHaveBeenCalledTimes(1);
+		expect(
+			busyNotices().map((t) => t.message),
+			'the notice stays up, saying the save is going'
+		).toEqual([m.account_busy_saving_now({ provider: m.account_provider_anilist() })]);
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
 	});
 
 	it('is dropped within a second once the account is disconnected', async () => {
