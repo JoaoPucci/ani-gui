@@ -12,8 +12,8 @@
  * in each of the app's four locales. A show's page is walked at three
  * windows: a common desktop size, a narrow one, and the smallest the
  * app opens (electron/lib/app-window.cjs), each a second time with the
- * line's letters set wider, standing in for a system face wider than
- * this machine's. The player's strip is walked at the smallest. A show of twelve episodes is answered so that
+ * line's letters set wider, standing in for a face wider than the
+ * one the app ships. The player's strip is walked at the smallest. A show of twelve episodes is answered so that
  * the catalogue lists seven, nine have aired and the tenth airs on the
  * 28th of September: episodes 8 and 9 are not listed yet, 10 gives its
  * airing date (September's short name is the longest in Spanish and
@@ -193,9 +193,9 @@ async function assertFits(tile: Locator, meta: string, at: string, maxLines = 1)
 	expect.soft(f.overflow, `${where}: does not overflow its line`).toBeLessThanOrEqual(0);
 }
 
-/** Sets the meta line's letters wider, or back: a stand-in for a
- *  system face wider than this machine's (the app ships none). A
- *  constructed sheet: the window's policy refuses inline style. */
+/** Sets the meta line's letters wider, or back: a stand-in for a face
+ *  wider than the one the app ships. A constructed sheet: the window's
+ *  policy refuses inline style. */
 async function widerLetters(page: Page, wider: boolean) {
 	await page.evaluate((on) => {
 		const doc = document as Document & { metaWiderLetters?: CSSStyleSheet };
@@ -403,10 +403,11 @@ for (const locale of LOCALES) {
 				await widerLetters(page, false);
 			}
 			// These two read as capitals, in every locale and in whatever
-			// face the system resolves: the text's own, by `text-transform`.
-			// A font's small capitals are no way to get them. The app ships
-			// no font, and many faces carry small capitals for Latin letters
-			// alone, so the Russian label stayed lower-case on them.
+			// face draws them: the text's own, by `text-transform`. A font's
+			// small capitals are no way to get them: many faces carry small
+			// capitals for Latin letters alone, so on the machine's faces,
+			// before the app shipped its own, the Russian label stayed
+			// lower-case.
 			const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
 			for (const [n, label] of [
 				[8, '.ep-not-listed-label'],

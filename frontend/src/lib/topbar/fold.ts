@@ -22,8 +22,8 @@
 /** The least of the row the show's title keeps, in rem: about twelve
  *  letters, enough to tell one show from another. The title is owed it
  *  whatever its length, so the row is the same before the title lands
- *  and after (`owed`); a shorter label that is not a show's title is
- *  owed only itself. */
+ *  and after (`owed`); a label that is not a show's title is owed all
+ *  of itself. */
 export const TITLE_MIN_REM = 6;
 
 /** The steps, in the order the row takes them. */
@@ -53,8 +53,8 @@ export interface RowReading {
 const SLACK = 0.5;
 
 /**
- * What the label that gives way is owed: `minPx`, or its whole width
- * where that is less.
+ * What the label that gives way is owed: a show's title `minPx`, any
+ * other label its whole width.
  *
  * A show's title is owed `minPx` whatever it says yet. While the show
  * is read, its place in the trail holds a short word ("Anime"), and the
@@ -63,9 +63,14 @@ const SLACK = 0.5;
  * show's read landed, moving the search pill, or the whole page by a
  * row, under the reader's eyes. Owed its room from the start, the row
  * is settled once for the page, whatever its title turns out to be.
+ *
+ * Any other label is a fixed word of the app's (a page's own name, or
+ * the search the page was opened from), which is no title to trim: owed the title's minimum, Settings read "Configura…"
+ * in Portuguese and Spanish while the row still had steps to take. It
+ * is owed all of itself, and the row gives way until it has it.
  */
 export function owed(reading: RowReading, minPx: number): number {
-	return reading.titleSlot ? minPx : Math.min(minPx, reading.titleWhole);
+	return reading.titleSlot ? minPx : reading.titleWhole;
 }
 
 /** The row keeps its promise: the label that gives way has what it is
