@@ -263,7 +263,7 @@
 										<span
 											class="dl-row-bar dl-row-bar-indet"
 											aria-hidden="true"
-											title={progressTitle(item)}
+											title={progressTitle(item) || undefined}
 										>
 											<span></span>
 										</span>

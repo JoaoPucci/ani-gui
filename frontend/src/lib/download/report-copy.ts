@@ -53,10 +53,11 @@ export function reportText(s: ProgressStatus, single = false): string {
 }
 
 /** Tooltip for an active row's progress bar: the translated report
- *  when the latest line is one, the raw tool line otherwise. */
+ *  when the latest line is one, and none otherwise. A tool's own line
+ *  is English whatever the locale, so the dock never shows it. */
 export function progressTitle(item: DownloadItem): string {
 	const s = item.progressStatus;
-	return s ? reportText(s, item.single === true) : (item.progress ?? '');
+	return s ? reportText(s, item.single === true) : '';
 }
 
 /** What a finished or failed row still has to say, rendered visibly
