@@ -3,7 +3,7 @@
  * page has what its Play reads before it names an episode (the audio it
  * plays in, the source's answer, what has aired of a show still airing),
  * and, when the row
- * Play goes on from is being read again, or waits for the audio to be
+ * Play goes on from is being read, first or again, or waits for the audio to be
  * known before it can be put right, or the source is asked again in
  * the audio settings a press waited for have turned, once that has
  * settled.
@@ -17,12 +17,13 @@ import { settleOnThrow } from '$lib/settle-on-throw';
 export interface ChangeShowDeps {
 	/** Whether the page has what Play reads before it names an episode. */
 	playKnown: () => boolean;
-	/** Whether the row Play goes on from is not right yet: being read
-	 *  again, or left until the audio is known, or the source's answer
-	 *  it is read with is out. */
+	/** Whether the row Play goes on from is not right yet: its first
+	 *  read or a read again out, or left until the audio is known, or
+	 *  the source's answer it is read with is out. */
 	refreshing: () => boolean;
-	/** Waits, busy, for that; whether the press still holds the
-	 *  page after (no navigation away, no other action owning it). */
+	/** Waits, busy, for that; whether the press may go on: no
+	 *  navigation away, no other action owning the page, and what Play
+	 *  goes on from in by the bound ($lib/detail/row-wait). */
 	rowSettled: () => Promise<boolean>;
 	/** Opens the picker, reading the episode as the page has it now. */
 	open: () => void;
