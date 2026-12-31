@@ -93,10 +93,26 @@ impl<V: Clone> Inflight<V> {
         F: FnOnce() -> Fut,
         Fut: Future<Output = V>,
     {
+        self.run_joining(None, key, start).await
+    }
+
+    /// [`Inflight::run`], taking as well the answer of a lookup running
+    /// under `join`: for a caller that may take that lookup's answer but
+    /// must not hand its own to that lookup's callers, which keep to
+    /// `join` and so never wait on a run under `key`. A run under
+    /// `join` is preferred to one under `key`.
+    pub(crate) async fn run_joining<F, Fut>(&self, join: Option<&str>, key: String, start: F) -> V
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = V>,
+    {
         loop {
             let waiting = {
                 let mut running = self.running.lock().expect("inflight map poisoned");
-                match running.get(&key) {
+                let led = join
+                    .and_then(|join| running.get(join))
+                    .or_else(|| running.get(&key));
+                match led {
                     Some(sender) => Ok(sender.subscribe()),
                     None => {
                         let sender = broadcast::channel(1).0;

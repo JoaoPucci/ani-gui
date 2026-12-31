@@ -36,6 +36,9 @@ fn state_with_kitsu_at(uri: &str) -> crate::scratch::Scratch<AppState> {
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     };
     dirs.hold(state)
