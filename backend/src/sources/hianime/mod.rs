@@ -82,3 +82,7 @@ mod memory_embeds_tests;
 #[cfg(test)]
 #[path = "e2e_memory_test.rs"]
 mod e2e_memory_tests;
+
+#[cfg(test)]
+#[path = "walk_unreached_test.rs"]
+mod walk_unreached_tests;

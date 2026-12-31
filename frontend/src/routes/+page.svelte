@@ -2507,10 +2507,14 @@
 					</button>
 				{/if}
 				<!-- Delete chip sits AFTER the card in DOM so role-based
-			     queries land on the card first (Playwright's
-			     `getByRole('button').first()` was picking up the
-			     chip and getting empty text). z-index on the chip
-			     keeps it visually on top regardless of source
+			     queries land on the card first once the card is a
+			     button (Playwright's `getByRole('button').first()`
+			     was picking up the chip and getting empty text).
+			     While the card is loading, a search link or a
+			     handoff, the chip is still the row's first button:
+			     a spec takes `button.resume-card`, or waits for
+			     the card's own text before acting. z-index on the
+			     chip keeps it visually on top regardless of source
 			     order. -->
 				<button
 					type="button"

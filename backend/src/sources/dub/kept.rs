@@ -83,7 +83,17 @@ pub fn keep(pool: &SqlitePool, at: &FileKey<'_>, found: Kept) {
 /// Where the mark that the self-check counted the file at `at` is kept:
 /// beside its verdict.
 fn counted_key(at: &FileKey<'_>) -> String {
-    format!("{}:counted", at.key())
+    format!("{}{COUNTED}", at.key())
+}
+
+/// What a counted mark's key ends with, past its file's verdict key.
+const COUNTED: &str = ":counted";
+
+/// Whether `key` is a mark that the self-check counted a file: what
+/// "Clear metadata cache" keeps of this family ([`crate::cache::clear`]).
+#[must_use]
+pub fn is_counted_key(key: &str) -> bool {
+    key.starts_with(crate::cache::families::SOURCE_DUB) && key.ends_with(COUNTED)
 }
 
 /// Whether the self-check counted a play of the file at `at`, within

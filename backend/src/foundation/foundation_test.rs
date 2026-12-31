@@ -483,6 +483,26 @@ async fn a_show_with_no_cover_that_was_never_opened_is_asked_of_kitsu_once() {
 }
 
 #[tokio::test]
+async fn the_catalogues_own_copy_of_an_entry_is_kept_for_a_day() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "1",
+        without_cover(&anime("1", Some(26), "1998-04-03", Some(1), "finished")),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    read(&s, &ask("1"), &[], &anilist).await;
+    let copy = crate::cache::meta_cache_row(&s.cache_pool, &crate::foundation::entry_copy_key("1"))
+        .expect("the cache")
+        .expect("the copy");
+    assert_eq!(copy.ttl_seconds, 24 * 60 * 60);
+}
+
+#[tokio::test]
 async fn an_entry_the_page_keeps_is_not_kept_twice() {
     // With a cover there is nothing to wait on AniList for, the
     // entry is kept as the page's row, and the catalogue keeps no

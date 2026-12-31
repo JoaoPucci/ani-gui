@@ -10,6 +10,7 @@
  */
 
 import type { DownloadStatus } from './store.svelte';
+import { episodeLabel } from './episode-label';
 
 export interface DownloadBarItem {
 	title: string;
@@ -29,6 +30,13 @@ export type DownloadBarLabel =
 	| { kind: 'single'; title: string; episode: string }
 	| { kind: 'video'; title: string }
 	| { kind: 'single-range-progress'; title: string; currentEp: number; total: number }
+	| {
+			kind: 'single-range-place';
+			title: string;
+			episode: number;
+			position: number;
+			total: number;
+	  }
 	| { kind: 'single-range-static'; title: string; episode: string }
 	| { kind: 'multi'; episodeCount: number }
 	| { kind: 'multi-queued'; episodeCount: number; queued: number };
@@ -45,20 +53,36 @@ export function formatDownloadBarLabel(items: DownloadBarItem[]): DownloadBarLab
 	}
 	if (items.length === 1) {
 		const it = items[0];
-		// A show of one video is named by its title alone.
-		if (it.single === true) return { kind: 'video', title: it.title };
-		if (it.rangeTotal && it.currentEp !== null) {
-			return {
-				kind: 'single-range-progress',
-				title: it.title,
-				currentEp: it.currentEp,
-				total: it.rangeTotal
-			};
+		const ep = episodeLabel(it);
+		switch (ep.kind) {
+			case 'video':
+				return { kind: 'video', title: it.title };
+			case 'single':
+				return { kind: 'single', title: it.title, episode: ep.episode };
+			case 'range-progress':
+				return {
+					kind: 'single-range-progress',
+					title: it.title,
+					currentEp: ep.currentEp,
+					total: ep.total
+				};
+			case 'range-place':
+				return {
+					kind: 'single-range-place',
+					title: it.title,
+					episode: ep.episode,
+					position: ep.position,
+					total: ep.total
+				};
+			case 'range-static':
+				return { kind: 'single-range-static', title: it.title, episode: ep.episode };
+			default: {
+				// A form added to episode-label fails to compile here,
+				// rather than falling through to the count of many.
+				const unhandled: never = ep;
+				return unhandled;
+			}
 		}
-		if (it.rangeTotal) {
-			return { kind: 'single-range-static', title: it.title, episode: it.episode };
-		}
-		return { kind: 'single', title: it.title, episode: it.episode };
 	}
 	const episodeCount = items.reduce((sum, it) => sum + (it.rangeTotal ?? 1), 0);
 	return { kind: 'multi', episodeCount };

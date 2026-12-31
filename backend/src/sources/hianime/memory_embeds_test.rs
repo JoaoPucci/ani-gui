@@ -224,6 +224,30 @@ async fn an_answer_with_no_rows_names_nothing_and_is_not_repeated_within_the_hou
     assert_eq!(rows_asked(&table), 1);
 }
 
+/// What keeps that ask from being repeated is one row for the episode,
+/// kept for an hour.
+#[tokio::test]
+async fn an_answer_with_no_rows_is_remembered_for_an_hour() {
+    let table = site(Answer::fails(|| AniError::Upstream { status: 404 }), false);
+    let state = state(&table);
+    listing_kept(&state).await;
+    assert_eq!(embeds(&state, SiteAccess::Open, 1).await, None);
+    let kept: Vec<u64> = crate::cache::meta_cache_entries_prefix(
+        &state.cache_pool,
+        crate::cache::families::SOURCE_EMBEDS_ASKED,
+    )
+    .expect("the cache reads")
+    .into_iter()
+    .map(|(key, _)| {
+        crate::cache::meta_cache_row(&state.cache_pool, &key)
+            .expect("the cache reads")
+            .expect("the row")
+            .ttl_seconds
+    })
+    .collect();
+    assert_eq!(kept, [60 * 60]);
+}
+
 /// The ask fails without an answer about the rows: the site did not
 /// answer, ran out of time, or the gate sent nothing. Nothing is named
 /// and nothing kept of it, so the next check asks again.
