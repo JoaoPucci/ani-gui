@@ -531,6 +531,45 @@ describe('a held write dropped while it waits', () => {
 		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
 	});
 
+	it('waits for an account change under way when its first try is due, and goes when it ends on the same user', async () => {
+		// Listed under u1 by its fan-out, which then awaited; the account
+		// change started meanwhile. The write is still u1's if the change
+		// ends on u1.
+		accountStore.beginAccountChange('anilist');
+		const write = vi.fn<() => Promise<string>>().mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '89', write, undefined, { user: 'u1' }).catch(
+			(e: unknown) => e
+		);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(write, 'nothing is sent while the change is under way').not.toHaveBeenCalled();
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(1);
+	});
+
+	it('ends with its last refusal when the reconnect it waits on is still under way six minutes on', async () => {
+		// The main process gives up on a browser sign-in after five
+		// minutes; a write waits on one a minute past that, and no longer,
+		// and is then not saved: its refusal is the caller's to report.
+		const last = refused(5);
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(last)
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '88', write, undefined, { user: 'u1' }).catch(
+			(e: unknown) => e
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		await vi.advanceTimersByTimeAsync(5000 + 6 * 60_000 - 1000);
+		expect(busyNotices(), 'still waiting on the reconnect').toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await pending).toBe(last);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
+	});
+
 	it('is dropped within a second once the account is disconnected', async () => {
 		const { write, pending } = heldUnderU1('95', 60);
 		await vi.advanceTimersByTimeAsync(0);
