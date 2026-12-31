@@ -365,6 +365,40 @@ describe('a dropped write whose account leaves', () => {
 		expect(rows()).toEqual([]);
 	});
 
+	it('says it is being tried again when it drops during an account change that ends on the same user, and goes once it lands', async () => {
+		// The save's try is out when the account change starts, and its
+		// connection drops while the change is under way. The change may end
+		// on the same user, and the save is tried again meanwhile: the
+		// viewer is told so.
+		let answer: (e: unknown) => void = () => {};
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (answer = reject)))
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'536',
+			write,
+			['progress'],
+			{ user: 'u1' },
+			words(5)
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.beginAccountChange('anilist');
+		answer(dropped());
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rows(), 'the drop, during the change').toEqual([
+			{ kind: 'warning', message: 'retrying 5' }
+		]);
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setConnected('anilist', as('u1'));
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(rows(), 'the notice goes once the save lands').toEqual([]);
+	});
+
 	it('is let go of without a word when the tracker is signed in as another user', async () => {
 		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
 		const pending = saveWhenTrackerAllows(
