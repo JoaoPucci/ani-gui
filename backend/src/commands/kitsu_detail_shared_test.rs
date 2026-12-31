@@ -165,3 +165,58 @@ async fn two_states_reading_one_detail_at_once_do_not_wait_on_each_other() {
     assert_eq!(detail_requests(&held_kitsu).await, 1);
     free_kitsu.verify().await;
 }
+
+/// A copy of the app state and the state it was copied from read one
+/// detail at once, and Kitsu is asked once. A held-back banner's retry
+/// runs on such a copy: it shares the state's cache and its Kitsu, so
+/// a second request would ask Kitsu what the first is already fetching
+/// into the cache both read.
+#[tokio::test]
+async fn a_copy_of_the_state_joins_its_originals_read_of_a_detail() {
+    let kitsu = MockServer::start().await;
+    let (hold, gate) = crate::held::gate();
+    held_detail(&kitsu, hold).await;
+    let state = state_with_kitsu_at(&kitsu.uri());
+    let copy: AppState = AppState::clone(&state);
+
+    let first = kitsu_anime_detail(&state, "12");
+    let second = async {
+        // The original's read is out, and held at Kitsu.
+        gate.asked().await;
+        let read = kitsu_anime_detail(&copy, "12");
+        tokio::pin!(read);
+        // The copy's read joins the original's, or, after as long as
+        // the held helpers give a waiter to come (30 s), the gate is let
+        // go and whatever the copy sent Kitsu is counted below. Not
+        // read off the server, which the held request keeps from
+        // answering until the gate is let go, and not `held::until`,
+        // whose panic would end the test before the count says what
+        // went wrong.
+        let came = async {
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+            while detail_read_out(&state, "12", None) != Some(1)
+                && tokio::time::Instant::now() < deadline
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        };
+        tokio::select! {
+            detail = &mut read => {
+                gate.release();
+                return detail;
+            }
+            () = came => {}
+        }
+        gate.release();
+        read.await
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    assert_eq!(first.expect("the original's read").id, "12");
+    assert_eq!(second.expect("the copy's read").id, "12");
+    assert_eq!(
+        detail_requests(&kitsu).await,
+        1,
+        "the copy asked Kitsu again for what its original was fetching"
+    );
+}
