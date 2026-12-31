@@ -73,6 +73,18 @@ fn the_one_file_path_writes_to_the_scratch_itself() {
 }
 
 #[test]
+fn a_percent_in_the_folder_reaches_yt_dlp_doubled_on_the_one_file_path_too() {
+    // yt-dlp reads its output as a template whether or not the
+    // download is split: `%(id)s` in the folder's name would be filled
+    // in, and the file written somewhere other than the scratch.
+    let scratch = Path::new("/d/100% %(id)s/.ani-gui-parts/s.part.mp4");
+    assert_eq!(
+        output(None, scratch),
+        PathBuf::from("/d/100%% %%(id)s/.ani-gui-parts/s.part.mp4")
+    );
+}
+
+#[test]
 fn each_part_is_named_by_its_number() {
     let scratch = Path::new("/d/s.part.mp4");
     assert_eq!(part(scratch, VIDEO), PathBuf::from("/d/s.part.mp4.1.mp4"));

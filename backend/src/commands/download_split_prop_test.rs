@@ -49,6 +49,16 @@ proptest! {
         );
     }
 
+    /// Nor on the one-file path, whose output is the scratch itself,
+    /// with no field at all.
+    #[test]
+    fn no_field_is_read_out_of_the_folder_on_the_one_file_path(folder in "[a-zA-Z0-9 %()s.d_-]{0,24}") {
+        let scratch = Path::new(&folder).join("s.part.mp4");
+        let (literal, fields) = read(&output(None, &scratch).to_string_lossy());
+        prop_assert_eq!(fields, Vec::<String>::new());
+        prop_assert_eq!(literal, scratch.to_string_lossy().into_owned());
+    }
+
     /// The format names the hinted language whatever tag it is, and
     /// always asks for the video first.
     #[test]
