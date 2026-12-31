@@ -27,6 +27,21 @@ fn master_variants_parse_sorted_by_height() {
     assert_eq!(variants[1].url, "https://cdn.example/op/720/index.m3u8");
 }
 
+/// A master cut off after a variant's `#EXT-X-STREAM-INF`, with no URI
+/// under it, lists the variants before it and nothing for that one.
+#[test]
+fn a_variant_with_no_uri_under_it_is_left_out() {
+    let cut = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\n720/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=1920x1080\n#EXT-X-ENDLIST\n";
+    let variants = parse_master_variants(cut);
+    assert_eq!(
+        variants
+            .iter()
+            .map(|v| (v.height, v.url.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(720, "720/index.m3u8")]
+    );
+}
+
 #[test]
 fn variant_selection_mirrors_the_scripts_quality_arms() {
     let variants = parse_master_variants(&fixture("master_op.m3u8"));
