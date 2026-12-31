@@ -808,7 +808,9 @@ async fn get_play_stream(
 /// Resolution reports arrive first — `Searching …`, `Matched …`,
 /// `… links fetched` — because the stream opens before either tool
 /// runs. A range download adds its own `Matched …` and one
-/// `Playing episode N` per episode from the loop that drives them.
+/// `Playing episode N` per episode from the loop that drives them,
+/// but for an episode the file before already holds, with the video
+/// sources on, which it reports as included instead.
 /// Only then does the downloader's own stderr start, ANSI-stripped,
 /// with the run's speed beside it once a second as a
 /// `status.download.rate` line.
