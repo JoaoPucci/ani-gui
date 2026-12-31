@@ -5,6 +5,7 @@
 import type { Provider } from './types';
 import { accountStore } from './store.svelte';
 import { hasLeft, standingOf } from './account-standing';
+import { midChange } from './account-settle';
 
 /** The account a fan-out listed a tracker under: its user, or `null`
  *  when the tracker had no account to name. */
@@ -56,6 +57,18 @@ export function accountStanding(
 	listed: ListedAccount
 ): 'same' | 'other' | 'gone' {
 	return standingOf(listed.user, accountUser(provider));
+}
+
+/** `accountStanding` for the list editor's lock: `changing` while a
+ *  sign-in or an account change is under way for a tracker the write was
+ *  listed under a user for, since the held write waits for it to settle
+ *  and may still go (`account-settle.ts`). */
+export function editorStanding(
+	provider: Provider,
+	listed: ListedAccount
+): 'same' | 'other' | 'gone' | 'changing' {
+	if (listed.user != null && midChange(provider)) return 'changing';
+	return accountStanding(provider, listed);
 }
 
 /** `hasLeft` for `provider`'s account as the store holds it now; never
