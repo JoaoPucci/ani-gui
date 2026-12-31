@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { writeRange, type RangeField } from './written-field';
+import { selectSettled, writeRange, type RangeField } from './written-field';
 
 /** A field that records, in `log`, when it was selected. */
 function field(name: string, log: string[]): RangeField {
@@ -60,5 +60,42 @@ describe('writeRange', () => {
 			)
 		).toThrow('no write');
 		expect(log).toEqual([]);
+	});
+});
+
+describe('selectSettled', () => {
+	/** A write made in an effect, settled when `settle` is called. */
+	function settling(focusedOn: 'field' | 'elsewhere') {
+		const log: string[] = [];
+		const field = { select: () => log.push('select') };
+		let settle: () => void = () => {};
+		const settled = () =>
+			new Promise<void>((r) => {
+				settle = () => {
+					log.push('settled');
+					r();
+				};
+			});
+		const done = selectSettled(settled, {
+			fields: [field],
+			focused: () => (focusedOn === 'field' ? field : {})
+		});
+		return { log, settle: () => settle(), done };
+	}
+
+	it('selects the field the viewer is in once the write has reached it, not before', async () => {
+		const s = settling('field');
+		await Promise.resolve();
+		expect(s.log).toEqual([]);
+		s.settle();
+		await s.done;
+		expect(s.log).toEqual(['settled', 'select']);
+	});
+
+	it('selects nothing when focus is elsewhere', async () => {
+		const s = settling('elsewhere');
+		s.settle();
+		await s.done;
+		expect(s.log).toEqual(['settled']);
 	});
 });
