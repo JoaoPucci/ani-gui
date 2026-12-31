@@ -157,6 +157,8 @@ export function expectedPlayLabel(args: {
 	isSingleVideo: boolean;
 	resumeEntry: { ep_no: string } | null | undefined;
 	leftPartWay?: boolean;
+	/** How many episodes the show is known to have, when known. */
+	episodeCount?: number | null;
 }): PlayLabelState | null {
 	if (args.isSingleVideo || !args.resumeEntry) return null;
 	const last = parseHistoryEpisode(args.resumeEntry.ep_no);

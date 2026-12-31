@@ -29,7 +29,12 @@
  *     moved everything under the row (in every language, the video
  *     sources' switch off or on). The placeholder is laid out with the
  *     label the button will most likely name, its words not drawn, so
- *     it wraps where the button will. With the switch on, a Play that
+ *     it wraps where the button will, and keeps that box while it
+ *     waits. The check lands before where Play goes is answered, and
+ *     the button stands meanwhile as a plain "Play" laid out the same
+ *     way, so nothing moves between the two answers either. A show
+ *     watched to its last episode names that one again ("Replay ·
+ *     Episode 12"). With the switch on, a Play that
  *     turns out held says so on a second line, and the placeholder and
  *     every Play keep room for it. Walked at the smallest window and
  *     the largest, with two moves pinned as measured: Spanish and
@@ -129,26 +134,36 @@ const similar = [
 	subtype: 'TV'
 }));
 
-/** The reads a case holds, let through together. */
+/** The reads a case holds, in stages: each stage's reads are let
+ *  through together, the first stage's first. */
 class Held {
-	private paths: RegExp[] = [];
-	private open: () => void = () => {};
-	private gate: Promise<void> = Promise.resolve();
-	asked = 0;
-	hold(paths: RegExp[]) {
-		this.paths = paths;
-		this.asked = 0;
-		this.gate = new Promise((r) => (this.open = r));
+	private stages: { paths: RegExp[]; open: () => void; gate: Promise<void>; asked: number }[] = [];
+	hold(...stages: RegExp[][]) {
+		this.stages = stages.map((paths) => {
+			let open = () => {};
+			const gate = new Promise<void>((r) => (open = r));
+			return { paths, open, gate, asked: 0 };
+		});
 	}
-	release() {
-		this.paths = [];
-		this.open();
+	/** How often a read the first stage holds was asked. */
+	get asked() {
+		return this.askedAt(0);
 	}
-	holds(p: string) {
-		return this.paths.some((r) => r.test(p));
+	askedAt(stage: number) {
+		return this.stages[stage]?.asked ?? 0;
 	}
-	wait() {
-		return this.gate;
+	release(stage = 0) {
+		const s = this.stages[stage];
+		if (!s) return;
+		s.paths = [];
+		s.open();
+	}
+	/** Holds `p` while a stage holding it is out. */
+	async pass(p: string) {
+		const s = this.stages.find((x) => x.paths.some((r) => r.test(p)));
+		if (!s) return;
+		s.asked += 1;
+		await s.gate;
 	}
 }
 
@@ -183,10 +198,7 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		const p = new URL(r.request().url()).pathname;
 		const j = (b: unknown) =>
 			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(b) });
-		if (held.holds(p)) {
-			held.asked += 1;
-			await held.wait();
-		}
+		await held.pass(p);
 		if (p === '/api/app-info') return j(appInfo);
 		if (p === '/api/settings') return j({ ...defaultSettings, locale: l.locale });
 		if (p.startsWith('/api/image')) return answer(r, { status: 503 });
@@ -388,6 +400,15 @@ function moved(page: Page, pinned: Pinned = STAYS) {
 	}, pinned);
 }
 
+/** The first match of `sel`'s size, to the half pixel. */
+function size(page: Page, sel: string) {
+	return page.evaluate((s) => {
+		const r = document.querySelector(s)!.getBoundingClientRect();
+		const half = (n: number) => Math.round(n * 2) / 2;
+		return { w: half(r.width), h: half(r.height) };
+	}, sel);
+}
+
 /** The top bar's search field's box. The trail beside it is the
  *  page's to change, by naming itself once its read lands; the field
  *  is not, and must not move when it does. */
@@ -417,6 +438,9 @@ type Case = {
 	sizes: [number, number][];
 	url: string;
 	hold: RegExp[];
+	/** Reads held after `hold` is let through, let through once the
+	 *  page draws `drawn` between the two: nothing moves then either. */
+	then?: { hold: RegExp[]; drawn: string };
 	/** Drawn while held. */
 	waiting: string;
 	/** Where marking starts: the waiting placeholder's top unless said. */
@@ -509,8 +533,10 @@ const CASES: Case[] = [
 		}
 	]),
 	// A show the history has watched to episode 8: Play names where it
-	// goes once the catalogue's count is in, the next episode when it
-	// plays (12 counted). With the switch off, a count of 7 caps it;
+	// goes once the catalogue's count is in and where it goes is
+	// answered, the next episode when it plays (12 counted), and stays
+	// put between the two answers too. Watched to its 12th of 12, Play
+	// names the 12th again. With the switch off, a count of 7 caps it;
 	// with the switch on, it holds the episode, and Play says so on a
 	// second line. In each language, at the smallest window and the
 	// largest, nothing under the row moves, with two moves pinned as
@@ -520,18 +546,33 @@ const CASES: Case[] = [
 	// the tiles after them stand lower.
 	...SWITCH_STATES.flatMap(({ on, label }) =>
 		(['en', 'es-419', 'pt-BR', 'ru'] as const).flatMap((locale) =>
-			([12, 7] as const).map(
-				(count): Case => ({
-					title: `a show's buttons, Play naming an episode, ${count} counted, in ${locale}${label}`,
-					launch: { locale, on, watched: 8, count },
+			(
+				[
+					{ watched: 8, count: 12 },
+					{ watched: 8, count: 7 },
+					{ watched: 12, count: 12 }
+				] as const
+			).map(
+				({ watched, count }): Case => ({
+					title: `a show's buttons, Play naming an episode, ${watched} watched, ${count} counted, in ${locale}${label}`,
+					launch: { locale, on, watched, count },
 					sizes: [
 						[960, 600],
 						[1920, 1080]
 					],
 					url: '/anime/42',
 					hold: [/^\/api\/availability$/],
+					// Where Play goes is asked once the check is in: the
+					// button stands in the row, a plain "Play", meanwhile.
+					then: { hold: [/^\/api\/availability\/steps$/], drawn: '.actions button.btn' },
 					waiting: '.actions-loading',
-					landed: on && count === 7 ? '.actions button.btn-held' : '.actions button.btn',
+					// Landed once Play names its episode: not while it is laid
+					// out by the label it most likely names (`.play-sizer`,
+					// whose words are hidden), the plain "Play" between.
+					landed:
+						on && count === 7
+							? '.actions button.btn-held'
+							: '.actions button.btn:not(:has(.play-sizer))',
 					says: /\d/,
 					pinned:
 						on && count === 7
@@ -587,6 +628,7 @@ for (const c of CASES) {
 		test.setTimeout(180_000);
 		const held = new Held();
 		const { app, page } = await launch(held, c.launch);
+		let betweens = 0;
 		try {
 			await page.emulateMedia({ reducedMotion: 'no-preference' });
 			expect(await page.evaluate(() => document.documentElement.lang)).toBe(c.launch.locale);
@@ -594,10 +636,15 @@ for (const c of CASES) {
 			for (const [width, height] of c.sizes) {
 				await follow(page, '/about');
 				await resize(app, page, width, height);
-				held.hold(c.hold);
+				held.hold(c.hold, c.then?.hold ?? []);
 				await follow(page, c.url);
 				await expect.poll(() => held.asked).toBeGreaterThan(0);
 				await page.locator(c.waiting).first().waitFor();
+				// The placeholder as it is first drawn: it keeps that size
+				// while it waits (a read landing meanwhile, such as the
+				// history's row, does not reshape it). Where it stands is
+				// not compared: the page is still settling in.
+				const drawn = await size(page, c.waiting);
 				// Whatever else the page reads lands first.
 				await page.waitForTimeout(500);
 				await settled(page);
@@ -617,14 +664,32 @@ for (const c of CASES) {
 					for (const edge of edges)
 						expect(edge, 'the placeholder draws no edge').toBe('rgba(0, 0, 0, 0)');
 				}
+				expect(await size(page, c.waiting), `the placeholder at ${width}x${height}`).toEqual(drawn);
 				expect(await mark(page, c.from ?? c.waiting)).toBeGreaterThan(0);
 				const search = await searchBox(page);
 				held.release();
-				await page
+				const landed = page
 					.locator(c.landed)
 					.filter(c.says ? { hasText: c.says } : {})
-					.first()
-					.waitFor();
+					.first();
+				// The first stage's reads landed. Where the page asks the
+				// second's, what it draws between the two stays. (A visit
+				// after the first may answer it from what was kept, and
+				// then there is no between.)
+				await expect
+					.poll(async () => held.askedAt(1) > 0 || (await landed.isVisible()))
+					.toBe(true);
+				if (c.then && held.askedAt(1) > 0) {
+					betweens += 1;
+					await page.locator(c.then.drawn).first().waitFor();
+					await settled(page);
+					expect(
+						await moved(page, { row: 0, heldTiles: c.pinned?.(width).heldTiles ?? false }),
+						`between the two at ${width}x${height}`
+					).toEqual([]);
+					held.release(1);
+				}
+				await landed.waitFor();
 				await page.waitForTimeout(300);
 				await settled(page);
 				if (c.scrollArrives) {
@@ -651,6 +716,9 @@ for (const c of CASES) {
 				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);
 				if (before) expect(await frame(page), `at ${width}x${height}`).toEqual(before);
 			}
+			// The case is made: the page asked the second stage's reads
+			// at least once and was walked between the two.
+			if (c.then) expect(betweens, 'walked between the two answers').toBeGreaterThan(0);
 		} finally {
 			await stopApp(app);
 		}

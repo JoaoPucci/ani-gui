@@ -501,17 +501,59 @@ describe('expectedPlayLabel', () => {
 		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '' } })).toBeNull();
 	});
 
-	it('for any last episode watched, names the next one, or that one where left part-way', () => {
-		fc.assert(
-			fc.property(fc.integer({ min: 1, max: 5000 }), fc.boolean(), (last, partWay) => {
-				expect(
-					expectedPlayLabel({
-						isSingleVideo: false,
-						resumeEntry: { ep_no: String(last) },
-						leftPartWay: partWay
-					})
-				).toEqual({ kind: 'resume', episode: partWay ? last : last + 1 });
+	it('names the last episode again once the show was watched to its count', () => {
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '12' }, episodeCount: 12 })
+		).toEqual({ kind: 'replay', episode: 12 });
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '13' }, episodeCount: 12 })
+		).toEqual({ kind: 'replay', episode: 13 });
+		// Left part-way, it is the same episode either way.
+		expect(
+			expectedPlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '12' },
+				leftPartWay: true,
+				episodeCount: 12
 			})
+		).toEqual({ kind: 'resume', episode: 12 });
+		// A count not known names the next one.
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '12' }, episodeCount: null })
+		).toEqual({ kind: 'resume', episode: 13 });
+	});
+
+	it('names the whole episode after a fractional one watched', () => {
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '12.5' } })).toEqual({
+			kind: 'resume',
+			episode: 13
+		});
+	});
+
+	it('for any last episode watched and count, names the next one, that one where left part-way, or that one again once the count is reached', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 5000 }),
+				fc.boolean(),
+				fc.option(fc.integer({ min: 1, max: 5000 }), { nil: null }),
+				(last, partWay, count) => {
+					const done = count !== null && last >= count;
+					expect(
+						expectedPlayLabel({
+							isSingleVideo: false,
+							resumeEntry: { ep_no: String(last) },
+							leftPartWay: partWay,
+							episodeCount: count
+						})
+					).toEqual(
+						partWay
+							? { kind: 'resume', episode: last }
+							: done
+								? { kind: 'replay', episode: last }
+								: { kind: 'resume', episode: last + 1 }
+					);
+				}
+			)
 		);
 	});
 });
