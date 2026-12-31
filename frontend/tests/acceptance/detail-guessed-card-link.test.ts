@@ -1612,7 +1612,8 @@ describe('Change, pressed before the page has read its history row', () => {
 	// Change waits for it, held, as Play's does, so the picker names
 	// where the page's Play goes from that row rather than the card's
 	// line. A read that fails lets it open on the card's line, as for a
-	// page that resumes no row. Episode 9, which no other case here
+	// page that resumes no row; a read still out past the wait's bound
+	// opens nothing, and says so. Episode 9, which no other case here
 	// stands at: answers are kept for the session.
 	let release: () => void = () => {};
 	afterEach(() => release());
@@ -1653,6 +1654,32 @@ describe('Change, pressed before the page has read its history row', () => {
 		expect(await pressedWhileOut(asked, true)).toContain(
 			m.detail_link_dialog_body({ episode: '10', title: TITLE })
 		);
+	});
+
+	it('opens nothing when the read is still out past the wait, and says so', async () => {
+		// Opening would name the card's line, as for a page that resumes no
+		// row, where the page's Play goes on to 10. The clock is faked from
+		// the mount, running on its own, so the case can step it past the
+		// wait's bound.
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const asked = holdFirstRead(false);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			await until(asked, 'the history row asked');
+			await pressChange();
+			await until(() => button(m.detail_link_change())!.disabled, 'Change held');
+			await vi.advanceTimersByTimeAsync(16_000);
+			await until(
+				() => target.querySelector('dialog') !== null || checkFailed(),
+				'the press to end'
+			);
+			expect(target.querySelector('dialog')).toBeNull();
+			expect(checkFailed()).toBe(true);
+			expect(button(m.detail_link_change())!.disabled).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("opens on the card's line when the read fails", async () => {

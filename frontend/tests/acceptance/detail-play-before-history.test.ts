@@ -4,7 +4,9 @@
 // the read found: a series watched to episode 5 plays 6, a film left
 // part-way is asked for as left part-way (the player opens it where it
 // was left either way, reading the kept place itself). A read that
-// fails lets the press go on as for a show never watched.
+// fails lets the press go on as for a show never watched. A read still
+// out when the wait's bound has passed plays nothing, and says so: going
+// on would play episode 1 for someone part-way through the show.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -46,6 +48,8 @@ import type {
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { fakeSteps } from '../../src/test/steps-fake';
 import { availabilityAnswer, sessionAnswer } from '../answers';
+import { m } from '../../src/lib/paraglide/messages';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 /** Each case its own show, so nothing a case before it read of the show
  *  answers for it. */
@@ -262,5 +266,36 @@ describe('Play pressed before the first history read is in', () => {
 		await pressWhileHistoryOut();
 		expect(played()).toBe('1');
 		expect(askedBeforePlay()).toMatchObject({ last_watched: null, left_part_way: false });
+	});
+});
+
+describe('Play pressed while the first history read never comes back', () => {
+	// The clock is faked from the mount, running on its own, so the case
+	// can step it past the wait's bound.
+	beforeEach(() => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		for (const t of toastStore.items) toastStore.dismiss(t.id);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	it.each([
+		['a series', { film: false }],
+		['a film', { film: true }]
+	])('plays nothing past the wait, and says so, for %s', async (_, show) => {
+		open(show, { row: show.film ? row('A Film', '1') : row('A Series', '5') });
+		await until(
+			() => play() !== null && !play()!.disabled && historyAsked,
+			'Play, the history asked'
+		);
+		play()!.click();
+		await until(() => play()!.disabled, 'Play held for the read');
+		await vi.advanceTimersByTimeAsync(16_000);
+		const noticed = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+		await until(() => played() !== null || noticed(), 'the press to end');
+		// Going on would open episode 1, as for a show never watched.
+		expect(played()).toBeNull();
+		expect(playedBeforeRead).toBe(false);
+		expect(noticed()).toBe(true);
+		expect(play()!.disabled).toBe(false);
 	});
 });

@@ -210,6 +210,7 @@
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
 	import { withLookup } from '$lib/detail/lookup-join';
 	import { settledWithin } from '$lib/detail/resume-join';
+	import { rowSettled } from '$lib/detail/row-wait';
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
@@ -2279,19 +2280,15 @@
 	const resumeRightFirstRead = withLookup(resumeRight, () => !resumeRead);
 
 	/** Waits, busy, while what Play goes on from is out, for at most a
-	 *  bound; whether the click still belongs to this visit after. */
-	async function resumeRowSettled(known: typeof resumeKnown): Promise<boolean> {
-		// The play claims afresh after the wait, too late to notice a
-		// navigation away started during it.
-		const current = claimVisit();
-		resumeWaiting = true;
-		try {
-			await settledWithin(known, RESUME_WAIT_MS, current);
-		} finally {
-			resumeWaiting = false;
-		}
-		// Another action started meanwhile owns the page now.
-		return current() && !actionBusy;
+	 *  bound; whether the press may go on ($lib/detail/row-wait). */
+	function resumeRowSettled(known: typeof resumeKnown): Promise<boolean> {
+		return rowSettled({
+			claim: claimVisit,
+			waiting: (on) => (resumeWaiting = on),
+			settled: (current) => settledWithin(known, RESUME_WAIT_MS, current),
+			busy: () => actionBusy,
+			timedOut: notifyUnchecked
+		});
 	}
 
 	/** Whether what Play asks with before it names an episode is in: the
