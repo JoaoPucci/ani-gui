@@ -750,3 +750,58 @@ async fn a_master_with_codecs_downloads_split_too() {
         }
     }
 }
+
+/// The tools' own read of the master, before they start, fails: the
+/// resolve, which read the master already, said its audio sits in
+/// renditions of their own, so the download still goes through the
+/// split, taking the audio yt-dlp chooses when no language is known.
+#[tokio::test]
+async fn a_failed_read_of_the_master_before_the_tools_still_splits() {
+    let mock = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/x/master.m3u8"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&mock)
+        .await;
+    let url = format!("{}/x/master.m3u8", mock.uri());
+    let mut table = TableProvider::one_show("", ("dub-show-31", "Dub Show"), &[(3101, 1)], &[], "")
+        .stream(3101, "dub", &url)
+        .playlist(&url, ENGLISH_DEFAULT.to_string());
+    let parsed = m3u8_rs::parse_master_playlist_res(ENGLISH_DEFAULT.as_bytes()).expect("a master");
+    for variant in &parsed.variants {
+        let at = format!("{}/x/{}", mock.uri(), variant.uri);
+        table = table.playlist(&at, "#EXTM3U\n".to_string());
+    }
+    let provider = std::sync::Arc::new(table);
+    let td = tempfile::tempdir().expect("td");
+    let state = state_for(&td, &provider);
+    let case = Case::new(&[Yt::Both], Ff::Writes, Ff::Writes);
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Dub Show",
+        "episode": "1",
+        "mode": "dub",
+        "quality": "720",
+        "download_dir": case.dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    download_with_tools(
+        &state,
+        &args,
+        &case.bin.path().display().to_string(),
+        |_| {},
+    )
+    .await
+    .expect("the download runs");
+    let yt = runs(&case.yt_log());
+    assert_eq!(yt.len(), 1, "{yt:?}");
+    assert_eq!(after(&yt[0], "-f"), Some("bv*,ba"), "{yt:?}");
+    let joins = case.joins();
+    assert_eq!(joins.len(), 1, "{joins:?}");
+    // No language is known, so none is tagged.
+    assert_eq!(after(&joins[0], "-metadata:s:a:0"), None, "{joins:?}");
+    let show = case.dest.path().join("Dub Show");
+    assert_eq!(
+        std::fs::read(show.join("Dub Show Episode 1.mp4")).expect("published"),
+        b"joined"
+    );
+}

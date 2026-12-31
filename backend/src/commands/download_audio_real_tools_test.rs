@@ -536,3 +536,45 @@ async fn ytdlp_never_takes_another_language_when_the_chosen_one_is_gone() {
         "{got:?}"
     );
 }
+
+/// A dub download whose master the app's read before the tools start
+/// does not get — the server answering `first` to it — and that every
+/// read after it gets whole: what ffprobe reads of the file.
+async fn downloaded_past_a_lost_read(first: ResponseTemplate) -> Vec<serde_json::Value> {
+    let media = tempfile::tempdir().expect("media");
+    let mock = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/x/master.m3u8"))
+        .respond_with(first)
+        .up_to_n_times(1)
+        .mount(&mock)
+        .await;
+    serve(&mock, "/x/master.m3u8", ENGLISH_DEFAULT.as_bytes().to_vec()).await;
+    serve_media(&mock, ENGLISH_DEFAULT, media.path()).await;
+    download_from(&mock, ENGLISH_DEFAULT, "dub", "720", &["yt-dlp", "ffmpeg"])
+        .await
+        .expect("the download runs")
+}
+
+/// The file holds one audio stream and one video stream: the split
+/// ran, so the variant was not downloaded alone and silent.
+fn holds_sound(streams: &[serde_json::Value]) {
+    let count = |kind: &str| streams.iter().filter(|s| s["codec_type"] == kind).count();
+    assert_eq!(count("audio"), 1, "{streams:?}");
+    assert_eq!(count("video"), 1, "{streams:?}");
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_sound_when_the_read_before_it_fails() {
+    holds_sound(&downloaded_past_a_lost_read(ResponseTemplate::new(500)).await);
+}
+
+#[tokio::test]
+async fn ytdlp_keeps_the_sound_when_the_read_before_it_runs_out_of_time() {
+    let slow = ResponseTemplate::new(200)
+        .set_body_string(ENGLISH_DEFAULT)
+        .set_delay(
+            crate::commands::audio_hint::AUDIO_HINT_DEADLINE + std::time::Duration::from_secs(1),
+        );
+    holds_sound(&downloaded_past_a_lost_read(slow).await);
+}

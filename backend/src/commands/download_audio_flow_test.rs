@@ -180,7 +180,11 @@ fn dub_show(mock: &MockServer) -> std::sync::Arc<TableProvider> {
             "",
         )
         .stream(3101, "dub", &master)
-        .stream(3102, "dub", &master),
+        .stream(3102, "dub", &master)
+        // The resolve reads the master as the host serves it: whether
+        // its audio sits in renditions of their own is the resolve's
+        // finding, which the download goes by.
+        .playlist(&master, JAPANESE_DEFAULT.to_string()),
     )
 }
 
