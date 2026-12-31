@@ -2,21 +2,62 @@
  * Pure logic for the detail-page primary-action CTA label.
  *
  * isSingleVideo: detects "one-video" shows that should never read
- * "Play episode 1" — movies (always) and OVA/special/ONA whose
- * episode_count is 1 AND whose status is not "current" (excludes
- * ongoing TV that briefly reports a single aired episode).
+ * "Play episode 1" — movies (always) and any entry whose
+ * episode_count is 1 AND whose status is "finished" (excludes ongoing
+ * TV that briefly reports a single aired episode, and an entry whose
+ * count is only announced). The backend's `single_video` decides the
+ * same; both are held to one table, tests/fixtures/single-video/.
  *
  * computePlayLabel: given the single-video flag, an optional resume
  * entry from the history file, and the defaultEpisode the play
  * button would dispatch to, returns a discriminated state the
- * Svelte derived value maps to one of five i18n message keys.
+ * Svelte derived value maps to one of its i18n message keys.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { isSingleVideo, computePlayLabel, labelEpisode, type PlayLabelState } from './play-label';
 
 /** What the button reads with no label: a plain Play. */
 const PLAIN: PlayLabelState = { kind: 'play' };
+
+/** One vector of the table the backend's `single_video` is held to. */
+interface SingleVideoVector {
+	subtype: string | null;
+	episodes: number | null;
+	status: string | null;
+	single: boolean;
+}
+
+const SHARED: SingleVideoVector[] = JSON.parse(
+	readFileSync(
+		path.resolve(
+			path.dirname(fileURLToPath(import.meta.url)),
+			'../../../../tests/fixtures/single-video/vectors.json'
+		),
+		'utf8'
+	)
+);
+
+describe('isSingleVideo against the shared table', () => {
+	it('is all there', () => {
+		expect(SHARED.length).toBeGreaterThanOrEqual(500);
+	});
+
+	it.each(SHARED.map((v) => [v.subtype, v.episodes, v.status, v] as const))(
+		'subtype %s, %s episodes, status %s',
+		(_s, _e, _t, v) => {
+			expect(isSingleVideo(v.subtype, v.episodes, v.status)).toBe(v.single);
+			// A field the renderer reads off an absent show arrives as
+			// `undefined`: the table's none covers that spelling too.
+			expect(
+				isSingleVideo(v.subtype ?? undefined, v.episodes ?? undefined, v.status ?? undefined)
+			).toBe(v.single);
+		}
+	);
+});
 
 describe('isSingleVideo', () => {
 	it('returns true for movies regardless of episode_count or status', () => {

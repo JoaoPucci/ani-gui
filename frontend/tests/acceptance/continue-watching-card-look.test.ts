@@ -517,6 +517,63 @@ describe('Continue Watching card artwork', () => {
 	});
 
 	it.each([false, true])(
+		'on a first visit, shows no artwork, name or episode until its check lands, then all three at once (switch on: %s)',
+		async (on) => {
+			const flags = (window as unknown as { aniGui?: { flags?: Record<string, boolean> } }).aniGui;
+			if (on) {
+				(window as unknown as { aniGui?: unknown }).aniGui = {
+					...flags,
+					flags: { ...flags?.flags, video_sources: true }
+				};
+			}
+			try {
+				// The visit's check of the row is held; nothing was drawn before.
+				factsSeen(`first-visit-check-${on}-before`);
+				factsSeen(`first-visit-check-${on}`);
+				const check = held<void>();
+				const isCheck = (f: { method: string; path: string }) =>
+					f.method === 'POST' && f.path === '/api/availability';
+				server.use(
+					http.post(`${API_BASE}/api/availability`, async () => {
+						await check.answer;
+					}),
+					...rowHandlers()
+				);
+				const looks = watchLooks();
+				app = mount(HomePage, { target });
+				await until(() => resumeButton() !== null, 'the card to be matched');
+				await until(() => fetches.sent.some(isCheck), "the card's check");
+				// Every other read the visit sent is in and drawn: what the card
+				// shows now it shows until the check lands.
+				await fetches.settled('every read but the check', { except: isCheck });
+				await afterRead();
+				expect(look()).toBe('pending');
+				expect(image()).toBeNull();
+				expect(cell()?.querySelector('.resume-show')?.textContent?.trim()).toBe('');
+				expect(cell()?.textContent).not.toContain('Episode title 4');
+				expect(cell()?.querySelector('.resume-ep-tag')).toBeNull();
+				expect(resumeButton()?.getAttribute('aria-busy')).toBe('true');
+
+				check.release();
+				await until(
+					() => cell()?.textContent?.includes('Episode title 4') === true,
+					'the card to name its episode'
+				);
+				expect(resumeButton()?.getAttribute('aria-busy')).toBe('false');
+				looks.stop();
+				// From the skeleton straight to the still, the name and the
+				// episode together: no state in between draws one of them alone.
+				expect(looks.seen).toEqual([
+					'pending | - |',
+					`image | ${THUMB} | Cowboy Bebop Episode title 4`
+				]);
+			} finally {
+				(window as unknown as { aniGui?: unknown }).aniGui = flags;
+			}
+		}
+	);
+
+	it.each([false, true])(
 		'keeps its remembered artwork on a return to Home, naming no episode, until its check lands (switch on: %s)',
 		async (on) => {
 			const flags = (window as unknown as { aniGui?: { flags?: Record<string, boolean> } }).aniGui;
@@ -538,6 +595,8 @@ describe('Continue Watching card artwork', () => {
 				factsSeen(`remembered-check-${on}-before`);
 				factsSeen(`remembered-check-${on}`);
 				const check = held<void>();
+				const isCheck = (f: { method: string; path: string }) =>
+					f.method === 'POST' && f.path === '/api/availability';
 				server.use(
 					http.post(`${API_BASE}/api/availability`, async () => {
 						await check.answer;
@@ -545,9 +604,17 @@ describe('Continue Watching card artwork', () => {
 					...rowHandlers()
 				);
 				const looks = watchLooks();
+				// The first visit asked its own check: this visit's is one
+				// sent after it.
+				const checksBefore = fetches.sent.filter(isCheck).length;
 				app = mount(HomePage, { target });
 				await until(() => resumeButton() !== null, 'the card to be matched');
-				await sleep(100);
+				// This visit's check is out, and every other read the visit
+				// sent is in and drawn: what the card shows now it shows until
+				// the check lands.
+				await until(() => fetches.sent.filter(isCheck).length > checksBefore, "this visit's check");
+				await fetches.settled('every read but the check', { except: isCheck });
+				await afterRead();
 				expect(imageSource()).toBe(THUMB);
 				expect(cell()?.querySelector('.resume-show')?.textContent).toBe('Cowboy Bebop');
 				expect(cell()?.textContent).not.toContain('Episode title 4');
@@ -756,7 +823,12 @@ describe("Continue Watching card artwork while the strip's warm is out", () => {
 		await sleep(EPISODE_WAIT_CAP_MS + 500);
 		expect(look()).toBe('pending');
 		warm.release(new HttpResponse(null, { status: 204 }));
-		await sleep(100);
+		// The warm's answer is in, and what it set off has run, before
+		// the episode page's: nothing else the page asked is still out.
+		await fetches.settled("the warm's answer", {
+			except: (f) => f.path.startsWith('/api/kitsu/episodes/')
+		});
+		await afterRead();
 		episodes.release([episode(4, THUMB)]);
 		await until(() => look() === 'image', 'the card to settle');
 		expect(imageSource()).toBe(THUMB);

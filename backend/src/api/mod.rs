@@ -1222,6 +1222,10 @@ mod history_guessed_from_tests;
 mod history_unreachable_tests;
 
 #[cfg(test)]
+#[path = "mark_watched_log_test.rs"]
+mod mark_watched_log_tests;
+
+#[cfg(test)]
 #[path = "mark_watched_outcome_test.rs"]
 mod mark_watched_outcome_tests;
 

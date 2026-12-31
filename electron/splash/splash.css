@@ -6,6 +6,24 @@
    opening is done by 500 ms after that: lamp lit at 320, first frame
    landed at 499. */
 
+/* The faces the splash draws, shipped with it (fonts/, beside their
+   licences), the same files as the app's (frontend/static/fonts): the
+   title in Fraunces italic, the version, the line under the rail and
+   the buttons in IBM Plex Mono at 400 and 500. The page is loaded on
+   its own and cannot reach the app's copies. */
+@font-face {
+  font-family: 'Fraunces'; font-style: italic; font-weight: 100 900; font-display: swap;
+  src: url('fonts/Fraunces-Italic-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('fonts/IBMPlexMono-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap;
+  src: url('fonts/IBMPlexMono-Medium.woff2') format('woff2');
+}
+
 :root {
   --ink-000: #0c0a09; --ink-050: #14110f; --ink-100: #1c1815; --ink-200: #2a2521;
   --bone-100: #f4ece1; --bone-300: #b6ad9f;

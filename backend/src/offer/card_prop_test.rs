@@ -6,7 +6,13 @@ use proptest::prelude::*;
 use super::*;
 
 fn said() -> impl Strategy<Value = Said> {
-    prop_oneof![Just(Said::Yes), Just(Said::No), Just(Said::NotKnown)]
+    prop_oneof![
+        Just(Said::Yes),
+        Just(Said::No),
+        Just(Said::NotKnown),
+        Just(Said::Unreached),
+        Just(Said::Unasked)
+    ]
 }
 
 fn sources() -> impl Strategy<Value = Vec<Said>> {
@@ -17,7 +23,8 @@ fn verdicts() -> impl Strategy<Value = Verdict> {
     prop_oneof![
         Just(Verdict::Yes),
         Just(Verdict::No),
-        Just(Verdict::NotKnown)
+        Just(Verdict::NotKnown),
+        Just(Verdict::Unreached)
     ]
 }
 
@@ -101,13 +108,19 @@ proptest! {
     }
 
     /// Yes exactly when a source said yes; no exactly when there was a
-    /// source to ask and every one said no.
+    /// source to ask and every one said no; unreached exactly when one
+    /// was tried and every one tried could not be reached, those that
+    /// could not be asked aside.
     #[test]
     fn the_verdict_is_what_the_sources_said_together(said in sources()) {
         let expected = if said.contains(&Said::Yes) {
             Verdict::Yes
         } else if !said.is_empty() && said.iter().all(|s| *s == Said::No) {
             Verdict::No
+        } else if said.contains(&Said::Unreached)
+            && said.iter().all(|s| matches!(s, Said::Unreached | Said::Unasked))
+        {
+            Verdict::Unreached
         } else {
             Verdict::NotKnown
         };
@@ -145,6 +158,15 @@ proptest! {
         prop_assert_ne!(Said::of(&answer, false), Said::Yes);
     }
 
+    /// A source that cannot be asked was not tried: it says its kept
+    /// no, or that it was not asked, and never that it could not be
+    /// reached.
+    #[test]
+    fn a_source_that_cannot_be_asked_was_not_tried(answer in answer()) {
+        let said = Said::of(&answer, false);
+        prop_assert!(matches!(said, Said::No | Said::Unasked), "{said:?}");
+    }
+
     /// A source that can be asked says yes exactly when it answered
     /// that it carries the show, no exactly when it answered that it
     /// does not (or its list names nothing for it), and otherwise
@@ -154,6 +176,7 @@ proptest! {
         let expected = match &answer {
             Ok(true) => Said::Yes,
             Ok(false) | Err(SourceError::NotCarried | SourceError::NothingNamed) => Said::No,
+            Err(SourceError::Unreachable(_)) => Said::Unreached,
             Err(_) => Said::NotKnown,
         };
         prop_assert_eq!(Said::of(&answer, true), expected);
@@ -167,7 +190,11 @@ proptest! {
         prop_assert_eq!(told.available, verdict == Verdict::Yes);
         prop_assert_eq!(
             told.unsettled.is_some(),
-            verdict == Verdict::NotKnown
+            matches!(verdict, Verdict::NotKnown | Verdict::Unreached)
+        );
+        prop_assert_eq!(
+            told.unsettled == Some(crate::offer::merge::Unsettled::Unreachable),
+            verdict == Verdict::Unreached
         );
     }
 
@@ -186,3 +213,6 @@ proptest! {
         prop_assert_eq!(put_back, kept);
     }
 }
+
+#[path = "card_table_test.rs"]
+mod table;

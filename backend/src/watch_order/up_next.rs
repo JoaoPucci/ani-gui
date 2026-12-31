@@ -93,7 +93,8 @@ impl From<&WatchEntry> for FinaleSelf {
 /// has finished airing. The player decides it the same way, from the
 /// same Kitsu fields (`isSingleVideo` in
 /// `frontend/src/lib/detail/play-label.ts`): it draws no episodes and
-/// takes no step for one.
+/// takes no step for one. Both are held to one table,
+/// `tests/fixtures/single-video/vectors.json`.
 #[must_use]
 pub fn single_video(subtype: Option<&str>, episodes: Option<u32>, status: Option<&str>) -> bool {
     subtype == Some("movie") || (episodes == Some(1) && status == Some("finished"))
