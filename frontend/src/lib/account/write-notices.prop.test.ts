@@ -44,25 +44,6 @@ import fc from 'fast-check';
 import type * as WriteNotices from './write-notices';
 import type * as Toasts from '$lib/toasts/store.svelte';
 
-// The shape the notices are held to here: a write's start restacks its
-// show's notices, a write says whether it still waits, and a busy
-// notice is handed what to call when the viewer closes it. The module
-// is reached through this shape, so the property states the contract
-// whether or not write-notices has it yet.
-type Declared = Parameters<typeof WriteNotices.writeNotice>;
-interface WriteNotice extends Omit<WriteNotices.WriteNotice, 'busy'> {
-	busy(put: (onClose: () => void) => string): void;
-}
-interface Notices {
-	restackNotice(key: string): void;
-	writeNotice(
-		key: Declared[0],
-		declared: Declared[1],
-		who: Declared[2],
-		waiting: () => boolean
-	): WriteNotice;
-}
-
 // The steps put up their own words: the messages, which the notices
 // import for words of their own, are not read, and loading them again
 // for every run would cost most of the run.
@@ -123,11 +104,11 @@ interface Model {
 }
 
 interface Real {
-	notices: WriteNotice[];
+	notices: WriteNotices.WriteNotice[];
 	/** The writes started, in order: what a write's own waiting is read
 	 *  from, as `busy-save.ts` reads it from its ledger. */
 	started: { key: string; field: Field }[];
-	writeNotices: Notices;
+	writeNotices: typeof WriteNotices;
 	toasts: typeof Toasts.toastStore;
 }
 
@@ -316,7 +297,7 @@ abstract class OnWrite implements Step {
 	check(m: Model): boolean {
 		return this.among(m).length > 0;
 	}
-	abstract act(m: Model, w: Write, notice: WriteNotice, real: Real): void;
+	abstract act(m: Model, w: Write, notice: WriteNotices.WriteNotice, real: Real): void;
 	abstract name: string;
 	run(m: Model, real: Real): void {
 		const ws = this.among(m);
@@ -334,7 +315,7 @@ class Busy extends OnWrite {
 	among(m: Model): Write[] {
 		return open(m).filter((w) => !w.takenOver);
 	}
-	act(m: Model, w: Write, notice: WriteNotice, real: Real): void {
+	act(m: Model, w: Write, notice: WriteNotices.WriteNotice, real: Real): void {
 		model.busy(m, w);
 		notice.busy((onClose) =>
 			real.toasts.push({ kind: 'info', message: busyText(w.n), duration: null, onClose })
@@ -349,7 +330,7 @@ class Drop extends OnWrite {
 	among(m: Model): Write[] {
 		return open(m).filter((w) => w.field === 'progress');
 	}
-	act(m: Model, w: Write, notice: WriteNotice): void {
+	act(m: Model, w: Write, notice: WriteNotices.WriteNotice): void {
 		const takenOver = w.takenOver;
 		model.drop(m, w);
 		if (!takenOver) notice.retrying(retryingText(w.n));
@@ -363,7 +344,7 @@ class GiveUp extends OnWrite {
 	among(m: Model): Write[] {
 		return open(m).filter((w) => w.drops > 0);
 	}
-	act(m: Model, w: Write, notice: WriteNotice): void {
+	act(m: Model, w: Write, notice: WriteNotices.WriteNotice): void {
 		const takenOver = w.takenOver;
 		model.giveUp(m, w);
 		if (!takenOver) notice.unsaved(unsavedText(w.n));
@@ -374,7 +355,7 @@ class GiveUp extends OnWrite {
 /** A try landed. */
 class Land extends OnWrite {
 	name = 'land';
-	act(m: Model, w: Write, notice: WriteNotice): void {
+	act(m: Model, w: Write, notice: WriteNotices.WriteNotice): void {
 		model.land(m, w);
 		notice.landed();
 		notice.release();
@@ -384,7 +365,7 @@ class Land extends OnWrite {
 /** The tracker refused the write, or it failed some other way. */
 class Refuse extends OnWrite {
 	name = 'refuse';
-	act(m: Model, w: Write, notice: WriteNotice): void {
+	act(m: Model, w: Write, notice: WriteNotices.WriteNotice): void {
 		end(m, w);
 		notice.release();
 	}
@@ -557,12 +538,7 @@ describe('the notices of tracker writes, against the rule they state', () => {
 							tags: 0,
 							says: 0
 						},
-						real: {
-							notices: [],
-							started: [],
-							writeNotices: writeNotices as unknown as Notices,
-							toasts: toasts.toastStore
-						}
+						real: { notices: [], started: [], writeNotices, toasts: toasts.toastStore }
 					}),
 					cmds
 				);
