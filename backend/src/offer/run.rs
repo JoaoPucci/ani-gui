@@ -439,6 +439,10 @@ mod closed_tests;
 mod length_tests;
 
 #[cfg(test)]
+#[path = "run_length_table_test.rs"]
+mod length_table_tests;
+
+#[cfg(test)]
 #[path = "run_captions_test.rs"]
 mod captions_tests;
 

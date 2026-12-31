@@ -11,8 +11,9 @@
 //! ([`crate::sources::dub::install::counted`]), so a session the app
 //! prepares ahead (the next episode, a page's warm) that nobody plays
 //! moves no count and leaves the file to its watched play, a file is
-//! counted once while its mark lasts (thirty days, and "Clear cache"
-//! removes it), and media served for another session starts nothing.
+//! counted once while its mark lasts (thirty days, which "Clear
+//! metadata cache" leaves, as it leaves the record), and media served for another
+//! session starts nothing.
 //! A play the sampler does not take tells nothing, unless its source
 //! has come under the full check since the play was answered (caught,
 //! or its record unreadable). For one it takes (each counted play
@@ -174,8 +175,8 @@ async fn checked(state: &AppState, sample: &Sample) -> Found {
 /// the count came to; `None` when the file was counted before. A file
 /// first played unchecked in a play nobody watched is counted on its
 /// first play watched, and not again while its mark lasts
-/// ([`crate::sources::dub::kept::KEPT_SECS`], and "Clear cache" removes
-/// it). A count the record could not keep takes the mark off again, so
+/// ([`crate::sources::dub::kept::KEPT_SECS`], which "Clear metadata
+/// cache" leaves). A count the record could not keep takes the mark off again, so
 /// the file's next play is counted.
 async fn counted_now(state: &AppState, sample: &Sample) -> Option<Count> {
     let (pool, marking) = (state.cache_pool.clone(), sample.clone());

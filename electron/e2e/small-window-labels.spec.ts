@@ -89,7 +89,7 @@
  * The row walked here is a signed-out reader's: the trail, the search
  * pill and the window's buttons. The most crowded row the bar holds,
  * with an update badge, a download's button and a signed-in account's
- * chip between the pill and the buttons, and in DejaVu, is walked by
+ * chip between the pill and the buttons, is walked by
  * topbar-crowded.spec.ts.
  *
  * Every API request is stubbed, but for the player's play and stream,
@@ -288,12 +288,12 @@ async function wordsDrawn(page: Page, drawn: boolean) {
 }
 
 /** Sets the walked labels wider, or back. How wide they are depends on
- *  the face the system gives the text, and the app ships none: with
- *  DejaVu as the only face on the machine, the flag's words come out a
- *  tenth wider than in Noto Sans (the Spanish pill 186px against
- *  169px) and the search field's placeholder as much (126px against
- *  115px). Space between letters is the stand-in for such a face on a
- *  machine without one: twelve hundredths of an em on the flag's
+ *  the face that draws them. Before the app shipped its own, that was
+ *  the machine's: with DejaVu as the only face on the machine, the
+ *  flag's words came out a tenth wider than in Noto Sans (the Spanish
+ *  pill 186px against 169px) and the search field's placeholder as
+ *  much (126px against 115px). Space between letters is the stand-in
+ *  for such a face, should the type change: twelve hundredths of an em on the flag's
  *  words, whose capitals DejaVu widens most, and six on the rest,
  *  which adds more to each than DejaVu does. A face wider than that by
  *  more is not covered. It is added to each label's own spacing, as a

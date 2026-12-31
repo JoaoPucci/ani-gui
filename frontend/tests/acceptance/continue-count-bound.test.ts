@@ -6,7 +6,9 @@
 // after another, each behind its site's pacer. Past the bound every
 // check a viewer waits on has, the click lets go: its request is ended,
 // nothing plays, and Home says it could not check, as it does for a
-// held card's check again.
+// held card's check again. With the switch off the backend answers
+// within its minute, before this bound; the click still holds the bound
+// for a backend that never answers, as here, in both states.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -120,7 +122,7 @@ function offer(): ShowOffer {
 /** Home with one row, watched to 4. The click's lookup (asked on the
  *  interactive lane) answers only once `answers` says so; the signal of
  *  each one asked is kept. */
-function mountRow(answers: () => boolean) {
+function mountRow(answers: () => boolean, sourcesOn: boolean) {
 	const lookups: AbortSignal[] = [];
 	server.use(
 		...homeHandlers({ history: [{ ep_no: '4', id: 'row-1', title: SHOW }], mode: 'sub' }, [
@@ -139,7 +141,16 @@ function mountRow(answers: () => boolean) {
 					);
 				lookups.push(request.signal);
 				if (!answers()) await new Promise<never>(() => {});
-				return HttpResponse.json<ShowOffer | AvailabilityResponse>(offer());
+				return HttpResponse.json<ShowOffer | AvailabilityResponse>(
+					sourcesOn
+						? offer()
+						: availabilityAnswer({
+								available: true,
+								episode_count: 10,
+								extra_episodes: [],
+								episode_count_approximate: false
+							})
+				);
 			}),
 			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
 		])
@@ -156,26 +167,29 @@ const plays = () =>
 const played = () => plays().map((p) => p.get('episode'));
 const told = () => toastStore.items.map((t) => t.message);
 
-describe('a Continue click whose count lookup never answers', () => {
-	it('is let go past the bound, ends its request, says it could not check, and asks again on a click', async () => {
-		(window as unknown as FlagsBridge).aniGui = { flags: { video_sources: true } };
-		let answers = false;
-		const lookups = mountRow(() => answers);
+describe.each([false, true])(
+	'a Continue click whose count lookup never answers, with the switch on: %s',
+	(sourcesOn) => {
+		it('is let go past the bound, ends its request, says it could not check, and asks again on a click', async () => {
+			(window as unknown as FlagsBridge).aniGui = { flags: { video_sources: sourcesOn } };
+			let answers = false;
+			const lookups = mountRow(() => answers, sourcesOn);
 
-		await vi.waitFor(() => expect(card()?.disabled).toBe(false), { timeout: 8000 });
-		card()!.click();
-		await vi.waitFor(() => expect(lookups.length).toBe(1), { timeout: 5000 });
-		expect(told()).toEqual([]);
-		await vi.waitFor(() => expect(told()).toContain(m.detail_ep_recheck_failed()), {
-			timeout: 5000
+			await vi.waitFor(() => expect(card()?.disabled).toBe(false), { timeout: 8000 });
+			card()!.click();
+			await vi.waitFor(() => expect(lookups.length).toBe(1), { timeout: 5000 });
+			expect(told()).toEqual([]);
+			await vi.waitFor(() => expect(told()).toContain(m.detail_ep_recheck_failed()), {
+				timeout: 5000
+			});
+			expect(lookups[0].aborted).toBe(true);
+			expect(card()!.disabled).toBe(false);
+			expect(played()).toEqual([]);
+
+			answers = true;
+			card()!.click();
+			await vi.waitFor(() => expect(played()).toEqual(['5']), { timeout: 8000 });
+			expect(lookups.length).toBe(2);
 		});
-		expect(lookups[0].aborted).toBe(true);
-		expect(card()!.disabled).toBe(false);
-		expect(played()).toEqual([]);
-
-		answers = true;
-		card()!.click();
-		await vi.waitFor(() => expect(played()).toEqual(['5']), { timeout: 8000 });
-		expect(lookups.length).toBe(2);
-	});
-});
+	}
+);
