@@ -73,7 +73,11 @@ function settle(key: string): void {
  *  limit with a notice — see `saveWhenAllowed`. The attempt asks its
  *  `HeldWrite` which of `fields` are still its own, and sends only
  *  those; a write with none left ends in `SupersededError`, unsent. Each
- *  wait replaces the show's notice, and a newer write takes it down.
+ *  wait replaces the show's notice, and a newer write takes it down. A
+ *  wait puts up no notice when it is no longer wanted: newer writes have
+ *  taken every field, or the tracker has left the write's account for
+ *  good (disconnected, or another user's). An account change or a
+ *  sign-in under way may end on the same user, and its wait counts down.
  *
  *  Given `dropped`, a write whose connection dropped is tried again over
  *  gaps adding up to a minute, under one notice saying
@@ -107,27 +111,25 @@ export function saveWhenTrackerAllows<T>(
 	};
 	const run = () =>
 		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
+	// Whether a wait is still worth sitting out: ended early only on what
+	// cannot come back — newer writes took every field, or the tracker is
+	// disconnected or another user's. A sign-in or an account change under
+	// way may end on the same user; the checks at the end of the wait and
+	// before the send decide then.
+	const waitWanted = () =>
+		fieldsLeft(coverage.get(key), fields, generation).length > 0 && !accountLeft(provider, listed);
 	return saveWhenAllowed(run, {
-		notify: (seconds, refusedBy) => notice.busy(() => noticeBusy(provider, seconds, refusedBy)),
-		// A write newer ones took over says nothing more: it ends superseded
-		// at the end of its wait.
+		// A wait no longer wanted ends at its first look, and a notice of its
+		// own would take the newer write's down with it.
+		notify: (seconds, refusedBy) => {
+			if (waitWanted()) notice.busy(() => noticeBusy(provider, seconds, refusedBy));
+		},
 		dropped: dropped && {
 			notify: () => {
 				if (held.left().length > 0) notice.retrying(dropped.retrying, dropped.spoken?.retrying);
 			}
 		},
-		// Ended early only on what cannot come back: newer writes took every
-		// field, or the tracker is disconnected or another user's. A sign-in
-		// or an account change under way may end on the same user; the
-		// checks at the end of the wait and before the send decide then.
-		wait: (ms) =>
-			waitWhileWanted(ms, {
-				after,
-				now: monotonic,
-				stillWanted: () =>
-					fieldsLeft(coverage.get(key), fields, generation).length > 0 &&
-					!accountLeft(provider, listed)
-			}),
+		wait: (ms) => waitWhileWanted(ms, { after, now: monotonic, stillWanted: waitWanted }),
 		stillWanted: () => held.left().length > 0
 	})
 		.then((saved) => {
