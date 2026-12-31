@@ -11,10 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { saveWhenTrackerAllows } from './busy-save';
 import { pushWatchedToTrackers } from './push-watched';
+import { removeEntryAcrossTrackers, setEntryAcrossTrackers } from './set-entry';
 import { accountStore } from './store.svelte';
 import { toastStore } from '$lib/toasts/store.svelte';
 import type { HeldWrite, WriteField } from './save-when-allowed';
-import type { PersistedAccount, Provider } from './types';
+import type { EntryView, PersistedAccount, Provider } from './types';
 
 const as = (user_id: string): PersistedAccount => ({
 	access_token: `tok-${user_id}`,
@@ -87,5 +88,103 @@ describe('a progress save whose bearer is being read when a sign-in starts', () 
 			expect.objectContaining({ kitsu_id: '700', progress: 5 })
 		);
 		expect(reads, 'the bearer is read again after the sign-in').toBeGreaterThan(2);
+	});
+});
+
+describe('a list-editor save whose tracker row is being read when a sign-in starts', () => {
+	const save = { status: 'paused' as const, statusChanged: true, progress: 5 };
+
+	it('waits for the sign-in, reads the row again, and is written when it ends on the same user', async () => {
+		const row = deferred<EntryView | null>();
+		let reads = 0;
+		const getEntry = vi.fn(() =>
+			++reads === 1
+				? row.promise
+				: Promise.resolve<EntryView | null>({ status: 'watching', progress: 3 })
+		);
+		const setEntry = vi.fn(async () => null);
+		let bearers = 0;
+		const done = setEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => `tok-${++bearers}`,
+				getEntry,
+				setEntry,
+				runWrite: runUnder('u1')
+			},
+			'701',
+			save
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(reads, 'the try is reading the row').toBe(1);
+		accountStore.setConnecting('anilist');
+		row.resolve({ status: 'watching', progress: 3 });
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(setEntry, 'nothing is written while the sign-in is under way').not.toHaveBeenCalled();
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		await done;
+		expect(reads, 'the row is read again after the sign-in').toBe(2);
+		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(setEntry).toHaveBeenCalledWith(
+			'anilist',
+			`tok-${bearers}`,
+			expect.objectContaining({ kitsu_id: '701', status: 'paused' })
+		);
+	});
+
+	it('waits for a sign-in that starts while its bearer is read, and is written after it', async () => {
+		const bearer = deferred<string | null>();
+		let bearers = 0;
+		const setEntry = vi.fn(async () => null);
+		const done = setEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => (++bearers === 2 ? bearer.promise : `tok-${bearers}`),
+				getEntry: async () => ({ status: 'watching', progress: 3 }),
+				setEntry,
+				runWrite: runUnder('u1')
+			},
+			'702',
+			save
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		bearer.resolve('tok-before');
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(setEntry).not.toHaveBeenCalled();
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		await done;
+		expect(setEntry).toHaveBeenCalledTimes(1);
+	});
+
+	it('removes the row once a sign-in that started while it was read ends on the same user', async () => {
+		const row = deferred<EntryView | null>();
+		let reads = 0;
+		const removeEntry = vi.fn(async () => {});
+		const done = removeEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => 'tok',
+				getEntry: () =>
+					++reads === 1
+						? row.promise
+						: Promise.resolve<EntryView | null>({ status: 'watching', progress: 3 }),
+				removeEntry,
+				runWrite: runUnder('u1')
+			},
+			'703'
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		row.resolve({ status: 'watching', progress: 3 });
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(removeEntry).not.toHaveBeenCalled();
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		await done;
+		expect(reads, 'the row is read again after the sign-in').toBe(2);
+		expect(removeEntry).toHaveBeenCalledTimes(1);
 	});
 });
