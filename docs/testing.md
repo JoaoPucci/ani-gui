@@ -563,7 +563,12 @@ unpacking it, so all four test the same build. Each shard runs its
 part with `playwright test --shard=N/4`, on a runner of its own.
 Playwright deals out whole spec files, in order, by test count rather
 than by time, so a long spec file stays whole in one shard and the
-slowest shard sets how long the suite takes. A shard runs under the
+slowest shard sets how long the suite takes. Files are dealt in path
+order, so where a file falls depends on its name and on how many tests
+come before it. The focus-ring walks are four spec files
+(`app-pages-`, `franchise-`, `home-` and `player-focus-rings.spec.ts`,
+sharing `focus-rings.ts`) because as one file they took about eight
+minutes of one shard. A shard runs under the
 configuration the whole suite ran under: one worker, so one app at a
 time on the shard's own Xvfb display, and no retries. What differs is
 that each shard starts on a fresh runner, and a spec file may follow
@@ -758,7 +763,7 @@ and two records hold what they answer:
   checks every answer against the backend, and the `scenario_*_test.rs`
   files assert the decisions the scenarios used to assert in the
   renderer. The Electron focus-ring walks
-  (`electron/e2e/focus-rings.spec.ts`) also serve some of these answers,
+  (`electron/e2e/focus-rings.ts`) also serve some of these answers,
   looked up by the case's name: a case renamed or dropped fails those
   walks. A scenario's new inputs are written by running it with
   `WATCH_ORDER_RECORD=1`, then
