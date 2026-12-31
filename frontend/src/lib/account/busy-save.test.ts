@@ -365,18 +365,22 @@ describe('a held write and a newer one that covers part of it', () => {
 		expect(held).toHaveBeenCalledTimes(1);
 	});
 
-	it("takes the older write's notice down as soon as a newer write starts", async () => {
+	it("keeps the older write's notice up through a newer write's start that leaves it a field", async () => {
+		// The status is still the older write's to send: it is still
+		// waiting, and its notice is the one the show's waiting writes have.
 		const held = vi
 			.fn<() => Promise<string>>()
 			.mockRejectedValueOnce(refused(5))
 			.mockResolvedValue('held');
 		const pending = saveWhenTrackerAllows('anilist', '23', held, ['status', 'progress']);
 		await vi.advanceTimersByTimeAsync(0);
-		expect(busyNotices()).toHaveLength(1);
+		const shown = busyNotices();
+		expect(shown).toHaveLength(1);
 		await saveWhenTrackerAllows('anilist', '23', async () => 'p', ['progress']);
-		expect(busyNotices()).toEqual([]);
+		expect(busyNotices().map((t) => t.id)).toEqual(shown.map((t) => t.id));
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(await pending).toBe('held');
+		expect(busyNotices()).toEqual([]);
 	});
 });
 

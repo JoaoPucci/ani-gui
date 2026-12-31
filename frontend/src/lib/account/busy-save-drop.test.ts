@@ -385,51 +385,48 @@ describe('a dropped write whose account leaves', () => {
 });
 
 describe('a dropped write whose notice another write took down', () => {
-	it('puts its notice up again at its next drop: only the viewer closing it keeps it quiet', async () => {
-		// An older save that changed the show's status still holds that
-		// field after a newer progress save took the rest. The progress save
-		// drops and its notice goes up; AniList then holds the older save
-		// back, and its busy notice takes the show's place. Nobody closed
-		// the progress save's notice: at its next drop, after a wait of its
-		// own, it says again that it is being tried again.
-		let holdOlder: (e: unknown) => void = () => {};
+	it("puts its notice up again once the newer write's has gone: only the viewer closing it keeps it quiet", async () => {
+		// An older save of the show's status and episode drops, and its
+		// notice goes up. A newer progress save is held back by AniList, and
+		// its countdown takes the show's place while it waits. Once it has
+		// landed, the older save is the show's save still waiting: nobody
+		// closed its notice, and it is back.
 		const older = vi
 			.fn<() => Promise<string>>()
-			.mockImplementationOnce(() => new Promise<string>((_, reject) => (holdOlder = reject)))
+			.mockRejectedValueOnce(dropped())
+			.mockRejectedValueOnce(dropped())
 			.mockResolvedValue('older saved');
-		const olderDone = saveWhenTrackerAllows('anilist', '540', older, ['status', 'progress']);
-		await vi.advanceTimersByTimeAsync(0);
-		const newer = vi
-			.fn<() => Promise<string>>()
-			.mockRejectedValueOnce(dropped())
-			.mockRejectedValueOnce(busy(2))
-			.mockRejectedValueOnce(dropped())
-			.mockResolvedValue('saved');
-		const pending = saveWhenTrackerAllows(
+		const olderDone = saveWhenTrackerAllows(
 			'anilist',
 			'540',
-			newer,
-			['progress'],
+			older,
+			['status', 'progress'],
 			undefined,
-			words(6)
+			words(5)
 		);
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 6' }]);
-		holdOlder(busy(1));
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		const newer = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(busy(2))
+			.mockResolvedValue('saved');
+		const newerDone = saveWhenTrackerAllows('anilist', '540', newer, ['progress']);
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rows().map((r) => r.kind)).toEqual(['info']);
-		await vi.advanceTimersByTimeAsync(1000);
-		expect(await olderDone).toBe('older saved');
-		expect(rows()).toEqual([]);
-		// The progress save's next try is held back, and the one after drops.
-		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 - 1000);
-		expect(newer).toHaveBeenCalledTimes(2);
-		expect(rows().map((r) => r.kind)).toEqual(['info']);
+		expect(
+			rows().map((r) => r.kind),
+			"the newer save's countdown"
+		).toEqual(['info']);
 		await vi.advanceTimersByTimeAsync(2000);
-		expect(newer).toHaveBeenCalledTimes(3);
-		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 6' }]);
+		expect(await newerDone).toBe('saved');
+		expect(rows(), "the older save's notice, back").toEqual([
+			{ kind: 'warning', message: 'retrying 5' }
+		]);
+		// The older save's second try drops: the one notice stays.
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 - 2000);
+		expect(older).toHaveBeenCalledTimes(2);
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
 		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
-		expect(await pending).toBe('saved');
+		expect(await olderDone).toBe('older saved');
 		expect(rows()).toEqual([]);
 	});
 
