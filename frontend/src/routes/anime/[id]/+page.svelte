@@ -2729,7 +2729,7 @@
 													>
 												</span>
 											{:else}
-												<span>{placeholderPlayText}</span>
+												<span class:play-reserve={sourcesOn}>{placeholderPlayText}</span>
 											{/if}
 										</span>
 										<span class="btn action-skel" aria-hidden="true">
@@ -2769,7 +2769,7 @@
 											>
 										</span>
 									{:else}
-										<span>{playText}</span>
+										<span class:play-reserve={sourcesOn}>{playText}</span>
 									{/if}
 								</button>
 							{/if}
@@ -4787,6 +4787,16 @@
 		align-items: flex-start;
 		line-height: 1.15;
 		text-align: start;
+	}
+	/* With the video sources on, a Play may turn out held and say so on
+	   a second line. Every Play, and its placeholder, keeps room for that
+	   line, so the row is as tall either way and nothing under it moves
+	   when the answer lands: the label's line and the held line, at the
+	   leading of .play-words. */
+	.play-reserve {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: calc((1em + 0.75em) * 1.15);
 	}
 	.play-held {
 		font-size: 0.75em;
