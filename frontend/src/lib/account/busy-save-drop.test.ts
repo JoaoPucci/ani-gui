@@ -491,6 +491,44 @@ describe('a dropped write whose account leaves', () => {
 		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
 	});
 
+	it('is let go of within a second, saying nothing, when a newer write takes it over while it waits on a sign-in', async () => {
+		// Its next try falls due during a sign-in, and it waits on the
+		// sign-in. A newer write of the show, made during the sign-in and so
+		// never sent, covers every field it had: it goes without a word, and
+		// no notice says it was not saved.
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'540',
+			write,
+			['progress'],
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		const newer = saveWhenTrackerAllows(
+			'anilist',
+			'540',
+			async () => 'newer',
+			['progress'],
+			{ user: null },
+			words(6)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(1000);
+		let ended: unknown = 'still waiting';
+		void pending.then((e) => (ended = e));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ended, 'let go of within a second').toBeInstanceOf(SupersededError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(rows(), 'nothing says it was not saved').toEqual([]);
+		expect(await newer).toBeInstanceOf(SupersededError);
+	});
+
 	it('is let go of without a word when the tracker is signed in as another user', async () => {
 		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
 		const pending = saveWhenTrackerAllows(

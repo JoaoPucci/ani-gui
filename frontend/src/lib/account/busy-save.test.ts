@@ -570,6 +570,28 @@ describe('a held write dropped while it waits', () => {
 		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
 	});
 
+	it('is let go of within a second when a newer write takes it over while it waits on a reconnect', async () => {
+		// The write's wait ends during an account change, and it waits on
+		// the change. A newer write of the show, made during the change and
+		// so never sent, covers every field it had: nothing the change ends
+		// on can bring it back, and it goes without a word.
+		const { write, pending } = heldUnderU1('87', 5);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.beginAccountChange('anilist');
+		await vi.advanceTimersByTimeAsync(5000);
+		const newer = saveWhenTrackerAllows('anilist', '87', async () => 'newer', undefined, {
+			user: null
+		}).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(1000);
+		let ended: unknown = 'still waiting';
+		void pending.then((e) => (ended = e));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ended, 'let go of within a second').toBeInstanceOf(SupersededError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(busyNotices()).toEqual([]);
+		expect(await newer).toBeInstanceOf(SupersededError);
+	});
+
 	it('is dropped within a second once the account is disconnected', async () => {
 		const { write, pending } = heldUnderU1('95', 60);
 		await vi.advanceTimersByTimeAsync(0);
