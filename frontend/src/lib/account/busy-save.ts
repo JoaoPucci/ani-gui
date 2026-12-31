@@ -19,6 +19,7 @@ import {
 } from './save-when-allowed';
 import { coverFields, fieldsLeft, type Coverage } from './write-fields';
 import { accountLeft, followAccount, type ListedAccount } from './held-account';
+import { accountSettled, settledAttempt, triedLast } from './account-settle';
 import { after, monotonic, noticeBusyUntil } from './busy-notice';
 import { isConnectionDrop } from './connection-drop';
 import { restackNotice, writeNotice } from './write-notices';
@@ -83,7 +84,13 @@ function settle(key: string): void {
  *  tracker has left its account for good (disconnected, or another
  *  user's); a newer write's start takes down the notice of a write it
  *  took over whole. An account change or a sign-in under way may end on
- *  the same user, and its wait counts down.
+ *  the same user, and its wait counts down. Before the write is decided
+ *  on its account — as each try starts, and once its last try dropped —
+ *  such a change is waited out, the notice staying up, for up to
+ *  `SETTLE_CAP_MS` (`account-settle.ts`), and the write decided once it
+ *  ends: still the same user's, it goes on; another user's or none, it
+ *  is let go of without a word. Still under way at the cap, it is not
+ *  saved, and ends as its last try did.
  *
  *  Given `dropped`, a write whose connection dropped is tried again over
  *  gaps adding up to a minute, under one notice saying
@@ -113,8 +120,8 @@ export function saveWhenTrackerAllows<T>(
 	// Whether a wait is still worth sitting out: ended early only on what
 	// cannot come back — newer writes took every field, or the tracker is
 	// disconnected or another user's. A sign-in or an account change under
-	// way may end on the same user; the checks at the end of the wait and
-	// before the send decide then.
+	// way may end on the same user; the check as the next try starts
+	// waits for it, and decides then.
 	const waitWanted = () =>
 		fieldsLeft(coverage.get(key), fields, generation).length > 0 && !accountLeft(provider, listed);
 	// This write's notice, on screen while it is the show's newest write
@@ -124,8 +131,13 @@ export function saveWhenTrackerAllows<T>(
 		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
 		sending: (body) => notice.sending(body)
 	};
-	const run = () =>
-		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
+	// A sign-in or an account change under way, waited out before the
+	// write is decided on its account: it names no user, and it may end on
+	// the same one. A write no longer worth waiting for does not wait.
+	const settled = () => accountSettled(provider, waitWanted, { after, now: monotonic });
+	const run = settledAttempt(settled, () =>
+		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError())
+	);
 	return saveWhenAllowed(run, {
 		// A wait no longer wanted ends at its first look, and says nothing.
 		// The countdown runs to the wait's own end, so put up again
@@ -143,22 +155,30 @@ export function saveWhenTrackerAllows<T>(
 				if (waitWanted()) notice.retrying(dropped.retrying, dropped.spoken?.retrying);
 			}
 		},
-		wait: (ms) => waitWhileWanted(ms, { after, now: monotonic, stillWanted: waitWanted }),
-		stillWanted: () => held.left().length > 0
+		// What is still this write's after a wait is asked as its next try
+		// starts (`run`), once any change under way has settled.
+		wait: (ms) => waitWhileWanted(ms, { after, now: monotonic, stillWanted: waitWanted })
 	})
 		.then((saved) => {
 			notice.landed();
 			return saved;
 		})
-		.catch((e: unknown) => {
-			if (!dropped || !isConnectionDrop(e)) throw e;
+		.catch(async (e: unknown) => {
+			// A change still under way at the cap: not saved, and said as
+			// the try before it ended — a rate limit past its attempts, or a
+			// drop. A write capped before its first try has only that to say.
+			const failed = triedLast(e);
+			if (!dropped || !isConnectionDrop(failed)) throw failed;
 			// The last try, sent with no wait after it, may have been taken
-			// over meanwhile — by a newer write, or with its account: then
-			// it is superseded, as after a wait, and says nothing.
-			if (held.left().length === 0) throw new SupersededError();
+			// over meanwhile — by a newer write, or with its account, once a
+			// change under way has settled: then it is superseded, as after
+			// a wait, and says nothing. Capped, it was not saved.
+			if (failed === e && (await settled()) && held.left().length === 0) {
+				throw new SupersededError();
+			}
 			// Every try dropped: the notice says so where it stands.
 			notice.unsaved(dropped.failed, dropped.spoken?.failed);
-			throw new UnreachedError(e);
+			throw new UnreachedError(failed);
 		})
 		.finally(() => {
 			// Landed, failed or superseded: its notice goes with it, and an
