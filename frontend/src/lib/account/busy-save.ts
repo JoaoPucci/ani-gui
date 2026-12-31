@@ -19,9 +19,9 @@ import {
 } from './save-when-allowed';
 import { coverFields, fieldsLeft, type Coverage } from './write-fields';
 import { accountLeft, followAccount, type ListedAccount } from './held-account';
-import { after, monotonic, noticeBusy } from './busy-notice';
+import { after, monotonic, noticeBusyUntil } from './busy-notice';
 import { isConnectionDrop } from './connection-drop';
-import { takeDownNotice, writeNotice } from './write-notices';
+import { restackNotice, writeNotice } from './write-notices';
 import type { SaveWords } from './short-words';
 
 /** What the notice of a write whose connection dropped says: while it
@@ -51,8 +51,10 @@ function start(key: string, fields: readonly WriteField[]): number {
 	started.set(key, generation);
 	inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
 	coverage.set(key, coverFields(coverage.get(key), fields, generation));
-	// The older write's notice says something this write may change.
-	takeDownNotice(key);
+	// An older write this one took over whole waits no more, and its
+	// notice goes; one with a field still its own keeps waiting, and its
+	// notice stays.
+	restackNotice(key);
 	return generation;
 }
 
@@ -72,12 +74,16 @@ function settle(key: string): void {
 /** Run a user's write of `kitsuId` to `provider`, waiting out its rate
  *  limit with a notice — see `saveWhenAllowed`. The attempt asks its
  *  `HeldWrite` which of `fields` are still its own, and sends only
- *  those; a write with none left ends in `SupersededError`, unsent. Each
- *  wait replaces the show's notice, and a newer write takes it down. A
- *  wait puts up no notice when it is no longer wanted: newer writes have
- *  taken every field, or the tracker has left the write's account for
- *  good (disconnected, or another user's). An account change or a
- *  sign-in under way may end on the same user, and its wait counts down.
+ *  those; a write with none left ends in `SupersededError`, unsent.
+ *  While any write of the show waits, the notice on screen is the newest
+ *  waiting one's, in whatever order the writes came: an older write's
+ *  countdown comes back, with the time it has left, once the newer
+ *  one's has gone (`write-notices.ts`). A write waits no more, and puts
+ *  up no notice, when newer writes have taken every field, or the
+ *  tracker has left its account for good (disconnected, or another
+ *  user's); a newer write's start takes down the notice of a write it
+ *  took over whole. An account change or a sign-in under way may end on
+ *  the same user, and its wait counts down.
  *
  *  Given `dropped`, a write whose connection dropped is tried again over
  *  gaps adding up to a minute, under one notice saying
@@ -103,14 +109,6 @@ export function saveWhenTrackerAllows<T>(
 	// being changed as it was made — nothing of it is left, and it goes
 	// no further: not its re-read, not its write.
 	const sameAccount = followAccount(provider, listed);
-	// This write's notice, while it is the show's.
-	const notice = writeNotice(key, fields, listed?.user);
-	const held: HeldWrite = {
-		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
-		sending: (body) => notice.sending(body)
-	};
-	const run = () =>
-		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
 	// Whether a wait is still worth sitting out: ended early only on what
 	// cannot come back — newer writes took every field, or the tracker is
 	// disconnected or another user's. A sign-in or an account change under
@@ -118,11 +116,23 @@ export function saveWhenTrackerAllows<T>(
 	// before the send decide then.
 	const waitWanted = () =>
 		fieldsLeft(coverage.get(key), fields, generation).length > 0 && !accountLeft(provider, listed);
+	// This write's notice, on screen while it is the show's newest write
+	// still waiting.
+	const notice = writeNotice(key, fields, listed?.user, waitWanted);
+	const held: HeldWrite = {
+		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
+		sending: (body) => notice.sending(body)
+	};
+	const run = () =>
+		held.left().length > 0 ? attempt(held) : Promise.reject(new SupersededError());
 	return saveWhenAllowed(run, {
-		// A wait no longer wanted ends at its first look, and a notice of its
-		// own would take the newer write's down with it.
+		// A wait no longer wanted ends at its first look, and says nothing.
+		// The countdown runs to the wait's own end, so put up again
+		// part-way through it shows the time left.
 		notify: (seconds, refusedBy) => {
-			if (waitWanted()) notice.busy(() => noticeBusy(provider, seconds, refusedBy));
+			if (!waitWanted()) return;
+			const until = monotonic() + seconds * 1000;
+			notice.busy((onClose) => noticeBusyUntil(provider, until, refusedBy, onClose));
 		},
 		dropped: dropped && {
 			notify: () => {
@@ -147,8 +157,8 @@ export function saveWhenTrackerAllows<T>(
 			throw new UnreachedError(e);
 		})
 		.finally(() => {
-			// Landed, failed or superseded: its notice goes with it, unless a
-			// newer write's has replaced it.
+			// Landed, failed or superseded: its notice goes with it, and an
+			// older write still waiting takes the show's place.
 			notice.release();
 			settle(key);
 		});
