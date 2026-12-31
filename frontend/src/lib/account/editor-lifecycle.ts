@@ -38,8 +38,10 @@ export function flightHolds(
  *  is still connected as the user it was listed under, and none is
  *  another user's — a retry is the intent of the accounts it was made
  *  under, not of whoever holds one of them now. A tracker in the middle
- *  of a change is neither, so the retry is hidden until it settles. No
- *  listing holds. */
+ *  of a change counts as neither: the standing `pendingFor` passes,
+ *  `accountStanding`, reads it as having no account. So the retry is
+ *  hidden while the change is under way unless another tracker it lists
+ *  is still that user. No listing holds. */
 export function listingHolds(
 	listed: Readonly<Record<string, ListedAccount>> | undefined,
 	standing: (provider: string, listed: ListedAccount) => Standing
