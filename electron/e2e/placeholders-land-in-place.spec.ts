@@ -29,8 +29,12 @@
  *     moved everything under the row (in every language, the video
  *     sources' switch off or on). The placeholder is laid out with the
  *     label the button will most likely name, its words not drawn, so
- *     it wraps where the button will. Walked at the smallest window and
- *     the largest.
+ *     it wraps where the button will. With the switch on, a Play that
+ *     turns out held says so on a second line, and the placeholder and
+ *     every Play keep room for it. Walked at the smallest window and
+ *     the largest, with two moves pinned as measured: Spanish and
+ *     Portuguese wrap the held words onto a third line at the smallest
+ *     window, and held episodes' tiles grow (./episode-meta-fit).
  *   - A show's page while its episodes are read: the episode list's
  *     heading row is as tall without its jump field as with it, and
  *     the list's placeholder holds as many tiles as the page shows
@@ -308,7 +312,7 @@ async function settled(page: Page) {
 function mark(page: Page, from: string) {
 	return page.evaluate((sel) => {
 		const top = document.querySelector(sel)!.getBoundingClientRect().top + window.scrollY;
-		const marks = new Map<Element, { x: number; y: number }>();
+		const marks = new Map<Element, { x: number; y: number; h: number }>();
 		for (const el of document.querySelectorAll('main *')) {
 			const r = el.getBoundingClientRect();
 			if (r.width === 0 || r.height === 0 || r.top + window.scrollY < top - 0.5) continue;
@@ -322,31 +326,66 @@ function mark(page: Page, from: string) {
 			const edge = parseFloat(css.borderTopWidth) > 0 || parseFloat(css.borderBlockEndWidth) > 0;
 			const image = ['IMG', 'SVG', 'svg', 'VIDEO', 'INPUT', 'BUTTON'].includes(el.tagName);
 			if (!(words || fill || edge || image) || css.visibility === 'hidden') continue;
-			marks.set(el, { x: r.left, y: r.top + window.scrollY });
+			marks.set(el, { x: r.left, y: r.top + window.scrollY, h: r.height });
 		}
 		(window as unknown as { __marks: typeof marks }).__marks = marks;
+		// Where what the marking started from ended: what a row's growth
+		// moves stood below it.
+		(window as unknown as { __rowEnd: number }).__rowEnd =
+			document.querySelector(sel)!.getBoundingClientRect().bottom + window.scrollY;
 		return marks.size;
 	}, from);
 }
 
-/** What moved since `mark`, among the boxes still on the page. */
-function moved(page: Page) {
-	return page.evaluate(() => {
-		const marks = (window as unknown as { __marks: Map<Element, { x: number; y: number }> })
-			.__marks;
+/** A move a case is known to make: what stood below the box the
+ *  marking started from moves down by `row`, pinned as measured; and,
+ *  with `heldTiles`, what stood below a row of episode tiles holding
+ *  one that turns out held moves down by as much as that tile grew,
+ *  for each such row above it (how much a held tile may grow is
+ *  ./episode-meta-fit's to pin). */
+type Pinned = { row: number; heldTiles: boolean };
+const STAYS: Pinned = { row: 0, heldTiles: false };
+
+/** What moved since `mark` other than as pinned, among the boxes still
+ *  on the page. */
+function moved(page: Page, pinned: Pinned = STAYS) {
+	return page.evaluate((pin: Pinned) => {
+		const { __marks: marks, __rowEnd: rowEnd } = window as unknown as {
+			__marks: Map<Element, { x: number; y: number; h: number }>;
+			__rowEnd: number;
+		};
+		// Where each row holding a tile that turns out held ended when
+		// marked, and how much that tile grew.
+		const heldRows = new Map<number, number>();
+		for (const [el, was] of marks) {
+			if (
+				pin.heldTiles &&
+				el.isConnected &&
+				el.matches('.ep-tile') &&
+				el.querySelector('.ep-held-label')
+			) {
+				const end = Math.round(was.y + was.h);
+				const grew = el.getBoundingClientRect().height - was.h;
+				heldRows.set(end, Math.max(heldRows.get(end) ?? 0, grew));
+			}
+		}
 		const out: string[] = [];
 		for (const [el, was] of marks) {
 			if (!el.isConnected) continue;
 			const r = el.getBoundingClientRect();
 			const dx = Math.round((r.left - was.x) * 2) / 2;
 			const dy = Math.round((r.top + window.scrollY - was.y) * 2) / 2;
-			if (dx !== 0 || dy !== 0) {
+			let by = was.y >= rowEnd - 0.5 ? pin.row : 0;
+			for (const [end, grew] of heldRows) if (was.y >= end - 0.5) by += grew;
+			by = Math.round(by * 2) / 2;
+			if (dx !== 0 || dy !== by) {
 				const cls = typeof el.className === 'string' ? el.className.split(/\s+/)[0] : '';
-				out.push(`${el.tagName.toLowerCase()}.${cls} moved ${dx},${dy}`);
+				const as = by === 0 ? '' : ` (pinned 0,${by})`;
+				out.push(`${el.tagName.toLowerCase()}.${cls} moved ${dx},${dy}${as}`);
 			}
 		}
 		return out.slice(0, 8);
-	});
+	}, pinned);
 }
 
 /** The top bar's search field's box. The trail beside it is the
@@ -401,6 +440,9 @@ type Case = {
 	/** What makes a case with wider letters: once landed, this is drawn
 	 *  wider by the stress. */
 	widened?: string;
+	/** A move the case is known to make at a window size, pinned as
+	 *  measured (`moved`). Nothing moves unless said. */
+	pinned?: (width: number) => Pinned;
 };
 
 const showDetail = /^\/api\/kitsu\/anime\/42$/;
@@ -468,13 +510,17 @@ const CASES: Case[] = [
 	]),
 	// A show the history has watched to episode 8: Play names where it
 	// goes once the catalogue's count is in, the next episode when it
-	// plays (12 counted); with the switch off, a count of 7 caps it. In
-	// each language, at the smallest window and the largest, nothing
-	// under the row moves. (With the switch on, a count of 7 holds the
-	// episode instead, which the cases below do not take.)
+	// plays (12 counted). With the switch off, a count of 7 caps it;
+	// with the switch on, it holds the episode, and Play says so on a
+	// second line. In each language, at the smallest window and the
+	// largest, nothing under the row moves, with two moves pinned as
+	// measured. Spanish and Portuguese at the smallest window wrap the
+	// held words onto a third line, and the row grows by it. And the
+	// held episodes' tiles say so on two lines (./episode-meta-fit), so
+	// the tiles after them stand lower.
 	...SWITCH_STATES.flatMap(({ on, label }) =>
 		(['en', 'es-419', 'pt-BR', 'ru'] as const).flatMap((locale) =>
-			([12, 7] as const).filter((count) => !(on && count === 7)).map(
+			([12, 7] as const).map(
 				(count): Case => ({
 					title: `a show's buttons, Play naming an episode, ${count} counted, in ${locale}${label}`,
 					launch: { locale, on, watched: 8, count },
@@ -485,8 +531,15 @@ const CASES: Case[] = [
 					url: '/anime/42',
 					hold: [/^\/api\/availability$/],
 					waiting: '.actions-loading',
-					landed: '.actions button.btn',
-					says: /\d/
+					landed: on && count === 7 ? '.actions button.btn-held' : '.actions button.btn',
+					says: /\d/,
+					pinned:
+						on && count === 7
+							? (width) => ({
+									row: width === 960 && (locale === 'es-419' || locale === 'pt-BR') ? 12 : 0,
+									heldTiles: true
+								})
+							: undefined
 				})
 			)
 		)
@@ -594,7 +647,7 @@ for (const c of CASES) {
 						`${c.widened} is drawn wider at ${width}x${height}, so the case is made`
 					).toBeCloseTo(WIDER_EM, 3);
 				}
-				expect(await moved(page), `at ${width}x${height}`).toEqual([]);
+				expect(await moved(page, c.pinned?.(width)), `at ${width}x${height}`).toEqual([]);
 				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);
 				if (before) expect(await frame(page), `at ${width}x${height}`).toEqual(before);
 			}
