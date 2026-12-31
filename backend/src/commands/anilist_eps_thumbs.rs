@@ -83,16 +83,26 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
 ) -> StreamingListing {
     // Two views filling the same show at once — the episode page and a
     // Continue Watching card — share one lookup: one read of Kitsu's
-    // mappings, one AniList request. Keyed by the app state as well:
-    // the routes share the app's one state, while two states (two tests,
-    // or a held-fill retry's clone of the state) never share, so a retry
-    // always runs a lookup of its own.
-    let shared = shared_key(state, kitsu_id, anilist_base);
-    let (listing, held) = THUMBS_IN_FLIGHT
-        .run(shared, || {
-            thumbs_for_show_once(state, kitsu_id, anilist_base)
-        })
-        .await;
+    // mappings, one AniList request. Shared within the state
+    // ([`crate::commands::FillLookups`]): the routes share the app's one
+    // state, and a held-fill retry's copy of the state joins a lookup
+    // (never the reverse, below), while two states (two tests) never
+    // share.
+    let shared = shared_key(kitsu_id, anilist_base);
+    let lookup = || thumbs_for_show_once(state, kitsu_id, anilist_base);
+    let lookups = &state.fill_lookups.thumbs;
+    let (listing, held) =
+        if crate::meta::anilist_gate::current_class() == crate::meta::anilist_gate::Class::Retry {
+            // A retry takes the answer of a page's lookup already out, but
+            // a lookup it leads is its own: its request goes at a retry's
+            // rank, which stands back for every other request and is
+            // refused where a page's would be sent, and a page handed that
+            // refusal would keep its placeholder stills.
+            let led = format!("retry:{shared}");
+            lookups.run_joining(Some(&shared), led, lookup).await
+        } else {
+            lookups.run(shared, lookup).await
+        };
     if let Some(e) = &held {
         // Each caller sharing the lookup acts on a listing held back on
         // it in its own task: whichever ran the lookup, a page that
@@ -117,29 +127,24 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
     listing
 }
 
-/// The key a show's thumbnail lookup is shared under.
-fn shared_key(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> String {
-    format!(
-        "{:p}\u{0}{}\u{0}{kitsu_id}",
-        std::ptr::from_ref(state),
-        anilist_base.unwrap_or("")
-    )
+/// The key a show's thumbnail lookup is shared under, within its state.
+fn shared_key(kitsu_id: &str, anilist_base: Option<&str>) -> String {
+    format!("{}\u{0}{kitsu_id}", anilist_base.unwrap_or(""))
 }
 
-/// How many callers wait on `state`'s thumbnail lookup of `kitsu_id`
-/// now, beside the one running it.
+/// How many callers wait on the lookup of `kitsu_id`'s listing a page
+/// of `state` leads now, beside the one running it.
 #[cfg(test)]
 pub(crate) fn sharing(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> usize {
-    THUMBS_IN_FLIGHT.sharing(&shared_key(state, kitsu_id, anilist_base))
+    state
+        .fill_lookups
+        .thumbs
+        .sharing(&shared_key(kitsu_id, anilist_base))
 }
-
-/// The thumbnail lookups in flight, by show.
-static THUMBS_IN_FLIGHT: std::sync::LazyLock<crate::meta::inflight::Inflight<Looked>> =
-    std::sync::LazyLock::new(Default::default);
 
 /// What [`thumbs_for_show_once`] answers: the listing, and AniList's
 /// failure when the lookup got no answer from it.
-type Looked = (StreamingListing, Option<AniError>);
+pub(crate) type Looked = (StreamingListing, Option<AniError>);
 
 /// One read-through of the show's thumbnail listing, with AniList's
 /// failure when it got no answer, for each caller sharing it to act on.

@@ -88,6 +88,7 @@ fn state_with_kitsu_at(uri: &str) -> crate::scratch::Scratch<std::sync::Arc<AppS
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
         detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     };
     dirs.hold(std::sync::Arc::new(state))

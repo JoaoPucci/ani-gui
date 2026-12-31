@@ -114,6 +114,10 @@ pub struct AppState {
     /// The detail reads in flight ([`crate::commands::DetailReads`]),
     /// shared with every copy of the state.
     pub detail_reads: crate::commands::DetailReads,
+    /// The AniList fill lookups in flight
+    /// ([`crate::commands::FillLookups`]), shared with every copy of the
+    /// state.
+    pub fill_lookups: crate::commands::FillLookups,
     /// The remote flags this launch resolved (see [`crate::flags`]).
     /// Starts at the built-in defaults; the launch refresh the binary
     /// spawns fills it without holding up startup.
@@ -214,6 +218,7 @@ impl AppState {
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
             ids_reads: crate::commands::IdsReads::new(),
             detail_reads: crate::commands::DetailReads::new(),
+            fill_lookups: crate::commands::FillLookups::new(),
             flags: launch_flags(),
         };
         // What a provider the app no longer has left in the history
