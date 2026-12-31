@@ -99,6 +99,134 @@ fn a_failure_reaches_the_default_log_with_the_path_and_the_reason() {
     );
 }
 
+/// A failed write of `path`, run under the default log: what was
+/// logged, and the error returned.
+fn failed(path: &Path) -> (Vec<String>, Error) {
+    let mut outcome = None;
+    let lines = crate::default_log::lines(|| outcome = Some(replace(path, SUFFIX, b"never lands")));
+    let error = outcome.expect("ran").expect_err("the write fails");
+    (lines, error)
+}
+
+/// Whether `lines` hold the failure line for `step`, naming `file` as
+/// the file that step acted on and saying whether it was read-only.
+/// The fields are matched side by side, so a line naming a longer path
+/// that starts with `file`'s, or another step, does not count.
+fn logged(lines: &[String], step: &str, file: &Path, read_only: bool) -> bool {
+    let fields = format!("path={} step={step} read_only={read_only} ", file.display());
+    plain(lines)
+        .iter()
+        .any(|l| l.contains("could not replace the file") && l.contains(&fields))
+}
+
+/// `path` writable again, so the test's folder can be removed.
+fn writable_again(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("writable");
+    }
+    #[cfg(windows)]
+    cases::writable_again(path);
+}
+
+/// The error returned names the step and the same file the line does.
+fn names(error: &Error, step: &str, file: &Path) -> bool {
+    error
+        .to_string()
+        .starts_with(&format!("{step} at {}: ", file.display()))
+}
+
+/// Each step's failure names the file that step acted on, and whether
+/// that file was read-only when it failed. Creating the folder acts on
+/// the folder: a file where it would go is what the line names, not
+/// the file the write was for.
+#[test]
+fn a_folder_that_cannot_be_created_is_the_file_named() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let blocker = td.path().join("blocker");
+    std::fs::write(&blocker, b"a file where the folder goes").expect("blocker");
+    let path = blocker.join("state.json");
+
+    let (lines, error) = failed(&path);
+
+    assert!(
+        logged(&lines, "create the folder", &blocker, false),
+        "{lines:#?}"
+    );
+    assert!(names(&error, "create the folder", &blocker), "{error}");
+}
+
+/// A stale sidecar that cannot be cleared, a read-only folder at its
+/// name, is what the line names, read-only as it is: not the file the
+/// write was for, which is neither.
+#[test]
+fn a_stale_sidecar_that_cannot_be_cleared_is_the_file_named() {
+    let (_td, path) = target();
+    std::fs::write(&path, b"old").expect("old file");
+    let sidecar = sidecar_of(&path);
+    std::fs::create_dir(&sidecar).expect("mkdir");
+    cases::read_only(&sidecar);
+
+    let (lines, error) = failed(&path);
+
+    writable_again(&sidecar);
+    assert!(
+        logged(&lines, "clear an unfinished write", &sidecar, true),
+        "{lines:#?}"
+    );
+    assert!(
+        names(&error, "clear an unfinished write", &sidecar),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&path).expect("read"), b"old");
+}
+
+/// A sidecar the folder will not let be created is what the line
+/// names, and nothing is there to be read-only; the file the write was
+/// for, read-only here, is not the one named. Unix only, as a folder's
+/// mode is how the test refuses the creation; a process run as root
+/// creates it anyway, so it checks nothing there.
+#[cfg(unix)]
+#[test]
+fn a_sidecar_that_cannot_be_created_is_the_file_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let (td, path) = target();
+    std::fs::write(&path, b"old").expect("old file");
+    cases::read_only(&path);
+    let mode = |m| std::fs::set_permissions(td.path(), std::fs::Permissions::from_mode(m));
+    mode(0o555).expect("a folder nothing can be created in");
+    if std::fs::write(td.path().join("probe"), b"").is_ok() {
+        mode(0o755).expect("writable again");
+        return;
+    }
+
+    let (lines, error) = failed(&path);
+
+    mode(0o755).expect("writable again");
+    let sidecar = sidecar_of(&path);
+    assert!(
+        logged(&lines, "create the sidecar", &sidecar, false),
+        "{lines:#?}"
+    );
+    assert!(names(&error, "create the sidecar", &sidecar), "{error}");
+}
+
+/// The rename acts on the file the write is for: a read-only folder in
+/// its place is what the line names, read-only.
+#[test]
+fn a_rename_that_fails_names_the_file_it_would_replace() {
+    let (_td, path) = target();
+    cases::folder_at(&path);
+    cases::read_only(&path);
+
+    let (lines, error) = failed(&path);
+
+    writable_again(&path);
+    assert!(logged(&lines, "rename", &path, true), "{lines:#?}");
+    assert!(names(&error, "rename", &path), "{error}");
+}
+
 #[test]
 fn a_read_only_sidecar_an_earlier_write_left_does_not_block_the_next() {
     let (_td, path) = target();
