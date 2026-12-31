@@ -141,6 +141,11 @@ test('a range download skips the episode no site has, says so, and fetches the r
 		const dialog = page.getByRole('dialog');
 		await expect(dialog).toBeVisible();
 		await dialog.getByRole('button', { name: 'Range' }).click();
+		// Range asks for the range it opens on and writes it into the
+		// fields when the answer lands, its row busy until then. A fill
+		// selects the field, then types into it, and an answer landing in
+		// between puts the typing after what it wrote.
+		await expect(dialog.locator('.dl-row-eps:not([aria-busy])')).toBeVisible();
 		await dialog.getByRole('spinbutton', { name: 'To episode' }).fill('6');
 		await dialog.getByRole('spinbutton', { name: 'From episode' }).fill('4');
 		await dialog.getByRole('button', { name: 'Start download' }).click();
