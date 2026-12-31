@@ -41,6 +41,13 @@ fn writes_its_output(body: &str) -> String {
 }
 
 #[cfg(unix)]
+/// A stub fragment that writes `body` to its last argument: where
+/// ffmpeg is told to put its output, the transfer's scratch.
+fn writes_its_last_argument(body: &str) -> String {
+    format!("for a in \"$@\"; do last=\"$a\"; done; printf '{body}' > \"$last\"")
+}
+
+#[cfg(unix)]
 fn stage_tool(dir: &std::path::Path, name: &str, script: &str) {
     use std::os::unix::fs::PermissionsExt;
     let p = dir.join(name);
@@ -153,7 +160,10 @@ async fn tool_spawn_maps_quality_onto_ytdlps_resolution_sort() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "printf '%s\\n' \"ytdlp $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ytdlp $*\" >&2; {}; exit 0",
+            writes_its_output("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -184,7 +194,8 @@ async fn tool_spawn_maps_quality_onto_ytdlps_resolution_sort() {
             subtitles: Vec::new(),
         },
         dest.path(),
-        "X",
+        // Another episode: the first run's is already at "X".
+        "Y",
         Some("worst"),
         &bin.path().display().to_string(),
         std::time::Duration::from_secs(10),
@@ -207,7 +218,10 @@ async fn tool_spawn_falls_back_to_ffmpeg_when_ytdlp_fails() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -229,6 +243,46 @@ async fn tool_spawn_falls_back_to_ffmpeg_when_ytdlp_fails() {
     assert!(
         joined.contains("-c copy"),
         "ffmpeg stream-copies the resolved url: {joined}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_yt_dlp_that_exits_cleanly_having_written_nothing_falls_back_to_ffmpeg() {
+    // A clean exit with no episode is a failed yt-dlp run, and a failed
+    // run retries the whole stream through ffmpeg when one is there, as
+    // one that exited non-zero does.
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    stage_tool(bin.path(), "yt-dlp", "exit 0");
+    stage_tool(
+        bin.path(),
+        "ffmpeg",
+        &format!("{}; exit 0", writes_its_last_argument("video")),
+    );
+    let mut lines = Vec::new();
+    spawn_download_tool(
+        &StreamSource {
+            master_url: "https://cdn.example/x/master.m3u8".into(),
+            referer: None,
+            subtitles: Vec::new(),
+        },
+        dest.path(),
+        "Show Episode 2",
+        None,
+        &bin.path().display().to_string(),
+        std::time::Duration::from_secs(10),
+        &mut |l: &str| lines.push(l.to_string()),
+    )
+    .await
+    .expect("the ffmpeg fallback delivers the episode");
+    assert_eq!(
+        std::fs::read(dest.path().join("Show Episode 2.mp4")).expect("the episode"),
+        b"video"
+    );
+    assert!(
+        lines.iter().any(|l| l == "status.download.retry_ffmpeg"),
+        "the dock is told the download retries: {lines:?}"
     );
 }
 
@@ -508,8 +562,9 @@ async fn a_range_download_stops_at_the_first_failing_episode() {
         bin.path(),
         "yt-dlp",
         &format!(
-            "printf '%s\\n' \"$*\" >> {}; exit 0",
-            crate::stub_file::sh_quote(&log)
+            "printf '%s\\n' \"$*\" >> {}; {}; exit 0",
+            crate::stub_file::sh_quote(&log),
+            writes_its_output("video")
         ),
     );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
@@ -897,7 +952,11 @@ async fn a_busy_executable_is_retried_rather_than_failed() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        &format!("touch {}; exit 0", crate::stub_file::sh_quote(&marker)),
+        &format!(
+            "touch {}; {}; exit 0",
+            crate::stub_file::sh_quote(&marker),
+            writes_its_output("video")
+        ),
     );
     let held = std::fs::OpenOptions::new()
         .write(true)
@@ -948,7 +1007,10 @@ async fn the_download_tool_runs_in_a_normalized_environment() {
         bin.path(),
         "yt-dlp",
         // Report the inherited environment, then emit a colored line.
-        "printf '%s\\n' \"TERM=$TERM NO_COLOR=$NO_COLOR\" >&2; printf '\\033[1;31mred progress\\033[0m\\n' >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"TERM=$TERM NO_COLOR=$NO_COLOR\" >&2; printf '\\033[1;31mred progress\\033[0m\\n' >&2; {}; exit 0",
+            writes_its_output("video")
+        ),
     );
     let mut lines: Vec<String> = Vec::new();
     // The parent's own environment is left alone — mutating it would
@@ -997,7 +1059,11 @@ async fn a_mislabeled_ytdlp_success_is_discarded_and_typed() {
     let state = native_test_state(&td, &server);
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
-    let target = dest.path().join("Range Show Episode 1.mp4");
+    // Filed in the show's folder, as a whole download is.
+    let target = dest
+        .path()
+        .join("Range Show")
+        .join("Range Show Episode 1.mp4");
     stage_tool(
         bin.path(),
         "yt-dlp",
@@ -1254,24 +1320,25 @@ async fn a_repackage_failure_retries_through_an_installed_ffmpeg() {
     let state = native_test_state(&td, &server);
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
-    let target = dest.path().join("Range Show Episode 1.mp4");
+    // Filed in the show's folder, as a whole download is.
+    let target = dest
+        .path()
+        .join("Range Show")
+        .join("Range Show Episode 1.mp4");
     stage_tool(
         bin.path(),
         "yt-dlp",
         &format!(
-            "printf '\\107TSDATA' > {target}\n\
+            "{writes}\n\
              echo 'WARNING: out: Possible MPEG-TS in MP4 container or malformed AAC timestamps. Install ffmpeg to fix this automatically' >&2\n\
              exit 0",
-            target = crate::stub_file::sh_quote(&target)
+            writes = writes_its_output("\\107TSDATA")
         ),
     );
     stage_tool(
         bin.path(),
         "ffmpeg",
-        &format!(
-            "printf 'GOODMP4' > {target}\nexit 0",
-            target = crate::stub_file::sh_quote(&target)
-        ),
+        &format!("{}\nexit 0", writes_its_last_argument("GOODMP4")),
     );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
         "title": "Range Show",
@@ -1445,25 +1512,24 @@ async fn the_repackage_retry_may_replace_the_file_it_condemned() {
     let state = native_test_state(&td, &server);
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
-    let target = dest.path().join("Range Show Episode 1.mp4");
     let argv = dest.path().join("argv");
     stage_tool(
         bin.path(),
         "yt-dlp",
         &format!(
-            "printf '\\000\\000\\000\\040ftypmp42' > {target}\n\
+            "{writes}\n\
              echo 'WARNING: out: Possible MPEG-TS in MP4 container or malformed AAC timestamps. Install ffmpeg to fix this automatically' >&2\n\
              exit 0",
-            target = crate::stub_file::sh_quote(&target)
+            writes = writes_its_output("\\000\\000\\000\\040ftypmp42")
         ),
     );
     stage_tool(
         bin.path(),
         "ffmpeg",
         &format!(
-            "printf '%s\\n' \"$@\" > {argv}\nprintf 'OK' > {target}\nexit 0",
+            "printf '%s\\n' \"$@\" > {argv}\n{writes}\nexit 0",
             argv = crate::stub_file::sh_quote(&argv),
-            target = crate::stub_file::sh_quote(&target)
+            writes = writes_its_last_argument("OK")
         ),
     );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
@@ -1496,8 +1562,10 @@ async fn two_downloads_of_one_target_do_not_overlap() {
     // arrives second can delete and overwrite a file the first one has
     // already finished, and the dock reports both as complete.
     //
-    // The stub brackets its run in a shared log. Serialized, the log
-    // reads start/end/start/end; overlapping, start/start/end/end.
+    // The stub brackets its run in a shared log. Serialized, the second
+    // download waits for the first, finds its episode at the name and
+    // starts no tool: the log reads start/end. Overlapping, both start
+    // before either publishes: start/start/end/end.
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
     let log = dest.path().join("order");
@@ -1505,8 +1573,9 @@ async fn two_downloads_of_one_target_do_not_overlap() {
         bin.path(),
         "yt-dlp",
         &format!(
-            "echo start >> {log}\nsleep 0.3\necho end >> {log}\nexit 0",
-            log = crate::stub_file::sh_quote(&log)
+            "echo start >> {log}\nsleep 0.3\necho end >> {log}\n{writes}\nexit 0",
+            log = crate::stub_file::sh_quote(&log),
+            writes = writes_its_output("video")
         ),
     );
     let path_env = bin.path().display().to_string();
@@ -1546,7 +1615,7 @@ async fn two_downloads_of_one_target_do_not_overlap() {
     let order = std::fs::read_to_string(&log).expect("the stub logged");
     assert_eq!(
         order.split_whitespace().collect::<Vec<_>>(),
-        vec!["start", "end", "start", "end"],
+        vec!["start", "end"],
         "two writers of one target must take turns, not overlap: {order:?}"
     );
 }
@@ -1578,9 +1647,10 @@ async fn waiting_for_a_same_process_download_is_charged_to_the_deadline() {
         // holds the file until the test lets it go, so the first call
         // still owns it for the whole of the duplicate's deadline.
         &format!(
-            "echo ran >> {ran}\nwhile [ ! -e {release} ]; do sleep 0.05; done\nexit 0",
+            "echo ran >> {ran}\nwhile [ ! -e {release} ]; do sleep 0.05; done\n{writes}\nexit 0",
             ran = crate::stub_file::sh_quote(&ran),
             release = crate::stub_file::sh_quote(&release),
+            writes = writes_its_output("video"),
         ),
     );
     let path_env = bin.path().display().to_string();
@@ -2574,6 +2644,46 @@ async fn the_tool_writes_somewhere_other_than_the_target() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_tool_that_exits_cleanly_having_written_nothing_fails_the_download() {
+    // Nothing at the scratch after a clean exit is no episode where
+    // the user asked for one, and a success would mark it done. It is
+    // never yt-dlp skipping a file it already has: a skip leaves that
+    // file at the scratch, which publishes, and an episode already at
+    // its name ends the download before a tool is spawned. With no
+    // ffmpeg to fall back to, the download fails.
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    stage_tool(bin.path(), "yt-dlp", "exit 0");
+    let mut sink = |_l: &str| {};
+    let err = spawn_download_tool(
+        &StreamSource {
+            master_url: "https://cdn.example/x/master.m3u8".into(),
+            referer: None,
+            subtitles: Vec::new(),
+        },
+        dest.path(),
+        "Empty Show Episode 1",
+        None,
+        &bin.path().display().to_string(),
+        std::time::Duration::from_secs(10),
+        &mut sink,
+    )
+    .await
+    .expect_err("a download with no file is not done");
+    assert!(
+        matches!(
+            err,
+            AniError::Scraper {
+                failure: crate::error::DownloadToolFailure::Exited
+            }
+        ),
+        "the downloader stopped before the file was finished: {err:?}"
+    );
+    assert!(!dest.path().join("Empty Show Episode 1.mp4").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn a_file_that_appears_mid_transfer_is_not_replaced() {
     // The race, staged exactly: the stub publishes a rival file at the
     // target while this transfer is still running, which is what
@@ -2752,11 +2862,11 @@ fn a_path_that_cannot_be_read_is_not_a_path_that_is_free() {
     // change, a network folder goes away, the volume errors — and the
     // classifier reports the name free.
     //
-    // Asked of the scratch path, that becomes a report of success: the
+    // Asked of the scratch path, that becomes the wrong report: the
     // finished-transfer check reads "not an episode" as the tool having
-    // written nothing, which has always ended the download happily. So
-    // an unreadable folder publishes no file and says the download is
-    // done.
+    // written nothing. That used to end the download happily, so an
+    // unreadable folder published no file and said the download was
+    // done; an unreadable folder is a filesystem failure all the same.
     let dir = tempfile::tempdir().expect("dir");
     let sealed = dir.path().join("sealed");
     std::fs::create_dir(&sealed).expect("sealed dir");
@@ -2937,9 +3047,9 @@ async fn a_tool_that_writes_an_empty_file_installs_nothing() {
     // that no later attempt could replace under the old rule, and that
     // the user would have to delete by hand.
     //
-    // The neighbouring case for a tool that writes no file at all ends
-    // as a success with nothing installed. This is the same event with
-    // one more syscall in it.
+    // The neighbouring case for a tool that writes no file at all fails
+    // the download with nothing installed. This is the same event with
+    // one more syscall in it, and it fails the same way.
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
     stage_tool(
@@ -2947,7 +3057,7 @@ async fn a_tool_that_writes_an_empty_file_installs_nothing() {
         "yt-dlp",
         &format!("{}\nexit 0", writes_its_output("")),
     );
-    spawn_download_tool(
+    let err = spawn_download_tool(
         &StreamSource {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
@@ -2961,7 +3071,16 @@ async fn a_tool_that_writes_an_empty_file_installs_nothing() {
         &mut |_l: &str| {},
     )
     .await
-    .expect("a tool that wrote nothing is not a failure");
+    .expect_err("a download with no episode is not done");
+    assert!(
+        matches!(
+            err,
+            AniError::Scraper {
+                failure: crate::error::DownloadToolFailure::Exited
+            }
+        ),
+        "{err:?}"
+    );
     assert!(
         !dest.path().join("Empty Show Episode 1.mp4").exists(),
         "an empty transfer must not take the episode's name"
@@ -6400,7 +6519,10 @@ async fn an_ffmpeg_fallback_started_while_playback_is_live_reads_at_the_streams_
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let is_live = || true;
     let lane = tokio::sync::Semaphore::new(1);
@@ -6447,7 +6569,10 @@ async fn an_ffmpeg_fallback_started_while_nothing_plays_reads_at_full_speed() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -6486,7 +6611,11 @@ async fn an_ffmpeg_fallback_started_while_playback_is_live_outlives_the_transfer
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
     stage_tool(bin.path(), "yt-dlp", "echo boom >&2; exit 1");
-    stage_tool(bin.path(), "ffmpeg", "sleep 0.7; exit 0");
+    stage_tool(
+        bin.path(),
+        "ffmpeg",
+        &format!("sleep 0.7; {}; exit 0", writes_its_last_argument("video")),
+    );
     let is_live = || true;
     let lane = tokio::sync::Semaphore::new(1);
     let pacing = crate::commands::download_pacing::Pacing::new(
@@ -6623,7 +6752,7 @@ async fn an_ffmpeg_that_rejects_the_extension_option_gets_the_command_without_it
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2\nfor a in \"$@\"; do if [ \"$a\" = \"-extension_picky\" ]; then echo \"Unrecognized option 'extension_picky'.\" >&2; echo \"Error splitting the argument list: Option not found\" >&2; exit 8; fi; done\nexit 0",
+        &format!("printf '%s\\n' \"ffmpeg $*\" >&2\nfor a in \"$@\"; do if [ \"$a\" = \"-extension_picky\" ]; then echo \"Unrecognized option 'extension_picky'.\" >&2; echo \"Error splitting the argument list: Option not found\" >&2; exit 8; fi; done\n{}\nexit 0", writes_its_last_argument("video")),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -6709,7 +6838,10 @@ async fn an_ffmpeg_that_takes_the_extension_option_runs_once() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -6826,7 +6958,10 @@ async fn a_paced_download_with_a_relay_fetches_through_it() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "printf '%s\\n' \"yt-dlp $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"yt-dlp $*\" >&2; {}; exit 0",
+            writes_its_output("video")
+        ),
     );
     let is_live = || true;
     let relay = || Some(RELAY.to_string());
@@ -6891,7 +7026,10 @@ async fn a_download_with_nothing_playing_does_not_use_the_relay() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "printf '%s\\n' \"yt-dlp $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"yt-dlp $*\" >&2; {}; exit 0",
+            writes_its_output("video")
+        ),
     );
     let is_live = || false;
     let asked = std::sync::atomic::AtomicBool::new(false);
@@ -6945,7 +7083,10 @@ async fn an_ffmpeg_fallback_while_playback_is_live_reads_through_the_relay() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let is_live = || true;
     let relay = || Some(RELAY.to_string());
@@ -7118,7 +7259,10 @@ async fn a_relayed_run_connects_to_the_relay_directly() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        &format!("{BRACKETS_ITS_ARGS}; exit 0"),
+        &format!(
+            "{BRACKETS_ITS_ARGS}; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool_paced(
@@ -7160,7 +7304,10 @@ async fn a_fallback_after_a_relayed_run_failed_reads_from_the_host() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let is_live = || true;
     let relay = || Some(RELAY.to_string());
@@ -7226,7 +7373,10 @@ async fn a_relayed_runs_tools_never_proxy_the_relays_address() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        &format!("{REPORTS_ITS_PROXY_EXCEPTIONS}; exit 0"),
+        &format!(
+            "{REPORTS_ITS_PROXY_EXCEPTIONS}; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let is_live = || true;
     let relay = || Some(RELAY.to_string());
@@ -7313,7 +7463,10 @@ async fn a_repackage_after_a_relayed_run_still_reads_through_the_relay() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2; {}; exit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let is_live = || true;
     let relay = || Some(RELAY.to_string());
@@ -7614,9 +7767,12 @@ async fn a_yt_dlp_run_reports_its_speed_to_the_dock() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "printf '%s\\n' \"yt-dlp $*\" >&2\n\
-         for b in 0 1048576 2097152 3145728 4194304; do printf '%s\\n' \"ani-gui-progress $b\"; sleep 0.4; done\n\
-         exit 0",
+        &format!(
+            "printf '%s\\n' \"yt-dlp $*\" >&2\n\
+             for b in 0 1048576 2097152 3145728 4194304; do printf '%s\\n' \"ani-gui-progress $b\"; sleep 0.4; done\n\
+             {}\nexit 0",
+            writes_its_output("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -7667,7 +7823,10 @@ async fn a_run_shorter_than_a_report_still_reports_a_speed() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "echo \"ani-gui-progress 137 1048576\"\nexit 0",
+        &format!(
+            "echo \"ani-gui-progress 137 1048576\"\n{}\nexit 0",
+            writes_its_output("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -7712,7 +7871,10 @@ async fn a_yt_dlp_run_loads_no_user_configuration() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "printf '%s\\n' \"yt-dlp $*\" >&2\nexit 0",
+        &format!(
+            "printf '%s\\n' \"yt-dlp $*\" >&2\n{}\nexit 0",
+            writes_its_output("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -7751,9 +7913,12 @@ async fn an_ffmpeg_run_reports_its_speed_to_the_dock() {
     stage_tool(
         bin.path(),
         "ffmpeg",
-        "printf '%s\\n' \"ffmpeg $*\" >&2\n\
-         for b in 0 1048576 2097152 3145728 4194304; do printf '%s\\n' \"total_size=$b\"; echo progress=continue; sleep 0.4; done\n\
-         exit 0",
+        &format!(
+            "printf '%s\\n' \"ffmpeg $*\" >&2\n\
+             for b in 0 1048576 2097152 3145728 4194304; do printf '%s\\n' \"total_size=$b\"; echo progress=continue; sleep 0.4; done\n\
+             {}\nexit 0",
+            writes_its_last_argument("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
@@ -7850,7 +8015,10 @@ async fn yt_dlp_is_told_the_episode_is_not_live() {
     stage_tool(
         bin.path(),
         "yt-dlp",
-        "printf '%s\\n' \"yt-dlp $*\" >&2; exit 0",
+        &format!(
+            "printf '%s\\n' \"yt-dlp $*\" >&2; {}; exit 0",
+            writes_its_output("video")
+        ),
     );
     let mut lines = Vec::new();
     spawn_download_tool(
