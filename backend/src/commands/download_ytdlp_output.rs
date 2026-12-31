@@ -11,9 +11,9 @@
 //! `$`.
 //!
 //! So the folder is never in the `-o`. yt-dlp runs in the scratch's
-//! folder and is given only the scratch's own name (or, for a folder
-//! too deep for Windows to run a process in, see
-//! [`ytdlp_output_within`]), which the app makes
+//! folder and is given only the scratch's own name (for a show folder
+//! too deep for Windows to run a process in, see [`super::work_folder`]
+//! and [`ytdlp_output_within`]), which the app makes
 //! ([`super::parts::Hold::part`], `.ani-gui-<pid>-<random>-<n>` and a
 //! suffix) out of characters no expansion reads. What yt-dlp derives
 //! from the name, its `.part`, its fragments and its resume state, it
@@ -113,9 +113,15 @@ pub(crate) fn ytdlp_output(scratch: &Path) -> (Option<PathBuf>, OsString) {
 /// - a dollar sign has no escape, so a `$NAME` in the rest, the part
 ///   of the path past the cap, is still expanded.
 ///
-/// That last is what is left, and only on Windows, for a folder deeper
-/// than a working folder can be. A path with no folder at all is
-/// handed over whole, its percents doubled; no scratch is one.
+/// A download reaches this only on Windows, and only when no folder
+/// from the show's up to the one the user chose has a working folder
+/// within the cap that can be written in and shares the show folder's
+/// volume ([`super::work_folder`]); otherwise its scratch is in one
+/// that fits, and the `-o` is a bare name. So a `$NAME` is expanded
+/// only past the cap, in a download whose chosen folder is itself too
+/// deep, cannot be written in, or is on another volume than the show's.
+/// A path with no folder at all is handed over whole, its percents
+/// doubled; no scratch is one.
 #[must_use]
 pub(crate) fn ytdlp_output_within(scratch: &Path, max: Option<usize>) -> (Option<&Path>, OsString) {
     let fits = |dir: &Path| !dir.as_os_str().is_empty() && max.is_none_or(|max| units(dir) <= max);
@@ -161,9 +167,9 @@ fn percent_doubled(text: &OsStr) -> OsString {
 }
 
 /// `path` anchored to the app's own working folder when it is relative,
-/// for a tool that runs in another one. An empty one, which a search
-/// path reads as the working folder, is that folder. A path that
-/// cannot be anchored is kept as it is.
+/// for a tool that runs in another one. An empty one, which a unix
+/// search path reads as the working folder, is that folder. A path
+/// that cannot be anchored is kept as it is.
 #[must_use]
 pub(crate) fn anchored(path: &Path) -> PathBuf {
     let anchored = if path.as_os_str().is_empty() {
