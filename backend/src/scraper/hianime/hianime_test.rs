@@ -2850,6 +2850,7 @@ async fn the_master_is_the_decoded_embed_src_with_the_embed_origin_as_referer() 
                 default: true,
                 url: "https://hls.example/v/subs/en.vtt".into(),
             }],
+            separate_audio: false,
         },
         "the embed's sidecar tracks ride out with the master — a sub stream is raw video without them"
     );
@@ -2899,6 +2900,7 @@ async fn a_quality_is_picked_beside_the_master_that_answered_after_a_redirect() 
         master_url: "https://hls.example/v/old/master.m3u8".into(),
         referer: Some("https://zokoanime.video/".into()),
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     assert_eq!(
         c.quality_stream_url(&moved, "720").await.expect("selected"),
@@ -3565,6 +3567,7 @@ async fn a_megaplay_server_is_read_through_the_sites_sources_endpoint() {
                     url: "https://mp.example/v/subs/track_2_Latin_American_spa.vtt".into(),
                 },
             ],
+            separate_audio: false,
         },
         "the referer is the embed host's origin, which the CDN and the sources endpoint both check"
     );

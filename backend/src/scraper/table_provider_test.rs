@@ -348,6 +348,7 @@ impl TableProvider {
                 master_url: master_url.to_string(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
         )
     }

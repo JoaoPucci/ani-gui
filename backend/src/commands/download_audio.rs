@@ -21,11 +21,6 @@ pub(crate) struct ToolSelection {
     /// The `BANDWIDTH`s of the variants a set quality leaves out of the
     /// ffmpeg fallback's selection ([`other_variant_bitrates`]).
     pub(crate) video_discards: Vec<u64>,
-    /// Whether the master names audio renditions with playlists of
-    /// their own ([`crate::scraper::audio_track::has_separate_audio`]):
-    /// yt-dlp then fetches the video and the audio as two parts, which
-    /// ffmpeg joins ([`super::download::split`]).
-    pub(crate) separate_audio: bool,
 }
 
 /// yt-dlp's arguments: a format whose first choice is the best video

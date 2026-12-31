@@ -197,11 +197,14 @@ fn english() -> AudioHint {
     }
 }
 
+/// A source whose master, as the resolve read it, has audio renditions
+/// of their own.
 fn source() -> StreamSource {
     StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: true,
     }
 }
 
@@ -213,7 +216,6 @@ fn selection_for(audio: AudioHint) -> super::super::super::download_audio::ToolS
     super::super::super::download_audio::ToolSelection {
         audio: Some(audio),
         video_discards: Vec::new(),
-        separate_audio: true,
     }
 }
 

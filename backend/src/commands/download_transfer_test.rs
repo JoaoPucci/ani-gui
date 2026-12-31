@@ -50,6 +50,7 @@ fn source(server: &MockServer) -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         subtitles: vec![track(server)],
+        separate_audio: false,
     }
 }
 

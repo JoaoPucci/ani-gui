@@ -75,6 +75,13 @@ impl<P: Provider + ?Sized> Provider for Memo<'_, P> {
     async fn quality_stream_url(&self, source: &StreamSource, quality: &str) -> Result<String> {
         self.inner.quality_stream_url(source, quality).await
     }
+    async fn quality_stream(
+        &self,
+        source: &StreamSource,
+        quality: &str,
+    ) -> Result<crate::scraper::hls::Selected> {
+        self.inner.quality_stream(source, quality).await
+    }
     async fn stream_for(
         &self,
         episode_id: u64,

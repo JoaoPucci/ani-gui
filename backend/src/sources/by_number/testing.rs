@@ -110,6 +110,7 @@ impl Pages for StoodIn {
             url: format!("{base}/{entry}/{episode}/master.m3u8"),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
             read_from: Default::default(),
         }))
     }

@@ -290,6 +290,7 @@ where
             master_url: resolved.master_url,
             referer: resolved.referer,
             subtitles: resolved.subtitles,
+            separate_audio: resolved.separate_audio,
         };
         super::download_episode_transfer::transfer_episode(
             state,

@@ -410,6 +410,7 @@ where
         master_url: resolved.master_url,
         referer: resolved.referer,
         subtitles: resolved.subtitles,
+        separate_audio: resolved.separate_audio,
     };
     super::download_episode_transfer::transfer_episode(
         state,
@@ -1352,7 +1353,9 @@ where
 /// starts on, which yt-dlp selects by language and the ffmpeg fallback
 /// keeps by discarding the others' ([`super::download_audio`]) — with
 /// no hint, both tools keep the master's default — and the variants a
-/// set quality leaves out of the fallback's selection.
+/// set quality leaves out of the fallback's selection. Whether yt-dlp
+/// fetches the video and the audio apart is the source's
+/// ([`StreamSource::separate_audio`]), as the resolve read it.
 ///
 /// # Errors
 /// [`AniError::ParseFailed`] when the stream is not an http(s) URL
@@ -1496,7 +1499,7 @@ where
         // A master whose audio sits in renditions of its own is fetched
         // as two parts and joined by ffmpeg ([`split`]).
         let plan = split::plan(
-            selection.separate_audio,
+            source.separate_audio,
             audio,
             ffmpeg.as_deref(),
             child_path.as_deref(),

@@ -23,6 +23,7 @@ fn source() -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     }
 }
 

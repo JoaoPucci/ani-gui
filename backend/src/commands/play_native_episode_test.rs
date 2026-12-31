@@ -688,6 +688,7 @@ impl crate::scraper::provider::Provider for ListedTracks {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: Some("https://embed.example/".into()),
             subtitles: self.0.clone(),
+            separate_audio: false,
         })
     }
     async fn playlist(&self, _u: &str, _r: Option<&str>) -> crate::error::Result<String> {

@@ -120,6 +120,7 @@ async fn quality_selection_joins_the_rendition_to_the_url_the_master_was_served_
         master_url: "https://cdn.example/v/old/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     assert_eq!(
         stream_url(&Moved, &source, "720").await.expect("selected"),
@@ -182,6 +183,7 @@ async fn quality_selection_fetches_playlists_with_the_sources_referer() {
         master_url: "https://cdn.example/v/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let chosen = stream_url(&provider, &source, "720")
         .await
@@ -214,6 +216,7 @@ fn source(master_url: &str) -> crate::scraper::provider::StreamSource {
         master_url: master_url.to_string(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     }
 }
 
