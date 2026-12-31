@@ -298,6 +298,7 @@ where
             quality,
             path_env,
             &args.mode,
+            dest,
             on_progress,
         )
         .await?;

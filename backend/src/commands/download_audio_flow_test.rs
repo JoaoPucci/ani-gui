@@ -74,6 +74,7 @@ async fn spawn_with(bin: &std::path::Path, dest: &std::path::Path, audio: Option
         &super::super::download_pacing::Pacing::never(),
         audio,
         &[],
+        None,
     )
     .await
     .expect("the transfer runs");

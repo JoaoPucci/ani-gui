@@ -140,3 +140,70 @@ async fn yt_dlps_own_update_notice_never_reaches_the_download() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_show_folder_too_deep_for_a_working_folder_still_gets_the_download() {
+    // Past the cap a working folder can be, yt-dlp would be handed the
+    // folder's name in its `-o`, and expand the `$ANI_GUI_SHOWS` in it.
+    // It runs in the chosen folder's working folder instead, with a
+    // bare name, and the episode moves down into the show's.
+    let bin = tempfile::tempdir().expect("bin");
+    let top = tempfile::tempdir().expect("top");
+    let root = top.path().join("root");
+    let dest = root.join("$ANI_GUI_SHOWS %ANI_GUI_SHOWS% show");
+    std::fs::create_dir_all(&dest).expect("dest");
+    stage_tool(
+        bin.path(),
+        "yt-dlp",
+        "prev=\"\"\n\
+         for a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then \
+         case \"$a\" in *'$ANI_GUI_SHOWS'*) out=\"${a%%\\$ANI_GUI_SHOWS*}elsewhere${a#*\\$ANI_GUI_SHOWS}\";; \
+         *) out=\"$a\";; esac; \
+         mkdir -p \"$(dirname \"$out\")\"; printf 'video' > \"$out\"; fi; prev=\"$a\"; done\nexit 0",
+    );
+    let cap = super::ytdlp_output::units(&super::parts::parts_dir(&root));
+    let _cap = super::ytdlp_output::CapForTest::set(Some(cap));
+    let got = super::spawn_download_tool_for(
+        &source(),
+        &dest,
+        "Show Episode 1",
+        None,
+        &bin.path().display().to_string(),
+        std::time::Duration::from_secs(10),
+        &mut |_l: &str| {},
+        &crate::commands::download_pacing::Pacing::never(),
+        None,
+        &[],
+        Some(&root),
+    )
+    .await
+    .expect("the run ends cleanly");
+    assert!(matches!(got, super::Transferred::Episode));
+    assert_eq!(
+        std::fs::read_to_string(dest.join("Show Episode 1.mp4"))
+            .ok()
+            .as_deref(),
+        Some("video"),
+        "the episode is in the show's folder"
+    );
+    let mut above: Vec<String> = std::fs::read_dir(top.path())
+        .expect("top")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    above.sort();
+    assert_eq!(
+        above,
+        vec!["root".to_string()],
+        "nothing above the chosen folder"
+    );
+    let mut inside: Vec<String> = std::fs::read_dir(&root)
+        .expect("root")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    inside.sort();
+    assert_eq!(
+        inside,
+        vec!["$ANI_GUI_SHOWS %ANI_GUI_SHOWS% show".to_string()],
+        "no folder an expansion names, and no working folder left behind"
+    );
+}

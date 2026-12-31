@@ -416,6 +416,7 @@ where
         quality,
         path_env,
         &args.mode,
+        &dest,
         &mut on_progress,
     )
     .await?;
@@ -1317,6 +1318,7 @@ where
         pacing,
         None,
         &[],
+        None,
     )
     .await
 }
@@ -1378,6 +1380,7 @@ pub(crate) async fn spawn_download_tool_for<F>(
     pacing: &super::download_pacing::Pacing<'_>,
     audio: Option<&crate::scraper::audio_track::AudioHint>,
     video_discards: &[u64],
+    root: Option<&std::path::Path>,
 ) -> Result<Transferred>
 where
     F: FnMut(&str) + Send,
@@ -1477,7 +1480,7 @@ where
     // Everything below writes here. Nothing is at the target until a
     // whole file exists, so a half transfer is never sitting under the
     // name the dock, the file manager and every other download read.
-    let mut scratch = Scratch::for_target(&target).await?;
+    let mut scratch = Scratch::for_target(&target, root).await?;
     // The ceiling guards a hung tool. A paced run is slow by design
     // and ends the moment playback stops, so it runs under a ceiling
     // of its own; a wait for the lane while playback is live ends the
@@ -2245,8 +2248,10 @@ where
     tool_end::taken_down(&mut child, outcome).await
 }
 
+#[path = "download_work_folder.rs"]
+mod work_folder;
 #[path = "download_ytdlp_output.rs"]
-mod ytdlp_output;
+pub(crate) mod ytdlp_output;
 
 #[cfg(test)]
 #[path = "download_prop_test.rs"]

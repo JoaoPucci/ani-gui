@@ -45,6 +45,48 @@ const WORKING_FOLDER_MAX: Option<usize> = if cfg!(windows) {
     None
 };
 
+#[cfg(test)]
+thread_local! {
+    /// A cap a case on this thread works under instead of the
+    /// platform's ([`CapForTest`]).
+    static CAP_FOR_TEST: std::cell::Cell<Option<Option<usize>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// The cap on a working folder that downloads work under: the
+/// platform's, or in a case the one it set on its thread.
+#[must_use]
+pub(crate) fn working_folder_max() -> Option<usize> {
+    #[cfg(test)]
+    if let Some(cap) = CAP_FOR_TEST.with(std::cell::Cell::get) {
+        return cap;
+    }
+    WORKING_FOLDER_MAX
+}
+
+/// A cap set for the cases on this thread until it drops: how a case
+/// on a platform with none stages a folder too deep for Windows. It
+/// binds a `#[tokio::test]` on its default current-thread runtime,
+/// where every read of the cap is on the case's thread; a multi-thread
+/// runtime would read the platform's instead.
+#[cfg(all(test, unix))]
+pub(crate) struct CapForTest;
+
+#[cfg(all(test, unix))]
+impl CapForTest {
+    pub(crate) fn set(cap: Option<usize>) -> Self {
+        CAP_FOR_TEST.with(|c| c.set(Some(cap)));
+        Self
+    }
+}
+
+#[cfg(all(test, unix))]
+impl Drop for CapForTest {
+    fn drop(&mut self) {
+        CAP_FOR_TEST.with(|c| c.set(None));
+    }
+}
+
 /// The folder yt-dlp runs in, and the `-o` it is given, for a download
 /// written to `scratch`, under this platform's cap on a working folder.
 /// The scratch is [`anchored`] first: Windows measures a working folder
@@ -52,7 +94,7 @@ const WORKING_FOLDER_MAX: Option<usize> = if cfg!(windows) {
 #[must_use]
 pub(crate) fn ytdlp_output(scratch: &Path) -> (Option<PathBuf>, OsString) {
     let scratch = anchored(scratch);
-    let (dir, output) = ytdlp_output_within(&scratch, WORKING_FOLDER_MAX);
+    let (dir, output) = ytdlp_output_within(&scratch, working_folder_max());
     (dir.map(Path::to_path_buf), output)
 }
 
@@ -91,7 +133,7 @@ pub(crate) fn ytdlp_output_within(scratch: &Path, max: Option<usize>) -> (Option
 
 /// A path's length in UTF-16 units, the unit Windows measures it in. A
 /// unit that is not Unicode counts as one, as it does there.
-fn units(path: &Path) -> usize {
+pub(crate) fn units(path: &Path) -> usize {
     path.as_os_str().to_string_lossy().encode_utf16().count()
 }
 

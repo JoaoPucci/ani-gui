@@ -52,14 +52,20 @@ impl Scratch {
         Ok(Self::with_hold(super::parts::Hold::take(dest, true)?))
     }
 
-    /// A scratch for `target`, in the working folder beside it, taken
-    /// on the blocking pool (see [`super::parts::take_beside`]).
+    /// A scratch for `target`, in the working folder beside it or, past
+    /// the platform's cap on a working folder, in that of a folder up
+    /// to `root`, the download folder the user chose
+    /// ([`super::work_folder::take_for`]); taken on the blocking pool.
     ///
     /// # Errors
     /// [`crate::error::AniError::Io`] when the working folder or the
     /// hold could not be created, with the cause logged.
-    pub(super) async fn for_target(target: &std::path::Path) -> crate::error::Result<Self> {
-        match super::parts::take_beside(target, true).await {
+    pub(super) async fn for_target(
+        target: &std::path::Path,
+        root: Option<&std::path::Path>,
+    ) -> crate::error::Result<Self> {
+        let max = super::ytdlp_output::working_folder_max();
+        match super::work_folder::take_for(target, root, max).await {
             Ok(hold) => Ok(Self::with_hold(hold)),
             Err(e) => {
                 tracing::warn!(

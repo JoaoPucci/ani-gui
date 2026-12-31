@@ -252,3 +252,30 @@ fn windows_starts_a_process_at_the_cap_and_not_a_unit_past_it() {
         cwd.display()
     );
 }
+
+#[test]
+fn a_relative_scratch_is_measured_and_run_in_as_the_full_path() {
+    let scratch = Path::new("rel/.ani-gui-parts/.ani-gui-1-0000000000000001-0.part.mp4");
+    let (cwd, _) = ytdlp_output(scratch);
+    let cwd = cwd.expect("a folder to run in");
+    assert!(cwd.is_absolute(), "{}", cwd.display());
+    assert_eq!(
+        cwd,
+        std::env::current_dir()
+            .expect("cwd")
+            .join("rel/.ani-gui-parts")
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_percent_is_doubled_in_a_windows_name_that_is_not_unicode() {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let name = std::ffi::OsString::from_wide(&[0xD800, 0x25, 0x78]);
+    let scratch = Path::new("C:/d").join(name);
+    let (_, output) = ytdlp_output_within(&scratch, None);
+    assert_eq!(
+        output.encode_wide().collect::<Vec<u16>>(),
+        vec![0xD800, 0x25, 0x25, 0x78]
+    );
+}

@@ -26,10 +26,12 @@ pub(crate) enum Landed {
 
 /// Transfer `source` to `place` at `quality` in `mode`, reporting each
 /// line of the tool's output to `on_progress`, and say what is at the
-/// episode's name once it ends.
+/// episode's name once it ends. `root` is the download folder the user
+/// chose, which `place` is in.
 ///
 /// # Errors
 /// What the transfer failed with.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn transfer_episode<F>(
     state: &AppState,
     source: &StreamSource,
@@ -37,6 +39,7 @@ pub(crate) async fn transfer_episode<F>(
     quality: &str,
     path_env: &str,
     mode: &str,
+    root: &std::path::Path,
     on_progress: &mut F,
 ) -> Result<Landed>
 where
@@ -83,6 +86,7 @@ where
         },
         &pacing,
         mode,
+        Some(root),
     )
     .await?;
     Ok(if found {
