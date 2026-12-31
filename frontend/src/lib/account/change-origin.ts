@@ -12,8 +12,9 @@ export type ChangeOrigins = Record<Provider, PersistedAccount | null>;
 
 /** The account a change starting from `state` began from: the one
  *  `state` carries, or `kept`, the one a change already under way began
- *  from, when `state` carries none (a sign-in's own steps run on a
- *  `connecting` state). */
+ *  from, when `state` carries none: a second change begun while one is
+ *  already under way, on a state that carries no account, keeps the
+ *  account the first began from. */
 export function originOf(
 	state: ProviderState | undefined,
 	kept: PersistedAccount | null

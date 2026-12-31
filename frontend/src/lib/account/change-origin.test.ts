@@ -77,12 +77,12 @@ describe("the store's record of the account a change began from", () => {
 		expect(accountStore.changeOrigin.anilist).toBeNull();
 	});
 
-	it('is the expired account through "Sign in again", its own steps included, until it resolves', () => {
+	it('is the expired account through "Sign in again", and through a second change begun meanwhile, until it resolves', () => {
 		accountStore.setExpired('anilist', as('u1'));
 		accountStore.setConnecting('anilist');
 		expect(accountStore.changeOrigin.anilist?.user_id).toBe('u1');
-		// The sign-in marks its own change as it saves the new token, on a
-		// state that carries no account.
+		// A second change begun while the sign-in is under way, on a state
+		// that carries no account, keeps the account the first began from.
 		accountStore.beginAccountChange('anilist');
 		expect(accountStore.changeOrigin.anilist?.user_id).toBe('u1');
 		accountStore.setConnected('anilist', as('u1'));
