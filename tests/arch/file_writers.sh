@@ -20,11 +20,15 @@
 # refuse saves.
 #
 # The rule is fixed strings, per the AGENTS.md rule on how these
-# checks may read source. These texts open a file for writing:
+# checks may read source. These texts can open a file for writing:
 #
-#     fs::write(   File::create(   File::create_new(
-#     File::options(   OpenOptions::new(
+#     fs::write(   File::create   File::options(   OpenOptions::new(
 #
+# `File::create` is matched without its parenthesis, so that every
+# constructor named after it counts: `create(`, `create_new(` and
+# `create_buffered(`, and one std adds later under the same name. The
+# two builders open files for reading too, and a read-only use of
+# them is counted like any other: the text does not say which it is.
 # Each is matched anywhere in a line, code, comment or string, and
 # inside a longer path: `std::fs::write(` and `tokio::fs::write(` both
 # carry `fs::write(`, and the std and tokio forms of the others carry
@@ -48,10 +52,10 @@
 # inline cases write fixtures carries them in its count, and moving
 # those cases into a `*_test.rs` file lowers it.
 #
-# Outside the writer, a file opens one for writing only if it is on
+# Outside the writer, a file names one of the texts only if it is on
 # the list (`tests/arch/file_writers.allow`), on exactly as many
 # lines as its entry says. The list only shrinks. It was seeded with
-# every file that opened one when the rule was written, and an entry
+# every file that named one when the rule was written, and an entry
 # is an exact count: one line more fails, and one fewer fails until
 # the entry is lowered, so a count cannot drift down and creep back
 # up. An entry for the writer, for a `*_test.rs` file or for a file
@@ -83,8 +87,7 @@
 #     and a `*_test.rs` file compiled into the app: the name is taken
 #     for what the repository's convention says it is.
 # A green run means that no Rust file under `backend/src` outside the
-# writer and the test files opens a file for writing by one of the
-# texts above, except the files on the list as committed.
+# writer and the test files names one of the texts above, except the files on the list as committed.
 
 set -eu
 
@@ -112,7 +115,7 @@ if [ ! -f "$WRITER" ]; then
     exit 1
 fi
 if [ ! -f "$ALLOW" ] || [ ! -r "$ALLOW" ]; then
-    fail "$ALLOW is missing or cannot be read: it lists the files that opened a file for writing before the rule"
+    fail "$ALLOW is missing or cannot be read: it lists the files that named a way to open a file for writing before the rule"
     exit 1
 fi
 # A search says what a tree holds only if all of it was read. `find`
@@ -148,8 +151,8 @@ read_by_rule() {
 # `!failed<TAB>where`, and the run stops on that line below. No
 # counted line starts with `!`: each starts with a count.
 status=0
-files=$(grep -rlF -e 'fs::write(' -e 'File::create(' -e 'File::create_new(' \
-    -e 'File::options(' -e 'OpenOptions::new(' "$TREE") || status=$?
+files=$(grep -rlF -e 'fs::write(' -e 'File::create' -e 'File::options(' \
+    -e 'OpenOptions::new(' "$TREE") || status=$?
 if [ "$status" -gt 1 ]; then
     fail "a search failed, so what this run found is not all there is: under $TREE (grep status $status)"
     exit 1
@@ -160,8 +163,8 @@ observed=$(
             [ -n "$file" ] || continue
             read_by_rule "$file" || continue
             status=0
-            lines=$(grep -cF -e 'fs::write(' -e 'File::create(' -e 'File::create_new(' \
-                -e 'File::options(' -e 'OpenOptions::new(' "$file") || status=$?
+            lines=$(grep -cF -e 'fs::write(' -e 'File::create' -e 'File::options(' \
+                -e 'OpenOptions::new(' "$file") || status=$?
             if [ "$status" -gt 1 ]; then
                 printf '!failed\tin %s (grep status %s)\n' "$file" "$status"
                 continue
@@ -217,11 +220,11 @@ differences=$(
             {
                 seen[$2] = 1
                 if (!($2 in allowed))
-                    printf "  %s opens a file for writing on %d line(s) and is not on the list\n", $2, $1
+                    printf "  %s names a way to open a file for writing on %d line(s) and is not on the list\n", $2, $1
                 else if ($1 + 0 > allowed[$2] + 0)
-                    printf "  %s opens a file for writing on %d line(s) and its entry allows %d: the list only shrinks\n", $2, $1, allowed[$2]
+                    printf "  %s names a way to open a file for writing on %d line(s) and its entry allows %d: the list only shrinks\n", $2, $1, allowed[$2]
                 else if ($1 + 0 < allowed[$2] + 0)
-                    printf "  %s opens a file for writing on %d line(s) and its entry still says %d: lower the entry to %d\n", $2, $1, allowed[$2], $1
+                    printf "  %s names a way to open a file for writing on %d line(s) and its entry still says %d: lower the entry to %d\n", $2, $1, allowed[$2], $1
             }
             END {
                 for (path in allowed) {
@@ -231,16 +234,16 @@ differences=$(
                     else if (spare[path] == "gone")
                         printf "  %s is not there: remove its entry\n", path
                     else
-                        printf "  %s no longer opens a file for writing: remove its entry\n", path
+                        printf "  %s no longer names a way to open a file for writing: remove its entry\n", path
                 }
             }
         ' | sort
 )
 if [ -n "$differences" ]; then
-    fail "a file under $TREE opens a file for writing outside $WRITER, or $ALLOW no longer says what the tree holds:"
+    fail "a file under $TREE names a way to open a file for writing outside $WRITER, or $ALLOW no longer says what the tree holds:"
     printf '%s\n' "$differences" >&2
     printf '  Save a file the app keeps through whole_file::replace or replace_async.\n' >&2
-    printf '  An entry is lowered or removed when its file opens fewer. It is never raised and none is added.\n' >&2
+    printf '  An entry is lowered or removed when its file names fewer. It is never raised and none is added.\n' >&2
 fi
 
 if [ "$failed" -ne 0 ]; then

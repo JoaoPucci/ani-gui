@@ -1,12 +1,11 @@
-# Files under backend/src that opened a file for writing by hand
-# before the rule held by tests/arch/file_writers.sh existed, each
-# with the number of its lines that do:
+# Files under backend/src that named a way to open a file for writing
+# (tests/arch/file_writers.sh lists the texts) before the rule it holds
+# existed, each with the number of its lines that do:
 #
 #     lines<TAB>path
 #
-# This list only shrinks. An entry is lowered when its file opens a
-# file for writing on fewer lines, and removed when it opens one on
-# none. No entry is added and no count is raised: a file the backend
+# This list only shrinks. An entry is lowered when its file names one
+# on fewer lines, and removed when it names one on none. No entry is added and no count is raised: a file the backend
 # keeps is saved through backend/src/whole_file.rs.
 #
 # A count includes the inline `#[cfg(test)]` module of its file, if it
