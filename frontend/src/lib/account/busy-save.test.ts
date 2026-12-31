@@ -461,6 +461,44 @@ describe('a held write dropped while it waits', () => {
 		expect(write).toHaveBeenCalledTimes(2);
 	});
 
+	it('counts down a wait the tracker asked for during an account change that ends on the same user', async () => {
+		// The write's try is out when the account change starts, and AniList
+		// answers it with a rate limit while the change is under way. The
+		// change may end on the same user: the wait is sat out under its
+		// countdown, and the write goes at its end.
+		let answer: (e: unknown) => void = () => {};
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (answer = reject)))
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '99', write, undefined, { user: 'u1' }).catch(
+			(e: unknown) => e
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.beginAccountChange('anilist');
+		answer(refused(10));
+		await vi.advanceTimersByTimeAsync(0);
+		const counting = (seconds: number) =>
+			m.account_busy_saving({ provider: m.account_provider_anilist(), seconds });
+		expect(
+			busyNotices().map((t) => t.message),
+			'the wait, during the change'
+		).toEqual([counting(10)]);
+		await vi.advanceTimersByTimeAsync(2000);
+		accountStore.setConnected('anilist', as('u1'));
+		for (let second = 3; second < 10; second++) {
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(
+				busyNotices().map((t) => t.message),
+				`${second} s into the wait`
+			).toEqual([counting(10 - second)]);
+		}
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
+	});
+
 	it('is dropped within a second once a reconnect ends on another user', async () => {
 		const { write, pending } = heldUnderU1('93', 60);
 		await vi.advanceTimersByTimeAsync(0);
