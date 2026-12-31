@@ -1,0 +1,33 @@
+# Files under backend/src that opened a file for writing by hand
+# before the rule held by tests/arch/file_writers.sh existed, each
+# with the number of its lines that do:
+#
+#     lines<TAB>path
+#
+# This list only shrinks. An entry is lowered when its file opens a
+# file for writing on fewer lines, and removed when it opens one on
+# none. No entry is added and no count is raised: a file the backend
+# keeps is saved through backend/src/whole_file.rs.
+#
+# A count includes the inline `#[cfg(test)]` module of its file, if it
+# has one: the fixtures those cases write are lines like any other to
+# grep. Moving the cases into a `*_test.rs` file beside it lowers the
+# entry.
+#
+# What the entries are, as seeded: locks (download_lock_os.rs,
+# numbering_offset_store.rs and the migration lock in cache/db.rs), a
+# download's names claimed before they are filled (download.rs), the
+# write probe of a download folder (download_work_folder.rs), a cached
+# image's modification time bumped on a hit (meta/images.rs), the dub
+# self-check's own whole-file writer (sources/dub/install_replace.rs),
+# and inline cases' fixtures (meta/images.rs, api/mod.rs,
+# commands/play.rs).
+3	backend/src/api/mod.rs
+1	backend/src/cache/db.rs
+3	backend/src/commands/download.rs
+2	backend/src/commands/download_lock_os.rs
+1	backend/src/commands/download_work_folder.rs
+1	backend/src/commands/numbering_offset_store.rs
+4	backend/src/commands/play.rs
+10	backend/src/meta/images.rs
+1	backend/src/sources/dub/install_replace.rs
