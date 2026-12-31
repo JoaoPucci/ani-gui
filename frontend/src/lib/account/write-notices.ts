@@ -71,7 +71,7 @@ export function writeNotice(
 	writes += 1;
 	const seq = writes;
 	let sent: SentFields | null = null;
-	const write: Live = { seq, waiting, say: null, quiet: false, silenced: false };
+	const write: Live = { waiting, say: null, quiet: false, silenced: false };
 	join(key, write);
 	return {
 		busy: (put) => {

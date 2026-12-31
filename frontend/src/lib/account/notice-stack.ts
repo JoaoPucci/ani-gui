@@ -2,11 +2,12 @@
 // (`write-notices.ts`): while any write of the show is waiting, the
 // newest one waiting that has something to say, whatever order the
 // writes started or were held back in. A write's notice goes when a
-// newer one's takes its place, when it stops waiting — it ended, or
-// newer writes took over all it had to send — or when the viewer
-// closes it; and an older write's is put up again as soon as nothing
-// newer stands in its place. Split from `write-notices.ts` so each file
-// stays inside the CRAP gate's per-file bar.
+// newer one's takes its place, when it stops waiting — it ended, newer
+// writes took over all it had to send, or its tracker's account left —
+// or when the viewer closes it; and an older write's is put up again as
+// soon as nothing newer stands in its place. Split from
+// `write-notices.ts` so each file stays inside the CRAP gate's per-file
+// bar.
 
 import { toastStore } from '$lib/toasts/store.svelte';
 
@@ -20,8 +21,6 @@ export interface Say {
 
 /** A write still under way, as the stack weighs it. */
 export interface Live {
-	/** The order writes started in. */
-	seq: number;
 	/** Whether it is still waiting to go: not taken over, nor left
 	 *  without its account. */
 	waiting: () => boolean;
