@@ -253,9 +253,11 @@ async function startDownload(
 	if (!all) {
 		await dialog.getByRole('button', { name: message(locale, 'download', 'mode_range') }).click();
 		// Range asks for the range it opens on and writes it into the
-		// fields when the answer lands, its row busy until then. A fill
-		// selects the field, then types into it, and an answer landing in
-		// between puts the typing after what it wrote.
+		// fields when the answer lands, its row busy until then. Waiting
+		// for that first, the fill types over a settled range and the
+		// case checks what it is for. A range landing between focus and
+		// the first keystroke (mid-fill) is download-range-focus.spec.ts's
+		// case.
 		await expect(dialog.locator('.dl-row-eps:not([aria-busy])')).toBeVisible();
 		await dialog
 			.getByRole('spinbutton', { name: message(locale, 'download', 'range_to_aria_label') })
