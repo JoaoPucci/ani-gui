@@ -90,8 +90,8 @@ async fn a_copy_of_the_state_joins_its_originals_thumbnail_lookup() {
 /// A page's lookup of a show's thumbnails that a held-back fill's retry
 /// is already looking up runs on its own rather than wait for the
 /// retry's. The retry's AniList request goes at a retry's rank, which
-/// stands back for every other request and is refused where a page's is
-/// sent; a page handed that refusal would keep its placeholder stills.
+/// ranks behind every page and background request and is refused where
+/// a page's is sent; a page handed that refusal would keep its placeholder stills.
 /// The retry's request is answered a minute late, so a page that waits
 /// on the retry's lookup is seen to wait, while one that runs its own is
 /// answered meanwhile.

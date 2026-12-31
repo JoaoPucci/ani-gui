@@ -225,8 +225,9 @@ async fn a_copy_of_the_state_joins_its_originals_read_of_a_detail() {
 
 /// A page's read of a detail that a held-back fill's retry is already
 /// reading runs on its own rather than wait for the retry's. The
-/// retry's banner request goes at a retry's rank, which stands back
-/// for every other request and is refused where a page's is sent; a
+/// retry's banner request goes at a retry's rank, which ranks behind
+/// every page and background request and is refused where a page's is
+/// sent; a
 /// page handed that refusal would be served without its banner, and
 /// with no retry ticket to wait on. The retry's copy reads a Kitsu of
 /// its own here, held, so a page that waits on the retry's read is

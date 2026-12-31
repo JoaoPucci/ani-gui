@@ -136,8 +136,8 @@ async fn two_states_looking_up_one_banner_at_once_do_not_wait_on_each_other() {
 /// A page's read of a coverless show's detail while a held-back fill's
 /// retry is looking up the show's banner runs its own lookup rather than
 /// wait for the retry's. The retry's AniList request goes at a retry's
-/// rank, which stands back for every other request and is refused where
-/// a page's is sent; a page handed that refusal would be served without
+/// rank, which ranks behind every page and background request and is
+/// refused where a page's is sent; a page handed that refusal would be served without
 /// its banner. The retry's request is answered a minute late, so a page
 /// that waits on the retry's lookup is seen to wait, while one that runs
 /// its own is answered meanwhile.
