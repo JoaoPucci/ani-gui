@@ -84,6 +84,7 @@ fn state(td: &TempDir, kitsu_uri: &str) -> Arc<AppState> {
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     })
 }

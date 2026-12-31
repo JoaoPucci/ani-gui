@@ -59,6 +59,7 @@ fn state(tmp: &std::path::Path) -> AppState {
         availability_refreshes: ani_gui::commands::availability_refresh::AvailabilityRefreshes::new(
         ),
         ids_reads: ani_gui::commands::IdsReads::new(),
+        detail_reads: ani_gui::commands::DetailReads::new(),
         flags: ani_gui::flags::FlagStore::fixed(ani_gui::flags::DECLARED),
     }
 }

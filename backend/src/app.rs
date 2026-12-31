@@ -111,6 +111,9 @@ pub struct AppState {
     /// The reads of shows' ids in flight ([`crate::commands::IdsReads`]),
     /// shared with every copy of the state.
     pub ids_reads: crate::commands::IdsReads,
+    /// The detail reads in flight ([`crate::commands::DetailReads`]),
+    /// shared with every copy of the state.
+    pub detail_reads: crate::commands::DetailReads,
     /// The remote flags this launch resolved (see [`crate::flags`]).
     /// Starts at the built-in defaults; the launch refresh the binary
     /// spawns fills it without holding up startup.
@@ -210,6 +213,7 @@ impl AppState {
             availability_refreshes:
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
             ids_reads: crate::commands::IdsReads::new(),
+            detail_reads: crate::commands::DetailReads::new(),
             flags: launch_flags(),
         };
         // What a provider the app no longer has left in the history

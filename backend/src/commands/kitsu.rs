@@ -1272,16 +1272,17 @@ async fn anime_detail_read(
         return Ok(detail);
     }
     past_cache(state);
-    // Keyed by the state as well as the id, as the franchise listings
-    // are: the routes share the app's one state, so the show page and
-    // the walk share a read, while two states (two tests, or a held-fill
-    // retry's clone of the state) never do. The AniList endpoint is a
-    // test seam; reads aimed at different ones are not the same read.
-    // Nor are a read that asks AniList for a banner and one that does
-    // not: the page must not be handed the answer of a read that left
-    // the banner unasked.
-    let running = detail_flight_key(state, id, anilist_base, fill);
-    let (detail, held) = DETAILS_IN_FLIGHT
+    // Shared within the state ([`DetailReads`]): the routes share the
+    // app's one state, so the show page and the walk share a read, as
+    // does a held-fill retry's copy of the state, while two states (two
+    // tests) never do. The AniList endpoint is a test seam; reads aimed
+    // at different ones are not the same read. Nor are a read that asks
+    // AniList for a banner and one that does not: the page must not be
+    // handed the answer of a read that left the banner unasked.
+    let running = detail_flight_key(id, anilist_base, fill);
+    let (detail, held) = state
+        .detail_reads
+        .0
         .run(running, || {
             anime_detail_fetch(state, id, &key, begun, anilist_base, fill)
         })
@@ -1296,18 +1297,9 @@ async fn anime_detail_read(
     Ok(detail)
 }
 
-/// What a detail read in flight is shared under.
-fn detail_flight_key(
-    state: &AppState,
-    id: &str,
-    anilist_base: Option<&str>,
-    fill: Banner,
-) -> String {
-    format!(
-        "{:p}:{id}:{}:{fill:?}",
-        std::ptr::from_ref(state),
-        anilist_base.unwrap_or_default()
-    )
+/// What a detail read in flight is shared under, within its state.
+fn detail_flight_key(id: &str, anilist_base: Option<&str>, fill: Banner) -> String {
+    format!("{id}:{}:{fill:?}", anilist_base.unwrap_or_default())
 }
 
 /// Whether a read of `id`'s detail that asks AniList for its banner
@@ -1319,17 +1311,32 @@ pub(crate) fn detail_read_out(
     id: &str,
     anilist_base: Option<&str>,
 ) -> Option<usize> {
-    let key = detail_flight_key(state, id, anilist_base, Banner::Asked);
-    DETAILS_IN_FLIGHT
-        .is_running(&key)
-        .then(|| DETAILS_IN_FLIGHT.sharing(&key))
+    let key = detail_flight_key(id, anilist_base, Banner::Asked);
+    let reads = &state.detail_reads.0;
+    reads.is_running(&key).then(|| reads.sharing(&key))
 }
 
-/// The detail reads in flight: the show page and the franchise walk
-/// asking for one anime's detail at the same time, before either answer
-/// is cached, share one request (and its banner backfill).
-static DETAILS_IN_FLIGHT: std::sync::LazyLock<crate::meta::inflight::Inflight<Fetched>> =
-    std::sync::LazyLock::new(Default::default);
+/// The detail reads in flight in one app state: the show page and the
+/// franchise walk asking for one anime's detail at the same time,
+/// before either answer is cached, share one request (and its banner
+/// backfill).
+///
+/// A field of the state, so whatever runs on a copy of it shares its
+/// original's reads. A held-back banner's retry runs on a copy, which
+/// shares the state's cache and its Kitsu; a read of its own would ask
+/// Kitsu for what its original is already fetching into that cache.
+/// Two states each keep their own, so one test's stalled read holds up
+/// no other test's. Nothing is kept once a read's answer is out.
+#[derive(Clone, Default)]
+pub struct DetailReads(std::sync::Arc<crate::meta::inflight::Inflight<Fetched>>);
+
+impl DetailReads {
+    /// None in flight. Production builds one at boot; tests per fixture.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 
 /// What [`anime_detail_fetch`] answers: the detail, and the failure that
 /// left its banner unanswered, if one did.
@@ -1530,6 +1537,7 @@ mod tests {
             availability_refreshes:
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
             ids_reads: crate::commands::IdsReads::new(),
+            detail_reads: crate::commands::DetailReads::new(),
             flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
         };
         dirs.hold(state)

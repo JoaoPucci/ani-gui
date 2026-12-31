@@ -30,6 +30,7 @@ fn state_with_kitsu(kitsu_uri: &str) -> crate::scratch::Scratch<std::sync::Arc<A
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     });
     dirs.hold(state)
