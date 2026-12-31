@@ -36,6 +36,8 @@ const { getEntry, setEntry, removeEntry, invalidateWatchLater, byProvider, track
 			{ kind: string; account?: { access_token: string; user_id?: string } }
 		>
 	}));
+// Who waits on the store's next account change (`nextChange`).
+const changeWaiters = vi.hoisted(() => [] as (() => void)[]);
 vi.mock('./entry-api', () => ({ getEntry, setEntry, removeEntry }));
 vi.mock('./api', () => ({
 	refreshTokens: vi.fn<typeof AccountApi.refreshTokens>(),
@@ -53,6 +55,7 @@ vi.mock('./store.svelte', () => ({
 		},
 		accountGeneration: { anilist: 0, mal: 0, inhouse: 0 } as Record<string, number>,
 		accountChanging: { anilist: false, mal: false, inhouse: false } as Record<string, boolean>,
+		nextChange: () => new Promise<void>((resolve) => changeWaiters.push(resolve)),
 		setConnected: vi.fn()
 	}
 }));
@@ -353,16 +356,23 @@ describe('a held write whose tracker account changes during the wait', () => {
 		expect(toastStore.items.filter((t) => t.kind === 'info')).toEqual([]);
 	});
 
-	it('is not sent while the account is being changed', async () => {
+	it('is not sent while the account is being changed, and is once the change ends on the same user', async () => {
 		vi.useFakeTimers();
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		const held = syncSetEntry('kitsu-41', save);
+		let outcome: unknown = undefined;
+		void held.then((o) => (outcome = o));
 		await vi.advanceTimersByTimeAsync(0);
 		accountStore.accountChanging.anilist = true;
-		await vi.advanceTimersByTimeAsync(1000);
-		expect(await held).toEqual({ written: 0, failed: 0, superseded: true });
-		expect(setEntry).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1000 + 30_000);
+		expect(setEntry, 'nothing is sent while the change is under way').toHaveBeenCalledTimes(1);
+		expect(outcome, 'the save waits for the change').toBeUndefined();
+		accountStore.accountChanging.anilist = false;
+		for (const wake of changeWaiters.splice(0)) wake();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await held).toEqual({ written: 1, failed: 0 });
+		expect(setEntry).toHaveBeenCalledTimes(2);
 	});
 
 	it('is not written when the account changes while its re-sent read is out', async () => {
