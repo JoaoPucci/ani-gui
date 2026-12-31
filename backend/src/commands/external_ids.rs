@@ -15,7 +15,7 @@
 //! many surfaces ask at once.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::app::AppState;
@@ -24,20 +24,35 @@ use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
 use crate::error::Result;
 use crate::meta::kitsu::{ExternalIds, KitsuMappings};
 
-/// One async mutex per Kitsu id being read right now. Process-wide,
-/// like the account write locks, because the reads that race arrive as
-/// separate HTTP requests; a static rather than a field on `AppState`,
-/// which every test fixture constructs by hand. One entry per show
-/// read this run — negligible for a desktop session.
-type InFlight = Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
+/// The reads of shows' ids in flight in one app state: one async lock
+/// per Kitsu id, which a read takes before it asks Kitsu, so a second
+/// read of the show waits for the first and takes the row it kept.
+///
+/// A field of the state, so whatever runs on a copy of it shares its
+/// original's reads. A held-back fill's retry runs on a copy, which
+/// shares the state's cache and its Kitsu; a read of its own would ask
+/// Kitsu for what its original is already fetching into that cache.
+/// Two states each keep their own, so one test's stalled read holds
+/// up no other test's. One entry per show read this run — negligible
+/// for a desktop session.
+#[derive(Clone, Default)]
+pub struct IdsReads(Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>);
 
-fn in_flight(kitsu_id: &str) -> Arc<tokio::sync::Mutex<()>> {
-    static IN_FLIGHT: OnceLock<InFlight> = OnceLock::new();
-    let mut map = IN_FLIGHT
-        .get_or_init(InFlight::default)
+impl IdsReads {
+    /// None in flight. Production builds one at boot; tests per fixture.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fn in_flight(state: &AppState, kitsu_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+    let mut reads = state
+        .ids_reads
+        .0
         .lock()
         .expect("external-ids in-flight map poisoned");
-    Arc::clone(map.entry(kitsu_id.to_owned()).or_default())
+    Arc::clone(reads.entry(kitsu_id.to_owned()).or_default())
 }
 
 /// Cache key for one show's external ids. Versioned with the shape of
@@ -128,7 +143,7 @@ pub(crate) async fn external_ids_for(state: &AppState, kitsu_id: &str) -> Result
     if let Some(ids) = cached(&state.cache_pool, &key) {
         return Ok(ids);
     }
-    let lock = in_flight(kitsu_id);
+    let lock = in_flight(state, kitsu_id);
     let _reading = lock.lock().await;
     // A read that finished while this one waited wrote the row.
     if let Some(ids) = cached(&state.cache_pool, &key) {

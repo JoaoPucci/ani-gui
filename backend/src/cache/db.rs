@@ -427,8 +427,8 @@ pub fn meta_cache_rebody(
     Ok(changed == 1)
 }
 
-/// Delete every meta_cache entry. Used by tests and a future "clear cache"
-/// menu item.
+/// Delete every meta_cache entry. Used by tests: Diagnostics' "Clear
+/// metadata cache" keeps the viewer's own rows ([`super::clear`]).
 ///
 /// # Errors
 /// [`AniError::Cache`] on write failure.

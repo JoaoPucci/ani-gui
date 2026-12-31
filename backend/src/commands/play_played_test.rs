@@ -711,9 +711,9 @@ async fn kitsu_that_holds() -> (wiremock::MockServer, crate::held::Gate) {
 /// recording that ends without asking Kitsu fails the test, as does
 /// one whose row is not there by then.
 ///
-/// No clock decides it: the read may queue behind other histories'
-/// writes for as long as the machine takes, and still reads what the
-/// watch put down before it asked Kitsu.
+/// No clock decides it: the read may take as long as the machine
+/// takes to reach it, and still reads what the watch put down before it
+/// asked Kitsu.
 async fn reads_while_kitsu_is_out<T: std::fmt::Debug>(
     state: &AppState,
     slug: &str,

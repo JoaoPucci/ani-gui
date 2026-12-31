@@ -201,7 +201,11 @@ process.title = APP_NAME;
 // process must not wait on. After setName, which names the keyring
 // entry, so the helper reads the one the app wrote; before the
 // single-instance claim, the backend and every window, none of which
-// it has. Its Chromium profile is a directory of its own.
+// it has. Its Chromium profile is a directory of its own. It never
+// reaches `session`: the spellchecker starts as the session is first
+// reached, and nothing here would clear its languages
+// (lib/guarded-window.cjs). Measured: the helper's profile holds no
+// Dictionaries folder.
 if (process.argv.includes(KEYRING_HELPER_SWITCH)) {
   // Named for what it is in a process list, where it sits beside the app.
   process.title = `${APP_NAME}-keyring-helper`;
@@ -271,11 +275,14 @@ const ipc = mainProcessIpc({ app: APP_DOCUMENT, logError: loggedRedacted });
 // through one verdict, and web links go to the system browser.
 // Fullscreen and clipboard writes for the app's document; every other
 // permission denied (lib/guarded-window.cjs, tests/arch/window_guard.sh).
+// The spellchecker fetches no dictionary: the session's languages are
+// cleared before the first window (lib/guarded-window.cjs).
 const makeWindow = guardedWindowMaker({
   BrowserWindow,
   app: APP_DOCUMENT,
   openExternal,
   logError: loggedRedacted,
+  defaultSession: () => session.defaultSession,
 });
 
 // The launch's secret, kept per window and handed to the app's own
