@@ -67,7 +67,8 @@ export function liveResultsFilter(
  *  its results shown without the search filter: nothing with the
  *  switch off, as the released page; with it on, the results'
  *  verdicts from what is kept, checking none, so a card brought back
- *  carries the verdict it left with. */
+ *  carries the verdict it left with. Its read never rejects: a read that
+ *  fails leaves the cards as any other. */
 export function restoredVerdicts(
 	sourcesOn: boolean,
 	verdicts: CardVerdicts
