@@ -139,7 +139,61 @@ describe('a progress save made while "Sign in again" is under way', () => {
 	});
 });
 
+describe('a progress save made while "Sign in again" is under way, ending another way', () => {
+	it('is let go of without a word when the sign-in ends on another user', async () => {
+		signingInAgain();
+		const write = syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setConnected('anilist', as('u2'));
+		await write;
+		expect(progressSent()).toEqual([]);
+		expect(said()).toEqual([]);
+	});
+
+	it('is sent once a cancelled sign-in puts the expired one back, the same user behind it', async () => {
+		signingInAgain();
+		const write = syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setExpired('anilist', as('u1'));
+		await write;
+		expect(progressSent()).toEqual([6]);
+	});
+
+	it('lets the older save go too when the sign-in ends on another user, and says nothing', async () => {
+		accountStore.setConnected('anilist', as('u1'));
+		updateProgress.mockRejectedValueOnce(dropped());
+		const older = syncWatchedToTrackers('42', 5, null, false, FRIEREN);
+		await vi.advanceTimersByTimeAsync(0);
+		signingInAgain();
+		const newer = syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 + 1000);
+		accountStore.setConnected('anilist', as('u2'));
+		await Promise.all([older, newer]);
+		expect(progressSent()).toEqual([5]);
+		expect(said()).toEqual([]);
+	});
+
+	it('is not sent to a tracker on its first Connect, which had no account to begin from', async () => {
+		accountStore.setConnecting('anilist');
+		await syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(progressSent()).toEqual([]);
+	});
+});
+
 describe('a progress save made while a disconnect is under way', () => {
+	it('is let go of without a word once the disconnect completes', async () => {
+		accountStore.setConnected('anilist', as('u1'));
+		accountStore.beginAccountChange('anilist');
+		const write = syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		await vi.advanceTimersByTimeAsync(1000);
+		accountStore.setDisconnected('anilist');
+		await write;
+		expect(progressSent()).toEqual([]);
+		expect(said()).toEqual([]);
+	});
+
 	it('is sent once the disconnect fails with the account kept', async () => {
 		accountStore.setConnected('anilist', as('u1'));
 		accountStore.beginAccountChange('anilist');
