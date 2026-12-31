@@ -35,6 +35,7 @@ fn state_with_kitsu(
         account_write_locks: AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     });
     dirs.hold(state)
@@ -986,6 +987,7 @@ fn provider_for_kind_dispatches_anilist_and_mal_but_not_inhouse() {
         account_write_locks: AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     });
     assert!(provider_for_kind(&state, ProviderKind::AniList).is_some());
