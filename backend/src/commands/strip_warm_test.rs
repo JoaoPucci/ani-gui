@@ -584,3 +584,6 @@ async fn a_warm_of_shows_kitsu_has_covers_for_asks_no_banner_at_all() {
 
 #[path = "strip_warm_grouping_test.rs"]
 pub(crate) mod grouping;
+
+#[path = "strip_warm_banner_shared_test.rs"]
+mod banner_shared;

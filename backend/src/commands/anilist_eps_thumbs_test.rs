@@ -842,6 +842,9 @@ async fn two_app_states_filling_the_same_show_at_once_each_look_it_up() {
 #[path = "anilist_eps_batch_test.rs"]
 mod batch;
 
+#[path = "anilist_eps_shared_test.rs"]
+mod shared;
+
 // — How long a listing is kept ——————————————————————————————————————
 
 const DAY: u64 = 24 * 60 * 60;
