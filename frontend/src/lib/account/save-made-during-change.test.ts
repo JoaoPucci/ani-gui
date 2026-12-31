@@ -279,8 +279,16 @@ describe('a removal from the list made while "Sign in again" is under way', () =
 		const removing = syncRemoveEntry('42');
 		await vi.advanceTimersByTimeAsync(1000);
 		accountStore.setConnected('anilist', as('u2'));
-		expect(await removing).toMatchObject({ removed: 0, failed: 0 });
+		expect(await removing).toEqual({ removed: 0, failed: 0, superseded: true });
 		expect(fromAniList()).toEqual([]);
 		expect(getEntry).not.toHaveBeenCalled();
+	});
+
+	it('removes nothing, and is counted failed, when the sign-in is still open at the cap', async () => {
+		signingInAgain();
+		const removing = syncRemoveEntry('42');
+		await vi.advanceTimersByTimeAsync(SETTLE_CAP_MS + 1000);
+		expect(await removing).toEqual({ removed: 0, failed: 1 });
+		expect(fromAniList()).toEqual([]);
 	});
 });
