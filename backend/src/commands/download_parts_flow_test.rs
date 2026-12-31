@@ -42,7 +42,8 @@ fn visible(dir: &std::path::Path) -> Vec<String> {
 
 /// A yt-dlp stub that writes what the real one does beside its `-o`
 /// path — the `.part`, a fragment in flight and its own partial, the
-/// `.ytdl` resume state — records the `-o` path, published whole so a
+/// `.ytdl` resume state — records the `-o` path, read from the folder
+/// it runs in when it is relative, published whole so a
 /// test polling for it never reads it half-written, and then either waits
 /// for `release` to appear or not at all, finishing with `exit`.
 fn ytdlp_writing_its_temporaries(
@@ -58,6 +59,7 @@ fn ytdlp_writing_its_temporaries(
     });
     format!(
         "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then out=\"$a\"; fi; prev=\"$a\"; done\n\
+         case \"$out\" in /*) ;; *) out=\"$PWD/$out\";; esac\n\
          {record}\n\
          printf x > \"$out.part\"\nprintf x > \"$out.part-Frag12\"\nprintf x > \"$out.part-Frag16.part\"\nprintf x > \"$out.ytdl\"\n\
          {wait}\
@@ -109,9 +111,14 @@ async fn while_a_download_runs_its_temporaries_are_in_the_hidden_working_folder(
     });
     until_exists(&seen).await;
     let out = std::path::PathBuf::from(std::fs::read_to_string(&seen).expect("the -o path"));
+    // The folder a tool runs in reads with every link resolved.
     assert_eq!(
-        out.parent(),
-        Some(parts_dir(dest.path()).as_path()),
+        out.parent().map(|p| p.canonicalize().expect("the folder")),
+        Some(
+            parts_dir(dest.path())
+                .canonicalize()
+                .expect("the working folder")
+        ),
         "the tool writes inside the working folder"
     );
     until_exists(&std::path::PathBuf::from(format!("{}.ytdl", out.display()))).await;
