@@ -1227,8 +1227,13 @@ starting it, and delete it when you find it done.
   filesystem work (a `cap-std`-shaped dependency) on Linux and a
   separate answer for Windows path limits. One of those limits is
   already handled: Windows starts no process in a working folder past
-  258 UTF-16 units, so for a deeper folder yt-dlp runs in the deepest
-  ancestor that fits and is handed the rest of the path.
+  258 UTF-16 units, so a show folder deeper than that has its
+  transfer's files in the working folder of the deepest folder that
+  fits, up to the download folder the user chose, and the finished
+  file is renamed down. Only where the chosen folder itself is too
+  deep, cannot be written in, or is on another volume than the show's
+  does yt-dlp run in a shallower folder and get the rest of the path
+  in its `-o`, where a `$NAME` is still expanded.
 
 ## The AppImage runs without Chromium's sandbox where the namespace sandbox cannot start
 
