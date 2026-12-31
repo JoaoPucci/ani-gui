@@ -213,3 +213,6 @@ proptest! {
         prop_assert_eq!(put_back, kept);
     }
 }
+
+#[path = "card_table_test.rs"]
+mod table;
