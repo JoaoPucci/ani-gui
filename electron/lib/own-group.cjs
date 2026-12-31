@@ -23,11 +23,6 @@
 // crash reporter is called for). Only SIGKILL, which nothing handles
 // and which leaves no core, goes to the group.
 //
-// A stop told the app may not quit (`quit: false`) sends no SIGTERM at
-// all and kills the group outright. That is for an app whose own quit
-// does harm: the stalled launch e2e/launch.ts abandons while
-// Playwright's launch is still pending on it (abandonStalled says why).
-//
 // A group id is only worth signalling while it is provably the app's:
 //
 //   - While Node has not reaped the main process. `exitCode` and
@@ -140,8 +135,6 @@ function within(promise, ms) {
  *     exiting and exited without one.
  *   - 'killed': it outlived SIGTERM by `termMs`, and exited after
  *     SIGKILL to its group — or, found exiting by then, without one.
- *     With `quit: false` there is no SIGTERM: the group is killed at
- *     once, and a leader found exiting is left to its reap.
  *
  * Whatever the app leaves in its group when it exits is killed in the
  * turn its exit is reported. Throws, signalling nothing further, when
@@ -160,7 +153,6 @@ async function stopOwnGroup(
 		exe,
 		termMs = 5000,
 		killMs = 5000,
-		quit = true,
 		kill = (pid, signal) => process.kill(pid, signal),
 		readFile = fs.readFileSync,
 		readLink = fs.readlinkSync,
@@ -169,7 +161,7 @@ async function stopOwnGroup(
 	const io = { exe, readFile, readLink };
 	const sent = new Set();
 	// How the leader ended, once it has. A signal the stop did not send
-	// is a failure: before the stop signalled it, when nothing was
+	// is a failure: before the stop asked it to quit, when nothing was
 	// sent yet, a crash or a kill from outside the stop (Playwright's own
 	// close SIGKILLs the group when it gives up); after, a crash as it
 	// quit.
@@ -178,7 +170,7 @@ async function stopOwnGroup(
 		if (by && !sent.has(by)) {
 			throw new Error(
 				sent.size === 0
-					? `process ${pid} ended by ${by} before the stop signalled it: a crash, or a kill from outside the stop`
+					? `process ${pid} ended by ${by} before the stop asked it to quit: a crash, or a kill from outside the stop`
 					: `process ${pid} ended by ${by}, a signal the stop did not send: it crashed as it quit`,
 			);
 		}
@@ -207,13 +199,11 @@ async function stopOwnGroup(
 			resolve();
 		});
 	});
-	if (quit) {
-		if (first === 'running') {
-			sent.add('SIGTERM');
-			signal('SIGTERM', pid);
-		}
-		if (await within(gone, termMs)) return ended('stopped');
+	if (first === 'running') {
+		sent.add('SIGTERM');
+		signal('SIGTERM', pid);
 	}
+	if (await within(gone, termMs)) return ended('stopped');
 	const second = leaderState(child, io);
 	if (second === 'exited') return ended('stopped');
 	if (second === 'running') {

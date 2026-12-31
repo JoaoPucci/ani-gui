@@ -237,18 +237,14 @@ async function retryBootStall(attempt, { onRetry }) {
  * Why a launch abandoned on the boot stall may not be made again, or
  * null when it may: it names no `profile` to start afresh, or its
  * test's `status` (TestInfo's, undefined outside a test) says the test
- * has ended, by its timeout or an interruption (Ctrl-C, maxFailures),
- * or the test has been torn down (`ended`) whatever its status says. A
- * worker that stops on an unhandled error tears the test down while
- * its body is still running, and leaves the status at 'failed'. A test
- * a soft assertion failed is still running ('failed', not torn down),
- * and is relaunched: its own failure stands either way.
+ * has ended, by its timeout or an interruption (Ctrl-C, maxFailures).
+ * A test a soft assertion failed is still running ('failed'), and is
+ * relaunched: its own failure stands either way.
  */
-function relaunchRefusal({ profile, status, ended = false }) {
+function relaunchRefusal({ profile, status }) {
 	if (!profile) return 'the launch named no profile to start afresh';
 	if (status === 'timedOut') return 'its test had timed out';
 	if (status === 'interrupted') return 'its test was interrupted';
-	if (ended) return 'its test had been torn down';
 	return null;
 }
 

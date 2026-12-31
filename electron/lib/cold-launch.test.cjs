@@ -575,14 +575,3 @@ test('a stalled launch is not made again for a test that has ended, or without a
 	assert.match(relaunchRefusal({ profile: true, status: 'interrupted' }), /interrupted/);
 	assert.match(relaunchRefusal({ profile: false, status: 'passed' }), /named no profile to start afresh/);
 });
-
-test('a stalled launch is not made again once its test has been torn down, whatever its status says', () => {
-	// A worker that stops on an unhandled error fails the test and tears
-	// it down while its body is still in the abandon: the status reads
-	// 'failed', as a soft assertion's does, yet nothing would stop a
-	// relaunch made now, and what the test set up may be gone.
-	for (const status of ['passed', 'failed', undefined]) {
-		assert.match(relaunchRefusal({ profile: true, status, ended: true }), /torn down/, String(status));
-	}
-	assert.equal(relaunchRefusal({ profile: true, status: 'failed', ended: false }), null);
-});

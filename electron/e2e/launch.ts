@@ -50,9 +50,7 @@ import {
 	guardSpawned,
 	recordAppOutput,
 	recordLaunch,
-	recordLaunchUnderWay,
-	test,
-	tornDown
+	test
 } from './policy-guard';
 import { answer } from './stubs';
 
@@ -358,37 +356,9 @@ export async function groupsLeft(groups: Iterable<number>): Promise<number[]> {
  *  stall fails the launch, as does a stall on a launch that names no
  *  `profile`, which leaves the helper nothing to start afresh, and a
  *  stall seen after the test's timeout, which a launch started less
- *  than about 16 s before it meets, or after the test was torn down
- *  (policy-guard.ts tornDown). Every other launch failure fails it as
- *  it came.
- *
- *  The launch is under way until it settles, and the teardown of the
- *  test it runs in waits for it, for a while (policy-guard.ts
- *  stopsItsApps): an app it hands over after its test's body has ended
- *  is stopped too. Being waited for handles its failure as well, so a
- *  caller that drops the promise is not told of one (the torn-down
- *  specs drop theirs on purpose). A launch asked for while the current
- *  test has been torn down rejects at once, its profile removed: the
- *  body of a test the worker stopped goes on running, and an app
- *  started now would be recorded after the teardown had stopped the
- *  test's apps. The test asked is Playwright's current one, so a body
- *  still running once its test has stopped being current is not
- *  refused; its worker is exiting by then, and Playwright kills what it
- *  launched as it does. */
-export function launchPackagedApp(...args: Parameters<typeof launchNow>): Promise<ElectronApplication> {
-	const [, options = {}] = args;
-	const info = runningTest();
-	if (info && tornDown(info)) {
-		if (options.profile && !options.keepProfile) removeScratch(options.profile);
-		return Promise.reject(new Error('not launched: its test had been torn down (policy-guard.ts tornDown)'));
-	}
-	const launch = launchNow(...args);
-	recordLaunchUnderWay(launch, options.binary ?? packagedBinary);
-	return launch;
-}
-
-/** launchPackagedApp's launch, recorded there as under way. */
-async function launchNow(
+ *  than about 16 s before it meets. Every other launch failure fails it
+ *  as it came. */
+export async function launchPackagedApp(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
 		binary = packagedBinary,
@@ -456,24 +426,14 @@ async function launchNow(
 			{
 				onRetry: async (stall: BootStall) => {
 					const unlaunched = (why: string) => new Error(`${stall.message}; not launched again: ${why}`, { cause: stall });
-					const refusal = () =>
-						relaunchRefusal({
-							profile: Boolean(profile),
-							status: info?.status,
-							ended: info ? tornDown(info) : false
-						});
-					const before = refusal();
-					if (before || !profile) throw unlaunched(before ?? 'no profile');
+					const refusal = relaunchRefusal({ profile: Boolean(profile), status: info?.status });
+					if (refusal || !profile) throw unlaunched(refusal ?? 'no profile');
 					try {
 						startAfresh(profile, seed);
 					} catch (err) {
 						throw unlaunched(err instanceof Error ? err.message : String(err));
 					}
 					await announceRelaunch(stall, info, Date.now() - started);
-					// The report's attachment is waited on, and the test can be
-					// torn down meanwhile.
-					const after = refusal();
-					if (after) throw unlaunched(after);
 				}
 			}
 		);
@@ -584,37 +544,19 @@ async function launchWatched(
 	}
 }
 
-/** Kills the app of a launch abandoned on the boot stall outright,
- *  through its own process group (lib/own-group.cjs, which signals it
- *  only while it is provably the app's), and waits for every group that
- *  can write to its profile to empty (profileWriters), so a relaunch
- *  starts on a profile nothing else touches.
- *
- *  The app is never asked to quit. A quit closes its windows first, so
- *  the pages Playwright's launch is still waiting on detach and the
- *  launch goes on, against a main process on its way out: Playwright
- *  then asks that process for its `electron` module from an event
- *  listener of its own, and when the process has gone too far to answer
- *  ("Cannot find context with specified id"), that failure is an
- *  unhandled rejection no caller here can catch. The test worker fails
- *  the test on it and stops, tearing the test down while its body is
- *  still abandoning the launch, and the relaunch then starts from what
- *  the teardown removed (CI run 52770688188: a spawn of boot-stall.spec's
- *  own copy of the packaged tree, ENOENT). Killed while the launch is
- *  still waiting on its pages, before it has asked the main process for
- *  anything, the main process answers nothing more: Playwright's
- *  listener never fires, and the launch fails to its own caller, which
- *  watchLaunch waits on (lib/cold-launch.cjs).
- *
- *  The profile's writers can be read only while the app's main process
- *  is unreaped: an app that had already exited and been reaped (its
- *  first-show deadline failed the boot before the stall was seen) leaves
- *  its backend's group unknown, and fails the launch rather than
- *  relaunch beside a backend that may still be writing. An app found
- *  gone however the kill ended will do — Playwright kills the group
- *  itself when its launch fails as the app goes, and the stop can then
- *  report a signal it did not send. An app still running, or a writer
- *  still running past BACKEND_STOP_MS, fails the launch. */
+/** Stops the app of a launch abandoned on the boot stall, through its
+ *  own process group as stopApp does (lib/own-group.cjs), and waits for
+ *  every group that can write to its profile to empty (profileWriters),
+ *  so a relaunch starts on a profile nothing else touches. Those groups
+ *  can be read only while the app's main process is unreaped: an app
+ *  that had already exited and been reaped (its first-show deadline
+ *  failed the boot before the stall was seen) leaves its backend's group
+ *  unknown, and fails the launch rather than relaunch beside a backend
+ *  that may still be writing. An app found gone however the stop ended
+ *  will do — Playwright kills the group itself when its launch fails as
+ *  the app goes, and the stop then reports a signal it did not send. An
+ *  app still running, or a writer still running past BACKEND_STOP_MS,
+ *  fails the launch. */
 async function abandonStalled(child: ChildProcess | null, exe: string): Promise<void> {
 	if (!child?.pid) return;
 	if (child.exitCode !== null || child.signalCode !== null) {
@@ -622,7 +564,7 @@ async function abandonStalled(child: ChildProcess | null, exe: string): Promise<
 	}
 	const writers = profileWriters(child.pid);
 	try {
-		await stopOwnGroup(child, { exe, quit: false, killMs: 2000 });
+		await stopOwnGroup(child, { exe, termMs: 1500, killMs: 2000 });
 	} catch (err) {
 		if (child.exitCode === null && child.signalCode === null) throw err;
 	}
@@ -677,11 +619,11 @@ function runningTest(): ReturnType<typeof test.info> | null {
 }
 
 /** About the longest the abandon of a stalled launch and the relaunch's
- *  preparation can take: the kill's wait (abandonStalled's
+ *  preparation can take: the stop's two waits (abandonStalled's
  *  stopOwnGroup), the wait for its profile's writers, the wait for
  *  Playwright's launch to settle (lib/cold-launch.cjs), and a margin for
  *  the polls between them and putting the profile back. */
-const ABANDON_MS = 2_000 + BACKEND_STOP_MS + 5_000 + 2_000;
+const ABANDON_MS = 1_500 + 2_000 + BACKEND_STOP_MS + 5_000 + 2_000;
 
 /** Gives the test `info` the time a stalled launch has taken so far
  *  (`elapsedMs`) and the most its abandon can take on top of its
@@ -689,9 +631,7 @@ const ABANDON_MS = 2_000 + BACKEND_STOP_MS + 5_000 + 2_000;
  *  the test was written for. A test that timed out or was interrupted
  *  before the stall was seen has ended, and is not given more. */
 function allowForStall(info: ReturnType<typeof test.info> | null, elapsedMs: number): void {
-	if (!info || info.timeout === 0 || relaunchRefusal({ profile: true, status: info.status, ended: tornDown(info) })) {
-		return;
-	}
+	if (!info || info.timeout === 0 || relaunchRefusal({ profile: true, status: info.status })) return;
 	info.setTimeout(info.timeout + elapsedMs + ABANDON_MS);
 }
 
