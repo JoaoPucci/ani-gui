@@ -9,8 +9,10 @@
 //! row leaves behind: the stamp, the mapping, the title match, the
 //! numbering, the resolution row, the skip times. A removal of history
 //! holds the file across everything it removes, so none of those is
-//! half-way through a store while it runs. What only takes away — an
-//! eviction, a cache clear — does not ask for the file.
+//! half-way through a store while it runs. An eviction, which only
+//! takes away, does not ask for the file. "Clear metadata cache" does:
+//! it keeps a mapping a play stored, which it knows by the mark the play
+//! writes after the mapping ([`crate::cache::clear`]).
 //!
 //! The reads that resolve a row's number hold it too — the history
 //! list, a show's rows by its Kitsu id, a row's number — so none of
