@@ -53,7 +53,8 @@ export function writeRange(write: () => void, deps: WriteRangeDeps): void {
 }
 
 /** For a write made where it cannot be flushed at once (in an effect):
- *  waits for `settled` to say it has reached the fields. */
+ *  selects what was written in the field focus is in once `settled`
+ *  says it has reached the fields. */
 export function selectSettled(settled: () => Promise<void>, at: FieldsAt): Promise<void> {
-	return settled().then(() => void at);
+	return settled().then(() => selectWritten(at));
 }

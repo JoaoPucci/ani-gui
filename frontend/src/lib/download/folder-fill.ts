@@ -30,8 +30,16 @@ export interface FolderFill {
 	late: boolean;
 }
 
-/** `folderFill`, saying too whether the folder it gives lands late. */
+/** `folderFill`, saying too whether the folder it gives lands late: a
+ *  folder other than the one held, in a dialog that was open already.
+ *  One written as the dialog opens does not, nor one kept as it was. */
 export function folderFollower(): (open: boolean, handed: string, held: string) => FolderFill {
 	const fill = folderFill();
-	return (open, handed, held) => ({ folder: fill(open, handed, held), late: false });
+	let wasOpen = false;
+	return (open, handed, held) => {
+		const folder = fill(open, handed, held);
+		const late = open && wasOpen && folder !== held;
+		wasOpen = open;
+		return { folder, late };
+	};
 }
