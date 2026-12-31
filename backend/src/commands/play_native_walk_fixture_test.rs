@@ -80,6 +80,11 @@ struct Recorded {
     /// recording says what it lists, as the site's show pages do (319
     /// of the 321 the recordings hold list genres).
     synthetic: bool,
+    /// Whether an episode the recording lists serves a stream. Only a
+    /// test that plays over a recording sets it
+    /// (`play_native_walk_play_oracle_test.rs`); everywhere else a
+    /// stream asked for is the walk reading what it never reads.
+    serves_streams: bool,
 }
 
 impl Recorded {
@@ -90,6 +95,7 @@ impl Recorded {
             doc: serde_json::from_str(json).unwrap_or_else(|e| panic!("parse {id}: {e}")),
             dead: Vec::new(),
             synthetic: true,
+            serves_streams: false,
         }
     }
 
@@ -101,6 +107,7 @@ impl Recorded {
             doc: serde_json::from_str(&body).unwrap_or_else(|e| panic!("parse {id}: {e}")),
             dead: Vec::new(),
             synthetic: false,
+            serves_streams: false,
         }
     }
 }
@@ -154,6 +161,26 @@ impl Provider for Recorded {
     }
     async fn playlist(&self, _: &str, _: Option<&str>) -> Result<String> {
         unreachable!("the pick walk reads no playlists")
+    }
+    /// A recording a play runs over serves every episode it lists, so
+    /// the play ends where its pick does; no other reads a stream.
+    async fn stream_for(
+        &self,
+        _: u64,
+        _: &str,
+        _: &str,
+    ) -> Result<crate::scraper::provider::ResolvedStream> {
+        assert!(
+            self.serves_streams,
+            "fixture {}: the pick walk reads no streams",
+            self.id
+        );
+        Ok(crate::scraper::provider::ResolvedStream {
+            url: "http://127.0.0.1/recorded.m3u8".to_string(),
+            referer: None,
+            subtitles: Vec::new(),
+            read_from: crate::scraper::provider::ReadFrom::default(),
+        })
     }
     async fn detail_year(&self, slug: &str) -> Result<Option<u32>> {
         match self.doc.years.get(slug) {
