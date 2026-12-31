@@ -28,10 +28,14 @@
  * nothing answers it. Through the proxy, it is refused and recorded.
  * The request has to be in the record.
  *
- * What this does not cover: spawnPackagedApp, the launch for a spec
- * that owns the app's output, passes the same switch, and nothing
- * checks that it keeps doing so (tests/arch/e2e_launch.sh says the
- * same of its other switches).
+ * spawnPackagedApp, the launch for a spec that owns the app's output,
+ * hands Chromium the same switch, and Playwright is not attached to
+ * what it starts, so nothing can ask that app's session for a request.
+ * The second case starts that launch under a program that prints the
+ * command line and the proxy variable it was given in the app's place
+ * (fixtures/command-line/print-command-line.cjs): the command line has
+ * to name the proxy the environment names, beside the test launch's
+ * other switches.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
  * `dist-e2e/linux-unpacked/`.
@@ -40,7 +44,17 @@ import { expect, test } from './policy-guard';
 import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appWindow, launchPackagedApp, outboundAttempts, packagedBinary, stopApp } from './launch';
+import {
+	appWindow,
+	launchPackagedApp,
+	outboundAttempts,
+	packagedBinary,
+	spawnPackagedApp,
+	stopApp,
+	testLaunchSwitches
+} from './launch';
+
+const PRINT_COMMAND_LINE = path.join(__dirname, 'fixtures', 'command-line', 'print-command-line.cjs');
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -88,5 +102,26 @@ test("a request Chromium makes for the app is refused and recorded by the launch
 		expect(outboundAttempts(app), 'the proxy saw the request').toContain(`CONNECT ${HOST}:443`);
 	} finally {
 		await stopApp(app);
+	}
+});
+
+test("a launch that owns the app's output hands Chromium the refusing proxy on its command line", async () => {
+	const child = await spawnPackagedApp(process.env, {
+		stdio: ['ignore', 'pipe', 'pipe'],
+		via: [process.execPath, PRINT_COMMAND_LINE]
+	});
+	let printed = '';
+	child.stdout!.on('data', (chunk) => (printed += chunk));
+	// 'close', not 'exit': the output has been read by then.
+	const ended = await new Promise((resolve) =>
+		child.once('close', (code, signal) => resolve({ code, signal }))
+	);
+	expect(ended, 'the printer exited').toEqual({ code: 0, signal: null });
+	const { argv, proxy } = JSON.parse(printed) as { argv: string[]; proxy: string | null };
+	expect(argv[0], 'the app is what the launch starts').toBe(packagedBinary);
+	expect(proxy, "the environment names the launch's proxy").toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+	expect(argv, 'the command line names the same proxy').toContain(`--proxy-server=${proxy}`);
+	for (const s of testLaunchSwitches) {
+		expect(argv, "the test launch's other switches are there too").toContain(s);
 	}
 });

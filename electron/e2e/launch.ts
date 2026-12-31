@@ -738,7 +738,10 @@ async function announceRelaunch(
  *
  *  `via` is a program to start the app under, which gets the app's
  *  command line as its arguments (a terminal of its own:
- *  e2e/fixtures/terminal/on-a-terminal.py). The child — the app, or
+ *  e2e/fixtures/terminal/on-a-terminal.py), or a program that prints
+ *  that command line in the app's place and exits at once, starting
+ *  nothing (e2e/fixtures/command-line/print-command-line.cjs, which
+ *  needs no stop at the worker's exit). The child — the app, or
  *  that program — leads a process group of its own, as it does under
  *  Playwright's driver, and is stopped the way lib/own-group.cjs
  *  stops one: what it leaves in its group is killed in the turn its
@@ -798,7 +801,7 @@ export async function spawnPackagedApp(
 	});
 	guardOutput([child.stdout, child.stderr]);
 	// Under `via`, the child is that program, not the app.
-	recordAppOutput(child, via.length ? { name: `${path.basename(via[via.length - 1])} (the app started under it)` } : {});
+	recordAppOutput(child, via.length ? { name: `${path.basename(via[via.length - 1])} (started with the app's command line)` } : {});
 	return child;
 }
 

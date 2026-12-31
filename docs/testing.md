@@ -169,7 +169,10 @@ Loopback is exempt, so a spec's own local servers still answer.
 at that proxy instead. `chromium-proxy.spec.ts` checks the same for a
 request the main process's session makes. It launches the app on a
 KDE desktop of its own, set to use no proxy, so it fails without the
-switch on CI and on a developer's machine alike. A spec whose page should run
+switch on CI and on a developer's machine alike. Its second case
+starts `spawnPackagedApp` under a program that prints the command line
+it was handed in the app's place, and requires the switch there,
+naming the proxy the environment names. A spec whose page should run
 on stubs alone does four things: it finds the app's window with
 `appWindow` before setting any route, sets `refuseUnstubbed`
 (which takes that window) before its stubs, mounts the page again with
@@ -469,7 +472,8 @@ the test's apps (`torn-down.spec.ts`, `torn-down-launch.spec.ts`).
 specs rather than reading them: whether a `.close()` ends the app
 depends on what its receiver is, which a `grep` cannot tell. It
 does not see `spawnPackagedApp`'s children, which
-`terminal-closed.spec.ts` stops itself, nor an app launched in a
+`terminal-closed.spec.ts` stops itself and `chromium-proxy.spec.ts`
+waits out (its child is a program that exits on its own), nor an app launched in a
 `beforeAll`, outside any test; no spec launches one there.
 
 CI runs the same suite on X11, under Xvfb (`xvfb-run`): GitHub's
