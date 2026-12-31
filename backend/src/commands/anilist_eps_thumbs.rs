@@ -87,11 +87,7 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
     // the routes share the app's one state, while two states (two tests,
     // or a held-fill retry's clone of the state) never share, so a retry
     // always runs a lookup of its own.
-    let shared = format!(
-        "{:p}\u{0}{}\u{0}{kitsu_id}",
-        std::ptr::from_ref(state),
-        anilist_base.unwrap_or("")
-    );
+    let shared = shared_key(state, kitsu_id, anilist_base);
     let (listing, held) = THUMBS_IN_FLIGHT
         .run(shared, || {
             thumbs_for_show_once(state, kitsu_id, anilist_base)
@@ -119,6 +115,22 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
         anilist_base,
     );
     listing
+}
+
+/// The key a show's thumbnail lookup is shared under.
+fn shared_key(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> String {
+    format!(
+        "{:p}\u{0}{}\u{0}{kitsu_id}",
+        std::ptr::from_ref(state),
+        anilist_base.unwrap_or("")
+    )
+}
+
+/// How many callers wait on `state`'s thumbnail lookup of `kitsu_id`
+/// now, beside the one running it.
+#[cfg(test)]
+pub(crate) fn sharing(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> usize {
+    THUMBS_IN_FLIGHT.sharing(&shared_key(state, kitsu_id, anilist_base))
 }
 
 /// The thumbnail lookups in flight, by show.

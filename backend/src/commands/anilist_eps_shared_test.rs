@@ -1,7 +1,8 @@
 //! A show's thumbnail lookup in flight is shared within an app state.
 //! A held-back fill's retry runs on a copy of the state (`held_fill`),
-//! which shares the state's cache and its clients. A page never waits on
-//! a lookup the retry leads.
+//! which shares the state's cache and its clients: the retry takes the
+//! answer of its original's lookup already out, and a page never waits
+//! on a lookup the retry leads.
 
 use super::*;
 
@@ -22,6 +23,70 @@ async fn listing_requests(server: &wiremock::MockServer) -> usize {
         .filter(|request| request.method == wiremock::http::Method::POST)
         .count()
 }
+
+/// A copy of the app state and the state it was copied from look up one
+/// show's thumbnails at once, and AniList is asked once.
+#[tokio::test]
+async fn a_copy_of_the_state_joins_its_originals_thumbnail_lookup() {
+    let kitsu = kitsu_with_mappings("1555", &[("myanimelist/anime", 21)]).await;
+    let anilist = wiremock::MockServer::start().await;
+    let (hold, gate) = crate::held::gate();
+    asks_for_the_listing()
+        .respond_with(crate::held::Held::new(
+            hold,
+            wiremock::ResponseTemplate::new(200).set_body_string(ONE_EP_BODY),
+        ))
+        .mount(&anilist)
+        .await;
+    let state = state_with_kitsu_at(&kitsu.uri());
+    let copy: AppState = AppState::clone(&state);
+    let base = anilist.uri();
+
+    let first = thumbs_for_show_with_anilist_base(&state, "1555", Some(&base));
+    let second = async {
+        // The original's lookup is out, and held at AniList.
+        gate.asked().await;
+        // Run as the retry runs it, at a retry's rank.
+        let lookup = crate::meta::anilist_gate::as_retry(thumbs_for_show_with_anilist_base(
+            &copy,
+            "1555",
+            Some(&base),
+        ));
+        tokio::pin!(lookup);
+        // The copy's lookup joins the original's, or, after as long as
+        // the held helpers give a waiter to come (30 s), the gate is let
+        // go and whatever the copy sent AniList is counted below. Not
+        // read off the server, which the held request keeps from
+        // answering until the gate is let go.
+        let came = async {
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+            while super::super::sharing(&state, "1555", Some(&base)) != 1
+                && tokio::time::Instant::now() < deadline
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        };
+        tokio::select! {
+            listing = &mut lookup => {
+                gate.release();
+                return listing;
+            }
+            () = came => {}
+        }
+        gate.release();
+        lookup.await
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    assert_eq!(first, one_ep_listing());
+    assert_eq!(second, one_ep_listing());
+    assert_eq!(
+        listing_requests(&anilist).await,
+        1,
+        "the copy asked AniList again for what its original was fetching"
+    );
+}
+
 /// A page's lookup of a show's thumbnails that a held-back fill's retry
 /// is already looking up runs on its own rather than wait for the
 /// retry's. The retry's AniList request goes at a retry's rank, which
