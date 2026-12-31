@@ -135,7 +135,7 @@
 
 	const kindLabel = (k: OnboardingDebugTip['kind']) =>
 		k === 'single'
-			? m.diagnostics_tips_kind_single()
+			? m.diagnostics_tips_kind_highlight()
 			: k === 'sequence'
 				? m.diagnostics_tips_kind_sequence()
 				: m.diagnostics_tips_kind_entry();

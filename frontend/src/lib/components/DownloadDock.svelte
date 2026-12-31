@@ -49,7 +49,7 @@
 			case 'video':
 				return null;
 			case 'single':
-				return m.download_dock_ep_label_single({ episode: ep.episode });
+				return m.download_dock_ep_label_one({ episode: ep.episode });
 			case 'range-progress':
 				return m.download_dock_ep_label_range_progress({ current: ep.currentEp, total: ep.total });
 			case 'range-place':

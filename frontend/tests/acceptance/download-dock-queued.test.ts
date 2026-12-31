@@ -101,7 +101,7 @@ function openDock(): HTMLElement {
 }
 
 function rowFor(pop: HTMLElement, episode: number): HTMLElement {
-	const label = m.download_dock_ep_label_single({ episode: String(episode) });
+	const label = m.download_dock_ep_label_one({ episode: String(episode) });
 	const row = Array.from(pop.querySelectorAll<HTMLElement>('li')).find(
 		(li) => li.querySelector('.dl-row-ep')?.textContent === label
 	);
