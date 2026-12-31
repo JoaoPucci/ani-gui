@@ -4,7 +4,7 @@
 // episode), the search pill, an update badge, the download dock and a
 // signed-in account's chip when there are any, and the window's
 // buttons. The show's title is owed six rem of it, whatever its length
-// (another label that gives way, six rem or all of itself where less).
+// (another label that gives way, a page's own name, all of itself).
 // When the row runs short, the rest of it gives
 // way in a set order until the title has that ($lib/topbar/fold, whose
 // own tests hold the order and the arithmetic): the gaps narrow, the

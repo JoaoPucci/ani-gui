@@ -7,8 +7,10 @@
 //! A walk meets failures it does not stop on: a search that died or
 //! could not be read, a pick whose probes died, an episode chain that
 //! did not serve. None ends the walk — the next alias may carry the
-//! show — and when every alias is spent, one of them is the verdict
-//! the caller sees and the breaker hears. This module keeps them and
+//! show — but a search whose request never reached the site, which the
+//! next alias would not reach either; when every alias is spent, or
+//! that search ends the walk, one of them is the verdict the caller
+//! sees and the breaker hears. This module keeps them and
 //! chooses: the one from furthest along the walk, since a chain that
 //! did not serve says the show was found, which a search that died on
 //! another alias cannot unsay — and the connection that search would
@@ -90,10 +92,10 @@ impl Transients {
         }
     }
 
-    /// The exhausted walk's transient verdict: `None` when no
-    /// transient failure was met, else the failure kept, under its
-    /// own name, stamped with the last failing attempt's instant and
-    /// never a clean miss.
+    /// The walk's transient verdict, exhausted or stopped at a site it
+    /// could not reach: `None` when no transient failure was met, else
+    /// the failure kept, under its own name, stamped with the last
+    /// failing attempt's instant and never a clean miss.
     pub(super) fn verdict(self) -> Option<NativeError> {
         self.kept.map(|(_, error, _)| NativeError {
             error,

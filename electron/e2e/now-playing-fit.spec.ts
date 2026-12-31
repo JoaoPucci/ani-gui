@@ -156,11 +156,12 @@ async function sizeViewport(page: Page, width: number, height: number) {
 }
 
 /** Sets the words on the row's controls wider, or back. How wide the
- *  controls are depends on the face the system gives the body text, and
- *  the app ships none: with every label showing, this row's Russian
- *  controls are 19px wider in DejaVu Sans than in Noto Sans, and with
- *  the steps where they first were, the title had its ten rem under the
- *  one and not under the other.
+ *  controls are depends on the face that draws the body text. Before
+ *  the app shipped its own, that was the machine's: with every label
+ *  showing, this row's Russian controls were 19px wider in DejaVu Sans
+ *  than in Noto Sans, and with the steps where they first were, the
+ *  title had its ten rem under the one and not under the other. The
+ *  stress stands for a wider face, should the type change.
  *
  *  Six hundredths of an em between letters is a stand-in for such a
  *  face on a machine without one. Measured in Russian under both, it

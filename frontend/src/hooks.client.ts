@@ -1,6 +1,12 @@
 import { setLocale, getLocale, getTextDirection, locales } from '$lib/paraglide/runtime';
 import { bootLocaleFromConfig } from '$lib/settings/boot-locale';
 import { applyDocumentLocale } from '$lib/settings/document-locale';
+import { loadFaces } from '$lib/design/load-faces';
+// The app's stylesheet, which declares the faces `init` loads. Brought
+// here and not left to the root layout alone: the layout loads after
+// `init` has run, so the faces would not be declared when it walks
+// them, and the first page would be laid out in the fallback faces.
+import '$lib/design/tokens.css';
 
 // Pins the session's locale to config.toml's before the first render,
 // then tells the document which language that is. The decisions are
@@ -26,3 +32,15 @@ function bootLocale(): void {
 }
 
 bootLocale();
+
+/** The longest the first render waits for the app's faces: Chromium's
+ *  own longest hold on text for a face that has not arrived (3 s, for
+ *  `font-display: block` or `auto`; these faces are `swap`). */
+const FACES_BOUND_MS = 3000;
+
+/** SvelteKit runs this once, before the first render, and waits for it:
+ *  the first layout is drawn in the faces the app ships
+ *  ($lib/design/load-faces). */
+export async function init(): Promise<void> {
+	await loadFaces(document.fonts, FACES_BOUND_MS);
+}
