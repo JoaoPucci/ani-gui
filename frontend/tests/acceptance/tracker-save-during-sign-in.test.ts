@@ -12,6 +12,11 @@
 // nothing said so. Now the save waits for the sign-in, its notice up,
 // and goes once it ends on the same user.
 //
+// The viewer may also watch the next episode while the browser is
+// open. That save waits for the sign-in too, and is the one AniList
+// gets once it ends on the same user; the older save, which it covers,
+// is not sent again.
+//
 // Driven on the page: the layout boots the sign-in from the keychain
 // and renders the toast stack, the progress goes through the call the
 // play surfaces make, and "Sign in again" is the Accounts page's own
@@ -269,6 +274,53 @@ for (const on of [false, true]) {
 			expect(sent[1]).toMatchObject({ kitsu_id: KITSU_ID, progress: 5 });
 			await until(() => !notices().includes(retrying()), 'the notice gone');
 			const failed = FAILED();
+			expect(
+				notices().filter((n) => failed.includes(n)),
+				'nothing says it failed'
+			).toEqual([]);
+		});
+
+		it('saves the next episode watched during the sign-in once it ends on the same user, in place of the older save', async () => {
+			installBridge(on);
+			backend();
+			const children = createRawSnippet(() => ({ render: () => '<div></div>' }));
+			layout = mount(Layout, { target: layoutTarget, props: { children } });
+			accountPage = mount(AccountPage, { target: pageTarget });
+			await until(
+				() => accountStore.byProvider.anilist.kind === 'connected',
+				'the sign-in to load'
+			);
+
+			const older = syncWatchedToTrackers(KITSU_ID, 5, 28, false, FRIEREN);
+			await until(() => notices().includes(retrying()), 'the notice that it is tried again');
+
+			accountStore.setExpired('anilist', SIGNED_IN);
+			await until(() => signInAgain() !== null, 'the Sign in again control');
+			signInAgain()!.click();
+			await until(() => asked !== '', 'the browser sign-in to open');
+
+			// The viewer watches the next episode while the browser is open,
+			// and the older save's next try falls due.
+			const newer = syncWatchedToTrackers(KITSU_ID, 6, 28, false, FRIEREN);
+			await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 + 10_000);
+			expect(sent, 'nothing more is sent while the sign-in is under way').toHaveLength(1);
+
+			answerBrowser({ ok: true, code: 'code', state: asked });
+			await until(() => accountStore.byProvider.anilist.kind === 'connected', 'the sign-in to end');
+			await Promise.all([older, newer]);
+			expect(
+				sent.map((body) => body.progress),
+				'the next episode reaches AniList, and the older save is not sent again'
+			).toEqual([5, 6]);
+			await until(() => !notices().includes(retrying()), 'the notice gone');
+			const failed = [
+				...FAILED(),
+				m.account_unreached_failed({
+					provider: m.account_provider_anilist(),
+					episode: 6,
+					title: 'Frieren'
+				})
+			];
 			expect(
 				notices().filter((n) => failed.includes(n)),
 				'nothing says it failed'
