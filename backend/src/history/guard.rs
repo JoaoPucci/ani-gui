@@ -77,7 +77,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
 use super::{read_all, upsert, write_atomic, HistoryEntry};
 use crate::error::Result;
@@ -148,10 +148,13 @@ struct Removals {
     title_matches: HashMap<String, (String, u64)>,
 }
 
-/// Every history this process has held, by its file. One lock for all
-/// of them: the work done under it is a file's read and write and a
-/// few cache rows.
-static HISTORIES: Mutex<BTreeMap<PathBuf, Removals>> = Mutex::new(BTreeMap::new());
+/// Every history this process has held, by its file, each under a
+/// lock of its own. The map's own lock is held only to find a file's.
+/// A hold keeps its file's lock across the file's read and its synced
+/// write, which on a busy disk is seconds; one lock for every file
+/// queued each history's holds behind every other's. The backend holds
+/// one history, but the test binary's states each keep their own.
+static HISTORIES: Mutex<BTreeMap<PathBuf, Arc<Mutex<Removals>>>> = Mutex::new(BTreeMap::new());
 
 /// A history file, held: no other writer of it, no read that holds
 /// it, and no removal runs until the work it was handed to returns.
@@ -166,21 +169,30 @@ pub struct Held<'a> {
 /// the work leave the async runtime free ([`waiting`]).
 pub fn hold<T>(path: &Path, work: impl FnOnce(&mut Held<'_>) -> T) -> T {
     waiting(|| {
+        let history = Arc::clone(
+            HISTORIES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(path.to_path_buf())
+                .or_default(),
+        );
         // A writer that panicked left the file at its last whole write,
         // which is all the lock protects.
-        let mut histories = match HISTORIES.try_lock() {
-            Ok(histories) => histories,
+        let mut removals = match history.try_lock() {
+            Ok(removals) => removals,
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => {
                 // Taken: say so to a test holding it, which can then tell
                 // this wait from a caller still on its way.
                 #[cfg(test)]
                 crate::held::queued(&path.display().to_string());
-                HISTORIES.lock().unwrap_or_else(PoisonError::into_inner)
+                history.lock().unwrap_or_else(PoisonError::into_inner)
             }
         };
-        let removals = histories.entry(path.to_path_buf()).or_default();
-        work(&mut Held { path, removals })
+        work(&mut Held {
+            path,
+            removals: &mut removals,
+        })
     })
 }
 

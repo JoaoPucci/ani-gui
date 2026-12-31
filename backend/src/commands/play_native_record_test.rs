@@ -30,6 +30,7 @@ fn state_at(dir: &Path, kitsu_uri: &str) -> AppState {
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     }
 }
@@ -699,8 +700,7 @@ async fn a_history_unreadable_before_the_write_keeps_the_rows_id() {
     let holder = std::thread::spawn(move || {
         crate::history::guard::hold(&path, |_| {
             // Watched from inside the hold: a wait this holder met on
-            // the way in, the history being held by another case, is
-            // not the recording's.
+            // the way in is not the recording's.
             let queue = crate::held::queue(path.display().to_string());
             let mode = |m| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(m));
             mode(0o000).expect("unreadable");
