@@ -99,8 +99,6 @@ export interface SaveWaitDeps {
 	wait: (ms: number) => Promise<void>;
 	/** Attempts in all; {@link MAX_SAVE_ATTEMPTS} when omitted. */
 	maxAttempts?: number;
-	/** Whether the write is still the one to send, asked after each wait. */
-	stillWanted?: () => boolean;
 	/** Try a write whose connection dropped again, waiting each gap of
 	 *  `gaps` ({@link DROP_RETRY_GAPS_S} when omitted) in turn, and say
 	 *  so before each wait. Omitted, a dropped write fails as it came. */
@@ -141,8 +139,10 @@ function holdFor(error: unknown, tries: Tries, max: number, deps: SaveWaitDeps):
  * wait the schedule's next gap and run it again — until the schedule
  * is spent. The two count apart. Returns the first answer that lands;
  * rethrows the last refusal, the last drop, or the first failure that
- * is neither, as it came. A write `stillWanted` disowns after a wait
- * ends in {@link SupersededError}, unsent.
+ * is neither, as it came. Whether the write is still the one to send
+ * after a wait is the attempt's to ask as it starts again: the live
+ * wiring's does, and ends in {@link SupersededError}, unsent
+ * (`busy-save.ts`).
  */
 export async function saveWhenAllowed<T>(
 	attempt: () => Promise<T>,
@@ -157,7 +157,6 @@ export async function saveWhenAllowed<T>(
 			const ms = holdFor(e, tries, max, deps);
 			if (ms === null) throw e;
 			await deps.wait(ms);
-			if (deps.stillWanted && !deps.stillWanted()) throw new SupersededError();
 		}
 	}
 }
