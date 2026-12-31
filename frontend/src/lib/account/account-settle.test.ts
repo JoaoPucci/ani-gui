@@ -6,6 +6,8 @@ import fc from 'fast-check';
 
 import {
 	accountSettled,
+	ChangedMidTryError,
+	restartWhileChanging,
 	SETTLE_CAP_MS,
 	settledAttempt,
 	StillChangingError,
@@ -224,6 +226,33 @@ describe('settledAttempt', () => {
 		expect(attempt).toHaveBeenCalledTimes(1);
 	});
 
+	it('starts the try over, uncounted, when it finds the account began to change', async () => {
+		const settles = vi.fn(async () => true);
+		const attempt = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(new ChangedMidTryError())
+			.mockResolvedValue('saved');
+		const run = settledAttempt(settles, attempt);
+		expect(await run()).toBe('saved');
+		expect(attempt).toHaveBeenCalledTimes(2);
+		expect(settles, 'waits for the change before each start').toHaveBeenCalledTimes(2);
+	});
+
+	it('ends at the cap carrying the try before, not the start it gave up', async () => {
+		const refused = new Error('rate limited');
+		let starts = 0;
+		const attempt = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(refused)
+			.mockRejectedValueOnce(new ChangedMidTryError());
+		// Settled for the first two starts; at the cap for the third.
+		const run = settledAttempt(async () => ++starts < 3, attempt);
+		await expect(run()).rejects.toBe(refused);
+		const ended = await run().catch((e: unknown) => e);
+		expect(ended).toBeInstanceOf(StillChangingError);
+		expect((ended as StillChangingError).last).toBe(refused);
+	});
+
 	it('carries nothing when capped before its first try', async () => {
 		const run = settledAttempt(
 			async () => false,
@@ -232,6 +261,23 @@ describe('settledAttempt', () => {
 		const capped = await run().catch((e: unknown) => e);
 		expect(capped).toBeInstanceOf(StillChangingError);
 		expect((capped as StillChangingError).last).toBeUndefined();
+	});
+});
+
+describe('restartWhileChanging', () => {
+	afterEach(() => {
+		accountStore.setDisconnected('anilist');
+	});
+
+	it('throws while a sign-in or an account change is under way for a write still wanted, and only then', () => {
+		const check = (wanted: boolean) => restartWhileChanging('anilist', () => wanted);
+		expect(() => check(true)()).not.toThrow();
+		accountStore.setConnecting('anilist');
+		expect(() => check(true)()).toThrow(ChangedMidTryError);
+		expect(() => check(false)(), 'a write no longer wanted').not.toThrow();
+		accountStore.setDisconnected('anilist');
+		accountStore.beginAccountChange('anilist');
+		expect(() => check(true)()).toThrow(ChangedMidTryError);
 	});
 });
 

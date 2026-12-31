@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { saveWhenTrackerAllows } from './busy-save';
+import { SETTLE_CAP_MS, StillChangingError } from './account-settle';
 import { pushWatchedToTrackers } from './push-watched';
 import { removeEntryAcrossTrackers, setEntryAcrossTrackers } from './set-entry';
 import { accountStore } from './store.svelte';
@@ -88,6 +89,50 @@ describe('a progress save whose bearer is being read when a sign-in starts', () 
 			expect.objectContaining({ kitsu_id: '700', progress: 5 })
 		);
 		expect(reads, 'the bearer is read again after the sign-in').toBeGreaterThan(2);
+	});
+});
+
+describe('a progress save whose bearer is being read when a sign-in starts, ending another way', () => {
+	/** The save, its bearer read held until the sign-in has started. */
+	async function midTry() {
+		const bearer = deferred<string | null>();
+		let reads = 0;
+		const updateProgress = vi.fn(async () => null);
+		const reportFailure = vi.fn();
+		const done = pushWatchedToTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => (++reads === 2 ? bearer.promise : `tok-${reads}`),
+				updateProgress,
+				reportFailure,
+				runWrite: runUnder('u1')
+			},
+			'704',
+			5
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		bearer.resolve('tok-before');
+		await vi.advanceTimersByTimeAsync(1000);
+		return { done, updateProgress, reportFailure };
+	}
+
+	it('is let go of without a word when the sign-in ends on another user', async () => {
+		const { done, updateProgress, reportFailure } = await midTry();
+		accountStore.setConnected('anilist', as('u2'));
+		await vi.advanceTimersByTimeAsync(0);
+		await done;
+		expect(updateProgress).not.toHaveBeenCalled();
+		expect(reportFailure).not.toHaveBeenCalled();
+	});
+
+	it('is not saved, and said to have failed, when the sign-in is still open at the cap', async () => {
+		const { done, updateProgress, reportFailure } = await midTry();
+		await vi.advanceTimersByTimeAsync(SETTLE_CAP_MS);
+		await done;
+		expect(updateProgress).not.toHaveBeenCalled();
+		expect(reportFailure).toHaveBeenCalledTimes(1);
+		expect(reportFailure.mock.calls[0][1]).toBeInstanceOf(StillChangingError);
 	});
 });
 
