@@ -1273,9 +1273,9 @@ async fn anime_detail_read(
     }
     past_cache(state);
     // Shared within the state ([`DetailReads`]): the routes share the
-    // app's one state, so the show page and the walk share a read, as
-    // does a held-fill retry's copy of the state, while two states (two
-    // tests) never do. The AniList endpoint is a test seam; reads aimed
+    // app's one state, so the show page and the walk share a read, and
+    // a held-fill retry's copy of the state joins one (never the
+    // reverse, below), while two states (two tests) never share. The AniList endpoint is a test seam; reads aimed
     // at different ones are not the same read. Nor are a read that asks
     // AniList for a banner and one that does not: the page must not be
     // handed the answer of a read that left the banner unasked.
