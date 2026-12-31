@@ -32,7 +32,10 @@
  *     it wraps where the button will, and keeps that box while it
  *     waits. The check lands before where Play goes is answered, and
  *     the button stands meanwhile as a plain "Play" laid out the same
- *     way, so nothing moves between the two answers either. A show
+ *     way, so nothing moves between the two answers either: walked on
+ *     a visit that asks where Play goes, which in practice is the first
+ *     window size, the smallest (a later visit answers it from what was
+ *     kept, and has no between). A show
  *     watched to its last episode names that one again ("Replay ·
  *     Episode 12"). With the switch on, a Play that
  *     turns out held says so on a second line, and the placeholder and
@@ -69,7 +72,11 @@
  * much, then that the search field kept its box. A placeholder is
  * replaced, not moved: what it drew is not
  * compared, except the band and the poster's frame on a show's page,
- * which stand in for the page's own and are compared by place.
+ * which stand in for the page's own and are compared by place. What
+ * stands above the placeholder is not walked; the cases of Play naming
+ * an episode compare the show's title too, the one box above the row
+ * that moved with it. Their placeholder lays out words it never draws,
+ * and they check that none of them is drawn.
  *
  * Every API request is stubbed; nothing leaves the machine.
  */
@@ -400,6 +407,49 @@ function moved(page: Page, pinned: Pinned = STAYS) {
 	}, pinned);
 }
 
+/** The words laid out under every match of `sel`, and those of them
+ *  drawn: text, or an element's generated `::before` content, whose
+ *  element's computed visibility is not hidden. */
+function drawnWords(page: Page, sel: string) {
+	return page.evaluate((s) => {
+		const words = { laidOut: 0, drawn: [] as string[] };
+		const note = (text: string, el: Element) => {
+			if (!text) return;
+			words.laidOut += 1;
+			if (getComputedStyle(el).visibility !== 'hidden') words.drawn.push(text);
+		};
+		for (const root of document.querySelectorAll(s)) {
+			for (const el of [root, ...root.querySelectorAll('*')]) {
+				// A string's quotes are part of its computed value; the
+				// first string is what is drawn (any after a "/" is the
+				// text read out instead).
+				const drawn = /^"((?:[^"\\]|\\.)*)"/.exec(getComputedStyle(el, '::before').content);
+				if (drawn) note(drawn[1].trim(), el);
+				for (const n of el.childNodes) {
+					if (n.nodeType === Node.TEXT_NODE) note(n.textContent!.trim(), el);
+				}
+			}
+		}
+		return words;
+	}, sel);
+}
+
+/** `sel` lays out words, and draws none of them. */
+async function expectUndrawn(page: Page, sel: string) {
+	const words = await drawnWords(page, sel);
+	expect(words.laidOut, `${sel} lays out words, so the case is made`).toBeGreaterThan(0);
+	expect(words.drawn, `${sel} draws no words`).toEqual([]);
+}
+
+/** Where a show page's title stands, to the half pixel: above the
+ *  button row, so not among what `mark` walks. */
+function titleTop(page: Page) {
+	return page.evaluate(() => {
+		const r = document.querySelector('main .masthead h1.title')!.getBoundingClientRect();
+		return Math.round((r.top + window.scrollY) * 2) / 2;
+	});
+}
+
 /** The first match of `sel`'s size, to the half pixel. */
 function size(page: Page, sel: string) {
 	return page.evaluate((s) => {
@@ -440,7 +490,7 @@ type Case = {
 	hold: RegExp[];
 	/** Reads held after `hold` is let through, let through once the
 	 *  page draws `drawn` between the two: nothing moves then either. */
-	then?: { hold: RegExp[]; drawn: string };
+	then?: { hold: RegExp[]; drawn: string; undrawn?: string };
 	/** Drawn while held. */
 	waiting: string;
 	/** Where marking starts: the waiting placeholder's top unless said. */
@@ -453,7 +503,13 @@ type Case = {
 	edgeless?: string;
 	/** What makes the case: once landed, `box` is taller than `than`
 	 *  times `by`. */
-	taller?: { box: string; than: string; by: number; says: string };
+	taller?: { box: string; than: string; by: number; says: string; at?: number };
+	/** The show page's title, above the walked boxes, is compared too:
+	 *  it stays, between the stages and once landed. */
+	heading?: boolean;
+	/** Laid out but never drawn: no words under it are visible while
+	 *  held (and under `then.undrawn` between the two stages). */
+	undrawn?: string;
 	/** What `landed` says once the page has all it waits for: Play
 	 *  names its episode only after the count is in and where it goes
 	 *  has been asked. */
@@ -564,7 +620,16 @@ const CASES: Case[] = [
 					hold: [/^\/api\/availability$/],
 					// Where Play goes is asked once the check is in: the
 					// button stands in the row, a plain "Play", meanwhile.
-					then: { hold: [/^\/api\/availability\/steps$/], drawn: '.actions button.btn' },
+					then: {
+						hold: [/^\/api\/availability\/steps$/],
+						drawn: '.actions button.btn',
+						undrawn: '.play-sizer'
+					},
+					undrawn: '.action-skel',
+					heading: true,
+					// At the smallest window the named Play puts Download on
+					// a row of its own: the case is made there.
+					taller: { ...BUTTONS_WRAP, at: 960 },
 					waiting: '.actions-loading',
 					// Landed once Play names its episode: not while it is laid
 					// out by the label it most likely names (`.play-sizer`,
@@ -640,10 +705,11 @@ for (const c of CASES) {
 				await follow(page, c.url);
 				await expect.poll(() => held.asked).toBeGreaterThan(0);
 				await page.locator(c.waiting).first().waitFor();
-				// The placeholder as it is first drawn: it keeps that size
-				// while it waits (a read landing meanwhile, such as the
-				// history's row, does not reshape it). Where it stands is
-				// not compared: the page is still settling in.
+				// The placeholder as it is first drawn keeps that size while
+				// it waits: a guard that nothing reshapes it, such as a read
+				// landing meanwhile. (The stubs answer the history's row at
+				// once, so here none lands late.) Where it stands is not
+				// compared: the page is still settling in.
 				const drawn = await size(page, c.waiting);
 				// Whatever else the page reads lands first.
 				await page.waitForTimeout(500);
@@ -665,6 +731,8 @@ for (const c of CASES) {
 						expect(edge, 'the placeholder draws no edge').toBe('rgba(0, 0, 0, 0)');
 				}
 				expect(await size(page, c.waiting), `the placeholder at ${width}x${height}`).toEqual(drawn);
+				if (c.undrawn) await expectUndrawn(page, c.undrawn);
+				const title = c.heading ? await titleTop(page) : null;
 				expect(await mark(page, c.from ?? c.waiting)).toBeGreaterThan(0);
 				const search = await searchBox(page);
 				held.release();
@@ -683,10 +751,15 @@ for (const c of CASES) {
 					betweens += 1;
 					await page.locator(c.then.drawn).first().waitFor();
 					await settled(page);
+					// Still between: Play waits for where it goes (an answer
+					// held too long would have it say it could not check).
+					await expect(page.locator(c.then.drawn).first()).toHaveAttribute('aria-busy', 'true');
 					expect(
 						await moved(page, { row: 0, heldTiles: c.pinned?.(width).heldTiles ?? false }),
 						`between the two at ${width}x${height}`
 					).toEqual([]);
+					if (c.then.undrawn) await expectUndrawn(page, c.then.undrawn);
+					if (title !== null) expect(await titleTop(page), 'the title, between').toBe(title);
 					held.release(1);
 				}
 				await landed.waitFor();
@@ -695,7 +768,7 @@ for (const c of CASES) {
 				if (c.scrollArrives) {
 					expect(await scrolls(), `the page outgrows ${width}x${height}`).toBe(true);
 				}
-				if (c.taller) {
+				if (c.taller && (c.taller.at === undefined || c.taller.at === width)) {
 					const t = c.taller;
 					const [box, than] = await page.evaluate(
 						(q: { box: string; than: string }) =>
@@ -713,6 +786,9 @@ for (const c of CASES) {
 					).toBeCloseTo(WIDER_EM, 3);
 				}
 				expect(await moved(page, c.pinned?.(width)), `at ${width}x${height}`).toEqual([]);
+				if (title !== null) {
+					expect(await titleTop(page), `the title at ${width}x${height}`).toBe(title);
+				}
 				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);
 				if (before) expect(await frame(page), `at ${width}x${height}`).toEqual(before);
 			}
