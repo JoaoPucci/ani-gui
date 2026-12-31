@@ -419,3 +419,48 @@ async fn a_set_quality_still_narrows_a_master_with_muxed_audio() {
         .expect("served master");
     assert_eq!(url, "https://cdn.example/sub/index-f2.m3u8");
 }
+
+/// The selection says, beside the stream, whether the master it read
+/// keeps its audio in renditions of its own, whatever the quality: a
+/// download decides from it whether its tools fetch the audio apart.
+#[tokio::test]
+async fn the_selection_says_whether_the_masters_audio_is_separate() {
+    let master = "https://cdn.example/x/master.m3u8";
+    for (fixture_name, separate) in [
+        ("dual_audio_japanese_default.m3u8", true),
+        ("dual_audio_english_default.m3u8", true),
+        ("single_audio.m3u8", false),
+        ("master_op.m3u8", false),
+    ] {
+        let cdn = crate::scraper::table_provider::TableProvider::new()
+            .playlist(master, fixture(fixture_name))
+            .playlists_default("#EXTM3U\n".to_string());
+        for quality in [MASTER, "720", "worst"] {
+            let selected = stream_selection(&cdn, &source(master), quality)
+                .await
+                .expect("selected");
+            assert_eq!(
+                selected.separate_audio, separate,
+                "{fixture_name} at {quality}"
+            );
+        }
+    }
+}
+
+/// A provider's resolve carries the selection's finding on the stream
+/// it hands back.
+#[tokio::test]
+async fn a_resolve_carries_whether_the_masters_audio_is_separate() {
+    let master = "https://cdn.example/x/master.m3u8";
+    for (fixture_name, separate) in [
+        ("dual_audio_english_default.m3u8", true),
+        ("single_audio.m3u8", false),
+    ] {
+        let cdn = crate::scraper::table_provider::TableProvider::new()
+            .stream(7, "dub", master)
+            .playlist(master, fixture(fixture_name))
+            .playlists_default("#EXTM3U\n".to_string());
+        let stream = cdn.stream_for(7, "dub", "720").await.expect("resolved");
+        assert_eq!(stream.separate_audio, separate, "{fixture_name}");
+    }
+}

@@ -1547,6 +1547,16 @@ fn embed_fixture(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
+/// A master playlist under `tests/fixtures/hls/`.
+fn hls_fixture(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("repo root")
+        .join("tests/fixtures/hls")
+        .join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
 fn ok(body: impl Into<String>) -> crate::error::Result<FetchResponse> {
     Ok(FetchResponse {
         status: 200,
@@ -1996,6 +2006,17 @@ impl Fetch for Site {
                 if ajax {
                     ok(
                         r#"{"status":true,"html":"<div class=\"item server-item\" data-type=\"sub\" data-server-name=\"HD-1\" data-hash=\"aHR0cHM6Ly9tZWdhcGxheS5idXp6L3N0cmVhbS9zLTIvNzM0MzIwL3N1Yg==\"></div><div class=\"item server-item\" data-type=\"sub\" data-server-name=\"HD-2\" data-hash=\"aHR0cHM6Ly96b2tvYW5pbWUudmlkZW8vc3RyZWFtL21hbC85L3VucmVzb2x2ZWQvc3Vi\"></div>"}"#,
+                    )
+                } else {
+                    refused(403)
+                }
+            }
+            // A lone server whose master keeps its audio in renditions
+            // of their own.
+            u if u == format!("{BASE}/api/theme/episode/servers?episodeId=21491") => {
+                if ajax {
+                    ok(
+                        r#"{"status":true,"html":"<div class=\"item server-item\" data-type=\"sub\" data-server-name=\"HD-1\" data-hash=\"aHR0cHM6Ly9wbGF5ZXIuZXhhbXBsZS9zdHJlYW0vOS9kdWFsL3N1Yg==\"></div>"}"#,
                     )
                 } else {
                     refused(403)
@@ -2547,6 +2568,12 @@ impl Fetch for Site {
                 ok(MEGAPLAY_PAGE.replace("179411", "179414"))
             }
             "https://megaplay.buzz/stream/getSourcesNew?id=179414&s=bcdn" => ok(MEGAPLAY_SOURCES),
+            "https://player.example/stream/9/dual/sub" => ok(embed_page(
+                r#"{"src":"https://hls.example/dual/master.m3u8","subtitles":[]}"#,
+            )),
+            "https://hls.example/dual/master.m3u8" => {
+                ok(hls_fixture("dual_audio_english_default.m3u8"))
+            }
             "https://megaplay.buzz/stream/s-2/734293/sub" => {
                 ok(MEGAPLAY_PAGE.replace("179411", "5"))
             }
@@ -3708,6 +3735,24 @@ async fn every_servers_stream_host_dead_surfaces_the_loudest_failure() {
         .await
         .expect_err("no server served a stream");
     assert!(matches!(err, AniError::Upstream { status: 503 }), "{err:?}");
+}
+
+/// What the walk's read of a server's master found about its audio
+/// rides out with the stream: a master whose audio sits in renditions
+/// of its own is handed back whole, and says so, so a download splits
+/// it without reading the master again; one whose variants carry their
+/// audio says it does not.
+#[tokio::test]
+async fn the_walk_hands_back_whether_the_masters_audio_is_separate() {
+    let c = client();
+    let separate = c.stream_for(21491, "sub", "720").await.expect("resolved");
+    assert_eq!(separate.url, "https://hls.example/dual/master.m3u8");
+    assert!(separate.separate_audio, "the dual-audio master");
+    let muxed = c.stream_for(21455, "sub", "720").await.expect("resolved");
+    assert!(
+        !muxed.separate_audio,
+        "a master whose variants carry the audio"
+    );
 }
 
 /// The episode step selects a quality and fetches the rendition;
