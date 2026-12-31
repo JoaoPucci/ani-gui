@@ -1218,14 +1218,17 @@ starting it, and delete it when you find it done.
   reject the scratch's** — the transfer then fails on a target the
   user was allowed to choose.
 
-  Closing it is not a rename: the spawned tools receive the scratch
-  path as an argument, so the honest fix hands them a name relative
-  to the destination (`current_dir`) — but that alone moves the
-  failure later instead of removing it, because the app's own stat,
-  link and rename still use the full path, and `std` has no
-  `renameat`-style relative operations. The whole of it means
-  directory-handle-relative filesystem work (a `cap-std`-shaped
-  dependency) on Linux and a separate answer for Windows path limits.
+  Closing it is not a rename. yt-dlp already runs in the working
+  folder and is handed the scratch's bare name, for another reason
+  (it expands variables in its `-o`), and that did not close this:
+  ffmpeg still receives the full path, and the app's own stat, link
+  and rename use it too, with `std` offering no `renameat`-style
+  relative operations. The whole of it means directory-handle-relative
+  filesystem work (a `cap-std`-shaped dependency) on Linux and a
+  separate answer for Windows path limits. One of those limits is
+  already handled: Windows starts no process in a working folder past
+  258 UTF-16 units, so for a deeper folder yt-dlp runs in the deepest
+  ancestor that fits and is handed the rest of the path.
 
 ## The AppImage runs without Chromium's sandbox where the namespace sandbox cannot start
 
