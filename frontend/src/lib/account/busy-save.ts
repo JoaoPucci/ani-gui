@@ -87,12 +87,13 @@ function settle(key: string): void {
  *
  *  Given `dropped`, a write whose connection dropped is tried again over
  *  gaps adding up to a minute, under one notice saying
- *  `dropped.retrying`, put up at the first drop. It goes with the write
- *  when a try lands, fails otherwise or is superseded; when every try
- *  dropped, it says `dropped.failed` where it stands, stays until the
- *  user closes it or a newer write of the show lands that leaves
- *  nothing of this one missing (`coversUnsaved`), and the write ends in
- *  `UnreachedError`, which needs no other word. */
+ *  `dropped.retrying`, put up at the first drop whose wait is wanted, as
+ *  a rate limit's notice is. It goes with the write when a try lands,
+ *  fails otherwise or is superseded; when every try dropped, it says
+ *  `dropped.failed` where it stands, stays until the user closes it or a
+ *  newer write of the show lands that leaves nothing of this one missing
+ *  (`coversUnsaved`), and the write ends in `UnreachedError`, which
+ *  needs no other word. */
 export function saveWhenTrackerAllows<T>(
 	provider: Provider,
 	kitsuId: string,
@@ -134,9 +135,12 @@ export function saveWhenTrackerAllows<T>(
 			const until = monotonic() + seconds * 1000;
 			notice.busy((onClose) => noticeBusyUntil(provider, until, refusedBy, onClose));
 		},
+		// The same for a drop: a wait no longer wanted says nothing, and one
+		// through an account change that may end on the same user says the
+		// write is being tried again, as it is.
 		dropped: dropped && {
 			notify: () => {
-				if (held.left().length > 0) notice.retrying(dropped.retrying, dropped.spoken?.retrying);
+				if (waitWanted()) notice.retrying(dropped.retrying, dropped.spoken?.retrying);
 			}
 		},
 		wait: (ms) => waitWhileWanted(ms, { after, now: monotonic, stillWanted: waitWanted }),
