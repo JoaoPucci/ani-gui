@@ -100,10 +100,30 @@ export function triedLast(e: unknown): unknown {
 	return e instanceof StillChangingError ? (e.last ?? e) : e;
 }
 
+/** Thrown from inside a try that finds its account being changed after
+ *  something it awaited: the try is started over once the change has
+ *  settled (`settledAttempt`), never reported. */
+export class ChangedMidTryError extends Error {
+	constructor() {
+		super('the tracker account began to change during the try');
+	}
+}
+
+/** The check a try makes after an await, before it decides on its
+ *  account: throws {@link ChangedMidTryError} while `provider`'s account
+ *  is being changed and the write is still `wanted`. */
+export function restartWhileChanging(provider: Provider, wanted: () => boolean): () => void {
+	return () => {
+		if (wanted() && midChange(provider)) throw new ChangedMidTryError();
+	};
+}
+
 /**
  * `attempt`, run once `settled` says the account is no longer being
- * changed, so the check it starts with reads an account. When `settled`
- * gives up at its cap the try is not made, and it ends in
+ * changed, so the check it starts with reads an account; started over,
+ * the same way, when it ends in {@link ChangedMidTryError} — a change
+ * that began while it awaited the bearer or a read, which it reads again.
+ * When `settled` gives up at its cap the try is not made, and it ends in
  * {@link StillChangingError}, carrying what the try before it ended in.
  */
 export function settledAttempt<T>(
@@ -112,12 +132,15 @@ export function settledAttempt<T>(
 ): () => Promise<T> {
 	let last: unknown = undefined;
 	return async () => {
-		if (!(await settled())) throw new StillChangingError(last);
-		try {
-			return await attempt();
-		} catch (e) {
-			last = e;
-			throw e;
+		for (;;) {
+			if (!(await settled())) throw new StillChangingError(last);
+			try {
+				return await attempt();
+			} catch (e) {
+				if (e instanceof ChangedMidTryError) continue;
+				last = e;
+				throw e;
+			}
 		}
 	};
 }

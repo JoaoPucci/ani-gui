@@ -19,7 +19,7 @@ import {
 } from './save-when-allowed';
 import { coverFields, fieldsLeft, type Coverage } from './write-fields';
 import { accountLeft, followAccount, type ListedAccount } from './held-account';
-import { accountSettled, settledAttempt, triedLast } from './account-settle';
+import { accountSettled, restartWhileChanging, settledAttempt, triedLast } from './account-settle';
 import { after, monotonic, noticeBusyUntil } from './busy-notice';
 import { isConnectionDrop } from './connection-drop';
 import { restackNotice, writeNotice } from './write-notices';
@@ -129,7 +129,8 @@ export function saveWhenTrackerAllows<T>(
 	const notice = writeNotice(key, fields, listed?.user, waitWanted);
 	const held: HeldWrite = {
 		left: () => (sameAccount() ? fieldsLeft(coverage.get(key), fields, generation) : []),
-		sending: (body) => notice.sending(body)
+		sending: (body) => notice.sending(body),
+		restartIfChanging: restartWhileChanging(provider, waitWanted)
 	};
 	// A sign-in or an account change under way, waited out before the
 	// write is decided on its account: it names no user, and it may end on

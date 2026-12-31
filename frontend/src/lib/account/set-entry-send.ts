@@ -45,10 +45,15 @@ export async function sendSave(
 	save: EditorSave,
 	fields: readonly WriteField[]
 ): Promise<ListEntry | null> {
+	// A sign-in or an account change begun while the bearer was read, or
+	// the row: the try starts over, bearer and row read again, once it
+	// has settled.
+	to.held.restartIfChanging?.();
 	// Nothing left — newer writes took it all, or the account changed —
 	// and the tracker is not read either: the read carries the bearer.
 	if (to.held.left().length === 0) throw new SupersededError();
 	const current = await deps.getEntry(to.provider, to.bearer, to.kitsuId);
+	to.held.restartIfChanging?.();
 	const edit = buildListEdit({
 		current: current?.status ?? null,
 		statusChanged: save.statusChanged,
@@ -74,8 +79,10 @@ export async function sendRemoval(
 	},
 	to: SendTo
 ): Promise<FanoutResult> {
+	to.held.restartIfChanging?.();
 	if (to.held.left().length < ALL_FIELDS.length) throw new SupersededError();
 	const current = await deps.getEntry(to.provider, to.bearer, to.kitsuId);
+	to.held.restartIfChanging?.();
 	if (to.held.left().length < ALL_FIELDS.length) throw new SupersededError();
 	if (current === null) {
 		// Nothing on the tracker to remove, so nothing is sent to it: a

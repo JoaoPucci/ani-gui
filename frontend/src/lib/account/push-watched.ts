@@ -118,6 +118,9 @@ export async function pushWatchedToTrackers(
 						// long enough for its token to be refreshed meanwhile.
 						const now = (await deps.bearerFor(provider)) ?? bearer;
 						sent = now;
+						// A sign-in or an account change begun while the bearer
+						// was read: the try starts over once it has settled.
+						held.restartIfChanging?.();
 						// Only what no newer write of the show has covered, and
 						// never a completion without its episode (`keepWrite`).
 						const rest = keepWrite(body, fields, held.left());
