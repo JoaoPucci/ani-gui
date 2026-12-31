@@ -85,12 +85,15 @@ function settle(key: string): void {
  *  user's); a newer write's start takes down the notice of a write it
  *  took over whole. An account change or a sign-in under way may end on
  *  the same user, and its wait counts down. Before the write is decided
- *  on its account — as each try starts, and once its last try dropped —
- *  such a change is waited out, the notice staying up, for up to
- *  `SETTLE_CAP_MS` (`account-settle.ts`), and the write decided once it
- *  ends: still the same user's, it goes on; another user's or none, it
- *  is let go of without a word. Still under way at the cap, it is not
- *  saved, and ends as its last try did.
+ *  on its account — as each try starts, after an await inside a try
+ *  (`restartIfChanging`, which starts the try over), and once its last
+ *  try dropped — such a change is waited out, any notice the write has
+ *  staying up, for up to `SETTLE_CAP_MS` (`account-settle.ts`), and the
+ *  write decided once it ends: still the same user's, it goes on;
+ *  another user's or none, it is let go of without a word. Taken over
+ *  whole by newer writes meanwhile, it is let go of within a second.
+ *  Still under way at the cap, it is not saved, and ends as its last
+ *  try did.
  *
  *  Given `dropped`, a write whose connection dropped is tried again over
  *  gaps adding up to a minute, under one notice saying
