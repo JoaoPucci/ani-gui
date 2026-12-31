@@ -105,7 +105,9 @@ export function writeNotice(
 			letGo();
 		},
 		unsaved: (text, spoken) => {
-			const own = retrying && isMine() ? mine : null;
+			// Its notice that it was being tried again, while that stands:
+			// one the user closed is not where the text goes.
+			const own = retrying && isMine() && mine !== null && toastStore.has(mine) ? mine : null;
 			// No longer the show's busy notice: no write's start takes it
 			// down.
 			if (own !== null) notices.delete(key);
